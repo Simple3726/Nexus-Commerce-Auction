@@ -20,9 +20,18 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/**", "/error", "/api/v1/internal/**",
-                                "/api/v1/shipping/master-data/**", "/api/v1/fulfillment/master-data/**",
-                                "/api/v1/public/shipping/**", "/api/v1/seller/inventory/**").permitAll()
+                        .requestMatchers(
+                                "/actuator/**",
+                                "/error",
+                                "/v3/api-docs/**",
+                                "/swagger-ui/**",
+                                "/swagger-ui.html",
+                                "/api/v1/internal/**",
+                                "/api/v1/shipping/master-data/**",
+                                "/api/v1/fulfillment/master-data/**",
+                                "/api/v1/public/shipping/**",
+                                "/api/v1/seller/inventory/**"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
