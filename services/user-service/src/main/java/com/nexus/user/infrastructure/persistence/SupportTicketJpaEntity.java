@@ -43,6 +43,22 @@ public class SupportTicketJpaEntity {
     @Column(name = "assigned_to", length = 100)
     private String assignedTo;
 
+    @Column(name = "assignee_id")
+    private UUID assigneeId;
+
+    @Column(name = "user_id")
+    private UUID userId;
+
+    @Column(name = "user_role", length = 30)
+    @Builder.Default
+    private String userRole = "BUYER";
+
+    @Column(name = "user_phone", length = 30)
+    private String userPhone;
+
+    @Column(name = "reference_code", length = 100)
+    private String referenceCode;
+
     @Column(name = "user_name", nullable = false, length = 100)
     private String userName;
 
@@ -64,4 +80,3 @@ public class SupportTicketJpaEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 }
-

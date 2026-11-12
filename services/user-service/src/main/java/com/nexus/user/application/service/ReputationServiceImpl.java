@@ -13,6 +13,7 @@ import com.nexus.user.domain.model.UserReview;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +38,9 @@ public class ReputationServiceImpl implements ReputationService {
     private final UserReviewRepository reviewRepository;
     private final ReputationHistoryRepository historyRepository;
     private final DomainEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private AdminAuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -164,6 +168,70 @@ public class ReputationServiceImpl implements ReputationService {
                             "reason", request.reason() != null ? request.reason().trim() : ""
                     ));
         }
+
+        if (oldLevel != newLevel) {
+            eventPublisher.publish("USER", user.getId().toString(), "user.trust_level.changed.v1",
+                    Map.of("userId", user.getId(), "oldLevel", oldLevel.name(), "newLevel", newLevel.name()));
+        }
+    }
+
+    @Override
+    @Transactional
+    public void applyAuctionTimeoutPenalty(UUID userId, int penaltyPoints, String auctionId, String reason) {
+        User user = userRepository.findByIdNotDeleted(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        int effectivePenalty = penaltyPoints != 0 ? -Math.abs(penaltyPoints) : -10;
+        int oldScore = user.getReputationScore();
+        TrustLevel oldLevel = TrustLevel.fromScore(oldScore);
+        int newScore = Math.max(0, Math.min(100, oldScore + effectivePenalty));
+
+        user.setReputationScore(newScore);
+        userRepository.save(user);
+
+        String resolvedReason = (reason != null && !reason.isBlank())
+                ? reason.trim()
+                : ("Quá hạn thanh toán phiên đấu giá #" + (auctionId != null ? auctionId : "UNKNOWN"));
+
+        ReputationHistory history = ReputationHistory.builder()
+                .userId(userId)
+                .adjustedBy(null)
+                .deltaScore(effectivePenalty)
+                .previousScore(oldScore)
+                .newScore(newScore)
+                .reason(resolvedReason)
+                .build();
+        historyRepository.save(history);
+
+        if (auditLogService != null) {
+            try {
+                auditLogService.recordUserCompliance(
+                        userId,
+                        "Auction Payment Timeout Penalty (" + effectivePenalty + " pts): " + resolvedReason,
+                        "SANCTION / PENALTY",
+                        "Score: " + oldScore + " -> " + newScore,
+                        "SYS-AUCTION-SETTLEMENT",
+                        "gavel",
+                        true,
+                        auctionId != null ? auctionId : "AUC-TIMEOUT"
+                );
+            } catch (Exception ignored) {}
+        }
+
+        TrustLevel newLevel = TrustLevel.fromScore(newScore);
+
+        eventPublisher.publish("USER", user.getId().toString(), "user.reputation.updated.v1",
+                Map.of("userId", user.getId(), "delta", effectivePenalty, "newScore", newScore, "reason", resolvedReason));
+
+        eventPublisher.publish("USER", user.getId().toString(), "user.reputation.penalty.applied.v1",
+                Map.of(
+                        "userId", user.getId(),
+                        "auctionId", auctionId != null ? auctionId : "",
+                        "penaltyPoints", Math.abs(effectivePenalty),
+                        "penalty", effectivePenalty,
+                        "newScore", newScore,
+                        "reason", resolvedReason
+                ));
 
         if (oldLevel != newLevel) {
             eventPublisher.publish("USER", user.getId().toString(), "user.trust_level.changed.v1",

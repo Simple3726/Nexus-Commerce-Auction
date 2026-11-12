@@ -1,7 +1,6 @@
 import { request } from '../client'
 import { getAuthUser } from '../../utils/auth'
 
-export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -586,15 +585,31 @@ export function getStoredSellerCategories() {
   return sellerCategoriesState.map((c) => normalizeCategoryToEnglish(c))
 }
 
-const KHANH_VAN_SELLER_UUID = '18f6fc85-5060-4e71-bfec-7754443e1922'
+function readUserIdFromStoredJwt() {
+  if (typeof window === 'undefined') return null
+  try {
+    const token =
+      window.sessionStorage?.getItem('nexus_access_token') ||
+      window.localStorage?.getItem('nexus_access_token')
+    if (!token) return null
+    const parts = token.split('.')
+    if (parts.length < 2) return null
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    while (base64.length % 4 !== 0) base64 += '='
+    const payload = JSON.parse(window.atob(base64))
+    const sub = payload.userId || payload.user_id || payload.sub || payload.id
+    return isUuid(sub) ? String(sub) : null
+  } catch {
+    return null
+  }
+}
 
 function resolveValidSellerUuid(sellerId) {
-  if (isUuid(sellerId) && sellerId !== DEFAULT_SELLER_UUID) return sellerId
-  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
-  if (authUser?.id && isUuid(authUser.id)) return authUser.id
-  if (authUser?.name || authUser?.email) return KHANH_VAN_SELLER_UUID
   if (isUuid(sellerId)) return sellerId
-  return DEFAULT_SELLER_UUID
+  const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
+  const authCandidate = authUser?.id || authUser?.userId || authUser?.user_id
+  if (isUuid(authCandidate)) return String(authCandidate)
+  return readUserIdFromStoredJwt()
 }
 
 /**
@@ -624,61 +639,51 @@ export async function getSellerStoreCategories(sellerId) {
     }
   })
 
-  // 1. Fetch from /categories?scope=STORE&sellerId=...
-  try {
-    let targetSellerUuid = activeSellerId
-    let res = await request(`/categories?scope=STORE&sellerId=${targetSellerUuid}`, {
-      method: 'GET',
-      skipAuthRedirect: true,
-    })
-    let items = res?.items || res?.data?.items || res?.data || []
-    if ((!Array.isArray(items) || items.length === 0) && targetSellerUuid !== KHANH_VAN_SELLER_UUID) {
-      targetSellerUuid = KHANH_VAN_SELLER_UUID
-      res = await request(`/categories?scope=STORE&sellerId=${targetSellerUuid}`, {
+  // 1. Fetch from /categories?scope=STORE&sellerId=... when seller UUID is resolved
+  if (activeSellerId) {
+    try {
+      const res = await request(`/categories?scope=STORE&sellerId=${activeSellerId}`, {
         method: 'GET',
         skipAuthRedirect: true,
       })
-      items = res?.items || res?.data?.items || res?.data || []
-    }
-    if (Array.isArray(items) && items.length > 0) {
-      items
-        .filter((cat) => {
-          const catSeller = cat.sellerId || cat.seller_id
-          return (
-            catSeller === targetSellerUuid ||
-            (!catSeller && targetSellerUuid === DEFAULT_SELLER_UUID)
-          )
-        })
-        .forEach((cat) => {
-          const key = String(cat.id)
-          const existing = combinedMap.get(key) || {}
-          const gId = cat.globalCategoryId || cat.global_category_id || existing.globalCategoryId
-          const matchedGlobal = globalCategoriesState.find((g) => g.id === gId)
-          combinedMap.set(key, {
-            ...existing,
-            id: cat.id,
-            storeCategoryId: cat.id,
-            name: cat.name || existing.name,
-            slug: cat.slug || existing.slug || toSlug(cat.name),
-            globalCategoryId: gId,
-            globalCategoryName:
-              cat.globalCategoryName ||
-              cat.global_category_name ||
-              matchedGlobal?.name ||
-              existing.globalCategoryName ||
-              '',
-            status: cat.status || existing.status || 'APPROVED',
-            isBackendCategory: true,
-            sellerId: cat.sellerId || cat.seller_id || targetSellerUuid,
-            suggestedTypes:
-              Array.isArray(cat.suggestedTypes) && cat.suggestedTypes.length > 0
-                ? cat.suggestedTypes
-                : existing.suggestedTypes || [],
+      const items = res?.items || res?.data?.items || res?.data || []
+      if (Array.isArray(items) && items.length > 0) {
+        items
+          .filter((cat) => {
+            const catSeller = cat.sellerId || cat.seller_id
+            return !catSeller || catSeller === activeSellerId
           })
-        })
+          .forEach((cat) => {
+            const key = String(cat.id)
+            const existing = combinedMap.get(key) || {}
+            const gId = cat.globalCategoryId || cat.global_category_id || existing.globalCategoryId
+            const matchedGlobal = globalCategoriesState.find((g) => g.id === gId)
+            combinedMap.set(key, {
+              ...existing,
+              id: cat.id,
+              storeCategoryId: cat.id,
+              name: cat.name || existing.name,
+              slug: cat.slug || existing.slug || toSlug(cat.name),
+              globalCategoryId: gId,
+              globalCategoryName:
+                cat.globalCategoryName ||
+                cat.global_category_name ||
+                matchedGlobal?.name ||
+                existing.globalCategoryName ||
+                '',
+              status: cat.status || existing.status || 'APPROVED',
+              isBackendCategory: true,
+              sellerId: cat.sellerId || cat.seller_id || activeSellerId,
+              suggestedTypes:
+                Array.isArray(cat.suggestedTypes) && cat.suggestedTypes.length > 0
+                  ? cat.suggestedTypes
+                  : existing.suggestedTypes || [],
+            })
+          })
+      }
+    } catch (err) {
+      console.info('Backend store categories API notice:', err?.message || err)
     }
-  } catch (err) {
-    console.info('Backend store categories API notice:', err?.message || err)
   }
 
   // 2. Fetch from /seller/categories?status=ALL&limit=100 (authoritative Supabase mapping & status)
@@ -793,7 +798,7 @@ export async function getSellerStoreCategories(sellerId) {
  */
 export async function saveSellerCategory(categoryInput) {
   const authUser = typeof getAuthUser === 'function' ? getAuthUser() : null
-  const sellerId = categoryInput.sellerId || authUser?.id || DEFAULT_SELLER_UUID
+  const sellerId = resolveValidSellerUuid(categoryInput?.sellerId) || null
 
   const generatedId = generateUuid()
   const generatedSlug = toSlug(categoryInput.slug || categoryInput.name)

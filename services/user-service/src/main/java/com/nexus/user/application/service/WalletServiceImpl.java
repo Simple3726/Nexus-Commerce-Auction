@@ -13,6 +13,7 @@ import com.nexus.user.infrastructure.persistence.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -39,6 +40,9 @@ public class WalletServiceImpl implements WalletService {
     private final VnPayProperties vnPayProperties;
     private final StringRedisTemplate redisTemplate;
     private final DomainEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private AdminAuditLogService auditLogService;
 
     private static final DateTimeFormatter VNPAY_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
@@ -348,6 +352,209 @@ public class WalletServiceImpl implements WalletService {
     public Page<PayoutResponse> getMyPayoutRequests(UUID userId, Pageable pageable) {
         return payoutRequestRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
                 .map(PayoutResponse::fromEntity);
+    }
+
+    @Override
+    @Transactional
+    public WalletEscrowResponse payOrderFromWallet(UUID buyerId, PayOrderFromWalletRequest request) {
+        String description = (request.description() != null && !request.description().isBlank())
+                ? request.description().trim()
+                : "Thanh toán đơn hàng #" + request.orderId() + " qua Ví Mua Hàng (Escrow)";
+        return processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyerId)
+                .operation("DEBIT_BUYER")
+                .amount(request.amount())
+                .referenceId(request.orderId())
+                .referenceType("ORDER_PAYMENT")
+                .description(description)
+                .build());
+    }
+
+    @Override
+    @Transactional
+    public WalletEscrowResponse processEscrowOperation(WalletEscrowRequest request) {
+        if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_INVALID_AMOUNT);
+        }
+
+        String op = request.operation() != null ? request.operation().trim().toUpperCase() : "DEBIT_BUYER";
+        String walletType = "CREDIT_SELLER".equals(op) ? "SELLER" : "BUYER";
+
+        WalletJpaEntity wallet = ensureWalletExistsByType(request.userId(), walletType);
+        if (!"ACTIVE".equalsIgnoreCase(wallet.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Wallet is not active");
+        }
+
+        String defaultRefType = switch (op) {
+            case "HOLD_BUYER" -> "ESCROW_HOLD";
+            case "RELEASE_HOLD" -> "ESCROW_HOLD_RELEASE";
+            case "CREDIT_SELLER" -> "ESCROW_RELEASE";
+            case "REFUND_BUYER" -> "REFUND";
+            default -> "ORDER_PAYMENT";
+        };
+        String refType = (request.referenceType() != null && !request.referenceType().isBlank())
+                ? request.referenceType().trim().toUpperCase()
+                : defaultRefType;
+
+        Optional<WalletTransactionJpaEntity> existingTx =
+                transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                        wallet.getId(), request.referenceId(), refType);
+        if (existingTx.isPresent()) {
+            WalletTransactionJpaEntity tx = existingTx.get();
+            log.info("Idempotent replay for wallet escrow op={}, walletId={}, referenceId={}",
+                    op, wallet.getId(), request.referenceId());
+            return WalletEscrowResponse.builder()
+                    .transactionId(tx.getId())
+                    .walletId(wallet.getId())
+                    .userId(wallet.getUserId())
+                    .walletType(wallet.getType())
+                    .operation(op)
+                    .referenceId(tx.getReferenceId())
+                    .referenceType(tx.getReferenceType())
+                    .amount(tx.getAmount())
+                    .balanceBefore(tx.getBalanceBefore())
+                    .balanceAfter(tx.getBalanceAfter())
+                    .holdBalance(wallet.getHoldBalance())
+                    .availableBalance(wallet.getBalance().subtract(wallet.getHoldBalance()))
+                    .status(tx.getStatus())
+                    .idempotentReplay(true)
+                    .processedAt(tx.getCreatedAt() != null ? tx.getCreatedAt() : Instant.now())
+                    .build();
+        }
+
+        BigDecimal amount = request.amount();
+        BigDecimal balanceBefore = wallet.getBalance();
+        BigDecimal balanceAfter = balanceBefore;
+        BigDecimal holdBefore = wallet.getHoldBalance() != null ? wallet.getHoldBalance() : BigDecimal.ZERO;
+        BigDecimal holdAfter = holdBefore;
+        String direction;
+
+        switch (op) {
+            case "DEBIT_BUYER" -> {
+                BigDecimal available = balanceBefore.subtract(holdBefore);
+                if (available.compareTo(amount) < 0) {
+                    throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+                }
+                balanceAfter = balanceBefore.subtract(amount);
+                direction = "DEBIT";
+            }
+            case "HOLD_BUYER" -> {
+                BigDecimal available = balanceBefore.subtract(holdBefore);
+                if (available.compareTo(amount) < 0) {
+                    throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+                }
+                holdAfter = holdBefore.add(amount);
+                direction = "DEBIT";
+            }
+            case "RELEASE_HOLD" -> {
+                holdAfter = holdBefore.subtract(amount).max(BigDecimal.ZERO);
+                direction = "CREDIT";
+            }
+            case "SETTLE_HOLD" -> {
+                if (balanceBefore.compareTo(amount) < 0) {
+                    throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+                }
+                holdAfter = holdBefore.subtract(amount).max(BigDecimal.ZERO);
+                balanceAfter = balanceBefore.subtract(amount);
+                direction = "DEBIT";
+            }
+            case "CREDIT_SELLER", "REFUND_BUYER" -> {
+                balanceAfter = balanceBefore.add(amount);
+                direction = "CREDIT";
+            }
+            default -> throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED, "Unsupported escrow operation: " + op);
+        }
+
+        wallet.setBalance(balanceAfter);
+        wallet.setHoldBalance(holdAfter);
+        walletRepository.save(wallet);
+
+        String description = (request.description() != null && !request.description().isBlank())
+                ? request.description().trim()
+                : ("Giao dịch Escrow " + op + " cho tham chiếu " + request.referenceId());
+
+        WalletTransactionJpaEntity tx = WalletTransactionJpaEntity.builder()
+                .walletId(wallet.getId())
+                .referenceId(request.referenceId())
+                .referenceType(refType)
+                .amount(amount)
+                .balanceBefore(balanceBefore)
+                .balanceAfter(balanceAfter)
+                .direction(direction)
+                .status("COMPLETED")
+                .description(description)
+                .build();
+        WalletTransactionJpaEntity savedTx = transactionRepository.save(tx);
+
+        eventPublisher.publish("WALLET", wallet.getId().toString(), "user.wallet_escrow_processed.v1", Map.of(
+                "transactionId", savedTx.getId() != null ? savedTx.getId().toString() : UUID.randomUUID().toString(),
+                "walletId", wallet.getId().toString(),
+                "userId", wallet.getUserId().toString(),
+                "walletType", wallet.getType(),
+                "operation", op,
+                "referenceId", request.referenceId(),
+                "referenceType", refType,
+                "amount", amount,
+                "balanceAfter", balanceAfter,
+                "holdBalance", holdAfter
+        ));
+
+        if (auditLogService != null) {
+            try {
+                auditLogService.recordAudit(
+                        "WALLET_ESCROW_" + op,
+                        "financial",
+                        request.userId().toString(),
+                        wallet.getType() + " Wallet Owner",
+                        wallet.getType(),
+                        "127.0.0.1",
+                        "WALLET_ESCROW",
+                        request.referenceId(),
+                        Map.of(
+                                "walletId", wallet.getId().toString(),
+                                "operation", op,
+                                "amount", amount,
+                                "referenceId", request.referenceId(),
+                                "referenceType", refType,
+                                "balanceBefore", balanceBefore,
+                                "balanceAfter", balanceAfter
+                        )
+                );
+            } catch (Exception ignored) {}
+        }
+
+        return WalletEscrowResponse.builder()
+                .transactionId(savedTx.getId())
+                .walletId(wallet.getId())
+                .userId(wallet.getUserId())
+                .walletType(wallet.getType())
+                .operation(op)
+                .referenceId(request.referenceId())
+                .referenceType(refType)
+                .amount(amount)
+                .balanceBefore(balanceBefore)
+                .balanceAfter(balanceAfter)
+                .holdBalance(holdAfter)
+                .availableBalance(balanceAfter.subtract(holdAfter))
+                .status("COMPLETED")
+                .idempotentReplay(false)
+                .processedAt(savedTx.getCreatedAt() != null ? savedTx.getCreatedAt() : Instant.now())
+                .build();
+    }
+
+    private WalletJpaEntity ensureWalletExistsByType(UUID userId, String type) {
+        return walletRepository.findByUserIdAndType(userId, type)
+                .orElseGet(() -> {
+                    WalletJpaEntity created = WalletJpaEntity.builder()
+                            .userId(userId)
+                            .type(type)
+                            .currency("VND")
+                            .balance(BigDecimal.ZERO)
+                            .holdBalance(BigDecimal.ZERO)
+                            .status("ACTIVE")
+                            .build();
+                    return walletRepository.save(created);
+                });
     }
 
     private void ensureBuyerWalletExists(UUID userId) {
