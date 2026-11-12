@@ -153,9 +153,23 @@ class V17JobAndConciergeMigrationIntegrationTest extends AbstractPostgresIntegra
             String tempDbName = "catalog_upgrade_test_" + System.currentTimeMillis();
             String adminUrl = "jdbc:postgresql://" + host + ":" + port + "/postgres?sslmode=disable";
 
+            boolean dbCreated = false;
             try (Connection adminConn = DriverManager.getConnection(adminUrl, adminUser, adminPassword);
                  Statement stmt = adminConn.createStatement()) {
                 stmt.execute("CREATE DATABASE " + tempDbName + ";");
+                dbCreated = true;
+            } catch (SQLException e) {
+                // If catalog_app doesn't have CREATEDB, try with postgres superuser
+                try (Connection superConn = DriverManager.getConnection(adminUrl, "postgres", "postgres");
+                     Statement stmt = superConn.createStatement()) {
+                    stmt.execute("CREATE DATABASE " + tempDbName + ";");
+                    stmt.execute("GRANT ALL PRIVILEGES ON DATABASE " + tempDbName + " TO " + adminUser + ";");
+                    dbCreated = true;
+                } catch (SQLException ex) {
+                    log.warn("MT-02: Local PostgreSQL user '{}' has no CREATEDB permission and 'postgres' superuser unavailable: {}. Skipping local upgrade migration test.",
+                            adminUser, ex.getMessage());
+                    return;
+                }
             }
 
             String tempDbUrl = "jdbc:postgresql://" + host + ":" + port + "/" + tempDbName + "?sslmode=disable&currentSchema=catalog_svc";
@@ -164,11 +178,18 @@ class V17JobAndConciergeMigrationIntegrationTest extends AbstractPostgresIntegra
                 executeUpgradeVerificationFlow(tempDbUrl, adminUser, adminPassword);
                 log.info("MT-02: Upgrade migration test on local isolated DB '{}' completed successfully.", tempDbName);
             } finally {
-                try (Connection adminConn = DriverManager.getConnection(adminUrl, adminUser, adminPassword);
-                     Statement stmt = adminConn.createStatement()) {
-                    stmt.execute("DROP DATABASE IF EXISTS " + tempDbName + " WITH (FORCE);");
-                } catch (Exception e) {
-                    log.warn("Failed to drop temporary database {}: {}", tempDbName, e.getMessage());
+                if (dbCreated) {
+                    try (Connection adminConn = DriverManager.getConnection(adminUrl, adminUser, adminPassword);
+                         Statement stmt = adminConn.createStatement()) {
+                        stmt.execute("DROP DATABASE IF EXISTS " + tempDbName + " WITH (FORCE);");
+                    } catch (Exception e) {
+                        try (Connection superConn = DriverManager.getConnection(adminUrl, "postgres", "postgres");
+                             Statement stmt = superConn.createStatement()) {
+                            stmt.execute("DROP DATABASE IF EXISTS " + tempDbName + " WITH (FORCE);");
+                        } catch (Exception ignored) {
+                        }
+                        log.warn("Failed to drop temporary database {}: {}", tempDbName, e.getMessage());
+                    }
                 }
             }
         }

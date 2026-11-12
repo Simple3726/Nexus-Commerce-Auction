@@ -31,8 +31,10 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.svc || '_app') THEN
       EXECUTE format(
-        'CREATE ROLE %I LOGIN NOINHERIT CONNECTION LIMIT %s PASSWORD %L',
+        'CREATE ROLE %I LOGIN CREATEDB NOINHERIT CONNECTION LIMIT %s PASSWORD %L',
         r.svc || '_app', r.conn_limit, r.pwd);
+    ELSE
+      EXECUTE format('ALTER ROLE %I CREATEDB', r.svc || '_app');
     END IF;
 
     -- postgres cần là member để ALTER SCHEMA ... OWNER
