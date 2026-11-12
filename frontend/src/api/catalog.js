@@ -1810,7 +1810,6 @@ export const searchProducts = async (params = {}) => {
     if (params.brand) {
       queryParams.append('brand', params.brand.trim());
     }
-    }
     if (params.sort) {
       queryParams.append('sort', params.sort);
     }
