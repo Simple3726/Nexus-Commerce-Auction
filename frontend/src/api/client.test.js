@@ -58,5 +58,37 @@ describe('API client active user UUID resolution', () => {
     const [, options] = fetchMock.mock.calls[0]
     expect(options.headers['X-User-Id']).toBeUndefined()
   })
+
+  it('defaults to credentials: "omit" to prevent sending large cookies that cause HTTP 431', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ ok: true }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await request('/search', { method: 'GET', skipAuthRedirect: true })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, options] = fetchMock.mock.calls[0]
+    expect(options.credentials).toBe('omit')
+  })
+
+  it('allows overriding credentials when explicitly provided in options', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ ok: true }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await request('/search', { method: 'GET', credentials: 'include', skipAuthRedirect: true })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, options] = fetchMock.mock.calls[0]
+    expect(options.credentials).toBe('include')
+  })
 })
 
