@@ -575,7 +575,7 @@ function AddSellerCategoryModalDialog({
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!name.trim()) {
-      setError('Please enter a store category name at the top of the form.')
+      setError('Vui lòng nhập tên danh mục cửa hàng ở đầu biểu mẫu.')
       nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       nameInputRef.current?.focus()
       return
@@ -593,7 +593,7 @@ function AddSellerCategoryModalDialog({
         const l2 = proposedL2.trim()
         const l3 = proposedL3.trim()
         if (!l1 || !l2) {
-          setError('Please enter at least Level 1 Master and Level 2 Sub-category.')
+          setError('Vui lòng nhập tối thiểu Danh mục gốc Cấp 1 và Danh mục phụ Cấp 2.')
           setIsSubmitting(false)
           return
         }
@@ -632,7 +632,7 @@ function AddSellerCategoryModalDialog({
           }
           return types
         })(),
-        requestReason: mappingMode === 'PROPOSE_NEW' ? (`[PROPOSED_TREE: ${fullPathName}] ${requestReason.trim() || 'Seller proposed new category taxonomy tree'}`.trim()) : null,
+        requestReason: mappingMode === 'PROPOSE_NEW' ? (`[PROPOSED_TREE: ${fullPathName}] ${requestReason.trim() || 'Người bán đề xuất cây danh mục mới'}`.trim()) : null,
         status: 'PENDING',
       }
 
@@ -650,7 +650,7 @@ function AddSellerCategoryModalDialog({
         err?.response?.data?.message ||
         err?.message ||
         err?.error?.message ||
-        'Failed to save store category.'
+        'Không thể lưu danh mục cửa hàng.'
       setError(message)
     } finally {
       setIsSubmitting(false)
@@ -672,12 +672,12 @@ function AddSellerCategoryModalDialog({
             </div>
             <div>
               <h3 className="font-bold text-[#222222] text-base">
-                {categoryToEdit ? 'Edit Store Category' : 'Add New Category'}
+                {categoryToEdit ? 'Chỉnh sửa danh mục cửa hàng' : 'Thêm danh mục mới'}
               </h3>
               <p className="text-xs text-[#737373]">
                 {categoryToEdit
-                  ? 'Update category settings and global mapping'
-                  : 'Create a custom category for your store'}
+                  ? 'Cập nhật thiết lập danh mục và liên kết danh mục sàn'
+                  : 'Tạo danh mục riêng cho cửa hàng của bạn'}
               </p>
             </div>
           </div>
@@ -702,7 +702,7 @@ function AddSellerCategoryModalDialog({
           {/* Category Name */}
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1.5">
-              Category Name <span className="text-red-500">*</span>
+              Tên danh mục <span className="text-red-500">*</span>
             </label>
             <input
               ref={nameInputRef}
@@ -712,7 +712,7 @@ function AddSellerCategoryModalDialog({
                 handleNameChange(e.target.value)
                 if (error) setError(null)
               }}
-              placeholder="e.g. Vintage Planar Headphones, Custom Mechanical Keyboards..."
+              placeholder="VD: Tai nghe từ phẳng cổ điển, Bàn phím cơ Custom..."
               className="w-full px-3.5 py-2 text-xs sm:text-sm bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:bg-white focus:ring-1 focus:ring-[#E46E2E] transition-all"
               required
               autoFocus
@@ -722,7 +722,7 @@ function AddSellerCategoryModalDialog({
           {/* URL Slug Preview */}
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1.5">
-              Slug Identifier
+              Định danh đường dẫn (Slug)
             </label>
             <div className="flex items-center px-3 py-2 bg-[#F2EFE9] border border-[#E5E2DA] rounded-xl text-xs font-mono text-[#555555]">
               <span className="text-[#888888]">/store/categories/</span>
@@ -730,7 +730,7 @@ function AddSellerCategoryModalDialog({
                 type="text"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
-                placeholder="category-slug"
+                placeholder="duong-dan-danh-muc"
                 className="bg-transparent text-[#222222] font-semibold focus:outline-none flex-1"
               />
             </div>
@@ -740,7 +740,7 @@ function AddSellerCategoryModalDialog({
           <div ref={containerRef}>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-semibold text-[#222222] flex items-center gap-1.5">
-                <span>Global Taxonomy Mapping</span>
+                <span>Liên kết Danh mục chuẩn của Sàn</span>
                 <span className="text-red-500">*</span>
               </label>
               <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
@@ -749,7 +749,7 @@ function AddSellerCategoryModalDialog({
                   : 'text-emerald-700 bg-emerald-50 border-emerald-200'
               }`}>
                 <Icon name={mappingMode === 'PROPOSE_NEW' ? 'pending_actions' : 'check'} className="size-3" />
-                {mappingMode === 'PROPOSE_NEW' ? 'Pending Admin Approval' : 'Nexus Catalog Standard'}
+                {mappingMode === 'PROPOSE_NEW' ? 'Chờ Quản trị viên duyệt' : 'Chuẩn Danh mục Nexus'}
               </span>
             </div>
 
@@ -765,7 +765,7 @@ function AddSellerCategoryModalDialog({
                 }`}
               >
                 <Icon name="check_circle" className={`size-3.5 ${mappingMode === 'STANDARD' ? 'text-emerald-600' : 'text-neutral-400'}`} />
-                <span>Select Standard Catalog</span>
+                <span>Chọn danh mục chuẩn</span>
               </button>
               <button
                 type="button"
@@ -785,7 +785,7 @@ function AddSellerCategoryModalDialog({
                 }`}
               >
                 <Icon name="add_circle" className="size-3.5" />
-                <span>Propose New Tree (Submit for Review)</span>
+                <span>Đề xuất cây mới (Gửi duyệt)</span>
               </button>
             </div>
 
@@ -796,20 +796,20 @@ function AddSellerCategoryModalDialog({
                     <Icon name="account_tree" className="size-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#222222]">Propose New Category Hierarchy for Catalog</h4>
-                    <p className="text-[11px] text-[#737373]">Propose a 3-level taxonomy hierarchy for Administrator review and approval</p>
+                    <h4 className="text-xs font-bold text-[#222222]">Đề xuất cây phân cấp danh mục mới lên Sàn</h4>
+                    <p className="text-[11px] text-[#737373]">Đề xuất cấu trúc phân loại 3 cấp để Quản trị viên xem xét và phê duyệt</p>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-[#444444] uppercase tracking-wider mb-1">
-                    1. PROPOSED LEVEL 1 MASTER CATEGORY <span className="text-red-500">*</span>
+                    1. DANH MỤC GỐC CẤP 1 ĐỀ XUẤT <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={proposedL1}
                     onChange={(e) => setProposedL1(e.target.value)}
-                    placeholder="e.g., Home & Living, Books & Stationery, Consumer Electronics..."
+                    placeholder="VD: Đồ gia dụng & Đời sống, Sách & Văn phòng phẩm, Điện tử tiêu dùng..."
                     className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
                     required={mappingMode === 'PROPOSE_NEW'}
                   />
@@ -817,13 +817,13 @@ function AddSellerCategoryModalDialog({
 
                 <div>
                   <label className="block text-[11px] font-bold text-[#444444] uppercase tracking-wider mb-1">
-                    2. PROPOSED LEVEL 2 SUB-CATEGORY <span className="text-red-500">*</span>
+                    2. DANH MỤC PHỤ CẤP 2 ĐỀ XUẤT <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={proposedL2}
                     onChange={(e) => setProposedL2(e.target.value)}
-                    placeholder="e.g., Interior Decor, Kitchenware, Audio Gear..."
+                    placeholder="VD: Trang trí nội thất, Đồ dùng nhà bếp, Thiết bị âm thanh..."
                     className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
                     required={mappingMode === 'PROPOSE_NEW'}
                   />
@@ -831,26 +831,26 @@ function AddSellerCategoryModalDialog({
 
                 <div>
                   <label className="block text-[11px] font-bold text-[#444444] uppercase tracking-wider mb-1">
-                    3. PROPOSED LEVEL 3 SPECIALIZED CLASSIFICATION
+                    3. PHÂN LOẠI CHUYÊN SÂU CẤP 3 ĐỀ XUẤT
                   </label>
                   <input
                     type="text"
                     value={proposedL3}
                     onChange={(e) => setProposedL3(e.target.value)}
-                    placeholder="e.g., Scented Candles & Essential Oils, Ambient Lighting..."
+                    placeholder="VD: Nến thơm & Tinh dầu, Đèn trang trí nghệ thuật..."
                     className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-[#444444] uppercase tracking-wider mb-1">
-                    PROPOSAL REASON / NOTE FOR ADMIN
+                    LÝ DO ĐỀ XUẤT / GHI CHÚ CHO QUẢN TRỊ VIÊN
                   </label>
                   <textarea
                     rows={2}
                     value={requestReason}
                     onChange={(e) => setRequestReason(e.target.value)}
-                    placeholder="Describe your store merchandise to expedite Admin approval..."
+                    placeholder="Mô tả ngành hàng của bạn để Quản trị viên phê duyệt nhanh hơn..."
                     className="w-full px-3 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] resize-none"
                   />
                 </div>
@@ -859,10 +859,10 @@ function AddSellerCategoryModalDialog({
                 <div className="p-2.5 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-1">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800">
                     <Icon name="pending_actions" className="size-3.5 text-amber-600 shrink-0" />
-                    <span>Hierarchy submitted for approval (Status: PENDING):</span>
+                    <span>Cây phân cấp gửi duyệt (Trạng thái: CHỜ DUYỆT):</span>
                   </div>
                   <div className="font-mono text-xs text-[#222222] pl-5 break-words">
-                    {proposedL1.trim() || '[Level 1]'} <span className="text-[#999999]">›</span> {proposedL2.trim() || '[Level 2]'} {proposedL3.trim() && <> <span className="text-[#999999]">›</span> {proposedL3.trim()}</>}
+                    {proposedL1.trim() || '[Cấp 1]'} <span className="text-[#999999]">›</span> {proposedL2.trim() || '[Cấp 2]'} {proposedL3.trim() && <> <span className="text-[#999999]">›</span> {proposedL3.trim()}</>}
                   </div>
                 </div>
               </div>
@@ -873,9 +873,9 @@ function AddSellerCategoryModalDialog({
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[11px] font-bold text-[#444444] uppercase tracking-wider flex items-center gap-1.5">
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">1</span>
-                    <span>Level 1 • Master Category</span>
+                    <span>Cấp 1 • Danh mục gốc</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Select standard category</span>
+                  <span className="text-[10px] text-[#737373]">Chọn danh mục chuẩn</span>
                 </div>
 
                 <button
@@ -892,7 +892,7 @@ function AddSellerCategoryModalDialog({
                       <Icon name={currentLevel1?.icon || 'category'} className="size-3.5" />
                     </div>
                     <span className="font-semibold text-[#222222] truncate">
-                      {currentLevel1?.name || 'Select Level 1 Category...'}
+                      {currentLevel1?.name || 'Chọn danh mục Cấp 1...'}
                     </span>
                   </div>
                   <Icon
@@ -937,9 +937,9 @@ function AddSellerCategoryModalDialog({
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[11px] font-bold text-[#444444] uppercase tracking-wider flex items-center gap-1.5">
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">2</span>
-                    <span>Level 2 • Sub-Category</span>
+                    <span>Cấp 2 • Danh mục phụ</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Select standard category</span>
+                  <span className="text-[10px] text-[#737373]">Chọn danh mục chuẩn</span>
                 </div>
 
                 <button
@@ -954,7 +954,7 @@ function AddSellerCategoryModalDialog({
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="w-2 h-2 rounded-full bg-[#E46E2E]/80 shrink-0"></span>
                     <span className="font-semibold text-[#222222] truncate">
-                      {currentLevel2?.name || 'Select Level 2 Sub-Category...'}
+                      {currentLevel2?.name || 'Chọn danh mục phụ Cấp 2...'}
                     </span>
                   </div>
                   <Icon
@@ -996,9 +996,9 @@ function AddSellerCategoryModalDialog({
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[11px] font-bold text-[#444444] uppercase tracking-wider flex items-center gap-1.5">
                     <span className="w-4 h-4 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center text-[10px] font-black">3</span>
-                    <span>Level 3 • Specialized Classification</span>
+                    <span>Cấp 3 • Phân loại chuyên sâu</span>
                   </label>
-                  <span className="text-[10px] text-[#737373]">Select standard category</span>
+                  <span className="text-[10px] text-[#737373]">Chọn danh mục chuẩn</span>
                 </div>
 
                 <button
@@ -1013,7 +1013,7 @@ function AddSellerCategoryModalDialog({
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                     <span className="font-semibold text-[#222222] truncate">
-                      {currentLevel3?.name || 'Select Level 3 Classification...'}
+                      {currentLevel3?.name || 'Chọn phân loại Cấp 3...'}
                     </span>
                   </div>
                   <Icon
@@ -1061,14 +1061,14 @@ function AddSellerCategoryModalDialog({
               <div className="pt-1 px-0.5 flex items-center justify-between text-[11px] text-[#737373]">
                 <span className="flex items-center gap-1">
                   <Icon name="help" className="size-3 text-[#E46E2E]" />
-                  <span>Can't find the category you need?</span>
+                  <span>Không tìm thấy danh mục bạn cần?</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowProposeNote(!showProposeNote)}
                   className="font-medium text-[#E46E2E] hover:underline cursor-pointer"
                 >
-                  {showProposeNote ? 'Hide Guide' : 'Propose New Category'}
+                  {showProposeNote ? 'Ẩn hướng dẫn' : 'Đề xuất danh mục mới'}
                 </button>
               </div>
 
@@ -1076,10 +1076,10 @@ function AddSellerCategoryModalDialog({
                 <div className="p-2.5 bg-orange-50/60 border border-orange-100 rounded-lg text-[11px] text-[#737373] space-y-1 animate-in fade-in duration-150">
                   <div className="font-semibold text-[#E46E2E] flex items-center gap-1">
                     <Icon name="info" className="size-3.5" />
-                    <span>Nexus Global Catalog Standardization Policy</span>
+                    <span>Chính sách chuẩn hóa Danh mục Sàn Nexus</span>
                   </div>
                   <p>
-                    To ensure catalog taxonomy integrity across the marketplace, the Global Taxonomy hierarchy is centrally governed by Administrators. You can select the closest matching category or propose a new hierarchy for Admin review.
+                    Để đảm bảo tính nhất quán của hệ thống danh mục trên toàn sàn, cây Danh mục chuẩn được Quản trị viên quản lý tập trung. Bạn có thể chọn danh mục gần nhất hoặc chuyển sang tab "Đề xuất cây mới" để gửi Quản trị viên phê duyệt.
                   </p>
                 </div>
               )}
@@ -1087,7 +1087,7 @@ function AddSellerCategoryModalDialog({
               {/* Hierarchy Breadcrumb Trail */}
               <div className="pt-2 border-t border-[#E5E2DA]/70 flex items-start gap-1.5 text-[11px] text-[#555555]">
                 <Icon name="account_tree" className="size-3.5 text-[#E46E2E] shrink-0 mt-0.5" />
-                <span className="font-semibold text-[#222222] shrink-0">Nexus Path:</span>
+                <span className="font-semibold text-[#222222] shrink-0">Đường dẫn Nexus:</span>
                 <span className="text-[#E46E2E] font-medium break-words leading-relaxed flex-1">
                   {currentLevel1?.name} <span className="text-[#999999] mx-0.5">›</span> {currentLevel2?.name} <span className="text-[#999999] mx-0.5">›</span> {currentLevel3?.name}
                 </span>
@@ -1112,13 +1112,13 @@ function AddSellerCategoryModalDialog({
           {/* Description */}
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1.5">
-              Description <span className="text-[#888888] font-normal">(Optional)</span>
+              Mô tả <span className="text-[#888888] font-normal">(Tùy chọn)</span>
             </label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Brief description of the product types included in this category..."
+              placeholder="Mô tả ngắn gọn về các dòng sản phẩm thuộc danh mục này..."
               className="w-full px-3.5 py-2 text-xs sm:text-sm bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:bg-white focus:ring-1 focus:ring-[#E46E2E] transition-all resize-none"
             />
           </div>
@@ -1126,7 +1126,7 @@ function AddSellerCategoryModalDialog({
           {/* Suggested Product Classification Types */}
           <div>
             <label className="block text-xs font-semibold text-[#222222] mb-1.5">
-              Suggested Types / Attributes
+              Kiểu dáng / Thuộc tính gợi ý
             </label>
             <div className="flex gap-2 mb-2">
               <input
@@ -1139,7 +1139,7 @@ function AddSellerCategoryModalDialog({
                     handleAddType()
                   }
                 }}
-                placeholder="Add classification type (e.g., Wireless, Over-Ear)..."
+                placeholder="Thêm thuộc tính phân loại (VD: Không dây, Over-Ear)..."
                 className="flex-1 px-3 py-1.5 text-xs bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:bg-white"
               />
               <button
@@ -1147,7 +1147,7 @@ function AddSellerCategoryModalDialog({
                 onClick={handleAddType}
                 className="px-3 py-1.5 text-xs font-semibold bg-[#F2EFE9] hover:bg-[#E5E2DA] text-[#222222] rounded-xl transition-colors cursor-pointer"
               >
-                + Add
+                + Thêm
               </button>
             </div>
 
@@ -1170,7 +1170,7 @@ function AddSellerCategoryModalDialog({
               ))}
               {types.length === 0 && (
                 <span className="text-xs text-[#999999] italic">
-                  No attributes specified yet.
+                  Chưa có thuộc tính nào được thêm.
                 </span>
               )}
             </div>
@@ -1192,7 +1192,7 @@ function AddSellerCategoryModalDialog({
               disabled={isSubmitting}
               className="px-4 py-2 text-xs font-semibold text-[#555555] hover:text-[#222222] hover:bg-[#E5E2DA]/50 rounded-xl transition-colors cursor-pointer"
             >
-              Cancel
+              Hủy
             </button>
             <button
               type="button"
@@ -1203,12 +1203,12 @@ function AddSellerCategoryModalDialog({
               {isSubmitting ? (
                 <>
                   <Icon name="progress_activity" className="size-4 animate-spin" />
-                  <span>Saving...</span>
+                  <span>Đang lưu...</span>
                 </>
               ) : (
                 <>
                   <Icon name="check" className="size-4" />
-                  <span>{mappingMode === 'PROPOSE_NEW' ? 'Submit Category Hierarchy for Admin Review' : (categoryToEdit ? 'Save Changes' : 'Create Category')}</span>
+                  <span>{mappingMode === 'PROPOSE_NEW' ? 'Gửi cây danh mục chờ Quản trị viên duyệt' : (categoryToEdit ? 'Lưu thay đổi' : 'Tạo danh mục')}</span>
                 </>
               )}
             </button>

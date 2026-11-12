@@ -114,6 +114,43 @@ async function performTokenRefresh() {
         localStorage.setItem('nexus_refresh_token', newRefreshToken)
       }
     }
+
+    try {
+      if (accessToken) {
+        const parts = accessToken.split('.')
+        if (parts.length >= 2) {
+          let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+          while (base64.length % 4 !== 0) base64 += '='
+          const decodedStr = decodeURIComponent(
+            window.atob(base64)
+              .split('')
+              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+              .join('')
+          )
+          const payload = JSON.parse(decodedStr)
+          let currentSess = {}
+          try {
+            currentSess = JSON.parse(sessionStorage.getItem('nexus_user') || '{}')
+          } catch {
+            currentSess = {}
+          }
+          const updatedUser = {
+            ...currentSess,
+            id: payload.userId || payload.user_id || payload.sub || payload.id || currentSess.id,
+            email: payload.email || payload.sub || currentSess.email,
+            role: (payload.role || currentSess.role || 'BUYER').toUpperCase().trim(),
+            name: payload.name || payload.fullName || currentSess.name || 'User',
+          }
+          sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser))
+          if (window.localStorage && localStorage.getItem('nexus_user')) {
+            localStorage.setItem('nexus_user', JSON.stringify(updatedUser))
+          }
+          window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }))
+        }
+      }
+    } catch {
+      // ignore
+    }
   }
 
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
@@ -165,19 +202,9 @@ function resolveActiveUserId(token) {
       window.localStorage?.getItem('nexus_user')
     if (!rawUser) return null
     const parsed = JSON.parse(rawUser)
-    if (parsed?.id && UUID_PATTERN.test(String(parsed.id))) {
-      return String(parsed.id)
-    }
-    const role = String(parsed?.role || '').toUpperCase()
-    const email = String(parsed?.email || '').toLowerCase()
-    if (role === 'SELLER' || email.includes('seller')) {
-      return 'f6937ab2-3675-4239-aee8-03a19bd4b439'
-    }
-    if (role === 'ADMIN' || email.includes('admin')) {
-      return '0c11b6db-53ea-4646-9034-5d327b77553c'
-    }
-    if (role === 'BUYER' || email) {
-      return 'f5f30d34-57fc-4561-822b-0162836da677'
+    const candidateId = parsed?.id || parsed?.userId || parsed?.user_id
+    if (candidateId && UUID_PATTERN.test(String(candidateId))) {
+      return String(candidateId)
     }
   } catch {
     // ignore

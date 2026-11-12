@@ -380,6 +380,90 @@ export function buildOrderCheckpoints({ status, createdAt, paidAt, cancelledAt, 
 }
 
 /**
+ * Parses a shippingAddress field that may arrive as a JSON object, a serialized
+ * JSON string from the backend, or a plain text address string.
+ */
+function parseRawAddressObject(raw) {
+  if (!raw) return null
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed
+        }
+      } catch {
+        // Fallback to plain string handling below
+      }
+    }
+  }
+  return null
+}
+
+function buildDeduplicatedAdminLine(addrObj) {
+  const parts = []
+  for (const candidate of [addrObj.ward, addrObj.district, addrObj.city, addrObj.province]) {
+    const value = typeof candidate === 'string' ? candidate.trim() : ''
+    if (value && !parts.some((p) => p.toLowerCase() === value.toLowerCase())) {
+      parts.push(value)
+    }
+  }
+  const country = typeof addrObj.country === 'string' ? addrObj.country.trim() : ''
+  if (country && !['vietnam', 'việt nam', 'vn'].includes(country.toLowerCase())) {
+    if (!parts.some((p) => p.toLowerCase() === country.toLowerCase())) {
+      parts.push(country)
+    }
+  }
+  return parts.join(', ')
+}
+
+function normalizeDestination(rawAddr, receiver, note) {
+  const addrObj = parseRawAddressObject(rawAddr)
+
+  let recipientName = 'Người nhận'
+  let phone = ''
+  let addressLines = []
+
+  if (addrObj) {
+    recipientName =
+      addrObj.fullName || addrObj.recipientName || addrObj.name || recipientName
+    phone = addrObj.phone || addrObj.phoneNumber || ''
+    const street =
+      addrObj.street || addrObj.streetAddress || addrObj.addressLine || addrObj.address || ''
+    const regionLine = buildDeduplicatedAdminLine(addrObj)
+    addressLines = [street.trim(), regionLine].filter(Boolean)
+  } else if (typeof rawAddr === 'string' && rawAddr.trim()) {
+    addressLines = [rawAddr.trim()]
+  }
+
+  if (receiver && typeof receiver === 'object') {
+    recipientName = receiver.fullName || receiver.name || recipientName
+    phone = receiver.phone || phone
+    const receiverStreet = receiver.address || receiver.street || ''
+    const receiverRegion = buildDeduplicatedAdminLine(receiver)
+    const receiverLines = [receiverStreet.trim(), receiverRegion].filter(Boolean)
+    if (receiverLines.length > 0) {
+      addressLines = receiverLines
+    }
+  }
+
+  if (addressLines.length === 0) {
+    addressLines = ['Chưa cập nhật địa chỉ giao hàng']
+  }
+
+  return {
+    recipientName,
+    collectorTier: 'Khách hàng NEXUS',
+    phone,
+    addressLines,
+    verifiedBadge: 'Địa chỉ nhận hàng',
+    specialInstruction: note || null,
+  }
+}
+
+/**
  * Normalizes a backend OrderResponse into the UI order shape.
  * Only real backend fields are mapped — nothing is invented client-side.
  */
@@ -409,35 +493,11 @@ export function normalizeOrderDetail(data, fallbackId) {
   }))
 
   const rawAddr = data.shippingAddress || data.shipping_address || ''
-  const destination = {
-    recipientName: typeof rawAddr === 'object' ? (rawAddr.fullName || rawAddr.recipientName || 'Người nhận') : 'Người nhận',
-    collectorTier: 'Khách hàng NEXUS',
-    phone: typeof rawAddr === 'object' ? (rawAddr.phone || rawAddr.phoneNumber || '') : '',
-    addressLines: typeof rawAddr === 'string'
-      ? (rawAddr ? [rawAddr] : ['Chưa cập nhật địa chỉ giao hàng'])
-      : [
-          rawAddr.street || rawAddr.streetAddress || rawAddr.addressLine || '',
-          [rawAddr.ward, rawAddr.district, rawAddr.city].filter(Boolean).join(', '),
-        ].filter(Boolean),
-    verifiedBadge: 'Địa chỉ nhận hàng',
-    specialInstruction: data.note || data.orderNote || null,
-  }
-  if (destination.addressLines.length === 0) {
-    destination.addressLines = ['Chưa cập nhật địa chỉ giao hàng']
-  }
+  const destination = normalizeDestination(rawAddr, data.receiver, data.note || data.orderNote)
 
-  let recipientName = destination.recipientName
-  let recipientPhone = destination.phone
-  let recipientAddress = destination.addressLines.join(', ')
-
-  if (data.receiver) {
-    recipientName = data.receiver.fullName || data.receiver.name || recipientName
-    recipientPhone = data.receiver.phone || recipientPhone
-    recipientAddress =
-      [data.receiver.address || data.receiver.street, data.receiver.ward, data.receiver.city]
-        .filter(Boolean)
-        .join(', ') || recipientAddress
-  }
+  const recipientName = destination.recipientName
+  const recipientPhone = destination.phone
+  const recipientAddress = destination.addressLines.join(', ')
 
   const rawTracking =
     data.trackingNumber ||
@@ -577,7 +637,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     discountAmount: toNumber(data.discountAmount ?? data.discount_amount),
     taxAmount: toNumber(data.taxAmount ?? data.tax_amount),
     totalAmount: toNumber(data.totalAmount ?? data.total_amount),
-    shippingAddress: typeof rawAddr === 'string' ? rawAddr : destination.addressLines.join(', '),
+    shippingAddress: recipientAddress,
     destination,
     receiver: {
       fullName: recipientName,
@@ -660,6 +720,88 @@ export function buildOrderTimeline(order) {
   })
 }
 
+const PLACEHOLDER_PRODUCT_TITLE_PATTERN =
+  /^(?:Product\s*[-–]\s*SKU-|Product\s+[0-9a-f-]{8,}|Sản phẩm$)/i
+
+function isPlaceholderTitle(title) {
+  const trimmed = String(title || '').trim()
+  return !trimmed || PLACEHOLDER_PRODUCT_TITLE_PATTERN.test(trimmed)
+}
+
+function extractProductImage(product) {
+  if (!product || typeof product !== 'object') return null
+  if (product.thumbnail) return product.thumbnail
+  if (product.imageUrl || product.image_url) return product.imageUrl || product.image_url
+  if (Array.isArray(product.images) && product.images.length > 0) {
+    const first = product.images[0]
+    return first?.imageUrl || first?.image_url || first?.url || null
+  }
+  return null
+}
+
+/**
+ * Resolves real catalog product titles (and missing thumbnails) whenever an
+ * order line item only holds a generated SKU placeholder such as "Product - SKU-...".
+ */
+async function enrichOrderListWithCatalog(orders) {
+  if (!Array.isArray(orders) || orders.length === 0) return orders
+
+  const pendingProductIds = new Set()
+  for (const order of orders) {
+    if (!Array.isArray(order?.items)) continue
+    for (const item of order.items) {
+      if (item?.productId && (isPlaceholderTitle(item.title) || !item.image)) {
+        pendingProductIds.add(String(item.productId))
+      }
+    }
+  }
+
+  if (pendingProductIds.size === 0) return orders
+
+  const catalogById = new Map()
+  await Promise.all(
+    Array.from(pendingProductIds).map(async (productId) => {
+      try {
+        const res = await request(`/products/${productId}`, { method: 'GET' })
+        const productData = res?.data || res
+        if (productData && (productData.name || productData.title || productData.productName)) {
+          catalogById.set(productId, productData)
+        }
+      } catch {
+        // Keep existing snapshot title if catalog-service is unavailable
+      }
+    })
+  )
+
+  if (catalogById.size === 0) return orders
+
+  return orders.map((order) => {
+    if (!Array.isArray(order?.items) || order.items.length === 0) return order
+    const enrichedItems = order.items.map((item) => {
+      const product = item?.productId ? catalogById.get(String(item.productId)) : null
+      if (!product) return item
+
+      const realTitle = product.name || product.title || product.productName
+      const resolvedTitle = isPlaceholderTitle(item.title) && realTitle ? realTitle : item.title
+      const resolvedImage = item.image || extractProductImage(product)
+
+      return {
+        ...item,
+        title: resolvedTitle,
+        productName: resolvedTitle,
+        image: resolvedImage,
+      }
+    })
+    return { ...order, items: enrichedItems }
+  })
+}
+
+async function enrichOrderWithCatalog(order) {
+  if (!order) return order
+  const [enriched] = await enrichOrderListWithCatalog([order])
+  return enriched
+}
+
 /**
  * Fetch dynamic order detail from backend API.
  * Endpoints: GET /api/v1/orders/:orderId (UUID or orderNumber)
@@ -673,7 +815,7 @@ export async function fetchOrderDetail(orderId) {
     method: 'GET',
   })
   const data = res?.data || res
-  return normalizeOrderDetail(data, cleanId)
+  return enrichOrderWithCatalog(normalizeOrderDetail(data, cleanId))
 }
 
 /**
@@ -691,9 +833,10 @@ export async function fetchOrders(params = {}) {
   const path = `/orders${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
   const data = res?.data || res
-  return Array.isArray(data)
+  const normalized = Array.isArray(data)
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
+  return enrichOrderListWithCatalog(normalized)
 }
 
 /**
@@ -726,9 +869,167 @@ export async function fetchSellerOrders(params = {}) {
   const path = `/seller/orders${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
   const data = res?.data || res
-  return Array.isArray(data)
+  const normalized = Array.isArray(data)
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
+  return enrichOrderListWithCatalog(normalized)
+}
+
+function toFiniteNumber(value, fallback = 0) {
+  const num = Number(value)
+  return Number.isFinite(num) ? num : fallback
+}
+
+export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
+  const data = raw?.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : raw || {}
+
+  const rawSeries =
+    data.series ||
+    data.points ||
+    data.timeline ||
+    data.breakdown ||
+    data.dailyRevenue ||
+    data.daily_revenue ||
+    data.items ||
+    []
+
+  const series = Array.isArray(rawSeries)
+    ? rawSeries.map((pt, index) => {
+        const direct = toFiniteNumber(
+          pt.directRevenue ?? pt.direct_revenue ?? pt.directAmount ?? pt.direct_amount ?? pt.direct ?? 0
+        )
+        const auction = toFiniteNumber(
+          pt.auctionRevenue ?? pt.auction_revenue ?? pt.auctionAmount ?? pt.auction_amount ?? pt.auction ?? 0
+        )
+        const hasTotal =
+          pt.totalRevenue !== undefined ||
+          pt.total_revenue !== undefined ||
+          pt.revenue !== undefined ||
+          pt.current !== undefined ||
+          pt.total !== undefined
+        const current = hasTotal
+          ? toFiniteNumber(
+              pt.totalRevenue ?? pt.total_revenue ?? pt.revenue ?? pt.current ?? pt.total ?? 0
+            )
+          : direct + auction
+        const previous = toFiniteNumber(
+          pt.previousRevenue ??
+            pt.previous_revenue ??
+            pt.previousTotal ??
+            pt.previous_total ??
+            pt.previous ??
+            0
+        )
+        const label = String(pt.label || pt.axisLabel || pt.period || pt.date || `#${index + 1}`)
+        const dayLabel = String(pt.dayLabel || pt.day_label || pt.tooltipLabel || label)
+        return {
+          label,
+          dayLabel,
+          current,
+          previous,
+          direct,
+          auction,
+        }
+      })
+    : []
+
+  const directRevenue = toFiniteNumber(
+    data.directRevenue ??
+      data.direct_revenue ??
+      data.directSalesRevenue ??
+      data.direct_sales_revenue ??
+      series.reduce((sum, item) => sum + item.direct, 0)
+  )
+  const auctionRevenue = toFiniteNumber(
+    data.auctionRevenue ??
+      data.auction_revenue ??
+      data.auctionSalesRevenue ??
+      data.auction_sales_revenue ??
+      series.reduce((sum, item) => sum + item.auction, 0)
+  )
+
+  const hasExplicitTotal =
+    data.totalRevenue !== undefined ||
+    data.total_revenue !== undefined ||
+    data.currentPeriodTotal !== undefined ||
+    data.current_period_total !== undefined ||
+    data.revenue !== undefined
+
+  const totalRevenue = hasExplicitTotal
+    ? toFiniteNumber(
+        data.totalRevenue ??
+          data.total_revenue ??
+          data.currentPeriodTotal ??
+          data.current_period_total ??
+          data.revenue ??
+          0
+      )
+    : directRevenue + auctionRevenue
+
+  const previousPeriodTotal = toFiniteNumber(
+    data.previousPeriodTotal ??
+      data.previous_period_total ??
+      data.previousTotalRevenue ??
+      data.previous_total_revenue ??
+      data.previousRevenue ??
+      data.previous_revenue ??
+      series.reduce((sum, item) => sum + item.previous, 0)
+  )
+
+  const rawGrowth =
+    data.growthRate ?? data.growth_rate ?? data.growthPercent ?? data.growth_percent
+  let growthRate = 0
+  if (rawGrowth !== undefined && rawGrowth !== null && Number.isFinite(Number(rawGrowth))) {
+    growthRate = Number(rawGrowth)
+  } else if (previousPeriodTotal > 0) {
+    growthRate = ((totalRevenue - previousPeriodTotal) / previousPeriodTotal) * 100
+  } else if (totalRevenue > 0) {
+    growthRate = 100
+  }
+
+  const totalOrders = toFiniteNumber(
+    data.totalOrders ?? data.total_orders ?? data.ordersCount ?? data.orders_count ?? 0
+  )
+  const pendingOrders = toFiniteNumber(
+    data.pendingOrders ??
+      data.pending_orders ??
+      data.pendingOrdersCount ??
+      data.pending_orders_count ??
+      0
+  )
+  const completedOrders = toFiniteNumber(
+    data.completedOrders ?? data.completed_orders ?? 0
+  )
+
+  return {
+    range: data.range || data.period || range,
+    totalRevenue,
+    directRevenue,
+    auctionRevenue,
+    previousPeriodTotal,
+    growthRate,
+    totalOrders,
+    pendingOrders,
+    completedOrders,
+    averageOrderValue: toFiniteNumber(
+      data.averageOrderValue ?? data.average_order_value ?? 0
+    ),
+    series,
+  }
+}
+
+/**
+ * Fetch seller order analytics from BE 3 commerce-service.
+ * Endpoints: GET /api/v1/seller/orders/analytics
+ */
+export async function fetchSellerOrderAnalytics(params = {}) {
+  const { range = '30d' } = params
+  const searchParams = new URLSearchParams()
+  if (range) searchParams.append('range', range)
+  const queryString = searchParams.toString()
+  const path = `/seller/orders/analytics${queryString ? `?${queryString}` : ''}`
+  const res = await request(path, { method: 'GET' })
+  return normalizeSellerOrderAnalytics(res, range)
 }
 
 /**
@@ -740,7 +1041,7 @@ export async function fetchSellerOrderDetail(orderId) {
   const cleanId = String(orderId).replace(/^#/, '')
   const res = await request(`/seller/orders/${cleanId}`, { method: 'GET' })
   const data = res?.data || res
-  return normalizeOrderDetail(data, cleanId)
+  return enrichOrderWithCatalog(normalizeOrderDetail(data, cleanId))
 }
 
 /**
@@ -773,9 +1074,10 @@ export async function fetchAdminOrders(params = {}) {
   const path = `/admin/orders${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
   const data = res?.data || res
-  return Array.isArray(data)
+  const normalized = Array.isArray(data)
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
+  return enrichOrderListWithCatalog(normalized)
 }
 
 /**
@@ -787,7 +1089,7 @@ export async function fetchAdminOrderDetail(orderId) {
   const cleanId = String(orderId).replace(/^#/, '')
   const res = await request(`/admin/orders/${cleanId}`, { method: 'GET' })
   const data = res?.data || res
-  return normalizeOrderDetail(data, cleanId)
+  return enrichOrderWithCatalog(normalizeOrderDetail(data, cleanId))
 }
 
 /**

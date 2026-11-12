@@ -41,7 +41,7 @@ export function parseDistrictAndCity(rawCity = '', rawDistrict = '') {
 
   return {
     district: cleanDistrict || null,
-    city: cleanCity || 'Ho Chi Minh City',
+    city: cleanCity || 'Hồ Chí Minh',
   };
 }
 
@@ -94,7 +94,7 @@ export function buildShippingAddressDto(raw = {}) {
       raw.fullAddress ||
       'Địa chỉ nhận hàng'
   ).trim();
-  const ward = String(raw.ward || '').trim();
+  const ward = String(raw.ward || '').trim() || 'Phường Sài Gòn';
 
   const parsed = parseDistrictAndCity(
     raw.city || raw.province || '',
@@ -103,11 +103,11 @@ export function buildShippingAddressDto(raw = {}) {
   );
 
   const district = String(
-    parsed.district || raw.district || ward || 'District 1'
-  ).trim() || 'District 1';
+    parsed.district || raw.district || ward || 'Quận 1'
+  ).trim() || 'Quận 1';
   const city = String(
-    parsed.city || raw.city || raw.province || 'Ho Chi Minh City'
-  ).trim() || 'Ho Chi Minh City';
+    parsed.city || raw.city || raw.province || 'Hồ Chí Minh'
+  ).trim() || 'Hồ Chí Minh';
   const country = String(raw.country || 'Vietnam').trim() || 'Vietnam';
 
   return {

@@ -9,7 +9,6 @@ import {
   getFulfillmentInventory,
   getStoredSellerProducts,
   getProductPricingCache,
-  getVariantStockCache,
   getVariantAttributesCache,
   extractVariantImagesFromProductImages,
 } from '../../../api/seller/products'
@@ -35,7 +34,6 @@ export function SellerProductDetailView({ product }) {
       : []
     if (rawList.length === 0) return []
 
-    const stockCache = getVariantStockCache(product?.id)
     const attrsCache = getVariantAttributesCache(product?.id)
     const { stockMap: dbStockMap, variantAttrsMap: dbVariantAttrsMap } =
       extractVariantImagesFromProductImages(product?.images || [])
@@ -43,12 +41,10 @@ export function SellerProductDetailView({ product }) {
     return rawList.map((v) => {
       const skuUpper = (v.sku || '').trim().toUpperCase()
       const resolvedStock =
-        stockCache[v.id] ??
-        (skuUpper && stockCache[skuUpper]) ??
         (skuUpper && dbStockMap?.[skuUpper]) ??
         v.initialStock ??
         v.stock ??
-        10
+        0
       const numStock = !isNaN(Number(resolvedStock)) ? Number(resolvedStock) : 10
       const resolvedAttrs =
         Array.isArray(v.attributes) && v.attributes.length > 0
@@ -226,11 +222,11 @@ export function SellerProductDetailView({ product }) {
   const condition = String(product?.condition || 'NEW').toUpperCase()
   const conditionLabel =
     condition === 'NEW'
-      ? 'Brand New'
+      ? 'Mới 100%'
       : condition === 'LIKE_NEW' || condition === 'REFURBISHED'
-      ? 'Refurbished / Like New'
+      ? 'Tân trang (Like New)'
       : condition === 'USED'
-      ? 'Pre-Owned (Used)'
+      ? 'Đã qua sử dụng'
       : condition
   const isAuction = Boolean(product?.is_auction_enabled || product?.isAuctionEnabled)
   const soldCount = Number(
@@ -243,6 +239,50 @@ export function SellerProductDetailView({ product }) {
     reviewCount > 0 && product?.rating != null
       ? Number(product.rating).toFixed(1)
       : '0.0'
+
+  const parcelInfo = useMemo(() => {
+    const cachedPricing = getProductPricingCache(product?.id)
+    const { pricingMeta: imgMeta } = extractVariantImagesFromProductImages(product?.images || [])
+    const weightGrams =
+      Number(
+        product?.weightGrams ??
+          product?.weight_grams ??
+          cachedPricing?.weightGrams ??
+          cachedPricing?.weight_grams ??
+          imgMeta?.weightGrams
+      ) || 500
+    const lengthCm =
+      Number(
+        product?.lengthCm ??
+          product?.length_cm ??
+          cachedPricing?.lengthCm ??
+          cachedPricing?.length_cm ??
+          imgMeta?.lengthCm
+      ) || 20
+    const widthCm =
+      Number(
+        product?.widthCm ??
+          product?.width_cm ??
+          cachedPricing?.widthCm ??
+          cachedPricing?.width_cm ??
+          imgMeta?.widthCm
+      ) || 15
+    const heightCm =
+      Number(
+        product?.heightCm ??
+          product?.height_cm ??
+          cachedPricing?.heightCm ??
+          cachedPricing?.height_cm ??
+          imgMeta?.heightCm
+      ) || 10
+    return {
+      weightGrams,
+      lengthCm,
+      widthCm,
+      heightCm,
+      summary: `${weightGrams.toLocaleString('vi-VN')} g (${(weightGrams / 1000).toFixed(2)} kg) • ${lengthCm} × ${widthCm} × ${heightCm} cm`,
+    }
+  }, [product])
 
   const handleEditProduct = () => {
     if (typeof window !== 'undefined' && product?.id) {
@@ -299,14 +339,15 @@ export function SellerProductDetailView({ product }) {
       return Object.entries(product.specs).map(([label, value]) => ({ label, value: String(value) }))
     }
     return [
-      { label: 'Primary SKU', value: selectedVariant?.sku || product?.sku || 'N/A' },
-      { label: 'Category', value: categoryName },
-      { label: 'Condition', value: conditionLabel },
-      { label: 'Selling Format', value: isAuction ? 'Live Auction' : 'Fixed Price' },
-      { label: 'Configured Variants', value: `${variants.length || 1} variant(s)` },
-      { label: 'Fulfillment Warehouse', value: inventory.warehouse || 'Default Seller Warehouse' },
+      { label: 'Mã SKU chính', value: selectedVariant?.sku || product?.sku || 'N/A' },
+      { label: 'Danh mục cửa hàng', value: categoryName },
+      { label: 'Tình trạng', value: conditionLabel },
+      { label: 'Hình thức bán', value: isAuction ? 'Đấu giá trực tiếp' : 'Giá cố định' },
+      { label: 'Số lượng biến thể', value: `${variants.length || 1} biến thể` },
+      { label: 'Đóng gói & Kích thước (GHN)', value: parcelInfo.summary },
+      { label: 'Kho xuất hàng', value: inventory.warehouse === 'Seller Warehouse' ? 'Kho người bán mặc định' : (inventory.warehouse || 'Kho người bán mặc định') },
     ]
-  }, [product, selectedVariant, categoryName, conditionLabel, isAuction, variants.length, inventory.warehouse])
+  }, [product, selectedVariant, categoryName, conditionLabel, isAuction, variants.length, inventory.warehouse, parcelInfo.summary])
 
   // Normalize product shape for ManageVariantsModal
   const modalProduct = useMemo(() => {
@@ -348,28 +389,28 @@ export function SellerProductDetailView({ product }) {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FAF9F5] hover:bg-[#F0EDE6] border border-[#E5E2DA] text-[#222222] font-semibold transition cursor-pointer"
               >
                 <Icon name="arrow_back" className="size-3.5" />
-                <span>Back to Products</span>
+                <span>Quay lại danh sách sản phẩm</span>
               </button>
               <span className="text-[#D1CDC3]">/</span>
               <span
                 onClick={handleBackToProducts}
                 className="hover:text-[#222222] cursor-pointer transition-colors"
               >
-                Product Management
+                Quản lý sản phẩm
               </span>
               <span className="text-[#D1CDC3]">/</span>
               <span className="text-[#222222] font-semibold truncate max-w-xs sm:max-w-md">
-                {product?.name || 'Product Details'}
+                {product?.name || 'Chi tiết sản phẩm'}
               </span>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/25">
                 <Icon name="storefront" className="size-3.5 text-[#E46E2E]" />
-                <span>Seller View Mode</span>
+                <span>Chế độ xem Người bán</span>
               </span>
               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FAF9F5] text-[#5A5A5A] border border-[#E5E2DA]">
-                View Only
+                Chỉ xem
               </span>
             </div>
           </div>
@@ -379,22 +420,22 @@ export function SellerProductDetailView({ product }) {
             <div className="space-y-2 min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-extrabold text-[#1A1A1A] tracking-tight">
-                  {product?.name || 'Product Title'}
+                  {product?.name || 'Tên sản phẩm'}
                 </h1>
                 {status === 'ACTIVE' ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                    Active
+                    Đang bán
                   </span>
                 ) : status === 'INACTIVE' ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-300">
                     <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
-                    Inactive
+                    Ngừng bán
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                    Draft
+                    Bản nháp
                   </span>
                 )}
               </div>
@@ -407,12 +448,12 @@ export function SellerProductDetailView({ product }) {
                 <span className="font-medium text-[#434343]">{categoryName}</span>
                 <span>•</span>
                 <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 tracking-wider">
-                  {condition}
+                  {condition === 'NEW' ? 'MỚI' : condition === 'USED' ? 'ĐÃ SỬ DỤNG' : 'TÂN TRANG'}
                 </span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[#F0EDE6] text-[#444444]">
                   <Icon name={isAuction ? 'gavel' : 'storefront'} className="size-3" />
-                  {isAuction ? 'Live Auction' : 'Fixed Price'}
+                  {isAuction ? 'Đấu giá trực tiếp' : 'Giá cố định'}
                 </span>
               </div>
             </div>
@@ -425,7 +466,7 @@ export function SellerProductDetailView({ product }) {
                 className="h-10 px-4 rounded-xl border border-[#E5E2DA] bg-white hover:bg-[#FAF9F5] text-[#222222] text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer shadow-2xs"
               >
                 <Icon name="tune" className="size-4 text-[#E46E2E]" />
-                <span>Manage Variants</span>
+                <span>Quản lý biến thể</span>
               </button>
 
               <button
@@ -434,7 +475,7 @@ export function SellerProductDetailView({ product }) {
                 className="h-10 px-5 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition shadow-xs cursor-pointer"
               >
                 <Icon name="edit" className="size-4" />
-                <span>Edit Product</span>
+                <span>Chỉnh sửa sản phẩm</span>
               </button>
             </div>
           </div>
@@ -446,7 +487,7 @@ export function SellerProductDetailView({ product }) {
           <div className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#737373] block">
-                {isAuction ? 'Starting / Current Bid' : 'Retail Fixed Price'}
+                {isAuction ? 'Giá khởi điểm / Giá đấu' : 'Giá bán cố định'}
               </span>
               <div className="flex items-baseline gap-2 flex-wrap">
                 <span className="text-xl font-extrabold text-[#E46E2E] tabular-nums">
@@ -460,10 +501,10 @@ export function SellerProductDetailView({ product }) {
               </div>
               {discountPercent > 0 ? (
                 <span className="inline-block text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                  Discount {discountPercent}% off MSRP
+                  Giảm {discountPercent}% so với giá niêm yết
                 </span>
               ) : (
-                <span className="text-[11px] text-[#737373] block">Standard retail pricing</span>
+                <span className="text-[11px] text-[#737373] block">Giá bán lẻ tiêu chuẩn</span>
               )}
             </div>
             <div className="w-10 h-10 rounded-xl bg-[#FFF8F5] border border-[#E46E2E]/20 flex items-center justify-center text-[#E46E2E] shrink-0">
@@ -475,10 +516,10 @@ export function SellerProductDetailView({ product }) {
           <div className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#737373] block">
-                Total Inventory
+                Tổng tồn kho
               </span>
               <div className="text-xl font-extrabold text-[#1A1A1A] tabular-nums">
-                {totalStock} units in stock
+                {totalStock} sản phẩm trong kho
               </div>
               <span
                 className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
@@ -490,7 +531,7 @@ export function SellerProductDetailView({ product }) {
                     totalStock > 0 ? 'bg-emerald-600' : 'bg-rose-600'
                   }`}
                 />
-                {totalStock > 0 ? 'Ready for fulfillment' : 'Out of stock'}
+                {totalStock > 0 ? 'Sẵn sàng giao hàng' : 'Đã hết hàng'}
               </span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
@@ -502,13 +543,13 @@ export function SellerProductDetailView({ product }) {
           <div className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#737373] block">
-                Configured Variants
+                Biến thể đã thiết lập
               </span>
               <div className="text-xl font-extrabold text-[#1A1A1A] tabular-nums">
-                {variants.length || 1} {(variants.length || 1) === 1 ? 'variant' : 'variants'}
+                {variants.length || 1} biến thể
               </div>
               <span className="text-[11px] text-indigo-700 font-semibold block">
-                Active SKU matrix
+                Ma trận SKU đang hoạt động
               </span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
@@ -520,15 +561,15 @@ export function SellerProductDetailView({ product }) {
           <div className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
             <div className="space-y-1">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#737373] block">
-                Store Performance
+                Hiệu suất bán hàng
               </span>
               <div className="text-xl font-extrabold text-[#1A1A1A] tabular-nums">
-                {soldCount} sold
+                Đã bán {soldCount}
               </div>
               <span className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
                 <span>★ {rating}</span>
                 <span className="text-[#737373] font-normal">
-                  ({reviewCount} {reviewCount === 1 ? 'review' : 'reviews'})
+                  ({reviewCount} đánh giá)
                 </span>
               </span>
             </div>
@@ -546,17 +587,17 @@ export function SellerProductDetailView({ product }) {
             <div className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[#434343]">
-                  Product Media Preview
+                  Thư viện ảnh sản phẩm
                 </h2>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] text-[#737373]">
-                  {images.length} {images.length === 1 ? 'photo' : 'photos'}
+                  {images.length} ảnh
                 </span>
               </div>
 
               <div className="w-full aspect-square max-h-[300px] bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl overflow-hidden flex items-center justify-center p-3">
                 <img
                   src={activeImage}
-                  alt={product?.name || 'Product Image'}
+                  alt={product?.name || 'Ảnh sản phẩm'}
                   className="w-full h-full object-contain rounded-lg"
                   onError={(e) => {
                     e.target.onerror = null
@@ -592,36 +633,42 @@ export function SellerProductDetailView({ product }) {
             <div className="bg-white border border-[#E5E2DA] rounded-2xl p-5 shadow-xs flex-1 flex flex-col justify-between space-y-4">
               <div className="space-y-3">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[#434343] border-b border-[#F0ECE1] pb-2.5">
-                  Organization & Listing Summary
+                  Tóm tắt phân loại &amp; Vận chuyển
                 </h2>
 
                 <div className="divide-y divide-[#F0ECE1] text-xs">
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-[#737373]">Base SKU</span>
+                    <span className="text-[#737373]">Mã SKU chính</span>
                     <span className="font-mono font-bold text-[#222222]">
                       {selectedVariant?.sku || product?.sku || 'N/A'}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-[#737373]">Store Category</span>
+                    <span className="text-[#737373]">Danh mục cửa hàng</span>
                     <span className="font-semibold text-[#222222] text-right">{categoryName}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-[#737373]">Condition</span>
+                    <span className="text-[#737373]">Tình trạng</span>
                     <span className="font-semibold text-[#222222]">
                       {conditionLabel}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-[#737373]">Selling Format</span>
+                    <span className="text-[#737373]">Hình thức bán</span>
                     <span className="font-semibold text-[#222222]">
-                      {isAuction ? 'Live Auction' : 'Fixed Price'}
+                      {isAuction ? 'Đấu giá trực tiếp' : 'Giá cố định'}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-[#737373]">Fulfillment Node</span>
+                    <span className="text-[#737373]">Đóng gói &amp; Kích thước (GHN)</span>
+                    <span className="font-semibold text-[#E46E2E] text-right">
+                      {parcelInfo.summary}
+                    </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-[#737373]">Kho xuất hàng</span>
                     <span className="font-semibold text-[#222222]">
-                      {inventory.warehouse || 'Seller Warehouse'}
+                      {inventory.warehouse === 'Seller Warehouse' ? 'Kho người bán' : (inventory.warehouse || 'Kho người bán')}
                     </span>
                   </div>
                 </div>
@@ -631,10 +678,10 @@ export function SellerProductDetailView({ product }) {
               <div className="bg-[#FFF8F5] border border-[#E46E2E]/25 rounded-xl p-3.5 text-xs space-y-1">
                 <div className="flex items-center gap-1.5 font-bold text-[#E46E2E]">
                   <Icon name="info" className="size-4" />
-                  <span>Seller Partner Workspace</span>
+                  <span>Không gian quản lý Đối tác Người bán</span>
                 </div>
                 <p className="text-[#5A5A5A] leading-relaxed">
-                  You are viewing this product in Seller Partner mode. Purchasing is disabled for sellers.
+                  Bạn đang xem sản phẩm ở chế độ quản lý của Người bán. Tính năng đặt mua được tắt đối với chủ gian hàng.
                 </p>
               </div>
             </div>
@@ -647,10 +694,10 @@ export function SellerProductDetailView({ product }) {
               <div className="px-5 py-4 bg-[#FAF9F5]/70 border-b border-[#E5E2DA] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <h2 className="text-sm font-bold text-[#1A1A1A]">
-                    Product Variants & Pricing Matrix
+                    Bảng phân loại &amp; Giá sản phẩm
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-[#C85A1B] border border-orange-200">
-                    {variants.length || 1} {(variants.length || 1) === 1 ? 'variant' : 'variants'}
+                    {variants.length || 1} biến thể
                   </span>
                 </div>
 
@@ -660,7 +707,7 @@ export function SellerProductDetailView({ product }) {
                   className="text-xs font-bold text-[#E46E2E] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Icon name="tune" className="size-3.5" />
-                  <span>Manage Variants (Modal)</span>
+                  <span>Quản lý biến thể (Cửa sổ)</span>
                 </button>
               </div>
 
@@ -668,11 +715,11 @@ export function SellerProductDetailView({ product }) {
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E5E2DA] text-[10px] font-bold uppercase tracking-wider text-[#737373] bg-[#FAF9F5]/40">
-                      <th className="py-3 px-4">SKU</th>
-                      <th className="py-3 px-4">Variant Name & Attributes</th>
-                      <th className="py-3 px-4">Price (VND)</th>
-                      <th className="py-3 px-4">Initial Stock</th>
-                      <th className="py-3 px-4 text-right">Status</th>
+                      <th className="py-3 px-4">Mã SKU</th>
+                      <th className="py-3 px-4">Tên biến thể &amp; Thuộc tính</th>
+                      <th className="py-3 px-4">Giá bán (VNĐ)</th>
+                      <th className="py-3 px-4">Tồn kho</th>
+                      <th className="py-3 px-4 text-right">Trạng thái</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0ECE1]">
@@ -710,7 +757,7 @@ export function SellerProductDetailView({ product }) {
                             </td>
                             <td className="py-3.5 px-4">
                               <div className="font-semibold text-[#1A1A1A]">
-                                {v.variantName || v.variant_name || v.name || 'Standard Variant'}
+                                {v.variantName || v.variant_name || v.name || 'Biến thể tiêu chuẩn'}
                               </div>
                               {attrText && (
                                 <div className="text-[11px] text-[#737373] mt-0.5">{attrText}</div>
@@ -720,7 +767,7 @@ export function SellerProductDetailView({ product }) {
                               {formatVND(vPrice)}
                             </td>
                             <td className="py-3.5 px-4 text-[#434343] font-medium whitespace-nowrap tabular-nums">
-                              {vStock} units
+                              {vStock} sản phẩm
                             </td>
                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
                               <span
@@ -735,7 +782,7 @@ export function SellerProductDetailView({ product }) {
                                     vStatus === 'ACTIVE' ? 'bg-emerald-600' : 'bg-stone-400'
                                   }`}
                                 />
-                                {vStatus === 'ACTIVE' ? 'Active' : 'Inactive'}
+                                {vStatus === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}
                               </span>
                             </td>
                           </tr>
@@ -747,18 +794,18 @@ export function SellerProductDetailView({ product }) {
                           {product?.sku || 'DEFAULT-SKU'}
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-[#1A1A1A]">
-                          Default Single Variant
+                          Biến thể mặc định
                         </td>
                         <td className="py-3.5 px-4 font-bold text-[#1A1A1A] tabular-nums">
                           {formatVND(displayPrice)}
                         </td>
                         <td className="py-3.5 px-4 text-[#434343] font-medium tabular-nums">
-                          {totalStock} units
+                          {totalStock} sản phẩm
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                            Active
+                            Đang bán
                           </span>
                         </td>
                       </tr>
@@ -780,7 +827,7 @@ export function SellerProductDetailView({ product }) {
                       : 'border-transparent text-[#737373] hover:text-[#222222]'
                   }`}
                 >
-                  Product Description
+                  Mô tả sản phẩm
                 </button>
                 <button
                   type="button"
@@ -791,7 +838,7 @@ export function SellerProductDetailView({ product }) {
                       : 'border-transparent text-[#737373] hover:text-[#222222]'
                   }`}
                 >
-                  Technical Specifications
+                  Thông số kỹ thuật
                 </button>
               </div>
 
@@ -799,7 +846,7 @@ export function SellerProductDetailView({ product }) {
                 {activeTab === 'description' ? (
                   <div className="text-xs sm:text-sm text-[#434343] leading-relaxed whitespace-pre-line">
                     {product?.description ||
-                      `${product?.name || 'This product'} is listed in your Seller Partner catalog under ${categoryName}. Click "Edit Product" above to update its rich description, media gallery, or pricing configuration.`}
+                      `Sản phẩm ${product?.name || 'này'} thuộc danh mục ${categoryName} trên gian hàng của bạn. Nhấn "Chỉnh sửa sản phẩm" ở góc trên để cập nhật mô tả chi tiết, hình ảnh hoặc thông số đóng gói vận chuyển.`}
                   </div>
                 ) : (
                   <div className="divide-y divide-[#F0ECE1] text-xs">

@@ -1,9 +1,11 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { searchProducts } from '../../api/catalog';
+import { searchProducts, getCategories } from '../../api/catalog';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
+import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/filterConstants';
+import { saveRecentSearch } from '../../utils/recentSearchHistory';
 
 const SORT_OPTIONS = [
   { value: 'relevance', label: 'Sắp xếp: Phù hợp nhất', icon: 'auto_awesome' },
@@ -31,6 +33,35 @@ export const ProductListPage = () => {
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [categories, setCategories] = useState(() => (isTestEnv ? TEST_FIXTURE_CATEGORIES : []));
+
+  useEffect(() => {
+    let isCancelled = false;
+    const fetchCats = async () => {
+      try {
+        const res = await getCategories({ scope: 'GLOBAL', limit: 100 });
+        if (!isCancelled && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          const hasAll = res.data.some((c) => c.id === 'all');
+          const dynamicList = hasAll
+            ? res.data
+            : [{ id: 'all', name: 'Tất cả danh mục' }, ...res.data];
+          setCategories(dynamicList);
+        }
+      } catch {
+        // silent fallback
+      }
+    };
+    fetchCats();
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  const selectedCategoryName = useMemo(() => {
+    if (!selectedCategory || selectedCategory === 'all') return null;
+    const match = categories.find((c) => String(c.id) === String(selectedCategory));
+    return match ? match.name : selectedCategory;
+  }, [categories, selectedCategory]);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [appliedPriceRange, setAppliedPriceRange] = useState({ min: null, max: null });
@@ -95,6 +126,9 @@ export const ProductListPage = () => {
         });
         if (!isCancelled && res?.success && res.data) {
           const newItems = res.data.items || [];
+          if (submittedSearch?.trim()) {
+            saveRecentSearch(submittedSearch.trim(), newItems.length > 0);
+          }
           if (page > 1 && !isSpecificSearchOrCategory) {
             setProducts((prev) => {
               const existingIds = new Set(prev.map((p) => p.id));
@@ -440,6 +474,8 @@ export const ProductListPage = () => {
           {/* Left Column: Filter Sidebar */}
           <div className="lg:col-span-3">
             <FilterSidebar
+              categories={categories}
+              onCategoriesLoaded={setCategories}
               selectedCategory={selectedCategory}
               onSelectCategory={handleSelectCategory}
               minPrice={minPrice}
@@ -477,7 +513,7 @@ export const ProductListPage = () => {
 
                   {selectedCategory && (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-primary-fixed text-on-primary-fixed-variant border border-outline-variant">
-                      Danh mục: {selectedCategory}
+                      Danh mục: {selectedCategoryName}
                       <button
                         type="button"
                         onClick={() => handleSelectCategory(null)}

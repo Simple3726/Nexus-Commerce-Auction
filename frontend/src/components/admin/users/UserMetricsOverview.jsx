@@ -3,7 +3,7 @@ export default function UserMetricsOverview({ metrics = {} }) {
   const totalUsers = metrics?.totalUsers || { total: '0', active: '0' }
   const sellers = metrics?.sellers || { total: '0', percentage: '0%' }
   const buyers = metrics?.buyers || { total: '0', percentage: '0%' }
-  const staff = metrics?.staff || { total: '0', badge: '0 Accounts', activeSessions: '0 active staff' }
+  const staff = metrics?.staff || { total: '0', badge: '0 Tài khoản', activeSessions: '0 nhân sự trực tuyến' }
 
   return (
     <div className="pb-5 sm:pb-6">
@@ -12,26 +12,26 @@ export default function UserMetricsOverview({ metrics = {} }) {
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#222222]">
-              User Management
+              Quản Lý Người Dùng
             </h1>
             <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-[#FAF9F5] text-[#434343] border border-[#E5E5E0]">
-              System v4.18
+              Hệ thống v4.18
             </span>
           </div>
           <p className="text-xs sm:text-sm text-[#434343]">
-            Manage system user accounts, roles, profiles, and access privileges
+            Quản lý tài khoản, vai trò, hồ sơ người dùng và phân quyền truy cập hệ thống
           </p>
         </div>
       </div>
 
-      {/* 4 Redesigned Metric Cards Grid (matching screenshot design) */}
+      {/* 4 Redesigned Metric Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
         {/* Card 1: Total Users */}
         <div className="bg-white border border-[#E5E5E0] rounded-xl p-4 sm:p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs hover:border-[#DEC0B4] transition-all cursor-default">
           {/* Top Label & Icon */}
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#434343]">
-              Total Users
+              Tổng Người Dùng
             </span>
             <div className="w-7 h-7 rounded-lg bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center text-[#434343]">
               <span className="material-symbols-outlined text-[17px]">
@@ -54,10 +54,10 @@ export default function UserMetricsOverview({ metrics = {} }) {
           {/* Sub-row: Left & Right Stats */}
           <div className="flex items-center justify-between text-xs text-[#434343] mt-3 pt-0.5">
             <span className="truncate">
-              <strong className="text-[#222222] font-semibold">{totalUsers.active}</strong> Active in market
+              <strong className="text-[#222222] font-semibold">{totalUsers.active}</strong> Đang hoạt động trên sàn
             </span>
             <span className="text-[11px] text-[#434343]/80 shrink-0">
-              MoM growth
+              Tăng trưởng tháng
             </span>
           </div>
 
@@ -75,7 +75,7 @@ export default function UserMetricsOverview({ metrics = {} }) {
           {/* Top Label & Icon */}
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#434343]">
-              Sellers
+              Người Bán (Seller)
             </span>
             <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
               <span className="material-symbols-outlined text-[17px]">
@@ -97,10 +97,10 @@ export default function UserMetricsOverview({ metrics = {} }) {
           {/* Sub-row: Left & Right Stats */}
           <div className="flex items-center justify-between text-xs text-[#434343] mt-3 pt-0.5">
             <span className="truncate">
-              <strong className="text-[#222222] font-semibold">1,204</strong> Tier 3 Ent.
+              <strong className="text-[#222222] font-semibold">1,204</strong> Cấp Doanh Nghiệp
             </span>
             <span className="text-[11px] text-emerald-700 font-semibold shrink-0">
-              99.4% Validated
+              99.4% Đã Xác Thực
             </span>
           </div>
 
@@ -118,7 +118,7 @@ export default function UserMetricsOverview({ metrics = {} }) {
           {/* Top Label & Icon */}
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#434343]">
-              Buyers
+              Người Mua (Buyer)
             </span>
             <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700">
               <span className="material-symbols-outlined text-[17px]">
@@ -139,11 +139,11 @@ export default function UserMetricsOverview({ metrics = {} }) {
 
           {/* Sub-row: Left & Right Stats */}
           <div className="flex items-center justify-between text-xs text-[#434343] mt-3 pt-0.5">
-            <span className="truncate">
-              <strong className="text-[#222222] font-semibold">94.0%</strong> KYC Verified
+            <span className="truncate text-blue-800 font-medium">
+              94.0% Đã Xác Minh KYC
             </span>
             <span className="text-[11px] text-[#434343]/80 shrink-0">
-              SKU Sync 3m ago
+              Đồng bộ SKU 3p trước
             </span>
           </div>
 
@@ -161,7 +161,7 @@ export default function UserMetricsOverview({ metrics = {} }) {
           {/* Top Label & Icon */}
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#434343]">
-              System Staff
+              Nhân Sự Hệ Thống
             </span>
             <div className="w-7 h-7 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700">
               <span className="material-symbols-outlined text-[17px]">
@@ -176,17 +176,17 @@ export default function UserMetricsOverview({ metrics = {} }) {
               {staff.total}
             </span>
             <span className="text-xs font-semibold text-purple-700">
-              {staff.badge}
+              {staff.badge || 'Tài khoản'}
             </span>
           </div>
 
           {/* Sub-row: Left & Right Stats */}
           <div className="flex items-center justify-between text-xs text-[#434343] mt-3 pt-0.5">
             <span className="text-rose-700 font-medium truncate">
-              {staff.activeSessions}
+              {staff.activeSessions || 'đang trực tuyến'}
             </span>
             <span className="text-[11px] text-[#434343]/80 shrink-0">
-              SLA: 48m left
+              SLA: còn 48p
             </span>
           </div>
 

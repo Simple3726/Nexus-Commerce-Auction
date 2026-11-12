@@ -23,13 +23,13 @@ function parseCategoryHierarchy(label) {
 function OrganizationCard({ formData, onChange }) {
   const attributes = formData.attributes || []
 
-    const cardTitle = 'Organization'
-  const brandLabel = 'Brand'
-  const brandPlaceholder = 'e.g., Sony, Apple...'
-  const typeLabel = 'Type'
-  const typePlaceholder = 'Select types from dropdown...'
-  const addCustomTypePlaceholder = 'Add new type...'
-  const availableTypesLabel = 'Available types:'
+    const cardTitle = 'Phân loại & Tổ chức'
+  const brandLabel = 'Thương hiệu'
+  const brandPlaceholder = 'VD: Sony, Apple...'
+  const typeLabel = 'Kiểu dáng / Dòng sản phẩm'
+  const typePlaceholder = 'Chọn kiểu dáng từ danh sách...'
+  const addCustomTypePlaceholder = 'Thêm kiểu dáng mới...'
+  const availableTypesLabel = 'Kiểu dáng gợi ý:'
 
   // Category dropdown & add modal state
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -347,7 +347,7 @@ function OrganizationCard({ formData, onChange }) {
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="block text-xs font-semibold text-[#222222]">
-              Category <span className="text-red-500">*</span>
+              Danh mục cửa hàng <span className="text-red-500">*</span>
             </label>
             <button
               type="button"
@@ -355,7 +355,7 @@ function OrganizationCard({ formData, onChange }) {
               className="text-[11px] font-semibold text-[#E46E2E] hover:text-[#d05c1e] inline-flex items-center gap-1 transition-colors cursor-pointer"
             >
               <Icon name="add" className="size-3.5" />
-              <span>Add Category</span>
+              <span>Thêm danh mục</span>
             </button>
           </div>
 
@@ -363,10 +363,10 @@ function OrganizationCard({ formData, onChange }) {
             <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                 <Icon name="warning" className="size-4 text-amber-600 shrink-0" />
-                <span>No Store Categories Available</span>
+                <span>Chưa có danh mục cửa hàng</span>
               </div>
               <p className="text-[11px] text-amber-700 leading-relaxed">
-                Your store has no categories yet. Please create a category to organize your products.
+                Gian hàng của bạn chưa có danh mục nào. Vui lòng tạo danh mục để phân loại sản phẩm.
               </p>
               <button
                 type="button"
@@ -374,7 +374,7 @@ function OrganizationCard({ formData, onChange }) {
                 className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-4" />
-                <span>+ Add New Store Category</span>
+                <span>+ Tạo danh mục cửa hàng mới</span>
               </button>
             </div>
           ) : (
@@ -384,7 +384,7 @@ function OrganizationCard({ formData, onChange }) {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  title={fullBranchPath || 'Select Category...'}
+                  title={fullBranchPath || 'Chọn danh mục...'}
                   className={`w-full min-h-[38px] flex items-center justify-between gap-2 text-xs font-medium bg-[#FAF9F5] focus:bg-white border rounded-lg px-3 py-2 outline-none transition-all cursor-pointer text-left shadow-2xs ${
                     dropdownOpen
                       ? 'border-[#E46E2E] ring-1 ring-[#E46E2E] bg-white'
@@ -394,7 +394,7 @@ function OrganizationCard({ formData, onChange }) {
                   <div className="flex-1 min-w-0 pr-1 flex items-center">
                     <span className="sr-only">{selectedCategory?.label}</span>
                     <span className="text-xs font-semibold text-[#222222] truncate">
-                      {lowestLevelName || 'Select Category...'}
+                      {lowestLevelName || 'Chọn danh mục...'}
                     </span>
                   </div>
                   <Icon
@@ -414,7 +414,7 @@ function OrganizationCard({ formData, onChange }) {
                         <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[#737373]" />
                         <input
                           type="text"
-                          placeholder="Search Level 1 > Level 2 > Level 3..."
+                          placeholder="Tìm kiếm danh mục Cấp 1 > Cấp 2 > Cấp 3..."
                           value={categorySearchQuery}
                           onChange={(e) => setCategorySearchQuery(e.target.value)}
                           className="w-full text-xs pl-7 pr-2.5 py-1.5 bg-white border border-[#DDD8CE] rounded-lg outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs"
@@ -426,13 +426,13 @@ function OrganizationCard({ formData, onChange }) {
                       {isLoadingCategories ? (
                         <div className="p-4 text-center text-xs text-[#737373] flex items-center justify-center gap-2">
                           <Icon name="progress_activity" className="size-4 animate-spin text-[#E46E2E]" />
-                          <span>Loading categories from database...</span>
+                          <span>Đang tải danh mục từ cơ sở dữ liệu...</span>
                         </div>
                       ) : filteredCategoryOptions.length === 0 ? (
                         <div className="p-3 text-center text-xs text-[#737373]">
                           {categorySearchQuery
-                            ? `No categories matching "${categorySearchQuery}"`
-                            : 'No categories found.'}
+                            ? `Không tìm thấy danh mục khớp với "${categorySearchQuery}"`
+                            : 'Không tìm thấy danh mục.'}
                         </div>
                       ) : (
                         filteredCategoryOptions.map((cat) => {
@@ -505,7 +505,7 @@ function OrganizationCard({ formData, onChange }) {
                         className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E46E2E] hover:bg-orange-50 rounded-lg transition-colors cursor-pointer"
                       >
                         <Icon name="add" className="size-3.5" />
-                        <span>Create New Category</span>
+                        <span>Tạo danh mục mới</span>
                       </button>
                     </div>
                   </div>
@@ -534,7 +534,7 @@ function OrganizationCard({ formData, onChange }) {
               {selectedCategory?.isOwner && (
                 <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
                   <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
-                  <span>Your Store Category</span>
+                  <span>Danh mục gian hàng của bạn</span>
                 </div>
               )}
             </>
@@ -544,7 +544,7 @@ function OrganizationCard({ formData, onChange }) {
         {/* Attributes */}
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-2">
-            Attributes
+            Thuộc tính sản phẩm
           </label>
 
           <div className="space-y-3">
@@ -570,7 +570,7 @@ function OrganizationCard({ formData, onChange }) {
                 </label>
                 {selectedTypes.length > 0 && (
                   <span className="text-[10px] text-[#737373] font-medium">
-                    {selectedTypes.length} selected
+                    Đã chọn {selectedTypes.length}
                   </span>
                 )}
               </div>
@@ -659,7 +659,7 @@ function OrganizationCard({ formData, onChange }) {
                         disabled={!newTypeDropdownInput.trim()}
                         className="px-3 py-1.5 text-xs bg-[#E46E2E] text-white rounded-lg font-semibold disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer shadow-2xs"
                       >
-                        Add
+                        Thêm
                       </button>
                     </div>
 

@@ -31,6 +31,10 @@ public class ProductVariantJpaEntity {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal price;
 
+    @Column(name = "stock_quantity", nullable = false)
+    @Builder.Default
+    private Integer stockQuantity = 0;
+
     @Column(nullable = false, length = 20)
     @Builder.Default
     private String status = "ACTIVE";

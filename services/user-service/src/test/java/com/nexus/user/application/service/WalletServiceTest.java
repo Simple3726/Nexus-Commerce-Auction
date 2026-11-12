@@ -206,5 +206,69 @@ class WalletServiceTest {
         verify(walletRepository).save(sampleWallet);
         verify(payoutRequestRepository).save(any(PayoutRequestJpaEntity.class));
     }
+
+    @Test
+    @DisplayName("Process escrow: DEBIT_BUYER deducts balance and publishes outbox event")
+    void processEscrowOperation_debitBuyer_success() {
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "ORD-9001", "ORDER_PAYMENT")).thenReturn(Optional.empty());
+        when(transactionRepository.save(any(WalletTransactionJpaEntity.class))).thenAnswer(inv -> {
+            WalletTransactionJpaEntity tx = inv.getArgument(0);
+            tx.setId(UUID.randomUUID());
+            return tx;
+        });
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("DEBIT_BUYER")
+                .amount(new BigDecimal("40000.00"))
+                .referenceId("ORD-9001")
+                .referenceType("ORDER_PAYMENT")
+                .description("Pay order ORD-9001")
+                .build();
+
+        WalletEscrowResponse res = walletService.processEscrowOperation(req);
+
+        assertThat(res.idempotentReplay()).isFalse();
+        assertThat(res.balanceBefore()).isEqualByComparingTo("100000.00");
+        assertThat(res.balanceAfter()).isEqualByComparingTo("60000.00");
+        verify(walletRepository).save(sampleWallet);
+        verify(eventPublisher).publish(eq("WALLET"), eq(walletId.toString()), eq("user.wallet_escrow_processed.v1"), any());
+    }
+
+    @Test
+    @DisplayName("Process escrow: returns idempotent replay when referenceId already processed")
+    void processEscrowOperation_idempotentReplay() {
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        WalletTransactionJpaEntity existing = WalletTransactionJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .walletId(walletId)
+                .referenceId("ORD-9001")
+                .referenceType("ORDER_PAYMENT")
+                .amount(new BigDecimal("40000.00"))
+                .balanceBefore(new BigDecimal("100000.00"))
+                .balanceAfter(new BigDecimal("60000.00"))
+                .direction("DEBIT")
+                .status("COMPLETED")
+                .build();
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "ORD-9001", "ORDER_PAYMENT")).thenReturn(Optional.of(existing));
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("DEBIT_BUYER")
+                .amount(new BigDecimal("40000.00"))
+                .referenceId("ORD-9001")
+                .referenceType("ORDER_PAYMENT")
+                .build();
+
+        WalletEscrowResponse res = walletService.processEscrowOperation(req);
+
+        assertThat(res.idempotentReplay()).isTrue();
+        assertThat(res.transactionId()).isEqualTo(existing.getId());
+        verify(walletRepository, never()).save(any());
+        verify(transactionRepository, never()).save(any());
+    }
 }
 

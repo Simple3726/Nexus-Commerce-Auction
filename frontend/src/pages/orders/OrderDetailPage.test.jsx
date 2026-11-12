@@ -106,6 +106,8 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
 
     expect(screen.getByText('Đang trên đường giao hàng')).toBeInTheDocument();
     expect(screen.getByText('Leica M11 Rangefinder Camera')).toBeInTheDocument();
+    expect(screen.getByText('Giao nhận & Địa chỉ nhận hàng')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Xem hành trình GHN/i })).toBeInTheDocument();
   });
 
   it('allows clicking "Mua lại tất cả" to add products to cart and navigate to /cart', async () => {

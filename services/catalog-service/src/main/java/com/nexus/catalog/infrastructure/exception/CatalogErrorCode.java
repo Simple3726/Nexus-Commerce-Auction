@@ -21,6 +21,7 @@ public enum CatalogErrorCode implements ErrorCode {
     PRODUCT_HIDE_CONFLICT("CAT_PRODUCT_HIDE_CONFLICT", HttpStatus.CONFLICT,
             "Product Hide state does not allow this transition"),
     TARGET_SELLER_NOT_FOUND("CAT_TARGET_SELLER_NOT_FOUND", HttpStatus.NOT_FOUND, "Target seller not found"),
+    STORE_NOT_FOUND("CAT_STORE_NOT_FOUND", HttpStatus.NOT_FOUND, "Store not found for seller"),
     TARGET_SELLER_INVALID("CAT_TARGET_SELLER_INVALID", HttpStatus.BAD_REQUEST, "Target user is not an active seller"),
     SELLER_VERIFICATION_UNAVAILABLE("CAT_SELLER_VERIFICATION_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Seller verification is temporarily unavailable"),
     CATEGORY_MAPPING_NOT_FOUND("CAT_CATEGORY_MAPPING_NOT_FOUND", HttpStatus.NOT_FOUND, "Store category mapping not found"),

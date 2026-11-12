@@ -9,12 +9,12 @@ function ProductMediaCard({ formData, onChange }) {
   const inputRef = useRef(null)
   const images = formData.images || []
 
-  const cardTitle = 'Product Media'
-  const cardSubtitle = 'Upload up to 8 images · Primary image shown as cover'
-  const uploadPrompt = 'Click to upload '
+  const cardTitle = 'Hình ảnh sản phẩm'
+  const cardSubtitle = 'Tải lên tối đa 8 ảnh · Ảnh chính sẽ hiển thị làm ảnh bìa'
+  const uploadPrompt = 'Nhấn để tải ảnh lên '
   const uploadIcon = 'cloud_upload'
-  const primaryBadgeLabel = 'Primary'
-  const setPrimaryLabel = 'Set Primary'
+  const primaryBadgeLabel = 'Ảnh bìa'
+  const setPrimaryLabel = 'Đặt làm ảnh bìa'
 
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return
@@ -115,7 +115,7 @@ function ProductMediaCard({ formData, onChange }) {
               : 'bg-[#FAF9F5] text-[#737373] border-[#DDD8CE]'
           }`}
         >
-          {images.length} of 8 Uploaded
+          Đã tải {images.length} / 8 ảnh
         </span>
       </div>
 
@@ -123,7 +123,7 @@ function ProductMediaCard({ formData, onChange }) {
       {isUploading && (
         <div className="flex items-center justify-center gap-2 p-3 bg-orange-50 text-[#E46E2E] rounded-lg border border-orange-200 text-xs font-semibold mb-4 animate-in fade-in">
           <Icon name="progress_activity" className="size-4 animate-spin" />
-          <span>Uploading media to storage...</span>
+          <span>Đang tải hình ảnh lên hệ thống lưu trữ...</span>
         </div>
       )}
 
@@ -170,10 +170,10 @@ function ProductMediaCard({ formData, onChange }) {
             </div>
             <p className="text-xs font-semibold text-[#222222]">
               {uploadPrompt}
-              <span className="font-normal text-[#737373]">or drag and drop</span>
+              <span className="font-normal text-[#737373]">hoặc kéo thả vào đây</span>
             </p>
             <p className="text-[10px] text-[#737373] mt-1">
-              SVG, PNG, JPG, or WEBP (Max 10MB each)
+              Hỗ trợ SVG, PNG, JPG hoặc WEBP (Tối đa 10MB / ảnh)
             </p>
           </div>
         </div>

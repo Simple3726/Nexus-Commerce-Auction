@@ -113,21 +113,23 @@ public class ProductVariantManager {
                                                      CreateProductVariantRequest request,
                                                      List<VariantAttributeRequest> resolvedAttributes) {
         Instant now = Instant.now();
+        int initialStock = request.initialStock() != null ? request.initialStock() : 0;
+        if (initialStock < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "initialStock must be non-negative");
+        }
+
         ProductVariantJpaEntity variant = variantRepository.save(ProductVariantJpaEntity.builder()
                 .productId(product.getId())
                 .sku(requireSku(request.sku()))
                 .variantName(requireVariantName(request.variantName()))
                 .price(requirePrice(request.price()))
+                .stockQuantity(initialStock)
                 .status(normalizeStatus(request.status(), STATUS_ACTIVE))
                 .createdAt(now)
                 .updatedAt(now)
                 .build());
 
         List<VariantAttributeValueJpaEntity> attributes = saveAttributes(variant.getId(), resolvedAttributes);
-        int initialStock = request.initialStock() != null ? request.initialStock() : 0;
-        if (initialStock < 0) {
-            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "initialStock must be non-negative");
-        }
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("productId", product.getId());
@@ -179,6 +181,12 @@ public class ProductVariantManager {
         if (request.price() != null) {
             variant.setPrice(requirePrice(request.price()));
         }
+        if (request.initialStock() != null) {
+            if (request.initialStock() < 0) {
+                throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Stock must be non-negative");
+            }
+            variant.setStockQuantity(request.initialStock());
+        }
         if (request.status() != null) {
             variant.setStatus(normalizeStatus(request.status(), variant.getStatus()));
         }
@@ -210,6 +218,7 @@ public class ProductVariantManager {
         payload.put("sku", saved.getSku());
         payload.put("variantName", saved.getVariantName());
         payload.put("price", saved.getPrice());
+        payload.put("stockQuantity", saved.getStockQuantity());
         payload.put("status", saved.getStatus());
         payload.put("updatedAt", saved.getUpdatedAt().toString());
         outboxPublisher.publish(AGGREGATE_TYPE, VARIANT_UPDATED_EVENT, saved.getId(), payload);

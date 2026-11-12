@@ -632,12 +632,13 @@ describe('seller/products API security and payload resolution', () => {
       expect(res).toHaveLength(1)
     })
 
-    it('updateProductVariant (API 4) sends PATCH /products/{productId}/variants/{variantId} without stock', async () => {
+    it('updateProductVariant (API 4) sends PATCH /products/{productId}/variants/{variantId} with stock/initialStock', async () => {
       const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
         data: {
           id: mockVariantId,
           variantName: 'Màu Đen Nhám (Matte Black)',
           price: 7600000,
+          initialStock: 50,
           status: 'ACTIVE',
         },
       })
@@ -646,7 +647,7 @@ describe('seller/products API security and payload resolution', () => {
         variantName: 'Màu Đen Nhám (Matte Black)',
         price: 7600000,
         status: 'ACTIVE',
-        stock: 50, // Should be omitted per specification!
+        stock: 50,
         attributes: [
           {
             attributeId: 'a3333333-4444-5555-6666-777777777777',
@@ -661,8 +662,7 @@ describe('seller/products API security and payload resolution', () => {
       expect(sentPayload.variantName).toBe('Màu Đen Nhám (Matte Black)')
       expect(sentPayload.price).toBe(7600000)
       expect(sentPayload.status).toBe('ACTIVE')
-      expect(sentPayload.stock).toBeUndefined()
-      expect(sentPayload.initialStock).toBeUndefined()
+      expect(sentPayload.initialStock).toBe(50)
     })
 
     it('deleteProductVariant (API 5) sends DELETE /products/{productId}/variants/{variantId}', async () => {

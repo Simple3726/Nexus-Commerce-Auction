@@ -13,8 +13,10 @@ import {
 } from '../../api/seller/products'
 import { getStoredSellerCategories, getSellerStoreCategories, restoreSellerOriginalName } from '../../api/seller/categories'
 import { navigate } from '../../utils/navigation'
+import { useNotifications } from '../../context/NotificationContext'
 
 export function SellerProductsPage() {
+  const { addNotification } = useNotifications()
   const [products, setProducts] = useState(() => {
     try {
       const initial = getStoredSellerProducts?.()
@@ -196,10 +198,18 @@ export function SellerProductsPage() {
       prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
     )
     showToast(
-      `Updated "${item.name}" to ${
-        newStatus === 'ACTIVE' ? 'Active' : 'Draft'
+      `Đã cập nhật "${item.name}" sang trạng thái ${
+        newStatus === 'ACTIVE' ? 'Đang bán' : 'Bản nháp'
       }`
     )
+    addNotification?.({
+      type: 'PRODUCT_UPDATED',
+      category: 'SYSTEM',
+      title: `Cập nhật trạng thái sản phẩm`,
+      content: `Sản phẩm "${item.name}" đã được chuyển sang trạng thái ${newStatus === 'ACTIVE' ? 'Đang bán (Active)' : 'Bản nháp (Draft)'}.`,
+      targetUrl: '/seller/products',
+      targetLabel: 'Quản lý sản phẩm →',
+    })
 
     try {
       await updateStoredSellerProduct(id, { status: newStatus })
@@ -225,7 +235,15 @@ export function SellerProductsPage() {
         prev.filter((p) => !targets.includes(p.id))
       )
       setSelectedIds([])
-      showToast(`Successfully deleted ${targets.length} products!`)
+      showToast(`Đã xóa thành công ${targets.length} sản phẩm!`)
+      addNotification?.({
+        type: 'PRODUCT_DELETED',
+        category: 'SYSTEM',
+        title: `Đã xóa ${targets.length} sản phẩm`,
+        content: `Đã xóa hàng loạt ${targets.length} sản phẩm khỏi danh mục gian hàng của bạn.`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
+      })
       setDeleteModalOpen(false)
       setDeletingTarget(null)
 
@@ -238,7 +256,15 @@ export function SellerProductsPage() {
       const target = deletingTarget
       setProducts((prev) => prev.filter((p) => p.id !== target.id))
       setSelectedIds((prev) => prev.filter((id) => id !== target.id))
-      showToast(`Successfully deleted "${target.name}"!`)
+      showToast(`Đã xóa thành công "${target.name}"!`)
+      addNotification?.({
+        type: 'PRODUCT_DELETED',
+        category: 'SYSTEM',
+        title: `Đã xóa sản phẩm`,
+        content: `Sản phẩm "${target.name}" đã được xóa khỏi gian hàng.`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
+      })
       setDeleteModalOpen(false)
       setDeletingTarget(null)
 
@@ -260,11 +286,17 @@ export function SellerProductsPage() {
       })
     )
     setSelectedIds([])
-    showToast(
-      `Updated ${ids.length} products to ${
-        targetStatus === 'ACTIVE' ? 'Active' : targetStatus === 'INACTIVE' ? 'Inactive' : 'Draft'
-      }!`
-    )
+    const statusLabel =
+      targetStatus === 'ACTIVE' ? 'Đang bán' : targetStatus === 'INACTIVE' ? 'Ngừng bán' : 'Bản nháp'
+    showToast(`Đã cập nhật ${ids.length} sản phẩm sang trạng thái ${statusLabel}!`)
+    addNotification?.({
+      type: 'PRODUCT_UPDATED',
+      category: 'SYSTEM',
+      title: `Cập nhật hàng loạt ${ids.length} sản phẩm`,
+      content: `Đã chuyển trạng thái ${ids.length} sản phẩm sang ${statusLabel}.`,
+      targetUrl: '/seller/products',
+      targetLabel: 'Quản lý sản phẩm →',
+    })
 
     for (const id of ids) {
       try {
@@ -288,16 +320,16 @@ export function SellerProductsPage() {
       const refreshed = await getSellerProducts()
       setProducts(Array.isArray(refreshed) ? refreshed : [])
       setSelectedIds([])
-      showToast('Product list refreshed!')
+      showToast('Đã làm mới danh sách sản phẩm!')
     } catch {
-      showToast('Failed to refresh product list')
+      showToast('Không thể làm mới danh sách sản phẩm')
     } finally {
       setIsLoading(false)
     }
   }
 
   const handleExport = () => {
-    showToast('Product export file (.csv) ready for download!')
+    showToast('Tệp xuất danh sách sản phẩm (.csv) đã sẵn sàng tải xuống!')
   }
 
   return (

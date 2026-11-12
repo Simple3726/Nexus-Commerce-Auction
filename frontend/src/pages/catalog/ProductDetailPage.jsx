@@ -8,10 +8,12 @@ import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
-import { getProductById, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { getProductById, getSimilarProducts, getCompatibleProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
 import { isSellerWorkspace } from '../../utils/auth';
 import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
+import { ProductCard } from '../../components/catalog/ProductCard';
+import { saveRecentView } from '../../utils/recentSearchHistory';
 
 export const ProductDetailContent = ({ product }) => {
   const [isSeller, setIsSeller] = useState(() => isSellerWorkspace());
@@ -52,6 +54,33 @@ export const ProductDetailContent = ({ product }) => {
   );
   const [selectedImage, setSelectedImage] = useState(null);
   const [prevProductId, setPrevProductId] = useState(product?.id);
+  const [similarProducts, setSimilarProducts] = useState([]);
+  const [compatibleProducts, setCompatibleProducts] = useState([]);
+
+  useEffect(() => {
+    let isCancelled = false;
+    if (!product?.id) return;
+
+    const loadRecommendations = async () => {
+      try {
+        const [sim, comp] = await Promise.all([
+          getSimilarProducts(product.id, 4),
+          getCompatibleProducts(product.id, 4),
+        ]);
+        if (!isCancelled) {
+          setSimilarProducts(Array.isArray(sim) ? sim : []);
+          setCompatibleProducts(Array.isArray(comp) ? comp : []);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    loadRecommendations();
+    return () => {
+      isCancelled = true;
+    };
+  }, [product?.id]);
 
   if (product?.id !== prevProductId) {
     setPrevProductId(product?.id);
@@ -189,6 +218,54 @@ export const ProductDetailContent = ({ product }) => {
 
         {/* Related Products Section with Skeleton Loading */}
         <RelatedProductsSection currentProduct={product} />
+
+        {/* 1. Similar Products Section (Sản phẩm thay thế phù hợp) */}
+        {similarProducts.length > 0 && (
+          <section className="my-10" aria-label="Similar alternative products">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">swap_horiz</span>
+                  <h3 className="text-lg sm:text-xl font-bold text-on-surface">
+                    Sản phẩm tương tự (Thay thế phù hợp)
+                  </h3>
+                </div>
+                <p className="text-xs text-secondary mt-0.5">
+                  Cùng ngành hàng và mức giá tương đương &plusmn;30% để bạn dễ dàng so sánh
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {similarProducts.map((item) => (
+                <ProductCard key={item.id} product={item} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 2. Compatible / Cross-sell Products Section (Phụ kiện & Mua kèm) */}
+        {compatibleProducts.length > 0 && (
+          <section className="my-10" aria-label="Compatible cross-sell accessories">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">add_shopping_cart</span>
+                  <h3 className="text-lg sm:text-xl font-bold text-on-surface">
+                    Phụ kiện &amp; Sản phẩm mua kèm (Cross-sell)
+                  </h3>
+                </div>
+                <p className="text-xs text-secondary mt-0.5">
+                  Gợi ý phụ kiện tương thích và sản phẩm bổ trợ nâng cao trải nghiệm
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {compatibleProducts.map((item) => (
+                <ProductCard key={item.id} product={item} />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
 
       {/* Shared Footer Execution */}
@@ -302,7 +379,10 @@ export const ProductDetailPage = ({ productId }) => {
     if (product?.name && typeof document !== 'undefined') {
       document.title = `${product.name} | NEXUS`;
     }
-  }, [product?.name]);
+    if (product?.id) {
+      saveRecentView(product);
+    }
+  }, [product]);
 
   const isRealEstate = useMemo(() => {
     const catId = product?.category?.id?.toLowerCase() || '';

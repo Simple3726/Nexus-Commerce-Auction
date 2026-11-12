@@ -19,12 +19,14 @@ import com.nexus.auction.domain.model.Auction;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.Bid;
 import com.nexus.auction.domain.model.BidStatus;
+import com.nexus.auction.domain.model.VisibilityType;
 import com.nexus.common.exception.BusinessException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -264,5 +266,109 @@ class PlaceBidServiceTest {
                 eq(AuctionExtended.TYPE),
                 any(AuctionExtended.class)
         );
+    }
+
+    @Test
+    void br07_placeBid_restrictedAuction_whenBidderAllowed_succeeds() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID allowedBidder = UUID.randomUUID();
+
+        Auction restrictedAuction = new Auction(
+                auctionId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                sellerId,
+                "VIP Auction",
+                "http://image.png",
+                new BigDecimal("100"),
+                new BigDecimal("10"),
+                VisibilityType.RESTRICTED,
+                new BigDecimal("100"),
+                null,
+                0,
+                now.minusSeconds(600),
+                now.plusSeconds(3600),
+                now.plusSeconds(3600),
+                0,
+                2,
+                AuctionStatus.ACTIVE,
+                null, null, null, null,
+                null, null, null, null, null,
+                null, 0, now, now,
+                List.of(allowedBidder)
+        );
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, allowedBidder, "idem-vip"))
+                .thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(restrictedAuction));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(bidRepository.save(any(Bid.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PlaceBidCommand cmd = new PlaceBidCommand(auctionId, allowedBidder, new BigDecimal("100"), "idem-vip");
+        BidResult result = placeBidService.placeBid(cmd);
+
+        assertNotNull(result);
+        assertEquals(new BigDecimal("100"), result.amount());
+    }
+
+    @Test
+    void br07_placeBid_restrictedAuction_whenBidderNotAllowed_throwsAuctionNotFound() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID allowedBidder = UUID.randomUUID();
+        UUID strangerBidder = UUID.randomUUID();
+
+        Auction restrictedAuction = new Auction(
+                auctionId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                sellerId,
+                "VIP Auction",
+                "http://image.png",
+                new BigDecimal("100"),
+                new BigDecimal("10"),
+                VisibilityType.RESTRICTED,
+                new BigDecimal("100"),
+                null,
+                0,
+                now.minusSeconds(600),
+                now.plusSeconds(3600),
+                now.plusSeconds(3600),
+                0,
+                2,
+                AuctionStatus.ACTIVE,
+                null, null, null, null,
+                null, null, null, null, null,
+                null, 0, now, now,
+                List.of(allowedBidder)
+        );
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, strangerBidder, "idem-stranger"))
+                .thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(restrictedAuction));
+
+        PlaceBidCommand cmd = new PlaceBidCommand(auctionId, strangerBidder, new BigDecimal("100"), "idem-stranger");
+        BusinessException ex = assertThrows(BusinessException.class, () -> placeBidService.placeBid(cmd));
+
+        assertEquals(AuctionErrorCode.AUCTION_NOT_FOUND, ex.getErrorCode());
+        verify(auctionRepository, never()).save(any());
+        verify(bidRepository, never()).save(any());
+    }
+
+    @Test
+    void placeBid_invalidIdempotencyKey_throwsInvalidIdempotencyKey() {
+        UUID auctionId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+
+        PlaceBidCommand nullKey = new PlaceBidCommand(auctionId, bidderId, new BigDecimal("100"), null);
+        assertThrows(BusinessException.class, () -> placeBidService.placeBid(nullKey));
+
+        PlaceBidCommand emptyKey = new PlaceBidCommand(auctionId, bidderId, new BigDecimal("100"), "   ");
+        assertThrows(BusinessException.class, () -> placeBidService.placeBid(emptyKey));
+
+        String tooLong = "x".repeat(101);
+        PlaceBidCommand longKey = new PlaceBidCommand(auctionId, bidderId, new BigDecimal("100"), tooLong);
+        assertThrows(BusinessException.class, () -> placeBidService.placeBid(longKey));
     }
 }

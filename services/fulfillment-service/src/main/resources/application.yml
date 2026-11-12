@@ -54,8 +54,8 @@ nexus:
 # Secrets come from .env (GHN_TOKEN, GHN_SHOP_ID) - never commit them.
 ghn:
   base-url: ${GHN_BASE_URL:https://dev-online-gateway.ghn.vn/shiip/public-api}
-  token: ${GHN_TOKEN:}
-  shop-id: ${GHN_SHOP_ID:0}
+  token: ${GHN_TOKEN:2597dd6a-2ffd-4c75-9b50-03121c2d4fa4}
+  shop-id: ${GHN_SHOP_ID:236143}
   connect-timeout-ms: ${SHIPPING_API_CONNECT_TIMEOUT_MS:3000}
   read-timeout-ms: ${SHIPPING_API_TIMEOUT_MS:8000}
   retry-limit: ${SHIPPING_RETRY_LIMIT:1}

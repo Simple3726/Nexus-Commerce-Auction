@@ -12,5 +12,7 @@ public interface ReputationService {
 
     void adjustReputation(UUID adminId, UUID targetUserId, AdjustReputationRequest request);
 
+    void applyAuctionTimeoutPenalty(UUID userId, int penaltyPoints, String auctionId, String reason);
+
     StoreReviewsResponse getSellerReviews(UUID sellerId, int page, int limit);
 }

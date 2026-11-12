@@ -22,8 +22,10 @@ import {
   adminApproveStoreRegistration,
   adminRejectStoreRegistration,
 } from '../../api/storeRegistration';
+import { useNotifications } from '../../context/NotificationContext';
 
 export default function AdminStoreApprovalsPage() {
+  const { addNotification } = useNotifications();
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('ALL'); // ALL, PENDING_REVIEW, APPROVED, REJECTED
@@ -129,6 +131,14 @@ export default function AdminStoreApprovalsPage() {
         setSelectedDetail((prev) => ({ ...prev, status: 'APPROVED' }));
       }
       setFeedbackToast(`Đã phê duyệt thành công gian hàng "${actionItem.storeName}". Tài khoản đã được nâng cấp lên SELLER.`);
+      addNotification?.({
+        type: 'STORE_APPROVED',
+        category: 'SYSTEM',
+        title: `Đã phê duyệt mở gian hàng: ${actionItem.storeName}`,
+        content: `Hồ sơ mở gian hàng "${actionItem.storeName}" đã được phê duyệt. Tài khoản của người dùng đã được nâng cấp lên vai trò SELLER.`,
+        targetUrl: '/admin/store-approvals',
+        targetLabel: 'Xem danh sách xét duyệt →',
+      });
       setTimeout(() => setFeedbackToast(''), 4000);
       fetchList();
     } catch (err) {
@@ -166,6 +176,14 @@ export default function AdminStoreApprovalsPage() {
         }));
       }
       setFeedbackToast(`Đã từ chối đơn đăng ký "${actionItem.storeName}".`);
+      addNotification?.({
+        type: 'STORE_REJECTED',
+        category: 'SYSTEM',
+        title: `Đã từ chối hồ sơ gian hàng: ${actionItem.storeName}`,
+        content: `Hồ sơ "${actionItem.storeName}" đã bị từ chối với lý do: "${rejectionReason.trim()}".`,
+        targetUrl: '/admin/store-approvals',
+        targetLabel: 'Xem danh sách xét duyệt →',
+      });
       setTimeout(() => setFeedbackToast(''), 4000);
       fetchList();
     } catch (err) {
@@ -597,6 +615,88 @@ export default function AdminStoreApprovalsPage() {
                     {selectedDetail.identificationNumber || selectedDetail.identification_number || 'Chưa cung cấp'}
                   </span>
                 </div>
+
+                {/* Uploaded KYC Documents Preview */}
+                {(selectedDetail.cccdFrontUrl ||
+                  selectedDetail.cccd_front_url ||
+                  selectedDetail.cccdBackUrl ||
+                  selectedDetail.cccd_back_url ||
+                  selectedDetail.taxDocumentUrl ||
+                  selectedDetail.tax_document_url ||
+                  selectedDetail.businessLicenseUrl ||
+                  selectedDetail.business_license_url) && (
+                  <div className="pt-2.5 border-t border-neutral-200/60 space-y-2">
+                    <span className="text-[10px] font-bold text-neutral-600 block uppercase tracking-wider">
+                      Ảnh chụp giấy tờ định danh &amp; pháp lý đã nộp:
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url) && (
+                        <a
+                          href={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all"
+                        >
+                          <img
+                            src={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
+                            alt="Mặt trước CCCD"
+                            className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
+                          />
+                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
+                            Mặt trước CCCD ↗
+                          </div>
+                        </a>
+                      )}
+                      {(selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url) && (
+                        <a
+                          href={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all"
+                        >
+                          <img
+                            src={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
+                            alt="Mặt sau CCCD"
+                            className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
+                          />
+                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
+                            Mặt sau CCCD ↗
+                          </div>
+                        </a>
+                      )}
+                      {(selectedDetail.taxDocumentUrl ||
+                        selectedDetail.tax_document_url ||
+                        selectedDetail.businessLicenseUrl ||
+                        selectedDetail.business_license_url) && (
+                        <a
+                          href={
+                            selectedDetail.taxDocumentUrl ||
+                            selectedDetail.tax_document_url ||
+                            selectedDetail.businessLicenseUrl ||
+                            selectedDetail.business_license_url
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all col-span-2"
+                        >
+                          <img
+                            src={
+                              selectedDetail.taxDocumentUrl ||
+                              selectedDetail.tax_document_url ||
+                              selectedDetail.businessLicenseUrl ||
+                              selectedDetail.business_license_url
+                            }
+                            alt="Giấy phép ĐKKD / Mã số thuế"
+                            className="w-full h-28 object-cover group-hover:scale-105 transition-transform"
+                          />
+                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
+                            Giấy phép ĐKKD / Mã số thuế ↗
+                          </div>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
               </Card>
 
               {/* Warehouse & Logistics */}

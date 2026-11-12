@@ -5,11 +5,10 @@ import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { getAccessToken } from '../../api/client';
-import { FALLBACK_VIETNAM_PROVINCES } from '../../api/vietnamProvinces';
 import { calculateParcelMetrics, CENTRAL_WAREHOUSE } from '../../api/shipping';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
-import { Button, Badge, Input } from '../ui';
+import { Button } from '../ui';
 
 export const CheckoutStepForm = ({
   items = [],
@@ -68,6 +67,7 @@ export const CheckoutStepForm = ({
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(null);
   const [savedAddressesList, setSavedAddressesList] = useState([]);
 
   const onRefreshShippingRef = useRef(onRefreshShippingOptions);
@@ -99,6 +99,17 @@ export const CheckoutStepForm = ({
     }
   }, [setSelectedAddress, user, orderNote]);
 
+  const handleOpenEditAddress = (addr) => {
+    setEditingAddress(addr);
+    setIsSelectModalOpen(false);
+    setIsAddModalOpen(true);
+  };
+
+  const handleCloseAddModal = () => {
+    setIsAddModalOpen(false);
+    setEditingAddress(null);
+  };
+
   const handleAddressAdded = (createdAddr) => {
     const mappedAddr = {
       ...createdAddr,
@@ -120,6 +131,40 @@ export const CheckoutStepForm = ({
       return next;
     });
     handleSelectAddress(mappedAddr);
+    setIsAddModalOpen(false);
+    setEditingAddress(null);
+  };
+
+  const handleAddressUpdated = (updatedAddr) => {
+    const mappedAddr = {
+      ...updatedAddr,
+      id: updatedAddr.id || editingAddress?.id,
+      tag: updatedAddr.tag || updatedAddr.label || 'Nhà riêng',
+      fullName: updatedAddr.fullName || updatedAddr.recipientName || defaultFullName,
+      phone: updatedAddr.phone || updatedAddr.phoneNumber || defaultPhone,
+      street: updatedAddr.street || updatedAddr.addressLine || '',
+      ward: updatedAddr.ward || '',
+      district: updatedAddr.district || '',
+      city: updatedAddr.city || updatedAddr.province || '',
+      country: updatedAddr.country || 'Vietnam',
+      isDefault: Boolean(updatedAddr.isDefault),
+    };
+    setSavedAddressesList((prev) => {
+      const next = prev.map((a) =>
+        a.id === mappedAddr.id
+          ? mappedAddr
+          : mappedAddr.isDefault
+            ? { ...a, isDefault: false }
+            : a
+      );
+      persistAddressesToLocalProfile(next, mappedAddr.isDefault ? mappedAddr.fullAddress : null);
+      return next;
+    });
+    if (selectedAddress?.id === mappedAddr.id || !selectedAddress || mappedAddr.isDefault) {
+      handleSelectAddress(mappedAddr);
+    }
+    setIsAddModalOpen(false);
+    setEditingAddress(null);
   };
 
   // Load real saved addresses from User Service (GET /api/v1/users/addresses) when authenticated
@@ -172,9 +217,12 @@ export const CheckoutStepForm = ({
     }
   });
 
-  // Active delivery options: strictly populated from commerce-service shipping-options API
+  // Active delivery options: use real carrier quotes from commerce-service
   const availableDeliveryOptions = useMemo(() => {
-    return Array.isArray(shippingOptions) ? shippingOptions : [];
+    if (Array.isArray(shippingOptions) && shippingOptions.length > 0) {
+      return shippingOptions;
+    }
+    return [];
   }, [shippingOptions]);
 
   // Synchronize delivery selection when live backend options are fetched
@@ -313,50 +361,16 @@ export const CheckoutStepForm = ({
                     <p className="text-xs text-[#71717A]">Chọn địa chỉ đã lưu hoặc nhập thông tin người nhận mới.</p>
                   </div>
                 </div>
-                {checkoutSession?.checkoutId && (
-                  <Badge variant="success" className="text-[11px] font-semibold px-2.5 py-1">
-                    Phiên #{String(checkoutSession.checkoutId).slice(0, 8)}
-                  </Badge>
-                )}
               </div>
 
-              {/* Saved Addresses Section & Popup Trigger */}
-              <div className="mb-5">
+              {/* Saved Addresses Section & Selected Address Display */}
+              <div className="mb-4">
                 <div className="flex items-center justify-between mb-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsSelectModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71717A] uppercase tracking-wider hover:text-[#E46E2E] transition-colors cursor-pointer group"
-                    title="Nhấp để mở danh sách địa chỉ đã lưu"
-                  >
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71717A] uppercase tracking-wider">
                     <span className="material-symbols-outlined text-[17px] text-[#E46E2E]">
                       bookmark
                     </span>
                     <span>Địa chỉ đã lưu ({savedAddressesList.length})</span>
-                    <span className="material-symbols-outlined text-[16px] text-neutral-400 group-hover:text-[#E46E2E] transition-colors">
-                      open_in_new
-                    </span>
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    {savedAddressesList.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setIsSelectModalOpen(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 hover:border-neutral-400 transition-colors cursor-pointer shadow-2xs"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">list</span>
-                        <span>Chọn từ danh sách</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setIsAddModalOpen(true)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-[#FFF8F5] text-[#E46E2E] hover:bg-[#FFEFE7] border border-[#E46E2E]/30 transition-colors cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[15px]">add</span>
-                      <span>Thêm địa chỉ mới</span>
-                    </button>
                   </div>
                 </div>
 
@@ -421,7 +435,10 @@ export const CheckoutStepForm = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => setIsAddModalOpen(true)}
+                        onClick={() => {
+                          setEditingAddress(null);
+                          setIsAddModalOpen(true);
+                        }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#d05d1f] transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[16px]">add</span>
@@ -432,116 +449,21 @@ export const CheckoutStepForm = ({
                 )}
               </div>
 
-              {/* Address Form Fields (matching Commerce Service ShippingAddressDto) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                    Họ và tên người nhận <span className="text-[#E46E2E]">*</span>
-                  </label>
-                  <Input
-                    type="text"
-                    required
-                    value={addressForm.fullName}
-                    onChange={(e) => setAddressForm({ ...addressForm, fullName: e.target.value })}
-                    placeholder="Họ và tên người nhận"
-                    className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                    Số điện thoại <span className="text-[#E46E2E]">*</span>
-                  </label>
-                  <Input
-                    type="tel"
-                    required
-                    value={addressForm.phone}
-                    onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
-                    placeholder="Số điện thoại nhận hàng"
-                    className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                    Địa chỉ nhận hàng (Số nhà, tên đường) <span className="text-[#E46E2E]">*</span>
-                  </label>
-                  <Input
-                    type="text"
-                    required
-                    value={addressForm.street}
-                    onChange={(e) => setAddressForm({ ...addressForm, street: e.target.value })}
-                    placeholder="Số nhà, tên đường..."
-                    className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                    Phường / Xã
-                  </label>
-                  <Input
-                    type="text"
-                    value={addressForm.ward || ''}
-                    onChange={(e) => setAddressForm({ ...addressForm, ward: e.target.value })}
-                    placeholder="Phường / Xã"
-                    className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                    Quận / Huyện
-                  </label>
-                  <Input
-                    type="text"
-                    value={addressForm.district || ''}
-                    onChange={(e) => setAddressForm({ ...addressForm, district: e.target.value })}
-                    placeholder="Quận / Huyện (tùy chọn)"
-                    className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                    Tỉnh / Thành phố <span className="text-[#E46E2E]">*</span>
-                  </label>
-                  <Input
-                    type="text"
-                    required
-                    list="nexus-vietnam-provinces"
-                    value={addressForm.city}
-                    onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
-                    onBlur={() => {
-                      if (onRefreshShippingOptions && checkoutSession?.checkoutId) {
-                        onRefreshShippingOptions(addressForm);
-                      }
-                    }}
-                    placeholder="Tỉnh / Thành phố"
-                    className="w-full h-10 px-3.5 text-sm rounded-xl bg-white"
-                  />
-                  <datalist id="nexus-vietnam-provinces">
-                    {FALLBACK_VIETNAM_PROVINCES.map((prov) => (
-                      <option key={prov.code} value={prov.name} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
-                    Ghi chú đơn hàng / Hướng dẫn giao hàng
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={addressForm.orderNote}
-                    onChange={(e) => {
-                      setAddressForm({ ...addressForm, orderNote: e.target.value });
-                      setOrderNote(e.target.value);
-                    }}
-                    placeholder="VD: Gọi trước khi giao 15 phút, hàng dễ vỡ xin nhẹ tay..."
-                    className="w-full p-3 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
-                  />
-                </div>
+              {/* Order Notes / Delivery Instructions */}
+              <div>
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
+                  Ghi chú đơn hàng / Hướng dẫn giao hàng
+                </label>
+                <textarea
+                  rows={2}
+                  value={addressForm.orderNote}
+                  onChange={(e) => {
+                    setAddressForm({ ...addressForm, orderNote: e.target.value });
+                    setOrderNote(e.target.value);
+                  }}
+                  placeholder="VD: Gọi trước khi giao 15 phút, hàng dễ vỡ xin nhẹ tay..."
+                  className="w-full p-3 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
+                />
               </div>
             </section>
 
@@ -576,7 +498,7 @@ export const CheckoutStepForm = ({
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[15px] text-[#E46E2E]">warehouse</span>
                   <span>
-                    Xuất kho: <strong className="text-[#222222]">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.city})
+                    Xuất kho: <strong className="text-[#222222]">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.province || CENTRAL_WAREHOUSE.city})
                   </span>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px] text-neutral-700">
@@ -586,6 +508,14 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
 
+              {shippingQuoteStatus === 'loading' && (
+                <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50 p-5 flex flex-col items-center justify-center gap-2 text-center">
+                  <span className="material-symbols-outlined text-[#E46E2E] animate-spin text-2xl">progress_activity</span>
+                  <p className="text-xs font-semibold text-neutral-800">Đang tính phí vận chuyển GHN...</p>
+                  <p className="text-[11px] text-neutral-500">Đang gửi trọng lượng ({resolvedParcelMetrics.weightKgText}) và kích thước ({resolvedParcelMetrics.dimensionsText}) tới GHN</p>
+                </div>
+              )}
+
               {shippingQuoteStatus === 'fulfillment_pending' && (
                 <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800 flex items-start gap-2">
                   <span className="material-symbols-outlined text-[16px] text-amber-600 mt-0.5">schedule</span>
@@ -593,36 +523,54 @@ export const CheckoutStepForm = ({
                     <p className="font-semibold">Đang chờ API tính phí vận chuyển từ Fulfillment Service</p>
                     <p className="text-[11px] text-amber-700 mt-0.5">
                       {shippingQuoteError ||
-                        'Vui lòng nhập hoặc chọn địa chỉ nhận hàng để nhận báo giá vận chuyển thời gian thực từ hệ thống.'}
+                        'Commerce API (/api/v1/checkout/:id/shipping-options) đã kết nối; đang đợi phản hồi tính cước từ GHN.'}
                     </p>
                   </div>
                 </div>
               )}
 
-              <div className="space-y-3">
-                {shippingQuoteStatus === 'loading' ? (
-                  <div className="space-y-2.5 py-2">
-                    <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
-                      <div className="space-y-2 flex-1">
-                        <div className="h-4 bg-neutral-200 rounded w-1/3"></div>
-                        <div className="h-3 bg-neutral-200 rounded w-1/2"></div>
-                      </div>
-                      <div className="h-4 bg-neutral-200 rounded w-16"></div>
+              {shippingQuoteStatus === 'loading' ? (
+                <div className="space-y-2.5 py-2">
+                  <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 bg-neutral-200 rounded w-1/3"></div>
+                      <div className="h-3 bg-neutral-200 rounded w-1/2"></div>
                     </div>
-                    <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
-                      <div className="space-y-2 flex-1">
-                        <div className="h-4 bg-neutral-200 rounded w-1/4"></div>
-                        <div className="h-3 bg-neutral-200 rounded w-2/5"></div>
-                      </div>
-                      <div className="h-4 bg-neutral-200 rounded w-16"></div>
-                    </div>
-                    <p className="text-xs text-neutral-500 text-center flex items-center justify-center gap-1.5 pt-1">
-                      <span className="material-symbols-outlined text-[16px] animate-spin text-[#E46E2E]">progress_activity</span>
-                      <span>Đang tính phí vận chuyển từ máy chủ...</span>
-                    </p>
+                    <div className="h-4 bg-neutral-200 rounded w-16"></div>
                   </div>
-                ) : availableDeliveryOptions.length > 0 ? (
-                  availableDeliveryOptions.map((opt) => {
+                  <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 bg-neutral-200 rounded w-1/4"></div>
+                      <div className="h-3 bg-neutral-200 rounded w-2/5"></div>
+                    </div>
+                    <div className="h-4 bg-neutral-200 rounded w-16"></div>
+                  </div>
+                  <p className="text-xs text-neutral-500 text-center flex items-center justify-center gap-1.5 pt-1">
+                    <span className="material-symbols-outlined text-[16px] animate-spin text-[#E46E2E]">progress_activity</span>
+                    <span>Đang tính phí vận chuyển từ máy chủ...</span>
+                  </p>
+                </div>
+              ) : availableDeliveryOptions.length === 0 ? (
+                <div className="p-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-center space-y-2.5">
+                  <span className="material-symbols-outlined text-neutral-400 text-2xl">local_shipping</span>
+                  <p className="text-xs font-semibold text-neutral-800">Chưa có bảng giá vận chuyển</p>
+                  <p className="text-[11px] text-neutral-500 max-w-sm mx-auto">
+                    {shippingQuoteError || 'Vui lòng chọn hoặc nhập địa chỉ nhận hàng để GHN tính toán cước phí chính xác theo kiện hàng.'}
+                  </p>
+                  {onRefreshShippingOptions && (
+                    <button
+                      type="button"
+                      onClick={() => onRefreshShippingOptions(addressForm)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#ce5e20] transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">refresh</span>
+                      <span>Tính phí vận chuyển GHN</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {availableDeliveryOptions.map((opt) => {
                     const isSelected = deliveryMethod === opt.id || deliveryMethod === opt.quoteId;
                     return (
                       <label
@@ -664,19 +612,9 @@ export const CheckoutStepForm = ({
                         </span>
                       </label>
                     );
-                  })
-                ) : (
-                  <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
-                    <span className="material-symbols-outlined text-neutral-400 text-3xl">local_shipping</span>
-                    <p className="text-xs text-neutral-600 font-medium">
-                      Chưa có phương thức vận chuyển
-                    </p>
-                    <p className="text-[11px] text-neutral-500 max-w-sm mx-auto">
-                      Vui lòng nhập hoặc chọn địa chỉ nhận hàng để nhận báo giá vận chuyển trực tiếp từ máy chủ (GHN, GHTK, Viettel Post).
-                    </p>
-                  </div>
-                )}
-              </div>
+                  })}
+                </div>
+              )}
             </section>
 
             {/* Card 3: Payment Method */}
@@ -902,14 +840,20 @@ export const CheckoutStepForm = ({
         addresses={savedAddressesList}
         selectedAddressId={selectedAddress?.id}
         onSelectAddress={handleSelectAddress}
-        onOpenAddAddressModal={() => setIsAddModalOpen(true)}
+        onOpenAddAddressModal={() => {
+          setEditingAddress(null);
+          setIsAddModalOpen(true);
+        }}
+        onEditAddress={handleOpenEditAddress}
       />
 
-      {/* Modal to add new address directly to database (with Interactive Map Picker) */}
+      {/* Modal to add new or edit address directly to database (with Interactive Map Picker) */}
       <CheckoutAddAddressModal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
+        onClose={handleCloseAddModal}
         onAddressAdded={handleAddressAdded}
+        onAddressUpdated={handleAddressUpdated}
+        addressToEdit={editingAddress}
         defaultRecipient={addressForm.fullName}
         defaultPhone={addressForm.phone}
         defaultCity={addressForm.city}

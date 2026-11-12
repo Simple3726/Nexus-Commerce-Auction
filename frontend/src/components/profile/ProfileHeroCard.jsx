@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { DEFAULT_USER_AVATAR } from '../../api/user';
+import { DEFAULT_USER_AVATAR, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import {
   Card,
@@ -42,7 +42,8 @@ const PRESET_AVATARS = [
 export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   const [toastMessage, setToastMessage] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [tempAvatar, setTempAvatar] = useState(profile?.avatar || DEFAULT_USER_AVATAR);
+  const effectiveInitialAvatar = getValidAvatar(profile?.avatar, profile?.alias || profile?.fullName || 'User');
+  const [tempAvatar, setTempAvatar] = useState(effectiveInitialAvatar);
   const [urlInput, setUrlInput] = useState('');
   const [zoom, setZoom] = useState(1);
   const [aspect, setAspect] = useState(1);
@@ -163,7 +164,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
   };
 
   const handleOpenModal = () => {
-    setTempAvatar(profile?.avatar || DEFAULT_USER_AVATAR);
+    setTempAvatar(currentDisplayAvatar);
     setUrlInput('');
     resetTransform();
     setIsModalOpen(true);
@@ -316,7 +317,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
     auctionsWon: 15,
   };
 
-  const currentDisplayAvatar = profile.avatar || DEFAULT_USER_AVATAR;
+  const currentDisplayAvatar = getValidAvatar(profile.avatar, profile.alias || profile.fullName || 'User');
 
   return (
     <Card className="mb-7 relative overflow-hidden">
@@ -377,12 +378,18 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
               <div className="space-y-1.5">
                 <div className="flex items-center flex-wrap gap-2.5">
                   <h1 className="text-xl md:text-2xl font-semibold text-on-surface tracking-tight">
-                    {profile.alias || profile.fullName}
+                    {profile.alias || profile.fullName || 'Người dùng'}
                   </h1>
                   <Badge variant="warm" className="py-0.5 px-2.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
                     <span>{profile.tierBadge || 'Nhà sưu tầm đã xác thực'}</span>
                   </Badge>
+                  {profile.storeName && (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                      <span className="material-symbols-outlined text-[13px]">storefront</span>
+                      Gian hàng: {profile.storeName}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-y-1 gap-x-3 text-xs text-secondary">

@@ -57,6 +57,44 @@ public record StoreRegistrationRequest(
 
         @JsonProperty("description")
         @JsonAlias({"description", "bio"})
-        String description
-) {}
+        String description,
+
+        @JsonProperty("bank_name")
+        @JsonAlias({"bankName", "bank_name"})
+        String bankName,
+
+        @JsonProperty("bank_account_number")
+        @JsonAlias({"bankAccountNumber", "bank_account_number"})
+        String bankAccountNumber,
+
+        @JsonProperty("bank_account_holder")
+        @JsonAlias({"bankAccountHolder", "bank_account_holder"})
+        String bankAccountHolder,
+
+        @JsonProperty("cccd_front_url")
+        @JsonAlias({"cccdFrontUrl", "cccd_front_url"})
+        String cccdFrontUrl,
+
+        @JsonProperty("cccd_back_url")
+        @JsonAlias({"cccdBackUrl", "cccd_back_url"})
+        String cccdBackUrl,
+
+        @JsonProperty("tax_document_url")
+        @JsonAlias({"taxDocumentUrl", "tax_document_url", "businessLicenseUrl", "business_license_url"})
+        String taxDocumentUrl
+) {
+    public StoreRegistrationRequest(
+            String storeName,
+            String phone,
+            String email,
+            String businessType,
+            String identificationNumber,
+            String pickupAddress,
+            String city,
+            String ward,
+            String description) {
+        this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
+                null, null, null, null, null, null);
+    }
+}
 

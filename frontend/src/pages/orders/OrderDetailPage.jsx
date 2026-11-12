@@ -5,9 +5,7 @@ import { OrderHeaderBar } from '../../components/orders/OrderHeaderBar';
 import { ShipmentTrackingTimeline } from '../../components/orders/ShipmentTrackingTimeline';
 import { OrderItemsCard } from '../../components/orders/OrderItemsCard';
 import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSummary';
-import { DeliveryDestinationCard } from '../../components/orders/DeliveryDestinationCard';
-import { CarrierSecurityCard } from '../../components/orders/CarrierSecurityCard';
-import { SellerReviewCard } from '../../components/orders/SellerReviewCard';
+import { OrderInvoiceCard } from '../../components/orders/OrderInvoiceCard';
 import { OrderStatusHistoryCard } from '../../components/orders/OrderStatusHistoryCard';
 import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
 import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
@@ -190,10 +188,78 @@ export const OrderDetailPage = ({ orderId }) => {
               </div>
             )}
 
-            {/* 1. Breadcrumbs & Order Header Bar */}
+            {/* 1. Top-Left Quick Fulfillment Actions (Borderless) */}
+            <div className="flex items-center justify-start gap-2.5 flex-wrap">
+              {/* Thanh toán ngay khi chờ thanh toán */}
+              {order.status === 'PENDING_PAYMENT' && order.paymentUrl && (
+                <a
+                  href={order.paymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex"
+                >
+                  <Button variant="brand" size="sm" className="gap-1.5 font-bold border-0 shadow-none">
+                    <span className="material-symbols-outlined text-[18px]">credit_card</span>
+                    <span>Thanh toán ngay</span>
+                  </Button>
+                </a>
+              )}
+
+              {/* Hủy đơn hàng trước khi GHN lấy/giao */}
+              {canCancel && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setIsCancelOpen(true)}
+                  className="gap-1.5 font-bold border-0 shadow-none"
+                >
+                  <span className="material-symbols-outlined text-[18px]">cancel</span>
+                  <span>Hủy đơn hàng</span>
+                </Button>
+              )}
+
+              {/* Mua lại (Reorder) */}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleReorder}
+                className="gap-1.5 font-bold border-0 shadow-none bg-[#F4F1EA] hover:bg-[#EAE5DA] text-[#222222]"
+                title="Thêm toàn bộ sản phẩm trong đơn này vào giỏ hàng"
+              >
+                <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">shopping_bag</span>
+                <span>Mua lại tất cả</span>
+              </Button>
+
+              {/* 7-Day Actions */}
+              {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsReviewOpen(true)}
+                    className="gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs font-bold"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-amber-600 fill-icon">star</span>
+                    <span>Đánh giá sản phẩm</span>
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsRefundOpen(true)}
+                    className="gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 shadow-2xs font-bold"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-rose-600">assignment_return</span>
+                    <span>Yêu cầu hoàn tiền / Đổi trả</span>
+                  </Button>
+                </>
+              )}
+            </div>
+
+            {/* 2. Breadcrumbs & Order Header Bar */}
             <OrderHeaderBar order={order} />
 
-            {/* 1b. Admin Arbitration Lock Banner (inherited from Admin Order Console) */}
+            {/* 2b. Admin Arbitration Lock Banner (inherited from Admin Order Console) */}
             {order.statusLockedByAdmin && (
               <Card className="p-4 sm:p-5 border-amber-300 bg-amber-50/80 rounded-2xl flex items-start gap-3.5 shadow-2xs">
                 <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 border border-amber-200">
@@ -217,101 +283,6 @@ export const OrderDetailPage = ({ orderId }) => {
               </Card>
             )}
 
-            {/* 2. 7-Day Guarantee Banner & Quick Fulfillment Actions */}
-            <Card className="p-5 sm:p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-line">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="outline" className="px-3 py-1 text-xs font-bold gap-1.5 text-on-surface">
-                    <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">verified_user</span>
-                    <span>Quyền lợi người mua NEXUS</span>
-                  </Badge>
-                  {order.isWithin7Days ? (
-                    <Badge variant="warning" className="px-3 py-1 text-xs font-bold gap-1">
-                      <span className="material-symbols-outlined text-[15px]">schedule</span>
-                      <span>Hỗ trợ đổi trả &amp; đánh giá 7 ngày (Còn {order.daysRemaining} ngày)</span>
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary" className="px-3 py-1 text-xs font-medium text-secondary">
-                      Đã qua thời hạn 7 ngày đổi trả
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-xs text-[#71717A] leading-relaxed pt-1">
-                  {order.isWithin7Days
-                    ? 'Bạn có thể gửi đánh giá chất lượng sản phẩm thực tế hoặc yêu cầu hoàn tiền / đổi trả nếu sản phẩm có lỗi hay sai sót.'
-                    : 'Đơn hàng đã hoàn tất quá 7 ngày. Bạn vẫn có thể mua lại các sản phẩm này hoặc liên hệ hotline để được hỗ trợ bảo hành.'}
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2.5 w-full md:w-auto justify-end flex-wrap shrink-0">
-                {/* Thanh toán ngay khi chờ thanh toán */}
-                {order.status === 'PENDING_PAYMENT' && order.paymentUrl && (
-                  <a
-                    href={order.paymentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex"
-                  >
-                    <Button variant="brand" size="sm" className="gap-1.5 font-bold shadow-xs">
-                      <span className="material-symbols-outlined text-[18px]">credit_card</span>
-                      <span>Thanh toán ngay</span>
-                    </Button>
-                  </a>
-                )}
-
-                {/* Hủy đơn hàng trước khi GHN lấy/giao */}
-                {canCancel && (
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => setIsCancelOpen(true)}
-                    className="gap-1.5 font-bold shadow-2xs"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">cancel</span>
-                    <span>Hủy đơn hàng</span>
-                  </Button>
-                )}
-
-                {/* Mua lại (Reorder) */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleReorder}
-                  className="gap-1.5 shadow-2xs font-bold"
-                  title="Thêm toàn bộ sản phẩm trong đơn này vào giỏ hàng"
-                >
-                  <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">shopping_bag</span>
-                  <span>Mua lại tất cả</span>
-                </Button>
-
-                {/* 7-Day Actions */}
-                {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsReviewOpen(true)}
-                      className="gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs font-bold"
-                    >
-                      <span className="material-symbols-outlined text-[18px] text-amber-600 fill-icon">star</span>
-                      <span>Đánh giá sản phẩm</span>
-                    </Button>
-
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsRefundOpen(true)}
-                      className="gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 shadow-2xs font-bold"
-                    >
-                      <span className="material-symbols-outlined text-[18px] text-rose-600">assignment_return</span>
-                      <span>Yêu cầu hoàn tiền / Đổi trả</span>
-                    </Button>
-                  </>
-                )}
-              </div>
-            </Card>
-
             {/* 3. Real GHN Shipment Tracking Timeline (/api/v1/orders/:id/tracking) */}
             <ShipmentTrackingTimeline orderId={order.id} order={order} />
 
@@ -327,18 +298,16 @@ export const OrderDetailPage = ({ orderId }) => {
                 />
               </div>
 
-              {/* Right Column: Destination, Carrier Security & Seller Evaluation */}
+              {/* Right Column: Order Invoice & Shipping Summary */}
               <div className="lg:col-span-5 space-y-6">
-                <DeliveryDestinationCard destination={order.destination} />
-                <CarrierSecurityCard carrier={order.carrier} />
-                <SellerReviewCard sellerReview={order.sellerReview} />
+                <OrderInvoiceCard order={order} />
               </div>
             </div>
 
             {/* 5. Bottom Fulfillment & Buyer Protection Assurance */}
-            <Card className="bg-[#FAF9F5] border-[#E5E5E0] rounded-2xl p-6 text-xs text-[#71717A] space-y-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#222222]">
-                <span className="material-symbols-outlined text-[#E46E2E]">security</span>
+            <Card className="bg-surface-container-low border-line p-6 text-xs text-secondary space-y-2 font-sans">
+              <div className="flex items-center gap-2 text-sm font-bold text-on-surface">
+                <span className="material-symbols-outlined text-primary">security</span>
                 <span>Chính sách Thực hiện Giao nhận &amp; Bảo chứng NEXUS</span>
               </div>
               <p className="leading-relaxed">

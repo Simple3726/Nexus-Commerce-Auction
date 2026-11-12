@@ -107,7 +107,8 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
   const [isEditing, setIsEditing] = useState(initialIsEditing);
   const [formData, setFormData] = useState({
     fullName: profile?.fullName || '',
-    alias: profile?.alias !== undefined ? profile.alias : (profile?.fullName || ''),
+    alias: profile?.alias !== undefined && profile?.alias !== '' ? profile.alias : (profile?.fullName || ''),
+    storeName: profile?.storeName || '',
     dob: profile?.dob || '1988-11-14',
     gender: profile?.gender || 'Male',
     phone: profile?.phone || '',
@@ -255,7 +256,8 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
     setPrevProfile(profile);
     setFormData({
       fullName: profile?.fullName || '',
-      alias: profile?.alias !== undefined ? profile.alias : (profile?.fullName || ''),
+      alias: profile?.alias !== undefined && profile?.alias !== '' ? profile.alias : (profile?.fullName || ''),
+      storeName: profile?.storeName || '',
       dob: profile?.dob || '1988-11-14',
       gender: profile?.gender || 'Male',
       phone: profile?.phone || '',
@@ -329,7 +331,8 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
   const handleReset = () => {
     setFormData({
       fullName: profile?.fullName || '',
-      alias: profile?.alias !== undefined ? profile.alias : (profile?.fullName || ''),
+      alias: profile?.alias !== undefined && profile?.alias !== '' ? profile.alias : (profile?.fullName || ''),
+      storeName: profile?.storeName || '',
       dob: profile?.dob || '1988-11-14',
       gender: profile?.gender || 'Male',
       phone: profile?.phone || '',
@@ -435,21 +438,46 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Full Legal Name */}
               <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
-                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
-                  Họ và tên hợp pháp
-                </span>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
+                    Họ và tên hợp pháp
+                  </span>
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    Thông tin Admin đối chiếu
+                  </span>
+                </div>
                 <p className="text-sm font-semibold text-on-surface">
                   {formData.fullName || '—'}
                 </p>
               </div>
 
-              {/* Public Display Name */}
+              {/* Public Display Name (Buyer) */}
               <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
-                <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
-                  Tên hiển thị công khai
-                </span>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
+                    Tên hiển thị công khai
+                  </span>
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Kênh Mua Sắm (Buyer)
+                  </span>
+                </div>
                 <p className="text-sm font-semibold text-on-surface">
                   {formData.alias || '—'}
+                </p>
+              </div>
+
+              {/* Store Display Name (Seller) */}
+              <div className="p-4 rounded-xl bg-surface-container-low/60 border border-line">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
+                    Tên hiển thị Shop Seller
+                  </span>
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                    Kênh Người Bán (Seller)
+                  </span>
+                </div>
+                <p className="text-sm font-semibold text-on-surface">
+                  {formData.storeName || profile?.storeName || 'Chưa cập nhật tên shop'}
                 </p>
               </div>
 
@@ -520,9 +548,6 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                 </p>
               </div>
 
-              {/* Spacer */}
-              <div className="hidden md:block"></div>
-
               {/* Primary Location / Residence */}
               <div className="md:col-span-2 p-4 rounded-xl bg-surface-container-low/60 border border-line">
                 <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block mb-1">
@@ -570,14 +595,14 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                 </p>
               ) : (
                 <span className="text-xs text-secondary block">
-                  Phải trùng khớp với giấy tờ tùy thân hoặc hộ chiếu hợp lệ (2–120 ký tự).
+                  Thông tin pháp lý chỉ để Admin đối chiếu xác minh, không hiển thị công khai (2–120 ký tự).
                 </span>
               )}
             </div>
 
-            {/* Display Name */}
+            {/* Display Name (Buyer) */}
             <div className="space-y-1.5">
-              <Label>Tên hiển thị công khai</Label>
+              <Label>Tên hiển thị công khai (Buyer)</Label>
               <Input
                 type="text"
                 name="alias"
@@ -594,9 +619,25 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                 </p>
               ) : (
                 <span className="text-xs text-secondary block">
-                  Hiển thị trên hồ sơ công khai và trong các phiên đấu giá trực tiếp (2–60 ký tự).
+                  Tên hiển thị bên Kênh Mua Sắm, hồ sơ công khai và phòng đấu giá (2–60 ký tự).
                 </span>
               )}
+            </div>
+
+            {/* Store Display Name (Seller) */}
+            <div className="space-y-1.5">
+              <Label>Tên hiển thị Shop Seller</Label>
+              <Input
+                type="text"
+                name="storeName"
+                value={formData.storeName}
+                onChange={handleChange}
+                onBlur={() => handleBlur('storeName')}
+                placeholder="VD: Nexus Watch Boutique"
+              />
+              <span className="text-xs text-secondary block">
+                Tên thương hiệu gian hàng hiển thị bên Kênh Người Bán và trên trang chi tiết sản phẩm (2–120 ký tự).
+              </span>
             </div>
 
             {/* Date of Birth - Day first, Month second, Year third (DD/MM/YYYY) */}

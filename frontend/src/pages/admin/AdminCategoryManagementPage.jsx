@@ -664,7 +664,7 @@ export default function AdminCategoryManagementPage() {
       <AdminHeader activeNav="categories" />
 
       {/* Main Content Area */}
-      <main className="w-full flex-1 pt-24 xl:pt-20 bg-[#FAF9F5]">
+      <main className="w-full flex-1 bg-[#FAF9F5]">
         <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
           {/* Top Breadcrumb & Page Head Section */}
           <div className="flex flex-col gap-2">

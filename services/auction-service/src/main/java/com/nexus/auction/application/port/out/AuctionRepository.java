@@ -51,4 +51,19 @@ public interface AuctionRepository {
     default List<Object[]> getSellerStatsGroupedByStatus(UUID sellerId) {
         return List.of();
     }
+
+    default Page<Auction> findDiscoveryAuctions(
+            Collection<AuctionStatus> statuses,
+            boolean filterByStatus,
+            String keyword,
+            UUID viewerId,
+            boolean isAdmin,
+            Pageable pageable
+    ) {
+        return Page.empty();
+    }
+
+    default List<Auction> findAllByIds(Collection<UUID> ids) {
+        return List.of();
+    }
 }

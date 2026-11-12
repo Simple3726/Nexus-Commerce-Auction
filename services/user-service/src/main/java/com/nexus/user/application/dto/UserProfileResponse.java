@@ -28,6 +28,7 @@ public record UserProfileResponse(
         String avatarUrl,
         String bio,
         String alias,
+        String storeName,
         List<UserAddressResponse> addresses,
         List<UserPaymentMethodResponse> paymentMethods
 ) {
@@ -38,21 +39,21 @@ public record UserProfileResponse(
     public UserProfileResponse(UUID id, String fullName, String email, String phone, String gender,
                                String identificationNumber, String address, LocalDate dob, String role,
                                Integer trustScore, Integer auctionsWon, Integer totalTx) {
-        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, null, null, null, null, null);
+        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, null, null, null, null, null, null);
     }
 
     public UserProfileResponse(UUID id, String fullName, String email, String phone, String gender,
                                String identificationNumber, String address, LocalDate dob, String role,
                                Integer trustScore, Integer auctionsWon, Integer totalTx,
                                String avatarUrl, String bio) {
-        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, avatarUrl, bio, null, null, null);
+        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, avatarUrl, bio, null, null, null, null);
     }
 
     public UserProfileResponse(UUID id, String fullName, String email, String phone, String gender,
                                String identificationNumber, String address, LocalDate dob, String role,
                                Integer trustScore, Integer auctionsWon, Integer totalTx,
                                String avatarUrl, String bio, String alias) {
-        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, avatarUrl, bio, alias, null, null);
+        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, avatarUrl, bio, alias, null, null, null);
     }
 
     public UserProfileResponse(UUID id, String fullName, String email, String phone, String gender,
@@ -60,7 +61,21 @@ public record UserProfileResponse(
                                Integer trustScore, Integer auctionsWon, Integer totalTx,
                                String avatarUrl, String bio, String alias,
                                List<UserAddressResponse> addresses) {
-        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, avatarUrl, bio, alias, addresses, null);
+        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, avatarUrl, bio, alias, null, addresses, null);
+    }
+
+    public UserProfileResponse(UUID id, String fullName, String email, String phone, String gender,
+                               String identificationNumber, String address, LocalDate dob, String role,
+                               Integer trustScore, Integer auctionsWon, Integer totalTx,
+                               String avatarUrl, String bio, String alias,
+                               List<UserAddressResponse> addresses,
+                               List<UserPaymentMethodResponse> paymentMethods) {
+        this(id, fullName, email, phone, gender, identificationNumber, address, dob, role, trustScore, auctionsWon, totalTx, avatarUrl, bio, alias, null, addresses, paymentMethods);
+    }
+
+    @JsonProperty("storeName")
+    public String getStoreNameCamel() {
+        return storeName;
     }
 
     @JsonProperty("paymentMethods")

@@ -171,7 +171,7 @@ class OrderRepositoryAdapterTest {
                 .shippingFee(BigDecimal.valueOf(30000))
                 .carrierCost(BigDecimal.valueOf(30000))
                 .shippingQuoteId("QUOTE-ORD-999")
-                .carrierCode("GHTK")
+                .carrierCode("GHN")
                 .carrierServiceCode("EXPRESS")
                 .estimatedDeliveryAt(eta)
                 .totalAmount(BigDecimal.valueOf(530000))
@@ -187,7 +187,7 @@ class OrderRepositoryAdapterTest {
 
         assertThat(saved).isNotNull();
         assertThat(saved.getShippingQuoteId()).isEqualTo("QUOTE-ORD-999");
-        assertThat(saved.getCarrierCode()).isEqualTo("GHTK");
+        assertThat(saved.getCarrierCode()).isEqualTo("GHN");
         assertThat(saved.getCarrierServiceCode()).isEqualTo("EXPRESS");
         assertThat(saved.getCarrierCost()).isEqualByComparingTo(BigDecimal.valueOf(30000));
         assertThat(saved.getEstimatedDeliveryAt()).isEqualTo(eta);

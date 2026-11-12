@@ -87,15 +87,14 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     // TopNav
-    expect(screen.getByText('1. Thông tin đặt hàng')).toBeInTheDocument();
+    expect(screen.getByText('Thông tin đặt hàng')).toBeInTheDocument();
     expect(screen.getByText('Quay lại giỏ hàng')).toBeInTheDocument();
     expect(screen.getByText('Thanh toán bảo mật 100%')).toBeInTheDocument();
 
     // Shipping & Delivery (live from backend API, shows guidance when no address/carrier quotes loaded)
     expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
-    expect(screen.getByText(/Họ và tên người nhận/i)).toBeInTheDocument();
+    expect(screen.getByText(/Địa chỉ đã lưu \(\d+\)/i)).toBeInTheDocument();
     expect(screen.getByText('Phương thức vận chuyển')).toBeInTheDocument();
-    expect(screen.getByText(/Chưa có phương thức vận chuyển/i)).toBeInTheDocument();
 
     // Payment Methods: VNPAY & COD
     expect(screen.getByText(/Cổng thanh toán VNPAY \(ATM/i)).toBeInTheDocument();
@@ -293,7 +292,7 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Phiên #8ae5566d/i)).toBeInTheDocument();
+      expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
       expect(
         screen.getByText(/Đang chờ API tính phí vận chuyển từ Fulfillment Service/i)
       ).toBeInTheDocument();
@@ -361,7 +360,7 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Phiên #e402356e/i)).toBeInTheDocument();
+      expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
     });
 
     const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');

@@ -94,10 +94,30 @@ public class WalletController {
     ) throws IOException {
         String frontendUrl = vnPayProperties.getFrontendReturnUrl();
         try {
-            walletService.verifyVnpayReturn(params);
+            WalletResponse wallet = walletService.verifyVnpayReturn(params);
             String txnRef = params.getOrDefault("vnp_TxnRef", "");
             String responseCode = params.getOrDefault("vnp_ResponseCode", "");
-            response.sendRedirect(frontendUrl + "?status=success&txnRef=" + txnRef + "&responseCode=" + responseCode);
+            String vnpAmount = params.getOrDefault("vnp_Amount", "");
+            String bankCode = params.getOrDefault("vnp_BankCode", "");
+
+            StringBuilder redirectUrl = new StringBuilder(frontendUrl)
+                    .append("?status=success")
+                    .append("&txnRef=").append(txnRef)
+                    .append("&responseCode=").append(responseCode);
+
+            if (vnpAmount != null && !vnpAmount.isBlank()) {
+                try {
+                    redirectUrl.append("&amount=").append(Long.parseLong(vnpAmount) / 100);
+                } catch (NumberFormatException ignored) {}
+            }
+            if (bankCode != null && !bankCode.isBlank()) {
+                redirectUrl.append("&bankCode=").append(bankCode);
+            }
+            if (wallet != null && wallet.availableBalance() != null) {
+                redirectUrl.append("&balance=").append(wallet.availableBalance());
+            }
+
+            response.sendRedirect(redirectUrl.toString());
         } catch (Exception e) {
             log.error("Error processing VNPay return: {}", e.getMessage());
             String txnRef = params.getOrDefault("vnp_TxnRef", "");
@@ -132,6 +152,17 @@ public class WalletController {
         UUID userId = CurrentUser.id(auth);
         Page<PayoutResponse> payouts = walletService.getMyPayoutRequests(userId, pageable);
         return ApiResponse.ok(payouts, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/pay-order")
+    @Operation(summary = "Pay order from Buyer wallet (Escrow)", description = "Deducts funds from Buyer wallet for an order or auction settlement")
+    public ApiResponse<WalletEscrowResponse> payOrderFromWallet(
+            Authentication auth,
+            @Valid @RequestBody PayOrderFromWalletRequest request
+    ) {
+        UUID userId = CurrentUser.id(auth);
+        WalletEscrowResponse response = walletService.payOrderFromWallet(userId, request);
+        return ApiResponse.ok("Order payment processed from Buyer wallet successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     private String getClientIp(HttpServletRequest request) {

@@ -9,6 +9,8 @@ import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
 import { getAccessToken } from '../../api/client';
 import { calculateParcelMetrics } from '../../api/shipping';
+import { getProductById } from '../../api/catalog';
+import { getProductPricingCache } from '../../api/seller/products';
 import {
   syncLocalCartToBackend,
   initializeCheckout,
@@ -45,6 +47,7 @@ export const CheckoutPage = () => {
 
   // Cart items cached locally; the server checkout session (database cart) takes precedence once loaded
   const [localItems, setLocalItems] = useState(() => getCartItems());
+  const [productParcelCache, setProductParcelCache] = useState({});
 
   useEffect(() => {
     const syncLocal = () => setLocalItems(getCartItems());
@@ -62,7 +65,10 @@ export const CheckoutPage = () => {
         localItems.map((li) => [String(li.id || li.productId || '').toLowerCase(), li])
       );
       return checkoutSession.items.map((ci) => {
-        const localMatch = localByProduct.get(String(ci.productId || '').toLowerCase());
+        const pidKey = String(ci.productId || '').toLowerCase();
+        const localMatch = localByProduct.get(pidKey);
+        const pricingCache = ci.productId ? getProductPricingCache(ci.productId) : null;
+        const parcelEntry = productParcelCache[pidKey];
         return {
           id: ci.productId,
           cartItemId: ci.checkoutItemId || localMatch?.cartItemId || ci.productId,
@@ -76,23 +82,137 @@ export const CheckoutPage = () => {
             'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
           sku: ci.skuCode || localMatch?.sku,
           sellerId: ci.sellerId || localMatch?.sellerId,
+          weightGrams: Number(
+            parcelEntry?.weightGrams ??
+              pricingCache?.weight_grams ??
+              pricingCache?.weightGrams ??
+              localMatch?.weightGrams ??
+              localMatch?.weight_grams ??
+              500
+          ),
+          lengthCm: Number(
+            parcelEntry?.lengthCm ??
+              pricingCache?.length_cm ??
+              pricingCache?.lengthCm ??
+              localMatch?.lengthCm ??
+              localMatch?.length_cm ??
+              20
+          ),
+          widthCm: Number(
+            parcelEntry?.widthCm ??
+              pricingCache?.width_cm ??
+              pricingCache?.widthCm ??
+              localMatch?.widthCm ??
+              localMatch?.width_cm ??
+              15
+          ),
+          heightCm: Number(
+            parcelEntry?.heightCm ??
+              pricingCache?.height_cm ??
+              pricingCache?.heightCm ??
+              localMatch?.heightCm ??
+              localMatch?.height_cm ??
+              10
+          ),
         };
       });
     }
-    return localItems;
-  }, [checkoutSession, localItems]);
+    return localItems.map((li) => {
+      const pidKey = String(li.id || li.productId || '').toLowerCase();
+      const pricingCache = li.id ? getProductPricingCache(li.id) : null;
+      const parcelEntry = productParcelCache[pidKey];
+      return {
+        ...li,
+        weightGrams: Number(
+          parcelEntry?.weightGrams ??
+            pricingCache?.weight_grams ??
+            pricingCache?.weightGrams ??
+            li?.weightGrams ??
+            li?.weight_grams ??
+            500
+        ),
+        lengthCm: Number(
+          parcelEntry?.lengthCm ??
+            pricingCache?.length_cm ??
+            pricingCache?.lengthCm ??
+            li?.lengthCm ??
+            li?.length_cm ??
+            20
+        ),
+        widthCm: Number(
+          parcelEntry?.widthCm ??
+            pricingCache?.width_cm ??
+            pricingCache?.widthCm ??
+            li?.widthCm ??
+            li?.width_cm ??
+            15
+        ),
+        heightCm: Number(
+          parcelEntry?.heightCm ??
+            pricingCache?.height_cm ??
+            pricingCache?.heightCm ??
+            li?.heightCm ??
+            li?.height_cm ??
+            10
+        ),
+      };
+    });
+  }, [checkoutSession, localItems, productParcelCache]);
+
+  // Enrich product parcel weight & dimensions from catalog-service when not yet in productParcelCache
+  useEffect(() => {
+    let cancelled = false;
+    const rawIds = [
+      ...(checkoutSession?.items || []).map((ci) => ci.productId),
+      ...localItems.map((li) => li.id || li.productId),
+    ].filter(Boolean);
+    const uniqueIds = Array.from(new Set(rawIds));
+    const missingIds = uniqueIds.filter((pid) => !productParcelCache[String(pid).toLowerCase()]);
+    if (missingIds.length === 0) return;
+
+    Promise.allSettled(missingIds.map((pid) => getProductById(pid))).then((results) => {
+      if (cancelled) return;
+      const updates = {};
+      results.forEach((res, idx) => {
+        const pidKey = String(missingIds[idx]).toLowerCase();
+        if (res.status === 'fulfilled' && res.value) {
+          const p = res.value;
+          updates[pidKey] = {
+            weightGrams: Number(p.weightGrams ?? p.weight_grams ?? 500),
+            lengthCm: Number(p.lengthCm ?? p.length_cm ?? 20),
+            widthCm: Number(p.widthCm ?? p.width_cm ?? 15),
+            heightCm: Number(p.heightCm ?? p.height_cm ?? 10),
+          };
+        } else {
+          updates[pidKey] = {
+            weightGrams: 500,
+            lengthCm: 20,
+            widthCm: 15,
+            heightCm: 10,
+          };
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        setProductParcelCache((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [checkoutSession?.items, localItems, productParcelCache]);
 
   // Calculate parcel weight & dimensions for GHN shipping quotes
   const parcelMetrics = useMemo(() => calculateParcelMetrics(items), [items]);
   const parcelMetricsRef = useRef(parcelMetrics);
-  useEffect(() => {
-    parcelMetricsRef.current = parcelMetrics;
-  }, [parcelMetrics]);
+  const lastQuotedWeightKeyRef = useRef('');
 
   // Stored order payload for the success step
   const [completedOrder, setCompletedOrder] = useState(null);
   const [orderId, setOrderId] = useState('');
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const pendingAddressRef = useRef(null);
+  const shippingRequestIdRef = useRef(0);
 
   const reinitializeActiveCheckout = useCallback(async () => {
     clearCachedCheckoutIdempotencyKey();
@@ -108,6 +228,7 @@ export const CheckoutPage = () => {
   const fetchAndConfirmShippingOptions = useCallback(
     async (activeCheckoutId, addressInput, couponCode = null) => {
       if (!activeCheckoutId) return;
+      const currentReqId = ++shippingRequestIdRef.current;
       const hasValidAddress =
         addressInput && (addressInput.street || addressInput.addressLine || addressInput.streetAddress);
       if (!hasValidAddress) {
@@ -146,6 +267,8 @@ export const CheckoutPage = () => {
           }
         }
 
+        if (currentReqId !== shippingRequestIdRef.current) return;
+
         if (Array.isArray(options) && options.length > 0) {
           setShippingOptions(options);
           setShippingQuoteStatus('ready');
@@ -160,24 +283,47 @@ export const CheckoutPage = () => {
               shippingAddress: addressInput,
               couponCode,
             });
-            setCheckoutSession(confirmed);
+            if (currentReqId === shippingRequestIdRef.current) {
+              setCheckoutSession(confirmed);
+              setCheckoutError('');
+            }
           } catch (confirmErr) {
-            setCheckoutError(confirmErr?.message || '');
+            if (currentReqId === shippingRequestIdRef.current) {
+              setCheckoutError(confirmErr?.message || '');
+            }
           }
         } else {
           setShippingQuoteStatus('fulfillment_pending');
         }
       } catch (err) {
-        setShippingQuoteStatus('fulfillment_pending');
-        setShippingQuoteError(
-          err?.code === 'FULFILLMENT_SERVICE_UNAVAILABLE'
-            ? 'Fulfillment Service chưa trả báo giá vận chuyển (FULFILLMENT_SERVICE_UNAVAILABLE). Vui lòng thử lại sau.'
-            : ''
-        );
+        if (currentReqId === shippingRequestIdRef.current) {
+          setShippingQuoteStatus('fulfillment_pending');
+          setShippingQuoteError(
+            err?.code === 'FULFILLMENT_SERVICE_UNAVAILABLE'
+              ? 'Fulfillment Service chưa trả báo giá vận chuyển (FULFILLMENT_SERVICE_UNAVAILABLE). Đang hiển thị phí vận chuyển tiêu chuẩn.'
+              : ''
+          );
+        }
       }
     },
     [reinitializeActiveCheckout]
   );
+
+  useEffect(() => {
+    parcelMetricsRef.current = parcelMetrics;
+    const weightKey = `${parcelMetrics.totalWeightGrams}_${parcelMetrics.lengthCm}_${parcelMetrics.widthCm}_${parcelMetrics.heightCm}`;
+    const activeAddr = selectedAddressRef.current || selectedAddress;
+    const hasAddr = activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward);
+
+    if (checkoutSession?.checkoutId && hasAddr) {
+      if (lastQuotedWeightKeyRef.current !== weightKey || shippingOptions.length === 0) {
+        lastQuotedWeightKeyRef.current = weightKey;
+        fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
+      }
+    } else {
+      lastQuotedWeightKeyRef.current = weightKey;
+    }
+  }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, shippingOptions.length, fetchAndConfirmShippingOptions]);
 
   // Initialize checkout session once on mount when authenticated
   const initAttemptedRef = useRef(false);
@@ -202,8 +348,8 @@ export const CheckoutPage = () => {
             // ignore
           }
 
-          const activeAddr = selectedAddressRef.current || selectedAddress;
-          if (activeAddr && (activeAddr.street || activeAddr.addressLine)) {
+          const activeAddr = pendingAddressRef.current || selectedAddressRef.current || selectedAddress;
+          if (activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward)) {
             await fetchAndConfirmShippingOptions(session.checkoutId, activeAddr, savedCoupon);
           }
         } else {
@@ -229,7 +375,10 @@ export const CheckoutPage = () => {
     async (addressForm) => {
       setSelectedAddress(addressForm);
       selectedAddressRef.current = addressForm;
-      if (!checkoutSession?.checkoutId) return;
+      if (!checkoutSession?.checkoutId) {
+        pendingAddressRef.current = addressForm;
+        return;
+      }
       let savedCoupon = null;
       try {
         const rawVoucher = sessionStorage.getItem('nexus_applied_voucher');

@@ -33,8 +33,10 @@ const OrdersBidsHistoryPage = lazyNamed(() => import('./pages/orders/OrdersBidsH
 const AuctionDiscoveryPage = lazyNamed(() => import('./pages/auction/AuctionDiscoveryPage'), 'AuctionDiscoveryPage')
 const LiveAuctionRoomPage = lazyNamed(() => import('./pages/auction/LiveAuctionRoomPage'), 'LiveAuctionRoomPage')
 
-// User Profile (Lazy loaded)
+// User Profile & Wallet (Lazy loaded)
 const UserProfilePage = lazyNamed(() => import('./pages/profile/UserProfilePage'), 'UserProfilePage')
+const BuyerWalletPage = lazy(() => import('./pages/wallet/BuyerWalletPage'))
+const WalletTopUpResultPage = lazy(() => import('./pages/wallet/WalletTopUpResultPage'))
 
 // Seller Portal (Lazy loaded)
 const SellerDashboardPage = lazy(() => import('./pages/seller/SellerDashboardPage'))
@@ -45,9 +47,11 @@ const SellerInventoryPage = lazy(() => import('./pages/seller/SellerInventoryPag
 const SellerAuctionsPage = lazy(() => import('./pages/seller/SellerAuctionsPage'))
 const SellerCategoriesPage = lazyNamed(() => import('./pages/seller/SellerCategoriesPage'), 'SellerCategoriesPage')
 const SellerPromotionManagementPage = lazy(() => import('./pages/seller/SellerPromotionManagementPage'))
+const SellerWalletPage = lazy(() => import('./pages/seller/SellerWalletPage'))
 const StoreRegisterPage = lazy(() => import('./pages/seller/StoreRegisterPage'))
 
 // Admin Portal (Lazy loaded)
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManagementPage'))
 const AdminStoreApprovalsPage = lazy(() => import('./pages/admin/AdminStoreApprovalsPage'))
 const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'))
@@ -228,9 +232,16 @@ function App() {
   }
 
   if (
+    currentPath === '/admin' ||
+    currentPath === '/admin/dashboard' ||
+    currentPath === '/admin/overview'
+  ) {
+    return <AdminDashboard />
+  }
+
+  if (
     currentPath === '/admin/users' ||
-    currentPath === '/admin/user-management' ||
-    currentPath === '/admin'
+    currentPath === '/admin/user-management'
   ) {
     return <AdminUserManagementPage />
   }
@@ -450,6 +461,14 @@ function App() {
   }
 
   if (
+    currentPath === '/seller/wallet' ||
+    currentPath === '/seller/wallets' ||
+    currentPath === '/seller/revenue-wallet'
+  ) {
+    return <SellerWalletPage />
+  }
+
+  if (
     currentPath === '/seller' ||
     currentPath === '/seller/dashboard' ||
     currentPath === '/dashboard'
@@ -489,6 +508,26 @@ function App() {
     currentPath === '/user/profile'
   ) {
     return <UserProfilePage />
+  }
+
+  // Buyer Wallet Route
+  if (
+    currentPath === '/wallet' ||
+    currentPath === '/wallets' ||
+    currentPath === '/user/wallet' ||
+    currentPath === '/my-wallet'
+  ) {
+    return <BuyerWalletPage />
+  }
+
+  // Wallet Top-up Result Route (VNPAY return / redirect)
+  if (
+    currentPath === '/wallet/top-up-result' ||
+    currentPath === '/wallet/result' ||
+    currentPath === '/wallet/payment/result' ||
+    currentPath.startsWith('/wallet/top-up-result')
+  ) {
+    return <WalletTopUpResultPage />
   }
 
   // Live Auction Room Route

@@ -19,6 +19,10 @@ public record UpdateProfileRequest(
         @Size(max = 60, message = "Alias must not exceed 60 characters")
         String alias,
 
+        @Size(max = 120, message = "Store name must not exceed 120 characters")
+        @JsonAlias({"store_name", "storeName"})
+        String storeName,
+
         String gender,
 
         @Size(max = 255, message = "Address must not exceed 255 characters")
@@ -44,11 +48,15 @@ public record UpdateProfileRequest(
     public UpdateProfileRequest {
     }
 
+    public UpdateProfileRequest(String fullName, String alias, String gender, String address, LocalDate dob, String email, String phone, String avatarUrl, String bio) {
+        this(fullName, alias, null, gender, address, dob, email, phone, avatarUrl, bio);
+    }
+
     public UpdateProfileRequest(String fullName, String gender, String address, LocalDate dob, String email) {
-        this(fullName, null, gender, address, dob, email, null, null, null);
+        this(fullName, null, null, gender, address, dob, email, null, null, null);
     }
 
     public UpdateProfileRequest(String fullName, String gender, String address, LocalDate dob, String email, String phone) {
-        this(fullName, null, gender, address, dob, email, phone, null, null);
+        this(fullName, null, null, gender, address, dob, email, phone, null, null);
     }
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import { AuctionsSummaryHero } from '../../components/seller/auctions/AuctionsSummaryHero'
@@ -6,44 +6,109 @@ import { AuctionsFilterToolbar } from '../../components/seller/auctions/Auctions
 import { AuctionsTable } from '../../components/seller/auctions/AuctionsTable'
 import { AuctionBidHistoryDrawer } from '../../components/seller/auctions/AuctionBidHistoryDrawer'
 import { CreateAuctionModal } from '../../components/seller/auctions/CreateAuctionModal'
-import { getAuctionKPIs, getSellerAuctions } from '../../api/seller/auctions'
+import { CancelAuctionModal } from '../../components/seller/auctions/CancelAuctionModal'
+import {
+  getAuctionKPIs,
+  getSellerAuctions,
+  cancelSellerAuction,
+} from '../../api/seller/auctions'
 import { navigate } from '../../utils/navigation'
 
+const PAGE_SIZE = 10
+
 export function SellerAuctionsPage({ initialAuctions } = {}) {
-  const [auctions, setAuctions] = useState(() =>
-    Array.isArray(initialAuctions) ? initialAuctions : []
-  )
+  const isFixtureMode = Array.isArray(initialAuctions)
+
+  const [auctions, setAuctions] = useState(() => (isFixtureMode ? initialAuctions : []))
+  const [pagination, setPagination] = useState({
+    page: 0,
+    size: PAGE_SIZE,
+    totalElements: isFixtureMode ? initialAuctions.length : 0,
+    totalPages: 1,
+    hasNext: false,
+  })
+  const [isLoading, setIsLoading] = useState(!isFixtureMode)
+  const [loadError, setLoadError] = useState(null)
+
   const [activeTab, setActiveTab] = useState('ALL')
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All Categories')
   const [sortBy, setSortBy] = useState('ending_soon')
+  const [currentPage, setCurrentPage] = useState(0)
 
   // Modals & Drawers
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [editingAuction, setEditingAuction] = useState(null)
+  const [cancelTargetAuction, setCancelTargetAuction] = useState(null)
   const [selectedLotForBidHistory, setSelectedLotForBidHistory] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
 
-  useEffect(() => {
-    if (Array.isArray(initialAuctions)) return
-    let isMounted = true
-    getSellerAuctions()
-      .then((live) => {
-        if (isMounted && Array.isArray(live)) {
-          setAuctions(live)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      isMounted = false
-    }
-  }, [initialAuctions])
-
-  const showToast = (msg) => {
+  const showToast = useCallback((msg) => {
     setToastMessage(msg)
     setTimeout(() => {
       setToastMessage(null)
     }, 3200)
-  }
+  }, [])
+
+  const fetchAuctions = useCallback(
+    async ({ page = currentPage, status = activeTab, keyword = searchTerm } = {}) => {
+      if (isFixtureMode) return
+      setIsLoading(true)
+      setLoadError(null)
+      try {
+        const list = await getSellerAuctions({
+          page,
+          size: PAGE_SIZE,
+          status: status === 'ALL' ? undefined : status,
+          keyword: keyword.trim() || undefined,
+        })
+        setAuctions(Array.isArray(list) ? list : [])
+        if (list?.pagination) {
+          setPagination(list.pagination)
+        }
+      } catch (err) {
+        setLoadError(err?.message || 'Không thể tải danh sách phiên đấu giá.')
+      } finally {
+        setIsLoading(false)
+      }
+    },
+    [isFixtureMode, currentPage, activeTab, searchTerm]
+  )
+
+  useEffect(() => {
+    if (isFixtureMode) return
+    let isMounted = true
+
+    Promise.resolve().then(() => {
+      if (isMounted) setIsLoading(true)
+    })
+
+    getSellerAuctions({
+      page: currentPage,
+      size: PAGE_SIZE,
+      status: activeTab === 'ALL' ? undefined : activeTab,
+      keyword: searchTerm.trim() || undefined,
+    })
+      .then((live) => {
+        if (!isMounted) return
+        setAuctions(Array.isArray(live) ? live : [])
+        if (live?.pagination) {
+          setPagination(live.pagination)
+        }
+        setLoadError(null)
+      })
+      .catch((err) => {
+        if (!isMounted) return
+        setLoadError(err?.message || 'Không thể tải danh sách phiên đấu giá.')
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [isFixtureMode, currentPage, activeTab, searchTerm])
 
   // Calculate live KPI statistics
   const kpis = useMemo(() => {
@@ -64,17 +129,14 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
   const filteredAuctions = useMemo(() => {
     return auctions
       .filter((lot) => {
-        // Status tab
         if (activeTab === 'LIVE' && lot.status !== 'LIVE') return false
         if (activeTab === 'UPCOMING' && lot.status !== 'UPCOMING') return false
         if (activeTab === 'ENDED' && lot.status !== 'ENDED') return false
 
-        // Category filter
         if (selectedCategory !== 'All Categories' && lot.category !== selectedCategory) {
           return false
         }
 
-        // Search query
         if (searchTerm.trim()) {
           const q = searchTerm.toLowerCase().trim()
           const matchTitle = (lot.title || '').toLowerCase().includes(q)
@@ -102,7 +164,7 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
           return (a.startingPrice || 0) - (b.startingPrice || 0)
         }
         if (sortBy === 'newest') {
-          return String(b.id || '').localeCompare(String(a.id || ''))
+          return String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || ''))
         }
         return 0
       })
@@ -110,42 +172,68 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
 
   // Refresh handler
   const handleRefresh = async () => {
-    const live = await getSellerAuctions()
-    setAuctions(Array.isArray(live) ? live : [])
+    await fetchAuctions({ page: currentPage, status: activeTab, keyword: searchTerm })
     showToast('Đã đồng bộ dữ liệu phiên đấu giá mới nhất!')
   }
 
-  // Create new auction
-  const handleCreateAuction = (newLot) => {
-    setAuctions((prev) => [newLot, ...prev])
-    showToast(`Đã mở phiên đấu giá ${newLot.lotNumber}: ${newLot.title}!`)
+  // Created new auction via POST /api/v1/seller/auctions
+  const handleCreateAuction = async (createdLot) => {
+    if (createdLot) {
+      setAuctions((prev) => [createdLot, ...prev])
+      showToast(`Đã mở phiên đấu giá ${createdLot.lotNumber}: ${createdLot.title}!`)
+    }
+    if (!isFixtureMode) {
+      await fetchAuctions({ page: 0, status: activeTab, keyword: searchTerm })
+      setCurrentPage(0)
+    }
   }
 
-  // Handle extension (+15m soft close)
-  const handleExtendTime = (lotId) => {
+  // Updated scheduled auction via PUT /api/v1/seller/auctions/{id}
+  const handleAuctionSaved = async (updatedLot) => {
+    if (updatedLot) {
+      setAuctions((prev) => prev.map((a) => (a.id === updatedLot.id ? { ...a, ...updatedLot } : a)))
+      showToast(`Đã cập nhật cấu hình phiên đấu giá ${updatedLot.lotNumber || ''}!`)
+    }
+    if (!isFixtureMode) {
+      await fetchAuctions({ page: currentPage, status: activeTab, keyword: searchTerm })
+    }
+  }
+
+  // Cancelled auction via POST /api/v1/seller/auctions/{id}/cancel
+  const handleConfirmCancel = async (auctionId, reason) => {
+    const cancelled = await cancelSellerAuction(auctionId, reason)
     setAuctions((prev) =>
-      prev.map((lot) => {
-        if (lot.id === lotId) {
-          const newSeconds = (lot.timeRemainingSeconds || 0) + 900
-          showToast(`Đã gia hạn ${lot.lotNumber} thêm 15 phút (Chống trả giá phút chót).`)
-          return {
-            ...lot,
-            timeRemainingSeconds: newSeconds,
-          }
-        }
-        return lot
-      })
+      prev.map((a) =>
+        a.id === auctionId
+          ? {
+              ...a,
+              ...cancelled,
+              status: 'ENDED',
+              rawStatus: 'CANCELLED',
+              isCancelled: true,
+              canEdit: false,
+              canCancel: false,
+            }
+          : a
+      )
     )
+    showToast(`Đã hủy phiên đấu giá ${cancelled?.lotNumber || ''}.`)
+    if (!isFixtureMode) {
+      await fetchAuctions({ page: currentPage, status: activeTab, keyword: searchTerm })
+    }
   }
 
-  // Open Cockpit or trigger navigation
+  // Navigate to live auction room (/auctions/${lot.id})
   const handleNavigateCockpit = (lotOrId) => {
     const targetLot =
       typeof lotOrId === 'object' && lotOrId !== null
         ? lotOrId
         : auctions.find((l) => l.id === lotOrId)
+    const targetId = targetLot?.id || (typeof lotOrId === 'string' ? lotOrId : null)
+    if (!targetId) return
+
     showToast(`Đang vào phòng đấu giá trực tiếp cho ${targetLot?.lotNumber || 'phiên này'}...`)
-    navigate('/auction-live')
+    navigate(`/auctions/${targetId}`)
   }
 
   return (
@@ -177,16 +265,25 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
         <AuctionsSummaryHero
           kpis={kpis}
           onRefresh={handleRefresh}
-          onCreateAuction={() => setIsCreateModalOpen(true)}
+          onCreateAuction={() => {
+            setEditingAuction(null)
+            setIsCreateModalOpen(true)
+          }}
         />
 
         {/* 2. Status Tabs, Categories, Sort & Search Toolbar */}
         <AuctionsFilterToolbar
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(nextTab) => {
+            setActiveTab(nextTab)
+            setCurrentPage(0)
+          }}
           counts={tabCounts}
           searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
+          onSearchChange={(q) => {
+            setSearchTerm(q)
+            setCurrentPage(0)
+          }}
           selectedCategory={selectedCategory}
           onCategoryChange={setSelectedCategory}
           sortBy={sortBy}
@@ -196,8 +293,17 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
         {/* 3. Live Auctions Master Table */}
         <AuctionsTable
           auctions={filteredAuctions}
+          isLoading={isLoading}
+          error={loadError}
+          onRetry={handleRefresh}
+          pagination={!isFixtureMode ? pagination : null}
+          onPageChange={(nextPage) => setCurrentPage(nextPage)}
           onOpenBidHistory={(lot) => setSelectedLotForBidHistory(lot)}
-          onExtendTime={handleExtendTime}
+          onEditAuction={(lot) => {
+            setEditingAuction(lot)
+            setIsCreateModalOpen(true)
+          }}
+          onCancelAuction={(lot) => setCancelTargetAuction(lot)}
           onNavigateCockpit={handleNavigateCockpit}
         />
       </main>
@@ -209,12 +315,31 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
         onClose={() => setSelectedLotForBidHistory(null)}
       />
 
-      {/* Create New Auction Modal */}
-      <CreateAuctionModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onCreateAuction={handleCreateAuction}
-      />
+      {/* Create / Edit Auction Modal */}
+      {isCreateModalOpen && (
+        <CreateAuctionModal
+          key={editingAuction?.id || 'create-auction'}
+          isOpen={isCreateModalOpen}
+          editingAuction={editingAuction}
+          onClose={() => {
+            setIsCreateModalOpen(false)
+            setEditingAuction(null)
+          }}
+          onCreateAuction={handleCreateAuction}
+          onAuctionSaved={handleAuctionSaved}
+        />
+      )}
+
+      {/* Cancel Auction Modal */}
+      {cancelTargetAuction && (
+        <CancelAuctionModal
+          key={cancelTargetAuction.id}
+          isOpen={Boolean(cancelTargetAuction)}
+          auction={cancelTargetAuction}
+          onClose={() => setCancelTargetAuction(null)}
+          onConfirmCancel={handleConfirmCancel}
+        />
+      )}
 
       {/* Footer */}
       <SellerFooter />

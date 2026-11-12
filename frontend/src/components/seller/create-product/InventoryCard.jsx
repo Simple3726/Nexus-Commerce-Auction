@@ -518,10 +518,23 @@ function VariantAttributeDropdown({
   }
 
   const normalizedAttr = normalizeVariantAttribute(attr)
-  const attrDisplayName = normalizedAttr?.name || attr.name || 'Option'
-  const attrPlaceholder = attrDisplayName.toLowerCase().includes('storage')
-    ? 'storage'
-    : attrDisplayName.toLowerCase()
+  const rawDisplayName = normalizedAttr?.name || attr.name || 'Option'
+  const ATTR_VI_LABELS = {
+    Color: 'Màu sắc',
+    Size: 'Kích cỡ',
+    'Capacity / Storage': 'Dung lượng / Bộ nhớ',
+    'Storage / Option': 'Dung lượng / Tùy chọn',
+    'Storage / SSD': 'Ổ cứng / Bộ nhớ',
+    Storage: 'Dung lượng',
+    Capacity: 'Dung lượng',
+    RAM: 'RAM',
+    Material: 'Chất liệu',
+    Edition: 'Phiên bản',
+    Warranty: 'Bảo hành',
+    Connectivity: 'Kết nối',
+  }
+  const attrDisplayName = ATTR_VI_LABELS[rawDisplayName] || rawDisplayName
+  const attrPlaceholder = attrDisplayName.toLowerCase()
   const attrLower = attrPlaceholder
 
   return (
@@ -533,7 +546,7 @@ function VariantAttributeDropdown({
         <div className="flex items-center gap-1.5">
           {selectedValues.length > 0 && (
             <span className="text-[10px] text-[#737373] font-medium">
-              {selectedValues.length} selected
+              Đã chọn {selectedValues.length}
             </span>
           )}
           {attr.isCustom && onRemoveAttribute && (
@@ -541,7 +554,7 @@ function VariantAttributeDropdown({
               type="button"
               onClick={() => onRemoveAttribute(attr.name)}
               className="text-[10px] text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
-              title={`Remove attribute "${attr.name}"`}
+              title={`Xóa thuộc tính "${attr.name}"`}
             >
               <Icon name="close" className="size-3" />
             </button>
@@ -571,7 +584,7 @@ function VariantAttributeDropdown({
           >
             {selectedValues.length === 0 ? (
               <span className="text-xs text-[#9ca3af] select-none truncate">
-                Select {attrPlaceholder} from dropdown...
+                Chọn {attrPlaceholder} từ danh sách...
               </span>
             ) : (
               selectedValues.map((item) => (
@@ -587,7 +600,7 @@ function VariantAttributeDropdown({
                       handleToggleOption(item)
                     }}
                     className="hover:text-[#CE5E20] cursor-pointer flex items-center"
-                    title={`Remove ${item}`}
+                    title={`Xóa ${item}`}
                   >
                     <Icon name="close" className="size-3" />
                   </button>
@@ -601,7 +614,7 @@ function VariantAttributeDropdown({
           type="button"
           onClick={() => setDropdownOpen((prev) => !prev)}
           className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center text-[#737373] hover:text-[#E46E2E] transition-colors cursor-pointer"
-          title={`Choose ${attr.name}`}
+          title={`Chọn ${attrDisplayName}`}
         >
           <Icon
             name="expand_more"
@@ -618,7 +631,7 @@ function VariantAttributeDropdown({
             <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-2">
               <input
                 type="text"
-                placeholder={`Add new ${attrLower}...`}
+                placeholder={`Thêm ${attrLower} mới...`}
                 value={newOptionInput}
                 onChange={(e) => setNewOptionInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -635,12 +648,12 @@ function VariantAttributeDropdown({
                 disabled={!newOptionInput.trim()}
                 className="px-3 py-1.5 text-xs bg-[#E46E2E] text-white rounded-lg font-semibold disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer shrink-0"
               >
-                Add
+                Thêm
               </button>
             </div>
 
             <div className="px-3 py-1.5 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
-              AVAILABLE {attr.name.toUpperCase()} OPTIONS:
+              TÙY CHỌN {attrDisplayName.toUpperCase()} GỢI Ý:
             </div>
 
             <div className="py-1 max-h-48 overflow-y-auto">
@@ -905,7 +918,7 @@ function VariantRow({
       {/* Top Bar: Title & Status */}
       <div className="flex items-center justify-between mb-3.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-semibold text-[#222222]">Variant {index + 1}</span>
+          <span className="text-xs font-semibold text-[#222222]">Biến thể {index + 1}</span>
           {(variant.variant_name || variant.variantName) && (
             <span className="text-[11px] text-[#737373] font-medium truncate max-w-[200px]">
               — {variant.variant_name || variant.variantName}
@@ -913,12 +926,12 @@ function VariantRow({
           )}
           {duplicateSku && (
             <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded">
-              Duplicate SKU
+              Trùng mã SKU
             </span>
           )}
           {duplicateCombo && (
             <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded">
-              Duplicate Attributes Combo
+              Trùng tổ hợp thuộc tính
             </span>
           )}
         </div>
@@ -948,7 +961,13 @@ function VariantRow({
                     : 'bg-stone-400'
                 }`}
               />
-              <span>{variant.status}</span>
+              <span>
+                {variant.status === 'ACTIVE'
+                  ? 'ĐANG BÁN'
+                  : variant.status === 'DRAFT'
+                  ? 'BẢN NHÁP'
+                  : 'NGỪNG BÁN'}
+              </span>
               <Icon
                 name="expand_more"
                 className={`size-3 transition-transform duration-200 shrink-0 ${
@@ -958,9 +977,11 @@ function VariantRow({
             </button>
 
             {statusDropdownOpen && (
-              <div className="absolute right-0 top-full mt-1 w-28 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
+              <div className="absolute right-0 top-full mt-1 w-32 bg-white border border-[#E5E2DA] rounded-lg shadow-lg z-30 py-1 overflow-hidden animate-in fade-in duration-150">
                 {VARIANT_STATUS_OPTIONS.map((s) => {
                   const isSelected = variant.status === s
+                  const statusLabel =
+                    s === 'ACTIVE' ? 'Đang bán' : s === 'DRAFT' ? 'Bản nháp' : 'Ngừng bán'
                   return (
                     <button
                       key={s}
@@ -985,7 +1006,7 @@ function VariantRow({
                               : 'bg-stone-400'
                           }`}
                         />
-                        <span>{s}</span>
+                        <span>{statusLabel}</span>
                       </div>
                       {isSelected && (
                         <Icon name="check" className="size-3 text-[#E46E2E] font-bold" />
@@ -1002,7 +1023,7 @@ function VariantRow({
               type="button"
               onClick={() => onRemove(index)}
               className="p-1 text-[#434343] hover:text-red-500 transition-colors cursor-pointer"
-              title="Remove this variant"
+              title="Xóa biến thể này"
             >
               <Icon name="close" className="size-3.5" />
             </button>
@@ -1015,7 +1036,7 @@ function VariantRow({
         {/* SKU */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            SKU <span className="text-red-500">*</span>
+            Mã SKU <span className="text-red-500">*</span>
           </label>
           <input
             className={`w-full text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none font-mono uppercase placeholder:text-[#9ca3af] transition-colors ${
@@ -1026,21 +1047,21 @@ function VariantRow({
                 : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
             }`}
             type="text"
-            placeholder="e.g., NX-WHXM5-BLK"
+            placeholder="VD: NX-WHXM5-BLK"
             value={variant.sku || ''}
             onChange={(e) => onChange(index, 'sku', e.target.value)}
           />
           {duplicateSku ? (
             <span className="block text-[10px] text-red-600 font-semibold mt-0.5">
-              ⚠️ Duplicate SKU with another variant!
+              ⚠️ Trùng mã SKU với biến thể khác!
             </span>
           ) : !variant.sku?.trim() ? (
             <span className="block text-[10px] text-amber-600 mt-0.5">
-              SKU is required
+              Bắt buộc nhập mã SKU
             </span>
           ) : (
             <span className="block text-[10px] text-[#434343] mt-0.5">
-              Unique variant identifier
+              Mã định danh duy nhất của biến thể
             </span>
           )}
         </div>
@@ -1048,7 +1069,7 @@ function VariantRow({
         {/* Variant Name */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Variant Name <span className="text-red-500">*</span>
+            Tên biến thể <span className="text-red-500">*</span>
           </label>
           <input
             className={`w-full text-xs text-[#222222] bg-white border rounded px-2.5 py-1.5 outline-none placeholder:text-[#9ca3af] transition-colors ${
@@ -1057,7 +1078,7 @@ function VariantRow({
                 : 'border-[#E5E2DA] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]'
             }`}
             type="text"
-            placeholder="e.g., Black, 128GB..."
+            placeholder="VD: Đen, 128GB..."
             value={variant.variant_name || variant.variantName || ''}
             onChange={(e) => {
               onChange(index, {
@@ -1068,11 +1089,11 @@ function VariantRow({
           />
           {!(variant.variant_name || variant.variantName)?.trim() ? (
             <span className="block text-[10px] text-amber-600 mt-0.5">
-              Variant name is required
+              Bắt buộc nhập tên biến thể
             </span>
           ) : (
             <span className="block text-[10px] text-[#434343] mt-0.5">
-              Display name for buyers
+              Tên hiển thị cho người mua
             </span>
           )}
         </div>
@@ -1080,7 +1101,7 @@ function VariantRow({
         {/* Price */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Price ({currencySymbol} {currency}) <span className="text-red-500">*</span>
+            Giá bán ({currencySymbol} {currency}) <span className="text-red-500">*</span>
           </label>
           <div className="relative">
             <span className="absolute left-2.5 top-1.5 text-xs text-[#434343] font-medium">
@@ -1102,11 +1123,11 @@ function VariantRow({
           </div>
           {variant.price === '' || variant.price === null || isNaN(Number(variant.price)) ? (
             <span className="block text-[10px] text-amber-600 mt-0.5">
-              Price is required
+              Bắt buộc nhập giá bán
             </span>
           ) : (
             <span className="block text-[10px] text-[#434343] mt-0.5">
-              Specific selling price
+              Giá bán riêng của biến thể này
             </span>
           )}
         </div>
@@ -1114,7 +1135,7 @@ function VariantRow({
         {/* Initial Stock */}
         <div>
           <label className="block text-[11px] font-semibold text-[#222222] mb-1">
-            Initial Stock <span className="text-red-500">*</span>
+            Tồn kho ban đầu <span className="text-red-500">*</span>
           </label>
           <input
             className="w-full text-xs font-semibold text-[#222222] bg-white border border-[#E5E2DA] rounded px-2.5 py-1.5 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] placeholder:text-[#9ca3af]"
@@ -1128,7 +1149,7 @@ function VariantRow({
             }}
           />
           <span className="block text-[10px] text-[#434343] mt-0.5">
-            Initial warehouse inventory count
+            Số lượng tồn kho ban đầu tại kho
           </span>
         </div>
       </div>
@@ -1138,13 +1159,13 @@ function VariantRow({
         <div className="flex items-center justify-between mb-2.5">
           <span className="text-[11px] font-semibold text-[#222222] flex items-center gap-1.5">
             <Icon name="tune" className="size-3.5 text-[#E46E2E]" />
-            Variant Attributes
+            Thuộc tính biến thể
           </span>
 
           <div className="flex items-center gap-2">
             {duplicateCombo && (
               <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
-                ⚠️ Duplicate Attributes Combo
+                ⚠️ Trùng tổ hợp thuộc tính
               </span>
             )}
 
@@ -1156,7 +1177,7 @@ function VariantRow({
                 className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#E46E2E] bg-orange-50/80 hover:bg-orange-100/80 border border-orange-200 rounded-md transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-3.5" />
-                <span>Add Other Attribute</span>
+                <span>Thêm thuộc tính khác</span>
               </button>
 
               {addAttrDropdownOpen && (
@@ -1164,7 +1185,7 @@ function VariantRow({
                   <div className="p-2.5 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center gap-1.5">
                     <input
                       type="text"
-                      placeholder="Add new attribute..."
+                      placeholder="Tên thuộc tính mới..."
                       value={newAttrInput}
                       onChange={(e) => setNewAttrInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -1181,12 +1202,12 @@ function VariantRow({
                       disabled={!newAttrInput.trim()}
                       className="px-2.5 py-1.5 text-xs bg-[#E46E2E] text-white rounded-lg font-semibold disabled:opacity-40 hover:bg-[#CE5E20] transition-colors cursor-pointer shrink-0"
                     >
-                      Add
+                      Thêm
                     </button>
                   </div>
 
                   <div className="px-3 py-1.5 text-[10px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA]/40">
-                    COMMON EXTRA ATTRIBUTES:
+                    THUỘC TÍNH BỔ SUNG PHỔ BIẾN:
                   </div>
 
                   <div className="py-1 max-h-44 overflow-y-auto">
@@ -1261,9 +1282,9 @@ function VariantRow({
       <div className="pt-3 border-t border-[#E5E2DA]">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-[#222222]">Variant Images</span>
+            <span className="text-[11px] font-semibold text-[#222222]">Hình ảnh biến thể</span>
             <span className="text-[10px] text-[#737373]">
-              (Optional · {variantImages.length} photo{variantImages.length !== 1 ? 's' : ''})
+              (Tùy chọn · {variantImages.length} ảnh)
             </span>
           </div>
 
@@ -1276,7 +1297,7 @@ function VariantRow({
                 className="text-[11px] text-[#E46E2E] hover:underline font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 <Icon name="photo_library" className="size-3.5" />
-                <span>{mediaPickerOpen ? 'Close media picker' : 'Pick from media'}</span>
+                <span>{mediaPickerOpen ? 'Đóng thư viện ảnh' : 'Chọn từ thư viện ảnh'}</span>
               </button>
 
               {/* Popover of product images */}
@@ -1284,7 +1305,7 @@ function VariantRow({
                 <div className="absolute right-0 top-full mt-1.5 w-72 bg-white border border-[#E5E2DA] rounded-lg shadow-xl z-30 p-3 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#E5E2DA]">
                     <span className="text-xs font-semibold text-[#222222]">
-                      Select from Product Media
+                      Chọn từ Hình ảnh sản phẩm
                     </span>
                     <button
                       type="button"
@@ -1295,7 +1316,7 @@ function VariantRow({
                     </button>
                   </div>
                   <p className="text-[10px] text-[#737373] mb-2">
-                    Click to add or remove images for this variant:
+                    Nhấn để thêm hoặc gỡ ảnh cho biến thể này:
                   </p>
                   <div className="grid grid-cols-4 gap-1.5 max-h-44 overflow-y-auto">
                     {productImages.map((img, imgIdx) => {
@@ -1311,7 +1332,7 @@ function VariantRow({
                               ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/40'
                               : 'border-[#E5E2DA]'
                           }`}
-                          title={isIncluded ? 'Click to remove' : 'Click to add'}
+                          title={isIncluded ? 'Nhấn để gỡ' : 'Nhấn để chọn'}
                         >
                           <img
                             src={imgUrl}
@@ -1354,14 +1375,14 @@ function VariantRow({
             >
               <img
                 src={imgUrl}
-                alt={`Variant photo ${imgIdx + 1}`}
+                alt={`Ảnh biến thể ${imgIdx + 1}`}
                 className="w-full h-full object-cover"
               />
 
               {/* Cover badge on primary image */}
               {imgIdx === 0 && (
                 <span className="absolute top-1 left-1 bg-[#222222]/85 text-white text-[8px] font-semibold px-1 py-0.5 rounded leading-none shadow-xs pointer-events-none z-10">
-                  Cover
+                  Ảnh bìa
                 </span>
               )}
 
@@ -1370,7 +1391,7 @@ function VariantRow({
                 type="button"
                 onClick={(e) => removeVariantImage(e, imgIdx)}
                 className="absolute top-1 right-1 size-5 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center transition-all hover:scale-110 cursor-pointer shadow-xs z-20"
-                title="Delete this image"
+                title="Xóa ảnh này"
               >
                 <Icon name="close" className="size-3 font-bold" />
               </button>
@@ -1381,7 +1402,7 @@ function VariantRow({
                   type="button"
                   onClick={(e) => setCoverImage(e, imgIdx)}
                   className="absolute bottom-1 right-1 size-5 rounded-full bg-black/70 hover:bg-[#E46E2E] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:scale-110 cursor-pointer shadow-xs z-20"
-                  title="Set as cover image"
+                  title="Đặt làm ảnh bìa"
                 >
                   <Icon name="star" className="size-3 text-amber-300" />
                 </button>
@@ -1394,14 +1415,14 @@ function VariantRow({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="w-18 h-18 rounded-lg border-2 border-dashed border-[#E5E2DA] hover:border-[#E46E2E] bg-white hover:bg-orange-50/20 flex flex-col items-center justify-center gap-1 text-[#737373] hover:text-[#E46E2E] transition-all cursor-pointer group shrink-0"
-            title="Upload one or multiple photos for this variant"
+            title="Tải ảnh lên cho biến thể này"
           >
             <Icon
               name="add_photo_alternate"
               className="size-5 group-hover:scale-110 transition-transform text-[#888888] group-hover:text-[#E46E2E]"
             />
             <span className="text-[10px] font-semibold leading-none">
-              {variantImages.length === 0 ? 'Add Image' : '+ Add'}
+              {variantImages.length === 0 ? 'Thêm ảnh' : '+ Thêm'}
             </span>
           </button>
         </div>
@@ -1670,13 +1691,13 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
       {/* Card Header */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-4 flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-[#222222]">Variants</h2>
+          <h2 className="text-lg font-semibold text-[#222222]">Phân loại &amp; Biến thể</h2>
           <p className="text-xs text-[#434343] mt-0.5">
-            Configure unique SKU, pricing, category attributes, and initial warehouse stock per variant
+            Thiết lập mã SKU, giá bán, thuộc tính phân loại và tồn kho ban đầu cho từng biến thể
           </p>
         </div>
         <span className="text-xs font-semibold px-2 py-1 rounded bg-[#FAF9F5] border border-[#E5E2DA] text-[#434343]">
-          {variants.length} {variants.length === 1 ? 'Variant' : 'Variants'}
+          {variants.length} biến thể
         </span>
       </div>
 
@@ -1685,9 +1706,7 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
         <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2.5 text-xs text-red-800 animate-in fade-in">
           <Icon name="error" className="size-4 text-red-600 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-bold">Duplicate SKU Error:</strong> At least 2 variants are
-            using the same SKU ({Array.from(validation.duplicateSkus).join(', ')}). Each variant must
-            have a unique SKU for inventory accuracy.
+            <strong className="font-bold">Lỗi trùng mã SKU:</strong> Có ít nhất 2 biến thể đang dùng chung mã SKU ({Array.from(validation.duplicateSkus).join(', ')}). Mỗi biến thể phải có mã SKU duy nhất để quản lý tồn kho chính xác.
           </div>
         </div>
       )}
@@ -1696,9 +1715,7 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
         <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2.5 text-xs text-amber-800 animate-in fade-in">
           <Icon name="warning" className="size-4 text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <strong className="font-bold">Duplicate Attributes Combination Warning:</strong> Detected
-            variant rows with the exact same attribute combination. Please choose distinct attribute
-            values for each variant.
+            <strong className="font-bold">Cảnh báo trùng tổ hợp thuộc tính:</strong> Phát hiện các biến thể có cùng tổ hợp thuộc tính. Vui lòng chọn giá trị thuộc tính khác nhau cho từng biến thể.
           </div>
         </div>
       )}
@@ -1747,7 +1764,7 @@ function InventoryCard({ formData, onChange, categoryAttributes }) {
         className="mt-4 w-full py-2.5 bg-[#FAF9F5] hover:bg-[#E5E2DA] text-[#434343] hover:text-[#222222] rounded-lg border border-dashed border-[#E5E2DA] hover:border-[#E46E2E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
       >
         <Icon name="add" className="size-4" />
-        <span>Add Another Variant</span>
+        <span>Thêm biến thể mới</span>
       </button>
     </div>
   )

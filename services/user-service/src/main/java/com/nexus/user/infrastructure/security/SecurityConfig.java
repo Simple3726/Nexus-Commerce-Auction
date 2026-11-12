@@ -189,9 +189,11 @@ public class SecurityConfig {
                     "/api/v1/auth/**",          // Tất cả auth endpoints
                     "/api/v1/users/*/reputation", // Public reputation overview (SRS 3.1.2.6)
                     "/api/v1/users/*/public-profile", // Public user profile overview
+                    "/api/v1/users/*/store",          // Public seller store info
                     "/api/v1/users/geocoding/**", // Geocoding & Map autocomplete/reverse proxy
                     "/api/v1/wallets/vnpay-ipn",  // VNPay Webhook IPN
                     "/api/v1/wallets/top-up/vnpay-return", // VNPay Return URL redirect
+                    "/api/v1/internal/**",        // Internal Inter-Service Escrow & Event Endpoints (validated via X-Internal-Token)
                     "/api/v1/seller-registrations/check-slug", // Check slug availability
                     "/.well-known/jwks.json",   // JWK Set cho các service khác
                     "/v3/api-docs/**",          // OpenAPI spec
@@ -200,6 +202,7 @@ public class SecurityConfig {
                     "/actuator/**",             // Health & metrics
                     "/error"                    // Cho phép Spring Boot chuyển tiếp trang lỗi trả về đúng status
                 ).permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/admin/tickets").authenticated()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()   // Các endpoint còn lại cần JWT
             )

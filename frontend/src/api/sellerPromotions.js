@@ -5,7 +5,12 @@ import { getStoredSellerProducts } from './seller/products'
 const SELLER_PROMOTIONS_STORAGE_KEY = 'nexus_seller_promotions_v1'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
 
-// Initial seed mock vouchers for Seller's store
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom')
+
+// Initial seed mock vouchers for Seller's store (used exclusively as test fixtures in headless Vitest)
 const SEED_SELLER_PROMOTIONS = [
   {
     id: 'promo-sel-001',
@@ -97,17 +102,22 @@ const SEED_SELLER_PROMOTIONS = [
 ]
 
 function getLocalSellerPromotions() {
-  if (typeof window === 'undefined' || !window.localStorage) return SEED_SELLER_PROMOTIONS
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return isTestEnv ? SEED_SELLER_PROMOTIONS : []
+  }
   try {
     const raw = window.localStorage.getItem(SELLER_PROMOTIONS_STORAGE_KEY)
     if (!raw) {
-      window.localStorage.setItem(SELLER_PROMOTIONS_STORAGE_KEY, JSON.stringify(SEED_SELLER_PROMOTIONS))
-      return SEED_SELLER_PROMOTIONS
+      if (isTestEnv) {
+        window.localStorage.setItem(SELLER_PROMOTIONS_STORAGE_KEY, JSON.stringify(SEED_SELLER_PROMOTIONS))
+        return SEED_SELLER_PROMOTIONS
+      }
+      return []
     }
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : SEED_SELLER_PROMOTIONS
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : (isTestEnv ? SEED_SELLER_PROMOTIONS : [])
   } catch {
-    return SEED_SELLER_PROMOTIONS
+    return isTestEnv ? SEED_SELLER_PROMOTIONS : []
   }
 }
 

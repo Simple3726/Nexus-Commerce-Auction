@@ -1,104 +1,150 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { SellerInventoryPage } from './SellerInventoryPage'
+import * as inventoryApi from '../../api/seller/inventory'
 
-const { FIXTURE_PRODUCTS } = vi.hoisted(() => ({
-  FIXTURE_PRODUCTS: [
-    {
-      id: 'prod-001',
-      name: 'Đồng hồ cơ cổ điển thập niên 1970',
-      sku: 'NX-WATCH-70S',
-      category: 'Đồng hồ cao cấp',
-      condition: 'USED',
-      displayPrice: 350000000,
-      stock: 7,
-      lowStockThreshold: 5,
-      status: 'ACTIVE',
-      thumbnail: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d',
-    },
-    {
-      id: 'prod-002',
-      name: 'Tai nghe không dây Sony WH-1000XM5',
-      sku: 'NX-WHXM5-BLK',
-      category: 'Thiết bị âm thanh',
-      condition: 'NEW',
-      displayPrice: 8490000,
-      stock: 4,
-      lowStockThreshold: 10,
-      status: 'ACTIVE',
-      thumbnail: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b',
-    },
-    {
-      id: 'prod-003',
-      name: 'Bàn phím cơ không dây Keychron Q1 Pro',
-      sku: 'NX-Q1PRO-WHT',
-      category: 'Bàn phím cơ',
-      condition: 'NEW',
-      displayPrice: 4900000,
-      stock: 0,
-      lowStockThreshold: 5,
-      status: 'ACTIVE',
-      thumbnail: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3',
-    },
-  ],
-}))
+const FIXTURE_INVENTORY = [
+  {
+    id: 'sku-001',
+    skuId: 'sku-001',
+    productId: 'prod-001',
+    name: 'Đồng hồ cơ cổ điển thập niên 1970',
+    sku: 'NX-WATCH-70S',
+    category: 'Đồng hồ cao cấp',
+    displayPrice: 350000000,
+    quantityOnHand: 7,
+    quantityReserved: 2,
+    quantityAvailable: 5,
+    lowStockThreshold: 5,
+    stock: 7,
+    thumbnail: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d',
+  },
+  {
+    id: 'sku-002',
+    skuId: 'sku-002',
+    productId: 'prod-002',
+    name: 'Tai nghe không dây Sony WH-1000XM5',
+    sku: 'NX-WHXM5-BLK',
+    category: 'Thiết bị âm thanh',
+    displayPrice: 8490000,
+    quantityOnHand: 4,
+    quantityReserved: 1,
+    quantityAvailable: 3,
+    lowStockThreshold: 10,
+    stock: 4,
+    thumbnail: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b',
+  },
+  {
+    id: 'sku-003',
+    skuId: 'sku-003',
+    productId: 'prod-003',
+    name: 'Bàn phím cơ không dây Keychron Q1 Pro',
+    sku: 'NX-Q1PRO-WHT',
+    category: 'Bàn phím cơ',
+    displayPrice: 4900000,
+    quantityOnHand: 0,
+    quantityReserved: 0,
+    quantityAvailable: 0,
+    lowStockThreshold: 5,
+    stock: 0,
+    thumbnail: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3',
+  },
+]
 
-vi.mock('../../api/seller/products', () => ({
-  getSellerProducts: vi.fn().mockImplementation(() => Promise.resolve([...FIXTURE_PRODUCTS])),
-  getStoredSellerProducts: vi.fn().mockReturnValue([...FIXTURE_PRODUCTS]),
-  updateSellerProduct: vi.fn().mockResolvedValue({}),
-}))
+const FIXTURE_AUDIT_LOGS = [
+  {
+    id: 'audit-1',
+    skuId: 'sku-001',
+    productName: 'Đồng hồ cơ cổ điển thập niên 1970',
+    sku: 'NX-WATCH-70S',
+    movementType: 'INFLOW',
+    previousStock: 2,
+    newStock: 7,
+    change: 5,
+    reason: 'Nhập lô hàng mới từ nhà cung cấp',
+    notes: 'Lô #01',
+    user: 'Quản lý kho',
+    timestamp: '2026-11-11T09:00:00Z',
+  },
+  {
+    id: 'audit-2',
+    skuId: 'sku-002',
+    productName: 'Tai nghe không dây Sony WH-1000XM5',
+    sku: 'NX-WHXM5-BLK',
+    movementType: 'DAMAGED',
+    previousStock: 5,
+    newStock: 4,
+    change: -1,
+    reason: 'Xuất hủy hàng hư hỏng',
+    notes: 'Móp hộp',
+    user: 'Quản lý kho',
+    timestamp: '2026-11-10T10:00:00Z',
+  },
+]
 
 describe('SellerInventoryPage', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.restoreAllMocks()
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.clear()
     }
+
+    vi.spyOn(inventoryApi, 'getSellerInventory').mockResolvedValue({
+      items: FIXTURE_INVENTORY.map((x) => ({ ...x })),
+      page: 1,
+      size: 20,
+      totalElements: FIXTURE_INVENTORY.length,
+      totalPages: 1,
+    })
+    vi.spyOn(inventoryApi, 'adjustInventoryStock').mockImplementation(
+      async ({ skuId, newStock }) => ({
+        item: { skuId, quantityOnHand: newStock, stock: newStock },
+        previousStock: 7,
+        newStock,
+        change: newStock - 7,
+      })
+    )
+    vi.spyOn(inventoryApi, 'batchAdjustInventoryStock').mockResolvedValue([])
+    vi.spyOn(inventoryApi, 'getInventoryAuditLogs').mockResolvedValue({
+      items: FIXTURE_AUDIT_LOGS,
+      page: 1,
+      size: 10,
+      totalElements: 12,
+      totalPages: 2,
+    })
   })
 
-  it('renders inventory management hub title and metric statistics', () => {
+  it('renders inventory management hub and SKU quantities (on-hand, reserved, threshold)', async () => {
     render(<SellerInventoryPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument()
+    })
 
     expect(screen.getByText('Quản lý kho & Tồn kho')).toBeInTheDocument()
-    expect(screen.getByText('Tổng mã SKU')).toBeInTheDocument()
-    expect(screen.getAllByText('Còn hàng').length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Sắp hết hàng/i).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Hết hàng/i).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Giá trị tồn kho').length).toBeGreaterThan(0)
+    expect(screen.getByText('Tồn thực tế')).toBeInTheDocument()
+    expect(screen.getByText('Đang giữ')).toBeInTheDocument()
+    expect(screen.getByText('Ngưỡng cảnh báo')).toBeInTheDocument()
+    expect(screen.getByText('≤ 10')).toBeInTheDocument()
+    expect(screen.getByText('2')).toBeInTheDocument() // quantityReserved for sku-001
   })
 
-  it('renders inventory table with SKUs and stock steppers', () => {
+  it('filters inventory items by clicking status tabs', async () => {
     render(<SellerInventoryPage />)
+    await waitFor(() => expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument())
 
-    expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument()
-    expect(screen.getByText('Đồng hồ cơ cổ điển thập niên 1970')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Cảnh báo sắp hết/i }))
     expect(screen.getByText('Tai nghe không dây Sony WH-1000XM5')).toBeInTheDocument()
-    expect(screen.getByText('NX-WHXM5-BLK')).toBeInTheDocument()
+    expect(screen.queryByText('Đồng hồ cơ cổ điển thập niên 1970')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Hết hàng/i }))
+    expect(screen.getByText('Bàn phím cơ không dây Keychron Q1 Pro')).toBeInTheDocument()
+    expect(screen.queryByText('Tai nghe không dây Sony WH-1000XM5')).not.toBeInTheDocument()
   })
 
-  it('filters inventory items by clicking status tabs', () => {
+  it('filters products using the search input', async () => {
     render(<SellerInventoryPage />)
-
-    const lowStockTab = screen.getByRole('button', { name: /Cảnh báo sắp hết/i })
-    fireEvent.click(lowStockTab)
-
-    expect(screen.getByText('Tai nghe không dây Sony WH-1000XM5')).toBeInTheDocument()
-
-    const outOfStockTab = screen.getByRole('button', { name: /^Hết hàng/i })
-    fireEvent.click(outOfStockTab)
-
-    expect(
-      screen.getByText('Bàn phím cơ không dây Keychron Q1 Pro')
-    ).toBeInTheDocument()
-
-    expect(
-      screen.queryByText('Đồng hồ cơ cổ điển thập niên 1970')
-    ).not.toBeInTheDocument()
-  })
-
-  it('filters products using the search input', () => {
-    render(<SellerInventoryPage />)
+    await waitFor(() => expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument())
 
     const searchInput = screen.getByPlaceholderText(
       /Tìm theo tên sản phẩm, mã SKU hoặc danh mục.../i
@@ -106,21 +152,25 @@ describe('SellerInventoryPage', () => {
     fireEvent.change(searchInput, { target: { value: 'NX-WHXM5' } })
 
     expect(screen.getByText('Tai nghe không dây Sony WH-1000XM5')).toBeInTheDocument()
-    expect(
-      screen.queryByText('Đồng hồ cơ cổ điển thập niên 1970')
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Đồng hồ cơ cổ điển thập niên 1970')).not.toBeInTheDocument()
   })
 
-  it('adjusts stock using inline stepper buttons', async () => {
+  it('adjusts stock via POST /seller/inventory/adjust when clicking inline stepper', async () => {
     render(<SellerInventoryPage />)
+    await waitFor(() => expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument())
 
     const increaseBtn = screen.getByRole('button', {
       name: 'Tăng tồn kho cho Đồng hồ cơ cổ điển thập niên 1970',
     })
-    expect(increaseBtn).toBeInTheDocument()
+    fireEvent.click(increaseBtn)
 
-    await act(async () => {
-      fireEvent.click(increaseBtn)
+    await waitFor(() => {
+      expect(inventoryApi.adjustInventoryStock).toHaveBeenCalledWith({
+        skuId: 'sku-001',
+        newStock: 8,
+        reason: 'Điều chỉnh nhanh trực tiếp trên bảng',
+        notes: 'Cập nhật tồn kho cho mã NX-WATCH-70S',
+      })
     })
 
     const stockInput = screen.getByLabelText(
@@ -129,65 +179,115 @@ describe('SellerInventoryPage', () => {
     expect(stockInput.value).toBe('8')
   })
 
-  it('opens Adjust Stock modal, submits new stock count, and updates the table', async () => {
+  it('opens AdjustStockModal and submits { skuId, newStock, reason, notes } without localStorage', async () => {
     render(<SellerInventoryPage />)
+    await waitFor(() => expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument())
 
     const adjustButtons = screen.getAllByRole('button', { name: /Điều chỉnh/i })
     fireEvent.click(adjustButtons[0])
 
     expect(screen.getByText('Điều chỉnh mức tồn kho')).toBeInTheDocument()
-    expect(screen.getByText('Ghi nhận thay đổi tồn kho kèm lý do kiểm kê')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /= Đặt số lượng cụ thể/i }))
 
-    const setExactBtn = screen.getByRole('button', { name: /= Đặt số lượng cụ thể/i })
-    fireEvent.click(setExactBtn)
-
-    const qtyInput = screen.getByDisplayValue('10')
+    const qtyInput = screen.getByLabelText(/Tổng số lượng mới/i)
     fireEvent.change(qtyInput, { target: { value: '45' } })
 
-    const confirmBtn = screen.getByRole('button', {
-      name: /Xác nhận điều chỉnh kho/i,
-    })
-    await act(async () => {
-      fireEvent.click(confirmBtn)
+    const notesInput = screen.getByLabelText(/Ghi chú kho nội bộ/i)
+    fireEvent.change(notesInput, { target: { value: 'Kiểm đếm kho tháng 11' } })
+
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận điều chỉnh kho/i }))
+
+    await waitFor(() => {
+      expect(inventoryApi.adjustInventoryStock).toHaveBeenCalledWith({
+        skuId: 'sku-003',
+        newStock: 45,
+        reason: 'Nhập lô hàng mới từ nhà cung cấp',
+        notes: 'Kiểm đếm kho tháng 11',
+      })
     })
 
-    expect(screen.queryByText('Điều chỉnh mức tồn kho')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('Điều chỉnh mức tồn kho')).not.toBeInTheDocument()
+    })
+    expect(window.localStorage.getItem('nexus_inventory_audit_log')).toBeNull()
   })
 
-  it('opens and closes the stock audit movement trail modal', () => {
+  it('loads paginated audit logs (Inflow, Damaged, etc.) from GET /seller/inventory/audit-logs', async () => {
     render(<SellerInventoryPage />)
+    await waitFor(() => expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument())
 
-    const historyBtn = screen.getByRole('button', { name: /Lịch sử kho/i })
-    fireEvent.click(historyBtn)
+    fireEvent.click(screen.getByRole('button', { name: /Lịch sử kho/i }))
 
-    expect(
-      screen.getByText('Lịch sử kiểm kê & Biến động kho')
-    ).toBeInTheDocument()
-    expect(
-      screen.getAllByText('Nhập lô hàng mới từ nhà cung cấp').length
-    ).toBeGreaterThan(0)
+    await waitFor(() => {
+      expect(inventoryApi.getInventoryAuditLogs).toHaveBeenCalledWith({
+        page: 1,
+        size: 10,
+        type: 'ALL',
+        search: '',
+      })
+      expect(screen.getByText('Nhập kho (Inflow)')).toBeInTheDocument()
+      expect(screen.getByText('Hư hỏng (Damaged)')).toBeInTheDocument()
+    })
 
-    const closeBtn = screen.getByRole('button', { name: 'Đóng' })
-    fireEvent.click(closeBtn)
+    const dialog = screen.getByRole('dialog', { name: /Lịch sử kiểm kê/i })
 
-    expect(
-      screen.queryByText('Lịch sử kiểm kê & Biến động kho')
-    ).not.toBeInTheDocument()
+    // Pagination next page inside audit dialog
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Trang tiếp' }))
+    await waitFor(() => {
+      expect(inventoryApi.getInventoryAuditLogs).toHaveBeenCalledWith({
+        page: 2,
+        size: 10,
+        type: 'ALL',
+        search: '',
+      })
+    })
+
+    // Filter by Damaged movement type resets to page 1
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Damaged' }))
+    await waitFor(() => {
+      expect(inventoryApi.getInventoryAuditLogs).toHaveBeenCalledWith({
+        page: 1,
+        size: 10,
+        type: 'Damaged',
+        search: '',
+      })
+    })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }))
+    expect(screen.queryByText('Lịch sử kiểm kê & Biến động kho')).not.toBeInTheDocument()
   })
 
-  it('handles multi-select and batch restock modal', async () => {
+  it('handles multi-select and calls POST /seller/inventory/batch-adjust with { items }', async () => {
     render(<SellerInventoryPage />)
+    await waitFor(() => expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument())
 
-    const selectAllCheckbox = screen.getByLabelText('Chọn tất cả sản phẩm trên trang')
-    fireEvent.click(selectAllCheckbox)
-
+    fireEvent.click(screen.getByLabelText('Chọn tất cả sản phẩm trên trang'))
     expect(screen.getByText('Bỏ chọn tất cả')).toBeInTheDocument()
 
-    const plus10Btn = screen.getByRole('button', { name: /\+10 mỗi mã/i })
-    await act(async () => {
-      fireEvent.click(plus10Btn)
+    fireEvent.click(screen.getByRole('button', { name: /\+10 mỗi mã/i }))
+
+    await waitFor(() => {
+      expect(inventoryApi.batchAdjustInventoryStock).toHaveBeenCalledWith([
+        { skuId: 'sku-003', delta: 10, reason: 'Nhập nhanh +10 đơn vị' },
+        { skuId: 'sku-002', delta: 10, reason: 'Nhập nhanh +10 đơn vị' },
+        { skuId: 'sku-001', delta: 10, reason: 'Nhập nhanh +10 đơn vị' },
+      ])
     })
 
-    expect(screen.queryByText(/\+10 mỗi mã/i)).not.toBeInTheDocument()
+    // Batch modal custom submit
+    fireEvent.click(screen.getByLabelText('Chọn tất cả sản phẩm trên trang'))
+    fireEvent.click(screen.getByRole('button', { name: /Tùy chỉnh điều chỉnh hàng loạt/i }))
+    expect(screen.getByText('Nhập kho & Điều chỉnh hàng loạt')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '+25' }))
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận cho 3 mã SKU/i }))
+
+    await waitFor(() => {
+      expect(inventoryApi.batchAdjustInventoryStock).toHaveBeenCalledWith([
+        { skuId: 'sku-001', delta: 25, reason: 'Nhập kho hàng loạt từ nhà cung cấp' },
+        { skuId: 'sku-002', delta: 25, reason: 'Nhập kho hàng loạt từ nhà cung cấp' },
+        { skuId: 'sku-003', delta: 25, reason: 'Nhập kho hàng loạt từ nhà cung cấp' },
+      ])
+    })
   })
 })

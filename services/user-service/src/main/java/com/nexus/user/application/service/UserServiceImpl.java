@@ -20,11 +20,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import com.nexus.user.infrastructure.persistence.StoreJpaEntity;
 
 @Slf4j
 @Service
@@ -34,12 +37,37 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final DomainEventPublisher eventPublisher;
     private final PasswordEncoder passwordEncoder;
+    private final com.nexus.user.infrastructure.persistence.StoreJpaRepository storeRepository;
+    private final com.nexus.user.application.port.UserReviewRepository reviewRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private UserAddressService userAddressService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private UserPaymentMethodService userPaymentMethodService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nexus.user.infrastructure.persistence.StoreRegistrationJpaRepository storeRegistrationRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AdminAuditLogService auditLogService;
+
+    private String resolveStoreName(User user) {
+        if (user == null || user.getId() == null) return null;
+        if (storeRepository != null) {
+            var storeOpt = storeRepository.findBySellerId(user.getId());
+            if (storeOpt.isPresent() && storeOpt.get().getName() != null && !storeOpt.get().getName().isBlank()) {
+                return storeOpt.get().getName();
+            }
+        }
+        if (storeRegistrationRepository != null) {
+            var regOpt = storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(user.getId());
+            if (regOpt.isPresent() && regOpt.get().getStoreName() != null && !regOpt.get().getStoreName().isBlank()) {
+                return regOpt.get().getStoreName();
+            }
+        }
+        return null;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -56,9 +84,10 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdNotDeleted(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
-        String storeName = user.getAlias() != null && !user.getAlias().isBlank()
-                ? user.getAlias()
-                : user.getFullName();
+        String resolvedStore = resolveStoreName(user);
+        String storeName = resolvedStore != null && !resolvedStore.isBlank()
+                ? resolvedStore
+                : (user.getAlias() != null && !user.getAlias().isBlank() ? user.getAlias() : user.getFullName());
 
         return new PublicUserProfileResponse(
                 user.getId(),
@@ -72,6 +101,45 @@ public class UserServiceImpl implements UserService {
                 user.getBio(),
                 user.getAlias()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SellerStoreResponse getSellerStore(UUID sellerId) {
+        User user = userRepository.findByIdNotDeleted(sellerId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        StoreJpaEntity store = storeRepository.findBySellerId(sellerId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_STORE_NOT_FOUND));
+
+        if (!"ACTIVE".equalsIgnoreCase(store.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_STORE_NOT_FOUND);
+        }
+
+        Double avgScore = reviewRepository != null ? reviewRepository.calculateAverageScore(sellerId) : null;
+        Long totalReviews = reviewRepository != null ? reviewRepository.countByTargetUser(sellerId) : 0L;
+        Double roundedAvg = avgScore != null
+                ? BigDecimal.valueOf(avgScore).setScale(1, RoundingMode.HALF_UP).doubleValue()
+                : (store.getRating() != null ? store.getRating().doubleValue() : null);
+
+        String sellerName = (user.getFullName() != null && !user.getFullName().isBlank())
+                ? user.getFullName()
+                : (user.getAlias() != null && !user.getAlias().isBlank() ? user.getAlias() : "Seller");
+
+        SellerStoreResponse.SellerDto sellerDto = new SellerStoreResponse.SellerDto(
+                user.getId(),
+                sellerName,
+                user.getAvatarUrl()
+        );
+
+        SellerStoreResponse.StoreDto storeDto = new SellerStoreResponse.StoreDto(
+                store.getId(),
+                store.getName(),
+                roundedAvg,
+                totalReviews
+        );
+
+        return new SellerStoreResponse(sellerDto, storeDto);
     }
 
     @Override
@@ -121,6 +189,21 @@ if (request.phone() != null) {
         }
         if (request.alias() != null) {
             user.setAlias(request.alias().trim());
+        }
+        if (request.storeName() != null && !request.storeName().isBlank()) {
+            String cleanStoreName = request.storeName().trim();
+            if (storeRepository != null) {
+                storeRepository.findBySellerId(userId).ifPresent(store -> {
+                    store.setName(cleanStoreName);
+                    storeRepository.save(store);
+                });
+            }
+            if (storeRegistrationRepository != null) {
+                storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(userId).ifPresent(reg -> {
+                    reg.setStoreName(cleanStoreName);
+                    storeRegistrationRepository.save(reg);
+                });
+            }
         }
 
         userRepository.save(user);
@@ -256,6 +339,22 @@ if (request.phone() != null) {
 
         log.info("Admin {} created user {} with role {} and status {}", adminId, saved.getId(), saved.getRole(), saved.getStatus());
 
+        if (auditLogService != null) {
+            try {
+                auditLogService.recordAudit(
+                        "ADMIN_USER_CREATED",
+                        "auth",
+                        adminId != null ? adminId.toString() : "SYS-000",
+                        "System Administrator",
+                        "ADMIN",
+                        "127.0.0.1",
+                        "USER",
+                        saved.getId().toString(),
+                        Map.of("userId", saved.getId(), "email", saved.getEmail(), "role", saved.getRole(), "status", saved.getStatus())
+                );
+            } catch (Exception ignored) {}
+        }
+
         return new IdResponse(saved.getId());
     }
 
@@ -371,6 +470,22 @@ if (request.phone() != null) {
                         "fullName", user.getFullName(),
                         "updatedAt", Instant.now()
                 ));
+
+        if (auditLogService != null) {
+            try {
+                auditLogService.recordAudit(
+                        "ADMIN_USER_UPDATED",
+                        "auth",
+                        adminId != null ? adminId.toString() : "SYS-000",
+                        "System Administrator",
+                        "ADMIN",
+                        "127.0.0.1",
+                        "USER",
+                        user.getId().toString(),
+                        Map.of("userId", user.getId(), "role", user.getRole(), "status", user.getStatus())
+                );
+            } catch (Exception ignored) {}
+        }
     }
 
     @Override
@@ -404,6 +519,22 @@ if (request.phone() != null) {
         // Phát tán Outbox event UserDeleted (SRS 2.8, UC-US-05)
         eventPublisher.publish("USER", user.getId().toString(), "user.deleted.v1",
                 Map.of("userId", user.getId(), "deletedBy", adminId, "deletedAt", Instant.now()));
+
+        if (auditLogService != null) {
+            try {
+                auditLogService.recordAudit(
+                        "ADMIN_USER_SOFT_DELETED",
+                        "auth",
+                        adminId != null ? adminId.toString() : "SYS-000",
+                        "System Administrator",
+                        "ADMIN",
+                        "127.0.0.1",
+                        "USER",
+                        user.getId().toString(),
+                        Map.of("userId", user.getId(), "deletedBy", adminId != null ? adminId.toString() : "SYS-000")
+                );
+            } catch (Exception ignored) {}
+        }
     }
 
     private UserProfileResponse toProfileResponse(User user) {
@@ -413,6 +544,7 @@ if (request.phone() != null) {
         List<UserPaymentMethodResponse> paymentMethods = userPaymentMethodService != null
                 ? userPaymentMethodService.getPaymentMethods(user.getId())
                 : null;
+        String resolvedStoreName = resolveStoreName(user);
         return new UserProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -429,6 +561,7 @@ if (request.phone() != null) {
                 user.getAvatarUrl(),
                 user.getBio(),
                 user.getAlias(),
+                resolvedStoreName,
                 addresses,
                 paymentMethods
         );
@@ -451,6 +584,18 @@ if (request.phone() != null) {
     }
 
     private AdminUserDetailResponse toDetailResponse(User user) {
+        List<UserComplianceLogDto> complianceLogs = java.util.Collections.emptyList();
+        List<UserActivityLogDto> activityTrail = java.util.Collections.emptyList();
+        if (auditLogService != null && user.getId() != null) {
+            try {
+                UserComplianceSummaryResponse summary = auditLogService.getUserComplianceSummary(user.getId());
+                if (summary != null && summary.items() != null) {
+                    complianceLogs = summary.items();
+                }
+                activityTrail = auditLogService.getUserActivityTrail(user.getId());
+            } catch (Exception ignored) {}
+        }
+
         return new AdminUserDetailResponse(
                 user.getId(),
                 user.getFullName(),
@@ -466,7 +611,9 @@ if (request.phone() != null) {
                 user.getAddress(),
                 user.getDob(),
                 user.getCreatedAt(),
-                user.getUpdatedAt()
+                user.getUpdatedAt(),
+                complianceLogs,
+                activityTrail
         );
     }
 }

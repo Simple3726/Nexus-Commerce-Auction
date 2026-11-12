@@ -569,7 +569,7 @@ class CheckoutApplicationServiceTest {
         ShippingAddressDto addressDto = createShippingAddressDto();
         GetShippingOptionsRequest request = new GetShippingOptionsRequest(addressDto);
 
-        // GHN has cost 25,000
+        // GHN Standard has cost 25,000
         CarrierShippingQuote ghnQuote = CarrierShippingQuote.builder()
                 .quoteId("QUOTE-STANDARD-1")
                 .carrierCode("GHN")
@@ -581,13 +581,13 @@ class CheckoutApplicationServiceTest {
                 .estimatedDeliveryAt(Instant.now().plus(3, ChronoUnit.DAYS))
                 .build();
 
-        // GHTK has lower cost 18,000
-        CarrierShippingQuote ghtkCheaperQuote = CarrierShippingQuote.builder()
+        // GHN Express option
+        CarrierShippingQuote ghnExpressQuote = CarrierShippingQuote.builder()
                 .quoteId("QUOTE-EXPRESS-1")
-                .carrierCode("GHTK")
-                .carrierName("Giao Hàng Tiết Kiệm")
-                .serviceTypeCode("STANDARD")
-                .serviceTypeName("Economy Delivery")
+                .carrierCode("GHN_EXPRESS")
+                .carrierName("Giao Hàng Nhanh Express")
+                .serviceTypeCode("EXPRESS")
+                .serviceTypeName("Express Delivery")
                 .carrierCost(BigDecimal.valueOf(18000))
                 .estimatedDeliveryDays(2)
                 .estimatedDeliveryAt(Instant.now().plus(2, ChronoUnit.DAYS))
@@ -595,7 +595,7 @@ class CheckoutApplicationServiceTest {
 
         when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
         when(fulfillmentClientPort.getShippingQuotes(eq("WH_001"), any(), any()))
-                .thenReturn(List.of(ghtkCheaperQuote, ghnQuote));
+                .thenReturn(List.of(ghnExpressQuote, ghnQuote));
         when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
 
         List<ShippingOptionResponse> options = service.getShippingOptions(buyerId, checkoutId, request);
@@ -603,7 +603,7 @@ class CheckoutApplicationServiceTest {
         assertThat(options).hasSize(2);
         ShippingOptionResponse defaultOption = options.stream().filter(ShippingOptionResponse::isDefault).findFirst().orElse(null);
         assertThat(defaultOption).isNotNull();
-        // TD-06: GHN is default despite GHTK having lower fee
+        // TD-06: GHN is default
         assertThat(defaultOption.quoteId()).isEqualTo("QUOTE-STANDARD-1");
         assertThat(defaultOption.carrierCode()).isEqualTo("GHN");
         assertThat(defaultOption.customerShippingFee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
@@ -624,12 +624,12 @@ class CheckoutApplicationServiceTest {
         ShippingAddressDto addressDto = createShippingAddressDto();
         GetShippingOptionsRequest request = new GetShippingOptionsRequest(addressDto);
 
-        CarrierShippingQuote ghtkQuote = CarrierShippingQuote.builder()
-                .quoteId("QUOTE-GHTK-1")
-                .carrierCode("GHTK")
-                .carrierName("Giao Hàng Tiết Kiệm")
-                .serviceTypeCode("STANDARD")
-                .serviceTypeName("Standard Delivery")
+        CarrierShippingQuote singleQuote = CarrierShippingQuote.builder()
+                .quoteId("QUOTE-GHN-HEAVY-1")
+                .carrierCode("GHN_HEAVY")
+                .carrierName("Giao Hàng Nhanh Hàng Nặng")
+                .serviceTypeCode("HEAVY")
+                .serviceTypeName("Heavy Delivery")
                 .carrierCost(BigDecimal.valueOf(22000))
                 .estimatedDeliveryDays(2)
                 .estimatedDeliveryAt(Instant.now().plus(2, ChronoUnit.DAYS))
@@ -637,14 +637,14 @@ class CheckoutApplicationServiceTest {
 
         when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
         when(fulfillmentClientPort.getShippingQuotes(eq("WH_001"), any(), any()))
-                .thenReturn(List.of(ghtkQuote));
+                .thenReturn(List.of(singleQuote));
         when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
 
         List<ShippingOptionResponse> options = service.getShippingOptions(buyerId, checkoutId, request);
 
         assertThat(options).hasSize(1);
         assertThat(options.get(0).isDefault()).isTrue();
-        assertThat(options.get(0).carrierCode()).isEqualTo("GHTK");
+        assertThat(options.get(0).carrierCode()).isEqualTo("GHN_HEAVY");
     }
 
     @Test
