@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.nexus.fulfillment.application.dto.ShippingDtos.CarrierQuote;
 import com.nexus.fulfillment.application.dto.ShippingDtos.QuoteRequest;
 import com.nexus.fulfillment.infrastructure.ghn.GhnClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -20,22 +21,32 @@ public class ShippingQuoteService {
 
     private final GhnClient ghnClient;
     private final GhnPayloadFactory payloadFactory;
+    private final GhnAddressValidator addressValidator;
 
     private record CachedQuote(BigDecimal fee, Instant eta, int days, Instant cachedAt) {}
     private final Map<String, CachedQuote> quoteCache = new ConcurrentHashMap<>();
     private static final Duration CACHE_TTL = Duration.ofMinutes(15);
 
-    public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory) {
+    @Autowired
+    public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory,
+                                GhnAddressValidator addressValidator) {
         this.ghnClient = ghnClient;
         this.payloadFactory = payloadFactory;
+        this.addressValidator = addressValidator;
+    }
+
+    /** Kept for the sandbox integration test and other direct callers. */
+    public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory) {
+        this(ghnClient, payloadFactory, new GhnAddressValidator(ghnClient));
     }
 
     public List<CarrierQuote> quote(QuoteRequest request) {
+        var destination = addressValidator.canonicalize(request.destination());
         int serviceType = payloadFactory.serviceTypeFor(request.items(), request.totalWeightGrams());
 
-        String cacheKey = (request.destination() != null
-                ? (String.valueOf(request.destination().city()).trim().toLowerCase() + ":"
-                + String.valueOf(request.destination().ward()).trim().toLowerCase())
+        String cacheKey = (destination != null
+                ? (destination.city().trim().toLowerCase() + ":"
+                + destination.ward().trim().toLowerCase())
                 : "")
                 + ":" + serviceType
                 + ":" + (request.totalWeightGrams() != null ? request.totalWeightGrams() : 0)
@@ -55,7 +66,7 @@ public class ShippingQuoteService {
         }
 
         Map<String, Object> body = payloadFactory.build(
-                request.destination(), request.items(), serviceType, false, null, null, request.orderValue(), null,
+                destination, request.items(), serviceType, false, null, null, request.orderValue(), null,
                 request.totalWeightGrams(), request.lengthCm(), request.widthCm(), request.heightCm());
 
         JsonNode data = ghnClient.preview(body).path("data");

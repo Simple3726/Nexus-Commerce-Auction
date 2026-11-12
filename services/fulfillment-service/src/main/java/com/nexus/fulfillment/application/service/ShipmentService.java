@@ -38,13 +38,15 @@ public class ShipmentService {
     private final JdbcTemplate jdbc;
     private final GhnClient ghnClient;
     private final GhnPayloadFactory payloadFactory;
+    private final GhnAddressValidator addressValidator;
     private final CommerceOrderNotifier notifier;
 
     public ShipmentService(JdbcTemplate jdbc, GhnClient ghnClient, GhnPayloadFactory payloadFactory,
-                           CommerceOrderNotifier notifier) {
+                           GhnAddressValidator addressValidator, CommerceOrderNotifier notifier) {
         this.jdbc = jdbc;
         this.ghnClient = ghnClient;
         this.payloadFactory = payloadFactory;
+        this.addressValidator = addressValidator;
         this.notifier = notifier;
     }
 
@@ -75,7 +77,8 @@ public class ShipmentService {
                 carrierId, String.valueOf(serviceType));
 
         String clientOrderCode = req.orderNumber().length() > 50 ? req.orderNumber().substring(0, 50) : req.orderNumber();
-        Map<String, Object> body = payloadFactory.build(req.receiver(), req.items(), serviceType, true,
+        var receiver = addressValidator.canonicalize(req.receiver());
+        Map<String, Object> body = payloadFactory.build(receiver, req.items(), serviceType, true,
                 clientOrderCode, req.codAmount(), req.insuranceValue(), req.note(),
                 req.totalWeightGrams(), req.lengthCm(), req.widthCm(), req.heightCm());
 
@@ -97,8 +100,8 @@ public class ShipmentService {
                           shipping_address, estimated_delivery_at, idempotency_key)
                         values (?,?,?,?,?,?,?,'CREATED',?,?,?,?,?,?)""",
                 shipmentId, req.orderId(), warehouseId, carrierId, carrierServiceId,
-                shipmentCode, orderCode, fee, req.receiver().fullName(), req.receiver().phone(),
-                req.receiver().fullAddress(), eta == null ? null : Timestamp.from(eta),
+                shipmentCode, orderCode, fee, receiver.fullName(), receiver.phone(),
+                receiver.fullAddress(), eta == null ? null : Timestamp.from(eta),
                 "ghn-ship-" + req.orderId());
 
         recordEvent(shipmentId, "create|" + orderCode, "ready_to_pick", "CREATED",

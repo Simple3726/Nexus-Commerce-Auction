@@ -737,12 +737,12 @@ const categoryMappingSyncPlugin = () => ({
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
           if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'GET', headers })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          // Always forward the real backend status (401 -> triggers token refresh, 5xx -> real error).
+          // Only fall back to the local store when user-service is unreachable.
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: backendRes.ok, data: [] })
         } catch {
-          // fallback to local file store
+          // user-service unreachable -> fallback to local file store
         }
         const addresses = loadAddresses()
         return sendJson(res, 200, {
@@ -763,12 +763,10 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: backendRes.ok })
         } catch {
-          // fallback to local file store
+          // user-service unreachable -> fallback to local file store
         }
 
         const addresses = loadAddresses()

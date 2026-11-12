@@ -1,12 +1,14 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
-import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
+import { CheckoutStepForm, isMockAddress } from '../../components/checkout/CheckoutStepForm';
 import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { getCartItems, clearCart } from '../../utils/cart';
 import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
-import { getAccessToken } from '../../api/client';
+import { getAccessToken, getRefreshToken } from '../../api/client';
+import { getAuthUser } from '../../utils/auth';
+import { getProfileDefaultShippingAddress } from '../../api/user';
 import { calculateParcelMetrics } from '../../api/shipping';
 import { getProductById } from '../../api/catalog';
 import { getProductPricingCache } from '../../api/seller/products';
@@ -25,7 +27,15 @@ export const CheckoutPage = () => {
   const [currentStep, setCurrentStep] = useState('checkout');
 
   // Order & Form State
-  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [selectedAddress, setSelectedAddress] = useState(() => {
+    try {
+      const def = getProfileDefaultShippingAddress();
+      if (def && !isMockAddress(def)) return def;
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const selectedAddressRef = useRef(selectedAddress);
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
@@ -229,12 +239,19 @@ export const CheckoutPage = () => {
       const currentReqId = ++shippingRequestIdRef.current;
       const hasValidAddress =
         addressInput && (addressInput.street || addressInput.addressLine || addressInput.streetAddress);
-      if (!hasValidAddress) {
+      if (!hasValidAddress || isMockAddress(addressInput)) {
         setShippingQuoteStatus('fulfillment_pending');
         return;
       }
       setShippingQuoteStatus('loading');
       setShippingQuoteError('');
+
+      // Mark this attempt key to avoid redundant debounced trigger
+      const currentMetrics = parcelMetricsRef.current || {};
+      const weightKey = `${currentMetrics.totalWeightGrams || 500}_${currentMetrics.lengthCm || 20}_${currentMetrics.widthCm || 15}_${currentMetrics.heightCm || 10}`;
+      const addrKey = `${addressInput.id || ''}_${addressInput.street || addressInput.addressLine || ''}_${addressInput.ward || ''}_${addressInput.district || ''}_${addressInput.city || addressInput.province || ''}`;
+      lastQuoteAttemptKeyRef.current = `${activeCheckoutId}_${addrKey}_${weightKey}`;
+      lastQuotedWeightKeyRef.current = weightKey;
 
       let currentCheckoutId = activeCheckoutId;
 
@@ -328,26 +345,33 @@ export const CheckoutPage = () => {
           clearTimeout(shippingDebounceTimerRef.current);
         }
         shippingDebounceTimerRef.current = setTimeout(() => {
+          shippingDebounceTimerRef.current = null;
           fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
         }, 150);
       }
     } else {
       lastQuotedWeightKeyRef.current = weightKey;
     }
+  }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, fetchAndConfirmShippingOptions]);
 
-    return () => {
+  // Only clear a pending quote on unmount. Clearing on every dep change would drop the scheduled
+  // request (the dedupe key above already marked it as "attempted"), so shipping would never be quoted.
+  useEffect(
+    () => () => {
       if (shippingDebounceTimerRef.current) {
         clearTimeout(shippingDebounceTimerRef.current);
       }
-    };
-  }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, fetchAndConfirmShippingOptions]);
+    },
+    []
+  );
 
   // Initialize checkout session once on mount when authenticated
   const initAttemptedRef = useRef(false);
 
   const initSession = useCallback(
     async (options = {}) => {
-      if (!getAccessToken()) return;
+      const hasAuth = Boolean(getAccessToken() || getRefreshToken() || getAuthUser());
+      if (!hasAuth) return;
       setIsInitializingSession(true);
       setCheckoutError('');
 
@@ -502,89 +526,56 @@ export const CheckoutPage = () => {
     try {
       const shippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
 
-      // Ensure fresh quotes are queried for the current shipping address snapshot before confirmation
-      let currentOptions = [];
-      try {
-        currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
-        if (Array.isArray(currentOptions) && currentOptions.length > 0) {
-          setShippingOptions(currentOptions);
-        }
-      } catch (optErr) {
-        console.warn('Failed to query shipping options during checkout submit, attempting session recovery:', optErr);
+      const isSessionAlreadyConfirmed =
+        activeSession?.status === 'CONFIRMED' &&
+        activeSession?.shippingFee != null &&
+        Number(activeSession.shippingFee) >= 0;
+
+      if (!isSessionAlreadyConfirmed) {
+        // Ensure fresh quotes are queried for the current shipping address snapshot before confirmation
+        let currentOptions = [];
         try {
-          const recoveredSession = await reinitializeActiveCheckout();
-          if (recoveredSession?.checkoutId) {
-            activeSession = recoveredSession;
-            currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
-            if (Array.isArray(currentOptions) && currentOptions.length > 0) {
-              setShippingOptions(currentOptions);
+          currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
+          if (Array.isArray(currentOptions) && currentOptions.length > 0) {
+            setShippingOptions(currentOptions);
+          }
+        } catch (optErr) {
+          console.warn('Failed to query shipping options during checkout submit, attempting session recovery:', optErr);
+          try {
+            const recoveredSession = await reinitializeActiveCheckout();
+            if (recoveredSession?.checkoutId) {
+              activeSession = recoveredSession;
+              currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
+              if (Array.isArray(currentOptions) && currentOptions.length > 0) {
+                setShippingOptions(currentOptions);
+              }
+            } else {
+              currentOptions = shippingOptions;
             }
-          } else {
+          } catch {
             currentOptions = shippingOptions;
           }
-        } catch {
-          currentOptions = shippingOptions;
         }
-      }
 
-      // Always pick the quote from the fresh currentOptions returned by getShippingOptions
-      const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || 'standard';
-      const selectCandidateFromOptions = (opts) =>
-        (Array.isArray(opts) &&
-          opts.length > 0 &&
-          (opts.find((o) => o.id === chosenDeliveryId) ||
-            opts.find((o) => o.quoteId === orderPayload.selectedShippingOption?.quoteId) ||
-            opts.find((o) => o.carrierCode === 'GHN') ||
-            opts[0])) ||
-        orderPayload.selectedShippingOption;
+        // Always pick the quote from the fresh currentOptions returned by getShippingOptions
+        const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || 'standard';
+        const selectCandidateFromOptions = (opts) =>
+          (Array.isArray(opts) &&
+            opts.length > 0 &&
+            (opts.find((o) => o.id === chosenDeliveryId) ||
+              opts.find((o) => o.quoteId === orderPayload.selectedShippingOption?.quoteId) ||
+              opts.find((o) => o.carrierCode === 'GHN') ||
+              opts[0])) ||
+          orderPayload.selectedShippingOption;
 
-      let candidateOpt = selectCandidateFromOptions(currentOptions);
-      let effectiveQuoteId =
-        candidateOpt?.quoteId ||
-        (Array.isArray(currentOptions) && currentOptions[0]?.quoteId) ||
-        `QUOTE-GHN-${activeSession.checkoutId}`;
+        let candidateOpt = selectCandidateFromOptions(currentOptions);
+        let effectiveQuoteId =
+          candidateOpt?.quoteId ||
+          (Array.isArray(currentOptions) && currentOptions[0]?.quoteId) ||
+          `QUOTE-GHN-${activeSession.checkoutId}`;
 
-      // Synchronize latest shipping address & carrier quote into session snapshot
-      try {
-        activeSession = await confirmShipping(activeSession.checkoutId, {
-          quoteId: effectiveQuoteId,
-          carrierCode: candidateOpt?.carrierCode || 'GHN',
-          serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
-          shippingAddress: shippingAddr,
-          couponCode: orderPayload.couponCode,
-        });
-        setCheckoutSession(activeSession);
-      } catch (confirmErr) {
-        const errCode = String(confirmErr?.code || '');
-        const errMsg = String(confirmErr?.message || '').toLowerCase();
-        const isSessionOrQuoteError =
-          confirmErr?.status === 400 ||
-          confirmErr?.status === 404 ||
-          errCode.includes('EXPIRED') ||
-          errCode.includes('CLOSED') ||
-          errCode.includes('ALREADY_COMPLETED') ||
-          errCode.includes('NOT_FOUND') ||
-          errCode.includes('SHIPPING_QUOTE') ||
-          errCode.includes('SHIPPING_ADDRESS') ||
-          errMsg.includes('expired') ||
-          errMsg.includes('closed') ||
-          errMsg.includes('invalid') ||
-          errMsg.includes('refresh');
-
-        if (isSessionOrQuoteError) {
-          console.warn('Checkout session or shipping quote expired/invalid, re-initializing & retrying...', confirmErr);
-          const recoveredSession = await reinitializeActiveCheckout();
-          if (recoveredSession?.checkoutId) {
-            activeSession = recoveredSession;
-          }
-          const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
-          if (Array.isArray(freshOpts) && freshOpts.length > 0) {
-            setShippingOptions(freshOpts);
-            candidateOpt = selectCandidateFromOptions(freshOpts);
-            effectiveQuoteId = candidateOpt?.quoteId || freshOpts[0].quoteId;
-          } else {
-            effectiveQuoteId = `QUOTE-GHN-${activeSession.checkoutId}`;
-          }
+        // Synchronize latest shipping address & carrier quote into session snapshot
+        try {
           activeSession = await confirmShipping(activeSession.checkoutId, {
             quoteId: effectiveQuoteId,
             carrierCode: candidateOpt?.carrierCode || 'GHN',
@@ -593,8 +584,48 @@ export const CheckoutPage = () => {
             couponCode: orderPayload.couponCode,
           });
           setCheckoutSession(activeSession);
-        } else if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
-          throw confirmErr;
+        } catch (confirmErr) {
+          const errCode = String(confirmErr?.code || '');
+          const errMsg = String(confirmErr?.message || '').toLowerCase();
+          const isSessionOrQuoteError =
+            confirmErr?.status === 400 ||
+            confirmErr?.status === 404 ||
+            errCode.includes('EXPIRED') ||
+            errCode.includes('CLOSED') ||
+            errCode.includes('ALREADY_COMPLETED') ||
+            errCode.includes('NOT_FOUND') ||
+            errCode.includes('SHIPPING_QUOTE') ||
+            errCode.includes('SHIPPING_ADDRESS') ||
+            errMsg.includes('expired') ||
+            errMsg.includes('closed') ||
+            errMsg.includes('invalid') ||
+            errMsg.includes('refresh');
+
+          if (isSessionOrQuoteError) {
+            console.warn('Checkout session or shipping quote expired/invalid, re-initializing & retrying...', confirmErr);
+            const recoveredSession = await reinitializeActiveCheckout();
+            if (recoveredSession?.checkoutId) {
+              activeSession = recoveredSession;
+            }
+            const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
+            if (Array.isArray(freshOpts) && freshOpts.length > 0) {
+              setShippingOptions(freshOpts);
+              candidateOpt = selectCandidateFromOptions(freshOpts);
+              effectiveQuoteId = candidateOpt?.quoteId || freshOpts[0].quoteId;
+            } else {
+              effectiveQuoteId = `QUOTE-GHN-${activeSession.checkoutId}`;
+            }
+            activeSession = await confirmShipping(activeSession.checkoutId, {
+              quoteId: effectiveQuoteId,
+              carrierCode: candidateOpt?.carrierCode || 'GHN',
+              serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
+              shippingAddress: shippingAddr,
+              couponCode: orderPayload.couponCode,
+            });
+            setCheckoutSession(activeSession);
+          } else if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
+            throw confirmErr;
+          }
         }
       }
 
@@ -716,6 +747,7 @@ export const CheckoutPage = () => {
                 isSubmittingOrder={isSubmittingOrder}
                 checkoutError={checkoutError}
                 parcelMetrics={parcelMetrics}
+                isInitializingSession={isInitializingSession}
               />
             )}
 

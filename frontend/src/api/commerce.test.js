@@ -46,6 +46,18 @@ describe('Commerce API Client (frontend/src/api/commerce.js)', () => {
         country: 'Vietnam',
       });
     });
+
+    it('does not invent a ward when the saved address is incomplete', () => {
+      const dto = buildShippingAddressDto({
+        fullName: 'Nguyen Van A',
+        phone: '0912345678',
+        street: 'Hem 25 Duong So 245',
+        city: 'Dong Nai',
+      });
+
+      expect(dto.ward).toBe('');
+      expect(dto.district).toBe('');
+    });
   });
 
   describe('Cart APIs (/api/v1/cart)', () => {

@@ -94,7 +94,9 @@ export function buildShippingAddressDto(raw = {}) {
       raw.fullAddress ||
       'Địa chỉ nhận hàng'
   ).trim();
-  const ward = String(raw.ward || '').trim() || 'Phường Sài Gòn';
+  // Never invent an administrative unit. A missing ward must be corrected by
+  // the customer, otherwise it can be paired with an unrelated province.
+  const ward = String(raw.ward || '').trim();
 
   const parsed = parseDistrictAndCity(
     raw.city || raw.province || '',
@@ -103,8 +105,8 @@ export function buildShippingAddressDto(raw = {}) {
   );
 
   const district = String(
-    parsed.district || raw.district || ward || 'Quận 1'
-  ).trim() || 'Quận 1';
+    parsed.district || raw.district || ward
+  ).trim();
   const city = String(
     parsed.city || raw.city || raw.province || 'Hồ Chí Minh'
   ).trim() || 'Hồ Chí Minh';
