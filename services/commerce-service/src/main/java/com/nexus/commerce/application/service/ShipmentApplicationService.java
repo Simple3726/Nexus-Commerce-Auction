@@ -3,6 +3,7 @@ package com.nexus.commerce.application.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.ShippingAddressDto;
+import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.Order;
@@ -12,8 +13,8 @@ import com.nexus.commerce.domain.model.OrderStatusHistory;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
 import com.nexus.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +31,6 @@ import java.util.UUID;
  * seller creates waybill / prints label / cancels, buyer & seller track, and fulfillment pushes status updates back.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class ShipmentApplicationService {
 
@@ -45,6 +45,27 @@ public class ShipmentApplicationService {
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final FulfillmentClientPort fulfillmentClientPort;
     private final ObjectMapper objectMapper;
+    private final CatalogClientPort catalogClientPort;
+
+    public ShipmentApplicationService(OrderRepository orderRepository,
+                                      OrderStatusHistoryRepository orderStatusHistoryRepository,
+                                      FulfillmentClientPort fulfillmentClientPort,
+                                      ObjectMapper objectMapper) {
+        this(orderRepository, orderStatusHistoryRepository, fulfillmentClientPort, objectMapper, null);
+    }
+
+    @Autowired
+    public ShipmentApplicationService(OrderRepository orderRepository,
+                                      OrderStatusHistoryRepository orderStatusHistoryRepository,
+                                      FulfillmentClientPort fulfillmentClientPort,
+                                      ObjectMapper objectMapper,
+                                      @Autowired(required = false) CatalogClientPort catalogClientPort) {
+        this.orderRepository = orderRepository;
+        this.orderStatusHistoryRepository = orderStatusHistoryRepository;
+        this.fulfillmentClientPort = fulfillmentClientPort;
+        this.objectMapper = objectMapper;
+        this.catalogClientPort = catalogClientPort;
+    }
 
     // ------------------------------------------------------------ seller actions
 
@@ -58,16 +79,37 @@ public class ShipmentApplicationService {
         ShippingAddressDto addr = parseAddress(order.getShippingAddress());
 
         List<Map<String, Object>> items = new ArrayList<>();
+        boolean itemsUpdated = false;
         if (order.getItems() != null) {
             for (OrderItem it : order.getItems()) {
+                String resolvedName = it.getProductName();
+                if (isPlaceholderTitle(resolvedName) && catalogClientPort != null && it.getProductId() != null) {
+                    try {
+                        var variant = catalogClientPort.getVariantDetailsById(it.getProductId(), it.getSkuId());
+                        if (variant.isPresent() && variant.get().productName() != null && !variant.get().productName().isBlank()) {
+                            resolvedName = variant.get().productName();
+                            it.setProductName(resolvedName);
+                            itemsUpdated = true;
+                        }
+                    } catch (Exception ex) {
+                        log.debug("Could not resolve real product name for item {}: {}", it.getProductId(), ex.getMessage());
+                    }
+                }
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("productId", it.getProductId());
                 m.put("skuId", it.getSkuId());
-                m.put("name", it.getProductName());
+                m.put("name", resolvedName != null && !resolvedName.isBlank() ? resolvedName : "San pham");
                 m.put("code", it.getSkuCode());
                 m.put("quantity", it.getQuantity());
                 m.put("price", it.getUnitPrice());
                 items.add(m);
+            }
+        }
+        if (itemsUpdated) {
+            try {
+                orderRepository.save(order);
+            } catch (Exception ex) {
+                log.warn("Could not save enriched item titles to order {}: {}", order.getOrderId(), ex.getMessage());
             }
         }
         Map<String, Object> receiver = new LinkedHashMap<>();
@@ -228,5 +270,11 @@ public class ShipmentApplicationService {
         } catch (Exception e) {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Order has no valid structured shipping address");
         }
+    }
+
+    private boolean isPlaceholderTitle(String name) {
+        if (name == null || name.isBlank()) return true;
+        String s = name.trim();
+        return s.startsWith("Product - ") || s.startsWith("Product ") || s.equalsIgnoreCase("San pham") || s.matches("^[0-9a-fA-F-]{36}$");
     }
 }

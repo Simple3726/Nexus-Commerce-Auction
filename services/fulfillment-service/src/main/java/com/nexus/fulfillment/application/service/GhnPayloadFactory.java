@@ -168,8 +168,9 @@ public class GhnPayloadFactory {
         if (items != null) {
             for (Item it : items) {
                 Map<String, Object> m = new LinkedHashMap<>();
-                m.put("name", isBlank(it.name()) ? "San pham" : it.name());
-                if (!isBlank(it.code())) m.put("code", it.code());
+                String cleanName = cleanProductName(it.name());
+                m.put("name", isBlank(cleanName) ? "San pham" : cleanName);
+                // Omit "code" so GHN does not prepend "[SKU-...]" on the waybill printed label
                 m.put("quantity", Math.max(1, it.quantity()));
                 if (it.price() != null) m.put("price", it.price().longValue());
                 int itWeight = (it.weightGrams() != null && it.weightGrams() > 0)
@@ -219,6 +220,15 @@ public class GhnPayloadFactory {
         }
         if (lower.contains("đồng nai") || lower.contains("dong nai")) {
             return "Đồng Nai";
+        }
+        return s;
+    }
+
+    public static String cleanProductName(String name) {
+        if (name == null || name.isBlank()) return "San pham";
+        String s = name.trim();
+        if (s.startsWith("Product - SKU-") || s.startsWith("Product - ") || s.matches("^[0-9a-fA-F-]{36}$")) {
+            return "San pham";
         }
         return s;
     }
