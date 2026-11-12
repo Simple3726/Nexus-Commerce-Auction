@@ -131,9 +131,13 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "user.updated.v1" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
             case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
-            case "auction.ended.v1", "auction.won.v1" -> handleAuctionWon(request, payload);
-            case "auction.cancelled.v1" -> handleAuctionCancelled(request, payload);
+            case "auction.ended.v1", "auction.won.v1", "auction.settled.v1", "auction.settled" -> handleAuctionWon(request, payload);
+            case "auction.cancelled.v1", "auction.cancelled", "auction.payment.timeout.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1", "order.paid.v1" -> handleOrderPaid(request, payload);
+            case "order.cancelled.v1", "order.cancelled", "commerce.order_cancelled.v1" -> handleOrderCancelled(request, payload);
+            case "order.refunded.v1", "order.refunded", "order.refund.v1", "order.refund_requested.v1",
+                 "commerce.refund_approved.v1", "commerce.order_refunded.v1"
+                    -> handleOrderRefund(request, payload);
             case "user.reputation.penalty.applied.v1" -> handleReputationPenalty(request, payload);
             case "catalog.category_mapping_reviewed.v1" -> handleCategoryMappingReviewed(request, payload);
             case "catalog.category_mapping_requested.v1" -> handleCategoryMappingRequested(request, payload);
@@ -220,39 +224,82 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
     private void handleAuctionWon(InternalEventRequest request, Map<String, Object> payload) {
         Object winnerObj = payload.get("winnerId") != null ? payload.get("winnerId") : payload.get("winningBidderId");
-        if (winnerObj == null) {
-            return;
+        Object sellerObj = payload.get("sellerId");
+
+        // Resolve title with fallback chain: auctionTitle -> productNameSnapshot -> title -> "Auction Item"
+        Object titleObj = payload.get("auctionTitle");
+        if (titleObj == null) {
+            titleObj = payload.get("productNameSnapshot");
+        }
+        if (titleObj == null) {
+            titleObj = payload.get("title");
+        }
+        String auctionTitle = titleObj != null ? titleObj.toString() : "Auction Item";
+
+        // Resolve amount with fallback chain: winningAmount -> finalPrice -> currentPrice -> "0"
+        Object amountObj = payload.get("winningAmount");
+        if (amountObj == null) {
+            amountObj = payload.get("finalPrice");
+        }
+        if (amountObj == null) {
+            amountObj = payload.get("currentPrice");
+        }
+        String winningAmount = amountObj != null ? amountObj.toString() : "0";
+
+        UUID winnerId = winnerObj != null ? parseUuid(winnerObj.toString()) : null;
+
+        if (winnerId != null) {
+            Notification wonNotif = Notification.builder()
+                    .userId(winnerId)
+                    .type(NotificationType.AUCTION_WON)
+                    .title("Congratulations! You won the auction!")
+                    .content("You are the winning bidder for '" + auctionTitle + "' with final bid " + winningAmount + " VND. Please proceed to payment.")
+                    .sourceEventId(request.getEventId())
+                    .isMandatory(true) // Mandatory notification per plan
+                    .isRead(false)
+                    .createdAt(Instant.now())
+                    .build();
+
+            Notification saved = notificationRepository.save(wonNotif);
+
+            // Mandatory notifications are always pushed via WebSocket
+            webSocketPushPort.pushToUser(winnerId, NotificationResponse.from(saved));
+
+            // Mandatory notifications always send Email
+            dispatchEmail(saved.getId(), winnerId, "auction-won", Map.of(
+                    "auctionTitle", auctionTitle,
+                    "winningAmount", winningAmount
+            ));
         }
 
-        UUID winnerId = parseUuid(winnerObj.toString());
-        if (winnerId == null) {
-            return;
+        // Notify seller about auction settlement or conclusion
+        if (sellerObj != null) {
+            UUID sellerId = parseUuid(sellerObj.toString());
+            if (sellerId != null && !sellerId.equals(winnerId)) {
+                String sellerTitle = (winnerId != null)
+                        ? "Phiên đấu giá của bạn đã kết thúc thành công"
+                        : "Phiên đấu giá kết thúc không có người thắng";
+                String sellerContent = (winnerId != null)
+                        ? "Phiên đấu giá '" + auctionTitle + "' đã kết thúc thành công với giá thắng " + winningAmount + " VND."
+                        : "Phiên đấu giá '" + auctionTitle + "' đã kết thúc nhưng không có lượt đặt giá hợp lệ.";
+
+                Notification sellerNotif = Notification.builder()
+                        .userId(sellerId)
+                        .type(NotificationType.AUCTION_ENDED)
+                        .title(sellerTitle)
+                        .content(sellerContent)
+                        .sourceEventId(request.getEventId())
+                        .isMandatory(false)
+                        .isRead(false)
+                        .createdAt(Instant.now())
+                        .build();
+
+                Notification savedSeller = notificationRepository.save(sellerNotif);
+                if (isChannelEnabled(sellerId, "AUCTION", ChannelType.IN_APP, false)) {
+                    webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(savedSeller));
+                }
+            }
         }
-
-        String auctionTitle = payload.getOrDefault("auctionTitle", "Auction Item").toString();
-        String winningAmount = payload.getOrDefault("winningAmount", payload.getOrDefault("finalPrice", "0")).toString();
-
-        Notification wonNotif = Notification.builder()
-                .userId(winnerId)
-                .type(NotificationType.AUCTION_WON)
-                .title("Congratulations! You won the auction!")
-                .content("You are the winning bidder for '" + auctionTitle + "' with final bid " + winningAmount + " VND. Please proceed to payment.")
-                .sourceEventId(request.getEventId())
-                .isMandatory(true) // Mandatory notification per plan
-                .isRead(false)
-                .createdAt(Instant.now())
-                .build();
-
-        Notification saved = notificationRepository.save(wonNotif);
-
-        // Mandatory notifications are always pushed via WebSocket
-        webSocketPushPort.pushToUser(winnerId, NotificationResponse.from(saved));
-
-        // Mandatory notifications always send Email
-        dispatchEmail(saved.getId(), winnerId, "auction-won", Map.of(
-                "auctionTitle", auctionTitle,
-                "winningAmount", winningAmount
-        ));
     }
 
     private void handleAuctionCancelled(InternalEventRequest request, Map<String, Object> payload) {
@@ -508,6 +555,118 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         dispatchEmail(saved.getId(), userId, "order-paid", Map.of(
                 "orderId", orderId,
                 "totalAmount", amount
+        ));
+    }
+
+    private void handleOrderCancelled(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("buyerId") != null ? payload.get("buyerId") : payload.get("userId");
+        if (userObj == null) {
+            userObj = payload.get("customerUserId");
+        }
+        if (userObj == null) {
+            log.warn("Order cancelled event [{}] missing buyerId/userId, skipping notification", request.getEventId());
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        Object orderRefObj = payload.get("orderNumber") != null ? payload.get("orderNumber") : payload.get("orderId");
+        String orderRef = orderRefObj != null ? orderRefObj.toString() : "N/A";
+
+        Object reasonObj = payload.get("reason") != null ? payload.get("reason") : payload.get("reasonCode");
+        String reason = reasonObj != null ? reasonObj.toString() : "Đã bị hủy theo yêu cầu hoặc quá hạn thanh toán";
+
+        Notification cancelNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.ORDER_CANCELLED)
+                .title("Đơn hàng #" + orderRef + " đã bị hủy")
+                .content("Đơn hàng #" + orderRef + " của bạn đã bị hủy. Lý do: " + reason)
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory notification
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(cancelNotif);
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        dispatchEmail(saved.getId(), userId, "order-cancelled", Map.of(
+                "orderId", orderRef,
+                "reason", reason
+        ));
+
+        // Notify seller if present in payload
+        Object sellerObj = payload.get("sellerId");
+        if (sellerObj != null) {
+            UUID sellerId = parseUuid(sellerObj.toString());
+            if (sellerId != null && !sellerId.equals(userId)) {
+                Notification sellerNotif = Notification.builder()
+                        .userId(sellerId)
+                        .type(NotificationType.ORDER_CANCELLED)
+                        .title("Đơn hàng #" + orderRef + " đã bị hủy")
+                        .content("Đơn hàng #" + orderRef + " từ người mua đã bị hủy. Lý do: " + reason)
+                        .sourceEventId(request.getEventId())
+                        .isMandatory(false)
+                        .isRead(false)
+                        .createdAt(Instant.now())
+                        .build();
+
+                Notification savedSeller = notificationRepository.save(sellerNotif);
+                if (isChannelEnabled(sellerId, "ORDER", ChannelType.IN_APP, false)) {
+                    webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(savedSeller));
+                }
+            }
+        }
+    }
+
+    private void handleOrderRefund(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("buyerId") != null ? payload.get("buyerId") : payload.get("userId");
+        if (userObj == null) {
+            userObj = payload.get("customerUserId");
+        }
+        if (userObj == null) {
+            log.warn("Order refund event [{}] missing buyerId/userId, skipping notification", request.getEventId());
+            return;
+        }
+
+        UUID userId = parseUuid(userObj.toString());
+        if (userId == null) {
+            return;
+        }
+
+        Object orderRefObj = payload.get("orderNumber") != null ? payload.get("orderNumber") : payload.get("orderId");
+        String orderRef = orderRefObj != null ? orderRefObj.toString() : "N/A";
+
+        Object amountObj = payload.get("amount") != null ? payload.get("amount") : payload.get("refundAmount");
+        if (amountObj == null) {
+            amountObj = payload.get("totalAmount");
+        }
+        String amount = amountObj != null ? amountObj.toString() : "0";
+
+        Object reasonObj = payload.get("reason");
+        String reason = reasonObj != null ? reasonObj.toString() : "Hoàn tiền cho đơn hàng";
+
+        Notification refundNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.ORDER_REFUND)
+                .title("Hoàn tiền đơn hàng #" + orderRef)
+                .content("Bạn đã được hoàn số tiền " + amount + " VND cho đơn hàng #" + orderRef + ". Lý do: " + reason)
+                .sourceEventId(request.getEventId())
+                .isMandatory(true) // Mandatory notification
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(refundNotif);
+        webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        dispatchEmail(saved.getId(), userId, "order-refund", Map.of(
+                "orderId", orderRef,
+                "refundAmount", amount,
+                "reason", reason
         ));
     }
 
