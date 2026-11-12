@@ -78,8 +78,8 @@ public class BuyerFavoritePropertyController {
         if (auth == null || !auth.isAuthenticated()) {
             throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Authentication is required");
         }
-        if (!CurrentUser.canBuy(auth)) {
-            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Only BUYER or SELLER role is authorized for favorite operations");
+        if (!CurrentUser.isBuyer(auth)) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Only BUYER role is authorized for favorite operations");
         }
         return CurrentUser.id(auth);
     }

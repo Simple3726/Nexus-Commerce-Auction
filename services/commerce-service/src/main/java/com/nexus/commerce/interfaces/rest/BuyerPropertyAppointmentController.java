@@ -108,10 +108,10 @@ public class BuyerPropertyAppointmentController {
         if (auth == null || !auth.isAuthenticated()) {
             throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Authentication is required");
         }
-        if (!CurrentUser.canBuy(auth)) {
+        if (!CurrentUser.isBuyer(auth)) {
             throw new BusinessException(
                     CommerceErrorCode.FORBIDDEN_BUYER_ONLY,
-                    "Only BUYER or SELLER role is authorized for property appointment operations"
+                    "Only BUYER role is authorized for property appointment operations"
             );
         }
         return CurrentUser.id(auth);
