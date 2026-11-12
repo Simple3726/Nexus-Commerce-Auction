@@ -26,13 +26,6 @@ export default function AdminCreateTicketPage({
     }, 4000)
   }
 
-  const handleNavClick = (e, path) => {
-    if (window.nexusNavigate) {
-      e.preventDefault()
-      window.nexusNavigate(path)
-    }
-  }
-
   const handleAddAttachment = (attachment) => {
     setFormData((prev) => ({
       ...prev,

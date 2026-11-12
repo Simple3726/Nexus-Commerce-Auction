@@ -129,13 +129,6 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     }, 4000)
   }
 
-  const handleNavClick = (e, path) => {
-    if (window.nexusNavigate) {
-      e.preventDefault()
-      window.nexusNavigate(path)
-    }
-  }
-
   // Filter Logic
   const filteredTickets = useMemo(() => {
     return tickets.filter((ticket) => {
