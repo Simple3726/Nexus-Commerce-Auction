@@ -1,0 +1,137 @@
+import { describe, it, expect } from 'vitest';
+import {
+  toSlug,
+  toProductPath,
+  toCategorySlug,
+  toCategoryPath,
+  extractProductId,
+  resolveCategoryFilter,
+} from './productSlug';
+
+describe('productSlug utilities', () => {
+  describe('toSlug', () => {
+    it('converts Vietnamese text with diacritics to clean SEO slug', () => {
+      const name = 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm';
+      expect(toSlug(name)).toBe('ban-phim-co-keychron-q1-pro-wireless-cnc-nhom');
+    });
+
+    it('handles special characters and multiple spaces', () => {
+      const name = 'Đồng hồ Rolex Submariner (Date) 41mm - Thép 904L & Vàng 18k!';
+      expect(toSlug(name)).toBe('dong-ho-rolex-submariner-date-41mm-thep-904l-vang-18k');
+    });
+
+    it('returns empty string on empty input', () => {
+      expect(toSlug('')).toBe('');
+      expect(toSlug(null)).toBe('');
+    });
+  });
+
+  describe('toProductPath', () => {
+    it('generates clean pure SEO path with product name only (no trailing uuid)', () => {
+      const name = 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm';
+      const id = '30000001-0000-4000-8000-000000000001';
+      expect(toProductPath(name, id)).toBe(
+        '/products/ban-phim-co-keychron-q1-pro-wireless-cnc-nhom'
+      );
+    });
+
+    it('supports object argument { name, id } and caches slug to id mapping', () => {
+      const product = {
+        id: '30000001-0000-4000-8000-000000000001',
+        name: 'Chuột không dây Logitech G Pro X Superlight 2',
+      };
+      expect(toProductPath(product)).toBe(
+        '/products/chuot-khong-day-logitech-g-pro-x-superlight-2'
+      );
+      expect(extractProductId('chuot-khong-day-logitech-g-pro-x-superlight-2')).toBe(
+        '30000001-0000-4000-8000-000000000001'
+      );
+    });
+
+    it('falls back to /products/:id when name is not provided', () => {
+      expect(toProductPath(null, 'prod-123')).toBe('/products/prod-123');
+    });
+  });
+
+  describe('extractProductId', () => {
+    it('extracts ID from SEO slug format with delimiter "--"', () => {
+      const param = 'ban-phim-co-keychron-q1-pro-wireless-cnc-nhom--30000001-0000-4000-8000-000000000001';
+      expect(extractProductId(param)).toBe('30000001-0000-4000-8000-000000000001');
+    });
+
+    it('extracts UUID when ending with UUID directly', () => {
+      const param = 'ban-phim-co-keychron-q1-pro-wireless-30000001-0000-4000-8000-000000000001';
+      expect(extractProductId(param)).toBe('30000001-0000-4000-8000-000000000001');
+    });
+
+    it('extracts raw UUID without any slug', () => {
+      const param = '30000001-0000-4000-8000-000000000001';
+      expect(extractProductId(param)).toBe('30000001-0000-4000-8000-000000000001');
+    });
+
+    it('extracts mock product IDs', () => {
+      expect(extractProductId('ban-phim--prod-keyboard')).toBe('prod-keyboard');
+      expect(extractProductId('prod-keyboard')).toBe('prod-keyboard');
+      expect(extractProductId('bds-biet-thu-thao-dien')).toBe('bds-biet-thu-thao-dien');
+    });
+  });
+
+  describe('toCategorySlug and toCategoryPath', () => {
+    it('generates clean SEO category slug stripping store suffixes', () => {
+      expect(toCategorySlug('Điện tử & Công nghệ')).toBe('dien-tu-cong-nghe');
+      expect(toCategorySlug('Bàn phím cơ & Phụ kiện Store')).toBe('ban-phim-co-phu-kien');
+      expect(toCategorySlug('Đồng hồ cao cấp Official')).toBe('dong-ho-cao-cap');
+    });
+
+    it('generates clean SEO category URL', () => {
+      expect(toCategoryPath('Điện tử & Công nghệ')).toBe('/products?category=dien-tu-cong-nghe');
+      expect(toCategoryPath('Bàn phím cơ & Phụ kiện Store')).toBe('/products?category=ban-phim-co-phu-kien');
+    });
+  });
+
+  describe('resolveCategoryFilter', () => {
+    const categoriesList = [
+      { id: 'all', name: 'Tất cả danh mục' },
+      { id: '00000000-0000-0000-0000-000000000001', name: 'Đồng hồ cao cấp' },
+      { id: '00000000-0000-0000-0000-000000000002', name: 'Thiết bị Âm thanh & Phòng thu' },
+      { id: '00000000-0000-0000-0000-000000000003', name: 'Bàn phím cơ & Phụ kiện' },
+      { id: '151dd1f5-ed4c-4043-9aac-95ca45084276', name: 'Điện tử & Công nghệ' },
+    ];
+
+    it('matches directly by SEO category slug', () => {
+      expect(
+        resolveCategoryFilter('dien-tu-cong-nghe', '', categoriesList)
+      ).toBe('151dd1f5-ed4c-4043-9aac-95ca45084276');
+
+      expect(
+        resolveCategoryFilter('ban-phim-co-phu-kien', '', categoriesList)
+      ).toBe('00000000-0000-0000-0000-000000000003');
+    });
+
+    it('matches directly by global category ID', () => {
+      expect(
+        resolveCategoryFilter('00000000-0000-0000-0000-000000000003', '', categoriesList)
+      ).toBe('00000000-0000-0000-0000-000000000003');
+    });
+
+    it('smartly resolves Store Category name with "Store" suffix to Global Category ID', () => {
+      expect(
+        resolveCategoryFilter(
+          '70000001-5060-4e71-bfec-7754443e0001',
+          'Bàn phím cơ & Phụ kiện Store',
+          categoriesList
+        )
+      ).toBe('00000000-0000-0000-0000-000000000003');
+    });
+
+    it('matches by exact category name', () => {
+      expect(
+        resolveCategoryFilter('', 'Đồng hồ cao cấp', categoriesList)
+      ).toBe('00000000-0000-0000-0000-000000000001');
+    });
+
+    it('returns "all" when param is all', () => {
+      expect(resolveCategoryFilter('all', '', categoriesList)).toBe('all');
+    });
+  });
+});

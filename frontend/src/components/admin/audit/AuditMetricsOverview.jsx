@@ -5,19 +5,8 @@ export default function AuditMetricsOverview({ metrics }) {
 
   return (
     <div className="flex flex-col gap-5 w-full">
-      {/* 1. Breadcrumbs & Top Quick Meta */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <nav className="flex items-center gap-1.5 text-[#5f5e5e]">
-          <span className="flex items-center gap-1 text-[#474746]">
-            <span className="material-symbols-outlined text-[16px]">domain</span>
-            <span>Cổng Quản Trị</span>
-          </span>
-          <span className="text-[#cfc4c5]">/</span>
-          <span className="text-[#5f5e5e]">Tuân Thủ &amp; Bảo Mật</span>
-          <span className="text-[#cfc4c5]">/</span>
-          <span className="text-[#1b1c1a] font-semibold">Nhật Ký Kiểm Toán</span>
-        </nav>
-
+      {/* 1. Top Quick Meta */}
+      <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
         <div className="flex items-center gap-2 text-[#5f5e5e] font-mono text-[11px]">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#e9e8e4] text-[#1b1c1a] font-semibold">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>

@@ -212,7 +212,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
           {/* Top Context & Header Action Toolbar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-[#efeeea]">
             <div className="flex flex-col gap-1.5 min-w-0">
-              {/* Breadcrumb line */}
+              {/* Back navigation */}
               <div className="flex items-center gap-2 text-xs text-[#574239] flex-wrap">
                 <a
                   href="/admin/users"
@@ -224,12 +224,6 @@ export default function AdminUserDetailPage({ userId = '' }) {
                   </span>
                   Back to User Management
                 </a>
-                <span className="text-[#cfc4c5]">/</span>
-                <span className="text-[#574239]">Users</span>
-                <span className="text-[#cfc4c5]">/</span>
-                <span className="text-[#1b1c1a] font-mono font-semibold">
-                  {user.id}
-                </span>
               </div>
 
               {/* Title & Tier Pill */}

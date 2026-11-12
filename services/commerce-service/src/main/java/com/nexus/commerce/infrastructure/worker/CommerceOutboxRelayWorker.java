@@ -157,8 +157,11 @@ public class CommerceOutboxRelayWorker {
             // 1. Chuyển tiếp tới notification-service
             postToInternalEvents(notificationRestClient, body);
 
-            // 2. Nếu là sự kiện hủy đơn (order.cancelled.v1), chuyển tiếp thêm tới fulfillment-service để nhả tồn kho
-            if ("order.cancelled.v1".equals(event.getEventType()) && fulfillmentRestClient != null) {
+            // 2. Chuyển tiếp tới fulfillment-service:
+            // - order.cancelled.v1 để nhả tồn kho
+            // - order.paid.v1 để chốt trừ tồn kho
+            if (("order.cancelled.v1".equals(event.getEventType()) || "order.paid.v1".equals(event.getEventType()))
+                    && fulfillmentRestClient != null) {
                 postToInternalEvents(fulfillmentRestClient, body);
             }
 

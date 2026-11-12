@@ -366,29 +366,8 @@ export default function AdminPromotionManagementPage() {
       {/* Main Content Area */}
       <main className="w-full flex-1 bg-[#FAF9F5]">
         <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-          {/* Breadcrumb & Header */}
+          {/* Header */}
           <div className="flex flex-col gap-3">
-            <nav className="flex items-center gap-1.5 text-sm text-[#434343]">
-              <a
-                href="/admin"
-                onClick={(e) => {
-                  e.preventDefault()
-                  if (window.nexusNavigate) window.nexusNavigate('/admin')
-                }}
-                className="hover:text-[#222222] transition-colors cursor-pointer"
-              >
-                Cổng Quản Trị
-              </a>
-              <span className="material-symbols-outlined text-[15px] text-[#7e7576]">
-                chevron_right
-              </span>
-              <span className="text-[#434343]">Tiếp Thị &amp; Tăng Trưởng</span>
-              <span className="material-symbols-outlined text-[15px] text-[#7e7576]">
-                chevron_right
-              </span>
-              <span className="font-semibold text-[#222222]">Quản Lý Khuyến Mãi &amp; Voucher</span>
-            </nav>
-
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h1 className="text-[26px] font-bold tracking-tight text-[#222222]">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatVND } from '../../utils/currency';
+import { toProductPath } from '../../utils/productSlug';
 
 export const CartItemsList = ({
   items = [],
@@ -179,7 +180,7 @@ export const CartItemsList = ({
 
                 <div className="space-y-1 min-w-0 flex-1">
                   <a
-                    href={`/products/${item.id}`}
+                    href={toProductPath(item.name, item.id)}
                     className="text-sm sm:text-base font-bold text-[#222222] hover:text-[#E46E2E] transition-colors cursor-pointer block truncate"
                   >
                     {item.name}

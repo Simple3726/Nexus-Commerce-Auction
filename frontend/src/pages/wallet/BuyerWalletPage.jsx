@@ -717,10 +717,6 @@ export default function BuyerWalletPage() {
                 </div>
               </div>
 
-              <div className="mt-6 pt-4 border-t border-neutral-200 text-[11px] text-neutral-500 flex items-center gap-2">
-                <span className="material-symbols-outlined text-[16px] text-neutral-400">verified_user</span>
-                <span>Giao dịch an toàn mã hóa SSL 256-bit</span>
-              </div>
             </div>
           </div>
         )}

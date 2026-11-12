@@ -25,7 +25,7 @@ export default function TicketDetailHeader({
     <div className="flex flex-col gap-4 mb-6">
       {/* Top Bar: Navigation, Breadcrumb & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Breadcrumb & Back Action */}
+        {/* Back Action */}
         <div className="flex items-center gap-2 text-xs font-medium flex-wrap">
           <button
             type="button"
@@ -35,14 +35,6 @@ export default function TicketDetailHeader({
             <span className="material-symbols-outlined text-[16px]">arrow_back</span>
             Back to Tickets
           </button>
-          <span className="text-[#8b7267]/40">/</span>
-          <span className="text-[#574239]">Support Portal</span>
-          <span className="text-[#8b7267]/40">/</span>
-          <span className="text-[#574239]">Support Tickets</span>
-          <span className="text-[#8b7267]/40">/</span>
-          <span className="text-[#1b1c1a] font-semibold">
-            Ticket {ticket.id}
-          </span>
         </div>
 
         {/* Quick Top Action Controls */}

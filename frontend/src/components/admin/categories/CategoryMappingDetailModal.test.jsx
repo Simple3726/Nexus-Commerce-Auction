@@ -39,7 +39,7 @@ describe('CategoryMappingDetailModal Component', () => {
     expect(screen.getByText('Studio Monitor')).toBeInTheDocument()
     expect(screen.getByText('Planar Magnetic')).toBeInTheDocument()
     expect(screen.getByText('33333333-3333-4333-8333-333333333333')).toBeInTheDocument()
-    expect(screen.getByText('PENDING')).toBeInTheDocument()
+    expect(screen.getByText('CHỜ DUYỆT')).toBeInTheDocument()
   })
 
   it('submits approve API (F35) with complete category form data JSON', async () => {
@@ -57,7 +57,7 @@ describe('CategoryMappingDetailModal Component', () => {
       />
     )
 
-    const approveButton = screen.getByRole('button', { name: /Approve Mapping/i })
+    const approveButton = screen.getByRole('button', { name: /Phê duyệt ánh xạ/i })
     fireEvent.click(approveButton)
 
     await waitFor(() => {
@@ -95,10 +95,10 @@ describe('CategoryMappingDetailModal Component', () => {
       />
     )
 
-    const textarea = screen.getByPlaceholderText(/Enter approval note or mandatory rejection reason/i)
+    const textarea = screen.getByPlaceholderText(/Nhập ghi chú phê duyệt hoặc lý do từ chối bắt buộc/i)
     fireEvent.change(textarea, { target: { value: 'Product items do not match high-end audio standards.' } })
 
-    const rejectButton = screen.getByRole('button', { name: /Reject/i })
+    const rejectButton = screen.getByRole('button', { name: /Từ chối/i })
     fireEvent.click(rejectButton)
 
     await waitFor(() => {
