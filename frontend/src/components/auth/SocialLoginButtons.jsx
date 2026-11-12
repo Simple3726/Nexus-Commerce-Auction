@@ -172,10 +172,12 @@ function SocialLoginButtons({ onError = null }) {
 
       navigate(targetPath)
     } catch (err) {
-      const msg = err.message || `Đăng nhập bằng ${provider} thất bại. Vui lòng thử lại.`
+      const msg =
+        err?.status === 502
+          ? 'Máy chủ xác thực (user-service:8081) chưa khởi động. Vui lòng bật backend để tiếp tục.'
+          : err?.message || `Đăng nhập bằng ${provider} thất bại. Vui lòng thử lại.`
       setInternalError(msg)
       onError?.(msg)
-      throw err
     }
   }, [onError])
 
@@ -193,6 +195,7 @@ function SocialLoginButtons({ onError = null }) {
             if (res?.credential) {
               setIsGoogleLoading(true)
               handleSocialAuthSuccess('GOOGLE', res.credential)
+                .catch(() => {})
                 .finally(() => setIsGoogleLoading(false))
             }
           },
@@ -272,14 +275,22 @@ function SocialLoginButtons({ onError = null }) {
   const handleGoogleManualClick = () => {
     setInternalError(null)
     if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          console.info('Google One-Tap dismissed or skipped')
-          setInternalError('Google OAuth chưa khai báo origin http://localhost:5173 trên Google Cloud Console. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
-        }
-      })
+      try {
+        window.google.accounts.id.prompt((notification) => {
+          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+            console.info('Google One-Tap dismissed or skipped')
+            const reason = notification.getNotDisplayedReason?.() || notification.getSkippedReason?.() || ''
+            setInternalError(
+              `Google OAuth yêu cầu khai báo http://localhost:5173 trên Google Cloud Console. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.${reason ? ` (${reason})` : ''}`
+            )
+          }
+        })
+      } catch (err) {
+        console.warn('Google prompt error:', err)
+        setInternalError('Không thể mở cửa sổ đăng nhập Google. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
+      }
     } else {
-      setInternalError('Google OAuth chưa sẵn sàng. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
+      setInternalError('Google OAuth chưa sẵn sàng hoặc bị chặn. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
     }
   }
 
@@ -300,6 +311,7 @@ function SocialLoginButtons({ onError = null }) {
         (response) => {
           if (response?.authResponse?.accessToken) {
             handleSocialAuthSuccess('FACEBOOK', response.authResponse.accessToken)
+              .catch(() => {})
               .finally(() => setIsFbLoading(false))
           } else {
             setIsFbLoading(false)
