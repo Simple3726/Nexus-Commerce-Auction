@@ -21,8 +21,9 @@ public class InventoryService {
     private final ObjectMapper objectMapper;
 
     /**
-     * Create an inventory reservation for checkout / order.
+     * Create an inventory reservation for checkout / order / auction.
      * Checks available stock, locks rows, increments quantity_reserved, and writes inventory_reservation.
+     * Supports both checkout (items list) and auction (flat sku_id/quantity) formats.
      */
     @Transactional
     public Map<String, Object> createReservation(Map<String, Object> request) {
@@ -30,20 +31,46 @@ public class InventoryService {
             throw new BusinessException(FulfillmentErrorCode.INVALID_EVENT_PAYLOAD, "Reservation request body is required");
         }
 
-        String referenceType = request.getOrDefault("referenceType", "CHECKOUT").toString();
+        String referenceType = request.getOrDefault("referenceType",
+                request.getOrDefault("reference_type", "CHECKOUT")).toString();
+
+        UUID referenceId = null;
         Object refIdObj = request.get("referenceId");
+        if (refIdObj == null) refIdObj = request.get("reference_id");
+        if (refIdObj == null) refIdObj = request.get("auctionId");
+        if (refIdObj == null) refIdObj = request.get("auction_id");
+        if (refIdObj == null) refIdObj = request.get("checkoutId");
+        if (refIdObj == null) refIdObj = request.get("checkout_id");
+        if (refIdObj == null) refIdObj = request.get("orderId");
+        if (refIdObj == null) refIdObj = request.get("order_id");
+
         if (refIdObj == null) {
             throw new BusinessException(FulfillmentErrorCode.INVALID_EVENT_PAYLOAD, "referenceId is required");
         }
-        UUID referenceId = UUID.fromString(refIdObj.toString());
+        try {
+            referenceId = UUID.fromString(refIdObj.toString().trim());
+        } catch (Exception e) {
+            throw new BusinessException(FulfillmentErrorCode.INVALID_EVENT_PAYLOAD, "Invalid referenceId format: " + refIdObj);
+        }
 
-        String idempotencyKey = request.containsKey("idempotencyKey") && request.get("idempotencyKey") != null
-                ? request.get("idempotencyKey").toString()
-                : UUID.randomUUID().toString();
+        String idempotencyKey;
+        if (request.get("idempotencyKey") != null) {
+            idempotencyKey = request.get("idempotencyKey").toString();
+        } else if (request.get("idempotency_key") != null) {
+            idempotencyKey = request.get("idempotency_key").toString();
+        } else {
+            idempotencyKey = UUID.randomUUID().toString();
+        }
 
-        int ttlMinutes = request.containsKey("ttlMinutes") && request.get("ttlMinutes") != null
-                ? ((Number) request.get("ttlMinutes")).intValue()
-                : 15;
+        int ttlMinutes = 15;
+        if (request.get("ttl_seconds") != null || request.get("ttlSeconds") != null) {
+            Object secObj = request.get("ttl_seconds") != null ? request.get("ttl_seconds") : request.get("ttlSeconds");
+            long sec = ((Number) secObj).longValue();
+            ttlMinutes = (int) Math.max(1, Math.ceil(sec / 60.0));
+        } else if (request.get("ttlMinutes") != null || request.get("ttl_minutes") != null) {
+            Object minObj = request.get("ttlMinutes") != null ? request.get("ttlMinutes") : request.get("ttl_minutes");
+            ttlMinutes = ((Number) minObj).intValue();
+        }
 
         // Idempotency check: if reservation with this idempotency key or active ref exists
         List<Map<String, Object>> existingList = jdbcTemplate.queryForList(
@@ -52,16 +79,22 @@ public class InventoryService {
         );
         if (!existingList.isEmpty()) {
             Map<String, Object> existing = existingList.get(0);
-            log.info("Idempotent hit: Returning existing reservation [{}] with status [{}]",
-                    existing.get("reservation_id"), existing.get("status"));
-            return Map.of(
-                    "reservationId", existing.get("reservation_id").toString(),
-                    "status", existing.get("status").toString()
-            );
+            String existingId = existing.get("reservation_id").toString();
+            String existingStatus = existing.get("status").toString();
+            log.info("Idempotent hit: Returning existing reservation [{}] with status [{}]", existingId, existingStatus);
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("reservationId", existingId);
+            resp.put("reservation_id", existingId);
+            resp.put("status", existingStatus);
+            resp.put("data", Map.of(
+                    "reservationId", existingId,
+                    "reservation_id", existingId,
+                    "status", existingStatus
+            ));
+            return resp;
         }
 
-        Object itemsObj = request.get("items");
-        List<Map<String, Object>> items = parseItems(itemsObj);
+        List<Map<String, Object>> items = parseItems(request);
         if (items.isEmpty()) {
             throw new BusinessException(FulfillmentErrorCode.INVALID_EVENT_PAYLOAD, "Items list cannot be empty");
         }
@@ -140,14 +173,20 @@ public class InventoryService {
                     referenceId, rowIdempKey, ttlMinutes
             );
 
-            log.info("Reserved [{}] units for SKU [{}] in warehouse [{}] for reference [{}]",
-                    quantity, skuId, warehouseId, referenceId);
+            log.info("Reserved [{}] units for SKU [{}] in warehouse [{}] for reference [{}] (type: {})",
+                    quantity, skuId, warehouseId, referenceId, referenceType);
         }
 
-        return Map.of(
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("reservationId", primaryReservationId.toString());
+        response.put("reservation_id", primaryReservationId.toString());
+        response.put("status", "ACTIVE");
+        response.put("data", Map.of(
                 "reservationId", primaryReservationId.toString(),
+                "reservation_id", primaryReservationId.toString(),
                 "status", "ACTIVE"
-        );
+        ));
+        return response;
     }
 
     /**
@@ -164,10 +203,25 @@ public class InventoryService {
         } catch (Exception ignored) {}
 
         UUID orderId = null;
-        if (requestBody != null && requestBody.get("orderId") != null) {
-            try {
-                orderId = UUID.fromString(requestBody.get("orderId").toString().trim());
-            } catch (Exception ignored) {}
+        if (requestBody != null) {
+            Object orderIdObj = requestBody.get("orderId");
+            if (orderIdObj == null) orderIdObj = requestBody.get("order_id");
+            if (orderIdObj != null) {
+                try {
+                    orderId = UUID.fromString(orderIdObj.toString().trim());
+                } catch (Exception ignored) {}
+            }
+            if (targetId == null) {
+                Object resIdObj = requestBody.get("reservationId");
+                if (resIdObj == null) resIdObj = requestBody.get("reservation_id");
+                if (resIdObj == null) resIdObj = requestBody.get("auctionId");
+                if (resIdObj == null) resIdObj = requestBody.get("auction_id");
+                if (resIdObj != null) {
+                    try {
+                        targetId = UUID.fromString(resIdObj.toString().trim());
+                    } catch (Exception ignored) {}
+                }
+            }
         }
         if (orderId == null && targetId != null) {
             orderId = targetId;
@@ -275,51 +329,118 @@ public class InventoryService {
                         resId, skuId, qty, orderId);
             }
 
-            return Map.of("status", "COMMITTED", "orderId", orderId != null ? orderId.toString() : (identifier != null ? identifier : ""));
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("status", "COMMITTED");
+            resp.put("orderId", orderId != null ? orderId.toString() : (identifier != null ? identifier : ""));
+            resp.put("reservationId", identifier != null ? identifier : "");
+            resp.put("reservation_id", identifier != null ? identifier : "");
+            resp.put("data", Map.of("status", "COMMITTED"));
+            return resp;
         }
 
         // Fallback: If no ACTIVE reservation was found, but orderId is present, check if we need to deduct directly
         if (orderId != null) {
             deductOrderStockDirectly(orderId);
-            return Map.of("status", "COMMITTED", "orderId", orderId.toString());
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("status", "COMMITTED");
+            resp.put("orderId", orderId.toString());
+            resp.put("reservationId", identifier != null ? identifier : orderId.toString());
+            resp.put("reservation_id", identifier != null ? identifier : orderId.toString());
+            resp.put("data", Map.of("status", "COMMITTED"));
+            return resp;
         }
 
         log.info("No active reservations found to commit for identifier [{}]", identifier);
-        return Map.of("status", "COMMITTED", "identifier", identifier != null ? identifier : "");
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("status", "COMMITTED");
+        resp.put("identifier", identifier != null ? identifier : "");
+        resp.put("data", Map.of("status", "COMMITTED"));
+        return resp;
     }
 
     /**
-     * Release active reservation when cancelled / expired.
+     * Release active reservation when cancelled / expired. Overload with identifier only.
+     */
+    public Map<String, Object> releaseReservation(String identifier) {
+        return releaseReservation(identifier, null);
+    }
+
+    /**
+     * Release active reservation when cancelled / expired. Supports request body with reference_id and reason.
      */
     @Transactional
-    public Map<String, Object> releaseReservation(String identifier) {
-        if (identifier == null || identifier.isBlank()) {
-            return Map.of("status", "RELEASED");
-        }
-
-        UUID targetId;
+    public Map<String, Object> releaseReservation(String identifier, Map<String, Object> requestBody) {
+        UUID targetId = null;
         try {
-            targetId = UUID.fromString(identifier.trim());
-        } catch (Exception e) {
-            return Map.of("status", "RELEASED");
+            if (identifier != null && !identifier.isBlank()) {
+                targetId = UUID.fromString(identifier.trim());
+            }
+        } catch (Exception ignored) {}
+
+        UUID secondaryId = null;
+        String reason = "RELEASED";
+        if (requestBody != null) {
+            if (requestBody.get("reason") != null) {
+                reason = requestBody.get("reason").toString();
+            }
+            Object refIdObj = requestBody.get("reference_id");
+            if (refIdObj == null) refIdObj = requestBody.get("referenceId");
+            if (refIdObj == null) refIdObj = requestBody.get("auctionId");
+            if (refIdObj == null) refIdObj = requestBody.get("auction_id");
+            if (refIdObj == null) refIdObj = requestBody.get("orderId");
+            if (refIdObj == null) refIdObj = requestBody.get("order_id");
+            if (refIdObj != null) {
+                try {
+                    secondaryId = UUID.fromString(refIdObj.toString().trim());
+                } catch (Exception ignored) {}
+            }
         }
 
-        List<Map<String, Object>> reservations = jdbcTemplate.queryForList(
-                """
-                SELECT r.reservation_id, r.sku_id, r.warehouse_id, r.quantity, r.reference_id
+        if (targetId == null && secondaryId == null) {
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("status", "RELEASED");
+            resp.put("reservationId", identifier != null ? identifier : "");
+            resp.put("reservation_id", identifier != null ? identifier : "");
+            resp.put("data", Map.of("status", "RELEASED"));
+            return resp;
+        }
+
+        String sql;
+        List<Object> params = new ArrayList<>();
+        if (targetId != null && secondaryId != null) {
+            sql = """
+                SELECT r.reservation_id, r.sku_id, r.warehouse_id, r.quantity, r.reference_id, r.reference_type
+                FROM inventory_reservation r
+                WHERE (r.reservation_id = ? OR r.reference_id = ? OR r.reservation_id = ? OR r.reference_id = ?)
+                  AND r.status = 'ACTIVE'
+                FOR UPDATE
+                """;
+            params.add(targetId);
+            params.add(targetId);
+            params.add(secondaryId);
+            params.add(secondaryId);
+        } else {
+            UUID idToUse = targetId != null ? targetId : secondaryId;
+            sql = """
+                SELECT r.reservation_id, r.sku_id, r.warehouse_id, r.quantity, r.reference_id, r.reference_type
                 FROM inventory_reservation r
                 WHERE (r.reservation_id = ? OR r.reference_id = ?)
                   AND r.status = 'ACTIVE'
                 FOR UPDATE
-                """,
-                targetId, targetId
-        );
+                """;
+            params.add(idToUse);
+            params.add(idToUse);
+        }
+
+        List<Map<String, Object>> reservations = jdbcTemplate.queryForList(sql, params.toArray());
 
         for (Map<String, Object> res : reservations) {
             UUID resId = (UUID) res.get("reservation_id");
             UUID skuId = (UUID) res.get("sku_id");
             UUID warehouseId = (UUID) res.get("warehouse_id");
             int qty = ((Number) res.get("quantity")).intValue();
+            Object refId = res.get("reference_id");
+            String refType = res.get("reference_type") != null ? res.get("reference_type").toString() : "";
 
             jdbcTemplate.update(
                     """
@@ -340,10 +461,16 @@ public class InventoryService {
                     qty, skuId, warehouseId
             );
 
-            log.info("Released reservation [{}] for SKU [{}], qty [{}]", resId, skuId, qty);
+            log.info("Released reservation [{}] for reference [{}] (type: {}), SKU [{}], qty [{}] with reason [{}]",
+                    resId, refId, refType, skuId, qty, reason);
         }
 
-        return Map.of("status", "RELEASED", "reservationId", identifier);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("status", "RELEASED");
+        resp.put("reservationId", identifier != null ? identifier : "");
+        resp.put("reservation_id", identifier != null ? identifier : "");
+        resp.put("data", Map.of("status", "RELEASED"));
+        return resp;
     }
 
     /**
@@ -377,11 +504,11 @@ public class InventoryService {
     }
 
     /**
-     * Event consumer for order.cancelled.v1
+     * Event consumer for order.cancelled.v1 / order.refunded.v1
      */
     @Transactional
     public void handleOrderCancelledEvent(InternalEventRequest request) {
-        log.info("Handling order.cancelled.v1 event [{}]", request.getEventId());
+        log.info("Handling order cancellation/refund event [{}] (type: {})", request.getEventId(), request.getEventType());
 
         if (isEventProcessed(request.getEventId())) {
             log.info("Event [{}] already processed; skipping", request.getEventId());
@@ -391,21 +518,181 @@ public class InventoryService {
         recordInboxEvent(request);
 
         Map<String, Object> payload = request.getPayload();
-        if (payload != null && payload.get("orderId") != null) {
-            UUID orderId = UUID.fromString(payload.get("orderId").toString());
-            String checkoutId = payload.get("checkoutId") != null ? payload.get("checkoutId").toString() : null;
+        if (payload != null) {
+            Object orderIdObj = payload.get("orderId") != null ? payload.get("orderId") : payload.get("order_id");
+            Object checkoutIdObj = payload.get("checkoutId") != null ? payload.get("checkoutId") : payload.get("checkout_id");
 
-            // Release any active reservations
-            if (checkoutId != null) {
-                releaseReservation(checkoutId);
+            if (checkoutIdObj != null) {
+                releaseReservation(checkoutIdObj.toString());
             }
-            releaseReservation(orderId.toString());
 
-            // If order was already fulfilled/committed, restore stock
-            restoreStockForCancelledOrder(orderId, payload);
+            if (orderIdObj != null) {
+                UUID orderId = UUID.fromString(orderIdObj.toString());
+                releaseReservation(orderId.toString());
+
+                // If order was already fulfilled/committed, restore stock
+                restoreStockForCancelledOrder(orderId, payload);
+            }
         }
 
         markEventProcessed(request.getEventId());
+    }
+
+    /**
+     * Event consumer for auction.cancelled.v1
+     */
+    @Transactional
+    public void handleAuctionCancelledEvent(InternalEventRequest request) {
+        log.info("Handling auction.cancelled event [{}]", request.getEventId());
+        if (isEventProcessed(request.getEventId())) {
+            log.info("Event [{}] already processed; skipping", request.getEventId());
+            return;
+        }
+
+        recordInboxEvent(request);
+        processAuctionRelease(request.getPayload(), "AUCTION_CANCELLED");
+        markEventProcessed(request.getEventId());
+    }
+
+    /**
+     * Event consumer for auction.failed.v1
+     */
+    @Transactional
+    public void handleAuctionFailedEvent(InternalEventRequest request) {
+        log.info("Handling auction.failed event [{}]", request.getEventId());
+        if (isEventProcessed(request.getEventId())) {
+            log.info("Event [{}] already processed; skipping", request.getEventId());
+            return;
+        }
+
+        recordInboxEvent(request);
+        processAuctionRelease(request.getPayload(), "AUCTION_FAILED");
+        markEventProcessed(request.getEventId());
+    }
+
+    /**
+     * Event consumer for auction.payment.timeout.v1
+     */
+    @Transactional
+    public void handleAuctionPaymentTimeoutEvent(InternalEventRequest request) {
+        log.info("Handling auction.payment.timeout event [{}]", request.getEventId());
+        if (isEventProcessed(request.getEventId())) {
+            log.info("Event [{}] already processed; skipping", request.getEventId());
+            return;
+        }
+
+        recordInboxEvent(request);
+        processAuctionRelease(request.getPayload(), "AUCTION_PAYMENT_TIMEOUT");
+        markEventProcessed(request.getEventId());
+    }
+
+    /**
+     * Event consumer for auction.completed.v1
+     */
+    @Transactional
+    public void handleAuctionCompletedEvent(InternalEventRequest request) {
+        log.info("Handling auction.completed event [{}]", request.getEventId());
+        if (isEventProcessed(request.getEventId())) {
+            log.info("Event [{}] already processed; skipping", request.getEventId());
+            return;
+        }
+
+        recordInboxEvent(request);
+
+        Map<String, Object> payload = request.getPayload();
+        if (payload != null) {
+            String reservationId = payload.get("reservationId") != null ? payload.get("reservationId").toString() : null;
+            String auctionId = payload.get("auctionId") != null ? payload.get("auctionId").toString() : null;
+            String orderId = payload.get("orderId") != null ? payload.get("orderId").toString() : null;
+
+            String targetLookup = reservationId != null ? reservationId : (auctionId != null ? auctionId : orderId);
+            if (targetLookup != null) {
+                Map<String, Object> reqBody = new HashMap<>();
+                if (orderId != null) reqBody.put("orderId", orderId);
+                commitReservation(targetLookup, reqBody);
+            }
+        }
+
+        markEventProcessed(request.getEventId());
+    }
+
+    /**
+     * Helper to process auction reservation release from event payload
+     */
+    private void processAuctionRelease(Map<String, Object> payload, String defaultReason) {
+        if (payload == null) return;
+        String reason = payload.get("cancelReason") != null ? payload.get("cancelReason").toString() : defaultReason;
+        String reservationId = payload.get("reservationId") != null ? payload.get("reservationId").toString() : null;
+        if (reservationId == null && payload.get("inventoryReservationId") != null) {
+            reservationId = payload.get("inventoryReservationId").toString();
+        }
+        String auctionId = payload.get("auctionId") != null ? payload.get("auctionId").toString() : null;
+
+        Map<String, Object> req = new HashMap<>();
+        req.put("reason", reason);
+        if (auctionId != null) req.put("reference_id", auctionId);
+
+        if (reservationId != null && !reservationId.isBlank()) {
+            releaseReservation(reservationId, req);
+        } else if (auctionId != null) {
+            releaseReservation(auctionId, req);
+        }
+    }
+
+    /**
+     * Scheduled job method: automatically scans and releases reservations that expired past expires_at
+     */
+    @Transactional
+    public int releaseExpiredReservations(int batchSize) {
+        List<Map<String, Object>> expiredReservations = jdbcTemplate.queryForList(
+                """
+                SELECT r.reservation_id, r.sku_id, r.warehouse_id, r.quantity, r.reference_type, r.reference_id
+                FROM inventory_reservation r
+                WHERE r.status = 'ACTIVE' AND r.expires_at <= CURRENT_TIMESTAMP
+                ORDER BY r.expires_at ASC
+                LIMIT ?
+                FOR UPDATE SKIP LOCKED
+                """,
+                batchSize
+        );
+
+        if (expiredReservations.isEmpty()) {
+            return 0;
+        }
+
+        for (Map<String, Object> r : expiredReservations) {
+            UUID resId = (UUID) r.get("reservation_id");
+            UUID skuId = (UUID) r.get("sku_id");
+            UUID whId = (UUID) r.get("warehouse_id");
+            int qty = ((Number) r.get("quantity")).intValue();
+            Object refId = r.get("reference_id");
+            String refType = r.get("reference_type") != null ? r.get("reference_type").toString() : "";
+
+            jdbcTemplate.update(
+                    """
+                    UPDATE inventory_reservation
+                    SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP
+                    WHERE reservation_id = ?
+                    """,
+                    resId
+            );
+
+            jdbcTemplate.update(
+                    """
+                    UPDATE inventory
+                    SET quantity_reserved = GREATEST(0, quantity_reserved - ?),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE sku_id = ? AND warehouse_id = ?
+                    """,
+                    qty, skuId, whId
+            );
+
+            log.info("Auto-released EXPIRED reservation [{}] for reference [{}] (type: {}), SKU [{}], qty [{}]",
+                    resId, refId, refType, skuId, qty);
+        }
+
+        log.info("Successfully auto-released {} expired reservation(s)", expiredReservations.size());
+        return expiredReservations.size();
     }
 
     private void deductOrderStockDirectly(UUID orderId) {
@@ -627,16 +914,36 @@ public class InventoryService {
     }
 
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> parseItems(Object itemsObj) {
+    private List<Map<String, Object>> parseItems(Map<String, Object> request) {
+        Object itemsObj = request.get("items");
+        if (itemsObj == null) itemsObj = request.get("item_list");
+
         if (itemsObj instanceof List<?> list) {
             List<Map<String, Object>> result = new ArrayList<>();
             for (Object o : list) {
                 if (o instanceof Map<?, ?> map) {
-                    result.add((Map<String, Object>) map);
+                    Map<String, Object> itemMap = new HashMap<>();
+                    Object sku = map.get("skuId") != null ? map.get("skuId") : map.get("sku_id");
+                    Object qty = map.get("quantity") != null ? map.get("quantity") : (map.get("qty") != null ? map.get("qty") : 1);
+                    if (sku != null) {
+                        itemMap.put("skuId", sku.toString());
+                        itemMap.put("quantity", qty);
+                        result.add(itemMap);
+                    }
                 }
             }
-            return result;
+            if (!result.isEmpty()) {
+                return result;
+            }
         }
+
+        // Direct single SKU in payload (used by auction-service)
+        Object rootSku = request.get("sku_id") != null ? request.get("sku_id") : request.get("skuId");
+        if (rootSku != null) {
+            Object rootQty = request.get("quantity") != null ? request.get("quantity") : (request.get("qty") != null ? request.get("qty") : 1);
+            return List.of(Map.of("skuId", rootSku.toString(), "quantity", rootQty));
+        }
+
         return Collections.emptyList();
     }
 }
