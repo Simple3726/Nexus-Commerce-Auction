@@ -64,7 +64,9 @@ public enum CatalogErrorCode implements ErrorCode {
     ATTRIBUTE_INVALID("CAT_ATTRIBUTE_INVALID", HttpStatus.BAD_REQUEST,
             "Attribute is not a valid VARIANT attribute of the product category"),
     ATTRIBUTE_VALUE_INVALID("CAT_ATTRIBUTE_VALUE_INVALID", HttpStatus.BAD_REQUEST,
-            "Attribute value is not allowed for this attribute");
+            "Attribute value is not allowed for this attribute"),
+    INVALID_INTERNAL_TOKEN("CAT_INVALID_INTERNAL_TOKEN", HttpStatus.UNAUTHORIZED,
+            "Invalid or missing internal service token");
 
     private final String code;
     private final HttpStatus status;

@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: NEXUS Catalog Service - Internal Service APIs
+  version: 1.0.0
+  description: OpenAPI 3.0 specification for Internal Service-to-Service APIs in NEXUS Catalog Service.
+servers:
+  - url: http://localhost:8082
+    description: Local Catalog Service
+
+paths:
+  /api/v1/internal/catalog/skus/{identifier}/ownership:
+    get:
+      summary: Verify SKU ownership and retrieve product snapshot for auction and internal services
+      description: |
+        Endpoint nội bộ dành cho các microservice (đặc biệt là Auction Service) để xác minh quyền sở hữu của Seller
+        đối với một SKU/biến thể và kiểm tra điều kiện đủ tham gia đấu giá (eligible).
+        Yêu cầu bắt buộc header `X-Internal-Token`.
+      tags:
+        - Internal Catalog
+      security:
+        - InternalTokenAuth: []
+      parameters:
+        - name: identifier
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Variant UUID, SKU Code (string), hoặc Product UUID (nếu sản phẩm chỉ có 1 biến thể duy nhất)
+          example: "PLANAR-STD-01"
+        - name: sellerId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: UUID của người bán cần xác minh quyền sở hữu
+          example: "33333333-3333-4333-8333-333333333333"
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Token bí mật nội bộ giữa các microservice (khớp với NEXUS_INTERNAL_TOKEN)
+          example: "nexus-internal-secret-token"
+      responses:
+        '200':
+          description: Xác minh thành công (bao gồm cả trường hợp eligible=true và eligible=false)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkuOwnershipEnvelope'
+              examples:
+                Eligible:
+                  summary: SKU đủ điều kiện mở đấu giá
+                  value:
+                    success: true
+                    message: "SKU ownership verified successfully"
+                    data:
+                      productId: "11111111-1111-4111-8111-111111111111"
+                      variantId: "aaaaaaaa-1111-4111-8111-111111111111"
+                      sku: "PLANAR-STD-01"
+                      sellerId: "33333333-3333-4333-8333-333333333333"
+                      productName: "Studio Reference Planar Headphones"
+                      variantName: "Standard Edition"
+                      imageUrl: "https://cdn.nexus.com/products/headphones-primary.jpg"
+                      status: "ACTIVE"
+                      variantStatus: "ACTIVE"
+                      isAuctionEnabled: true
+                      stockQuantity: 10
+                      eligible: true
+                      ineligibleReason: null
+                    traceId: "trace-abc-123"
+                    timestamp: "2026-11-11T14:30:00Z"
+                Ineligible:
+                  summary: SKU không đủ điều kiện (hết hàng hoặc bị ẩn)
+                  value:
+                    success: true
+                    message: "SKU ownership verified successfully"
+                    data:
+                      productId: "11111111-1111-4111-8111-111111111111"
+                      variantId: "aaaaaaaa-1111-4111-8111-111111111111"
+                      sku: "PLANAR-STD-01"
+                      sellerId: "33333333-3333-4333-8333-333333333333"
+                      productName: "Studio Reference Planar Headphones"
+                      variantName: "Standard Edition"
+                      imageUrl: "https://cdn.nexus.com/products/headphones-primary.jpg"
+                      status: "ACTIVE"
+                      variantStatus: "ACTIVE"
+                      isAuctionEnabled: true
+                      stockQuantity: 0
+                      eligible: false
+                      ineligibleReason: "Biến thể SKU đã hết hàng (stockQuantity = 0)"
+                    traceId: "trace-abc-123"
+                    timestamp: "2026-11-11T14:30:00Z"
+        '401':
+          description: Thiếu hoặc sai header X-Internal-Token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                success: false
+                error:
+                  code: "CAT_INVALID_INTERNAL_TOKEN"
+                  message: "Invalid or missing internal service token"
+        '403':
+          description: Seller không phải chủ sở hữu của sản phẩm/SKU này
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                success: false
+                error:
+                  code: "CAT_UNAUTHORIZED_ACCESS"
+                  message: "Seller does not own this product/SKU"
+        '404':
+          description: Không tìm thấy biến thể SKU hoặc sản phẩm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                success: false
+                error:
+                  code: "CAT_VARIANT_NOT_FOUND"
+                  message: "Không tìm thấy biến thể SKU: NON-EXISTENT"
+
+components:
+  securitySchemes:
+    InternalTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Internal service authentication token
+
+  schemas:
+    SkuOwnershipEnvelope:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "SKU ownership verified successfully"
+        data:
+          $ref: '#/components/schemas/SkuOwnershipData'
+        traceId:
+          type: string
+          nullable: true
+          example: "trace-xyz"
+        timestamp:
+          type: string
+          format: date-time
+
+    SkuOwnershipData:
+      type: object
+      required:
+        - productId
+        - variantId
+        - sku
+        - sellerId
+        - eligible
+      properties:
+        productId:
+          type: string
+          format: uuid
+        variantId:
+          type: string
+          format: uuid
+        sku:
+          type: string
+          example: "PLANAR-STD-01"
+        sellerId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+          example: "Studio Reference Planar Headphones"
+        variantName:
+          type: string
+          nullable: true
+          example: "Standard Edition"
+        imageUrl:
+          type: string
+          nullable: true
+          example: "https://cdn.nexus.com/image.jpg"
+        status:
+          type: string
+          example: "ACTIVE"
+        variantStatus:
+          type: string
+          example: "ACTIVE"
+        isAuctionEnabled:
+          type: boolean
+          nullable: true
+          example: true
+        stockQuantity:
+          type: integer
+          nullable: true
+          example: 10
+        eligible:
+          type: boolean
+          example: true
+        ineligibleReason:
+          type: string
+          nullable: true
+          example: null
+
+    ApiErrorResponse:
+      type: object
+      required:
+        - success
+        - error
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+              nullable: true
+
