@@ -5,7 +5,7 @@ import { formatVND } from '../../utils/currency';
 import { navigate } from '../../utils/navigation';
 import { getLatestPaymentByOrderId, isPaymentSuccess } from '../../api/payments';
 import { clearCart } from '../../utils/cart';
-import { Card, Badge, Button } from '../../components/ui';
+import { Card, Button } from '../../components/ui';
 
 const VNPAY_CODE_MESSAGES = {
   '00': 'Giao dịch thành công. Đơn hàng đã được xác nhận thanh toán an toàn.',
@@ -122,7 +122,6 @@ export const PaymentResultPage = () => {
   const displayCode = queryParams.code || paymentData?.failureCode || (isSuccess ? '00' : '99');
   const displayMessage = VNPAY_CODE_MESSAGES[displayCode] || (isSuccess ? 'Giao dịch thanh toán thành công.' : 'Giao dịch thanh toán không thành công.');
   const displayProviderRef = queryParams.providerRef || paymentData?.providerRef || 'Không có';
-  const displayStatus = paymentData?.status || queryParams.status || (isSuccess ? 'SUCCEEDED' : 'FAILED');
 
   return (
     <div className="min-h-screen bg-background flex flex-col font-sans text-on-surface antialiased selection:bg-brand/20 selection:text-brand">
