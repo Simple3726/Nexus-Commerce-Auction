@@ -80,16 +80,13 @@ function ScrollRevealSection({ children, scrollRootRef, className = '' }) {
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setIsVisible(true);
-            observer.unobserve(entry.target);
-          }
+          setIsVisible(entry.isIntersecting);
         }
       },
       {
         root: scrollRootRef?.current || null,
-        threshold: 0.1,
-        rootMargin: '0px 0px -30px 0px',
+        threshold: 0.05,
+        rootMargin: '0px 0px 40px 0px',
       }
     );
 
@@ -100,13 +97,19 @@ function ScrollRevealSection({ children, scrollRootRef, className = '' }) {
   return (
     <div
       ref={sectionRef}
-      className={`transition-all duration-700 ease-out transform ${
-        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+      className={`transition-[opacity,transform,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform,filter] ${
+        isVisible
+          ? 'opacity-100 translate-y-0 blur-0'
+          : 'opacity-0 translate-y-4 blur-[3px]'
       } ${className}`}
     >
       {children}
     </div>
   );
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 export const LiveAuctionRoomPage = ({ auctionId }) => {
@@ -117,19 +120,109 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [successFeedback, setSuccessFeedback] = useState(null);
   const mainContentRef = useRef(null);
   const specsSectionRef = useRef(null);
+  const scrollAnimRafRef = useRef(null);
+  const isAnimatingScrollRef = useRef(false);
+
+  const animateScrollTo = useCallback((targetTop, duration = 350) => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl) return;
+
+    if (scrollAnimRafRef.current) {
+      cancelAnimationFrame(scrollAnimRafRef.current);
+      scrollAnimRafRef.current = null;
+      isAnimatingScrollRef.current = false;
+    }
+
+    const startTop = mainEl.scrollTop;
+    const distance = targetTop - startTop;
+    if (Math.abs(distance) < 2) {
+      mainEl.scrollTop = targetTop;
+      return;
+    }
+
+    isAnimatingScrollRef.current = true;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      mainEl.scrollTop = startTop + distance * easeInOutCubic(progress);
+
+      if (progress < 1) {
+        scrollAnimRafRef.current = requestAnimationFrame(step);
+      } else {
+        mainEl.scrollTop = targetTop;
+        scrollAnimRafRef.current = null;
+        setTimeout(() => {
+          isAnimatingScrollRef.current = false;
+        }, 20);
+      }
+    };
+
+    scrollAnimRafRef.current = requestAnimationFrame(step);
+  }, []);
 
   const scrollToSpecs = useCallback(() => {
-    const mainEl = mainContentRef.current;
     const targetEl = specsSectionRef.current;
-    if (!mainEl || !targetEl) return;
-    const mainTop = mainEl.getBoundingClientRect().top;
-    const targetTop = targetEl.getBoundingClientRect().top;
-    const targetScrollTop = mainEl.scrollTop + (targetTop - mainTop) - 24;
-    mainEl.scrollTo({
-      top: Math.max(0, targetScrollTop),
-      behavior: 'smooth',
-    });
-  }, []);
+    if (!targetEl) return;
+    animateScrollTo(Math.max(0, targetEl.offsetTop), 350);
+  }, [animateScrollTo]);
+
+  const hasAuction = Boolean(auction);
+
+  useEffect(() => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl || !hasAuction) return undefined;
+
+    const handleWheel = (e) => {
+      if (Math.abs(e.deltaY) < 4 || e.ctrlKey) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+
+      const sections = Array.from(mainEl.querySelectorAll(':scope > section'));
+      if (sections.length === 0) return;
+
+      if (isAnimatingScrollRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      const scrollTop = mainEl.scrollTop;
+      const viewHeight = mainEl.clientHeight;
+      const direction = e.deltaY > 0 ? 1 : -1;
+
+      // Find the section currently occupying the top of the viewport
+      let currentIdx = 0;
+      for (let i = 0; i < sections.length; i += 1) {
+        if (sections[i].offsetTop <= scrollTop + 12) {
+          currentIdx = i;
+        }
+      }
+
+      const currentSection = sections[currentIdx];
+      const sectionTop = currentSection.offsetTop;
+      const sectionBottom = sectionTop + currentSection.offsetHeight;
+
+      // Allow natural scrolling inside a section taller than the viewport until its edge
+      if (direction > 0 && scrollTop + viewHeight < sectionBottom - 8) return;
+      if (direction < 0 && scrollTop > sectionTop + 8) return;
+
+      const nextIdx = Math.max(0, Math.min(sections.length - 1, currentIdx + direction));
+      if (nextIdx === currentIdx) return;
+
+      e.preventDefault();
+      animateScrollTo(sections[nextIdx].offsetTop, 350);
+    };
+
+    mainEl.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      mainEl.removeEventListener('wheel', handleWheel);
+      if (scrollAnimRafRef.current) {
+        cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = null;
+      }
+      isAnimatingScrollRef.current = false;
+    };
+  }, [animateScrollTo, isLoading, hasAuction]);
 
   const handleNavigate = (path) => {
     if (window.nexusNavigate) {
@@ -333,10 +426,11 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       {/* 1. Top Navigation Bar */}
       <CatalogHeader cartCount={2} />
 
-      {/* 2. Main Live Auction Room Scrollable Canvas (snaps section by section below header) */}
+      {/* 2. Main Live Auction Room Scrollable Canvas (animated smooth section glide below header) */}
       <main
         ref={mainContentRef}
-        className="flex-1 h-full overflow-y-auto overflow-x-hidden scroll-smooth snap-y snap-mandatory w-full"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain w-full"
       >
         {connection === 'reconnecting' && (
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
@@ -352,10 +446,10 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           </div>
         )}
 
-        {/* PHẦN (1): Ảnh sản phẩm + Title & Description đè lên khung + Nút ẩn chữ trong suốt góc dưới phải */}
+        {/* PHẦN (1): Ảnh sản phẩm + Title & Description đè lên khung + Giá animation góc dưới phải */}
         <section
           aria-label="Hình ảnh sản phẩm đấu giá"
-          className="snap-start w-full min-h-[calc(100vh-80px)] min-h-[calc(100dvh-80px)] flex flex-col justify-center py-4 sm:py-6"
+          className="w-full min-h-full flex flex-col justify-center py-4 sm:py-6"
         >
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
             <AuctionMediaViewer
@@ -376,7 +470,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         {/* PHẦN (2): Trái dùng ảnh thứ 2 làm background + tối đa 5 thông số (tối đa 4/dòng, không cắt chữ) | Phải trong suốt không viền */}
         <section
           aria-label="Thông số nổi bật và đặt giá"
-          className="snap-start w-full min-h-[calc(100vh-80px)] min-h-[calc(100dvh-80px)] flex items-center py-6 sm:py-8"
+          className="w-full min-h-full flex items-center py-6 sm:py-8"
         >
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
             <ScrollRevealSection scrollRootRef={mainContentRef} className="w-full">
@@ -481,7 +575,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           ref={specsSectionRef}
           id="auction-specs-table"
           aria-label="Bảng thông số kỹ thuật chi tiết"
-          className="snap-start relative w-full min-h-[calc(100vh-80px)] min-h-[calc(100dvh-80px)] overflow-hidden flex flex-col justify-center py-8 sm:py-10"
+          className="relative w-full min-h-full overflow-hidden flex flex-col justify-center py-8 sm:py-10"
         >
           <img
             src={heroBgImage}
@@ -609,7 +703,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         {/* PHẦN CUỐI (4): Liquid Glass Seller + Tiêu chuẩn ký quỹ bảo chứng NEXUS (nền trong suốt) + Footer */}
         <section
           aria-label="Người bán và tiêu chuẩn NEXUS"
-          className="snap-start w-full min-h-[calc(100vh-80px)] min-h-[calc(100dvh-80px)] flex flex-col justify-between pt-6 sm:pt-8 space-y-8"
+          className="w-full min-h-full flex flex-col justify-between pt-6 sm:pt-8 space-y-8"
         >
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
             <ScrollRevealSection scrollRootRef={mainContentRef} className="space-y-8">
