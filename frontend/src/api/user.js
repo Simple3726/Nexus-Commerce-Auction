@@ -909,19 +909,23 @@ export function getProfileShippingAddresses() {
   }
 
   // If profile has a real legal residence (and NOT the legacy mock Đường 138)
-  const realAddress = (profile.residences || profile.address || '').trim();
+  const realAddress = (profile.residences || profile.address || user.address || '').trim();
   if (realAddress && !realAddress.includes('Đường 138') && !realAddress.includes('Khu công nghệ cao')) {
     const parts = realAddress.split(',').map((p) => p.trim()).filter(Boolean);
+    const street = parts[0] || realAddress;
+    const ward = parts.length >= 3 ? parts[1] : (parts.length === 2 ? parts[0] : '');
+    const city = parts[parts.length - 1] || '';
+    const district = parts.length >= 4 ? parts[2] : '';
     return [
       {
         id: 'addr-primary',
         tag: 'Địa chỉ mặc định',
         fullName,
         phone,
-        street: parts[0] || realAddress,
-        ward: parts[1] || '',
-        district: parts.length >= 4 ? parts[2] : '',
-        city: parts[parts.length - 1] || '',
+        street,
+        ward,
+        district,
+        city,
         country: 'Vietnam',
         isDefault: true,
         fullAddress: realAddress,
@@ -929,13 +933,12 @@ export function getProfileShippingAddresses() {
     ];
   }
 
-  // Return empty array instead of inventing fake mock addresses
   return [];
 }
 
 export function getProfileDefaultShippingAddress() {
   const list = getProfileShippingAddresses();
-  return list.find((a) => a.isDefault) || list[0];
+  return list.find((a) => a.isDefault) || list[0] || null;
 }
 
 function buildAddressPayload(addressData = {}) {
@@ -1022,28 +1025,27 @@ export async function getAddresses(forceRefresh = false) {
       const normalized = list.map(normalizeAddressItem);
       if (normalized.length > 0) {
         persistAddressesToLocalProfile(normalized);
+        cachedAddresses = normalized;
+        cachedAddressesTimestamp = Date.now();
+        return normalized;
       }
-      cachedAddresses = normalized;
+      // If backend has no saved addresses, fallback to user profile address
+      const profileFallback = getProfileShippingAddresses();
+      if (profileFallback.length > 0) {
+        cachedAddresses = profileFallback;
+        cachedAddressesTimestamp = Date.now();
+        return profileFallback;
+      }
+      cachedAddresses = [];
       cachedAddressesTimestamp = Date.now();
-      return normalized;
+      return [];
     } catch (err) {
       console.warn('Backend getAddresses failed, retrieving from local storage fallback:', err);
-      if (typeof window !== 'undefined') {
-        try {
-          const sess = window.sessionStorage?.getItem('nexus_user_profile');
-          const raw = sess || window.localStorage?.getItem('nexus_user_profile');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed.addresses) && parsed.addresses.length > 0) {
-              const fallback = parsed.addresses.map(normalizeAddressItem);
-              cachedAddresses = fallback;
-              cachedAddressesTimestamp = Date.now();
-              return fallback;
-            }
-          }
-        } catch {
-          // ignore
-        }
+      const profileFallback = getProfileShippingAddresses();
+      if (profileFallback.length > 0) {
+        cachedAddresses = profileFallback;
+        cachedAddressesTimestamp = Date.now();
+        return profileFallback;
       }
       return [];
     } finally {

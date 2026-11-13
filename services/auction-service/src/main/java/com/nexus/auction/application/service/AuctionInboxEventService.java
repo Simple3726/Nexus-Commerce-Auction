@@ -209,32 +209,131 @@ public class AuctionInboxEventService {
             return;
         }
 
-        // BR-14 & Luồng 4: Winner bấm hủy đơn -> chuyển thẳng sang UNPAID, không đôn Runner-up
-        auction.markUnpaid(now);
-        Auction saved = auctionRepository.save(auction);
+        String reason = extractString(payload, "reason");
+        if (reason == null || reason.isBlank()) {
+            reason = extractString(payload, "reasonCode");
+        }
+        boolean isBuyerFault = isBuyerDefaultCancellation(payload);
 
-        jdbcTemplate.update(
-                "UPDATE bids SET status = 'OUTBID' WHERE auction_id = ? AND status IN ('WINNING', 'WON')",
-                saved.getId()
-        );
+        if (isBuyerFault) {
+            // BR-14 & Luồng 4: Winner bấm hủy đơn / Quá hạn thanh toán -> chuyển thẳng sang UNPAID, phát sinh AuctionPaymentTimeout (trừ điểm)
+            auction.markUnpaid(now);
+            Auction saved = auctionRepository.save(auction);
 
-        eventPublisher.publish(
-                "AUCTION",
-                saved.getId().toString(),
-                AuctionPaymentTimeout.TYPE,
-                new AuctionPaymentTimeout(
-                        saved.getId(),
-                        saved.getProductId(),
-                        saved.getSkuId(),
-                        saved.getSellerId(),
-                        saved.getWinnerId(),
-                        saved.getFinalPrice(),
-                        saved.getReservationId(),
-                        saved.getPaymentDeadlineAt(),
-                        now
-                )
-        );
-        log.info("Auction [{}] marked UNPAID (no runner-up fallback) upon receiving order.cancelled.v1", auctionId);
+            jdbcTemplate.update(
+                    "UPDATE bids SET status = 'OUTBID' WHERE auction_id = ? AND status IN ('WINNING', 'WON')",
+                    saved.getId()
+            );
+
+            eventPublisher.publish(
+                    "AUCTION",
+                    saved.getId().toString(),
+                    AuctionPaymentTimeout.TYPE,
+                    new AuctionPaymentTimeout(
+                            saved.getId(),
+                            saved.getProductId(),
+                            saved.getSkuId(),
+                            saved.getSellerId(),
+                            saved.getWinnerId(),
+                            saved.getFinalPrice(),
+                            saved.getReservationId(),
+                            saved.getPaymentDeadlineAt(),
+                            now
+                    )
+            );
+            log.info("Auction [{}] marked UNPAID (buyer default) upon receiving order.cancelled.v1 (reason={})", auctionId, reason);
+        } else {
+            // Hủy do Seller / Admin / Hệ thống -> chuyển sang CANCELLED và phát sinh AuctionCancelled (nhả kho, KHÔNG phạt Buyer)
+            UUID actorId = extractUuid(payload, "userId");
+            if (actorId == null) {
+                actorId = auction.getSellerId() != null ? auction.getSellerId() : auction.getId();
+            }
+            // Non-buyer cancellation received from commerce-service is a system/administrative compensation on a SETTLED auction
+            boolean byAdmin = true;
+            auction.cancel(actorId, reason != null ? reason : "Order cancelled by non-buyer", byAdmin, now);
+            Auction saved = auctionRepository.save(auction);
+
+            jdbcTemplate.update(
+                    "UPDATE bids SET status = 'OUTBID' WHERE auction_id = ? AND status IN ('WINNING', 'WON')",
+                    saved.getId()
+            );
+
+            eventPublisher.publish(
+                    "AUCTION",
+                    saved.getId().toString(),
+                    AuctionCancelled.TYPE,
+                    new AuctionCancelled(
+                            saved.getId(),
+                            saved.getProductId(),
+                            saved.getSkuId(),
+                            saved.getSellerId(),
+                            saved.getReservationId(),
+                            actorId,
+                            reason != null ? reason : "Order cancelled by non-buyer",
+                            byAdmin,
+                            AuctionStatus.SETTLED,
+                            saved.getWinnerId(),
+                            now
+                    )
+            );
+            log.info("Auction [{}] marked CANCELLED (non-buyer fault) upon receiving order.cancelled.v1 (reason={})", auctionId, reason);
+        }
+    }
+
+    /**
+     * BR-14: Chỉ áp dụng chế tài trừ điểm uy tín (AuctionPaymentTimeout) khi có bằng chứng xác thực
+     * vi phạm thuộc về Người mua (Buyer Default / Payment Timeout).
+     *
+     * Nguyên tắc Fail-Closed đối với Penalty:
+     * - Null, rỗng, không xác định hoặc free-text (tiếng Anh/Việt) chưa được phân loại -> KHÔNG PHẠT.
+     * - Khi lý do bắt nguồn từ Seller, Admin hoặc Hệ thống -> KHÔNG PHẠT.
+     * - Chỉ phạt khi reasonCode hoặc reason khớp với các mã vi phạm thanh toán có cấu trúc đã xác định.
+     */
+    boolean isBuyerDefaultCancellation(Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            return false;
+        }
+
+        // 1. Kiểm tra actor / role hủy nếu có trong contract
+        String cancelledByRole = extractString(payload, "cancelledByRole");
+        if (cancelledByRole == null) {
+            cancelledByRole = extractString(payload, "actorRole");
+        }
+        if (cancelledByRole != null && !cancelledByRole.isBlank()) {
+            String roleUpper = cancelledByRole.trim().toUpperCase(Locale.ROOT);
+            if ("SELLER".equals(roleUpper) || "ADMIN".equals(roleUpper) || "SYSTEM".equals(roleUpper)) {
+                return false; // Hủy bởi Seller/Admin/System -> tuyệt đối không phạt Buyer
+            }
+        }
+
+        // 2. Lấy reason code có cấu trúc
+        String reasonCode = extractString(payload, "reasonCode");
+        if (reasonCode == null || reasonCode.isBlank()) {
+            reasonCode = extractString(payload, "reason");
+        }
+        if (reasonCode == null || reasonCode.isBlank()) {
+            return false; // Null hoặc blank -> fail-closed, không tự ý phạt Buyer
+        }
+
+        String normalizedCode = reasonCode.trim().toUpperCase(Locale.ROOT);
+
+        // 3. Danh mục mã vi phạm thanh toán đã xác nhận của Buyer (Confirmed Buyer Default Codes)
+        return switch (normalizedCode) {
+            case "PAYMENT_TIMEOUT",
+                 "MAX_ATTEMPTS_EXCEEDED",
+                 "BUYER_PAYMENT_TIMEOUT",
+                 "BUYER_DEFAULT",
+                 "BUYER_REFUSED_PAYMENT",
+                 "BUYER_DEFAULT_UNPAID" -> true;
+            default -> false; // Mọi lý do khác (bao gồm tiếng Việt, free-text, hoặc chưa xác định) -> KHÔNG TỰ PHẠT
+        };
+    }
+
+    boolean isBuyerDefaultCancellation(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return false;
+        }
+        return isBuyerDefaultCancellation(Map.of("reason", reason));
     }
 
     private void handleProductUnavailable(String eventType, Map<String, Object> payload, Instant now) {

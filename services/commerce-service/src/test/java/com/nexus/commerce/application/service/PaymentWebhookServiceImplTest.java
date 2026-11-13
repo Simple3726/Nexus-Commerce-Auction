@@ -11,6 +11,7 @@ import com.nexus.commerce.application.port.out.PaymentGatewayStrategy;
 import com.nexus.commerce.domain.model.Invoice;
 import com.nexus.commerce.domain.model.InvoiceStatus;
 import com.nexus.commerce.domain.model.Order;
+import com.nexus.commerce.domain.model.OrderItem;
 import com.nexus.commerce.domain.model.OrderStatus;
 import com.nexus.commerce.domain.model.OrderStatusHistory;
 import com.nexus.commerce.domain.model.OutboxEvent;
@@ -20,6 +21,7 @@ import com.nexus.commerce.domain.model.PaymentProvider;
 import com.nexus.commerce.domain.model.PaymentStatus;
 import com.nexus.commerce.domain.model.Refund;
 import com.nexus.commerce.domain.repository.InvoiceRepository;
+import com.nexus.commerce.domain.repository.OrderItemRepository;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
 import com.nexus.commerce.domain.repository.OutboxEventRepository;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
@@ -99,7 +102,7 @@ class PaymentWebhookServiceImplTest {
                 refundRepository,
                 gatewayFactory,
                 redisTemplate,
-                new ObjectMapper()
+                new ObjectMapper().findAndRegisterModules()
         );
 
         testOrder = Order.builder()
@@ -155,6 +158,55 @@ class PaymentWebhookServiceImplTest {
         OutboxEvent event = outboxEventRepository.events.get(0);
         assertThat(event.getEventType()).isEqualTo("order.paid.v1");
         assertThat(event.getAggregateId()).isEqualTo(testOrder.getOrderId());
+    }
+
+    @Test
+    @DisplayName("handleVnPayIpn: order.paid.v1 outbox event includes sellerIds and item sellerId")
+    void shouldIncludeSellerIdsInOutboxPayload() throws Exception {
+        UUID seller1 = UUID.randomUUID();
+        UUID seller2 = UUID.randomUUID();
+
+        OrderItem item1 = OrderItem.builder()
+                .orderItemId(UUID.randomUUID())
+                .orderId(testOrder.getOrderId())
+                .skuId(UUID.randomUUID())
+                .sellerId(seller1)
+                .quantity(2)
+                .unitPrice(new BigDecimal("100000.00"))
+                .build();
+        OrderItem item2 = OrderItem.builder()
+                .orderItemId(UUID.randomUUID())
+                .orderId(testOrder.getOrderId())
+                .skuId(UUID.randomUUID())
+                .sellerId(seller2)
+                .quantity(1)
+                .unitPrice(new BigDecimal("50000.00"))
+                .build();
+
+        OrderItemRepository orderItemRepository = org.mockito.Mockito.mock(OrderItemRepository.class);
+        org.mockito.Mockito.when(orderItemRepository.findByOrderId(testOrder.getOrderId())).thenReturn(List.of(item1, item2));
+        ReflectionTestUtils.setField(webhookService, "orderItemRepository", orderItemRepository);
+
+        Map<String, String> params = createValidIpnParams("00", "00", "25000000");
+        VnPayIpnResponse response = webhookService.handleVnPayIpn(params);
+
+        assertThat(response.getRspCode()).isEqualTo("00");
+        assertThat(outboxEventRepository.events).hasSize(1);
+        OutboxEvent event = outboxEventRepository.events.get(0);
+        assertThat(event.getEventType()).isEqualTo("order.paid.v1");
+
+        ObjectMapper mapper = new ObjectMapper();
+        Map<String, Object> payloadMap = mapper.readValue(event.getPayload(), Map.class);
+        assertThat(payloadMap).containsKey("sellerIds");
+        @SuppressWarnings("unchecked")
+        List<String> sellerIds = (List<String>) payloadMap.get("sellerIds");
+        assertThat(sellerIds).containsExactlyInAnyOrder(seller1.toString(), seller2.toString());
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) payloadMap.get("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).get("sellerId")).isEqualTo(seller1.toString());
+        assertThat(items.get(1).get("sellerId")).isEqualTo(seller2.toString());
     }
 
     @Test

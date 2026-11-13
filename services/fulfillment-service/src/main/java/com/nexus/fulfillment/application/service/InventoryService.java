@@ -3,6 +3,7 @@ package com.nexus.fulfillment.application.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.InternalEventRequest;
+import com.nexus.fulfillment.infrastructure.client.CatalogInternalClient;
 import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ public class InventoryService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final CatalogInternalClient catalogInternalClient;
 
     /**
      * Create an inventory reservation for checkout / order / auction.
@@ -310,20 +312,8 @@ public class InventoryService {
                     log.warn("Could not insert stock_allocation for reservation [{}]: {}", resId, ex.getMessage());
                 }
 
-                // Sync catalog_svc.product_variants.stock_quantity
-                try {
-                    jdbcTemplate.update(
-                            """
-                            UPDATE catalog_svc.product_variants
-                            SET stock_quantity = GREATEST(0, stock_quantity - ?),
-                                updated_at = CURRENT_TIMESTAMP
-                            WHERE id = ?
-                            """,
-                            qty, skuId
-                    );
-                } catch (Exception e) {
-                    log.warn("Could not sync catalog_svc.product_variants for sku [{}]: {}", skuId, e.getMessage());
-                }
+                // Sync catalog stock_quantity via internal API (decoupled)
+                catalogInternalClient.adjustStock(skuId, -qty);
 
                 log.info("Committed reservation [{}] for SKU [{}], qty [{}] on order [{}]",
                         resId, skuId, qty, orderId);
@@ -767,19 +757,8 @@ public class InventoryService {
                         idempKey, "Direct deduction for Order " + orderId
                 );
 
-                try {
-                    jdbcTemplate.update(
-                            """
-                            UPDATE catalog_svc.product_variants
-                            SET stock_quantity = GREATEST(0, stock_quantity - ?),
-                                updated_at = CURRENT_TIMESTAMP
-                            WHERE id = ?
-                            """,
-                            qty, skuId
-                    );
-                } catch (Exception e) {
-                    log.warn("Could not sync catalog_svc.product_variants for sku [{}]: {}", skuId, e.getMessage());
-                }
+                // Sync catalog stock_quantity via internal API (decoupled)
+                catalogInternalClient.adjustStock(skuId, -qty);
 
                 log.info("Direct stock deduction completed for Order [{}], SKU [{}], qty [{}]",
                         orderId, skuId, qty);
@@ -849,19 +828,8 @@ public class InventoryService {
                     idempKey, "Stock returned for Cancelled Order " + orderId
             );
 
-            try {
-                jdbcTemplate.update(
-                        """
-                        UPDATE catalog_svc.product_variants
-                        SET stock_quantity = stock_quantity + ?,
-                            updated_at = CURRENT_TIMESTAMP
-                        WHERE id = ?
-                        """,
-                        qty, skuId
-                );
-            } catch (Exception e) {
-                log.warn("Could not sync catalog_svc.product_variants on restore for sku [{}]: {}", skuId, e.getMessage());
-            }
+            // Sync catalog stock_quantity via internal API (decoupled)
+            catalogInternalClient.adjustStock(skuId, qty);
 
             log.info("Stock restored for cancelled order [{}], SKU [{}], qty [{}]", orderId, skuId, qty);
         }
