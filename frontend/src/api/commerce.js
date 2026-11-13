@@ -282,17 +282,20 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
   }
 
   if (validLocalItems.length === 0) {
-    // When local cart has been emptied, remove any remaining items from backend cart
-    for (const serverItem of serverCart.items || []) {
-      if (serverItem.cartItemId) {
-        try {
-          await removeCartItemApi(serverItem.cartItemId);
-        } catch {
-          // ignore
+    // Only remove backend cart items if caller explicitly requested replacement/clearing
+    if (replaceServerCart) {
+      for (const serverItem of serverCart.items || []) {
+        if (serverItem.cartItemId) {
+          try {
+            await removeCartItemApi(serverItem.cartItemId);
+          } catch {
+            // ignore
+          }
         }
       }
+      return { items: [], subtotal: 0, currency: 'VND' };
     }
-    return { items: [], subtotal: 0, currency: 'VND' };
+    return serverCart;
   }
 
   const localProductIds = new Set(
