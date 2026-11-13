@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
+import { resolveSellerInfo, cacheSellerProfile, inMemorySellerMetrics, METRICS_TTL_MS } from '../../utils/seller';
 import { getPublicUserProfile, getUserReputation } from '../../api/user';
 import { searchProducts } from '../../api/catalog';
 
@@ -15,33 +15,23 @@ const isTestEnv =
  * - Middle: 2x2 Clear key-value metrics grid (Ratings, Products, Response Rate, Response Time)
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
-export const ProductStoreBanner = ({ product }) => {
-  const baseSeller = useMemo(() => resolveSellerInfo(product), [
-    product?.id,
-    product?.seller_id,
-    product?.sellerId,
-    product?.store_name,
-    product?.storeName,
-    product?.seller?.store_name,
-    product?.seller?.storeName,
-    product?.seller?.name,
-    product?.seller_name,
-    product?.sellerName,
-  ]);
-  const baseSellerRef = useRef(baseSeller);
-  baseSellerRef.current = baseSeller;
-
+export const ProductStoreBanner = ({ product, enableFetchInTest = false }) => {
+  const baseSeller = useMemo(() => resolveSellerInfo(product), [product]);
   const [liveSeller, setLiveSeller] = useState(null);
   const [chatToast, setChatToast] = useState(null);
 
+  const shouldSkipEffect = isTestEnv && !enableFetchInTest;
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
-  const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !isTestEnv;
+  const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !shouldSkipEffect;
+  const baseSellerRef = useRef(baseSeller);
+
+  useEffect(() => {
+    baseSellerRef.current = baseSeller;
+  }, [baseSeller]);
 
   useEffect(() => {
     let isCancelled = false;
-    if (!sellerId || isTestEnv) return;
-
-    const currentBase = baseSellerRef.current;
+    if (!sellerId || shouldSkipEffect) return;
 
     // 1. Fetch public profile immediately to update store name & avatar ASAP (eliminates 2s delay)
     getPublicUserProfile(sellerId)
@@ -55,9 +45,9 @@ export const ProductStoreBanner = ({ product }) => {
           profile.alias ||
           profile.full_name ||
           profile.fullName ||
-          currentBase.name;
+          baseSellerRef.current.name;
 
-        const avatar = profile.avatar_url || profile.avatarUrl || currentBase.avatar;
+        const avatar = profile.avatar_url || profile.avatarUrl || baseSellerRef.current.avatar;
         const initials =
           realName
             .split(' ')
@@ -67,7 +57,7 @@ export const ProductStoreBanner = ({ product }) => {
             .join('') || 'NX';
 
         setLiveSeller((prev) => ({
-          ...(prev || currentBase),
+          ...(prev || baseSellerRef.current),
           name: realName,
           avatar,
           initials,
@@ -79,36 +69,55 @@ export const ProductStoreBanner = ({ product }) => {
         console.warn('Failed to load seller public profile:', err);
       });
 
-    // 2. Fetch reputation and product count concurrently in the background for stats grid
-    Promise.all([
-      getUserReputation(sellerId).catch(() => null),
-      searchProducts({ sellerId, limit: 1 }).catch(() => null),
-    ])
-      .then(([reputation, productResults]) => {
-        if (isCancelled) return;
-        const totalReviews = reputation?.total_reviews ?? 0;
-        const totalProducts =
-          productResults?.pagination?.total ??
-          productResults?.total ??
-          currentBase.productsCount;
+    // 2. Fetch reputation and product count concurrently in the background for stats grid with TTL
+    const cachedEntry = inMemorySellerMetrics.get(sellerId);
+    const isCacheValid = cachedEntry && (Date.now() - cachedEntry.cachedAt < METRICS_TTL_MS);
 
-        setLiveSeller((prev) => ({
-          ...(prev || currentBase),
-          rating: reputation?.trust_score
-            ? (reputation.trust_score / 20).toFixed(1)
-            : (prev?.rating || currentBase.rating),
-          reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
-          productsCount: totalProducts,
-        }));
-      })
-      .catch((err) => {
-        console.warn('Failed to load seller background metrics:', err);
-      });
+    if (isCacheValid) {
+      const metrics = cachedEntry.metrics || cachedEntry;
+      setLiveSeller((prev) => ({
+        ...(prev || baseSellerRef.current),
+        ...metrics,
+      }));
+    } else {
+      Promise.all([
+        getUserReputation(sellerId).catch(() => null),
+        searchProducts({ sellerId, limit: 1 }).catch(() => null),
+      ])
+        .then(([reputation, productResults]) => {
+          if (isCancelled) return;
+          const totalReviews = reputation?.total_reviews ?? 0;
+          const totalProducts =
+            productResults?.pagination?.total ??
+            productResults?.total ??
+            baseSellerRef.current.productsCount;
+
+          const metrics = {
+            rating: reputation?.trust_score
+              ? (reputation.trust_score / 20).toFixed(1)
+              : baseSellerRef.current.rating,
+            reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
+            productsCount: totalProducts,
+          };
+          inMemorySellerMetrics.set(sellerId, {
+            metrics,
+            cachedAt: Date.now(),
+          });
+
+          setLiveSeller((prev) => ({
+            ...(prev || baseSellerRef.current),
+            ...metrics,
+          }));
+        })
+        .catch((err) => {
+          console.warn('Failed to load seller background metrics:', err);
+        });
+    }
 
     return () => {
       isCancelled = true;
     };
-  }, [sellerId]);
+  }, [sellerId, shouldSkipEffect]);
 
   const seller = liveSeller || baseSeller;
 

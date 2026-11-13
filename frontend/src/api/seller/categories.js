@@ -631,13 +631,16 @@ export async function getSellerStoreCategories(sellerId) {
 
   const combinedMap = new Map()
 
-  // Seed combinedMap with current in-memory state so categories are preserved
+  // Seed combinedMap with current in-memory state strictly for categories matching activeSellerId
   sellerCategoriesState.forEach((cat) => {
     const key = String(cat.id || cat.storeCategoryId)
-    if (key) {
+    const catSeller = cat.sellerId || cat.seller_id
+    if (key && (!activeSellerId || !catSeller || String(catSeller).toLowerCase() === String(activeSellerId).toLowerCase())) {
       combinedMap.set(key, normalizeCategoryToEnglish(cat))
     }
   })
+
+  let backendFetched = false
 
   // 1. Fetch from /categories?scope=STORE&sellerId=... when seller UUID is resolved
   if (activeSellerId) {
@@ -647,11 +650,12 @@ export async function getSellerStoreCategories(sellerId) {
         skipAuthRedirect: true,
       })
       const items = res?.items || res?.data?.items || res?.data || []
-      if (Array.isArray(items) && items.length > 0) {
+      if (Array.isArray(items)) {
+        backendFetched = true
         items
           .filter((cat) => {
             const catSeller = cat.sellerId || cat.seller_id
-            return !catSeller || catSeller === activeSellerId
+            return !catSeller || String(catSeller).toLowerCase() === String(activeSellerId).toLowerCase()
           })
           .forEach((cat) => {
             const key = String(cat.id)
@@ -697,6 +701,7 @@ export async function getSellerStoreCategories(sellerId) {
       serverRes?.data?.items ||
       (Array.isArray(serverRes?.data) ? serverRes.data : Array.isArray(serverRes) ? serverRes : [])
     if (Array.isArray(serverList)) {
+      backendFetched = true
       serverList.forEach((cat) => {
         let matchedKey = null
         for (const [key, existing] of combinedMap.entries()) {
@@ -732,6 +737,7 @@ export async function getSellerStoreCategories(sellerId) {
           combinedMap.set(matchedKey, {
             ...existing,
             ...cat,
+            sellerId: cat.sellerId || cat.seller_id || activeSellerId,
             globalCategoryId: gId || existing.globalCategoryId,
             globalCategoryName: proposed || serverGlobalName || existing.globalCategoryName || '',
             proposedCategoryPath: proposed || existing.proposedCategoryPath || null,
@@ -750,6 +756,7 @@ export async function getSellerStoreCategories(sellerId) {
             ...cat,
             id: cat.id || cat.storeCategoryId,
             storeCategoryId: cat.storeCategoryId || cat.id,
+            sellerId: cat.sellerId || cat.seller_id || activeSellerId,
             slug: cat.slug || toSlug(cat.name),
             globalCategoryId: gId,
             globalCategoryName: proposed || serverGlobalName,
@@ -763,7 +770,14 @@ export async function getSellerStoreCategories(sellerId) {
     // continue
   }
 
-  const merged = Array.from(combinedMap.values()).map((c) => {
+  // Filter strictly by activeSellerId if known
+  const filteredList = Array.from(combinedMap.values()).filter((c) => {
+    if (!activeSellerId) return true
+    const catSeller = c.sellerId || c.seller_id
+    return !catSeller || String(catSeller).toLowerCase() === String(activeSellerId).toLowerCase()
+  })
+
+  const merged = filteredList.map((c) => {
     const norm = normalizeCategoryToEnglish(c)
 
     // Align globalCategoryId with real Supabase globalCategoriesState if matched by name
@@ -786,11 +800,11 @@ export async function getSellerStoreCategories(sellerId) {
     return norm
   })
 
-  if (merged.length > 0) {
+  if (backendFetched || merged.length > 0) {
     sellerCategoriesState = merged
   }
 
-  return sellerCategoriesState
+  return merged
 }
 
 /**

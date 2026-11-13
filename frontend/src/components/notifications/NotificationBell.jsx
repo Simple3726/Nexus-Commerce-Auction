@@ -1,5 +1,5 @@
 import NotificationPreferencesModal from './NotificationPreferencesModal'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { useNotifications } from '../../context/NotificationContext'
 
 function formatRelativeTime(dateString) {
@@ -73,6 +73,33 @@ function getTypeBadge(type) {
   }
 }
 
+function getScopePill(scope) {
+  switch (scope) {
+    case 'SELLER':
+      return {
+        label: 'Kênh Bán',
+        cls: 'bg-amber-50 text-amber-700 border-amber-200',
+      }
+    case 'ADMIN':
+      return {
+        label: 'Quản trị',
+        cls: 'bg-rose-50 text-rose-700 border-rose-200',
+      }
+    case 'BUYER':
+      return {
+        label: 'Mua sắm',
+        cls: 'bg-blue-50 text-blue-700 border-blue-200',
+      }
+    case 'SYSTEM':
+      return {
+        label: 'Hệ thống',
+        cls: 'bg-purple-50 text-purple-700 border-purple-200',
+      }
+    default:
+      return null
+  }
+}
+
 export function NotificationBell() {
   const {
     notifications,
@@ -86,7 +113,7 @@ export function NotificationBell() {
 
   const [isOpen, setIsOpen] = useState(false)
   const [isPrefsModalOpen, setIsPrefsModalOpen] = useState(false)
-  const [filter, setFilter] = useState('ALL') // 'ALL' | 'UNREAD'
+  const [filter, setFilter] = useState('ALL') // 'ALL' | 'UNREAD' | 'SELLER' | 'BUYER'
   const dropdownRef = useRef(null)
 
   // Close dropdown on outside click
@@ -125,7 +152,7 @@ export function NotificationBell() {
       notification.type === 'AUCTION_CANCELLED'
         ? '/auctions'
         : notification.type === 'ORDER_PAID'
-          ? '/profile'
+          ? (notification.scope === 'SELLER' ? '/seller/orders' : '/orders')
           : null)
 
     if (targetPath) {
@@ -137,9 +164,24 @@ export function NotificationBell() {
     }
   }
 
-  const filteredNotifications = notifications.filter((n) =>
-    filter === 'UNREAD' ? !n.isRead : true
-  )
+  const sellerCount = useMemo(() => {
+    return notifications.filter(
+      (n) => n.scope === 'SELLER' || n.category === 'PRODUCTS' || n.category === 'STORE' || n.category === 'PROMOTIONS'
+    ).length
+  }, [notifications])
+
+  const filteredNotifications = useMemo(() => {
+    return notifications.filter((n) => {
+      if (filter === 'UNREAD') return !n.isRead
+      if (filter === 'SELLER') {
+        return n.scope === 'SELLER' || n.category === 'PRODUCTS' || n.category === 'STORE' || n.category === 'PROMOTIONS'
+      }
+      if (filter === 'BUYER') {
+        return n.scope === 'BUYER' || n.category === 'AUCTIONS' || n.category === 'ORDERS' || n.category === 'ESCROW'
+      }
+      return true
+    })
+  }, [notifications, filter])
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -188,11 +230,11 @@ export function NotificationBell() {
           </div>
 
           {/* Filter Tabs */}
-          <div className="flex border-b border-slate-100 px-4 pt-1 gap-4 text-xs font-semibold">
+          <div className="flex border-b border-slate-100 px-4 pt-1 gap-3 text-xs font-semibold overflow-x-auto scrollbar-none">
             <button
               type="button"
               onClick={() => setFilter('ALL')}
-              className={`pb-2 transition-colors cursor-pointer ${
+              className={`pb-2 transition-colors cursor-pointer whitespace-nowrap ${
                 filter === 'ALL'
                   ? 'text-primary border-b-2 border-primary font-bold'
                   : 'text-slate-500 hover:text-slate-800'
@@ -203,7 +245,7 @@ export function NotificationBell() {
             <button
               type="button"
               onClick={() => setFilter('UNREAD')}
-              className={`pb-2 transition-colors cursor-pointer ${
+              className={`pb-2 transition-colors cursor-pointer whitespace-nowrap ${
                 filter === 'UNREAD'
                   ? 'text-primary border-b-2 border-primary font-bold'
                   : 'text-slate-500 hover:text-slate-800'
@@ -211,6 +253,19 @@ export function NotificationBell() {
             >
               Chưa đọc ({unreadCount})
             </button>
+            {sellerCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilter('SELLER')}
+                className={`pb-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  filter === 'SELLER'
+                    ? 'text-amber-700 border-b-2 border-amber-600 font-bold'
+                    : 'text-slate-500 hover:text-amber-700'
+                }`}
+              >
+                Cửa hàng ({sellerCount})
+              </button>
+            )}
           </div>
 
           {/* Notification List */}
@@ -229,12 +284,13 @@ export function NotificationBell() {
                 </div>
                 <p className="text-xs font-medium text-slate-600">Không có thông báo nào</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Bạn sẽ nhận được thông báo về đấu giá và đơn hàng tại đây.
+                  Bạn sẽ nhận được thông báo về hoạt động tài khoản tại đây.
                 </p>
               </div>
             ) : (
               filteredNotifications.map((notif) => {
                 const badge = getTypeBadge(notif.type)
+                const scopePill = getScopePill(notif.scope)
                 return (
                   <div
                     key={notif.id}
@@ -253,15 +309,22 @@ export function NotificationBell() {
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-0.5">
-                        <h4
-                          className={`text-xs truncate ${
-                            !notif.isRead
-                              ? 'font-bold text-slate-900'
-                              : 'font-semibold text-slate-700'
-                          }`}
-                        >
-                          {notif.title}
-                        </h4>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {scopePill && (
+                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border shrink-0 ${scopePill.cls}`}>
+                              {scopePill.label}
+                            </span>
+                          )}
+                          <h4
+                            className={`text-xs truncate ${
+                              !notif.isRead
+                                ? 'font-bold text-slate-900'
+                                : 'font-semibold text-slate-700'
+                            }`}
+                          >
+                            {notif.title}
+                          </h4>
+                        </div>
                         <span className="text-[10px] text-slate-400 shrink-0">
                           {formatRelativeTime(notif.createdAt)}
                         </span>

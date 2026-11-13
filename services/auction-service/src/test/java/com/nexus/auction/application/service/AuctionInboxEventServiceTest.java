@@ -128,7 +128,7 @@ class AuctionInboxEventServiceTest {
     }
 
     @Test
-    @DisplayName("Luồng 4 & BR-14: Should transition SETTLED auction directly to UNPAID on order.cancelled.v1 (no runner-up fallback)")
+    @DisplayName("Luồng 4 & BR-14: Should transition SETTLED auction directly to UNPAID on confirmed buyer default order.cancelled.v1")
     void processEvent_whenOrderCancelled_marksUnpaidAndPublishesTimeoutEvent() {
         Auction settled = createSettledAuction();
         UUID eventId = UUID.randomUUID();
@@ -141,7 +141,10 @@ class AuctionInboxEventServiceTest {
                 eventId,
                 "order.cancelled.v1",
                 "commerce-service",
-                Map.of("auctionId", settled.getId().toString()),
+                Map.of(
+                        "auctionId", settled.getId().toString(),
+                        "reasonCode", "PAYMENT_TIMEOUT"
+                ),
                 "trace-cancel"
         );
 
@@ -159,6 +162,169 @@ class AuctionInboxEventServiceTest {
                 captor.capture()
         );
         assertThat(captor.getValue().auctionId()).isEqualTo(settled.getId());
+    }
+
+    @Test
+    @DisplayName("Fail-Closed Safety: When reason is null or blank, do NOT penalize buyer (marks CANCELLED, releases inventory)")
+    void processEvent_whenReasonIsNullOrBlank_failsClosedAndDoesNotPenalizeBuyer() {
+        Auction settled = createSettledAuction();
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InternalEventRequest req = new InternalEventRequest(
+                eventId,
+                "order.cancelled.v1",
+                "commerce-service",
+                Map.of("auctionId", settled.getId().toString()),
+                "trace-null-reason"
+        );
+
+        boolean processed = service.processEvent(req);
+
+        assertThat(processed).isTrue();
+        assertThat(settled.getStatus()).isEqualTo(AuctionStatus.CANCELLED);
+        verify(eventPublisher, never()).publish(any(), any(), eq(AuctionPaymentTimeout.TYPE), any());
+
+        ArgumentCaptor<AuctionCancelled> captor = ArgumentCaptor.forClass(AuctionCancelled.class);
+        verify(eventPublisher).publish(
+                eq("AUCTION"),
+                eq(settled.getId().toString()),
+                eq(AuctionCancelled.TYPE),
+                captor.capture()
+        );
+        assertThat(captor.getValue().auctionId()).isEqualTo(settled.getId());
+    }
+
+    @Test
+    @DisplayName("Fail-Closed Safety: When reason is Vietnamese free-text or unknown, do NOT penalize buyer")
+    void processEvent_whenReasonIsVietnameseOrUnknown_failsClosedAndDoesNotPenalizeBuyer() {
+        Auction settled = createSettledAuction();
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InternalEventRequest req = new InternalEventRequest(
+                eventId,
+                "order.cancelled.v1",
+                "commerce-service",
+                Map.of(
+                        "auctionId", settled.getId().toString(),
+                        "reason", "Khách hàng đổi ý, sản phẩm có vết xước khi kiểm kho"
+                ),
+                "trace-vietnamese-reason"
+        );
+
+        boolean processed = service.processEvent(req);
+
+        assertThat(processed).isTrue();
+        assertThat(settled.getStatus()).isEqualTo(AuctionStatus.CANCELLED);
+        verify(eventPublisher, never()).publish(any(), any(), eq(AuctionPaymentTimeout.TYPE), any());
+
+        ArgumentCaptor<AuctionCancelled> captor = ArgumentCaptor.forClass(AuctionCancelled.class);
+        verify(eventPublisher).publish(
+                eq("AUCTION"),
+                eq(settled.getId().toString()),
+                eq(AuctionCancelled.TYPE),
+                captor.capture()
+        );
+        assertThat(captor.getValue().auctionId()).isEqualTo(settled.getId());
+    }
+
+    @Test
+    @DisplayName("Actor Safety: When cancelledByRole is ADMIN or SYSTEM, do NOT penalize buyer")
+    void processEvent_whenCancelledByAdminOrSystemRole_doesNotPenalizeBuyer() {
+        Auction settled = createSettledAuction();
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InternalEventRequest req = new InternalEventRequest(
+                eventId,
+                "order.cancelled.v1",
+                "commerce-service",
+                Map.of(
+                        "auctionId", settled.getId().toString(),
+                        "cancelledByRole", "ADMIN",
+                        "reason", "Hủy theo yêu cầu thanh tra hệ thống"
+                ),
+                "trace-admin-role"
+        );
+
+        boolean processed = service.processEvent(req);
+
+        assertThat(processed).isTrue();
+        assertThat(settled.getStatus()).isEqualTo(AuctionStatus.CANCELLED);
+        verify(eventPublisher, never()).publish(any(), any(), eq(AuctionPaymentTimeout.TYPE), any());
+    }
+
+    @Test
+    @DisplayName("Non-buyer fault cancellation: When seller/admin cancels, transitions to CANCELLED and does NOT emit payment timeout penalty")
+    void processEvent_whenOrderCancelledBySeller_marksCancelledAndPublishesAuctionCancelled() {
+        Auction settled = createSettledAuction();
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InternalEventRequest req = new InternalEventRequest(
+                eventId,
+                "order.cancelled.v1",
+                "commerce-service",
+                Map.of(
+                        "auctionId", settled.getId().toString(),
+                        "reason", "Seller out of stock, order cancelled by seller"
+                ),
+                "trace-seller-cancel"
+        );
+
+        boolean processed = service.processEvent(req);
+
+        assertThat(processed).isTrue();
+        assertThat(settled.getStatus()).isEqualTo(AuctionStatus.CANCELLED);
+
+        // Verify AuctionCancelled was published instead of AuctionPaymentTimeout
+        verify(eventPublisher, never()).publish(any(), any(), eq(AuctionPaymentTimeout.TYPE), any());
+        ArgumentCaptor<AuctionCancelled> captor = ArgumentCaptor.forClass(AuctionCancelled.class);
+        verify(eventPublisher).publish(
+                eq("AUCTION"),
+                eq(settled.getId().toString()),
+                eq(AuctionCancelled.TYPE),
+                captor.capture()
+        );
+        assertThat(captor.getValue().auctionId()).isEqualTo(settled.getId());
+    }
+
+    @Test
+    @DisplayName("Idempotency: Duplicate order.cancelled.v1 when auction already UNPAID is skipped safely")
+    void processEvent_whenAuctionAlreadyUnpaid_skipsDuplicateOrderCancelled() {
+        Auction unpaid = createSettledAuction();
+        unpaid.markUnpaid(dbNow);
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(unpaid.getId())).thenReturn(Optional.of(unpaid));
+
+        InternalEventRequest req = new InternalEventRequest(
+                eventId,
+                "order.cancelled.v1",
+                "commerce-service",
+                Map.of("auctionId", unpaid.getId().toString()),
+                "trace-dup-cancel"
+        );
+
+        boolean processed = service.processEvent(req);
+
+        assertThat(processed).isTrue();
+        verify(auctionRepository, never()).save(any());
+        verify(eventPublisher, never()).publish(any(), any(), any(), any());
     }
 
     @Test

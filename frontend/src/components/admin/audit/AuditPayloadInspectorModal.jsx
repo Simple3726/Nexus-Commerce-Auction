@@ -68,36 +68,36 @@ export default function AuditPayloadInspectorModal({
         </div>
 
         <div className="p-6 overflow-y-auto space-y-4 text-xs font-sans">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-[#f4f4f0] p-3.5 rounded-xl border border-[#efeeea]">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 bg-[#f4f4f0] p-3.5 rounded-xl border border-[#efeeea]">
+            <div className="min-w-0">
               <div className="text-[10px] text-[#5f5e5e] uppercase font-bold tracking-wider">
                 Hành động
               </div>
-              <div className="font-mono font-bold text-[#1b1c1a] mt-0.5">
+              <div className="font-mono font-bold text-[#1b1c1a] mt-0.5 text-[11px] break-all leading-snug" title={log.action}>
                 {log.action}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-[10px] text-[#5f5e5e] uppercase font-bold tracking-wider">
                 Tác nhân
               </div>
-              <div className="font-semibold text-[#1b1c1a] truncate mt-0.5">
-                {log.actor.name}
+              <div className="font-semibold text-[#1b1c1a] truncate mt-0.5 text-xs" title={log.actor?.name || 'N/A'}>
+                {log.actor?.name || 'N/A'}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-[10px] text-[#5f5e5e] uppercase font-bold tracking-wider">
                 Nguồn mạng (IP)
               </div>
-              <div className="font-mono text-[#1b1c1a] mt-0.5">
+              <div className="font-mono text-[#1b1c1a] mt-0.5 truncate text-xs" title={log.ip}>
                 {log.ip}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-[10px] text-[#5f5e5e] uppercase font-bold tracking-wider">
                 Chế độ lưu trữ
               </div>
-              <div className="text-emerald-700 font-bold flex items-center gap-1.5 mt-0.5">
+              <div className="text-emerald-700 font-bold flex items-center gap-1.5 mt-0.5 text-xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
                 Niêm phong WORM
               </div>
@@ -152,7 +152,7 @@ export default function AuditPayloadInspectorModal({
             </button>
             <button
               type="button"
-              onClick={() => onDownloadCertificate(log)}
+              onClick={() => onDownloadCertificate && onDownloadCertificate(log)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-black hover:bg-gray-800 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">file_download</span>

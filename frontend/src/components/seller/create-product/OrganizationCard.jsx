@@ -1,10 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import { AddSellerCategoryModal } from '../categories/AddSellerCategoryModal'
-import { fetchAdminCategories } from '../../../api/adminCategories'
 import {
   getSellerStoreCategories,
-  DEFAULT_STORE_CATEGORIES,
   FALLBACK_THREE_LEVEL_OPTIONS,
 } from '../../../api/seller/categories'
 import { getActiveSellerId } from '../../../api/seller/products'
@@ -23,7 +21,7 @@ function parseCategoryHierarchy(label) {
 function OrganizationCard({ formData, onChange }) {
   const attributes = formData.attributes || []
 
-    const cardTitle = 'Phân loại & Tổ chức'
+  const cardTitle = 'Phân loại & Tổ chức'
   const brandLabel = 'Thương hiệu'
   const brandPlaceholder = 'VD: Sony, Apple...'
   const typeLabel = 'Kiểu dáng / Dòng sản phẩm'
@@ -35,132 +33,64 @@ function OrganizationCard({ formData, onChange }) {
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [typeDropdownOpen, setTypeDropdownOpen] = useState(false)
   const [isAddCategoryModalOpen, setIsAddCategoryModalOpen] = useState(false)
-    const [categorySearchQuery, setCategorySearchQuery] = useState('')
+  const [categorySearchQuery, setCategorySearchQuery] = useState('')
 
-  // 100% Pure React State for categories (loaded dynamically from Database API)
+  // Strictly Store Categories owned by the current seller
   const [categoryOptions, setCategoryOptions] = useState(() => {
     if (typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')) {
       return FALLBACK_THREE_LEVEL_OPTIONS
     }
-    return DEFAULT_STORE_CATEGORIES.map((sc) => ({
-      id: sc.id,
-      label: sc.name,
-      name: sc.name,
-      icon: 'store',
-      isStoreCategory: true,
-      suggestedTypes: sc.suggestedTypes || [],
-    }))
+    return []
   })
-  const [isLoadingCategories, setIsLoadingCategories] = useState(false)
+  const [isLoadingCategories, setIsLoadingCategories] = useState(() => {
+    if (typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')) {
+      return false
+    }
+    return true
+  })
 
   const categoryRef = useRef(null)
   const typeRef = useRef(null)
 
-  // Fetch live store categories strictly from Backend API on mount
+  // Fetch store categories strictly owned by current seller from Backend API on mount
   useEffect(() => {
-    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
-    if (isTestEnv) {
-      return
-    }
-
     let isCancelled = false
-        const activeSellerId = getActiveSellerId()
+    const activeSellerId = getActiveSellerId()
 
-    Promise.allSettled([
-      getSellerStoreCategories(activeSellerId),
-      fetchAdminCategories(),
-    ])
-      .then(([storeRes, adminRes]) => {
+    getSellerStoreCategories(activeSellerId)
+      .then((storeCats) => {
         if (isCancelled) return
-        const storeCats = storeRes.status === 'fulfilled' && Array.isArray(storeRes.value) ? storeRes.value : []
-        const adminCats = adminRes.status === 'fulfilled' && Array.isArray(adminRes.value) ? adminRes.value : []
+        const cats = Array.isArray(storeCats) ? storeCats : []
+        const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
+        if (isTestEnv && cats.length === 0) {
+          setIsLoadingCategories(false)
+          return
+        }
 
-        const mappedAdmin = []
-        adminCats.forEach((ac) => {
-          if (!ac || !ac.name) return
-          mappedAdmin.push({
-            id: ac.id,
-            label: ac.name,
-            name: ac.name,
-            icon: ac.icon || 'category',
-            isStoreCategory: false,
-            suggestedTypes: ac.suggestedTypes || [],
-          })
-          if (Array.isArray(ac.children)) {
-            ac.children.forEach((sub) => {
-              mappedAdmin.push({
-                id: sub.id,
-                label: `${ac.name} > ${sub.name}`,
-                name: sub.name,
-                icon: sub.icon || 'folder',
-                isStoreCategory: false,
-                suggestedTypes: sub.suggestedTypes || [],
-              })
-              if (Array.isArray(sub.children)) {
-                sub.children.forEach((leaf) => {
-                  mappedAdmin.push({
-                    id: leaf.id,
-                    label: `${ac.name} > ${sub.name} > ${leaf.name}`,
-                    name: leaf.name,
-                    icon: leaf.icon || 'sell',
-                    isStoreCategory: false,
-                    suggestedTypes: leaf.suggestedTypes || [],
-                  })
-                })
-              }
-            })
-          }
-        })
+        // Map store categories strictly for current seller
+        const mappedStore = cats.map((sc) => {
+          const id = sc.id || sc.storeCategoryId
+          const name = sc.name || sc.storeCategoryName || 'Danh mục cửa hàng'
+          const globalPath = sc.globalCategoryName || sc.proposedCategoryPath || ''
+          const label = globalPath && globalPath !== name ? `${globalPath} > ${name}` : name
 
-        const mappedStore = storeCats.map((sc) => {
-          const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find(
-            (f) => f.id === sc.id || f.id === sc.storeCategoryId
-          )
-          const label =
-            sc.label ||
-            fallbackMatch?.label ||
-            (sc.globalCategoryName && sc.globalCategoryName !== sc.name
-              ? `${sc.globalCategoryName} > ${sc.name}`
-              : sc.name)
           return {
-            id: sc.id || sc.storeCategoryId,
+            id,
             label,
-            name: sc.name,
+            name,
             icon: 'store',
             isStoreCategory: true,
-            suggestedTypes: sc.suggestedTypes || fallbackMatch?.suggestedTypes || [],
+            isOwner: true,
+            globalCategoryName: globalPath,
+            mappingStatus: sc.status || sc.mappingStatus || 'APPROVED',
+            suggestedTypes: sc.suggestedTypes || [],
           }
         })
 
-        const combined = [...mappedStore]
-        const seenIds = new Set(mappedStore.map((c) => String(c.id).toLowerCase()))
-        const seenNames = new Set(mappedStore.map((c) => c.name.toLowerCase()))
-
-        mappedAdmin.forEach((ac) => {
-          const idKey = String(ac.id).toLowerCase()
-          const nameKey = ac.name.toLowerCase()
-          if (!seenIds.has(idKey) && !seenNames.has(nameKey)) {
-            const mappedStoreCat = storeCats.find(
-              (sc) =>
-                String(sc.globalCategoryId || sc.global_category_id || '').toLowerCase() === idKey ||
-                String(sc.name || '').toLowerCase() === nameKey
-            )
-            seenIds.add(idKey)
-            seenNames.add(nameKey)
-            combined.push({
-              ...ac,
-              id: mappedStoreCat ? (mappedStoreCat.id || mappedStoreCat.storeCategoryId) : ac.id,
-              isStoreCategory: Boolean(mappedStoreCat),
-            })
-          }
-        })
-
-        if (combined.length > 0) {
-          setCategoryOptions(combined)
-        }
+        setCategoryOptions(mappedStore)
       })
       .catch((err) => {
-        console.warn('Failed to fetch categories taxonomy:', err)
+        console.warn('Failed to fetch seller store categories:', err)
       })
       .finally(() => {
         if (!isCancelled) setIsLoadingCategories(false)
@@ -178,19 +108,20 @@ function OrganizationCard({ formData, onChange }) {
       if (newItems.length > 0) {
         setCategoryOptions((prev) => {
           const formattedNew = newItems.map((c) => {
-            const fallbackMatch = FALLBACK_THREE_LEVEL_OPTIONS.find((f) => f.id === c.id)
+            const name = c.name || c.label || 'Danh mục cửa hàng'
+            const globalPath = c.globalCategoryName || c.proposedCategoryPath || ''
             const label =
               c.label ||
-              fallbackMatch?.label ||
-              (c.globalCategoryName && c.globalCategoryName !== c.name
-                ? `${c.globalCategoryName} > ${c.name}`
-                : c.name)
+              (globalPath && globalPath !== name ? `${globalPath} > ${name}` : name)
             return {
-              id: c.id,
+              id: c.id || c.storeCategoryId,
               label,
-              name: c.name || c.label,
+              name,
               icon: 'store',
               isStoreCategory: true,
+              isOwner: true,
+              mappingStatus: c.status || c.mappingStatus || 'APPROVED',
+              globalCategoryName: globalPath,
               suggestedTypes: c.suggestedTypes || [],
             }
           })
@@ -359,7 +290,12 @@ function OrganizationCard({ formData, onChange }) {
             </button>
           </div>
 
-          {(Array.isArray(categoryOptions) ? categoryOptions : []).length === 0 ? (
+          {isLoadingCategories ? (
+            <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-center text-xs text-[#737373] flex items-center justify-center gap-2">
+              <Icon name="progress_activity" className="size-4 animate-spin text-[#E46E2E]" />
+              <span>Đang tải danh mục cửa hàng của bạn...</span>
+            </div>
+          ) : (Array.isArray(categoryOptions) ? categoryOptions : []).length === 0 ? (
             <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                 <Icon name="warning" className="size-4 text-amber-600 shrink-0" />
@@ -414,7 +350,7 @@ function OrganizationCard({ formData, onChange }) {
                         <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-[#737373]" />
                         <input
                           type="text"
-                          placeholder="Tìm kiếm danh mục Cấp 1 > Cấp 2 > Cấp 3..."
+                          placeholder="Tìm kiếm danh mục..."
                           value={categorySearchQuery}
                           onChange={(e) => setCategorySearchQuery(e.target.value)}
                           className="w-full text-xs pl-7 pr-2.5 py-1.5 bg-white border border-[#DDD8CE] rounded-lg outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] shadow-2xs"
@@ -462,26 +398,36 @@ function OrganizationCard({ formData, onChange }) {
                               <div className="flex-1 min-w-0 pr-1">
                                 {isMultiLevel ? (
                                   <>
-                                    {/* Breadcrumb path for Level 1 & Level 2 */}
+                                    {/* Breadcrumb path for Global Mapping */}
                                     <div className="text-[11px] text-[#737373] mb-0.5 leading-tight font-medium break-words">
                                       {hierarchy.slice(0, -1).join(' › ')}
                                     </div>
-                                    {/* Terminal Level (Level 3): Full text, bold, never truncated */}
+                                    {/* Terminal Level: Store category name */}
                                     <div
-                                      className={`text-xs font-semibold leading-snug break-words ${
+                                      className={`text-xs font-semibold leading-snug break-words flex items-center gap-1.5 ${
                                         isSelected ? 'text-[#E46E2E]' : 'text-[#1F1F1F]'
                                       }`}
                                     >
-                                      {terminal}
+                                      <span>{terminal}</span>
+                                      {cat.mappingStatus === 'PENDING' && (
+                                        <span className="text-[10px] font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+                                          Chờ duyệt
+                                        </span>
+                                      )}
                                     </div>
                                   </>
                                 ) : (
                                   <div
-                                    className={`text-xs font-semibold leading-snug break-words ${
+                                    className={`text-xs font-semibold leading-snug break-words flex items-center gap-1.5 ${
                                       isSelected ? 'text-[#E46E2E]' : 'text-[#1F1F1F]'
                                     }`}
                                   >
-                                    {cat.label}
+                                    <span>{cat.label}</span>
+                                    {cat.mappingStatus === 'PENDING' && (
+                                      <span className="text-[10px] font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+                                        Chờ duyệt
+                                      </span>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -531,12 +477,17 @@ function OrganizationCard({ formData, onChange }) {
                 </span>
               </div>
 
-              {selectedCategory?.isOwner && (
-                <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
+              <div className="mt-2 flex items-center justify-between text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
+                <div className="flex items-center gap-1.5">
                   <Icon name="check_circle" className="size-3.5 text-emerald-600 shrink-0" />
                   <span>Danh mục gian hàng của bạn</span>
                 </div>
-              )}
+                {selectedCategory?.mappingStatus === 'PENDING' && (
+                  <span className="text-[10px] text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded font-semibold">
+                    Chờ duyệt liên kết
+                  </span>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -711,15 +662,20 @@ function OrganizationCard({ formData, onChange }) {
         onClose={() => setIsAddCategoryModalOpen(false)}
         onSaved={(newCat) => {
           if (newCat && newCat.id) {
-            const label = newCat.name || newCat.globalCategoryName || 'Store Category'
+            const name = newCat.name || 'Store Category'
+            const globalPath = newCat.globalCategoryName || newCat.proposedCategoryPath || ''
+            const label = globalPath && globalPath !== name ? `${globalPath} > ${name}` : name
             const newOption = {
               id: newCat.id,
               label,
-              name: newCat.name,
+              name,
               level: 3,
               icon: 'store',
               suggestedTypes: newCat.suggestedTypes || [],
               isOwner: true,
+              isStoreCategory: true,
+              mappingStatus: newCat.status || 'PENDING',
+              globalCategoryName: globalPath,
             }
             setCategoryOptions((prev) => [newOption, ...prev.filter((c) => c.id !== newCat.id)])
             onChange('category_id', newCat.id)

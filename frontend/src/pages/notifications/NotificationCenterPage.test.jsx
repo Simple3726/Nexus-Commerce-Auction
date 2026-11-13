@@ -138,4 +138,51 @@ describe('NotificationCenterPage Component (Member 3 Scope)', () => {
     expect(screen.getByText(/Không tìm thấy thông báo nào/i)).toBeInTheDocument()
     expect(screen.getByText(/Hộp thư thông báo của bạn đang hoàn toàn trống trải/i)).toBeInTheDocument()
   })
+
+  it('filters notifications by SELLER scope tab', () => {
+    const mixedNotifications = [
+      {
+        id: 'notif-seller-1',
+        type: 'PRODUCT_CREATED',
+        category: 'PRODUCTS',
+        scope: 'SELLER',
+        title: 'Sản phẩm mới đã duyệt',
+        content: 'Sản phẩm của bạn đã sẵn sàng.',
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'notif-buyer-1',
+        type: 'AUCTION_WON',
+        category: 'AUCTIONS',
+        scope: 'BUYER',
+        title: 'Bạn đã thắng đấu giá!',
+        content: 'Vui lòng thanh toán đơn hàng.',
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      },
+    ]
+
+    vi.spyOn(NotificationContextModule, 'useNotifications').mockReturnValue({
+      notifications: mixedNotifications,
+      unreadCount: 2,
+      loading: false,
+      markAsRead: mockMarkAsRead,
+      markAllAsRead: mockMarkAllAsRead,
+      deleteNotification: mockDeleteNotification,
+      clearAllRead: mockClearAllRead,
+      fetchNotifications: mockFetchNotifications,
+    })
+
+    render(<NotificationCenterPage />)
+
+    expect(screen.getByText('Sản phẩm mới đã duyệt')).toBeInTheDocument()
+    expect(screen.getByText('Bạn đã thắng đấu giá!')).toBeInTheDocument()
+
+    const sellerTab = screen.getByRole('button', { name: /^Cửa hàng & Bán hàng \(/i })
+    fireEvent.click(sellerTab)
+
+    expect(screen.getByText('Sản phẩm mới đã duyệt')).toBeInTheDocument()
+    expect(screen.queryByText('Bạn đã thắng đấu giá!')).not.toBeInTheDocument()
+  })
 })
