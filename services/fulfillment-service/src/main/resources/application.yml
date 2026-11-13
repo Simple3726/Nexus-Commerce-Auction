@@ -62,6 +62,8 @@ nexus:
   services:
     commerce:
       url: ${COMMERCE_SERVICE_URL:http://localhost:8083}
+    catalog:
+      url: ${CATALOG_SERVICE_URL:http://localhost:8082}
 
 # GHN (Giao Hang Nhanh). Default = Dev/Staging gateway. Production: https://online-gateway.ghn.vn/shiip/public-api
 # Secrets come from .env (GHN_TOKEN, GHN_SHOP_ID) - never commit them.

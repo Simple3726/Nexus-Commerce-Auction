@@ -28,6 +28,7 @@ export const CheckoutPage = () => {
 
   // Order & Form State
   const [selectedAddress, setSelectedAddress] = useState(() => {
+    if (typeof window === 'undefined') return null;
     try {
       const def = getProfileDefaultShippingAddress();
       if (def && !isMockAddress(def)) return def;
@@ -37,6 +38,8 @@ export const CheckoutPage = () => {
     return null;
   });
   const selectedAddressRef = useRef(selectedAddress);
+  const lastQuoteAttemptKeyRef = useRef('');
+  const shippingDebounceTimerRef = useRef(null);
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
   }, [selectedAddress]);
@@ -238,7 +241,7 @@ export const CheckoutPage = () => {
 
   // Query only. Confirmation is intentionally deferred until the buyer submits the order.
   const fetchShippingOptions = useCallback(
-    async (activeCheckoutId, addressInput, couponCode = null) => {
+    async (activeCheckoutId, addressInput) => {
       if (!activeCheckoutId) return;
       const currentReqId = ++shippingRequestIdRef.current;
       const hasValidAddress =
@@ -310,9 +313,6 @@ export const CheckoutPage = () => {
     },
     [reinitializeActiveCheckout]
   );
-
-  const lastQuoteAttemptKeyRef = useRef('');
-  const shippingDebounceTimerRef = useRef(null);
 
   useEffect(() => {
     parcelMetricsRef.current = parcelMetrics;
@@ -539,7 +539,9 @@ export const CheckoutPage = () => {
               candidateOpt = selectCandidateFromOptions(freshOpts);
               effectiveQuoteId = candidateOpt?.quoteId || freshOpts[0].quoteId;
             } else {
-              throw new Error('Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng thử lại sau.');
+              throw new Error('Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng thử lại sau.', {
+                cause: confirmErr,
+              });
             }
             activeSession = await confirmShipping(activeSession.checkoutId, {
               quoteId: effectiveQuoteId,

@@ -18,6 +18,7 @@ export default function EventToolbar({
   onResetFilters,
   availableActions = [],
   availableServices = [],
+  isRefreshing = false,
 }) {
   const searchInputRef = useRef(null)
 
@@ -61,10 +62,15 @@ export default function EventToolbar({
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] text-xs font-semibold transition-all cursor-pointer border border-[#e3e2df]"
+            disabled={isRefreshing}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] text-xs font-semibold transition-all cursor-pointer border border-[#e3e2df] ${
+              isRefreshing ? 'opacity-70 cursor-not-allowed' : ''
+            }`}
           >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-            <span>Làm mới</span>
+            <span className={`material-symbols-outlined text-[16px] ${isRefreshing ? 'animate-spin' : ''}`}>
+              refresh
+            </span>
+            <span>{isRefreshing ? 'Đang tải...' : 'Làm mới'}</span>
           </button>
 
           <button
@@ -174,10 +180,11 @@ export default function EventToolbar({
             className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#222222] text-xs rounded-lg py-1.5 pl-2.5 pr-7 focus:outline-none cursor-pointer border border-[#e3e2df]"
           >
             <option value="all">Tất cả mức độ</option>
+            <option value="CRITICAL">Nghiêm trọng (CRITICAL)</option>
+            <option value="WARN">Cảnh báo (WARN)</option>
             <option value="INFO">Thông tin (INFO)</option>
             <option value="SUCCESS">Thành công (SUCCESS)</option>
             <option value="AUDIT">Kiểm toán (AUDIT)</option>
-            <option value="WARN">Cảnh báo (WARN)</option>
           </select>
           <span className="material-symbols-outlined absolute right-1.5 top-1/2 -translate-y-1/2 text-[14px] text-[#434343] pointer-events-none">
             expand_more
@@ -190,6 +197,7 @@ export default function EventToolbar({
             onChange={(e) => onDateRangeFilterChange(e.target.value)}
             className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#222222] text-xs rounded-lg py-1.5 pl-2.5 pr-7 focus:outline-none cursor-pointer border border-[#e3e2df]"
           >
+            <option value="all">Toàn bộ thời gian</option>
             <option value="24h">24 giờ qua</option>
             <option value="today">Hôm nay</option>
             <option value="7d">7 ngày qua</option>

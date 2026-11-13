@@ -463,4 +463,23 @@ describe('CheckoutPage Integration Tests', () => {
       );
     });
   });
+
+  it('auto-populates and pre-selects default shipping address from user profile residence when address book is empty', async () => {
+    localStorage.setItem(
+      'nexus_user_profile',
+      JSON.stringify({
+        fullName: 'Nguyễn Văn A',
+        phone: '0987654321',
+        residences: '123 Đường Nguyễn Trãi, Phường 2, TP. Hồ Chí Minh',
+      })
+    );
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Địa chỉ giao hàng đã chọn/i)).toBeInTheDocument();
+      expect(screen.getByText(/Nguyễn Văn A • 0987654321/i)).toBeInTheDocument();
+      expect(screen.getByText(/123 Đường Nguyễn Trãi/i)).toBeInTheDocument();
+    });
+  });
 });

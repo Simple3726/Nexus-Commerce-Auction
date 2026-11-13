@@ -48,6 +48,10 @@ public class NotificationJpaEntity {
     @Column(name = "is_read", nullable = false)
     private boolean isRead;
 
+    @Column(name = "audience", nullable = false, length = 20)
+    @Builder.Default
+    private String audience = "BUYER";
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
