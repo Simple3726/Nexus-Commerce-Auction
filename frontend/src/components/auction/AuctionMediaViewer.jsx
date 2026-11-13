@@ -1,102 +1,214 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { Button } from '../ui';
 
-export const AuctionMediaViewer = ({ images = [] }) => {
+const formatPriceVnd = (amount) =>
+  `${new Intl.NumberFormat('vi-VN').format(Number(amount) || 0)} đ`;
+
+export const AuctionMediaViewer = ({
+  images = [],
+  title = '',
+  description = '',
+  startingPrice = 0,
+  currentPrice = 0,
+  viewerCount = 0,
+  bidderCount = 0,
+}) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
-  const [toastMessage, setToastMessage] = useState(null);
+  const [pricePhase, setPricePhase] = useState('starting'); // 'starting' -> 'strike' -> 'current'
+  const touchStartXRef = useRef(null);
 
-  const currentImage = images[activeImageIndex] || images[0] || {
-    url: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=85',
-    title: 'Ảnh chi tiết vật phẩm',
-    tag: 'Góc chính',
+  const hasPriceAnimation = Number(startingPrice) > 0 || Number(currentPrice) > 0;
+  const effectiveCurrentPrice =
+    Number(currentPrice) > 0 ? Number(currentPrice) : Number(startingPrice) || 0;
+
+  useEffect(() => {
+    if (!hasPriceAnimation) return undefined;
+
+    let t1;
+    let t2;
+    const runCycle = () => {
+      setPricePhase('starting');
+      t1 = setTimeout(() => setPricePhase('strike'), 1400);
+      t2 = setTimeout(() => setPricePhase('current'), 2400);
+    };
+
+    runCycle();
+    const interval = setInterval(runCycle, 5500);
+
+    return () => {
+      clearInterval(interval);
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [hasPriceAnimation, startingPrice, effectiveCurrentPrice]);
+
+  const safeImages =
+    Array.isArray(images) && images.length > 0
+      ? images
+      : [
+          {
+            url: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=85',
+            title: 'Ảnh chi tiết vật phẩm',
+            tag: 'Góc chính',
+          },
+        ];
+
+  const currentImage = safeImages[activeImageIndex] || safeImages[0];
+
+  const handlePrev = () => {
+    setActiveImageIndex((prev) => (prev - 1 + safeImages.length) % safeImages.length);
+    setIsZoomed(false);
   };
 
-  const handleShare = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
-      setToastMessage('Đã sao chép liên kết phiên đấu giá vào bộ nhớ tạm!');
-      setTimeout(() => setToastMessage(null), 2500);
+  const handleNext = () => {
+    setActiveImageIndex((prev) => (prev + 1) % safeImages.length);
+    setIsZoomed(false);
+  };
+
+  const handleTouchStart = (e) => {
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartXRef.current === null || safeImages.length <= 1) return;
+    const endX = e.changedTouches?.[0]?.clientX;
+    if (typeof endX !== 'number') return;
+    const diff = touchStartXRef.current - endX;
+    if (Math.abs(diff) > 40) {
+      if (diff > 0) handleNext();
+      else handlePrev();
     }
+    touchStartXRef.current = null;
   };
 
   return (
-    <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden relative shadow-2xs">
-      {/* Top Badges Overlay */}
-      <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-lowest/90 backdrop-blur-sm border border-surface-container-high text-on-surface text-xs font-medium shadow-2xs">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-          <span>Ảnh chụp kiểm định thực tế</span>
-        </span>
-      </div>
-
-      {/* Top Right Tool Buttons */}
-      <div className="absolute top-4 right-4 z-10 flex items-center space-x-2">
-        <button
-          type="button"
-          onClick={() => setIsZoomed(!isZoomed)}
-          className={`w-9 h-9 rounded-full backdrop-blur-sm border flex items-center justify-center shadow-2xs transition-colors cursor-pointer ${
-            isZoomed
-              ? 'bg-primary text-white border-primary'
-              : 'bg-white/90 border-surface-container-high text-on-surface hover:bg-white'
-          }`}
-          title={isZoomed ? 'Thu nhỏ' : 'Phóng to kiểm tra chi tiết'}
-        >
-          <span className="material-symbols-outlined text-[18px]">
-            {isZoomed ? 'zoom_out' : 'zoom_in'}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={handleShare}
-          className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm border border-surface-container-high text-on-surface flex items-center justify-center hover:bg-white shadow-2xs transition-colors cursor-pointer"
-          title="Chia sẻ lô đấu giá"
-        >
-          <span className="material-symbols-outlined text-[18px]">share</span>
-        </button>
-      </div>
-
-      {/* Share Toast */}
-      {toastMessage && (
-        <div className="absolute top-16 right-4 z-20 bg-inverse-surface text-inverse-on-surface text-xs font-medium px-3 py-1.5 rounded-lg shadow-md">
-          {toastMessage}
+    <div className="space-y-4">
+      {/* Title & Description Above Image Stage */}
+      {(title || description) && (
+        <div className="space-y-1.5 text-center sm:text-left px-1">
+          {title && (
+            <h1 className="text-xl sm:text-3xl font-bold text-on-surface leading-snug">
+              {title}
+            </h1>
+          )}
+          {description && (
+            <p className="text-xs sm:text-sm text-secondary max-w-3xl leading-relaxed">
+              {description}
+            </p>
+          )}
         </div>
       )}
 
-      {/* Hero Watch Image Display */}
-      <div className="w-full aspect-[4/3] sm:aspect-[16/11] relative group overflow-hidden bg-[#f4f4f0] select-none">
-        <img
-          src={currentImage.url}
-          alt={currentImage.title || 'Ảnh vật phẩm đấu giá'}
-          className={`w-full h-full object-cover transition-transform duration-700 ease-out ${
-            isZoomed ? 'scale-135 cursor-zoom-out' : 'group-hover:scale-105 cursor-zoom-in'
-          }`}
-          onClick={() => setIsZoomed(!isZoomed)}
-          onError={(e) => {
-            e.target.onerror = null;
-            e.target.src =
-              'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1400&q=85';
-          }}
-        />
-
-        {/* Subtle bottom shadow vignette to ensure caption readability on full-bleed images */}
-        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/60 via-black/20 to-transparent pointer-events-none" />
-
-        {/* Caption Overlay */}
-        <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center pointer-events-none text-xs gap-2 z-10">
-          <span className="bg-black/65 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/15 shadow-lg text-[11px] font-medium text-white">
-            {currentImage.title || 'Góc chụp chính diện'}
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className="bg-transparent border-0 overflow-hidden relative shadow-none"
+      >
+        {/* Top Right Viewer & Bidder Counts (replacing zoom/share buttons) */}
+        <div
+          aria-label="Thống kê người xem và người trả giá"
+          className="absolute top-3 right-3 z-10 flex items-center gap-4 text-xs sm:text-sm text-secondary font-medium"
+        >
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <span className="material-symbols-outlined text-[17px] text-brand">visibility</span>
+            <span>{Number(viewerCount) || 0} đã xem</span>
           </span>
-          <span className="bg-black/65 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/15 shadow-lg text-[11px] text-white/90 hidden sm:inline">
-            Ảnh chụp kiểm định thực tế • Độ phân giải siêu cận
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <span className="material-symbols-outlined text-[17px] text-brand">gavel</span>
+            <span>{Number(bidderCount) || 0} người đã trả giá</span>
           </span>
+        </div>
+
+        {/* Centered Hero Showcase Stage (no border, transparent background) */}
+        <div className="w-full h-[360px] sm:h-[440px] md:h-[500px] relative group overflow-hidden bg-transparent select-none flex items-center justify-center">
+          <img
+            src={currentImage.url}
+            alt={currentImage.title || title || 'Ảnh vật phẩm đấu giá'}
+            className={`w-full h-full object-contain transition-transform duration-500 ease-out p-2 sm:p-4 ${
+              isZoomed ? 'scale-135 cursor-zoom-out' : 'group-hover:scale-[1.02] cursor-zoom-in'
+            }`}
+            onClick={() => setIsZoomed(!isZoomed)}
+            onError={(e) => {
+              e.target.onerror = null;
+              e.target.src =
+                'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1400&q=85';
+            }}
+          />
+
+          {/* Bottom-Right Transparent Borderless Toggle Button */}
+          {/* Bottom-Right Price Transition Animation: Giá khởi điểm (gạch ngang) -> Giá cao nhất hiện tại */}
+          {hasPriceAnimation && (
+            <div
+              aria-live="polite"
+              className="absolute bottom-2 right-2 z-20 min-h-[48px] flex flex-col items-end justify-end text-right bg-transparent border-0 pointer-events-none select-none px-2 py-1"
+            >
+              <div className="relative inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-all duration-500">
+                <span
+                  className={`transition-colors duration-500 ${
+                    pricePhase === 'starting' ? 'text-on-surface' : 'text-secondary opacity-70'
+                  }`}
+                >
+                  Giá khởi điểm:{' '}
+                  <span className="tabular-nums font-semibold">{formatPriceVnd(startingPrice)}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-brand transition-all duration-500 ease-out ${
+                    pricePhase === 'starting' ? 'w-0 opacity-0' : 'w-full opacity-100'
+                  }`}
+                />
+              </div>
+
+              <div
+                className={`overflow-hidden transition-all duration-500 ease-out ${
+                  pricePhase === 'current'
+                    ? 'max-h-10 opacity-100 translate-y-0 mt-0.5'
+                    : 'max-h-0 opacity-0 translate-y-2'
+                }`}
+              >
+                <div className="text-xs sm:text-sm font-bold text-brand flex items-center justify-end gap-1.5">
+                  <span>Giá cao nhất hiện tại:</span>
+                  <span className="text-sm sm:text-base tabular-nums">
+                    {formatPriceVnd(effectiveCurrentPrice)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Prev / Next Navigation Arrows */}
+          {safeImages.length > 1 && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={handlePrev}
+                aria-label="Ảnh trước"
+                className="absolute left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-brand shadow-xs transition-opacity cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={handleNext}
+                aria-label="Ảnh tiếp theo"
+                className="absolute right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-brand shadow-xs transition-opacity cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Gallery Thumbnail Strip */}
-      <div className="p-3 sm:p-4 bg-surface-container-lowest border-t border-surface-container-high grid grid-cols-5 gap-2 sm:gap-3">
-        {images.map((img, idx) => {
-          const isActive = idx === activeImageIndex;
-          return (
+      {/* Centered Pagination Dots */}
+      {safeImages.length > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          {safeImages.map((img, idx) => (
             <button
               key={img.id || idx}
               type="button"
@@ -104,29 +216,16 @@ export const AuctionMediaViewer = ({ images = [] }) => {
                 setActiveImageIndex(idx);
                 setIsZoomed(false);
               }}
-              className={`relative rounded-lg overflow-hidden aspect-square flex flex-col items-center justify-center p-1 group transition-all cursor-pointer ${
-                isActive
-                  ? 'border-2 border-brand ring-2 ring-brand/20 bg-surface-container-lowest shadow-2xs'
-                  : 'border border-surface-container-high hover:border-brand/60 bg-[#f4f4f0]'
+              aria-label={`Chọn ảnh ${idx + 1}`}
+              className={`h-2.5 rounded-full transition-all cursor-pointer ${
+                idx === activeImageIndex
+                  ? 'w-7 bg-brand'
+                  : 'w-2.5 bg-surface-container-highest hover:bg-secondary/50'
               }`}
-            >
-              <img
-                src={img.url}
-                alt={img.tag || img.title || `Góc ${idx + 1}`}
-                className="w-full h-full object-cover rounded"
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src =
-                    'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80';
-                }}
-              />
-              <span className="absolute bottom-1 inset-x-1 text-center bg-black/70 text-white text-[9px] py-0.5 rounded font-medium truncate px-1">
-                {img.tag || `Góc ${idx + 1}`}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 };
