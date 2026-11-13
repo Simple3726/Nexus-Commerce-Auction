@@ -517,6 +517,7 @@ export const CheckoutAddAddressModal = ({
       recipientName: true,
       phone: true,
       addressLine: true,
+      ward: true,
       city: true,
       country: true,
     });
@@ -755,7 +756,7 @@ export const CheckoutAddAddressModal = ({
 
                     <div className="space-y-1">
                       <Label htmlFor="checkout-address-ward-select" className="text-[11px]">
-                        Phường / Xã
+                        Phường / Xã <span className="text-rose-500">*</span>
                       </Label>
                       <Select
                         id="checkout-address-ward-select"
@@ -775,6 +776,12 @@ export const CheckoutAddAddressModal = ({
                         ]}
                         className="h-9 text-xs"
                       />
+                      {touched.ward && errors.ward && (
+                        <p className="text-xs text-rose-600 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">error</span>
+                          <span>{errors.ward}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
                 ) : (

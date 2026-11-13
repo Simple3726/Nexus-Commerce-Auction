@@ -164,5 +164,95 @@ describe('user API profile persistence', () => {
         method: 'DELETE',
       });
     });
+
+    it('deduplicates concurrent in-flight calls and caches getAddresses to prevent request loops', async () => {
+      const { getAddresses, invalidateAddressesCache } = await import('./user');
+      const client = await import('./client');
+
+      invalidateAddressesCache();
+
+      const mockList = [
+        {
+          id: '55555555-5555-5555-5555-555555555555',
+          label: 'Default Home',
+          recipient_name: 'Nguyen Van C',
+          phone_number: '0909090909',
+          province: 'Hồ Chí Minh',
+          ward: 'Bến Nghé',
+          street_address: '1 Đồng Khởi',
+          is_default: true,
+        },
+      ];
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockList);
+
+      // Call getAddresses 3 times concurrently
+      const [res1, res2, res3] = await Promise.all([
+        getAddresses(),
+        getAddresses(),
+        getAddresses(),
+      ]);
+
+      // Exactly ONE network request should have been fired
+      expect(requestSpy).toHaveBeenCalledTimes(1);
+      expect(res1).toHaveLength(1);
+      expect(res2).toHaveLength(1);
+      expect(res3).toHaveLength(1);
+
+      // Subsequent call within cache TTL should still not fire another network request
+      const res4 = await getAddresses();
+      expect(requestSpy).toHaveBeenCalledTimes(1);
+      expect(res4).toHaveLength(1);
+
+      // Forcing refresh or invalidating cache should trigger a new network call
+      invalidateAddressesCache();
+      const res5 = await getAddresses();
+      expect(requestSpy).toHaveBeenCalledTimes(2);
+      expect(res5).toHaveLength(1);
+    });
+
+    it('extracts and parses residence address from user profile when address book is empty', async () => {
+      const { getProfileShippingAddresses, getProfileDefaultShippingAddress, getAddresses, invalidateAddressesCache } = await import('./user');
+      const client = await import('./client');
+
+      invalidateAddressesCache();
+      localStorage.setItem(
+        'nexus_user_profile',
+        JSON.stringify({
+          fullName: 'Nguyễn Văn A',
+          phone: '0987654321',
+          residences: '123 Đường Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh',
+        })
+      );
+
+      const profileAddresses = getProfileShippingAddresses();
+      expect(profileAddresses).toHaveLength(1);
+      expect(profileAddresses[0]).toMatchObject({
+        fullName: 'Nguyễn Văn A',
+        phone: '0987654321',
+        street: '123 Đường Nguyễn Trãi',
+        ward: 'Phường 2',
+        district: 'Quận 5',
+        city: 'TP. Hồ Chí Minh',
+        isDefault: true,
+      });
+
+      const defaultAddr = getProfileDefaultShippingAddress();
+      expect(defaultAddr).not.toBeNull();
+      expect(defaultAddr.street).toBe('123 Đường Nguyễn Trãi');
+
+      // When remote backend returns empty [], getAddresses falls back to profile residence
+      vi.spyOn(client, 'request').mockResolvedValue([]);
+      const remoteFallback = await getAddresses(true);
+      expect(remoteFallback).toHaveLength(1);
+      expect(remoteFallback[0].street).toBe('123 Đường Nguyễn Trãi');
+    });
+
+    it('returns empty array when user profile has no residence or address data', async () => {
+      const { getProfileShippingAddresses, getProfileDefaultShippingAddress } = await import('./user');
+      localStorage.clear();
+      expect(getProfileShippingAddresses()).toEqual([]);
+      expect(getProfileDefaultShippingAddress()).toBeNull();
+    });
   });
 });

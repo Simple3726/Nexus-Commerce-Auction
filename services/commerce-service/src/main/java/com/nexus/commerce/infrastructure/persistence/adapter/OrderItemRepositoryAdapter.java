@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -26,6 +27,14 @@ public class OrderItemRepositoryAdapter implements OrderItemRepository {
         OrderItemJpaEntity entity = toEntity(orderItem);
         OrderItemJpaEntity saved = repository.save(entity);
         return toDomain(saved);
+    }
+
+    @Override
+    public Optional<OrderItem> findById(UUID orderItemId) {
+        if (orderItemId == null) {
+            return Optional.empty();
+        }
+        return repository.findById(orderItemId).map(this::toDomain);
     }
 
     @Override

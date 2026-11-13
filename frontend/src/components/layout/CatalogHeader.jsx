@@ -17,25 +17,49 @@ import {
 import { formatVND } from '../../utils/currency';
 import { toProductPath } from '../../utils/productSlug';
 
+function isGenericMxhName(n) {
+  if (!n || typeof n !== 'string') return true;
+  const s = n.trim();
+  return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === '';
+}
+
+function getCleanHeaderDisplayName(u) {
+  if (!u) return 'Người dùng';
+  const clean = (val) => (!isGenericMxhName(val) ? val.trim() : null);
+  return (
+    clean(u.alias) ||
+    clean(u.fullName) ||
+    clean(u.displayName) ||
+    clean(u.name) ||
+    (u.email && u.email !== 'user@nexus.io' ? u.email.split('@')[0] : 'Thành viên')
+  );
+}
+
 function getStoredUser(propUser) {
   if (propUser) {
-    const effectiveName = propUser.alias || propUser.displayName || propUser.name;
     let localEmail = '';
+    let localFullName = '';
+    let localAlias = '';
     if (typeof window !== 'undefined') {
       try {
         const p = JSON.parse(window.sessionStorage?.getItem('nexus_user_profile') || window.localStorage?.getItem('nexus_user_profile') || '{}');
         const u = JSON.parse(window.sessionStorage?.getItem('nexus_user') || window.localStorage?.getItem('nexus_user') || '{}');
         localEmail = p.email || u.email || '';
+        localFullName = p.fullName || u.fullName || '';
+        localAlias = p.alias || u.alias || '';
       } catch {
         localEmail = '';
       }
     }
+    const propName = !isGenericMxhName(propUser.alias) ? propUser.alias : (!isGenericMxhName(propUser.displayName) ? propUser.displayName : (!isGenericMxhName(propUser.name) ? propUser.name : null));
+    const effectiveName = propName || (!isGenericMxhName(localFullName) ? localFullName : null) || (!isGenericMxhName(localAlias) ? localAlias : null) || (propUser.email || localEmail ? (propUser.email || localEmail).split('@')[0] : 'Thành viên');
     const cleanAvatar = getValidAvatar(propUser.avatar, effectiveName);
     return {
       ...propUser,
       name: effectiveName,
-      alias: propUser.alias || propUser.displayName || effectiveName,
+      alias: effectiveName,
       displayName: effectiveName,
+      fullName: localFullName || effectiveName,
       email: propUser.email || localEmail || '',
       avatar: cleanAvatar,
     };
@@ -314,6 +338,7 @@ export const CatalogHeader = ({
   const categoryMenuRef = useRef(null);
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
+  const hasFetchedProfileRef = useRef(false);
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches());
@@ -442,6 +467,11 @@ export const CatalogHeader = ({
     : null;
 
   const currentUser = effectivePropUser || syncedUser || getStoredUser(null);
+  const headerDisplayName = getCleanHeaderDisplayName(currentUser);
+  const headerAvatar = getValidAvatar(
+    currentUser?.avatar && !currentUser.avatar.includes('>U</text>') ? currentUser.avatar : null,
+    headerDisplayName
+  );
 
   useEffect(() => {
     const handleUserUpdate = (e) => {
@@ -449,13 +479,17 @@ export const CatalogHeader = ({
       if (detail) {
         setSyncedUser((prev) => {
           const fallback = getStoredUser(null) || {};
-          const effectiveName = detail.alias || detail.displayName || detail.name || prev?.alias || prev?.displayName || prev?.name || fallback.alias || fallback.name;
+          const isGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
+          const cleanDetailName = !isGeneric(detail.alias) ? detail.alias : (!isGeneric(detail.displayName) ? detail.displayName : (!isGeneric(detail.name) ? detail.name : (!isGeneric(detail.fullName) ? detail.fullName : null)));
+          const cleanPrevName = !isGeneric(prev?.alias) ? prev?.alias : (!isGeneric(prev?.displayName) ? prev?.displayName : (!isGeneric(prev?.name) ? prev?.name : null));
+          const cleanFallbackName = !isGeneric(fallback.alias) ? fallback.alias : (!isGeneric(fallback.name) ? fallback.name : null);
+          const effectiveName = cleanDetailName || cleanPrevName || cleanFallbackName || (detail.email || prev?.email || fallback.email ? (detail.email || prev?.email || fallback.email).split('@')[0] : 'Thành viên');
           return {
             ...(prev || fallback),
             ...detail,
             name: effectiveName,
-            fullName: detail.fullName || prev?.fullName || fallback.fullName,
-            alias: detail.alias || prev?.alias || fallback.alias || effectiveName,
+            fullName: detail.fullName || prev?.fullName || fallback.fullName || effectiveName,
+            alias: effectiveName,
             displayName: effectiveName,
             avatar: getValidAvatar(detail.avatar || prev?.avatar || fallback.avatar, effectiveName),
             email: detail.email || prev?.email || fallback.email,
@@ -508,7 +542,8 @@ export const CatalogHeader = ({
 
     // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
     const token = getAccessToken();
-    if (token) {
+    if (token && !hasFetchedProfileRef.current) {
+      hasFetchedProfileRef.current = true;
       getUserProfile()
         .then((res) => {
           if (res?.success && res.data) {
@@ -521,11 +556,27 @@ export const CatalogHeader = ({
                 res.data.role ||
                 'BUYER'
               ).toUpperCase();
-              const buyerName = res.data.alias || prev?.alias || prev?.name || fallback.alias || fallback.name || res.data.fullName;
-              return {
+              const isGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
+              const cleanAlias = !isGeneric(res.data.alias) ? res.data.alias : null;
+              const cleanFullName = !isGeneric(res.data.fullName) ? res.data.fullName : null;
+              const cleanPrevAlias = !isGeneric(prev?.alias) ? prev?.alias : null;
+              const cleanPrevName = !isGeneric(prev?.name) ? prev?.name : null;
+              const cleanFallbackAlias = !isGeneric(fallback.alias) ? fallback.alias : null;
+              const cleanFallbackName = !isGeneric(fallback.name) ? fallback.name : null;
+
+              const buyerName =
+                cleanAlias ||
+                cleanFullName ||
+                cleanPrevAlias ||
+                cleanPrevName ||
+                cleanFallbackAlias ||
+                cleanFallbackName ||
+                (res.data.email ? res.data.email.split('@')[0] : 'Thành viên');
+
+              const nextUser = {
                 ...(prev || fallback),
                 name: buyerName,
-                fullName: res.data.fullName || prev?.fullName || fallback.fullName,
+                fullName: cleanFullName || prev?.fullName || fallback.fullName || buyerName,
                 alias: buyerName,
                 displayName: buyerName,
                 email: res.data.email || prev?.email || fallback.email,
@@ -533,6 +584,20 @@ export const CatalogHeader = ({
                 role: effectiveRole,
                 storeName: res.data.storeName || prev?.storeName || fallback.storeName,
               };
+
+              // Persist clean profile to storage so subsequent page reloads show the account name instantly
+              if (typeof window !== 'undefined') {
+                try {
+                  window.sessionStorage?.setItem('nexus_user', JSON.stringify(nextUser));
+                  window.localStorage?.setItem('nexus_user', JSON.stringify(nextUser));
+                  window.sessionStorage?.setItem('nexus_user_profile', JSON.stringify(res.data));
+                  window.localStorage?.setItem('nexus_user_profile', JSON.stringify(res.data));
+                } catch {
+                  // ignore
+                }
+              }
+
+              return nextUser;
             });
           }
         })
@@ -1172,16 +1237,16 @@ export const CatalogHeader = ({
                 title="Menu tài khoản"
               >
                 <img
-                  src={getValidAvatar(currentUser.avatar, currentUser.alias || currentUser.displayName || currentUser.name || 'User')}
-                  alt={currentUser.alias || currentUser.displayName || currentUser.name || 'Người dùng'}
+                  src={headerAvatar}
+                  alt={headerDisplayName}
                   className="w-7 h-7 rounded-full object-cover border border-slate-200 ring-1 ring-primary/20 group-hover:ring-primary transition-all duration-150"
                   onError={(e) => {
                     e.target.onerror = null;
-                    e.target.src = getDefaultAvatar(currentUser.alias || currentUser.displayName || currentUser.name || 'User');
+                    e.target.src = getDefaultAvatar(headerDisplayName);
                   }}
                 />
                 <span className="text-sm font-semibold text-on-surface hidden md:inline">
-                  {currentUser.alias || currentUser.displayName || currentUser.name || currentUser.email?.split('@')[0] || 'Người dùng'}
+                  {headerDisplayName}
                 </span>
                 <span
                   className={`material-symbols-outlined text-[1.125rem] text-secondary group-hover:text-on-surface transition-transform duration-150 ${
@@ -1197,7 +1262,7 @@ export const CatalogHeader = ({
                 <div className="absolute right-0 mt-2 w-64 min-w-[250px] bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-3.5 py-2 border-b border-slate-100">
                     <p className="text-xs font-semibold text-slate-800 truncate">
-                      {currentUser.alias || currentUser.displayName || currentUser.name || currentUser.email?.split('@')[0] || 'Người dùng'}
+                      {headerDisplayName}
                     </p>
                     <p className="text-[11px] text-slate-500 truncate">
                       {currentUser.email && currentUser.email !== 'user@nexus.io'

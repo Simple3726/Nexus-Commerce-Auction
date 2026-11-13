@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -64,18 +65,29 @@ class OrderControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/orders returns 403 Forbidden when authenticated as SELLER")
-    void placeOrder_sellerRole_returns403() throws Exception {
+    @DisplayName("POST /api/v1/orders returns 201 Created when authenticated as SELLER (sellers can buy)")
+    void placeOrder_sellerRole_returns201() throws Exception {
         UUID sellerId = UUID.randomUUID();
-        CreateOrderRequest request = new CreateOrderRequest(UUID.randomUUID(), null, null, null, null);
+        UUID checkoutId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        CreateOrderRequest request = new CreateOrderRequest(checkoutId, "test-idemp", "{\"street\":\"123 Street\"}", "VNPAY", "Handle with care");
+        OrderResponse expectedResponse = new OrderResponse(
+                orderId, "ORD-20261103-A1B2", checkoutId, sellerId, "CART",
+                OrderStatus.PENDING_PAYMENT, "VND",
+                BigDecimal.valueOf(300000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(300000),
+                "{\"street\":\"123 Street\"}", List.of(), null, null, null, null,
+                Instant.now(), Instant.now()
+        );
+
+        when(orderApplicationService.placeOrder(eq(sellerId), any(CreateOrderRequest.class), any()))
+                .thenReturn(expectedResponse);
 
         mockMvc.perform(post("/api/v1/orders")
                         .with(jwt().jwt(builder -> builder.claim("sub", sellerId.toString()).claim("role", "SELLER")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("COMMERCE_FORBIDDEN_BUYER_ONLY"));
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true));
     }
 
     @Test
@@ -216,6 +228,27 @@ class OrderControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("COMMERCE_ORDER_IDEMPOTENCY_CONFLICT"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/orders returns orders when authenticated as SELLER")
+    void getOrders_sellerRole_returnsList() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        OrderResponse expected = new OrderResponse(
+                UUID.randomUUID(), "ORD-20261103-A1B3", UUID.randomUUID(), sellerId, "CART",
+                OrderStatus.CONFIRMED, "VND",
+                BigDecimal.valueOf(200000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(200000),
+                "Address", List.of(), null, null, null, null, Instant.now(), Instant.now(), null
+        );
+
+        when(orderApplicationService.getBuyerOrders(eq(sellerId), any(), anyInt(), anyInt()))
+                .thenReturn(List.of(expected));
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .with(jwt().jwt(builder -> builder.claim("sub", sellerId.toString()).claim("role", "SELLER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].orderNumber").value("ORD-20261103-A1B3"));
     }
 
     @Test

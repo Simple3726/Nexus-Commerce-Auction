@@ -1,13 +1,14 @@
-import { isSellerWorkspace } from '../../utils/auth';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
-import { CheckoutStepForm } from '../../components/checkout/CheckoutStepForm';
+import { CheckoutStepForm, isMockAddress } from '../../components/checkout/CheckoutStepForm';
 import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { getCartItems, clearCart } from '../../utils/cart';
 import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
-import { getAccessToken } from '../../api/client';
+import { getAccessToken, getRefreshToken } from '../../api/client';
+import { getAuthUser } from '../../utils/auth';
+import { getProfileDefaultShippingAddress } from '../../api/user';
 import { calculateParcelMetrics } from '../../api/shipping';
 import { getProductById } from '../../api/catalog';
 import { getProductPricingCache } from '../../api/seller/products';
@@ -22,13 +23,23 @@ import {
 } from '../../api/commerce';
 
 export const CheckoutPage = () => {
-  const isSeller = isSellerWorkspace();
   // Step State: 'checkout' (1) | 'success' (3). VNPAY leaves the app for the gateway between them.
   const [currentStep, setCurrentStep] = useState('checkout');
 
   // Order & Form State
-  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [selectedAddress, setSelectedAddress] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const def = getProfileDefaultShippingAddress();
+      if (def && !isMockAddress(def)) return def;
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const selectedAddressRef = useRef(selectedAddress);
+  const lastQuoteAttemptKeyRef = useRef('');
+  const shippingDebounceTimerRef = useRef(null);
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
   }, [selectedAddress]);
@@ -204,6 +215,10 @@ export const CheckoutPage = () => {
 
   // Calculate parcel weight & dimensions for GHN shipping quotes
   const parcelMetrics = useMemo(() => calculateParcelMetrics(items), [items]);
+  const parcelMetricsReady = useMemo(() => {
+    const itemIds = items.map((item) => String(item.id || item.productId || '').toLowerCase()).filter(Boolean);
+    return itemIds.length === 0 || itemIds.every((id) => productParcelCache[id]);
+  }, [items, productParcelCache]);
   const parcelMetricsRef = useRef(parcelMetrics);
   const lastQuotedWeightKeyRef = useRef('');
 
@@ -224,19 +239,26 @@ export const CheckoutPage = () => {
     return freshSession;
   }, []);
 
-  // Query shipping options from commerce-service (/api/v1/checkout/:id/shipping-options)
-  const fetchAndConfirmShippingOptions = useCallback(
-    async (activeCheckoutId, addressInput, couponCode = null) => {
+  // Query only. Confirmation is intentionally deferred until the buyer submits the order.
+  const fetchShippingOptions = useCallback(
+    async (activeCheckoutId, addressInput) => {
       if (!activeCheckoutId) return;
       const currentReqId = ++shippingRequestIdRef.current;
       const hasValidAddress =
         addressInput && (addressInput.street || addressInput.addressLine || addressInput.streetAddress);
-      if (!hasValidAddress) {
+      if (!hasValidAddress || isMockAddress(addressInput)) {
         setShippingQuoteStatus('fulfillment_pending');
         return;
       }
       setShippingQuoteStatus('loading');
       setShippingQuoteError('');
+
+      // Mark this attempt key to avoid redundant debounced trigger
+      const currentMetrics = parcelMetricsRef.current || {};
+      const weightKey = `${currentMetrics.totalWeightGrams || 500}_${currentMetrics.lengthCm || 20}_${currentMetrics.widthCm || 15}_${currentMetrics.heightCm || 10}`;
+      const addrKey = `${addressInput.id || ''}_${addressInput.street || addressInput.addressLine || ''}_${addressInput.ward || ''}_${addressInput.district || ''}_${addressInput.city || addressInput.province || ''}`;
+      lastQuoteAttemptKeyRef.current = `${activeCheckoutId}_${addrKey}_${weightKey}`;
+      lastQuotedWeightKeyRef.current = weightKey;
 
       let currentCheckoutId = activeCheckoutId;
 
@@ -274,34 +296,17 @@ export const CheckoutPage = () => {
           setShippingQuoteStatus('ready');
           const defaultOpt = options.find((o) => o.isDefault) || options[0];
           setDeliveryMethod(defaultOpt.id);
-
-          try {
-            const confirmed = await confirmShipping(currentCheckoutId, {
-              quoteId: defaultOpt.quoteId,
-              carrierCode: defaultOpt.carrierCode,
-              serviceTypeCode: defaultOpt.serviceTypeCode,
-              shippingAddress: addressInput,
-              couponCode,
-            });
-            if (currentReqId === shippingRequestIdRef.current) {
-              setCheckoutSession(confirmed);
-              setCheckoutError('');
-            }
-          } catch (confirmErr) {
-            if (currentReqId === shippingRequestIdRef.current) {
-              setCheckoutError(confirmErr?.message || '');
-            }
-          }
         } else {
+          setShippingOptions([]);
           setShippingQuoteStatus('fulfillment_pending');
+          setShippingQuoteError('Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng thử lại.');
         }
       } catch (err) {
         if (currentReqId === shippingRequestIdRef.current) {
+          setShippingOptions([]);
           setShippingQuoteStatus('fulfillment_pending');
           setShippingQuoteError(
-            err?.code === 'FULFILLMENT_SERVICE_UNAVAILABLE'
-              ? 'Fulfillment Service chưa trả báo giá vận chuyển (FULFILLMENT_SERVICE_UNAVAILABLE). Đang hiển thị phí vận chuyển tiêu chuẩn.'
-              : ''
+            err?.message || 'Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng kiểm tra lại địa chỉ hoặc thử lại.'
           );
         }
       }
@@ -315,22 +320,45 @@ export const CheckoutPage = () => {
     const activeAddr = selectedAddressRef.current || selectedAddress;
     const hasAddr = activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward);
 
-    if (checkoutSession?.checkoutId && hasAddr) {
-      if (lastQuotedWeightKeyRef.current !== weightKey || shippingOptions.length === 0) {
+    if (checkoutSession?.checkoutId && hasAddr && parcelMetricsReady) {
+      const addrKey = `${activeAddr.id || ''}_${activeAddr.street || activeAddr.addressLine || ''}_${activeAddr.ward || ''}_${activeAddr.district || ''}_${activeAddr.city || activeAddr.province || ''}`;
+      const quoteAttemptKey = `${checkoutSession.checkoutId}_${addrKey}_${weightKey}`;
+
+      if (lastQuoteAttemptKeyRef.current !== quoteAttemptKey) {
+        lastQuoteAttemptKeyRef.current = quoteAttemptKey;
         lastQuotedWeightKeyRef.current = weightKey;
-        fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
+
+        if (shippingDebounceTimerRef.current) {
+          clearTimeout(shippingDebounceTimerRef.current);
+        }
+        shippingDebounceTimerRef.current = setTimeout(() => {
+          shippingDebounceTimerRef.current = null;
+          fetchShippingOptions(checkoutSession.checkoutId, activeAddr);
+        }, 150);
       }
     } else {
       lastQuotedWeightKeyRef.current = weightKey;
     }
-  }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, shippingOptions.length, fetchAndConfirmShippingOptions]);
+  }, [parcelMetrics, parcelMetricsReady, checkoutSession?.checkoutId, selectedAddress, fetchShippingOptions]);
+
+  // Only clear a pending quote on unmount. Clearing on every dep change would drop the scheduled
+  // request (the dedupe key above already marked it as "attempted"), so shipping would never be quoted.
+  useEffect(
+    () => () => {
+      if (shippingDebounceTimerRef.current) {
+        clearTimeout(shippingDebounceTimerRef.current);
+      }
+    },
+    []
+  );
 
   // Initialize checkout session once on mount when authenticated
   const initAttemptedRef = useRef(false);
 
   const initSession = useCallback(
     async (options = {}) => {
-      if (!getAccessToken()) return;
+      const hasAuth = Boolean(getAccessToken() || getRefreshToken() || getAuthUser());
+      if (!hasAuth) return;
       setIsInitializingSession(true);
       setCheckoutError('');
 
@@ -349,8 +377,8 @@ export const CheckoutPage = () => {
           }
 
           const activeAddr = pendingAddressRef.current || selectedAddressRef.current || selectedAddress;
-          if (activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward)) {
-            await fetchAndConfirmShippingOptions(session.checkoutId, activeAddr, savedCoupon);
+          if (parcelMetricsReady && activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward)) {
+            await fetchShippingOptions(session.checkoutId, activeAddr, savedCoupon);
           }
         } else {
           throw new Error('Không nhận được mã phiên thanh toán từ máy chủ.');
@@ -362,7 +390,7 @@ export const CheckoutPage = () => {
         setIsInitializingSession(false);
       }
     },
-    [fetchAndConfirmShippingOptions, selectedAddress]
+    [fetchShippingOptions, parcelMetricsReady, selectedAddress]
   );
 
   useEffect(() => {
@@ -386,71 +414,9 @@ export const CheckoutPage = () => {
       } catch {
         // ignore
       }
-      await fetchAndConfirmShippingOptions(checkoutSession.checkoutId, addressForm, savedCoupon);
+      await fetchShippingOptions(checkoutSession.checkoutId, addressForm, savedCoupon);
     },
-    [checkoutSession, fetchAndConfirmShippingOptions]
-  );
-
-  const handleSelectShippingOption = useCallback(
-    async (option, addressForm, appliedVoucher) => {
-      if (!checkoutSession?.checkoutId || !option?.quoteId) return;
-      try {
-        const confirmed = await confirmShipping(checkoutSession.checkoutId, {
-          quoteId: option.quoteId,
-          carrierCode: option.carrierCode,
-          serviceTypeCode: option.serviceTypeCode,
-          shippingAddress: addressForm,
-          couponCode: appliedVoucher?.code || null,
-        });
-        setCheckoutSession(confirmed);
-        setCheckoutError('');
-      } catch (err) {
-        if (err?.status === 400 || err?.status === 404 || String(err?.code || '').includes('EXPIRED')) {
-          try {
-            const recovered = await reinitializeActiveCheckout();
-            if (recovered?.checkoutId) {
-              await fetchAndConfirmShippingOptions(recovered.checkoutId, addressForm, appliedVoucher?.code || null);
-              return;
-            }
-          } catch {
-            // ignore
-          }
-        }
-        setCheckoutError(err?.message || '');
-      }
-    },
-    [checkoutSession, reinitializeActiveCheckout, fetchAndConfirmShippingOptions]
-  );
-
-  const handleVoucherChange = useCallback(
-    async (voucher, addressForm, activeDeliveryOption) => {
-      if (!checkoutSession?.checkoutId || !activeDeliveryOption?.quoteId) return;
-      try {
-        const confirmed = await confirmShipping(checkoutSession.checkoutId, {
-          quoteId: activeDeliveryOption.quoteId,
-          carrierCode: activeDeliveryOption.carrierCode,
-          serviceTypeCode: activeDeliveryOption.serviceTypeCode,
-          shippingAddress: addressForm,
-          couponCode: voucher?.code || null,
-        });
-        setCheckoutSession(confirmed);
-        setCheckoutError('');
-      } catch (err) {
-        if (err?.status === 400 || err?.status === 404 || String(err?.code || '').includes('EXPIRED')) {
-          try {
-            const recovered = await reinitializeActiveCheckout();
-            if (recovered?.checkoutId) {
-              await fetchAndConfirmShippingOptions(recovered.checkoutId, addressForm, voucher?.code || null);
-              return;
-            }
-          } catch {
-            // ignore
-          }
-        }
-        setCheckoutError(err?.message || '');
-      }
-    },
-    [checkoutSession, reinitializeActiveCheckout, fetchAndConfirmShippingOptions]
+    [checkoutSession, fetchShippingOptions]
   );
 
   // Numeric step for the Top Nav
@@ -485,89 +451,57 @@ export const CheckoutPage = () => {
     try {
       const shippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
 
-      // Ensure fresh quotes are queried for the current shipping address snapshot before confirmation
-      let currentOptions = [];
-      try {
-        currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
-        if (Array.isArray(currentOptions) && currentOptions.length > 0) {
-          setShippingOptions(currentOptions);
-        }
-      } catch (optErr) {
-        console.warn('Failed to query shipping options during checkout submit, attempting session recovery:', optErr);
-        try {
-          const recoveredSession = await reinitializeActiveCheckout();
-          if (recoveredSession?.checkoutId) {
-            activeSession = recoveredSession;
+      {
+        // Reuse the quote already displayed to the buyer. Query GHN again only if
+        // there is no usable in-memory quote (e.g. after a recovered session).
+        let currentOptions = shippingOptions;
+        if (!Array.isArray(currentOptions) || currentOptions.length === 0) {
+          try {
             currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
             if (Array.isArray(currentOptions) && currentOptions.length > 0) {
               setShippingOptions(currentOptions);
             }
-          } else {
-            currentOptions = shippingOptions;
+          } catch (optErr) {
+            console.warn('Failed to query shipping options during checkout submit, attempting session recovery:', optErr);
+            try {
+              const recoveredSession = await reinitializeActiveCheckout();
+              if (recoveredSession?.checkoutId) {
+                activeSession = recoveredSession;
+                currentOptions = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
+                if (Array.isArray(currentOptions) && currentOptions.length > 0) {
+                  setShippingOptions(currentOptions);
+                }
+              } else {
+                currentOptions = shippingOptions;
+              }
+            } catch {
+              currentOptions = shippingOptions;
+            }
           }
-        } catch {
-          currentOptions = shippingOptions;
         }
-      }
 
-      // Always pick the quote from the fresh currentOptions returned by getShippingOptions
-      const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || '';
-      const selectCandidateFromOptions = (opts) =>
-        (Array.isArray(opts) &&
-          opts.length > 0 &&
-          (opts.find((o) => o.id === chosenDeliveryId) ||
-            opts.find((o) => o.quoteId === orderPayload.selectedShippingOption?.quoteId) ||
-            opts.find((o) => o.carrierCode === 'GHN') ||
-            opts[0])) ||
-        orderPayload.selectedShippingOption;
+        // Always pick the quote from the fresh currentOptions returned by getShippingOptions
+        const chosenDeliveryId = deliveryMethod || orderPayload.selectedShippingOption?.id || 'standard';
+        const selectCandidateFromOptions = (opts) =>
+          (Array.isArray(opts) &&
+            opts.length > 0 &&
+            (opts.find((o) => o.id === chosenDeliveryId) ||
+              opts.find((o) => o.quoteId === orderPayload.selectedShippingOption?.quoteId) ||
+              opts.find((o) => o.carrierCode === 'GHN') ||
+              opts[0])) ||
+          orderPayload.selectedShippingOption;
 
-      let candidateOpt = selectCandidateFromOptions(currentOptions);
-      let effectiveQuoteId =
-        candidateOpt?.quoteId ||
-        (Array.isArray(currentOptions) && currentOptions[0]?.quoteId) ||
-        `QUOTE-GHN-${activeSession.checkoutId}`;
+        let candidateOpt = selectCandidateFromOptions(currentOptions);
+        let effectiveQuoteId =
+          candidateOpt?.quoteId ||
+          (Array.isArray(currentOptions) && currentOptions[0]?.quoteId);
 
-      // Synchronize latest shipping address & carrier quote into session snapshot
-      try {
-        activeSession = await confirmShipping(activeSession.checkoutId, {
-          quoteId: effectiveQuoteId,
-          carrierCode: candidateOpt?.carrierCode || 'GHN',
-          serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
-          shippingAddress: shippingAddr,
-          couponCode: orderPayload.couponCode,
-        });
-        setCheckoutSession(activeSession);
-      } catch (confirmErr) {
-        const errCode = String(confirmErr?.code || '');
-        const errMsg = String(confirmErr?.message || '').toLowerCase();
-        const isSessionOrQuoteError =
-          confirmErr?.status === 400 ||
-          confirmErr?.status === 404 ||
-          errCode.includes('EXPIRED') ||
-          errCode.includes('CLOSED') ||
-          errCode.includes('ALREADY_COMPLETED') ||
-          errCode.includes('NOT_FOUND') ||
-          errCode.includes('SHIPPING_QUOTE') ||
-          errCode.includes('SHIPPING_ADDRESS') ||
-          errMsg.includes('expired') ||
-          errMsg.includes('closed') ||
-          errMsg.includes('invalid') ||
-          errMsg.includes('refresh');
+        if (!effectiveQuoteId) {
+          throw new Error('Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng thử lại sau.');
+        }
 
-        if (isSessionOrQuoteError) {
-          console.warn('Checkout session or shipping quote expired/invalid, re-initializing & retrying...', confirmErr);
-          const recoveredSession = await reinitializeActiveCheckout();
-          if (recoveredSession?.checkoutId) {
-            activeSession = recoveredSession;
-          }
-          const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
-          if (Array.isArray(freshOpts) && freshOpts.length > 0) {
-            setShippingOptions(freshOpts);
-            candidateOpt = selectCandidateFromOptions(freshOpts);
-            effectiveQuoteId = candidateOpt?.quoteId || freshOpts[0].quoteId;
-          } else {
-            effectiveQuoteId = `QUOTE-GHN-${activeSession.checkoutId}`;
-          }
+        // Synchronize latest shipping address & carrier quote into session snapshot
+        try {
           activeSession = await confirmShipping(activeSession.checkoutId, {
             quoteId: effectiveQuoteId,
             carrierCode: candidateOpt?.carrierCode || 'GHN',
@@ -576,8 +510,50 @@ export const CheckoutPage = () => {
             couponCode: orderPayload.couponCode,
           });
           setCheckoutSession(activeSession);
-        } else if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
-          throw confirmErr;
+        } catch (confirmErr) {
+          const errCode = String(confirmErr?.code || '');
+          const errMsg = String(confirmErr?.message || '').toLowerCase();
+          const isSessionOrQuoteError =
+            confirmErr?.status === 400 ||
+            confirmErr?.status === 404 ||
+            errCode.includes('EXPIRED') ||
+            errCode.includes('CLOSED') ||
+            errCode.includes('ALREADY_COMPLETED') ||
+            errCode.includes('NOT_FOUND') ||
+            errCode.includes('SHIPPING_QUOTE') ||
+            errCode.includes('SHIPPING_ADDRESS') ||
+            errMsg.includes('expired') ||
+            errMsg.includes('closed') ||
+            errMsg.includes('invalid') ||
+            errMsg.includes('refresh');
+
+          if (isSessionOrQuoteError) {
+            console.warn('Checkout session or shipping quote expired/invalid, re-initializing & retrying...', confirmErr);
+            const recoveredSession = await reinitializeActiveCheckout();
+            if (recoveredSession?.checkoutId) {
+              activeSession = recoveredSession;
+            }
+            const freshOpts = await getShippingOptions(activeSession.checkoutId, shippingAddr, parcelMetrics);
+            if (Array.isArray(freshOpts) && freshOpts.length > 0) {
+              setShippingOptions(freshOpts);
+              candidateOpt = selectCandidateFromOptions(freshOpts);
+              effectiveQuoteId = candidateOpt?.quoteId || freshOpts[0].quoteId;
+            } else {
+              throw new Error('Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng thử lại sau.', {
+                cause: confirmErr,
+              });
+            }
+            activeSession = await confirmShipping(activeSession.checkoutId, {
+              quoteId: effectiveQuoteId,
+              carrierCode: candidateOpt?.carrierCode || 'GHN',
+              serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
+              shippingAddress: shippingAddr,
+              couponCode: orderPayload.couponCode,
+            });
+            setCheckoutSession(activeSession);
+          } else if (confirmErr?.code && confirmErr.code !== 'NETWORK_ERROR') {
+            throw confirmErr;
+          }
         }
       }
 
@@ -644,36 +620,7 @@ export const CheckoutPage = () => {
 
       {/* Main Multi-Step Checkout Body */}
       <main className="flex-1">
-        {isSeller ? (
-          <div className="max-w-[800px] mx-auto px-4 py-16 text-center space-y-6">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto">
-              <span className="material-symbols-outlined text-[36px]">storefront</span>
-            </div>
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-ink">Tài khoản Người bán không thể thanh toán</h2>
-              <p className="text-secondary text-sm max-w-md mx-auto leading-relaxed">
-                Bạn đang đăng nhập bằng tài khoản Đối tác Bán hàng. Tính năng mua sắm chỉ dành riêng cho tài khoản Người mua. Vui lòng đăng nhập bằng tài khoản Người mua hoặc quay lại Kênh người bán.
-              </p>
-            </div>
-            <div className="flex items-center justify-center gap-4 pt-2">
-              <a
-                href="/seller/products"
-                className="px-6 py-2.5 rounded-xl bg-primary text-white font-bold text-sm hover:bg-primary-hover transition-colors inline-flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-                <span>Quay lại Kênh người bán</span>
-              </a>
-              <a
-                href="/"
-                className="px-6 py-2.5 rounded-xl border border-line bg-surface hover:bg-neutral-50 text-ink font-semibold text-sm transition-colors"
-              >
-                Khám phá Sàn giao dịch
-              </a>
-            </div>
-          </div>
-        ) : (
-          <>
-            {currentStep === 'checkout' && isInitializingSession && items.length === 0 && (
+        {currentStep === 'checkout' && isInitializingSession && items.length === 0 && (
               <div
                 role="status"
                 aria-live="polite"
@@ -723,19 +670,16 @@ export const CheckoutPage = () => {
                 shippingQuoteStatus={shippingQuoteStatus}
                 shippingQuoteError={shippingQuoteError}
                 onRefreshShippingOptions={handleRefreshShippingOptions}
-                onSelectShippingOption={handleSelectShippingOption}
-                onVoucherChange={handleVoucherChange}
                 isSubmittingOrder={isSubmittingOrder}
                 checkoutError={checkoutError}
                 parcelMetrics={parcelMetrics}
+                isInitializingSession={isInitializingSession}
               />
             )}
 
             {currentStep === 'success' && (
               <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
             )}
-          </>
-        )}
       </main>
 
       {/* Global Footer */}

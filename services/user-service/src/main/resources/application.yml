@@ -1,3 +1,7 @@
+server:
+  port: ${SERVER_PORT:8081}
+  max-http-request-header-size: 64KB
+
 spring:
   application:
     name: user-service
@@ -50,9 +54,6 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-
-server:
-  port: 8081
 
 nexus:
   jwt:

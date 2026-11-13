@@ -43,6 +43,19 @@ public class FacebookOAuth2Verifier implements OAuth2UserVerifier {
             throw new BusinessException(UserErrorCode.USR_INVALID_OAUTH2_TOKEN);
         }
 
+        // Hỗ trợ chế độ Local Development Mock khi Facebook SDK bị chặn hoặc test offline
+        if ("dev-mock-facebook".equalsIgnoreCase(token.trim()) || token.trim().startsWith("mock-fb-")) {
+            log.info("[LOCAL DEV] Using mock Facebook OAuth profile for user: fb.buyer@nexus.com");
+            return new OAuth2UserInfo(
+                    AuthProvider.FACEBOOK,
+                    "9988776655443322",
+                    "fb.buyer@nexus.com",
+                    "Facebook Buyer Demo",
+                    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+                    true
+            );
+        }
+
         try {
             ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     FB_GRAPH_ME_URL,

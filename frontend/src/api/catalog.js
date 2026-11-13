@@ -1933,15 +1933,34 @@ export const getProducts = async (params = {}) => {
 let inMemoryGlobalCategories = null;
 
 export const getCategories = async (params = {}) => {
+  const isCleanCategoryItem = (c) => {
+    if (!c || !c.name || typeof c.name !== 'string') return false;
+    const n = c.name.trim();
+    if (n.includes('?') || n.includes('\uFFFD')) return false;
+    if (/^Test/i.test(n)) return false;
+    if (/Store$/i.test(n)) return false;
+    if (
+      n === 'Haute Horology & Timepieces' ||
+      n === 'Precision Audio & Studio Gear' ||
+      n === 'Bespoke Keyboards & Peripherals' ||
+      n === 'Visual Engineering & Optics' ||
+      n === 'Industrial Artifacts & EDC' ||
+      n === 'Electronic'
+    ) {
+      return false;
+    }
+    return true;
+  };
+
   const isDefaultGlobal =
     (!params.scope || params.scope === 'GLOBAL') &&
     !params.sellerId &&
     !params.parentId &&
     !params.page;
 
-  // Instant response from memory or sessionStorage cache if available
-  if (isDefaultGlobal && !isTestEnv) {
-    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0) {
+  // Instant response from memory or sessionStorage cache only if data is clean and refresh not forced
+  if (isDefaultGlobal && !isTestEnv && !params.refresh) {
+    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0 && inMemoryGlobalCategories.every(isCleanCategoryItem)) {
       return { success: true, data: inMemoryGlobalCategories };
     }
     if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -1950,8 +1969,14 @@ export const getCategories = async (params = {}) => {
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            inMemoryGlobalCategories = parsed;
-            return { success: true, data: parsed };
+            if (parsed.every(isCleanCategoryItem)) {
+              inMemoryGlobalCategories = parsed;
+              return { success: true, data: parsed };
+            } else {
+              // Automatically purge stale/corrupted legacy mock cache
+              sessionStorage.removeItem('nexus_global_categories');
+              inMemoryGlobalCategories = null;
+            }
           }
         }
       } catch {

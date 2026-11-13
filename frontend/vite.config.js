@@ -108,6 +108,18 @@ function readJsonBody(req) {
   })
 }
 
+function readRawBody(req) {
+  return new Promise((resolve) => {
+    const chunks = []
+    req.on('data', (chunk) => {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+    })
+    req.on('end', () => {
+      resolve(Buffer.concat(chunks).toString('utf-8'))
+    })
+  })
+}
+
 function sendJson(res, statusCode, data) {
   res.statusCode = statusCode
   res.setHeader('Content-Type', 'application/json')
@@ -215,19 +227,27 @@ const categoryMappingSyncPlugin = () => ({
       }
 
       // ==========================================
-      // Mock API for Categories Hierarchy Fetching
+      // Proxy & Synchronous API for Categories Hierarchy Fetching
       // GET /api/v1/categories or /api/v1/admin/categories
       // ==========================================
       if ((pathname === '/api/v1/categories' || pathname === '/api/v1/admin/categories') && req.method === 'GET') {
         try {
           const headers = { 'Content-Type': 'application/json' }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
-          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+          
+          let targetUrl = `${CATALOG_TARGET}${rawUrl}`
+          if (!searchParams.has('scope') && !searchParams.has('sellerId')) {
+            const sep = rawUrl.includes('?') ? '&' : '?'
+            targetUrl = `${CATALOG_TARGET}${rawUrl}${sep}scope=GLOBAL`
+          }
+
+          const backendRes = await fetch(targetUrl, {
             method: 'GET',
             headers,
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
+
+          const data = await backendRes.json().catch(() => null)
+          if (data) {
             return sendJson(res, backendRes.status, data)
           }
         } catch {
@@ -551,51 +571,66 @@ const categoryMappingSyncPlugin = () => ({
       }
 
       // ==========================================
-      // Proxy API for Admin Auctions (auction-service real data)
-      // GET, POST /api/v1/admin/auctions
+      // Proxy API for Auction Service (auctions, seller auctions, user bids, admin auctions)
+      // Directly forwards to auction-service (port 8084)
       // ==========================================
-      if (pathname === '/api/v1/admin/auctions' && req.method === 'GET') {
+      const isAuctionPath =
+        pathname === '/api/v1/auctions' ||
+        pathname.startsWith('/api/v1/auctions/') ||
+        pathname === '/api/v1/seller/auctions' ||
+        pathname.startsWith('/api/v1/seller/auctions/') ||
+        pathname === '/api/v1/admin/auctions' ||
+        pathname.startsWith('/api/v1/admin/auctions/') ||
+        pathname === '/api/v1/user/bids' ||
+        pathname.startsWith('/api/v1/user/bids/')
+
+      if (isAuctionPath) {
         const AUCTION_TARGET = process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084'
         try {
           const headers = { 'Content-Type': 'application/json' }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
-          const backendRes = await fetch(`${AUCTION_TARGET}${rawUrl}`, {
-            method: 'GET',
-            headers,
-          })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
+          let body = undefined
+          if (req.method !== 'GET' && req.method !== 'HEAD') {
+            body = await readRawBody(req)
           }
-        } catch {
-          // offline fallback -> empty array (no mock store)
-        }
-
-        return sendJson(res, 200, {
-          success: true,
-          message: 'No auctions found or auction-service unreachable',
-          data: [],
-          items: [],
-        })
-      }
-
-      if (pathname === '/api/v1/admin/auctions' && req.method === 'POST') {
-        const body = await readJsonBody(req)
-        const AUCTION_TARGET = process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084'
-        try {
-          const headers = { 'Content-Type': 'application/json' }
-          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
           const backendRes = await fetch(`${AUCTION_TARGET}${rawUrl}`, {
-            method: 'POST',
+            method: req.method,
             headers,
-            body: JSON.stringify(body),
+            ...(body ? { body } : {}),
           })
-          const data = await backendRes.json().catch(() => null)
-          return sendJson(res, backendRes.status, data || { success: true })
+          const contentType = backendRes.headers.get('content-type') || ''
+          if (contentType.includes('application/json')) {
+            const data = await backendRes.json().catch(() => null)
+            return sendJson(res, backendRes.status, data || {})
+          }
+          const text = await backendRes.text().catch(() => '')
+          res.statusCode = backendRes.status
+          return res.end(text)
         } catch {
+          // Graceful fallback when auction-service is offline
+          if (req.method === 'GET') {
+            if (
+              pathname === '/api/v1/auctions' ||
+              pathname === '/api/v1/seller/auctions' ||
+              pathname === '/api/v1/admin/auctions'
+            ) {
+              return sendJson(res, 200, {
+                success: true,
+                message: 'No auctions found or auction-service unreachable',
+                data: {
+                  items: [],
+                  totalElements: 0,
+                  totalPages: 1,
+                  page: 0,
+                  size: 12,
+                },
+                items: [],
+              })
+            }
+          }
           return sendJson(res, 503, {
             success: false,
-            code: 'SERVICE_UNAVAILABLE',
+            code: 'AUCTION_SERVICE_UNAVAILABLE',
             message: 'Auction-service is currently unavailable',
           })
         }
@@ -702,12 +737,12 @@ const categoryMappingSyncPlugin = () => ({
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
           if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'GET', headers })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          // Always forward the real backend status (401 -> triggers token refresh, 5xx -> real error).
+          // Only fall back to the local store when user-service is unreachable.
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: backendRes.ok, data: [] })
         } catch {
-          // fallback to local file store
+          // user-service unreachable -> fallback to local file store
         }
         const addresses = loadAddresses()
         return sendJson(res, 200, {
@@ -728,12 +763,10 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: backendRes.ok })
         } catch {
-          // fallback to local file store
+          // user-service unreachable -> fallback to local file store
         }
 
         const addresses = loadAddresses()
@@ -962,16 +995,84 @@ const categoryMappingSyncPlugin = () => ({
         }
       }
 
+      // ==========================================
+      // Proxy & Graceful Fallback for /api/v1/seller/inventory (fulfillment/catalog-service)
+      // ==========================================
+      if (pathname.startsWith('/api/v1/seller/inventory')) {
+        const FULFILLMENT_TARGET = process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086'
+        try {
+          const headers = { 'Content-Type': 'application/json' }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          const backendRes = await fetch(`${FULFILLMENT_TARGET}${rawUrl}`, {
+            method: req.method,
+            headers,
+            body: req.method !== 'GET' && req.method !== 'HEAD' ? JSON.stringify(await readJsonBody(req)) : undefined,
+          })
+          if (backendRes.ok) {
+            const data = await backendRes.json()
+            return sendJson(res, backendRes.status, data)
+          }
+        } catch {
+          // fallback when backend service is not running or endpoint not yet implemented
+        }
+
+        if (pathname === '/api/v1/seller/inventory/audit-logs') {
+          return sendJson(res, 200, {
+            success: true,
+            data: { items: [], total: 0, page: 0, size: 10 },
+          })
+        }
+
+        if (pathname === '/api/v1/seller/inventory/adjust' || pathname === '/api/v1/seller/inventory/batch-adjust') {
+          return sendJson(res, 200, {
+            success: true,
+            message: 'Đã cập nhật tồn kho thành công (fallback mock)',
+            data: { success: true },
+          })
+        }
+
+        if (req.method === 'GET') {
+          return sendJson(res, 200, {
+            success: true,
+            data: { items: [], total: 0 },
+          })
+        }
+      }
+
       next()
     })
   },
 })
 
+// Dev-only: drop the browser Cookie header before proxying. All backends are stateless
+// (Bearer token), and localhost cookies shared by other local apps can be huge -> HTTP 431.
+function stripCookiePlugin() {
+  return {
+    name: 'strip-cookie-for-api',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url && (req.url.startsWith('/api') || req.url.startsWith('/ws'))) {
+          delete req.headers['cookie']
+        }
+        next()
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), categoryMappingSyncPlugin()],
+  plugins: [stripCookiePlugin(), react(), tailwindcss(), categoryMappingSyncPlugin()],
   server: {
     proxy: {
+      '^/api/v1/products/[^/]+/reviews': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/reviews': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
       '/api/v1/search': {
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,
@@ -1076,8 +1177,20 @@ export default defineConfig({
         target: process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086',
         changeOrigin: true,
       },
+      '/api/v1/seller/inventory': {
+        target: process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086',
+        changeOrigin: true,
+      },
       '/api/v1/notifications': {
         target: process.env.VITE_NOTIFICATION_SERVICE_URL || 'http://localhost:8085',
+        changeOrigin: true,
+      },
+      '/api/v1/user/bids': {
+        target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
+        changeOrigin: true,
+      },
+      '/api/v1/admin/auctions': {
+        target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
         changeOrigin: true,
       },
       '/ws': {

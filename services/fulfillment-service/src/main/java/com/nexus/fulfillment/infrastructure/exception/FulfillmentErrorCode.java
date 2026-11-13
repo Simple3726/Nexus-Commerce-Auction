@@ -14,7 +14,10 @@ public enum FulfillmentErrorCode implements ErrorCode {
     WEBHOOK_UNAUTHORIZED("FUL_WEBHOOK_UNAUTHORIZED", HttpStatus.UNAUTHORIZED, "Invalid webhook token"),
     CARRIER_NOT_CONFIGURED("FUL_CARRIER_NOT_CONFIGURED", HttpStatus.INTERNAL_SERVER_ERROR, "Carrier / warehouse seed data is missing"),
     INSUFFICIENT_STOCK("FUL_INSUFFICIENT_STOCK", HttpStatus.CONFLICT, "One or more items in your order are out of stock"),
-    RESERVATION_NOT_FOUND("FUL_RESERVATION_NOT_FOUND", HttpStatus.NOT_FOUND, "Inventory reservation not found");
+    RESERVATION_NOT_FOUND("FUL_RESERVATION_NOT_FOUND", HttpStatus.NOT_FOUND, "Inventory reservation not found"),
+    UNAUTHORIZED("FUL_UNAUTHORIZED", HttpStatus.UNAUTHORIZED, "Authentication required for seller inventory operations"),
+    FORBIDDEN("FUL_FORBIDDEN", HttpStatus.FORBIDDEN, "Access denied to inventory resources"),
+    SKU_NOT_FOUND("FUL_SKU_NOT_FOUND", HttpStatus.NOT_FOUND, "Product SKU not found in inventory");
 
     private final String code;
     private final HttpStatus status;

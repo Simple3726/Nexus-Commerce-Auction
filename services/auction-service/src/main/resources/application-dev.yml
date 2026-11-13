@@ -1,7 +1,7 @@
 # Giá trị dev mặc định; secrets thật dùng env / K8s Secret (SRS 5.6)
 spring:
   datasource:
-    url: ${AUCTION_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=disable&currentSchema=auction_svc}}
+    url: ${AUCTION_DB_URL:${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:5432/postgres?sslmode=disable&currentSchema=auction_svc&stringtype=unspecified}}
     username: ${AUCTION_DB_USER:${DB_USER:auction_app}}
     password: ${AUCTION_DB_PASSWORD:${DB_PASSWORD:local_auction_pw}}
   flyway:

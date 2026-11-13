@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8082}
+  max-http-request-header-size: 64KB
 
 spring:
   application:
@@ -47,6 +48,7 @@ spring:
     password: ${CATALOG_DB_PASSWORD:${USER_DB_PASSWORD:${DB_PASSWORD:local_catalog_pw}}}
     schemas: catalog_svc
     default-schema: catalog_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
     baseline-on-migrate: true
@@ -59,6 +61,29 @@ springdoc:
     path: /swagger-ui.html
 
 nexus:
+  internal:
+    token: ${NEXUS_INTERNAL_TOKEN:${INTERNAL_API_TOKEN:nexus-internal-secret-token}}
+  services:
+    fulfillment:
+      url: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
+      connect-timeout-ms: ${FULFILLMENT_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${FULFILLMENT_READ_TIMEOUT_MS:5000}
+    notification:
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+      connect-timeout-ms: ${NOTIFICATION_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${NOTIFICATION_READ_TIMEOUT_MS:5000}
+  outbox:
+    relay-enabled: ${CATALOG_OUTBOX_RELAY_ENABLED:true}
+    relay-ms: ${CATALOG_OUTBOX_RELAY_MS:2000}
+    batch-size: ${CATALOG_OUTBOX_BATCH_SIZE:50}
+    routes:
+      variant-created:
+        enabled: ${CATALOG_OUTBOX_ROUTE_VARIANT_CREATED_ENABLED:true}
+      variant-updated:
+        enabled: ${CATALOG_OUTBOX_ROUTE_VARIANT_UPDATED_ENABLED:false}
+      notification:
+        enabled: ${CATALOG_OUTBOX_ROUTE_NOTIFICATION_ENABLED:false}
+        cutoff-timestamp: ${CATALOG_OUTBOX_NOTIFICATION_CUTOFF:}
   user-service:
     base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
     connect-timeout-ms: ${USER_SERVICE_CONNECT_TIMEOUT_MS:2000}

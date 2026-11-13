@@ -1,8 +1,9 @@
 import { useState } from 'react'
 
 export default function EventLogTable({
-  logs,
-  selectedIds,
+  logs = [],
+  selectedIds = [],
+  isLoading = false,
   onToggleSelectAll,
   onToggleSelectRow,
   onViewPayload,
@@ -23,6 +24,13 @@ export default function EventLogTable({
 
   const renderSeverityBadge = (severity) => {
     switch (severity) {
+      case 'CRITICAL':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-600"></span>
+            NGHIÊM TRỌNG
+          </span>
+        )
       case 'SUCCESS':
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -86,7 +94,37 @@ export default function EventLogTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-[#efeeea] text-xs text-[#222222]">
-          {logs.length === 0 ? (
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <tr key={`skeleton-evt-${i}`} className="animate-pulse">
+                <td className="px-4 py-3.5 text-center">
+                  <div className="h-4 w-4 bg-[#e5e4e0] rounded mx-auto" />
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-32 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-20" />
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-36 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-24" />
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="h-5 bg-[#e5e4e0] rounded-full w-20" />
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-64 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-40" />
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="h-3.5 bg-[#e5e4e0] rounded w-24 mb-1.5" />
+                  <div className="h-2.5 bg-[#f0efe9] rounded w-16" />
+                </td>
+                <td className="px-4 py-3.5 text-right">
+                  <div className="h-7 w-7 bg-[#e5e4e0] rounded-lg ml-auto" />
+                </td>
+              </tr>
+            ))
+          ) : logs.length === 0 ? (
             <tr>
               <td colSpan={7} className="py-12 text-center text-[#5f5e5e]">
                 <div className="flex flex-col items-center justify-center gap-2">
@@ -169,39 +207,28 @@ export default function EventLogTable({
                   </td>
 
                   <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1 opacity-75 group-hover:opacity-100 transition-opacity">
+                    <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => onViewPayload(log)}
-                        className="p-1 rounded-lg hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+                        className="px-2 py-1 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#222222] transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-semibold border border-[#e3e2df]"
                         title="Xem dữ liệu JSON"
                         aria-label="Xem dữ liệu JSON"
                       >
-                        <span className="material-symbols-outlined text-[17px]">
-                          data_object
+                        <span className="material-symbols-outlined text-[15px] text-[#E46E2E]">
+                          code
                         </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCopyTrace(log.id)}
-                        className="p-1 rounded-lg hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-                        title="Sao chép mã truy vết"
-                        aria-label="Sao chép mã truy vết"
-                      >
-                        <span className="material-symbols-outlined text-[17px]">
-                          content_copy
-                        </span>
+                        <span>Payload</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => onFilterEntity(log)}
-                        className="p-1 rounded-lg hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer border border-[#e3e2df]"
                         title="Lọc theo tác nhân này"
                         aria-label="Lọc theo tác nhân này"
                       >
-                        <span className="material-symbols-outlined text-[17px]">
+                        <span className="material-symbols-outlined text-[15px]">
                           filter_alt
                         </span>
                       </button>

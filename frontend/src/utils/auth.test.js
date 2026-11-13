@@ -23,6 +23,7 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/products/123')).toBe('PUBLIC')
       expect(getRouteRequirement('/auctions')).toBe('PUBLIC')
       expect(getRouteRequirement('/live-auction')).toBe('PUBLIC')
+      expect(getRouteRequirement('/cart')).toBe('PUBLIC')
     })
 
     it('correctly maps guest-only routes', () => {
@@ -53,7 +54,6 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/account')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/orders')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/orders/ORD-123')).toBe('AUTHENTICATED')
-      expect(getRouteRequirement('/cart')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/checkout')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/support')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/support/tickets/456')).toBe('AUTHENTICATED')
@@ -156,8 +156,8 @@ describe('RBAC Route Authorization Engine', () => {
       expect(checkRouteAccess('/seller/store-register', buyerUser).allowed).toBe(true)
     })
 
-    it('requires authentication for /cart, /checkout, and /support', () => {
-      expect(checkRouteAccess('/cart', null).allowed).toBe(false)
+    it('allows guest access for /cart and requires authentication for /checkout and /support', () => {
+      expect(checkRouteAccess('/cart', null).allowed).toBe(true)
       expect(checkRouteAccess('/checkout', null).allowed).toBe(false)
       expect(checkRouteAccess('/support', null).allowed).toBe(false)
 

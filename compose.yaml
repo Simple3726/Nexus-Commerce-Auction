@@ -4,6 +4,27 @@ networks:
   nexus-net:
     driver: bridge
 
+# =========================================================================
+# SHARED ENVIRONMENT (merged into every microservice below via YAML anchor)
+# - Internal token: each service reads either INTERNAL_API_TOKEN or NEXUS_INTERNAL_TOKEN.
+# - Service URLs: Docker DNS names on nexus-net (instead of the localhost defaults
+#   in application.yml, which do not work between containers).
+# =========================================================================
+x-service-common-env: &service-common-env
+  SPRING_PROFILES_ACTIVE: dev
+  JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
+  DB_HOST: nexus-postgres
+  INTERNAL_API_TOKEN: nexus-internal-secret-token
+  NEXUS_INTERNAL_TOKEN: nexus-internal-secret-token
+  JWT_JWK_SET_URI: http://user-service:8081/.well-known/jwks.json
+  USER_SERVICE_URL: http://user-service:8081
+  USER_SERVICE_BASE_URL: http://user-service:8081
+  CATALOG_SERVICE_URL: http://catalog-service:8082
+  COMMERCE_SERVICE_URL: http://commerce-service:8083
+  AUCTION_SERVICE_URL: http://auction-service:8084
+  NOTIFICATION_SERVICE_URL: http://notification-service:8085
+  FULFILLMENT_SERVICE_URL: http://fulfillment-service:8086
+
 services:
   # =========================================================================
   # INFRASTRUCTURE DEPENDENCIES (Shared Postgres with 6 schemas + Redis 7)
@@ -53,9 +74,7 @@ services:
     networks:
       - nexus-net
     environment:
-      SPRING_PROFILES_ACTIVE: dev
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
-      DB_HOST: nexus-postgres
+      <<: *service-common-env
       USER_DB_HOST: nexus-postgres
       USER_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=user_svc
       USER_DB_USER: user_app
@@ -84,9 +103,7 @@ services:
     networks:
       - nexus-net
     environment:
-      SPRING_PROFILES_ACTIVE: dev
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
-      DB_HOST: nexus-postgres
+      <<: *service-common-env
       CATALOG_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=catalog_svc
       CATALOG_DB_USER: catalog_app
       CATALOG_DB_PASSWORD: local_catalog_pw
@@ -110,18 +127,15 @@ services:
     networks:
       - nexus-net
     environment:
-      SPRING_PROFILES_ACTIVE: dev
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
-      DB_HOST: nexus-postgres
-      AUCTION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc
+      <<: *service-common-env
+      AUCTION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc&stringtype=unspecified
       AUCTION_DB_USER: auction_app
       AUCTION_DB_PASSWORD: local_auction_pw
-      DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc
+      DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=auction_svc&stringtype=unspecified
       DB_USER: auction_app
       DB_PASSWORD: local_auction_pw
       REDIS_HOST: nexus-redis
       REDIS_PORT: 6379
-      JWT_JWK_SET_URI: http://user-service:8081/.well-known/jwks.json
     ports:
       - "18084:8084"
     depends_on:
@@ -146,16 +160,20 @@ services:
     networks:
       - nexus-net
     environment:
-      SPRING_PROFILES_ACTIVE: dev
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
-      DB_HOST: nexus-postgres
+      <<: *service-common-env
       COMMERCE_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=commerce_svc
       COMMERCE_DB_USER: commerce_app
       COMMERCE_DB_PASSWORD: local_commerce_pw
+      # commerce-service uses spring-boot-starter-data-redis: without these the
+      # actuator health check reports Redis DOWN (it would try localhost:6379).
+      REDIS_HOST: nexus-redis
+      REDIS_PORT: 6379
     ports:
       - "18083:8083"
     depends_on:
       nexus-postgres:
+        condition: service_healthy
+      nexus-redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
@@ -172,12 +190,12 @@ services:
     networks:
       - nexus-net
     environment:
-      SPRING_PROFILES_ACTIVE: dev
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
-      DB_HOST: nexus-postgres
+      <<: *service-common-env
       FULFILLMENT_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=fulfillment_svc
       FULFILLMENT_DB_USER: fulfillment_app
       FULFILLMENT_DB_PASSWORD: local_fulfillment_pw
+      # Isolated E2E run: do not poll the external GHN gateway in the background.
+      GHN_SYNC_ENABLED: "false"
     ports:
       - "18086:8086"
     depends_on:
@@ -198,15 +216,12 @@ services:
     networks:
       - nexus-net
     environment:
-      SPRING_PROFILES_ACTIVE: dev
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m"
-      DB_HOST: nexus-postgres
+      <<: *service-common-env
       NOTIFICATION_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=notification_svc
       NOTIFICATION_DB_USER: notification_app
       NOTIFICATION_DB_PASSWORD: local_notification_pw
       REDIS_HOST: nexus-redis
       REDIS_PORT: 6379
-      JWT_JWK_SET_URI: http://user-service:8081/.well-known/jwks.json
     ports:
       - "18085:8085"
     depends_on:

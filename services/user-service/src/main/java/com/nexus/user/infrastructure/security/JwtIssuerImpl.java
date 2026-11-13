@@ -79,14 +79,30 @@ public class JwtIssuerImpl implements JwtIssuer {
         Instant now = Instant.now();
 
         // 2. Tạo JWT claims
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
                 .issuer("nexus-user-service")                           // iss: định danh issuer
                 .issuedAt(now)                                          // iat
                 .expiresAt(now.plusSeconds(accessTokenTtlSeconds))      // exp
                 .subject(user.getId().toString())                       // sub = userId (UUID string)
                 .claim("email", user.getEmail())
-                .claim("role", user.getRole())
-                .build();
+                .claim("role", user.getRole());
+
+        if (user.getFullName() != null && !user.getFullName().isBlank()) {
+            claimsBuilder.claim("name", user.getFullName());
+            claimsBuilder.claim("fullName", user.getFullName());
+        }
+        if (user.getAlias() != null && !user.getAlias().isBlank()) {
+            claimsBuilder.claim("alias", user.getAlias());
+        }
+        if (user.getAvatarUrl() != null && !user.getAvatarUrl().isBlank()) {
+            // NEVER put large base64 data URIs into JWT claims, as they bloat the Authorization header to 100KB+
+            // and cause Tomcat/Node/Vite to reject every single request with HTTP 400 Bad Request or HTTP 431!
+            if (!user.getAvatarUrl().startsWith("data:") && user.getAvatarUrl().length() < 1000) {
+                claimsBuilder.claim("avatar", user.getAvatarUrl());
+            }
+        }
+
+        JwtClaimsSet claims = claimsBuilder.build();
 
         // 3. Ký JWT bằng thuật toán RS256 (Nimbus dùng Private Key từ JWKSource)
         String accessToken = jwtEncoder.encode(

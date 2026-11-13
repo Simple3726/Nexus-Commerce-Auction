@@ -111,8 +111,24 @@ function App() {
       setCurrentUser(getAuthUser())
     }
     const handleAuthChange = () => {
-      setCurrentUser(getAuthUser())
-    }
+      const nextUser = getAuthUser();
+      setCurrentUser((prevUser) => {
+        if (!prevUser && !nextUser) return prevUser;
+        if (
+          prevUser &&
+          nextUser &&
+          prevUser.id === nextUser.id &&
+          prevUser.email === nextUser.email &&
+          prevUser.role === nextUser.role &&
+          prevUser.name === nextUser.name &&
+          prevUser.avatar === nextUser.avatar &&
+          prevUser.storeName === nextUser.storeName
+        ) {
+          return prevUser;
+        }
+        return nextUser;
+      });
+    };
 
     window.addEventListener('popstate', handlePopState)
     window.addEventListener('nexus_user_updated', handleAuthChange)
@@ -369,17 +385,11 @@ function App() {
         currentPath !== '/seller-register') ||
       currentPath === '/dashboard'
 
-    const isBuyerPath =
-      currentPath === '/' ||
-      currentPath === '/home' ||
-      currentPath === '/products' ||
-      currentPath === '/marketplace'
-
     const activeMode = getWorkspaceMode(currentUser)
 
     if (isSellerPath && activeMode !== ROLES.SELLER) {
       setWorkspaceMode(ROLES.SELLER)
-    } else if (isBuyerPath && activeMode !== ROLES.BUYER) {
+    } else if (!isSellerPath && activeMode !== ROLES.BUYER) {
       setWorkspaceMode(ROLES.BUYER)
     }
   }
@@ -660,8 +670,15 @@ function App() {
     return <ProductListPage />
   }
 
-    return <LoginPage />
+  // Fallback for public / unmatched routes: render Home, never force login
+  if (currentUser?.role === ROLES.ADMIN) {
+    return <AdminDashboard />
   }
+  if (currentUser?.role === ROLES.SELLER) {
+    return <SellerDashboardPage />
+  }
+  return <HomePage />
+}
 
   return (
     <Suspense fallback={<PageFallback />}>

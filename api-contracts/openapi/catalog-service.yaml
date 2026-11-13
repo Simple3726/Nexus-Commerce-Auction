@@ -1,0 +1,299 @@
+openapi: 3.0.3
+info:
+  title: NEXUS Catalog Service API
+  version: 1.0.0
+  description: OpenAPI 3.0 specification for Product Catalog, Categories, Seller Storefront, Category Mappings, Media Upload, and Internal SKU Ownership in NEXUS E-Commerce Auction platform.
+servers:
+  - url: http://localhost:8082
+    description: Local Catalog Service
+
+paths:
+  /api/v1/products:
+    get:
+      summary: Browse and search public product listings with pagination and filters
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: productType
+          in: query
+          schema:
+            type: string
+            enum: [STANDARD, AUCTION, REAL_ESTATE, JOB, PRIVATE_SALE]
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated product list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageProduct'
+
+    post:
+      summary: Create a new product listing (Seller/Admin)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: Product created successfully
+        '403':
+          description: Forbidden when unauthenticated or lacking Seller/Admin role
+
+  /api/v1/products/{id}:
+    get:
+      summary: Get public product detail by ID or SEO slug
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Product details with variants and media
+        '404':
+          description: Product not found
+
+    put:
+      summary: Update an existing product listing
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '200':
+          description: Product updated successfully
+
+    delete:
+      summary: Soft-delete a product listing
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Product deleted successfully
+
+  /api/v1/categories:
+    get:
+      summary: List global category hierarchy tree
+      responses:
+        '200':
+          description: Global category tree
+
+  /api/v1/seller/categories:
+    get:
+      summary: List store-specific categories for authenticated Seller
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Seller categories list
+    post:
+      summary: Create a seller store category and request mapping to global category
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                globalCategoryId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Seller category created
+
+  /api/v1/admin/category-mappings:
+    get:
+      summary: List seller-to-global category mapping requests for Admin review
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED]
+      responses:
+        '200':
+          description: Category mapping requests
+
+  /api/v1/admin/category-mappings/{id}/review:
+    put:
+      summary: Approve or reject a seller category mapping request (Admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [APPROVED, REJECTED]
+                reviewReason:
+                  type: string
+      responses:
+        '200':
+          description: Mapping request reviewed
+
+  /api/v1/internal/catalog/skus/{skuId}/ownership:
+    get:
+      summary: Verify SKU ownership, product status, and snapshot metadata for internal services
+      security:
+        - InternalTokenAuth: []
+      parameters:
+        - name: skuId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: sellerId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: SKU ownership and snapshot details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkuOwnershipResponse'
+        '404':
+          description: SKU not found
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    InternalTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+
+  schemas:
+    CreateProductRequest:
+      type: object
+      required:
+        - name
+        - basePrice
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        basePrice:
+          type: number
+        categoryId:
+          type: string
+          format: uuid
+        productType:
+          type: string
+          enum: [STANDARD, AUCTION, REAL_ESTATE, JOB, PRIVATE_SALE]
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, INACTIVE, ARCHIVED]
+
+    SkuOwnershipResponse:
+      type: object
+      properties:
+        sku_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+        sku_code:
+          type: string
+        product_name:
+          type: string
+        image_url:
+          type: string
+        price:
+          type: number
+        active:
+          type: boolean
+        owned_by_seller:
+          type: boolean
+
+    ApiResponsePageProduct:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

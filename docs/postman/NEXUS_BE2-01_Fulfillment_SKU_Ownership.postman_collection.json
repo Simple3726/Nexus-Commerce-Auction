@@ -1,0 +1,167 @@
+{
+  "info": {
+    "_postman_id": "be2-01-fulfillment-sku-ownership-collection",
+    "name": "NEXUS BE2-01 - Fulfillment Connectivity & SKU Ownership",
+    "description": "Postman Collection for BE2-01: Fulfillment Connectivity & SKU Ownership Internal APIs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Catalog Service - Verify SKU Ownership by SKU Code (Success)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Internal-Token",
+            "value": "{{internal_token}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{catalog_service_url}}/api/v1/internal/catalog/skus/PLANAR-STD-01/ownership?sellerId=33333333-3333-4333-8333-333333333333",
+          "host": ["{{catalog_service_url}}"],
+          "path": ["api", "v1", "internal", "catalog", "skus", "PLANAR-STD-01", "ownership"],
+          "query": [
+            {
+              "key": "sellerId",
+              "value": "33333333-3333-4333-8333-333333333333"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Catalog Service - Verify SKU Ownership by Variant UUID (Success)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Internal-Token",
+            "value": "{{internal_token}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{catalog_service_url}}/api/v1/internal/catalog/skus/aaaaaaaa-1111-4111-8111-111111111111/ownership?sellerId=33333333-3333-4333-8333-333333333333",
+          "host": ["{{catalog_service_url}}"],
+          "path": ["api", "v1", "internal", "catalog", "skus", "aaaaaaaa-1111-4111-8111-111111111111", "ownership"],
+          "query": [
+            {
+              "key": "sellerId",
+              "value": "33333333-3333-4333-8333-333333333333"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. Catalog Service - Missing Internal Token (401 Unauthorized)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{catalog_service_url}}/api/v1/internal/catalog/skus/PLANAR-STD-01/ownership?sellerId=33333333-3333-4333-8333-333333333333",
+          "host": ["{{catalog_service_url}}"],
+          "path": ["api", "v1", "internal", "catalog", "skus", "PLANAR-STD-01", "ownership"],
+          "query": [
+            {
+              "key": "sellerId",
+              "value": "33333333-3333-4333-8333-333333333333"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. Catalog Service - Wrong Seller IDOR (403 Forbidden)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Internal-Token",
+            "value": "{{internal_token}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{catalog_service_url}}/api/v1/internal/catalog/skus/PLANAR-STD-01/ownership?sellerId=00000000-0000-0000-0000-000000000000",
+          "host": ["{{catalog_service_url}}"],
+          "path": ["api", "v1", "internal", "catalog", "skus", "PLANAR-STD-01", "ownership"],
+          "query": [
+            {
+              "key": "sellerId",
+              "value": "00000000-0000-0000-0000-000000000000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. Fulfillment Service - Create Inventory Reservation (Port 8086)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Internal-Token",
+            "value": "{{internal_token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sku_id\": \"aaaaaaaa-1111-4111-8111-111111111111\",\n  \"reference_id\": \"a1000000-0000-0000-0000-000000000001\",\n  \"reference_type\": \"AUCTION\",\n  \"quantity\": 1,\n  \"ttl_seconds\": 86400\n}"
+        },
+        "url": {
+          "raw": "{{fulfillment_service_url}}/api/v1/internal/inventory/reservations",
+          "host": ["{{fulfillment_service_url}}"],
+          "path": ["api", "v1", "internal", "inventory", "reservations"]
+        }
+      }
+    },
+    {
+      "name": "6. Fulfillment Service - Release Inventory Reservation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Internal-Token",
+            "value": "{{internal_token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sku_id\": \"aaaaaaaa-1111-4111-8111-111111111111\",\n  \"reference_id\": \"a1000000-0000-0000-0000-000000000001\",\n  \"reason\": \"AUCTION_CANCELLED\"\n}"
+        },
+        "url": {
+          "raw": "{{fulfillment_service_url}}/api/v1/internal/inventory/reservations/RES-12345678/release",
+          "host": ["{{fulfillment_service_url}}"],
+          "path": ["api", "v1", "internal", "inventory", "reservations", "RES-12345678", "release"]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "catalog_service_url",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "fulfillment_service_url",
+      "value": "http://localhost:8086"
+    },
+    {
+      "key": "internal_token",
+      "value": "nexus-internal-secret-token"
+    }
+  ]
+}
+

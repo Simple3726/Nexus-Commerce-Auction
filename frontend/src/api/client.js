@@ -19,24 +19,39 @@ export function getCookie(name) {
  */
 export function getAccessToken() {
   if (typeof window !== 'undefined') {
+    let token = null
     if (window.sessionStorage) {
-      const sessionToken = sessionStorage.getItem('nexus_access_token')
-      if (sessionToken) return sessionToken
+      token = sessionStorage.getItem('nexus_access_token')
     }
-    const cookieToken = getCookie('access_token')
-    if (cookieToken) {
+    if (!token) {
+      const cookieToken = getCookie('access_token')
+      if (cookieToken) {
+        token = cookieToken
+        try {
+          sessionStorage?.setItem('nexus_access_token', cookieToken)
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (!token && window.localStorage) {
+      token = localStorage.getItem('nexus_access_token')
+    }
+
+    // Tự động dọn sạch token rác cũ bị nhúng base64 ảnh đại diện > 4KB gây lỗi HTTP 400 / 431
+    if (token && token.length > 4096) {
+      console.warn('[client] Detected oversized token (>4KB) with embedded base64. Auto-clearing legacy token.')
       try {
-        sessionStorage?.setItem('nexus_access_token', cookieToken)
+        sessionStorage?.removeItem('nexus_access_token')
+        localStorage?.removeItem('nexus_access_token')
+        document.cookie = 'access_token=; path=/; max-age=0'
       } catch {
         // ignore
       }
-      return cookieToken
+      return null
     }
-    if (window.localStorage) {
-      const localToken = localStorage.getItem('nexus_access_token')
-      if (localToken) return localToken
-    }
-    return null
+
+    return token
   }
   return getCookie('access_token')
 }
@@ -88,7 +103,7 @@ async function performTokenRefresh() {
       'Content-Type': 'application/json',
       'X-Refresh-Token': refreshToken,
     },
-    credentials: 'include',
+    credentials: 'omit',
   })
 
   const json = await response.json().catch(() => null)
@@ -252,13 +267,14 @@ export async function request(endpoint, options = {}) {
 
   try {
     const response = await fetch(url, {
-      credentials: 'include', // Automatically send and receive cookies with requests
+      credentials: options.credentials || 'omit', // Default to 'omit' to prevent sending bloated localhost cookies that cause HTTP 431
       ...fetchOptions,
       headers,
     })
 
-    // Handle 401 Unauthorized with Auto-Refresh Interceptor
-    if (response.status === 401 && !options._retry && !isAuthBypassEndpoint(endpoint)) {
+    // Handle 401 Unauthorized with Auto-Refresh Interceptor (only when a refresh token exists)
+    const refreshToken = getRefreshToken()
+    if (response.status === 401 && !options._retry && !isAuthBypassEndpoint(endpoint) && refreshToken) {
       try {
         if (!refreshPromise) {
           refreshPromise = performTokenRefresh().finally(() => {
@@ -282,8 +298,8 @@ export async function request(endpoint, options = {}) {
         const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
         const secureAttr = isSecure ? '; Secure' : ''
         if (typeof document !== 'undefined') {
-          document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
-          document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+          document.cookie = `access_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+          document.cookie = `refresh_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
         }
 
         if (typeof window !== 'undefined') {
@@ -294,12 +310,29 @@ export async function request(endpoint, options = {}) {
             sessionStorage.removeItem('nexus_user_profile')
           }
           if (window.localStorage) {
+            localStorage.removeItem('nexus_access_token')
+            localStorage.removeItem('nexus_refresh_token')
             localStorage.removeItem('nexus_user')
             localStorage.removeItem('nexus_user_profile')
           }
         }
 
-        if (!skipAuthRedirect && typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        // Only redirect to /login if NOT on a public page (guests browsing products, auctions, cart are never kicked to /login)
+        const currentPath = typeof window !== 'undefined' ? window.location.pathname : ''
+        const isPublicPath =
+          currentPath === '/' ||
+          currentPath === '/home' ||
+          currentPath === '/products' ||
+          currentPath === '/marketplace' ||
+          currentPath === '/cart' ||
+          currentPath.startsWith('/products/') ||
+          currentPath.startsWith('/auctions') ||
+          currentPath.startsWith('/store') ||
+          currentPath === '/login' ||
+          currentPath === '/signup' ||
+          currentPath === '/register'
+
+        if (!skipAuthRedirect && typeof window !== 'undefined' && !isPublicPath) {
           if (window.nexusNavigate) {
             window.nexusNavigate('/login')
           } else {

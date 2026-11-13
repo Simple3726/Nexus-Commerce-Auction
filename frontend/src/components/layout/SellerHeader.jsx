@@ -70,6 +70,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const tabsRef = useRef({})
   const navRef = useRef(null)
   const dropdownRef = useRef(null)
+  const hasFetchedProfileRef = useRef(false)
 
   const currentUser = syncedUser || getStoredAuthUser()
 
@@ -104,7 +105,8 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     document.addEventListener('mousedown', handleClickOutside)
 
     const token = getAccessToken()
-    if (token) {
+    if (token && !hasFetchedProfileRef.current) {
+      hasFetchedProfileRef.current = true
       getUserProfile()
         .then((res) => {
           if (res?.success && res.data) {
