@@ -35,43 +35,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
         "management.health.redis.enabled=false"
 })
 @org.springframework.transaction.annotation.Transactional
-class AuctionCertificatePersistenceIntegrationTest {
-
-    private static PostgreSQLContainer<?> postgres;
-
-    @BeforeAll
-    static void startContainer() throws Exception {
-        if (System.getProperty("api.version") == null && System.getenv("DOCKER_API_VERSION") == null) {
-            System.setProperty("api.version", "1.44");
-        }
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
-        postgres.start();
-
-        try (Connection conn = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-             Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE SCHEMA IF NOT EXISTS auction_svc;");
-        }
-    }
-
-    @AfterAll
-    static void stopContainer() {
-        if (postgres != null) {
-            postgres.stop();
-        }
-    }
-
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> postgres.getJdbcUrl() + "&currentSchema=auction_svc");
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.flyway.url", () -> postgres.getJdbcUrl() + "&currentSchema=auction_svc");
-        registry.add("spring.flyway.user", postgres::getUsername);
-        registry.add("spring.flyway.password", postgres::getPassword);
-        registry.add("spring.flyway.schemas", () -> "auction_svc");
-        registry.add("spring.flyway.default-schema", () -> "auction_svc");
-        registry.add("spring.flyway.enabled", () -> "true");
-    }
+class AuctionCertificatePersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @MockBean
     private JwtDecoder jwtDecoder;

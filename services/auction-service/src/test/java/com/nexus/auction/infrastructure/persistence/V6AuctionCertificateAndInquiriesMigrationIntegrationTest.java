@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
@@ -34,32 +35,61 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * - auction_inquiries table with state consistency and foreign key ON DELETE RESTRICT
  * - Fresh migration, Upgrade migration from V4, Data preservation, Indexes & Constraints
  */
+@ExtendWith(PostgresContainerAvailableCondition.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
 
     private static PostgreSQLContainer<?> postgres;
+    private static String rawJdbcUrl;
+    private static String dbUsername;
+    private static String dbPassword;
 
     @BeforeAll
     void startContainer() throws SQLException {
         if (System.getProperty("api.version") == null && System.getenv("DOCKER_API_VERSION") == null) {
             System.setProperty("api.version", "1.44");
         }
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
-        postgres.start();
 
-        // Ensure schema auction_svc exists in default test database
-        try (Connection conn = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-             Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE SCHEMA IF NOT EXISTS auction_svc;");
-            stmt.execute("CREATE DATABASE test_upgrade;");
-        }
+        if (PostgresContainerAvailableCondition.isDockerAvailable() && !PostgresContainerAvailableCondition.isForceLocalPostgres()) {
+            postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+            postgres.start();
+            rawJdbcUrl = postgres.getJdbcUrl();
+            dbUsername = postgres.getUsername();
+            dbPassword = postgres.getPassword();
 
-        // Ensure schema auction_svc exists in test_upgrade database
-        String upgradeDbUrl = postgres.getJdbcUrl().replace("/test", "/test_upgrade");
-        try (Connection conn = DriverManager.getConnection(upgradeDbUrl, postgres.getUsername(), postgres.getPassword());
-             Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE SCHEMA IF NOT EXISTS auction_svc;");
+            // Ensure schema auction_svc exists in default test database
+            try (Connection conn = DriverManager.getConnection(rawJdbcUrl, dbUsername, dbPassword);
+                 Statement stmt = conn.createStatement()) {
+                stmt.execute("CREATE SCHEMA IF NOT EXISTS auction_svc;");
+                stmt.execute("CREATE DATABASE test_upgrade;");
+            }
+
+            // Ensure schema auction_svc exists in test_upgrade database
+            String upgradeDbUrl = rawJdbcUrl.replace("/test", "/test_upgrade");
+            try (Connection conn = DriverManager.getConnection(upgradeDbUrl, dbUsername, dbPassword);
+                 Statement stmt = conn.createStatement()) {
+                stmt.execute("CREATE SCHEMA IF NOT EXISTS auction_svc;");
+            }
+        } else if (PostgresContainerAvailableCondition.isLocalPostgresAvailable()) {
+            String host = AbstractPostgresIntegrationTest.resolveConfig("LOCAL_POSTGRES_HOST", "local.postgres.host", "127.0.0.1");
+            Integer workingPort = PostgresContainerAvailableCondition.resolveWorkingLocalPort();
+            String port = workingPort != null ? String.valueOf(workingPort) : AbstractPostgresIntegrationTest.resolveConfig("LOCAL_POSTGRES_PORT", "local.postgres.port", "5432");
+            String db = AbstractPostgresIntegrationTest.resolveConfig("LOCAL_POSTGRES_DB", "local.postgres.db", "postgres");
+            dbUsername = AbstractPostgresIntegrationTest.resolveConfig("LOCAL_POSTGRES_USER", "local.postgres.user", "auction_app");
+            dbPassword = AbstractPostgresIntegrationTest.resolveConfig("LOCAL_POSTGRES_PASSWORD", "local.postgres.password", "local_auction_pw");
+
+            rawJdbcUrl = "jdbc:postgresql://" + host + ":" + port + "/" + db + "?sslmode=disable";
+            postgres = null;
+
+            try (Connection conn = DriverManager.getConnection(rawJdbcUrl, dbUsername, dbPassword);
+                 Statement stmt = conn.createStatement()) {
+                stmt.execute("CREATE SCHEMA IF NOT EXISTS auction_svc;");
+                try {
+                    stmt.execute("CREATE DATABASE test_upgrade;");
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 
@@ -70,11 +100,23 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
         }
     }
 
+    private String getRawJdbcUrl() {
+        return (postgres != null) ? postgres.getJdbcUrl() : rawJdbcUrl;
+    }
+
+    private String getDbUser() {
+        return (postgres != null) ? postgres.getUsername() : dbUsername;
+    }
+
+    private String getDbPassword() {
+        return (postgres != null) ? postgres.getPassword() : dbPassword;
+    }
+
     private Connection createConnection(String dbName) throws SQLException {
-        String base = postgres.getJdbcUrl();
+        String base = getRawJdbcUrl();
         String url = (dbName != null) ? base.replace("/test", "/" + dbName) : base;
         String fullUrl = url + (url.contains("?") ? "&" : "?") + "currentSchema=auction_svc";
-        return DriverManager.getConnection(fullUrl, postgres.getUsername(), postgres.getPassword());
+        return DriverManager.getConnection(fullUrl, getDbUser(), getDbPassword());
     }
 
     // =====================================================================
@@ -85,7 +127,7 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
     @DisplayName("A1. Fresh migration applies V1, V2, V3, V4, V6 successfully without out-of-order")
     void freshMigration_appliesAllMigrationsCleanly() {
         Flyway flyway = Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .dataSource(getRawJdbcUrl(), getDbUser(), getDbPassword())
                 .schemas("auction_svc")
                 .defaultSchema("auction_svc")
                 .locations("classpath:db/migration")
@@ -111,11 +153,11 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
     @Order(2)
     @DisplayName("B1. Upgrade from V4 to V6 preserves existing auctions and bids with NULL certificate")
     void upgradeMigration_preservesExistingData() throws SQLException {
-        String upgradeDbUrl = postgres.getJdbcUrl().replace("/test", "/test_upgrade");
+        String upgradeDbUrl = getRawJdbcUrl().replace("/test", "/test_upgrade");
 
         // Step 1: Migrate up to V4 only
         Flyway flywayV4 = Flyway.configure()
-                .dataSource(upgradeDbUrl, postgres.getUsername(), postgres.getPassword())
+                .dataSource(upgradeDbUrl, getDbUser(), getDbPassword())
                 .schemas("auction_svc")
                 .defaultSchema("auction_svc")
                 .locations("classpath:db/migration")
@@ -157,7 +199,7 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
 
         // Step 3: Migrate to V6
         Flyway flywayV6 = Flyway.configure()
-                .dataSource(upgradeDbUrl, postgres.getUsername(), postgres.getPassword())
+                .dataSource(upgradeDbUrl, getDbUser(), getDbPassword())
                 .schemas("auction_svc")
                 .defaultSchema("auction_svc")
                 .locations("classpath:db/migration")
