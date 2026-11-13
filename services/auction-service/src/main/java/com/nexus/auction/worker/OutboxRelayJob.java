@@ -47,6 +47,10 @@ public class OutboxRelayJob {
             "auction.payment.timeout.v1"
     );
 
+    private static final Set<String> USER_ROUTED_EVENTS = Set.of(
+            "auction.payment.timeout.v1"
+    );
+
     private static final Set<String> INVENTORY_RELEASE_EVENTS = Set.of(
             "auction.failed.v1",
             "auction.cancelled.v1",
@@ -60,8 +64,11 @@ public class OutboxRelayJob {
     private final RestClient notificationRestClient;
     private final RestClient commerceRestClient;
     private final RestClient fulfillmentRestClient;
+    private final RestClient userRestClient;
     private final String internalToken;
     private final boolean relayEnabled;
+    private final boolean userRouteEnabled;
+    private final Instant userRouteCutoff;
     private final Map<UUID, Instant> nextRetryAtMap = new ConcurrentHashMap<>();
 
     @Autowired
@@ -71,8 +78,11 @@ public class OutboxRelayJob {
             @Value("${nexus.services.notification.url:http://localhost:8085}") String notificationUrl,
             @Value("${nexus.services.commerce.url:http://localhost:8083}") String commerceUrl,
             @Value("${nexus.services.fulfillment.url:http://localhost:8086}") String fulfillmentUrl,
+            @Value("${nexus.services.user.url:http://localhost:8081}") String userUrl,
             @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
-            @Value("${nexus.worker.outbox-relay-enabled:true}") boolean relayEnabled
+            @Value("${nexus.worker.outbox-relay-enabled:true}") boolean relayEnabled,
+            @Value("${nexus.outbox.routes.user.enabled:${nexus.auction.outbox.routes.user.enabled:false}}") boolean userRouteEnabled,
+            @Value("${nexus.outbox.routes.user.cutoff-timestamp:${nexus.auction.outbox.routes.user.cutoff-timestamp:}}") String userCutoffStr
     ) {
         this(
                 jdbcTemplate,
@@ -80,8 +90,11 @@ public class OutboxRelayJob {
                 RestClient.builder().baseUrl(notificationUrl).build(),
                 RestClient.builder().baseUrl(commerceUrl).build(),
                 RestClient.builder().baseUrl(fulfillmentUrl).build(),
+                RestClient.builder().baseUrl(userUrl).build(),
                 internalToken,
-                relayEnabled
+                relayEnabled,
+                userRouteEnabled,
+                userCutoffStr
         );
     }
 
@@ -98,8 +111,11 @@ public class OutboxRelayJob {
                 RestClient.builder().baseUrl(notificationUrl).build(),
                 null,
                 null,
+                null,
                 internalToken,
-                relayEnabled
+                relayEnabled,
+                false,
+                null
         );
     }
 
@@ -112,13 +128,80 @@ public class OutboxRelayJob {
             String internalToken,
             boolean relayEnabled
     ) {
+        this(
+                jdbcTemplate,
+                objectMapper,
+                notificationRestClient,
+                commerceRestClient,
+                fulfillmentRestClient,
+                null,
+                internalToken,
+                relayEnabled,
+                false,
+                null
+        );
+    }
+
+    public OutboxRelayJob(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            RestClient notificationRestClient,
+            RestClient commerceRestClient,
+            RestClient fulfillmentRestClient,
+            RestClient userRestClient,
+            String internalToken,
+            boolean relayEnabled
+    ) {
+        this(
+                jdbcTemplate,
+                objectMapper,
+                notificationRestClient,
+                commerceRestClient,
+                fulfillmentRestClient,
+                userRestClient,
+                internalToken,
+                relayEnabled,
+                true,
+                Instant.EPOCH.toString()
+        );
+    }
+
+    public OutboxRelayJob(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            RestClient notificationRestClient,
+            RestClient commerceRestClient,
+            RestClient fulfillmentRestClient,
+            RestClient userRestClient,
+            String internalToken,
+            boolean relayEnabled,
+            boolean userRouteEnabled,
+            String userCutoffStr
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.notificationRestClient = notificationRestClient;
         this.commerceRestClient = commerceRestClient;
         this.fulfillmentRestClient = fulfillmentRestClient;
+        this.userRestClient = userRestClient;
         this.internalToken = internalToken;
         this.relayEnabled = relayEnabled;
+
+        Instant parsedCutoff = null;
+        if (userCutoffStr != null && !userCutoffStr.isBlank() && !"DISABLED".equalsIgnoreCase(userCutoffStr.trim())) {
+            try {
+                parsedCutoff = Instant.parse(userCutoffStr.trim());
+            } catch (Exception e) {
+                log.error("Invalid user route cutoff timestamp [{}] - fail closed", userCutoffStr);
+            }
+        }
+        this.userRouteCutoff = parsedCutoff;
+        if (userRouteEnabled && this.userRouteCutoff == null) {
+            log.warn("User route is enabled but cutoff timestamp is missing or invalid. Failing closed: user route is DISABLED.");
+            this.userRouteEnabled = false;
+        } else {
+            this.userRouteEnabled = userRouteEnabled;
+        }
     }
 
     @Scheduled(fixedDelayString = "${nexus.worker.outbox-relay-ms:1000}")
@@ -129,10 +212,10 @@ public class OutboxRelayJob {
 
         List<OutboxEventRecord> pending = jdbcTemplate.query(
                 """
-                SELECT id, event_type, payload, trace_id, retry_count
+                SELECT id, event_type, payload, trace_id, retry_count, created_at
                 FROM outbox_event
                 WHERE published_at IS NULL AND retry_count < ?
-                ORDER BY created_at ASC
+                ORDER BY retry_count ASC, created_at ASC, id ASC
                 LIMIT ?
                 """,
                 this::mapRow,
@@ -186,11 +269,29 @@ public class OutboxRelayJob {
                 relayInventoryLifecycleIfNeeded(event.eventType(), payloadMap, body);
             }
 
+            // 4. Chuyển tiếp sự kiện quá hạn thanh toán sang user-service để trừ điểm uy tín (BR-14)
+            if (USER_ROUTED_EVENTS.contains(event.eventType())) {
+                boolean isEligible = isEligibleForUserRoute(event);
+                if (isEligible) {
+                    if (!userRouteEnabled) {
+                        throw new IllegalStateException("User destination is required for eligible event [" + event.id()
+                                + "] created at [" + event.createdAt() + "], but userRouteEnabled is false. Holding event for delivery.");
+                    }
+                    if (userRestClient == null) {
+                        throw new IllegalStateException("User service REST client is not configured for required routing of event: " + event.eventType());
+                    }
+                    postToUserEvents(userRestClient, body);
+                } else {
+                    log.info("Skipping user route for legacy historical event [{}] created at {} before cutoff {}",
+                            event.id(), event.createdAt(), userRouteCutoff);
+                }
+            }
+
             jdbcTemplate.update(
                     """
                     UPDATE outbox_event
                     SET published_at = CURRENT_TIMESTAMP, last_error = NULL
-                    WHERE id = ?
+                    WHERE id = ? AND published_at IS NULL
                     """,
                     event.id()
             );
@@ -219,7 +320,7 @@ public class OutboxRelayJob {
                     """
                     UPDATE outbox_event
                     SET retry_count = ?, last_error = ?
-                    WHERE id = ?
+                    WHERE id = ? AND published_at IS NULL
                     """,
                     newRetryCount,
                     errorMsg,
@@ -285,13 +386,67 @@ public class OutboxRelayJob {
                 .toBodilessEntity();
     }
 
+    public boolean isEligibleForUserRoute(OutboxEventRecord event) {
+        if (userRouteCutoff == null) {
+            return false;
+        }
+        if (event == null || event.createdAt() == null) {
+            return false;
+        }
+        return !event.createdAt().isBefore(userRouteCutoff);
+    }
+
+    private void postToUserEvents(RestClient client, Map<String, Object> body) {
+        String responseBody;
+        try {
+            responseBody = client.post()
+                    .uri("/api/v1/internal/events")
+                    .header("X-Internal-Token", internalToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(String.class);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to call User service internal events endpoint: " + e.getMessage(), e);
+        }
+
+        if (responseBody == null || responseBody.isBlank()) {
+            throw new IllegalStateException("User service returned empty response for event: " + body.get("eventType"));
+        }
+
+        com.fasterxml.jackson.databind.JsonNode root;
+        try {
+            root = objectMapper.readTree(responseBody);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("User service returned malformed JSON response: " + responseBody, e);
+        }
+
+        com.fasterxml.jackson.databind.JsonNode dataNode = (root != null && root.has("data") && root.get("data").isObject())
+                ? root.get("data")
+                : root;
+
+        if (dataNode == null || !dataNode.has("handled")) {
+            throw new IllegalStateException("User service response missing required 'handled' field: " + responseBody);
+        }
+
+        if (!dataNode.get("handled").asBoolean(false)) {
+            throw new IllegalStateException("User service reported handled=false for event: " + body.get("eventType"));
+        }
+
+        log.debug("User service acknowledged event [{}], handled=true, applied={}",
+                body.get("eventId"),
+                dataNode.has("applied") ? dataNode.get("applied").asBoolean() : "n/a");
+    }
+
     private OutboxEventRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
+        java.sql.Timestamp createdAtTs = rs.getTimestamp("created_at");
         return new OutboxEventRecord(
                 rs.getObject("id", UUID.class),
                 rs.getString("event_type"),
                 rs.getString("payload"),
                 rs.getString("trace_id"),
-                rs.getInt("retry_count")
+                rs.getInt("retry_count"),
+                createdAtTs != null ? createdAtTs.toInstant() : Instant.now()
         );
     }
 
@@ -300,6 +455,19 @@ public class OutboxRelayJob {
             String eventType,
             String payload,
             String traceId,
-            int retryCount
-    ) {}
+            int retryCount,
+            Instant createdAt
+    ) {
+        public OutboxEventRecord(UUID id, String eventType, String payload, String traceId, int retryCount) {
+            this(id, eventType, payload, traceId, retryCount, Instant.now());
+        }
+    }
+
+    public boolean isUserRouteEnabled() {
+        return userRouteEnabled;
+    }
+
+    public Instant getUserRouteCutoff() {
+        return userRouteCutoff;
+    }
 }

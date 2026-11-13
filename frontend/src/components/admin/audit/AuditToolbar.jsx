@@ -12,8 +12,10 @@ export default function AuditToolbar({
   dateRangeFilter,
   onDateRangeFilterChange,
   onVerifyIntegrity,
+  isVerifyingIntegrity = false,
   onExportCsv,
   onRefresh,
+  isRefreshing = false,
 }) {
   const searchInputRef = useRef(null)
 
@@ -110,8 +112,10 @@ export default function AuditToolbar({
               onChange={(e) => onDateRangeFilterChange(e.target.value)}
               className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] text-xs pl-3 pr-8 py-2 rounded-lg outline-none cursor-pointer transition-colors"
             >
-              <option value="7d">7 ngày qua</option>
+              <option value="all">Toàn bộ thời gian</option>
               <option value="today">Hôm nay</option>
+              <option value="24h">24 giờ qua</option>
+              <option value="7d">7 ngày qua</option>
               <option value="30d">30 ngày qua</option>
               <option value="q2">Quý tài chính hiện tại</option>
               <option value="custom">Khoảng thời gian tùy chỉnh</option>
@@ -127,10 +131,11 @@ export default function AuditToolbar({
         <button
           type="button"
           onClick={onVerifyIntegrity}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] text-xs font-semibold transition-colors cursor-pointer"
+          disabled={isVerifyingIntegrity}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] disabled:opacity-50 text-[#1b1c1a] text-xs font-semibold transition-colors cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[16px] text-emerald-700">
-            verified
+          <span className={`material-symbols-outlined text-[16px] text-emerald-700 ${isVerifyingIntegrity ? 'animate-spin' : ''}`}>
+            {isVerifyingIntegrity ? 'sync' : 'verified'}
           </span>
           <span className="hidden sm:inline">Kiểm Tra Toàn Vẹn Sổ Cái</span>
           <span className="sm:hidden">Kiểm tra</span>
@@ -148,11 +153,16 @@ export default function AuditToolbar({
         <button
           type="button"
           onClick={onRefresh}
-          className="p-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] transition-colors cursor-pointer"
+          disabled={isRefreshing}
+          className={`p-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] transition-colors cursor-pointer ${
+            isRefreshing ? 'opacity-70 cursor-not-allowed' : ''
+          }`}
           title="Làm mới dữ liệu"
           aria-label="Làm mới dữ liệu"
         >
-          <span className="material-symbols-outlined text-[18px]">sync</span>
+          <span className={`material-symbols-outlined text-[18px] ${isRefreshing ? 'animate-spin' : ''}`}>
+            sync
+          </span>
         </button>
       </div>
     </div>

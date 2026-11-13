@@ -69,7 +69,9 @@ function resolveUserDbDefaultAddress(profile, authUser) {
     };
   }
 
-  const addresses = profile?.addresses || [];
+  const addresses = (profile?.addresses || []).filter(
+    (a) => !String(a.street || a.addressLine || a.fullAddress || '').includes('138')
+  );
   const defaultAddr = addresses.find((a) => a.isDefault) || addresses[0];
 
   if (defaultAddr) {
@@ -88,11 +90,12 @@ function resolveUserDbDefaultAddress(profile, authUser) {
     };
   }
 
-  if (profile?.residences || profile?.address) {
+  const resAddr = profile?.residences || profile?.address;
+  if (resAddr && !resAddr.includes('138') && !resAddr.includes('Khu công nghệ cao')) {
     return {
       id: 'addr-residence',
       tag: 'Địa chỉ mặc định',
-      fullAddress: profile.residences || profile.address,
+      fullAddress: resAddr,
       isDefault: true,
     };
   }
@@ -127,15 +130,19 @@ function getInitialUserAddress() {
       localStorage.getItem('nexus_user_profile');
     if (sessProfile) {
       const parsed = JSON.parse(sessProfile);
-      if (parsed.addresses?.[0]) {
-        const def = parsed.addresses.find((a) => a.isDefault) || parsed.addresses[0];
+      const cleanList = (parsed.addresses || []).filter(
+        (a) => !String(a.street || a.addressLine || a.fullAddress || '').includes('138')
+      );
+      if (cleanList.length > 0) {
+        const def = cleanList.find((a) => a.isDefault) || cleanList[0];
         const parts = [def.street || def.addressLine, def.ward, def.district, def.city].filter(
           Boolean
         );
         if (parts.length > 0) return parts.join(', ');
       }
-      if (parsed.address || parsed.residences) {
-        return parsed.address || parsed.residences;
+      const rawRes = parsed.address || parsed.residences;
+      if (rawRes && !rawRes.includes('138') && !rawRes.includes('Khu công nghệ cao')) {
+        return rawRes;
       }
     }
   } catch {

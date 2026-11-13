@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -231,6 +233,44 @@ class InternalCatalogControllerTest {
                     new InternalCatalogController(skuOwnershipService, InternalCatalogController.DEFAULT_TOKEN, env)
             );
         }
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/internal/catalog/skus/{skuId}/stock updates stock successfully")
+    void testUpdateSkuStock_Success() throws Exception {
+        UUID skuId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/api/v1/internal/catalog/skus/" + skuId + "/stock")
+                        .header("X-Internal-Token", validToken)
+                        .param("stockQuantity", "25"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(skuOwnershipService).updateSkuStock(eq(skuId), eq(25));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/internal/catalog/skus/{skuId}/stock-delta adjusts stock successfully")
+    void testAdjustSkuStock_Success() throws Exception {
+        UUID skuId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/api/v1/internal/catalog/skus/" + skuId + "/stock-delta")
+                        .header("X-Internal-Token", validToken)
+                        .param("delta", "-3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(skuOwnershipService).adjustSkuStock(eq(skuId), eq(-3));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/internal/catalog/skus/{skuId}/stock without token returns 401")
+    void testUpdateSkuStock_Unauthorized() throws Exception {
+        UUID skuId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/api/v1/internal/catalog/skus/" + skuId + "/stock")
+                        .param("stockQuantity", "25"))
+                .andExpect(status().isUnauthorized());
     }
 }
 

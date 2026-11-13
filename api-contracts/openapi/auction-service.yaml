@@ -318,6 +318,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
 
+  /api/v1/seller/auctions:
+    get:
+      summary: Danh sách phiên đấu giá của Seller đang đăng nhập
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Danh sách phiên đấu giá của Seller
+    post:
+      summary: Tạo phiên đấu giá mới kèm kiểm tra SKU Ownership (Catalog) và khóa tồn kho (Fulfillment)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Tạo phiên đấu giá thành công
+
+  /api/v1/admin/auctions/{id}/cancel:
+    post:
+      summary: Admin buộc hủy phiên đấu giá vi phạm và tự động nhả tồn kho đã khóa
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Hủy phiên đấu giá thành công
+
+  /api/v1/internal/events:
+    post:
+      summary: Nhận sự kiện nội bộ (order.paid.v1, order.cancelled.v1, product.deleted.v1)
+      responses:
+        '200':
+          description: Xử lý sự kiện thành công
+
 components:
   securitySchemes:
     BearerAuth:

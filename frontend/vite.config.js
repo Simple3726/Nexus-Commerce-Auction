@@ -227,19 +227,27 @@ const categoryMappingSyncPlugin = () => ({
       }
 
       // ==========================================
-      // Mock API for Categories Hierarchy Fetching
+      // Proxy & Synchronous API for Categories Hierarchy Fetching
       // GET /api/v1/categories or /api/v1/admin/categories
       // ==========================================
       if ((pathname === '/api/v1/categories' || pathname === '/api/v1/admin/categories') && req.method === 'GET') {
         try {
           const headers = { 'Content-Type': 'application/json' }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
-          const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
+          
+          let targetUrl = `${CATALOG_TARGET}${rawUrl}`
+          if (!searchParams.has('scope') && !searchParams.has('sellerId')) {
+            const sep = rawUrl.includes('?') ? '&' : '?'
+            targetUrl = `${CATALOG_TARGET}${rawUrl}${sep}scope=GLOBAL`
+          }
+
+          const backendRes = await fetch(targetUrl, {
             method: 'GET',
             headers,
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
+
+          const data = await backendRes.json().catch(() => null)
+          if (data) {
             return sendJson(res, backendRes.status, data)
           }
         } catch {
@@ -729,12 +737,12 @@ const categoryMappingSyncPlugin = () => ({
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
           if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'GET', headers })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          // Always forward the real backend status (401 -> triggers token refresh, 5xx -> real error).
+          // Only fall back to the local store when user-service is unreachable.
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: backendRes.ok, data: [] })
         } catch {
-          // fallback to local file store
+          // user-service unreachable -> fallback to local file store
         }
         const addresses = loadAddresses()
         return sendJson(res, 200, {
@@ -755,12 +763,10 @@ const categoryMappingSyncPlugin = () => ({
             headers,
             body: JSON.stringify(body),
           })
-          if (backendRes.ok) {
-            const data = await backendRes.json()
-            return sendJson(res, backendRes.status, data)
-          }
+          const data = await backendRes.json().catch(() => null)
+          return sendJson(res, backendRes.status, data || { success: backendRes.ok })
         } catch {
-          // fallback to local file store
+          // user-service unreachable -> fallback to local file store
         }
 
         const addresses = loadAddresses()
@@ -1038,11 +1044,35 @@ const categoryMappingSyncPlugin = () => ({
   },
 })
 
+// Dev-only: drop the browser Cookie header before proxying. All backends are stateless
+// (Bearer token), and localhost cookies shared by other local apps can be huge -> HTTP 431.
+function stripCookiePlugin() {
+  return {
+    name: 'strip-cookie-for-api',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url && (req.url.startsWith('/api') || req.url.startsWith('/ws'))) {
+          delete req.headers['cookie']
+        }
+        next()
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), categoryMappingSyncPlugin()],
+  plugins: [stripCookiePlugin(), react(), tailwindcss(), categoryMappingSyncPlugin()],
   server: {
     proxy: {
+      '^/api/v1/products/[^/]+/reviews': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
+      '/api/v1/reviews': {
+        target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
+        changeOrigin: true,
+      },
       '/api/v1/search': {
         target: process.env.VITE_CATALOG_SERVICE_URL || 'http://localhost:8082',
         changeOrigin: true,

@@ -1,0 +1,31 @@
+<div style="margin-bottom: 24px;">
+    <div style="margin-bottom: 12px;">
+        <span class="badge-verified" style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0;">&#10003; Hoàn Tiền Thành Công &bull; Refund Completed</span>
+    </div>
+
+    <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
+        Xin chào <span class="highlight" th:text="${fullName != null ? fullName : 'Quý khách'}">Quý khách</span>,
+    </h2>
+
+    <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px;">
+        Yêu cầu hoàn tiền cho đơn hàng <b class="highlight" th:text="${'#' + orderId}">#ORDER</b> đã được xử lý thành công.
+    </p>
+
+    <div class="info-card" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
+        <p style="margin: 0; color: #166534; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Số tiền hoàn trả:</p>
+        <p class="price" style="margin: 6px 0 0 0; color: #15803d; font-size: 26px;">
+            <span th:text="${refundAmount != null ? refundAmount : '0'}">0</span> VND
+        </p>
+        <p style="margin: 8px 0 0 0; color: #166534; font-size: 13px;">
+            Lý do: <span th:text="${reason != null ? reason : 'Hoàn tiền đơn hàng'}">Lý do</span>
+        </p>
+    </div>
+
+    <p style="margin: 16px 0 0 0; color: #64748b; font-size: 14px;">
+        Khoản tiền sẽ được chuyển về tài khoản hoặc phương thức thanh toán ban đầu của quý khách trong vòng 1-3 ngày làm việc.
+    </p>
+
+    <p style="text-align: center; margin-top: 24px;">
+        <a th:href="${orderLink != null ? orderLink : 'http://localhost:5173/orders/' + orderId}" class="button">Xem Chi Tiết Đơn Hàng</a>
+    </p>
+</div>

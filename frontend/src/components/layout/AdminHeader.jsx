@@ -152,12 +152,31 @@ const NAV_GROUPS = [
 ]
 
 
+const ADMIN_ACTIVE_LINK_KEY = 'nexus_admin_active_link'
+
+function readStoredActiveLink() {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage?.getItem(ADMIN_ACTIVE_LINK_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function getCurrentFullUrl() {
+  if (typeof window === 'undefined') return ''
+  return `${window.location.pathname}${window.location.search}`
+}
+
 export default function AdminHeader({ activeNav = 'users' }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState(null)
   const [gliderStyle, setGliderStyle] = useState({ left: 0, width: 0, opacity: 0 })
   const [currentUser, setCurrentUser] = useState(() => getAuthUser())
+  const [clickedLink, setClickedLink] = useState(() => readStoredActiveLink())
+  const [currentFullUrl, setCurrentFullUrl] = useState(() => getCurrentFullUrl())
   const menuRef = useRef(null)
   const navContainerRef = useRef(null)
   const tabsRef = useRef({})
@@ -215,12 +234,19 @@ export default function AdminHeader({ activeNav = 'users' }) {
       }
     }
 
+    const handlePopState = () => {
+      setCurrentFullUrl(getCurrentFullUrl())
+      setClickedLink(readStoredActiveLink())
+    }
+
+    window.addEventListener('popstate', handlePopState)
     window.addEventListener('nexus_auth_changed', handleAuth)
     window.addEventListener('nexus_user_updated', handleAuth)
     document.addEventListener('mousedown', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
 
     return () => {
+      window.removeEventListener('popstate', handlePopState)
       window.removeEventListener('nexus_auth_changed', handleAuth)
       window.removeEventListener('nexus_user_updated', handleAuth)
       document.removeEventListener('mousedown', handleClickOutside)
@@ -228,7 +254,31 @@ export default function AdminHeader({ activeNav = 'users' }) {
     }
   }, [])
 
-  const handleNavClick = (e, path) => {
+  const isLinkActive = (link) => {
+    if (clickedLink && clickedLink.path === currentFullUrl) {
+      return link.id === clickedLink.id
+    }
+    const allLinks = NAV_GROUPS.flatMap((g) =>
+      g.columns.flatMap((c) => [...c.links, ...(c.subSection ? c.subSection.links : [])])
+    )
+    const exactMatch = allLinks.find((l) => l.path === currentFullUrl)
+    if (exactMatch) {
+      return link.id === exactMatch.id
+    }
+    return link.id === activeNav
+  }
+
+  const handleNavClick = (e, path, linkId = null) => {
+    if (linkId) {
+      const next = { id: linkId, path }
+      setClickedLink(next)
+      try {
+        window.sessionStorage?.setItem(ADMIN_ACTIVE_LINK_KEY, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+    }
+    setCurrentFullUrl(path)
     if (window.nexusNavigate && path.startsWith('/')) {
       e.preventDefault()
       window.nexusNavigate(path)
@@ -498,7 +548,11 @@ export default function AdminHeader({ activeNav = 'users' }) {
                           <a
                             href={col.links[0]?.path || activeGroup.primaryLink}
                             onClick={(e) => {
-                              handleNavClick(e, col.links[0]?.path || activeGroup.primaryLink)
+                              handleNavClick(
+                                e,
+                                col.links[0]?.path || activeGroup.primaryLink,
+                                col.links[0]?.id || null
+                              )
                               setOpenDropdown(null)
                             }}
                             className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
@@ -510,13 +564,13 @@ export default function AdminHeader({ activeNav = 'users' }) {
                           </a>
                           <ul className="space-y-2">
                             {col.links.map((link) => {
-                              const isActive = link.id === activeNav
+                              const isActive = isLinkActive(link)
                               return (
                                 <li key={link.id}>
                                   <a
                                     href={link.path}
                                     onClick={(e) => {
-                                      handleNavClick(e, link.path)
+                                      handleNavClick(e, link.path, link.id)
                                       setOpenDropdown(null)
                                     }}
                                     className={`text-sm block transition-all py-0.5 cursor-pointer ${
@@ -538,7 +592,11 @@ export default function AdminHeader({ activeNav = 'users' }) {
                             <a
                               href={col.subSection.links[0]?.path || activeGroup.primaryLink}
                               onClick={(e) => {
-                                handleNavClick(e, col.subSection.links[0]?.path || activeGroup.primaryLink)
+                                handleNavClick(
+                                  e,
+                                  col.subSection.links[0]?.path || activeGroup.primaryLink,
+                                  col.subSection.links[0]?.id || null
+                                )
                                 setOpenDropdown(null)
                               }}
                               className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
@@ -549,20 +607,27 @@ export default function AdminHeader({ activeNav = 'users' }) {
                               </span>
                             </a>
                             <ul className="space-y-2">
-                              {col.subSection.links.map((subLink) => (
-                                <li key={subLink.id}>
-                                  <a
-                                    href={subLink.path}
-                                    onClick={(e) => {
-                                      handleNavClick(e, subLink.path)
-                                      setOpenDropdown(null)
-                                    }}
-                                    className="text-sm text-[#574239] hover:text-[#E46E2E] hover:translate-x-1 transition-all block py-0.5 cursor-pointer"
-                                  >
-                                    {subLink.label}
-                                  </a>
-                                </li>
-                              ))}
+                              {col.subSection.links.map((subLink) => {
+                                const isActive = isLinkActive(subLink)
+                                return (
+                                  <li key={subLink.id}>
+                                    <a
+                                      href={subLink.path}
+                                      onClick={(e) => {
+                                        handleNavClick(e, subLink.path, subLink.id)
+                                        setOpenDropdown(null)
+                                      }}
+                                      className={`text-sm block transition-all py-0.5 cursor-pointer ${
+                                        isActive
+                                          ? 'text-[#E46E2E] font-bold translate-x-1'
+                                          : 'text-[#574239] hover:text-[#E46E2E] hover:translate-x-1'
+                                      }`}
+                                    >
+                                      {subLink.label}
+                                    </a>
+                                  </li>
+                                )
+                              })}
                             </ul>
                           </div>
                         )}
@@ -615,12 +680,12 @@ export default function AdminHeader({ activeNav = 'users' }) {
                         ...(col.subSection ? col.subSection.links : []),
                       ])
                       .map((link) => {
-                      const isActive = link.id === activeNav
+                      const isActive = isLinkActive(link)
                       return (
                         <a
                           key={link.id}
                           href={link.path}
-                          onClick={(e) => handleNavClick(e, link.path)}
+                          onClick={(e) => handleNavClick(e, link.path, link.id)}
                           className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                             isActive
                               ? 'bg-orange-50 text-[#E46E2E] font-bold border border-orange-200'

@@ -2,10 +2,12 @@ package com.nexus.fulfillment;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.TimeZone;
 
-@SpringBootApplication
+@SpringBootApplication(scanBasePackages = {"com.nexus.fulfillment", "com.nexus.common"})
+@EnableScheduling
 public class FulfillmentServiceApplication {
 
     static {

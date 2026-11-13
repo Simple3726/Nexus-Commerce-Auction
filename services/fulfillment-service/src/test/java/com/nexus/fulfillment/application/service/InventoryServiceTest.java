@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.InternalEventRequest;
 import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
+import com.nexus.fulfillment.infrastructure.client.CatalogInternalClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,12 +29,15 @@ class InventoryServiceTest {
     @Mock
     private JdbcTemplate jdbcTemplate;
 
+    @Mock
+    private CatalogInternalClient catalogInternalClient;
+
     private InventoryService inventoryService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeEach
     void setUp() {
-        inventoryService = new InventoryService(jdbcTemplate, objectMapper);
+        inventoryService = new InventoryService(jdbcTemplate, objectMapper, catalogInternalClient);
     }
 
     @Test

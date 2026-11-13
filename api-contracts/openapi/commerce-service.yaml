@@ -1,0 +1,239 @@
+openapi: 3.0.3
+info:
+  title: NEXUS Commerce Service API
+  version: 1.0.0
+  description: OpenAPI 3.0 specification for Shopping Cart, Checkout, Order Lifecycle, VNPAY Payments, Refunds, Store/Global Promotions, Product Reviews, Real Estate Appointments, and Revenue Analytics in NEXUS E-Commerce Auction platform.
+servers:
+  - url: http://localhost:8083
+    description: Local Commerce Service
+
+paths:
+  /api/v1/cart:
+    get:
+      summary: Get current authenticated buyer's shopping cart
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Shopping cart items and totals
+    delete:
+      summary: Clear shopping cart
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Cart cleared
+
+  /api/v1/cart/items:
+    post:
+      summary: Add SKU item to shopping cart
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [skuId, quantity]
+              properties:
+                productId:
+                  type: string
+                  format: uuid
+                skuId:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Item added to cart
+
+  /api/v1/checkout:
+    post:
+      summary: Place order from cart or direct checkout with inventory reservation & voucher application
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+      responses:
+        '201':
+          description: Order created and payment URL/status returned
+        '409':
+          description: Insufficient inventory or invalid voucher
+
+  /api/v1/orders:
+    get:
+      summary: List orders for the authenticated buyer
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Paginated buyer orders
+
+  /api/v1/orders/{orderId}:
+    get:
+      summary: Get detailed order information by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Order detail
+        '404':
+          description: Order not found
+
+  /api/v1/orders/{orderId}/cancel:
+    post:
+      summary: Cancel an unpaid or pending order and release reserved stock
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Order cancelled successfully
+
+  /api/v1/payments/vnpay/create:
+    post:
+      summary: Generate VNPAY payment URL for an order
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId]
+              properties:
+                orderId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Signed VNPAY checkout URL
+
+  /api/v1/payments/webhook/vnpay:
+    get:
+      summary: Synchronous VNPAY IPN webhook callback
+      responses:
+        '200':
+          description: VNPAY standard RspCode & Message JSON
+
+  /api/v1/seller/orders/analytics:
+    get:
+      summary: Get Seller revenue, order count, completion rate, and time-series chart analytics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: timeframe
+          in: query
+          schema:
+            type: string
+            enum: [7D, 30D, 90D, 1Y]
+            default: 30D
+      responses:
+        '200':
+          description: Seller analytics metrics
+
+  /api/v1/admin/orders/analytics:
+    get:
+      summary: Get platform-wide GMV, recent orders, top sellers, and category revenue for Admin
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Admin commerce analytics metrics
+
+  /api/v1/internal/events:
+    post:
+      summary: Internal domain event ingestion endpoint (auction settlement, shipment status updates)
+      security:
+        - InternalTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Event processed
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    InternalTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+
+  schemas:
+    CheckoutRequest:
+      type: object
+      required:
+        - paymentMethod
+        - shippingAddress
+      properties:
+        paymentMethod:
+          type: string
+          enum: [VNPAY, WALLET, COD]
+        voucherCode:
+          type: string
+        shippingAddress:
+          type: object
+          properties:
+            recipientName:
+              type: string
+            phone:
+              type: string
+            addressLine:
+              type: string
+            wardName:
+              type: string
+            provinceName:
+              type: string

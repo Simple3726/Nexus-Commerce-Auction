@@ -176,24 +176,61 @@ ingest_changed_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
 echo "Password changed event ingestion response: $ingest_changed_res"
 echo "$ingest_changed_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
 
-echo "=== [10/10] Gửi Domain Event auction.won.v1 (Winning Bidder Alert) ==="
+echo "=== [10/12] Gửi Domain Event auction.settled.v1 (Auction Settlement Winner & Seller Alert) ==="
 auction_won_event_id=$(printf "30000000-0000-0000-0000-%012d" "$random_suffix")
 ingest_won_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
   -H "X-Internal-Token: $INTERNAL_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{
     \"eventId\": \"$auction_won_event_id\",
-    \"eventType\": \"auction.won.v1\",
+    \"eventType\": \"auction.settled.v1\",
     \"sourceService\": \"auction-service\",
     \"payload\": {
       \"auctionId\": \"$auction_id\",
       \"winnerId\": \"$userId\",
-      \"auctionTitle\": \"Rare Collectible Watch\",
-      \"winningAmount\": 12000000
+      \"productNameSnapshot\": \"Rare Collectible Watch\",
+      \"finalPrice\": 12000000
     }
   }")
-echo "Auction won event ingestion response: $ingest_won_res"
+echo "Auction settled event ingestion response: $ingest_won_res"
 echo "$ingest_won_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
+
+echo "=== [11/12] Gửi Domain Event order.cancelled.v1 (Order Cancellation Alert) ==="
+order_cancel_event_id=$(printf "40000000-0000-0000-0000-%012d" "$random_suffix")
+ingest_cancel_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
+  -H "X-Internal-Token: $INTERNAL_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"eventId\": \"$order_cancel_event_id\",
+    \"eventType\": \"order.cancelled.v1\",
+    \"sourceService\": \"commerce-service\",
+    \"payload\": {
+      \"buyerId\": \"$userId\",
+      \"orderNumber\": \"ORD-E2E-001\",
+      \"reason\": \"Buyer requested cancellation\"
+    }
+  }")
+echo "Order cancelled event ingestion response: $ingest_cancel_res"
+echo "$ingest_cancel_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
+
+echo "=== [12/12] Gửi Domain Event order.refunded.v1 (Order Refund Alert) ==="
+order_refund_event_id=$(printf "50000000-0000-0000-0000-%012d" "$random_suffix")
+ingest_refund_res=$(curl -fsS -X POST "$NOTIF_URL/api/v1/internal/events" \
+  -H "X-Internal-Token: $INTERNAL_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"eventId\": \"$order_refund_event_id\",
+    \"eventType\": \"order.refunded.v1\",
+    \"sourceService\": \"commerce-service\",
+    \"payload\": {
+      \"buyerId\": \"$userId\",
+      \"orderNumber\": \"ORD-E2E-001\",
+      \"refundAmount\": 2500000,
+      \"reason\": \"Refund processed to wallet\"
+    }
+  }")
+echo "Order refund event ingestion response: $ingest_refund_res"
+echo "$ingest_refund_res" | grep -q '"status":"ACCEPTED"' || { echo "FAIL: Expected status ACCEPTED"; exit 1; }
 
 final_list=$(curl -fsS "$NOTIF_URL/api/v1/notifications" \
   -H "Authorization: Bearer $token")
@@ -201,7 +238,9 @@ echo "Final notification list response: $final_list"
 echo "$final_list" | grep -q 'PASSWORD_RESET' || { echo "FAIL: Expected PASSWORD_RESET in list"; exit 1; }
 echo "$final_list" | grep -q 'PASSWORD_CHANGED' || { echo "FAIL: Expected PASSWORD_CHANGED in list"; exit 1; }
 echo "$final_list" | grep -q 'AUCTION_WON' || { echo "FAIL: Expected AUCTION_WON in list"; exit 1; }
+echo "$final_list" | grep -q 'ORDER_CANCELLED' || { echo "FAIL: Expected ORDER_CANCELLED in list"; exit 1; }
+echo "$final_list" | grep -q 'ORDER_REFUND' || { echo "FAIL: Expected ORDER_REFUND in list"; exit 1; }
 
-echo "SUCCESS: All domain events (forgot password, password changed, auction won) verified in notification inbox!"
+echo "SUCCESS: All domain events (forgot password, password changed, auction settled, order cancelled, order refund) verified in notification inbox!"
 echo ">>> WORKFLOW NOTIFICATION TEST PASSED! <<<"
 

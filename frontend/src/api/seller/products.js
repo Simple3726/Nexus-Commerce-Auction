@@ -1769,6 +1769,7 @@ export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = nu
   try {
     const res = await request(`/fulfillment/inventory/${variantIdOrSku}`, {
       method: 'GET',
+      skipAuthRedirect: true,
     })
     const data = res?.data || res
     const rawAvailable = data?.quantity_available ?? data?.quantityAvailable ?? data?.stock

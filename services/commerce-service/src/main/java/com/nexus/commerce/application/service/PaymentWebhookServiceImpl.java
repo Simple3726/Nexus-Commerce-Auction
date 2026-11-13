@@ -37,11 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -443,20 +439,31 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             payload.put("transactionNo", transactionNo);
             payload.put("totalAmount", payment.getAmount());
             payload.put("currency", payment.getCurrency());
-            payload.put("paidAt", payment.getPaidAt());
+            payload.put("paidAt", payment.getPaidAt() != null ? payment.getPaidAt().toString() : null);
 
             if (orderItemRepository != null) {
                 try {
                     List<OrderItem> items = orderItemRepository.findByOrderId(order.getOrderId());
                     if (items != null && !items.isEmpty()) {
+                        Set<String> sellerIds = new LinkedHashSet<>();
                         List<Map<String, Object>> itemMaps = items.stream().map(it -> {
                             Map<String, Object> m = new HashMap<>();
                             m.put("skuId", it.getSkuId());
                             m.put("quantity", it.getQuantity());
                             m.put("unitPrice", it.getUnitPrice());
+                            if (it.getSellerId() != null) {
+                                m.put("sellerId", it.getSellerId().toString());
+                                sellerIds.add(it.getSellerId().toString());
+                            }
                             return m;
                         }).toList();
                         payload.put("items", itemMaps);
+                        if (!sellerIds.isEmpty()) {
+                            payload.put("sellerIds", new ArrayList<>(sellerIds));
+                            if (sellerIds.size() == 1) {
+                                payload.put("sellerId", sellerIds.iterator().next());
+                            }
+                        }
                     }
                 } catch (Exception e) {
                     log.warn("Could not attach order items to order.paid.v1 payload: {}", e.getMessage());
@@ -465,6 +472,7 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
 
             return objectMapper.writeValueAsString(payload);
         } catch (Exception e) {
+            log.error("Failed to serialize order.paid.v1 payload: {}", e.getMessage(), e);
             return "{}";
         }
     }
