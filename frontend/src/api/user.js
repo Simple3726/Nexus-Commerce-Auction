@@ -827,55 +827,61 @@ export function getProfileShippingAddresses() {
 
   const fullName = profile.alias || profile.fullName || user.alias || user.displayName || user.name || 'Nguyên Ngọc';
   const phone = profile.phone || user.phone || '0916671227';
-  const fullAddress = (profile.residences || profile.address || '215 Đường 138, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh').trim();
+  const fullAddress = (profile.residences || profile.address || user.address || '').trim();
 
   // If user already saved addresses in profile.addresses, return them
   if (Array.isArray(profile.addresses) && profile.addresses.length > 0) {
     return profile.addresses.map((addr, idx) => {
       const parsedCity = addr.city || addr.province || 'Thành phố Hồ Chí Minh';
+      const street = addr.addressLine || addr.streetAddress || addr.street || fullAddress;
+      const full = addr.fullAddress || [street, addr.ward, addr.district, parsedCity].filter(Boolean).join(', ');
       return {
         id: addr.id || `addr-profile-${idx}`,
-        tag: addr.label || (addr.isDefault ? 'Primary Residence' : `Saved Address #${idx + 1}`),
-        fullName: addr.recipientName || fullName,
-        phone: addr.phone || phone,
-        street: addr.addressLine || addr.streetAddress || fullAddress,
+        tag: addr.label || addr.tag || (addr.isDefault ? 'Địa chỉ mặc định' : `Địa chỉ #${idx + 1}`),
+        fullName: addr.recipientName || addr.fullName || fullName,
+        phone: addr.phone || addr.phoneNumber || phone,
+        street,
         ward: addr.ward || '',
         district: addr.district || '',
         city: parsedCity,
         country: addr.country || 'Vietnam',
         isDefault: Boolean(addr.isDefault ?? idx === 0),
-        fullAddress: addr.fullAddress || [addr.addressLine, addr.ward, addr.city].filter(Boolean).join(', '),
+        fullAddress: full,
       };
     });
   }
 
-  // Parse the fullAddress
-  const parts = fullAddress.split(',').map((p) => p.trim()).filter(Boolean);
-  const street = parts[0] || '215 Đường 138';
-  const ward = parts.length >= 3 ? parts[1] : (parts.length === 2 ? parts[0] : 'Phường Tăng Nhơn Phú');
-  const city = parts[parts.length - 1] || 'Thành phố Hồ Chí Minh';
-  const district = parts.length >= 4 ? parts[2] : (city.toLowerCase().includes('hồ chí minh') ? 'TP. Thủ Đức' : '');
+  // If user has a residence/address string in profile, parse and return it
+  if (fullAddress) {
+    const parts = fullAddress.split(',').map((p) => p.trim()).filter(Boolean);
+    const street = parts[0] || fullAddress;
+    const ward = parts.length >= 3 ? parts[1] : (parts.length === 2 ? parts[0] : '');
+    const city = parts[parts.length - 1] || 'Thành phố Hồ Chí Minh';
+    const district = parts.length >= 4 ? parts[2] : (city.toLowerCase().includes('hồ chí minh') ? 'TP. Thủ Đức' : '');
 
-  return [
-    {
-      id: 'addr-primary',
-      tag: 'Primary Residence',
-      fullName,
-      phone,
-      street,
-      ward,
-      district,
-      city,
-      country: 'Vietnam',
-      isDefault: true,
-      fullAddress,
-    },
-  ];
+    return [
+      {
+        id: 'addr-primary',
+        tag: 'Địa chỉ mặc định',
+        fullName,
+        phone,
+        street,
+        ward,
+        district,
+        city,
+        country: 'Vietnam',
+        isDefault: true,
+        fullAddress,
+      },
+    ];
+  }
+
+  return [];
 }
 
 export function getProfileDefaultShippingAddress() {
   const list = getProfileShippingAddresses();
-  return list.find((a) => a.isDefault) || list[0];
+  return list.find((a) => a.isDefault) || list[0] || null;
 }
 
 function buildAddressPayload(addressData = {}) {
@@ -962,28 +968,27 @@ export async function getAddresses(forceRefresh = false) {
       const normalized = list.map(normalizeAddressItem);
       if (normalized.length > 0) {
         persistAddressesToLocalProfile(normalized);
+        cachedAddresses = normalized;
+        cachedAddressesTimestamp = Date.now();
+        return normalized;
       }
-      cachedAddresses = normalized;
+      // If backend has no saved addresses, fallback to user profile address
+      const profileFallback = getProfileShippingAddresses();
+      if (profileFallback.length > 0) {
+        cachedAddresses = profileFallback;
+        cachedAddressesTimestamp = Date.now();
+        return profileFallback;
+      }
+      cachedAddresses = [];
       cachedAddressesTimestamp = Date.now();
-      return normalized;
+      return [];
     } catch (err) {
       console.warn('Backend getAddresses failed, retrieving from local storage fallback:', err);
-      if (typeof window !== 'undefined') {
-        try {
-          const sess = window.sessionStorage?.getItem('nexus_user_profile');
-          const raw = sess || window.localStorage?.getItem('nexus_user_profile');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed.addresses) && parsed.addresses.length > 0) {
-              const fallback = parsed.addresses.map(normalizeAddressItem);
-              cachedAddresses = fallback;
-              cachedAddressesTimestamp = Date.now();
-              return fallback;
-            }
-          }
-        } catch {
-          // ignore
-        }
+      const profileFallback = getProfileShippingAddresses();
+      if (profileFallback.length > 0) {
+        cachedAddresses = profileFallback;
+        cachedAddressesTimestamp = Date.now();
+        return profileFallback;
       }
       return [];
     } finally {

@@ -134,5 +134,34 @@ public class SkuOwnershipServiceImpl implements SkuOwnershipService {
 
         return variant;
     }
+
+    @Override
+    @Transactional
+    public void updateSkuStock(UUID skuId, int stockQuantity) {
+        if (skuId == null) {
+            return;
+        }
+        variantRepository.findById(skuId).ifPresent(variant -> {
+            int newStock = Math.max(0, stockQuantity);
+            variant.setStockQuantity(newStock);
+            variantRepository.save(variant);
+            log.info("Updated catalog stock_quantity for SKU [{}] to {}", skuId, newStock);
+        });
+    }
+
+    @Override
+    @Transactional
+    public void adjustSkuStock(UUID skuId, int delta) {
+        if (skuId == null) {
+            return;
+        }
+        variantRepository.findById(skuId).ifPresent(variant -> {
+            int current = variant.getStockQuantity() != null ? variant.getStockQuantity() : 0;
+            int updated = Math.max(0, current + delta);
+            variant.setStockQuantity(updated);
+            variantRepository.save(variant);
+            log.info("Adjusted catalog stock_quantity for SKU [{}] by {} to {}", skuId, delta, updated);
+        });
+    }
 }
 

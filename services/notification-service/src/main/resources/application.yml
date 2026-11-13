@@ -1,5 +1,6 @@
 server:
   port: 8085
+  max-http-request-header-size: 64KB
 
 spring:
   application:
@@ -30,6 +31,7 @@ spring:
     password: ${NOTIFICATION_DB_PASSWORD:${DB_PASSWORD:local_notification_pw}}
     schemas: notification_svc
     default-schema: notification_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
 

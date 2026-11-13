@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8082}
+  max-http-request-header-size: 64KB
 
 spring:
   application:
@@ -47,6 +48,7 @@ spring:
     password: ${CATALOG_DB_PASSWORD:${USER_DB_PASSWORD:${DB_PASSWORD:local_catalog_pw}}}
     schemas: catalog_svc
     default-schema: catalog_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
     baseline-on-migrate: true

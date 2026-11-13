@@ -1,5 +1,6 @@
 server:
   port: 8084
+  max-http-request-header-size: 64KB
 spring:
   application:
     name: auction-service
@@ -31,6 +32,7 @@ spring:
     password: ${AUCTION_DB_PASSWORD:${DB_PASSWORD:local_auction_pw}}
     schemas: auction_svc
     default-schema: auction_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
   data:

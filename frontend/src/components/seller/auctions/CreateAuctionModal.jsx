@@ -341,7 +341,19 @@ export function CreateAuctionModal({
       }
       onClose()
     } catch (err) {
-      setSubmitError(err?.message || 'Không thể lưu phiên đấu giá. Vui lòng kiểm tra lại thông tin.')
+      const rawMsg = err?.message || ''
+      if (
+        rawMsg.includes('FUL_INSUFFICIENT_STOCK') ||
+        rawMsg.includes('out of stock') ||
+        rawMsg.includes('không đủ tồn kho') ||
+        rawMsg.includes('AUC_018')
+      ) {
+        setSubmitError(
+          'Sản phẩm này hiện không đủ tồn kho khả dụng để mở phiên đấu giá (sản phẩm đã hết hàng hoặc đang được giữ bởi đơn hàng khác). Vui lòng thử lại sau.'
+        )
+      } else {
+        setSubmitError(rawMsg || 'Không thể lưu phiên đấu giá. Vui lòng kiểm tra lại thông tin.')
+      }
     } finally {
       setIsSubmitting(false)
     }

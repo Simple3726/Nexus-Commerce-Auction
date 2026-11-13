@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -73,6 +74,30 @@ public class InternalCatalogController {
         validateInternalToken(internalToken);
         SkuOwnershipResponse response = skuOwnershipService.verifyOwnership(identifier, sellerId);
         return ApiResponse.ok("SKU ownership verified successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PatchMapping("/skus/{skuId}/stock")
+    @Operation(summary = "Update SKU stock quantity from fulfillment service")
+    public ApiResponse<Void> updateSkuStock(
+            @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
+            @PathVariable("skuId") UUID skuId,
+            @RequestParam("stockQuantity") int stockQuantity
+    ) {
+        validateInternalToken(internalToken);
+        skuOwnershipService.updateSkuStock(skuId, stockQuantity);
+        return ApiResponse.ok("Stock updated successfully", null, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PatchMapping("/skus/{skuId}/stock-delta")
+    @Operation(summary = "Adjust SKU stock quantity by delta from fulfillment service")
+    public ApiResponse<Void> adjustSkuStock(
+            @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
+            @PathVariable("skuId") UUID skuId,
+            @RequestParam("delta") int delta
+    ) {
+        validateInternalToken(internalToken);
+        skuOwnershipService.adjustSkuStock(skuId, delta);
+        return ApiResponse.ok("Stock adjusted successfully", null, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     private void validateInternalToken(String internalToken) {

@@ -5,44 +5,16 @@ import AuditMetricsOverview from '../../components/admin/audit/AuditMetricsOverv
 import AuditToolbar from '../../components/admin/audit/AuditToolbar'
 import AuditLogTable from '../../components/admin/audit/AuditLogTable'
 import AuditPayloadInspectorModal from '../../components/admin/audit/AuditPayloadInspectorModal'
-import { request } from '../../api/client'
-
-function normalizeAuditLog(item, index) {
-  const hashFull = item.hashFull || item.hash || item.sha256 || `0x${String(item.id || index).padStart(64, '0')}`
-  return {
-    id: String(item.id || `AUD-${index + 1}`),
-    timestamp: item.timestamp || item.createdAt || new Date().toISOString(),
-    relativeTime: item.relativeTime || 'Đã ghi sổ bất biến',
-    action: item.action || 'SYSTEM_AUDIT',
-    service: item.service || 'nexus-core',
-    category: item.category || 'auth',
-    actor: {
-      name: item.actor?.name || item.actorName || 'Hệ thống',
-      id: item.actor?.id || item.actorId || 'SYS-000',
-      role: item.actor?.role || item.actorRole || 'Quản trị viên',
-      type: item.actor?.type || item.actorRole || 'Quản trị viên',
-    },
-    ip: item.ip || item.ipAddress || '127.0.0.1',
-    location: item.location || 'Việt Nam',
-    hashFull,
-    hashShort: item.hashShort || `${hashFull.slice(0, 10)}...${hashFull.slice(-4)}`,
-    payload: item.payload || item,
-  }
-}
+import AuditIntegrityModal from '../../components/admin/audit/AuditIntegrityModal'
+import { fetchAdminAuditLogs } from '../../api/adminLogs'
+import { isWithinDateRange, verifyLedgerIntegrity } from '../../utils/cryptoAudit'
 
 export default function AdminAuditLogsPage() {
-  const [logs, setLogs] = useState(() => {
-    try {
-      const saved = localStorage.getItem('nexus_admin_audit_logs')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) return parsed
-      }
-    } catch {
-      // ignore
-    }
-    return []
-  })
+  const [logs, setLogs] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [errorMessage, setErrorMessage] = useState(null)
+
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [actorFilter, setActorFilter] = useState('all')
@@ -52,6 +24,9 @@ export default function AdminAuditLogsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const [selectedLogForInspect, setSelectedLogForInspect] = useState(null)
+  const [integrityReport, setIntegrityReport] = useState(null)
+  const [isVerifyingIntegrity, setIsVerifyingIntegrity] = useState(false)
+  const [isIntegrityModalOpen, setIsIntegrityModalOpen] = useState(false)
   const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = useCallback((msg) => {
@@ -61,24 +36,59 @@ export default function AdminAuditLogsPage() {
     }, 3500)
   }, [])
 
+  const loadAuditLogs = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) {
+        setIsRefreshing(true)
+      } else {
+        setIsLoading(true)
+      }
+      setErrorMessage(null)
+
+      try {
+        const data = await fetchAdminAuditLogs({
+          limit: 100,
+        })
+        setLogs(Array.isArray(data) ? data : [])
+        if (isRefresh) {
+          showToast('Đã đồng bộ sổ cái kiểm toán mới nhất từ máy chủ')
+        }
+      } catch (err) {
+        const msg =
+          err?.message ||
+          'Không thể kết nối đến máy chủ nhật ký kiểm toán. Vui lòng kiểm tra lại dịch vụ.'
+        setErrorMessage(msg)
+        if (isRefresh) {
+          showToast('Không thể đồng bộ sổ cái kiểm toán')
+        }
+      } finally {
+        setIsLoading(false)
+        setIsRefreshing(false)
+      }
+    },
+    [showToast]
+  )
+
   useEffect(() => {
     let isMounted = true
-    request('/admin/audit-logs')
-      .then((res) => {
-        if (!isMounted) return
-        const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
-        if (Array.isArray(rawList)) {
-          const normalized = rawList.map(normalizeAuditLog)
-          setLogs(normalized)
-          try {
-            localStorage.setItem('nexus_admin_audit_logs', JSON.stringify(normalized))
-          } catch {
-            // ignore
-          }
+    fetchAdminAuditLogs({ limit: 100 })
+      .then((data) => {
+        if (isMounted) {
+          setLogs(Array.isArray(data) ? data : [])
         }
       })
-      .catch(() => {
-        // ignore
+      .catch((err) => {
+        if (isMounted) {
+          setErrorMessage(
+            err?.message ||
+              'Không thể kết nối đến máy chủ nhật ký kiểm toán. Vui lòng kiểm tra lại dịch vụ.'
+          )
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoading(false)
+        }
       })
     return () => {
       isMounted = false
@@ -139,9 +149,21 @@ export default function AdminAuditLogsPage() {
         return false
       }
 
+      if (!isWithinDateRange(item.timestamp, dateRangeFilter)) {
+        return false
+      }
+
+      if (recordTypeFilter === 'consensus' && !item.consensus && item.status !== 'CONSENSUS' && !item.immutable) {
+        return false
+      }
+
+      if (recordTypeFilter === 'notarized' && !item.hashFull) {
+        return false
+      }
+
       return true
     })
-  }, [logs, searchQuery, categoryFilter, actorFilter])
+  }, [logs, searchQuery, categoryFilter, actorFilter, dateRangeFilter, recordTypeFilter])
 
   const totalPages = Math.ceil(filteredLogs.length / rowsPerPage) || 1
   const paginatedLogs = useMemo(() => {
@@ -163,8 +185,24 @@ export default function AdminAuditLogsPage() {
     )
   }
 
-  const handleVerifyIntegrity = () => {
-    showToast('Kiểm tra toàn vẹn cây băm Merkle: Không phát hiện chỉnh sửa trái phép')
+  const handleVerifyIntegrity = async () => {
+    setIsVerifyingIntegrity(true)
+    try {
+      const report = await verifyLedgerIntegrity(logs)
+      setIntegrityReport(report)
+      setIsIntegrityModalOpen(true)
+      if (report.isValid) {
+        showToast(
+          `Xác thực thành công ${report.validCount}/${report.totalChecked} khối kiểm toán. Merkle Root: ${report.merkleRoot.slice(0, 10)}...`
+        )
+      } else {
+        showToast(`Cảnh báo: Phát hiện ${report.invalidCount} khối kiểm toán bị sai lệch!`)
+      }
+    } catch {
+      showToast('Không thể hoàn tất kiểm tra toàn vẹn sổ cái')
+    } finally {
+      setIsVerifyingIntegrity(false)
+    }
   }
 
   const handleExportCsv = () => {
@@ -181,53 +219,63 @@ export default function AdminAuditLogsPage() {
       'Mã băm SHA-256',
     ]
     const rows = filteredLogs.map((l) => [
-      `"${l.id}"`,
-      `"${l.timestamp}"`,
-      `"${l.action}"`,
-      `"${l.service}"`,
-      `"${l.actor?.name || ''}"`,
-      `"${l.actor?.id || ''}"`,
-      `"${l.actor?.role || ''}"`,
-      `"${l.ip}"`,
-      `"${l.location}"`,
-      `"${l.hashFull}"`,
+      `"${String(l.id || '').replace(/"/g, '""')}"`,
+      `"${String(l.timestamp || '').replace(/"/g, '""')}"`,
+      `"${String(l.action || '').replace(/"/g, '""')}"`,
+      `"${String(l.service || '').replace(/"/g, '""')}"`,
+      `"${String(l.actor?.name || '').replace(/"/g, '""')}"`,
+      `"${String(l.actor?.id || '').replace(/"/g, '""')}"`,
+      `"${String(l.actor?.role || '').replace(/"/g, '""')}"`,
+      `"${String(l.ip || '').replace(/"/g, '""')}"`,
+      `"${String(l.location || '').replace(/"/g, '""')}"`,
+      `"${String(l.hashFull || '').replace(/"/g, '""')}"`,
     ])
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
-
-    const encodedUri = encodeURI(csvContent)
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\r\n')
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
+    link.setAttribute('href', url)
     link.setAttribute('download', `nexus_audit_ledger_${Date.now()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
+    URL.revokeObjectURL(url)
     showToast('Đã xuất sổ cái nhật ký kiểm toán ra tệp CSV thành công')
   }
 
-  const handleRefresh = async () => {
-    try {
-      const res = await request('/admin/audit-logs')
-      const rawList = Array.isArray(res) ? res : res?.items || res?.content || []
-      if (Array.isArray(rawList)) {
-        const normalized = rawList.map(normalizeAuditLog)
-        setLogs(normalized)
-        try {
-          localStorage.setItem('nexus_admin_audit_logs', JSON.stringify(normalized))
-        } catch {
-          // ignore
-        }
-      }
-      showToast('Đã đồng bộ sổ cái kiểm toán mới nhất')
-    } catch {
-      showToast('Đã đồng bộ trạng thái sổ cái kiểm toán')
+  const handleDownloadCertificate = (log) => {
+    if (!log) return
+    const cert = {
+      standard: 'NEXUS-AUDIT-WORM-V1',
+      recordId: log.id,
+      timestamp: log.timestamp,
+      action: log.action,
+      service: log.service,
+      actor: log.actor,
+      ip: log.ip,
+      location: log.location,
+      sha256Hash: log.hashFull,
+      consensusStatus: 'VERIFIED_IMMUTABLE',
+      exportedAt: new Date().toISOString(),
+      payload: log.payload,
     }
+    const blob = new Blob([JSON.stringify(cert, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `nexus_audit_cert_${log.id}.json`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    showToast(`Đã tải chứng chỉ công chứng số cho bản ghi ${log.id}`)
   }
 
-  const handleDownloadCertificate = (log) => {
-    showToast(`Đang tải chứng chỉ công chứng số RFC-3161 cho bản ghi ${log.id}...`)
+  const handleRefresh = () => {
+    loadAuditLogs(true)
   }
 
   return (
@@ -246,25 +294,52 @@ export default function AdminAuditLogsPage() {
       <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5] space-y-6">
         <AuditMetricsOverview metrics={metrics} />
 
+        {errorMessage && (
+          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-red-600 text-[20px]">
+                error
+              </span>
+              <span>{errorMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadAuditLogs(false)}
+              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors cursor-pointer"
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
         <AuditToolbar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           categoryFilter={categoryFilter}
-          onCategoryFilterChange={setCategoryFilter}
+          onCategoryFilterChange={(v) => {
+            setCategoryFilter(v)
+            setCurrentPage(1)
+          }}
           actorFilter={actorFilter}
-          onActorFilterChange={setActorFilter}
+          onActorFilterChange={(v) => {
+            setActorFilter(v)
+            setCurrentPage(1)
+          }}
           recordTypeFilter={recordTypeFilter}
           onRecordTypeFilterChange={setRecordTypeFilter}
           dateRangeFilter={dateRangeFilter}
           onDateRangeFilterChange={setDateRangeFilter}
           onVerifyIntegrity={handleVerifyIntegrity}
+          isVerifyingIntegrity={isVerifyingIntegrity}
           onExportCsv={handleExportCsv}
           onRefresh={handleRefresh}
+          isRefreshing={isRefreshing}
         />
 
         <AuditLogTable
           logs={paginatedLogs}
           selectedIds={selectedIds}
+          isLoading={isLoading}
           onToggleSelectAll={handleToggleSelectAll}
           onToggleSelectRow={handleToggleSelectRow}
           onInspect={(log) => setSelectedLogForInspect(log)}
@@ -307,46 +382,25 @@ export default function AdminAuditLogsPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1 font-mono text-xs">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className={`px-3 py-1.5 rounded-lg border border-[#e3e2df] text-[#1b1c1a] transition-colors ${
-                currentPage <= 1
-                  ? 'opacity-40 cursor-not-allowed bg-[#f4f4f0]'
-                  : 'hover:bg-[#efeeea] cursor-pointer'
-              }`}
+              onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+              disabled={currentPage === 1 || isLoading}
+              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
-              Trước
+              Trang trước
             </button>
-
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-              <button
-                key={page}
-                type="button"
-                onClick={() => setCurrentPage(page)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  currentPage === page
-                    ? 'bg-[#E46E2E] text-white shadow-xs'
-                    : 'bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a]'
-                }`}
-              >
-                {page}
-              </button>
-            ))}
-
+            <span className="text-xs text-[#5f5e5e] px-2">
+              Trang <strong>{currentPage}</strong> / {totalPages}
+            </span>
             <button
               type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className={`px-3 py-1.5 rounded-lg border border-[#e3e2df] text-[#1b1c1a] transition-colors ${
-                currentPage >= totalPages
-                  ? 'opacity-40 cursor-not-allowed bg-[#f4f4f0]'
-                  : 'hover:bg-[#efeeea] cursor-pointer'
-              }`}
+              onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+              disabled={currentPage === totalPages || isLoading}
+              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
-              Sau
+              Trang sau
             </button>
           </div>
         </div>
@@ -354,12 +408,23 @@ export default function AdminAuditLogsPage() {
 
       <AdminFooter />
 
-      <AuditPayloadInspectorModal
-        isOpen={Boolean(selectedLogForInspect)}
-        onClose={() => setSelectedLogForInspect(null)}
-        log={selectedLogForInspect}
-        onDownloadCertificate={handleDownloadCertificate}
-      />
+      {selectedLogForInspect && (
+        <AuditPayloadInspectorModal
+          isOpen={Boolean(selectedLogForInspect)}
+          log={selectedLogForInspect}
+          onClose={() => setSelectedLogForInspect(null)}
+          onDownloadCertificate={handleDownloadCertificate}
+          onCopySuccess={() => showToast('Đã sao chép gói dữ liệu kiểm toán')}
+        />
+      )}
+
+      {integrityReport && (
+        <AuditIntegrityModal
+          isOpen={isIntegrityModalOpen}
+          report={integrityReport}
+          onClose={() => setIsIntegrityModalOpen(false)}
+        />
+      )}
     </div>
   )
 }
