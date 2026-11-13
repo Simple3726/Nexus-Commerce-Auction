@@ -78,9 +78,13 @@ public class PlaceBidTxExecutor {
         Auction auction = auctions.findById(cmd.auctionId())
                 .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
 
+        // BR-09: Seller không được tự đấu giá phiên của mình
+        if (cmd.bidderId().equals(auction.getSellerId())) {
+            throw new BusinessException(AuctionErrorCode.SELLER_CANNOT_BID);
+        }
+
         // BR-07: Deep Visibility Guard cho phiên RESTRICTED (Fail-closed 404)
-        // Nếu là Seller chủ phiên thì để rơi xuống auction.placeBid() nhằm ném đúng 403 SELLER_CANNOT_BID
-        if (!cmd.bidderId().equals(auction.getSellerId()) && !auction.canAccess(cmd.bidderId(), false)) {
+        if (!auction.canAccess(cmd.bidderId(), false)) {
             throw new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND);
         }
 

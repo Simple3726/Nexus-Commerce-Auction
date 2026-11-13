@@ -109,13 +109,13 @@ public class RestWalletEscrowAdapter implements WalletEscrowPort {
                 }
             }
             return UUID.randomUUID();
-        } catch (HttpClientErrorException.Conflict | HttpClientErrorException.UnprocessableEntity ex) {
+        } catch (HttpClientErrorException ex) {
             String body = ex.getResponseBodyAsString();
             log.warn("Wallet escrow rejected holdDeposit for userId={} auctionId={}: {}", userId, auctionId, body);
             if (devFallbackEnabled) {
                 return UUID.randomUUID();
             }
-            if (body.contains("INSUFFICIENT_BALANCE") || body.contains("Số dư ví")) {
+            if (body.contains("INSUFFICIENT_BALANCE") || body.contains("Số dư ví") || body.contains("Insufficient wallet balance")) {
                 throw new BusinessException(AuctionErrorCode.DEPOSIT_FAILED, "Số dư khả dụng trong ví không đủ để đặt cọc");
             }
             throw new BusinessException(AuctionErrorCode.DEPOSIT_FAILED, "Không thể giữ tiền cọc: " + ex.getStatusText());

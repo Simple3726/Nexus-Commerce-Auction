@@ -50,6 +50,10 @@ public class AuctionDepositService implements AuctionDepositUseCase {
         Auction auction = auctionRepository.findById(auctionId)
                 .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
 
+        if (!auction.canAccess(bidderId, false)) {
+            throw new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND);
+        }
+
         if (auction.getStatus() != AuctionStatus.SCHEDULED && auction.getStatus() != AuctionStatus.ACTIVE) {
             throw new BusinessException(AuctionErrorCode.AUCTION_NOT_ACTIVE, "Chỉ có thể đặt cọc cho phiên sắp mở hoặc đang diễn ra");
         }

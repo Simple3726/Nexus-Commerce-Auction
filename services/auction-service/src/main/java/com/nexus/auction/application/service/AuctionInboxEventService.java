@@ -256,6 +256,15 @@ public class AuctionInboxEventService {
                         now
                 )
         );
+
+        if (depositService != null && saved.isDepositRequired() && saved.getWinnerId() != null) {
+            try {
+                depositService.forfeitDepositToSeller(saved.getId(), saved.getWinnerId(), saved.getSellerId(), saved.getDepositAmount());
+            } catch (Exception ex) {
+                log.error("Failed to forfeit winner deposit on order cancel for auction {}: {}", saved.getId(), ex.getMessage());
+            }
+        }
+
         log.info("Auction [{}] marked UNPAID (no runner-up fallback) upon receiving order.cancelled.v1", auctionId);
     }
 
