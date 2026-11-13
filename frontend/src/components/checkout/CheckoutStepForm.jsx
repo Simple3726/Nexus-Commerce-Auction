@@ -9,18 +9,26 @@ import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
-import { getAccessToken } from '../../api/client';
+import { getAccessToken, getRefreshToken } from '../../api/client';
 import { calculateParcelMetrics, CENTRAL_WAREHOUSE } from '../../api/shipping';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 import { Button } from '../ui';
 
-const isMockAddress = (addr) =>
-  !addr ||
-  !addr.street ||
-  String(addr.street).includes('138') ||
-  String(addr.phone || '').includes('0916671227') ||
-  addr.id === 'addr-primary';
+// eslint-disable-next-line react-refresh/only-export-components
+export const isMockAddress = (addr) => {
+  if (!addr) return true;
+  const street = String(addr.street || addr.addressLine || addr.streetAddress || '');
+  const phone = String(addr.phone || addr.phoneNumber || '');
+  const recipient = String(addr.fullName || addr.recipientName || '');
+  return (
+    !street.trim() ||
+    street.includes('215 Đường 138') ||
+    street.includes('Phường Tăng Nhơn Phú') ||
+    phone.includes('0916671227') ||
+    (recipient.includes('Thành viên') && street.includes('138'))
+  );
+};
 
 export const CheckoutStepForm = ({
   items = [],
@@ -44,6 +52,7 @@ export const CheckoutStepForm = ({
   isSubmittingOrder = false,
   checkoutError = '',
   parcelMetrics = null,
+  isInitializingSession = false,
 }) => {
   const resolvedParcelMetrics = useMemo(
     () => parcelMetrics || calculateParcelMetrics(items),
@@ -238,7 +247,8 @@ export const CheckoutStepForm = ({
   const hasLoadedAddressesRef = useRef(false);
   useEffect(() => {
     let active = true;
-    if (!getAccessToken()) return () => { active = false; };
+    const hasAuth = Boolean(getAccessToken() || getRefreshToken() || getAuthUser());
+    if (!hasAuth) return () => { active = false; };
     if (hasLoadedAddressesRef.current) return () => { active = false; };
     hasLoadedAddressesRef.current = true;
 
@@ -372,6 +382,28 @@ export const CheckoutStepForm = ({
     return Math.max(0, subtotal + shippingFee - discountAmount);
   }, [checkoutSession, subtotal, shippingFee, discountAmount, appliedVoucher]);
 
+  const isShippingCalculating =
+    shippingQuoteStatus === 'loading' || isInitializingSession;
+
+  const hasValidAddress = Boolean(
+    addressForm.street &&
+    (addressForm.ward || addressForm.district || addressForm.city) &&
+    !isMockAddress(addressForm)
+  );
+
+  const hasRealShippingQuote =
+    Boolean(
+      (checkoutSession?.status === 'CONFIRMED' && checkoutSession?.shippingFee != null) ||
+      (shippingQuoteStatus === 'ready' && availableDeliveryOptions.length > 0)
+    );
+
+  const canSubmit =
+    !isRedirecting &&
+    !isSubmittingOrder &&
+    !isShippingCalculating &&
+    hasValidAddress &&
+    hasRealShippingQuote;
+
   const handleApplyVoucher = (voucher) => {
     setAppliedVoucher(voucher);
     if (onVoucherChange) {
@@ -400,6 +432,17 @@ export const CheckoutStepForm = ({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (isShippingCalculating || isSubmittingOrder || isRedirecting) return;
+    if (!hasValidAddress) {
+      setIsSelectModalOpen(true);
+      return;
+    }
+    if (!hasRealShippingQuote) {
+      if (onRefreshShippingOptions) {
+        onRefreshShippingOptions(addressForm);
+      }
+      return;
+    }
     const shippingAddressDto = buildShippingAddressDto(addressForm);
     onSubmitCheckout({
       shippingDetails: {
@@ -768,23 +811,43 @@ export const CheckoutStepForm = ({
               <div className="pt-4 border-t border-[#E5E5E0] mt-4">
                 <Button
                   type="submit"
-                  disabled={isRedirecting || isSubmittingOrder}
-                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
+                  disabled={!canSubmit}
+                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {isRedirecting ? (
                     <>
                       <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
                       <span>Đang chuyển hướng tới VNPAY Sandbox...</span>
                     </>
+                  ) : isSubmittingOrder ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span>Đang xử lý đặt hàng...</span>
+                    </>
+                  ) : isShippingCalculating ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span>Đang tính phí vận chuyển...</span>
+                    </>
+                  ) : !hasValidAddress ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">location_on</span>
+                      <span>Vui lòng chọn địa chỉ giao hàng</span>
+                    </>
+                  ) : !hasRealShippingQuote ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">error_outline</span>
+                      <span>Chưa thể lấy cước vận chuyển</span>
+                    </>
                   ) : paymentMethod === 'VNPAY' ? (
                     <>
                       <span className="material-symbols-outlined text-[20px]">open_in_new</span>
-                      <span>{isSubmittingOrder ? 'Đang xử lý đặt hàng...' : `Thanh toán qua VNPAY • ${formatVND(totalAmount)}`}</span>
+                      <span>{`Thanh toán qua VNPAY • ${formatVND(totalAmount)}`}</span>
                     </>
                   ) : (
                     <>
                       <span className="material-symbols-outlined text-[20px]">check_circle</span>
-                      <span>{isSubmittingOrder ? 'Đang xử lý đặt hàng...' : `Đặt hàng • ${formatVND(totalAmount)}`}</span>
+                      <span>{`Đặt hàng • ${formatVND(totalAmount)}`}</span>
                     </>
                   )}
                 </Button>
@@ -861,11 +924,27 @@ export const CheckoutStepForm = ({
                   </span>
                 </div>
 
-                <div className="flex justify-between text-emerald-600 font-medium">
-                  <span className="text-emerald-600">Phí vận chuyển bảo hiểm</span>
-                  <span className="font-semibold text-emerald-600">
-                    {formatVND(shippingFee)}
-                  </span>
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-[#71717A]">Phí vận chuyển bảo hiểm</span>
+                  {isShippingCalculating ? (
+                    <span className="text-amber-600 font-medium flex items-center gap-1 text-[11px]">
+                      <span className="material-symbols-outlined text-[13px] animate-spin">progress_activity</span>
+                      Đang tính phí...
+                    </span>
+                  ) : !hasValidAddress ? (
+                    <span className="text-neutral-400 text-[11px] font-normal">Chưa chọn địa chỉ</span>
+                  ) : !hasRealShippingQuote ? (
+                    <span className="text-rose-600 text-[11px] font-medium flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[13px]">warning</span>
+                      Chưa lấy được cước
+                    </span>
+                  ) : shippingFee > 0 ? (
+                    <span className="font-semibold text-emerald-600">
+                      {formatVND(shippingFee)}
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-emerald-600">0 đ (Miễn phí)</span>
+                  )}
                 </div>
 
                 {discountAmount > 0 && (
@@ -882,7 +961,13 @@ export const CheckoutStepForm = ({
                   </div>
                   <div className="text-right">
                     <span className="text-xl sm:text-2xl font-extrabold text-[#E46E2E]">
-                      {formatVND(totalAmount)}
+                      {isShippingCalculating ? (
+                        <span className="text-sm font-medium text-amber-600 animate-pulse">Đang tính tổng...</span>
+                      ) : !hasRealShippingQuote ? (
+                        <span className="text-sm font-medium text-neutral-400">Chưa có cước phí</span>
+                      ) : (
+                        formatVND(totalAmount)
+                      )}
                     </span>
                   </div>
                 </div>

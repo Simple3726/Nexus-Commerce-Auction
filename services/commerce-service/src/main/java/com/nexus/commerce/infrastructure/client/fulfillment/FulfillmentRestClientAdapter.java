@@ -125,8 +125,9 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
         } catch (BusinessException ex) {
             throw ex;
         } catch (RestClientException ex) {
-            log.warn("Failed to obtain shipping quote from fulfillment-service: {}. Using standard fallback fee.", ex.getMessage());
-            return new ShippingQuoteResult(BigDecimal.valueOf(25000), UUID.randomUUID(), carrierServiceCode != null ? carrierServiceCode : "STANDARD", 3);
+            log.warn("Failed to obtain shipping quote from fulfillment-service: {}", ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                    "Dịch vụ vận chuyển hiện không khả dụng. Vui lòng thử lại sau.");
         }
     }
 
@@ -185,8 +186,8 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
                     .body(new ParameterizedTypeReference<List<Map<String, Object>>>() {});
 
             if (response == null || response.isEmpty()) {
-                log.warn("Fulfillment returned empty carrier quotes list; using default carrier quotes.");
-                return buildFallbackShippingQuotes(Instant.now());
+                log.warn("Fulfillment returned empty carrier quotes list; refusing to fabricate fallback quote.");
+                return List.of();
             }
 
             Instant now = Instant.now();
@@ -203,8 +204,9 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
             throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
                     "Fulfillment shipping quotes API unavailable");
         } catch (RestClientException ex) {
-            log.warn("Failed to obtain shipping quotes from fulfillment-service: {}. Using default carrier quotes.", ex.getMessage());
-            return buildFallbackShippingQuotes(Instant.now());
+            log.warn("Failed to obtain shipping quotes from fulfillment-service: {}", ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                    "Dịch vụ vận chuyển hiện không khả dụng. Vui lòng thử lại sau.");
         }
     }
 
@@ -276,20 +278,6 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
         }
     }
 
-    private List<CarrierShippingQuote> buildFallbackShippingQuotes(Instant now) {
-        return List.of(
-                CarrierShippingQuote.builder()
-                        .quoteId("QUOTE-GHN-" + UUID.randomUUID())
-                        .carrierCode("GHN")
-                        .carrierName("Giao Hàng Nhanh Express")
-                        .serviceTypeCode("STANDARD")
-                        .serviceTypeName("Giao hàng tiêu chuẩn")
-                        .carrierCost(BigDecimal.valueOf(25000))
-                        .estimatedDeliveryDays(2)
-                        .estimatedDeliveryAt(now.plus(2, ChronoUnit.DAYS))
-                        .build()
-        );
-    }
     private CarrierShippingQuote mapToCarrierShippingQuote(Map<String, Object> map, Instant now) {
         String quoteId = map.containsKey("quoteId") && map.get("quoteId") != null
                 ? map.get("quoteId").toString()

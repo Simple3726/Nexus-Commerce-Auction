@@ -291,23 +291,17 @@ public class CheckoutApplicationService {
                     request.heightCm()
             )
                     : fulfillmentClientPort.getShippingQuotes("WH_001", request.shippingAddress(), checkout.getItems());
+        } catch (BusinessException ex) {
+            throw ex;
         } catch (Exception ex) {
             log.warn("Fulfillment client failed to get shipping quotes: {}", ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                    "Không thể lấy báo giá vận chuyển từ đơn vị vận chuyển. Vui lòng kiểm tra lại địa chỉ hoặc thử lại.");
         }
         if (carrierQuotes == null || carrierQuotes.isEmpty()) {
-            log.info("Fulfillment returned no shipping quotes. Generating standard shipping quote for checkout {}", checkoutId);
-            carrierQuotes = List.of(
-                    CarrierShippingQuote.builder()
-                            .quoteId("QUOTE-GHN-" + checkoutId)
-                            .carrierCode("GHN")
-                            .carrierName("Giao Hàng Nhanh Express")
-                            .serviceTypeCode("STANDARD")
-                            .serviceTypeName("Giao hàng tiêu chuẩn")
-                            .carrierCost(BigDecimal.valueOf(25000))
-                            .estimatedDeliveryDays(2)
-                            .estimatedDeliveryAt(Instant.now().plus(2, ChronoUnit.DAYS))
-                            .build()
-            );
+            log.warn("Fulfillment returned no shipping quotes for checkout {}. Refusing to fabricate fallback quote.", checkoutId);
+            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                    "Không thể lấy báo giá vận chuyển từ đơn vị vận chuyển. Vui lòng kiểm tra lại địa chỉ hoặc thử lại.");
         }
 
         // Fulfillment v1.4 TD-06: GHN is the default carrier when a valid GHN option is present.
