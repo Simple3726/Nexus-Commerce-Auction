@@ -15,6 +15,13 @@ import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerc
 import { formatVND } from '../../utils/currency';
 import { Button } from '../ui';
 
+const isMockAddress = (addr) =>
+  !addr ||
+  !addr.street ||
+  String(addr.street).includes('138') ||
+  String(addr.phone || '').includes('0916671227') ||
+  addr.id === 'addr-primary';
+
 export const CheckoutStepForm = ({
   items = [],
   onSubmitCheckout,
@@ -93,7 +100,17 @@ export const CheckoutStepForm = ({
   const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
   const [savedAddressesList, setSavedAddressesList] = useState(() => {
-    return profileAddresses.length > 0 ? profileAddresses : [];
+    try {
+      const local = Array.isArray(profileAddresses) && profileAddresses.length > 0
+        ? profileAddresses
+        : getProfileShippingAddresses();
+      if (Array.isArray(local) && local.length > 0) {
+        return local.filter((a) => !isMockAddress(a));
+      }
+    } catch {
+      // ignore
+    }
+    return [];
   });
 
   const onRefreshShippingRef = useRef(onRefreshShippingOptions);
@@ -135,9 +152,6 @@ export const CheckoutStepForm = ({
       ...prev,
       ...nextAddress,
     }));
-    if (onRefreshShippingRef.current) {
-      onRefreshShippingRef.current(nextAddress);
-    }
   }, [setSelectedAddress, user?.name, user?.fullName, user?.phone, user?.phoneNumber, orderNote]);
 
   const handleSelectAddressRef = useRef(handleSelectAddress);
@@ -215,7 +229,7 @@ export const CheckoutStepForm = ({
 
   // Pre-select default address on mount if not already selected
   useEffect(() => {
-    if (!selectedAddressRef.current && initialDefaultAddr) {
+    if (!selectedAddressRef.current && initialDefaultAddr && !isMockAddress(initialDefaultAddr)) {
       handleSelectAddressRef.current?.(initialDefaultAddr);
     }
   }, [initialDefaultAddr]);
@@ -228,7 +242,7 @@ export const CheckoutStepForm = ({
     if (hasLoadedAddressesRef.current) return () => { active = false; };
     hasLoadedAddressesRef.current = true;
 
-    Promise.allSettled([getAddresses(), getUserProfile()])
+    Promise.allSettled([getAddresses(true), getUserProfile()])
       .then(([addrRes]) => {
         if (!active) return;
         const remoteList = addrRes.status === 'fulfilled' && Array.isArray(addrRes.value) ? addrRes.value : [];
@@ -248,7 +262,7 @@ export const CheckoutStepForm = ({
           return {
             ...addr,
             id: addr.id,
-            tag: addr.label || addr.tag || (addr.isDefault ? 'Địa chỉ mặc định' : 'Địa chỉ đã lưu'),
+            tag: addr.label === 'Home' ? 'Nhà riêng' : (addr.label || addr.tag || (addr.isDefault ? 'Địa chỉ mặc định' : 'Địa chỉ đã lưu')),
             fullName: addr.recipientName || addr.fullName || defaultFullNameRef.current,
             phone: addr.phone || addr.phoneNumber || defaultPhoneRef.current,
             street: addr.addressLine || addr.streetAddress || addr.street || '',
@@ -260,19 +274,20 @@ export const CheckoutStepForm = ({
           };
         });
 
-        setSavedAddressesList(mapped);
-        const primary = mapped.find((a) => a.isDefault) || mapped[0];
-        if (primary && (!selectedAddressRef.current || selectedAddressRef.current.id === 'addr-primary')) {
+        const validMapped = mapped.filter((a) => !isMockAddress(a));
+        setSavedAddressesList(validMapped);
+        const primary = validMapped.find((a) => a.isDefault) || validMapped[0];
+        if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current) || selectedAddressRef.current.id === 'addr-primary')) {
           handleSelectAddressRef.current?.(primary);
         }
       })
       .catch(() => {
         if (active) {
-          const fallback = getProfileShippingAddresses();
+          const fallback = getProfileShippingAddresses().filter((a) => !isMockAddress(a));
           if (fallback.length > 0) {
             setSavedAddressesList(fallback);
             const primary = fallback.find((a) => a.isDefault) || fallback[0];
-            if (primary && !selectedAddressRef.current) {
+            if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current))) {
               handleSelectAddressRef.current?.(primary);
             }
           }
@@ -283,6 +298,16 @@ export const CheckoutStepForm = ({
       active = false;
     };
   }, []);
+
+  // Also auto-select default address on mount if savedAddressesList already populated from profile cache
+  useEffect(() => {
+    if (isMockAddress(selectedAddress) && savedAddressesList.length > 0) {
+      const primary = savedAddressesList.find((a) => a.isDefault) || savedAddressesList[0];
+      if (primary && !isMockAddress(primary)) {
+        handleSelectAddressRef.current?.(primary);
+      }
+    }
+  }, [selectedAddress, savedAddressesList]);
 
   // Voucher state
   const [appliedVoucher, setAppliedVoucher] = useState(() => {

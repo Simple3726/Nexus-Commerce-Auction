@@ -316,6 +316,7 @@ export const CheckoutPage = () => {
   );
 
   const lastQuoteAttemptKeyRef = useRef('');
+  const shippingDebounceTimerRef = useRef(null);
 
   useEffect(() => {
     parcelMetricsRef.current = parcelMetrics;
@@ -330,11 +331,23 @@ export const CheckoutPage = () => {
       if (lastQuoteAttemptKeyRef.current !== quoteAttemptKey) {
         lastQuoteAttemptKeyRef.current = quoteAttemptKey;
         lastQuotedWeightKeyRef.current = weightKey;
-        fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
+
+        if (shippingDebounceTimerRef.current) {
+          clearTimeout(shippingDebounceTimerRef.current);
+        }
+        shippingDebounceTimerRef.current = setTimeout(() => {
+          fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
+        }, 150);
       }
     } else {
       lastQuotedWeightKeyRef.current = weightKey;
     }
+
+    return () => {
+      if (shippingDebounceTimerRef.current) {
+        clearTimeout(shippingDebounceTimerRef.current);
+      }
+    };
   }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, fetchAndConfirmShippingOptions]);
 
   // Initialize checkout session once on mount when authenticated
