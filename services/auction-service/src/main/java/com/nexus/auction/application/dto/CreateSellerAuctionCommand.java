@@ -16,5 +16,36 @@ public record CreateSellerAuctionCommand(
         Instant endTime,
         String productName,
         String imageUrl,
-        Collection<UUID> allowedBidderIds
-) {}
+        Collection<UUID> allowedBidderIds,
+        InspectionCertificateDto inspectionCertificate
+) {
+    /**
+     * Constructor 10 tham số tương thích ngược với các test hiện hữu.
+     */
+    public CreateSellerAuctionCommand(
+            UUID productId,
+            UUID skuId,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            String productName,
+            String imageUrl,
+            Collection<UUID> allowedBidderIds
+    ) {
+        this(
+                productId,
+                skuId,
+                startingPrice,
+                bidIncrement,
+                visibility,
+                startTime,
+                endTime,
+                productName,
+                imageUrl,
+                allowedBidderIds,
+                null
+        );
+    }
+}
