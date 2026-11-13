@@ -339,9 +339,7 @@ export function validateShippingAddressForm(addr) {
     errors.country = 'Country must not exceed 100 characters.';
   }
 
-  if (!addr?.ward || String(addr.ward).trim() === '') {
-    errors.ward = 'Phường / Xã is required.';
-  } else if (String(addr.ward).trim().length > 100) {
+  if (addr?.ward && String(addr.ward).trim().length > 100) {
     errors.ward = 'Phường / Xã (Ward / Commune) must not exceed 100 characters.';
   }
 
