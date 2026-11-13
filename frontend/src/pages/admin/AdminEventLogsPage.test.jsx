@@ -21,7 +21,7 @@ describe('AdminEventLogsPage Component', () => {
     {
       id: 'EVT-001',
       eventId: 'outbox-uuid-1',
-      timestamp: '2026-11-12T08:10:00Z',
+      timestamp: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
       relativeTime: 'Vừa xong',
       action: 'ORDER_PLACED_EVENT',
       service: 'commerce-service',
@@ -37,7 +37,7 @@ describe('AdminEventLogsPage Component', () => {
     {
       id: 'EVT-002',
       eventId: 'outbox-uuid-2',
-      timestamp: '2026-11-12T08:05:00Z',
+      timestamp: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
       relativeTime: '5 phút trước',
       action: 'AUCTION_BID_SUBMITTED',
       service: 'auction-service',
