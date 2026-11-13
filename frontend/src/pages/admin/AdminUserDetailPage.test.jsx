@@ -88,17 +88,17 @@ describe('AdminUserDetailPage Component (Activity Trail & Compliance Logs)', () 
     render(<AdminUserDetailPage userId="user-001" />)
 
     // User header
-    expect(await screen.findByText('Hoàng Minh Tuấn')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Hoàng Minh Tuấn' })).toBeInTheDocument()
 
     // Compliance pillars
-    expect(await screen.findByText('100% Match (CCCD Verified)')).toBeInTheDocument()
-    expect(screen.getByText('Negative / Clean')).toBeInTheDocument()
-    expect(screen.getByText('Very Low (02/100)')).toBeInTheDocument()
-    expect(screen.getByText('No Active Sanctions • High Standing')).toBeInTheDocument()
+    expect(await screen.findByText('Khớp 100% (Đã xác thực CCCD)')).toBeInTheDocument()
+    expect(screen.getByText('Âm tính / Bình thường')).toBeInTheDocument()
+    expect(screen.getByText('Rất thấp (02/100)')).toBeInTheDocument()
+    expect(screen.getByText('Không có chế tài • Độ tin cậy cao')).toBeInTheDocument()
 
     // Compliance table row
     expect(screen.getByText('AML Tier-1 Verification')).toBeInTheDocument()
-    expect(screen.getByText('PASSED')).toBeInTheDocument()
+    expect(screen.getByText('ĐẠT')).toBeInTheDocument()
 
     // Activity trail rows
     expect(screen.getByText('USER_LOGIN')).toBeInTheDocument()
@@ -113,10 +113,10 @@ describe('AdminUserDetailPage Component (Activity Trail & Compliance Logs)', () 
     expect(screen.getByText('BID_PLACED')).toBeInTheDocument()
 
     // Click filter button to show input
-    const filterBtn = screen.getByTitle('Filter log entries')
+    const filterBtn = screen.getByTitle('Lọc danh sách sự kiện')
     fireEvent.click(filterBtn)
 
-    const searchInput = screen.getByPlaceholderText('Filter audit events by action or telemetry...')
+    const searchInput = screen.getByPlaceholderText('Lọc sự kiện kiểm toán theo hành vi hoặc IP...')
     fireEvent.change(searchInput, { target: { value: 'BID_PLACED' } })
 
     // BID_PLACED should be visible, USER_LOGIN should be filtered out
@@ -130,7 +130,7 @@ describe('AdminUserDetailPage Component (Activity Trail & Compliance Logs)', () 
     expect(await screen.findByText('USER_LOGIN')).toBeInTheDocument()
     expect(userApi.getAdminUserActivityTrail).toHaveBeenCalledTimes(1)
 
-    const refreshBtn = screen.getByTitle('Refresh feed')
+    const refreshBtn = screen.getByTitle('Làm mới danh sách')
     fireEvent.click(refreshBtn)
 
     await waitFor(() => {
@@ -153,8 +153,8 @@ describe('AdminUserDetailPage Component (Activity Trail & Compliance Logs)', () 
 
     render(<AdminUserDetailPage userId="user-001" />)
 
-    expect(await screen.findByText('Account Suspended • Active Restriction')).toBeInTheDocument()
-    expect(screen.getByText('Flagged for Review')).toBeInTheDocument()
+    expect(await screen.findByText('Tài khoản bị khóa • Giới hạn hiệu lực')).toBeInTheDocument()
+    expect(screen.getByText('Cảnh báo / Cần xem xét')).toBeInTheDocument()
   })
 
   it('displays empty placeholders when user has no compliance items or activities', async () => {
@@ -167,9 +167,8 @@ describe('AdminUserDetailPage Component (Activity Trail & Compliance Logs)', () 
     render(<AdminUserDetailPage userId="user-001" />)
 
     expect(
-      await screen.findByText('No compliance flags or disciplinary records for this account.')
+      await screen.findByText('Không có vi phạm tuân thủ hoặc hồ sơ kỷ luật nào cho tài khoản này.')
     ).toBeInTheDocument()
-    expect(screen.getByText('No matching events found.')).toBeInTheDocument()
+    expect(screen.getByText('Không tìm thấy sự kiện phù hợp.')).toBeInTheDocument()
   })
 })
-
