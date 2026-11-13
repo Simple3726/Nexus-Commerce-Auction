@@ -389,4 +389,178 @@ class SellerAuctionServiceTest {
         assertEquals(new BigDecimal("120000000"), dashboard.completedRevenue());
         assertEquals(new BigDecimal("45000000"), dashboard.activeProjectedValue());
     }
+
+    @Test
+    @DisplayName("Tạo phiên có certificate: ánh xạ sang Domain model và lưu thành công")
+    void createAuction_withCertificate_setsCertificateOnSavedAuction() {
+        var certDto = new com.nexus.auction.application.dto.InspectionCertificateDto(
+                "NX-CERT-888",
+                "Chuyên gia thẩm định",
+                java.time.LocalDate.of(2026, 11, 10),
+                "VERIFIED",
+                "Tình trạng hoàn hảo",
+                List.of(new com.nexus.auction.application.dto.InspectionCertificateDto.FindingItemDto("Mặt kính", "Sapphire"))
+        );
+
+        CreateSellerAuctionCommand cmd = new CreateSellerAuctionCommand(
+                productId,
+                skuId,
+                new BigDecimal("10000000"),
+                new BigDecimal("500000"),
+                VisibilityType.PUBLIC,
+                now.plus(Duration.ofHours(1)),
+                now.plus(Duration.ofHours(25)),
+                "Rolex Submariner",
+                "https://image.url",
+                null,
+                certDto
+        );
+
+        when(auctionRepository.existsOpenAuctionBySkuId(skuId)).thenReturn(false);
+        when(auctionRepository.countOpenAuctionsBySellerId(sellerId)).thenReturn(0L);
+        when(catalogPort.verifyOwnershipAndGetSnapshot(eq(sellerId), eq(productId), eq(skuId), any(), any()))
+                .thenReturn(new CatalogOwnershipPort.SkuProductSnapshot(productId, skuId, "Rolex Submariner", "https://image.url", true));
+        when(inventoryPort.reserveInventory(eq(skuId), any(), eq(1), anyLong()))
+                .thenReturn(new InventoryReservationPort.ReservationResult("RES-888", true, "OK"));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuctionResponse res = service.createAuction(sellerId, cmd);
+
+        assertNotNull(res);
+        assertNotNull(res.inspectionCertificate());
+        assertEquals("NX-CERT-888", res.inspectionCertificate().certificateCode());
+        assertEquals("Chuyên gia thẩm định", res.inspectionCertificate().inspector());
+        assertEquals(1, res.inspectionCertificate().findings().size());
+
+        org.mockito.ArgumentCaptor<Auction> captor = org.mockito.ArgumentCaptor.forClass(Auction.class);
+        verify(auctionRepository).save(captor.capture());
+        assertNotNull(captor.getValue().getCertificate());
+        assertEquals("NX-CERT-888", captor.getValue().getCertificate().certificateCode());
+    }
+
+    @Test
+    @DisplayName("Cập nhật phiên có partial certificate: merge chính xác và không làm mất inspectionDate/findings")
+    void updateAuction_partialCertificateUpdate_mergesWithExisting() {
+        UUID auctionId = UUID.randomUUID();
+        Auction existing = Auction.create(
+                auctionId,
+                productId,
+                skuId,
+                sellerId,
+                "Rolex Submariner",
+                "https://image.url",
+                new BigDecimal("10000000"),
+                new BigDecimal("500000"),
+                VisibilityType.PUBLIC,
+                now.plus(Duration.ofHours(2)),
+                now.plus(Duration.ofHours(26)),
+                2,
+                "RES-111",
+                List.of(),
+                false,
+                1,
+                60L,
+                168L,
+                5,
+                now
+        );
+        existing.setCertificate(new com.nexus.auction.domain.model.AuctionCertificate(
+                "NX-CERT-ORIGINAL",
+                "Giám định viên A",
+                java.time.LocalDate.of(2026, 10, 1),
+                "PASSED",
+                "Ban đầu",
+                List.of(new com.nexus.auction.domain.model.AuctionCertificate.FindingItem("Kim", "Vàng trắng"))
+        ));
+
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(existing));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var partialCertDto = new com.nexus.auction.application.dto.InspectionCertificateDto(
+                "NX-CERT-UPDATED",
+                null,
+                null,
+                "EXCELLENT",
+                "Kết luận cập nhật",
+                null
+        );
+
+        UpdateSellerAuctionCommand cmd = new UpdateSellerAuctionCommand(
+                new BigDecimal("11000000"),
+                new BigDecimal("500000"),
+                now.plus(Duration.ofHours(2)),
+                now.plus(Duration.ofHours(26)),
+                VisibilityType.PUBLIC,
+                List.of(),
+                partialCertDto
+        );
+
+        AuctionResponse res = service.updateAuction(sellerId, auctionId, cmd);
+
+        assertNotNull(res);
+        assertNotNull(res.inspectionCertificate());
+        assertEquals("NX-CERT-UPDATED", res.inspectionCertificate().certificateCode());
+        assertEquals("Giám định viên A", res.inspectionCertificate().inspector()); // Giữ nguyên
+        assertEquals(java.time.LocalDate.of(2026, 10, 1), res.inspectionCertificate().inspectionDate()); // Giữ nguyên
+        assertEquals("EXCELLENT", res.inspectionCertificate().statusBadge()); // Cập nhật
+        assertEquals("Kết luận cập nhật", res.inspectionCertificate().summary()); // Cập nhật
+        assertEquals(1, res.inspectionCertificate().findings().size()); // Giữ nguyên findings
+    }
+
+    @Test
+    @DisplayName("Cập nhật phiên omit certificate (null): giữ nguyên certificate hiện có")
+    void updateAuction_omittedCertificate_keepsExistingCertificateUnchanged() {
+        UUID auctionId = UUID.randomUUID();
+        Auction existing = Auction.create(
+                auctionId,
+                productId,
+                skuId,
+                sellerId,
+                "Rolex Submariner",
+                "https://image.url",
+                new BigDecimal("10000000"),
+                new BigDecimal("500000"),
+                VisibilityType.PUBLIC,
+                now.plus(Duration.ofHours(2)),
+                now.plus(Duration.ofHours(26)),
+                2,
+                "RES-111",
+                List.of(),
+                false,
+                1,
+                60L,
+                168L,
+                5,
+                now
+        );
+        var originalCert = new com.nexus.auction.domain.model.AuctionCertificate(
+                "NX-CERT-PRESERVE",
+                "Thẩm định viên B",
+                java.time.LocalDate.of(2026, 9, 20),
+                "MINT",
+                "Tình trạng như mới",
+                List.of()
+        );
+        existing.setCertificate(originalCert);
+
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(existing));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateSellerAuctionCommand cmd = new UpdateSellerAuctionCommand(
+                new BigDecimal("12000000"),
+                new BigDecimal("500000"),
+                now.plus(Duration.ofHours(2)),
+                now.plus(Duration.ofHours(26)),
+                VisibilityType.PUBLIC,
+                List.of(),
+                null // Omitted
+        );
+
+        AuctionResponse res = service.updateAuction(sellerId, auctionId, cmd);
+
+        assertNotNull(res);
+        assertNotNull(res.inspectionCertificate());
+        assertEquals("NX-CERT-PRESERVE", res.inspectionCertificate().certificateCode());
+        assertEquals("Thẩm định viên B", res.inspectionCertificate().inspector());
+    }
 }
