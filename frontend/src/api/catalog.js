@@ -2374,3 +2374,21 @@ export const getCompatibleProducts = async (productId, limit = 6) => {
   // In live production browser, return clean empty array without injecting fake products
   return [];
 };
+
+/**
+ * Product Seller and Store Information API
+ * GET /api/v1/products/{productId}/seller
+ * Retrieves seller identity and store metadata (including product count and rating) for a product.
+ */
+export const getProductSellerInfo = async (productId) => {
+  if (!productId) return null;
+
+  try {
+    const res = await request(`/products/${productId}/seller`, { method: 'GET' });
+    return res?.data !== undefined ? res.data : res;
+  } catch (err) {
+    console.warn(`Failed to fetch seller info for product ${productId}:`, err?.message || err);
+    return null;
+  }
+};
+

@@ -1,57 +1,23 @@
 import { useState, useEffect } from 'react';
-import { searchProducts } from '../../api/catalog';
+import { fetchRelatedProductsFor } from '../../utils/relatedProducts';
 import { ProductCard } from './ProductCard';
 
-export function RelatedProductsSection({ currentProduct }) {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(() => Boolean(currentProduct?.id));
+export function RelatedProductsSection({ currentProduct, preloadedProducts }) {
+  const hasPreloaded = preloadedProducts !== undefined;
+  const [products, setProducts] = useState(() => (hasPreloaded ? preloadedProducts : []));
+  const [loading, setLoading] = useState(() => !hasPreloaded && Boolean(currentProduct?.id));
 
   useEffect(() => {
-    if (!currentProduct?.id) return;
+    if (hasPreloaded || !currentProduct?.id) return;
 
     let isMounted = true;
 
     const fetchRelated = async () => {
       setLoading(true);
       try {
-        const currentId = currentProduct?.id;
-        const categoryId = currentProduct?.category?.id || currentProduct?.categoryId;
-        const categoryName =
-          typeof currentProduct?.category === 'string'
-            ? currentProduct.category
-            : currentProduct?.category?.name;
-
-        // Query related products based on current product's category
-        const searchParams = { limit: 8 };
-        if (
-          categoryId &&
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId)
-        ) {
-          searchParams.categoryId = categoryId;
-        } else if (categoryName) {
-          searchParams.q = categoryName;
-        }
-
-        const res = await searchProducts(searchParams);
-        const rawItems = res?.data?.items || res?.items || [];
-
-        // Filter out current active product
-        let filtered = rawItems.filter((p) => String(p.id) !== String(currentId));
-
-        // If specific category query returned fewer than 4 items, backfill with general catalog items
-        if (filtered.length < 4) {
-          const generalRes = await searchProducts({ limit: 8, sort: 'newest' });
-          const generalItems = generalRes?.data?.items || generalRes?.items || [];
-          const additional = generalItems.filter(
-            (p) =>
-              String(p.id) !== String(currentId) &&
-              !filtered.some((item) => String(item.id) === String(p.id))
-          );
-          filtered = [...filtered, ...additional];
-        }
-
+        const items = await fetchRelatedProductsFor(currentProduct);
         if (isMounted) {
-          setProducts(filtered.slice(0, 4));
+          setProducts(items);
         }
       } catch (err) {
         console.error('Lỗi khi tải sản phẩm liên quan từ API tìm kiếm:', err);
@@ -71,13 +37,15 @@ export function RelatedProductsSection({ currentProduct }) {
       isMounted = false;
     };
   }, [
-    currentProduct?.id,
-    currentProduct?.categoryId,
-    currentProduct?.category,
+    hasPreloaded,
+    currentProduct,
   ]);
 
+  const displayedProducts = hasPreloaded ? preloadedProducts : products;
+  const isSectionLoading = hasPreloaded ? false : loading;
+
   // If loading finished and no related products returned, hide section cleanly
-  if (!loading && products.length === 0) {
+  if (!isSectionLoading && displayedProducts.length === 0) {
     return null;
   }
 
@@ -111,7 +79,7 @@ export function RelatedProductsSection({ currentProduct }) {
       </div>
 
       {/* Skeleton Loading State */}
-      {loading && (
+      {isSectionLoading && (
         <div
           data-testid="related-products-skeleton"
           className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"
@@ -131,12 +99,12 @@ export function RelatedProductsSection({ currentProduct }) {
       )}
 
       {/* Loaded Products Grid */}
-      {!loading && products.length > 0 && (
+      {!isSectionLoading && displayedProducts.length > 0 && (
         <div
           data-testid="related-products-grid"
           className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"
         >
-          {products.map((item) => (
+          {displayedProducts.map((item) => (
             <ProductCard key={item.id} product={item} />
           ))}
         </div>

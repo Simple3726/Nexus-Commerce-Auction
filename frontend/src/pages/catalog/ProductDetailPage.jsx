@@ -235,7 +235,7 @@ export const ProductDetailContent = ({ product }) => {
         </div>
 
         {/* Seller Store Header Banner (Image 1 layout, placed right above Image 2 ProductTabs) */}
-        <ProductStoreBanner product={product} />
+        <ProductStoreBanner product={product} productId={product?.id} />
 
         {/* Tabbed Specifications, Description & Reviews */}
         <ProductTabs product={product} />
@@ -385,8 +385,13 @@ export const ProductDetailPage = ({ productId }) => {
             targetId = cachedId;
           } else {
             try {
-              const searchRes = await searchProducts({ q: targetId, limit: 10 });
-              const items = searchRes?.data?.items || [];
+              const queryText = targetId.includes('-') ? targetId.replace(/-/g, ' ') : targetId;
+              let searchRes = await searchProducts({ q: queryText, limit: 10 });
+              let items = searchRes?.data?.items || [];
+              if (items.length === 0 && queryText !== targetId) {
+                searchRes = await searchProducts({ q: targetId, limit: 10 });
+                items = searchRes?.data?.items || [];
+              }
               const matched =
                 items.find((item) => toSlug(item.name) === targetId) || items[0];
               if (matched?.id) {

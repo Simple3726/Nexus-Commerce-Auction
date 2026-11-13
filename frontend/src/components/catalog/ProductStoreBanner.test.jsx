@@ -1,13 +1,19 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProductStoreBanner } from './ProductStoreBanner';
 import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles } from '../../utils/seller';
+import * as catalogApi from '../../api/catalog';
 
 describe('ProductStoreBanner Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     window.sessionStorage.clear();
+    delete window.__TEST_ENABLE_STORE_BANNER_EFFECT__;
+  });
+
+  afterEach(() => {
+    delete window.__TEST_ENABLE_STORE_BANNER_EFFECT__;
   });
 
   it('resolves explicit seller name from product', () => {
@@ -164,5 +170,47 @@ describe('ProductStoreBanner Component', () => {
     expect(resolved.hasExplicitName).toBe(true);
     expect(resolved.name).toBe('Bàn phím cơ Store');
     expect(resolved.avatar).toBe('https://example.com/kb.jpg');
+  });
+
+  it('integrates GET /api/v1/products/{productId}/seller to render store name, metrics, and avatar', async () => {
+    window.__TEST_ENABLE_STORE_BANNER_EFFECT__ = true;
+    const productId = '18f6fc85-5060-4e71-bfec-7754443e1922';
+
+    const getSellerInfoSpy = vi.spyOn(catalogApi, 'getProductSellerInfo').mockResolvedValue({
+      seller: {
+        id: '18f6fc85-5060-4e71-bfec-7754443e1922',
+        name: 'Mai Văn Khánh',
+        avatar: null,
+      },
+      store: {
+        id: 'store-18f6fc85',
+        name: 'Mai Văn Khánh Official Store',
+        totalProducts: 1,
+        rating: {
+          averageRating: 0.0,
+          totalReviews: 0,
+        },
+        responseRate: 100,
+        responseTime: 'Trong 24h',
+      },
+    });
+
+    const product = {
+      id: productId,
+      name: 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm',
+    };
+
+    render(<ProductStoreBanner product={product} productId={productId} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Mai Văn Khánh Official Store')).toBeInTheDocument();
+    });
+
+    expect(getSellerInfoSpy).toHaveBeenCalledWith(productId);
+    expect(screen.getByText('MV')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('Trong 24h')).toBeInTheDocument();
   });
 });
