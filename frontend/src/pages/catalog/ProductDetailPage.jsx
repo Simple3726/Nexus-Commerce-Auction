@@ -56,6 +56,7 @@ export const ProductDetailContent = ({ product }) => {
   );
   const [selectedImage, setSelectedImage] = useState(null);
   const [prevProductId, setPrevProductId] = useState(product?.id);
+  const [isOutOfStock, setIsOutOfStock] = useState(false);
   const [similarProducts, setSimilarProducts] = useState([]);
   const [compatibleProducts, setCompatibleProducts] = useState([]);
 
@@ -87,6 +88,7 @@ export const ProductDetailContent = ({ product }) => {
   if (product?.id !== prevProductId) {
     setPrevProductId(product?.id);
     setSelectedImage(null);
+    setIsOutOfStock(false);
   }
 
   const activeImageUrl = selectedImage || primaryProductImage;
@@ -218,6 +220,7 @@ export const ProductDetailContent = ({ product }) => {
               product={product}
               activeImageUrl={activeImageUrl}
               onSelectImage={handleSelectImage}
+              isOutOfStock={isOutOfStock}
             />
           </div>
 
@@ -230,12 +233,13 @@ export const ProductDetailContent = ({ product }) => {
               selectedSecondaryId={selectedSecondaryId}
               onSelectSecondary={(sec) => setSelectedSecondaryId(sec.id)}
               onSelectVariant={handleSelectVariant}
+              onStockStatusChange={setIsOutOfStock}
             />
           </div>
         </div>
 
         {/* Seller Store Header Banner (Image 1 layout, placed right above Image 2 ProductTabs) */}
-        <ProductStoreBanner product={product} />
+        <ProductStoreBanner product={product} productId={product?.id} />
 
         {/* Tabbed Specifications, Description & Reviews */}
         <ProductTabs product={product} />
@@ -385,8 +389,13 @@ export const ProductDetailPage = ({ productId }) => {
             targetId = cachedId;
           } else {
             try {
-              const searchRes = await searchProducts({ q: targetId, limit: 10 });
-              const items = searchRes?.data?.items || [];
+              const queryText = targetId.includes('-') ? targetId.replace(/-/g, ' ') : targetId;
+              let searchRes = await searchProducts({ q: queryText, limit: 10 });
+              let items = searchRes?.data?.items || [];
+              if (items.length === 0 && queryText !== targetId) {
+                searchRes = await searchProducts({ q: targetId, limit: 10 });
+                items = searchRes?.data?.items || [];
+              }
               const matched =
                 items.find((item) => toSlug(item.name) === targetId) || items[0];
               if (matched?.id) {

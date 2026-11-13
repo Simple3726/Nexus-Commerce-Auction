@@ -17,11 +17,12 @@ vi.mock('../../components/layout/AdminFooter', () => ({
 }))
 
 describe('AdminEventLogsPage Component', () => {
+  const now = Date.now()
   const mockEvents = [
     {
       id: 'EVT-001',
       eventId: 'outbox-uuid-1',
-      timestamp: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
+      timestamp: new Date(now - 2 * 60 * 1000).toISOString(),
       relativeTime: 'Vừa xong',
       action: 'ORDER_PLACED_EVENT',
       service: 'commerce-service',
@@ -37,7 +38,7 @@ describe('AdminEventLogsPage Component', () => {
     {
       id: 'EVT-002',
       eventId: 'outbox-uuid-2',
-      timestamp: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+      timestamp: new Date(now - 5 * 60 * 1000).toISOString(),
       relativeTime: '5 phút trước',
       action: 'AUCTION_BID_SUBMITTED',
       service: 'auction-service',
