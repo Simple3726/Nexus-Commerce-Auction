@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.catalog.application.dto.command.CreateGlobalCategoryCommand;
 import com.nexus.catalog.application.dto.command.CreateStoreCategoryCommand;
+import com.nexus.catalog.application.dto.command.ResubmitStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.command.ReviewStoreCategoryMappingCommand;
 import com.nexus.catalog.application.dto.command.UpdateCategoryCommand;
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
@@ -702,5 +703,144 @@ class CategoryOutboxIntegrationTest {
                 Integer.class, storeCat.id()
         );
         assertThat(countAfter).isEqualTo(1);
+    }
+
+    // 18. Publisher Transaction - createStoreCategory commits both mapping request and outbox event
+    @Test
+    void createStoreCategory_commitsMappingRowAndOutboxEvent() {
+        ManagedCategoryResponse globalCat = categoryManagementService.createGlobalCategory(
+                adminActor(),
+                new CreateGlobalCategoryCommand("Global Books", null)
+        );
+        UUID sellerId = UUID.randomUUID();
+        CategoryManagementActor sellerActor = new CategoryManagementActor(sellerId, CatalogActorRole.SELLER, "seller-token");
+
+        ManagedCategoryResponse storeCat = categoryManagementService.createStoreCategory(
+                sellerActor,
+                new CreateStoreCategoryCommand("My Store Books", null, globalCat.id(), null, "Initial proof")
+        );
+
+        // Verify outbox row exists
+        List<Map<String, Object>> outboxRows = jdbcTemplate.queryForList(
+                "SELECT id, event_type, aggregate_type, aggregate_id, payload FROM catalog_svc.outbox_event WHERE aggregate_id = ? AND event_type = 'catalog.category_mapping_requested.v1'",
+                storeCat.id()
+        );
+        assertThat(outboxRows).hasSize(1);
+        Map<String, Object> outbox = outboxRows.get(0);
+        assertThat(outbox.get("aggregate_type")).isEqualTo("CATEGORY_MAPPING");
+        assertThat(outbox.get("aggregate_id")).isEqualTo(storeCat.id());
+        assertThat(outbox.get("payload").toString()).contains("Initial proof");
+
+        // Verify category_mapping_requests row exists
+        Integer reqCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.category_mapping_requests WHERE store_category_id = ? AND global_category_id = ?",
+                Integer.class,
+                storeCat.id(), globalCat.id()
+        );
+        assertThat(reqCount).isEqualTo(1);
+    }
+
+    // 19. Publisher Transaction - resubmitStoreCategoryMapping commits new request and new outbox event
+    @Test
+    void resubmitStoreCategoryMapping_commitsNewRequestAndNewOutboxEvent() {
+        ManagedCategoryResponse global1 = categoryManagementService.createGlobalCategory(
+                adminActor(),
+                new CreateGlobalCategoryCommand("Global Target A", null)
+        );
+        ManagedCategoryResponse global2 = categoryManagementService.createGlobalCategory(
+                adminActor(),
+                new CreateGlobalCategoryCommand("Global Target B", null)
+        );
+        UUID sellerId = UUID.randomUUID();
+        CategoryManagementActor sellerActor = new CategoryManagementActor(sellerId, CatalogActorRole.SELLER, "seller-token");
+
+        ManagedCategoryResponse storeCat = categoryManagementService.createStoreCategory(
+                sellerActor,
+                new CreateStoreCategoryCommand("Store Target A", null, global1.id(), null, "First request")
+        );
+
+        // Admin rejects first mapping
+        categoryManagementService.reviewStoreCategoryMapping(
+                adminActor(),
+                new ReviewStoreCategoryMappingCommand(storeCat.id(), MappingReviewDecision.REJECT, "Needs better mapping")
+        );
+
+        int countBeforeResubmit = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.outbox_event WHERE aggregate_id = ? AND event_type = 'catalog.category_mapping_requested.v1'",
+                Integer.class, storeCat.id()
+        );
+        assertThat(countBeforeResubmit).isEqualTo(1);
+
+        // Seller resubmits to global2
+        categoryManagementService.resubmitStoreCategoryMapping(
+                sellerActor,
+                new ResubmitStoreCategoryMappingCommand(storeCat.id(), global2.id(), "Mapped to correct target B")
+        );
+
+        int countAfterResubmit = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.outbox_event WHERE aggregate_id = ? AND event_type = 'catalog.category_mapping_requested.v1'",
+                Integer.class, storeCat.id()
+        );
+        assertThat(countAfterResubmit).isEqualTo(2);
+
+        // Verify two requests exist in category_mapping_requests
+        Integer totalRequests = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.category_mapping_requests WHERE store_category_id = ?",
+                Integer.class,
+                storeCat.id()
+        );
+        assertThat(totalRequests).isEqualTo(2);
+    }
+
+    // 20. Publisher Transaction - Validation failure persists no outbox event
+    @Test
+    void createStoreCategory_validationFailure_persistsNoOutboxEvent() {
+        UUID nonExistentGlobalId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        CategoryManagementActor sellerActor = new CategoryManagementActor(sellerId, CatalogActorRole.SELLER, "seller-token");
+
+        assertThatThrownBy(() -> categoryManagementService.createStoreCategory(
+                sellerActor,
+                new CreateStoreCategoryCommand("Invalid Store", null, nonExistentGlobalId, null, "Should fail")
+        )).isInstanceOf(BusinessException.class);
+
+        Integer eventCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.outbox_event WHERE event_type = 'catalog.category_mapping_requested.v1'",
+                Integer.class
+        );
+        assertThat(eventCount).isEqualTo(0);
+    }
+
+    // 21. Publisher Transaction - Transaction rollback leaves no orphan outbox event
+    @Test
+    void createStoreCategory_transactionRollback_leavesNoOrphanOutboxEvent() {
+        ManagedCategoryResponse globalCat = categoryManagementService.createGlobalCategory(
+                adminActor(),
+                new CreateGlobalCategoryCommand("Global Fashion", null)
+        );
+        UUID sellerId = UUID.randomUUID();
+        CategoryManagementActor sellerActor = new CategoryManagementActor(sellerId, CatalogActorRole.SELLER, "seller-token");
+
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+
+        assertThatThrownBy(() -> txTemplate.execute(status -> {
+            categoryManagementService.createStoreCategory(
+                    sellerActor,
+                    new CreateStoreCategoryCommand("Store Fashion", null, globalCat.id(), null, "Will rollback")
+            );
+            throw new RuntimeException("Forced rollback in store category creation");
+        })).isInstanceOf(RuntimeException.class);
+
+        Integer categoryCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.categories WHERE name = 'Store Fashion'",
+                Integer.class
+        );
+        assertThat(categoryCount).isEqualTo(0);
+
+        Integer outboxCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM catalog_svc.outbox_event WHERE payload::text LIKE '%Store Fashion%'",
+                Integer.class
+        );
+        assertThat(outboxCount).isEqualTo(0);
     }
 }

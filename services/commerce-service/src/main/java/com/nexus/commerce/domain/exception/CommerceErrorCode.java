@@ -226,6 +226,48 @@ public enum CommerceErrorCode implements ErrorCode {
             "COM_RE_SELF_BOOKING_NOT_ALLOWED",
             HttpStatus.BAD_REQUEST,
             "Cannot book a viewing appointment for your own property"
+    ),
+
+    // Product Review Operations
+    REVIEW_NOT_FOUND(
+            "COMMERCE_REVIEW_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Không tìm thấy đánh giá sản phẩm"
+    ),
+    REVIEW_ORDER_NOT_DELIVERED(
+            "COMMERCE_REVIEW_ORDER_NOT_DELIVERED",
+            HttpStatus.BAD_REQUEST,
+            "Chỉ có thể đánh giá sản phẩm khi đơn hàng đã giao thành công"
+    ),
+    REVIEW_ALREADY_EXISTS(
+            "COMMERCE_REVIEW_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Sản phẩm trong đơn hàng này đã được đánh giá"
+    ),
+    REVIEW_NOT_OWNER(
+            "COMMERCE_REVIEW_NOT_OWNER",
+            HttpStatus.FORBIDDEN,
+            "Bạn không có quyền đánh giá sản phẩm của đơn hàng này"
+    ),
+    REVIEW_ORDER_ITEM_NOT_FOUND(
+            "COMMERCE_REVIEW_ORDER_ITEM_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Không tìm thấy chi tiết sản phẩm trong đơn hàng"
+    ),
+    REVIEW_INVALID_RATING(
+            "COMMERCE_REVIEW_INVALID_RATING",
+            HttpStatus.BAD_REQUEST,
+            "Điểm đánh giá phải từ 1 đến 5 sao"
+    ),
+    REVIEW_TOO_MANY_IMAGES(
+            "COMMERCE_REVIEW_TOO_MANY_IMAGES",
+            HttpStatus.BAD_REQUEST,
+            "Chỉ được đính kèm tối đa 5 hình ảnh"
+    ),
+    REVIEW_COMMENT_TOO_LONG(
+            "COMMERCE_REVIEW_COMMENT_TOO_LONG",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung đánh giá không được vượt quá 2000 ký tự"
     );
 
     private final String code;

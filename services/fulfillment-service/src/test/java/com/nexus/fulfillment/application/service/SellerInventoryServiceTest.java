@@ -3,6 +3,7 @@ package com.nexus.fulfillment.application.service;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.*;
 import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
+import com.nexus.fulfillment.infrastructure.client.CatalogInternalClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,11 +27,14 @@ class SellerInventoryServiceTest {
     @Mock
     private JdbcTemplate jdbcTemplate;
 
+    @Mock
+    private CatalogInternalClient catalogInternalClient;
+
     private SellerInventoryService sellerInventoryService;
 
     @BeforeEach
     void setUp() {
-        sellerInventoryService = new SellerInventoryService(jdbcTemplate);
+        sellerInventoryService = new SellerInventoryService(jdbcTemplate, catalogInternalClient);
     }
 
     @Test

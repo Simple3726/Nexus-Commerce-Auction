@@ -7,6 +7,7 @@ import { getCartItems, clearCart } from '../../utils/cart';
 import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
 import { getAccessToken } from '../../api/client';
+import { getProfileDefaultShippingAddress } from '../../api/user';
 import { calculateParcelMetrics } from '../../api/shipping';
 import { getProductById } from '../../api/catalog';
 import { getProductPricingCache } from '../../api/seller/products';
@@ -25,7 +26,14 @@ export const CheckoutPage = () => {
   const [currentStep, setCurrentStep] = useState('checkout');
 
   // Order & Form State
-  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [selectedAddress, setSelectedAddress] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      return getProfileDefaultShippingAddress() || null;
+    } catch {
+      return null;
+    }
+  });
   const selectedAddressRef = useRef(selectedAddress);
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
@@ -308,6 +316,7 @@ export const CheckoutPage = () => {
   );
 
   const lastQuoteAttemptKeyRef = useRef('');
+  const shippingDebounceTimerRef = useRef(null);
 
   useEffect(() => {
     parcelMetricsRef.current = parcelMetrics;
@@ -322,11 +331,23 @@ export const CheckoutPage = () => {
       if (lastQuoteAttemptKeyRef.current !== quoteAttemptKey) {
         lastQuoteAttemptKeyRef.current = quoteAttemptKey;
         lastQuotedWeightKeyRef.current = weightKey;
-        fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
+
+        if (shippingDebounceTimerRef.current) {
+          clearTimeout(shippingDebounceTimerRef.current);
+        }
+        shippingDebounceTimerRef.current = setTimeout(() => {
+          fetchAndConfirmShippingOptions(checkoutSession.checkoutId, activeAddr);
+        }, 150);
       }
     } else {
       lastQuotedWeightKeyRef.current = weightKey;
     }
+
+    return () => {
+      if (shippingDebounceTimerRef.current) {
+        clearTimeout(shippingDebounceTimerRef.current);
+      }
+    };
   }, [parcelMetrics, checkoutSession?.checkoutId, selectedAddress, fetchAndConfirmShippingOptions]);
 
   // Initialize checkout session once on mount when authenticated

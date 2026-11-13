@@ -54,7 +54,7 @@ export default function EventMetricsOverview({ metrics }) {
         <div className="p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all hover:border-[#E46E2E]">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] uppercase tracking-wider text-[#434343] font-semibold">
-              Tổng Sự Kiện (24h)
+              {overview.totalEvents.title || 'Tổng Sự Kiện Hệ Thống'}
             </span>
             <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-[#efeeea] flex items-center justify-center text-[#222222]">
               <span className="material-symbols-outlined text-[18px]">dataset</span>
@@ -117,21 +117,47 @@ export default function EventMetricsOverview({ metrics }) {
           </div>
         </div>
 
-        <div className="p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all hover:border-emerald-600">
+        <div
+          className={`p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all ${
+            overview.deadLetterFailures.hasError
+              ? 'hover:border-red-500'
+              : 'hover:border-emerald-600'
+          }`}
+        >
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] uppercase tracking-wider text-[#434343] font-semibold">
               Hàng Đợi Lỗi / Thất Bại
             </span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <span className="material-symbols-outlined text-[18px]">check_circle</span>
+            <div
+              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                overview.deadLetterFailures.hasError
+                  ? 'bg-red-50 text-red-600'
+                  : 'bg-emerald-50 text-emerald-600'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {overview.deadLetterFailures.hasError ? 'warning' : 'check_circle'}
+              </span>
             </div>
           </div>
           <div>
             <div className="flex items-baseline gap-2 mb-1">
-              <span className="text-2xl font-bold tracking-tight text-emerald-700">
+              <span
+                className={`text-2xl font-bold tracking-tight ${
+                  overview.deadLetterFailures.hasError
+                    ? 'text-red-600'
+                    : 'text-emerald-700'
+                }`}
+              >
                 {overview.deadLetterFailures.count}
               </span>
-              <span className="inline-flex items-center text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+              <span
+                className={`inline-flex items-center text-[11px] font-semibold px-1.5 py-0.5 rounded ${
+                  overview.deadLetterFailures.hasError
+                    ? 'text-red-700 bg-red-100'
+                    : 'text-emerald-700 bg-emerald-100'
+                }`}
+              >
                 {overview.deadLetterFailures.badge}
               </span>
             </div>
