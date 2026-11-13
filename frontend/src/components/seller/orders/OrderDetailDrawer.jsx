@@ -478,25 +478,59 @@ export function OrderDetailDrawer({
                     </div>
                   )}
                 </div>
-              ) : (
-                <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
-                  <p className="text-[#666666] text-xs">
-                    Đơn hàng chưa có mã vận đơn giao nhận GHN.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleCreateShipment}
-                    disabled={actionLoading}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                  >
-                    <Icon name="local_shipping" className="size-4" />
-                    <span>{actionLoading ? 'Đang tạo vận đơn...' : 'Tạo vận đơn GHN ngay'}</span>
-                  </button>
-                  <p className="text-[10px] text-[#888888]">
-                    Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.
-                  </p>
-                </div>
-              )}
+              ) : (() => {
+                // Cho phép tạo vận đơn khi đơn ở trạng thái sẵn sàng (kể cả COD)
+                const canCreate = ['PAID', 'CONFIRMED', 'PROCESSING'].includes(order.status);
+                const isCod = order.paymentMethod === 'COD' || order.payment?.method === 'COD';
+                const isPendingPayment = order.status === 'PENDING_PAYMENT';
+                return (
+                  <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
+                    <p className="text-[#666666] text-xs">
+                      Đơn hàng chưa có mã vận đơn giao nhận GHN.
+                    </p>
+
+                    {/* Thông báo khi đơn COD chưa được xác nhận thanh toán */}
+                    {isCod && isPendingPayment && (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-[11px] text-left">
+                        <Icon name="info" className="size-3.5 shrink-0 text-amber-600" />
+                        <span>
+                          Đơn COD cần được xác nhận thanh toán trước khi tạo vận đơn GHN.
+                          Vui lòng bấm <strong>"Xác nhận đơn"</strong> ở dưới.
+                        </span>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleCreateShipment}
+                      disabled={actionLoading || !canCreate}
+                      title={
+                        !canCreate
+                          ? isPendingPayment
+                            ? 'Đơn hàng chưa thanh toán — không thể tạo vận đơn'
+                            : 'Trạng thái đơn không hợp lệ để tạo vận đơn'
+                          : 'Tạo mã vận đơn GHN cho đơn này'
+                      }
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors shadow-2xs ${
+                        canCreate
+                          ? 'bg-[#E46E2E] hover:bg-[#D05C1E] text-white cursor-pointer disabled:opacity-50'
+                          : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <Icon name="local_shipping" className="size-4" />
+                      <span>{actionLoading ? 'Đang tạo vận đơn...' : 'Tạo vận đơn GHN ngay'}</span>
+                    </button>
+
+                    <p className="text-[10px] text-[#888888]">
+                      {canCreate
+                        ? 'Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.'
+                        : isCod
+                        ? 'COD: Vận đơn sẽ được tạo sau khi đơn được xác nhận thanh toán.'
+                        : 'Vui lòng chờ đơn hàng được thanh toán xong.'}
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Financial Summary */}

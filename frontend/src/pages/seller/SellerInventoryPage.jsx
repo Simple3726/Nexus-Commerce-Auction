@@ -83,25 +83,10 @@ export function SellerInventoryPage() {
     }
   }, [])
 
+  // Chỉ gọi loadInventory một lần khi component mount — tránh double-fetch
   useEffect(() => {
-    let active = true
-    getSellerInventory()
-      .then((res) => {
-        if (!active) return
-        setProducts(Array.isArray(res?.items) ? res.items : [])
-        setLoadError(null)
-      })
-      .catch((err) => {
-        if (!active) return
-        setLoadError(err?.message || 'Không thể tải danh sách tồn kho từ máy chủ.')
-      })
-      .finally(() => {
-        if (active) setIsLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+    loadInventory()
+  }, [loadInventory])
 
   useEffect(() => {
     if (!isAuditModalOpen) return

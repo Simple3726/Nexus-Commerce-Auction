@@ -89,12 +89,12 @@ export function SellerCategoriesPage() {
     }
 
     window.addEventListener('nexus_seller_categories_updated', handleUpdated)
-    window.addEventListener('focus', loadLiveCategories)
+    // Bỏ listener 'focus' vì gây re-fetch liên tục mỗi khi người dùng switch tab
+    // → chỉ tải lại khi có sự kiện cập nhật thực sự từ trong app
 
     return () => {
       isCancelled = true
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
-      window.removeEventListener('focus', loadLiveCategories)
     }
   }, [])
 
