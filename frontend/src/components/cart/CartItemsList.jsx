@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatVND } from '../../utils/currency';
 import { toProductPath } from '../../utils/productSlug';
+import { getCartItemKey } from '../../utils/cart';
 
 export const CartItemsList = ({
   items = [],
@@ -24,7 +25,7 @@ export const CartItemsList = ({
     if (selectedIds.length === items.length && items.length > 0) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(items.map((i) => i.cartItemId || i.id));
+      setSelectedIds(items.map((i) => getCartItemKey(i) || i.cartItemId || i.id));
     }
   };
 
@@ -128,7 +129,7 @@ export const CartItemsList = ({
       {/* Items Stack */}
       <div className="divide-y divide-[#E5E5E0]">
         {items.map((item) => {
-          const itemKey = item.cartItemId || item.id;
+          const itemKey = getCartItemKey(item) || item.cartItemId || item.id;
           const isSelected = selectedIds.includes(itemKey);
 
           return (
