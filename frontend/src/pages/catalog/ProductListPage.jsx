@@ -34,6 +34,25 @@ export const ProductListPage = () => {
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
+            const isCorrupted = parsed.some(
+              (c) =>
+                !c?.name ||
+                typeof c.name !== 'string' ||
+                c.name.includes('?') ||
+                c.name.includes('\uFFFD') ||
+                /^Test/i.test(c.name) ||
+                /Store$/i.test(c.name) ||
+                c.name === 'Bespoke Keyboards & Peripherals' ||
+                c.name === 'Haute Horology & Timepieces' ||
+                c.name === 'Precision Audio & Studio Gear' ||
+                c.name === 'Visual Engineering & Optics' ||
+                c.name === 'Industrial Artifacts & EDC' ||
+                c.name === 'Electronic'
+            );
+            if (isCorrupted) {
+              sessionStorage.removeItem('nexus_global_categories');
+              return [];
+            }
             const hasAll = parsed.some((c) => c.id === 'all');
             return hasAll ? parsed : [{ id: 'all', name: 'Tất cả danh mục' }, ...parsed];
           }
@@ -66,7 +85,7 @@ export const ProductListPage = () => {
     let isCancelled = false;
     const fetchCats = async () => {
       try {
-        const res = await getCategories({ scope: 'GLOBAL', limit: 100 });
+        const res = await getCategories({ scope: 'GLOBAL', limit: 100, refresh: true });
         if (!isCancelled && res?.success && Array.isArray(res.data) && res.data.length > 0) {
           const hasAll = res.data.some((c) => c.id === 'all');
           const dynamicList = hasAll

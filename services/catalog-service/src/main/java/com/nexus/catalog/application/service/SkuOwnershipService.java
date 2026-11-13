@@ -14,5 +14,21 @@ public interface SkuOwnershipService {
      * @return SkuOwnershipResponse chứa thông tin snapshot và trường eligible
      */
     SkuOwnershipResponse verifyOwnership(String identifier, UUID sellerId);
+
+    /**
+     * Cập nhật số lượng tồn kho tuyệt đối của SKU từ fulfillment-service.
+     *
+     * @param skuId         ID biến thể sản phẩm (SKU)
+     * @param stockQuantity Số lượng tồn kho mới
+     */
+    void updateSkuStock(UUID skuId, int stockQuantity);
+
+    /**
+     * Điều chỉnh tăng/giảm số lượng tồn kho của SKU từ fulfillment-service.
+     *
+     * @param skuId ID biến thể sản phẩm (SKU)
+     * @param delta Số lượng tăng (+) hoặc giảm (-)
+     */
+    void adjustSkuStock(UUID skuId, int delta);
 }
 

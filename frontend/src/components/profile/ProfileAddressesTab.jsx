@@ -577,6 +577,7 @@ export const ProfileAddressesTab = ({
       recipientName: true,
       phone: true,
       addressLine: true,
+      ward: true,
       city: true,
       country: true,
     });
@@ -1023,7 +1024,7 @@ export const ProfileAddressesTab = ({
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
                           <Label htmlFor="ward-select" className="text-[11px]">
-                            2. Phường / Xã
+                            2. Phường / Xã <span className="text-rose-500">*</span>
                           </Label>
                           {isLoadingWards && (
                             <span className="text-[10px] text-secondary flex items-center gap-1">
@@ -1056,6 +1057,12 @@ export const ProfileAddressesTab = ({
                           searchPlaceholder="Tìm nhanh Phường / Xã..."
                           options={wardSelectOptions}
                         />
+                        {touched.ward && errors.ward && (
+                          <p className="text-xs text-rose-600 flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[14px]">error</span>
+                            <span>{errors.ward}</span>
+                          </p>
+                        )}
                       </div>
                     </div>
                   ) : (

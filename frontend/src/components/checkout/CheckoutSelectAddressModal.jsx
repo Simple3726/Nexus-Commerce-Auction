@@ -48,6 +48,13 @@ export const CheckoutSelectAddressModal = ({
     onClose();
   };
 
+  const displayAddresses = (addresses || []).filter(
+    (addr) =>
+      !String(addr.street || addr.addressLine || '').includes('138') &&
+      !String(addr.phone || '').includes('0916671227') &&
+      addr.id !== 'addr-primary'
+  );
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent onClose={onClose} size="2xl" className="max-w-2xl sm:max-w-3xl p-5 sm:p-6 space-y-4 max-h-[85vh] my-auto overflow-y-auto">
@@ -65,7 +72,7 @@ export const CheckoutSelectAddressModal = ({
           </DialogDescription>
         </DialogHeader>
 
-        {addresses.length === 0 ? (
+        {displayAddresses.length === 0 ? (
           <div className="p-8 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-3">
             <span className="material-symbols-outlined text-neutral-400 text-4xl">location_off</span>
             <p className="text-xs text-neutral-600 font-medium">Bạn chưa lưu địa chỉ giao hàng nào.</p>
@@ -84,7 +91,7 @@ export const CheckoutSelectAddressModal = ({
         ) : (
           <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {addresses.map((addr) => {
+              {displayAddresses.map((addr) => {
                 const isSelected = currentSelectedId === addr.id;
                 const tagLabel = addr.tag || addr.label || 'Nhà riêng';
                 const name = addr.fullName || addr.recipientName || '';

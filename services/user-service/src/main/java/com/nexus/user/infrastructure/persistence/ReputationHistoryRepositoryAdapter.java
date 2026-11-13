@@ -30,6 +30,24 @@ public class ReputationHistoryRepositoryAdapter implements ReputationHistoryRepo
                 .collect(Collectors.toList());
     }
 
+    @Override
+    public boolean existsByUserIdAndReasonContaining(UUID userId, String matchPattern) {
+        return jpaRepository.existsByUserIdAndReasonContaining(userId, matchPattern);
+    }
+
+    @Override
+    public boolean existsTimeoutPenaltyForAuction(UUID userId, String auctionId) {
+        if (auctionId == null || auctionId.isBlank()) {
+            return false;
+        }
+        // Escape LIKE wildcards to prevent collision (e.g. '_' matching any single char, '%' matching any sequence)
+        String escapedAuctionId = auctionId
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return jpaRepository.existsTimeoutPenaltyForAuction(userId, escapedAuctionId);
+    }
+
     private ReputationHistory toDomain(ReputationHistoryJpaEntity entity) {
         if (entity == null) return null;
         return ReputationHistory.builder()

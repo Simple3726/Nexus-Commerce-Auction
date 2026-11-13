@@ -6,6 +6,12 @@ import { getStoredAuthUser } from '../api/user';
 export const inMemorySellerProfiles = new Map();
 
 /**
+ * In-memory metrics cache & TTL for seller metrics
+ */
+export const METRICS_TTL_MS = 5 * 60 * 1000; // 5 minutes TTL
+export const inMemorySellerMetrics = new Map();
+
+/**
  * Saves seller profile to both memory and sessionStorage
  */
 export function cacheSellerProfile(sellerId, profile) {
