@@ -67,6 +67,11 @@ nexus:
   worker:
     outbox-relay-ms: 1000
     settlement-ms: 2000
+  outbox:
+    routes:
+      user:
+        enabled: ${AUCTION_OUTBOX_ROUTE_USER_ENABLED:false}
+        cutoff-timestamp: ${AUCTION_OUTBOX_USER_CUTOFF:}
   auction:
     min-duration-minutes: ${AUCTION_MIN_DURATION_MINUTES:60}
     max-duration-hours: ${AUCTION_MAX_DURATION_HOURS:168}

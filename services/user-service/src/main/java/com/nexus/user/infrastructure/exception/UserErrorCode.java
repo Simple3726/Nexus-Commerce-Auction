@@ -338,6 +338,12 @@ public enum UserErrorCode implements ErrorCode {
             "USR_WALLET_PAYOUT_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Payout request not found"
+    ),
+
+    USR_INTERNAL_ERROR(
+            "USR_INTERNAL_ERROR",
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "An internal system error occurred"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────
