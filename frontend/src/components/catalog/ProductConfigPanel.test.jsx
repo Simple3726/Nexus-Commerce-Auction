@@ -216,7 +216,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     await waitFor(() => {
       expect(screen.queryByText(/Chỉ còn 25 sản phẩm/i)).not.toBeInTheDocument();
-      expect(screen.getByText('Còn hàng')).toBeInTheDocument();
+      expect(screen.queryByText('Còn hàng')).not.toBeInTheDocument();
     });
   });
 

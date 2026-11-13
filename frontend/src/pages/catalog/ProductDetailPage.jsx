@@ -56,6 +56,7 @@ export const ProductDetailContent = ({ product }) => {
   );
   const [selectedImage, setSelectedImage] = useState(null);
   const [prevProductId, setPrevProductId] = useState(product?.id);
+  const [isOutOfStock, setIsOutOfStock] = useState(false);
   const [similarProducts, setSimilarProducts] = useState([]);
   const [compatibleProducts, setCompatibleProducts] = useState([]);
 
@@ -87,6 +88,7 @@ export const ProductDetailContent = ({ product }) => {
   if (product?.id !== prevProductId) {
     setPrevProductId(product?.id);
     setSelectedImage(null);
+    setIsOutOfStock(false);
   }
 
   const activeImageUrl = selectedImage || primaryProductImage;
@@ -218,6 +220,7 @@ export const ProductDetailContent = ({ product }) => {
               product={product}
               activeImageUrl={activeImageUrl}
               onSelectImage={handleSelectImage}
+              isOutOfStock={isOutOfStock}
             />
           </div>
 
@@ -230,6 +233,7 @@ export const ProductDetailContent = ({ product }) => {
               selectedSecondaryId={selectedSecondaryId}
               onSelectSecondary={(sec) => setSelectedSecondaryId(sec.id)}
               onSelectVariant={handleSelectVariant}
+              onStockStatusChange={setIsOutOfStock}
             />
           </div>
         </div>
