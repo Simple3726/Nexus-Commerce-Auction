@@ -135,20 +135,43 @@ export function getAuthUser() {
       role = ROLES.SELLER
     }
 
+    const isGenericOrMxh = (str) => {
+      if (!str || typeof str !== 'string') return true
+      const s = str.trim()
+      return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === ''
+    }
+    const cleanStr = (val) => (!isGenericOrMxh(val) ? val.trim() : null)
+
+    const resolvedAuthName =
+      cleanStr(savedUser.fullName) ||
+      cleanStr(payload.fullName) ||
+      cleanStr(savedUser.alias) ||
+      cleanStr(payload.alias) ||
+      cleanStr(savedUser.name) ||
+      cleanStr(payload.name) ||
+      (payload.email || savedUser.email || '').split('@')[0] ||
+      'Thành viên'
+
     const resultUser = {
       id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
       email: payload.email || savedUser.email || '',
       role,
-      name: savedUser.alias || savedUser.name || payload.alias || payload.name || (payload.email || savedUser.email || '').split('@')[0] || 'User',
-      fullName: savedUser.fullName || payload.fullName || savedUser.name || payload.name || null,
-      alias: savedUser.alias || payload.alias || savedUser.name || null,
-      avatar: (savedUser.avatar && !savedUser.avatar.includes('photo-1507003211169-0a1dd7228f2d')) || (payload.avatar && !payload.avatar.includes('photo-1507003211169-0a1dd7228f2d')) ? (savedUser.avatar || payload.avatar) : null,
+      name: resolvedAuthName,
+      fullName: cleanStr(savedUser.fullName) || cleanStr(payload.fullName) || resolvedAuthName,
+      alias: cleanStr(savedUser.alias) || cleanStr(payload.alias) || resolvedAuthName,
+      avatar: (savedUser.avatar && !savedUser.avatar.includes('photo-1507003211169-0a1dd7228f2d') && !savedUser.avatar.includes('>U</text>')) || (payload.avatar && !payload.avatar.includes('photo-1507003211169-0a1dd7228f2d') && !payload.avatar.includes('>U</text>')) ? (savedUser.avatar || payload.avatar) : null,
       storeName: savedUser.storeName || payload.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
 
-    if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {
+    if (typeof window !== 'undefined') {
       try {
-        window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+        const rawName = savedUser.name || savedUser.alias || ''
+        if (isGenericOrMxh(rawName)) {
+          if (window.sessionStorage) window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+          if (window.localStorage) window.localStorage.setItem('nexus_user', JSON.stringify(resultUser))
+        } else if (window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {
+          window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+        }
       } catch {
         // ignore
       }
