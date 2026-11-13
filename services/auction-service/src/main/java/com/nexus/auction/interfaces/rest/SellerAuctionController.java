@@ -60,7 +60,11 @@ public class SellerAuctionController {
                 body.endTime(),
                 body.productName(),
                 body.imageUrl(),
-                body.allowedBidderIds()
+                body.allowedBidderIds(),
+                body.buyNowPrice(),
+                body.reservePrice(),
+                body.depositRequired(),
+                body.depositAmount()
         );
         AuctionResponse response = sellerService.createAuction(sellerId, cmd);
         return ApiResponse.ok("Tạo phiên đấu giá thành công", response, MDC.get(TraceIdFilter.MDC_KEY));
@@ -82,7 +86,11 @@ public class SellerAuctionController {
                 body.startTime(),
                 body.endTime(),
                 body.visibility(),
-                body.allowedBidderIds()
+                body.allowedBidderIds(),
+                body.buyNowPrice(),
+                body.reservePrice(),
+                body.depositRequired(),
+                body.depositAmount()
         );
         AuctionResponse response = sellerService.updateAuction(sellerId, id, cmd);
         return ApiResponse.ok("Cập nhật phiên đấu giá thành công", response, MDC.get(TraceIdFilter.MDC_KEY));

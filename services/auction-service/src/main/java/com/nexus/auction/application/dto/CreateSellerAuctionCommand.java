@@ -16,5 +16,24 @@ public record CreateSellerAuctionCommand(
         Instant endTime,
         String productName,
         String imageUrl,
-        Collection<UUID> allowedBidderIds
-) {}
+        Collection<UUID> allowedBidderIds,
+        BigDecimal buyNowPrice,
+        BigDecimal reservePrice,
+        Boolean depositRequired,
+        BigDecimal depositAmount
+) {
+    public CreateSellerAuctionCommand(
+            UUID productId,
+            UUID skuId,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            String productName,
+            String imageUrl,
+            Collection<UUID> allowedBidderIds
+    ) {
+        this(productId, skuId, startingPrice, bidIncrement, visibility, startTime, endTime, productName, imageUrl, allowedBidderIds, null, null, false, null);
+    }
+}

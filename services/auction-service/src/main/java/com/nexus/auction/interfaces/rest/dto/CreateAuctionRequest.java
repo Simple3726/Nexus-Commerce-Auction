@@ -36,5 +36,25 @@ public record CreateAuctionRequest(
 
         String productName,
         String imageUrl,
-        List<UUID> allowedBidderIds
-) {}
+        List<UUID> allowedBidderIds,
+
+        BigDecimal buyNowPrice,
+        BigDecimal reservePrice,
+        Boolean depositRequired,
+        BigDecimal depositAmount
+) {
+    public CreateAuctionRequest(
+            UUID productId,
+            UUID skuId,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            String productName,
+            String imageUrl,
+            List<UUID> allowedBidderIds
+    ) {
+        this(productId, skuId, startingPrice, bidIncrement, visibility, startTime, endTime, productName, imageUrl, allowedBidderIds, null, null, false, null);
+    }
+}

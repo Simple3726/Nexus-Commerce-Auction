@@ -20,5 +20,21 @@ public record UpdateAuctionRequest(
         Instant startTime,
         Instant endTime,
         VisibilityType visibility,
-        List<UUID> allowedBidderIds
-) {}
+        List<UUID> allowedBidderIds,
+
+        BigDecimal buyNowPrice,
+        BigDecimal reservePrice,
+        Boolean depositRequired,
+        BigDecimal depositAmount
+) {
+    public UpdateAuctionRequest(
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            Instant startTime,
+            Instant endTime,
+            VisibilityType visibility,
+            List<UUID> allowedBidderIds
+    ) {
+        this(startingPrice, bidIncrement, startTime, endTime, visibility, allowedBidderIds, null, null, null, null);
+    }
+}

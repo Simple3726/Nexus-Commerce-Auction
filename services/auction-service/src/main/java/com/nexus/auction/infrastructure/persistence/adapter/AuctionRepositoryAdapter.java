@@ -225,7 +225,13 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 a.getReservationId(),
                 a.getVersion(),
                 a.getCreatedAt(),
-                a.getUpdatedAt()
+                a.getUpdatedAt(),
+                a.getBuyNowPrice(),
+                a.getReservePrice(),
+                a.isDepositRequired(),
+                a.getDepositAmount(),
+                a.isEndedByBuyNow(),
+                a.getFailReason()
         );
     }
 
@@ -269,7 +275,13 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 e.getVersion(),
                 e.getCreatedAt(),
                 e.getUpdatedAt(),
-                allowedIds
+                allowedIds,
+                e.getBuyNowPrice(),
+                e.getReservePrice(),
+                e.isDepositRequired(),
+                e.getDepositAmount(),
+                e.isEndedByBuyNow(),
+                e.getFailReason()
         );
     }
 }

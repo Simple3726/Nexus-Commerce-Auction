@@ -23,7 +23,13 @@ public enum AuctionErrorCode implements ErrorCode {
     PRODUCT_NOT_ELIGIBLE_FOR_AUCTION("AUC_017", HttpStatus.UNPROCESSABLE_ENTITY, "Sản phẩm/SKU không ở trạng thái ACTIVE hoặc Seller chưa đủ điều kiện mở phiên"),
     INVENTORY_RESERVATION_FAILED("AUC_018", HttpStatus.UNPROCESSABLE_ENTITY, "Không thể khóa tồn kho cho SKU này"),
     AUCTION_NOT_SETTLED("AUC_019", HttpStatus.CONFLICT, "Phiên đấu giá chưa kết thúc hoặc chưa được quyết toán"),
-    AUCTION_SETTLEMENT_UNAVAILABLE("AUC_020", HttpStatus.UNPROCESSABLE_ENTITY, "Phiên đấu giá không có kết quả người thắng (đã hủy hoặc không có lượt đặt giá)");
+    AUCTION_SETTLEMENT_UNAVAILABLE("AUC_020", HttpStatus.UNPROCESSABLE_ENTITY, "Phiên đấu giá không có kết quả người thắng (đã hủy hoặc không có lượt đặt giá)"),
+    DEPOSIT_REQUIRED("AUC_021", HttpStatus.FORBIDDEN, "Phiên đấu giá yêu cầu đặt cọc trước khi tham gia đặt giá"),
+    INVALID_BUY_NOW_PRICE("AUC_022", HttpStatus.BAD_REQUEST, "Giá mua ngay phải lớn hơn giá khởi điểm và không nhỏ hơn giá sàn"),
+    INVALID_DEPOSIT_CONFIG("AUC_023", HttpStatus.BAD_REQUEST, "Tiền cọc cố định phải lớn hơn 0 và nhỏ hơn 50% giá trị khởi điểm"),
+    DEPOSIT_ALREADY_EXISTS("AUC_024", HttpStatus.CONFLICT, "Bạn đã đặt cọc cho phiên đấu giá này rồi"),
+    DEPOSIT_FAILED("AUC_025", HttpStatus.UNPROCESSABLE_ENTITY, "Đặt cọc không thành công, vui lòng kiểm tra số dư ví"),
+    WALLET_ESCROW_ERROR("AUC_026", HttpStatus.UNPROCESSABLE_ENTITY, "Lỗi xử lý giao dịch ký quỹ ví");
 
     private final String code;
     private final HttpStatus status;

@@ -5,7 +5,11 @@ import { isAuctionClosed } from '../../api/auction';
 export const LiveBiddingCockpit = ({
   auction,
   onPlaceBid,
+  onBuyNow,
+  onDeposit,
   isPlacingBid = false,
+  isDepositing = false,
+  depositError = null,
   error = null,
   successFeedback = null,
 }) => {
@@ -14,11 +18,22 @@ export const LiveBiddingCockpit = ({
   const [now, setNow] = useState(() => Date.now());
   const [mountedAt] = useState(() => Date.now());
   const [baselineExtensions] = useState(() => auction?.extensionCount ?? 0);
+  const [showBuyNowConfirm, setShowBuyNowConfirm] = useState(false);
 
   // Current highest bid and live bid list from props/state
   const currentPrice = auction?.currentHighestBid || 31250000;
   const increment = auction?.minimumBidIncrement || 500000;
   const minimumNextBid = auction?.minimumNextBid || currentPrice + increment;
+
+  // Optional settings checks
+  const isDepositRequired = Boolean(auction?.depositRequired);
+  const hasDeposited = auction?.myDepositStatus === 'HELD';
+  const depositAmount = auction?.depositAmount || 0;
+  const requiresDeposit = isDepositRequired && !hasDeposited;
+
+  const hasBuyNow = Boolean(auction?.buyNowPrice);
+  const buyNowPrice = auction?.buyNowPrice || 0;
+  const isReserveMet = auction?.reserveMet !== false;
 
   // Selected bid amount state (derives to minimumNextBid if null or outdated)
   const [selectedBid, setSelectedBid] = useState(null);
@@ -179,10 +194,17 @@ export const LiveBiddingCockpit = ({
         <div className="bg-surface-container-low/70 border border-surface-container-high rounded-xl p-4 sm:p-5 my-3">
           <div className="flex justify-between items-baseline mb-1">
             <span className="text-xs sm:text-sm font-medium text-secondary">Giá cao nhất hiện tại</span>
-            <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-              <span className="material-symbols-outlined text-[13px] text-emerald-700">check_circle</span>
-              <span>Đã đạt giá sàn</span>
-            </span>
+            {isReserveMet ? (
+              <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <span className="material-symbols-outlined text-[13px] text-emerald-700">check_circle</span>
+                <span>Đã đạt giá sàn</span>
+              </span>
+            ) : (
+              <span className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                <span className="material-symbols-outlined text-[13px] text-amber-700">info</span>
+                <span>Chưa đạt giá sàn</span>
+              </span>
+            )}
           </div>
 
           <div className="text-on-surface font-bold text-3xl sm:text-4xl tabular-nums tracking-tight font-sans">
@@ -235,6 +257,49 @@ export const LiveBiddingCockpit = ({
             })}
           </div>
         </div>
+
+        {/* Deposit Requirement Banner & Status */}
+        {requiresDeposit && !isClosed && (
+          <div className="my-3 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 space-y-2">
+            <div className="flex items-center gap-2 font-bold text-xs text-[#E46E2E]">
+              <span className="material-symbols-outlined text-[18px]">lock</span>
+              <span>Yêu cầu ký quỹ đặt cọc để tham gia</span>
+            </div>
+            <p className="text-xs text-amber-950 leading-relaxed">
+              Phiên này yêu cầu đặt cọc <strong className="font-semibold">{formatVND(depositAmount)}</strong> để tham gia trả giá hoặc mua ngay. Tiền cọc giữ trong ví Escrow và hoàn lại nếu không thắng.
+            </p>
+            {depositError && (
+              <div className="p-2 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                {depositError}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onDeposit}
+              disabled={isDepositing}
+              className="w-full py-2.5 bg-[#E46E2E] hover:bg-[#D05C1E] text-white font-bold rounded-lg text-xs tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {isDepositing ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                  <span>Đang xử lý đặt cọc ví...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[16px]">account_balance_wallet</span>
+                  <span>Đặt cọc tham gia • {formatVND(depositAmount)}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {isDepositRequired && hasDeposited && (
+          <div className="my-2 p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-1.5 font-medium">
+            <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
+            <span>Bạn đã đặt cọc {formatVND(depositAmount)} thành công • Đủ điều kiện tham gia trả giá.</span>
+          </div>
+        )}
 
         {/* 5. Custom Bid Input */}
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -289,7 +354,7 @@ export const LiveBiddingCockpit = ({
           {/* 6. Main Action Button: Place Bid */}
           <button
             type="submit"
-            disabled={isPlacingBid || isClosed}
+            disabled={isPlacingBid || isClosed || requiresDeposit}
             className="w-full py-3.5 bg-brand hover:bg-brand-hover disabled:bg-surface-container disabled:text-secondary disabled:cursor-not-allowed text-white font-bold rounded-lg text-base tracking-wide shadow-xs transition-all duration-150 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
           >
             {isPlacingBid ? (
@@ -299,6 +364,8 @@ export const LiveBiddingCockpit = ({
               </>
             ) : isClosed ? (
               <span>Phiên đấu giá đã khép lại</span>
+            ) : requiresDeposit ? (
+              <span>Vui lòng đặt cọc để đặt giá</span>
             ) : (
               <>
                 <span>Đặt giá thầu • {formatVND(bidAmount)}</span>
@@ -306,7 +373,76 @@ export const LiveBiddingCockpit = ({
               </>
             )}
           </button>
+
+          {/* 6.1 Buy Now Action Button */}
+          {hasBuyNow && !isClosed && (
+            <div className="pt-2 border-t border-surface-container-high/60">
+              <button
+                type="button"
+                onClick={() => {
+                  if (requiresDeposit) {
+                    onDeposit?.();
+                  } else {
+                    setShowBuyNowConfirm(true);
+                  }
+                }}
+                disabled={isPlacingBid}
+                className="w-full py-3 bg-gradient-to-r from-amber-500 to-[#E46E2E] hover:from-amber-600 hover:to-[#D05C1E] text-white font-bold rounded-lg text-sm tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+                <span>Mua ngay • {formatVND(buyNowPrice)}</span>
+              </button>
+              <p className="text-[10px] text-center text-secondary mt-1">
+                Chốt phiên thắng cuộc ngay lập tức theo mức giá do Người bán niêm yết
+              </p>
+            </div>
+          )}
         </form>
+
+        {/* Modal xác nhận Mua ngay */}
+        {showBuyNowConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4 animate-in zoom-in-95">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[22px]">shopping_bag</span>
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-on-surface">Xác nhận Mua ngay</h3>
+                  <p className="text-xs text-secondary">Chốt phiên lập tức</p>
+                </div>
+              </div>
+              <p className="text-xs text-secondary leading-relaxed">
+                Bạn có chắc chắn muốn chốt mua ngay lô đấu giá này với mức giá{' '}
+                <strong className="text-[#E46E2E] font-bold font-sans text-sm">{formatVND(buyNowPrice)}</strong>?
+                Sau khi xác nhận, phiên sẽ dừng lại ngay và bạn sẽ là người thắng cuộc.
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBuyNowConfirm(false)}
+                  className="px-4 py-2 text-xs font-semibold text-secondary hover:bg-neutral-100 rounded-lg transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBuyNowConfirm(false);
+                    if (onBuyNow) {
+                      onBuyNow(buyNowPrice);
+                    } else {
+                      onPlaceBid?.(buyNowPrice);
+                    }
+                  }}
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition shadow-xs cursor-pointer"
+                >
+                  Xác nhận mua ngay
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 7. Anti-Sniping Policy Box */}
         <div className="mt-3 p-3 bg-surface-container-low/70 border border-surface-container-high rounded-lg flex items-start gap-2.5">
