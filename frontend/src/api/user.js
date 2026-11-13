@@ -185,9 +185,10 @@ export function getStoredAuthUser() {
   const buyerDisplayName =
     cleanFullName ||
     cleanAlias ||
-    sanitizeName(payload.name) ||
     sanitizeName(activeUser?.displayName) ||
     sanitizeName(activeUser?.name) ||
+    sanitizeName(savedProfile?.name) ||
+    sanitizeName(payload.name) ||
     (rawEmail ? rawEmail.split('@')[0] : 'Thành viên');
 
   const legalName = cleanFullName || buyerDisplayName;

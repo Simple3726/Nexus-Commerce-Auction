@@ -334,9 +334,14 @@ function SocialLoginButtons({ onError = null }) {
     }
   }, [facebookAppId])
 
+  const isTestEnv =
+    (typeof globalThis !== 'undefined' && globalThis.process?.env?.NODE_ENV === 'test') ||
+    (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test')
+
   const handleGoogleManualClick = async () => {
     setInternalError(null)
     const isLocalhost =
+      !isTestEnv &&
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' ||
         window.location.hostname === '127.0.0.1' ||
@@ -394,6 +399,7 @@ function SocialLoginButtons({ onError = null }) {
     setInternalError(null)
     setIsFbLoading(true)
     const isLocalhost =
+      !isTestEnv &&
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' ||
         window.location.hostname === '127.0.0.1' ||
