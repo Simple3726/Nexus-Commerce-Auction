@@ -547,15 +547,12 @@ export const ProductDetailPage = ({ productId }) => {
             return;
           }
 
-          // Preload all page sections in parallel so the page only renders once everything is ready
-          const [variantsRes, sellerInfoRes, similarRes, compatibleRes, relatedRes] =
-            await Promise.allSettled([
-              getProductVariants(data.id, { productImages: data.images }),
-              isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
-              getSimilarProducts(data.id, 4),
-              getCompatibleProducts(data.id, 4),
-              fetchRelatedProductsFor(data),
-            ]);
+          // Priority Phase 1: Only await Product variants + Store info before showing the product on screen.
+          // Recommendations (Similar, Compatible, Related) lazy-load after first paint via child components.
+          const [variantsRes, sellerInfoRes] = await Promise.allSettled([
+            getProductVariants(data.id, { productImages: data.images }),
+            isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
+          ]);
 
           if (isCancelled) return;
 
@@ -576,21 +573,6 @@ export const ProductDetailPage = ({ productId }) => {
           }
 
           setInitialSellerData(resolvedSellerData);
-          setPreloadedSimilar(
-            similarRes.status === 'fulfilled' && Array.isArray(similarRes.value)
-              ? similarRes.value
-              : []
-          );
-          setPreloadedCompatible(
-            compatibleRes.status === 'fulfilled' && Array.isArray(compatibleRes.value)
-              ? compatibleRes.value
-              : []
-          );
-          setPreloadedRelated(
-            relatedRes.status === 'fulfilled' && Array.isArray(relatedRes.value)
-              ? relatedRes.value
-              : []
-          );
           setProduct(data);
         } else {
           setProduct(null);
