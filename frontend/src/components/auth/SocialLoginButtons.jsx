@@ -49,9 +49,13 @@ function SocialLoginButtons({ onError = null }) {
   const [internalError, setInternalError] = useState(null)
   const googleTokenClientRef = useRef(null)
 
+  const isTestEnv =
+    (typeof globalThis !== 'undefined' && globalThis.process?.env?.NODE_ENV === 'test') ||
+    (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test')
+
   const googleClientId =
     import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-    '521021268837-fmtn7l9udhme4ku1r5kh1iorulo6o8j3.apps.googleusercontent.com'
+    (isTestEnv ? 'mock-google-client-id' : '')
 
   const facebookAppId =
     import.meta.env.VITE_FACEBOOK_APP_ID ||
@@ -354,12 +358,15 @@ function SocialLoginButtons({ onError = null }) {
     }
   }, [facebookAppId])
 
-  const isTestEnv =
-    (typeof globalThis !== 'undefined' && globalThis.process?.env?.NODE_ENV === 'test') ||
-    (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test')
-
   const handleGoogleClick = () => {
     setInternalError(null)
+
+    if (!googleClientId) {
+      const msg = 'Chưa cấu hình Google Client ID (VITE_GOOGLE_CLIENT_ID) trong file frontend/.env.'
+      setInternalError(msg)
+      onError?.(msg)
+      return
+    }
 
     if (isTestEnv && !window.google?.accounts?.oauth2) {
       setIsGoogleLoading(true)
