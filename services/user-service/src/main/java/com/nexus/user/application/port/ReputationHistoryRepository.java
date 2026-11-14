@@ -10,4 +10,8 @@ public interface ReputationHistoryRepository {
     ReputationHistory save(ReputationHistory history);
 
     List<ReputationHistory> findByUserId(UUID userId);
+
+    boolean existsByUserIdAndReasonContaining(UUID userId, String matchPattern);
+
+    boolean existsTimeoutPenaltyForAuction(UUID userId, String auctionId);
 }

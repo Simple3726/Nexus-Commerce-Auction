@@ -1,0 +1,506 @@
+import { useState, useMemo, useEffect, useCallback } from 'react'
+import AdminHeader from '../../components/layout/AdminHeader'
+import AdminFooter from '../../components/layout/AdminFooter'
+import OrderMetricsOverview from '../../components/admin/orders/OrderMetricsOverview'
+import OrderToolbar from '../../components/admin/orders/OrderToolbar'
+import OrderTable from '../../components/admin/orders/OrderTable'
+import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
+import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
+import { fetchAdminOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders'
+
+function normalizeAdminOrder(raw) {
+  if (!raw) return null;
+  const id = raw.id || raw.orderId || 'NX-ORDER';
+  const orderNumber = raw.orderNumber || (String(id).startsWith('#') ? id : `#${id}`);
+
+  let buyerName = 'Khách hàng';
+  let buyerPhone = '0901234567';
+  let buyerAddress = 'Địa chỉ giao hàng';
+
+  if (raw.receiver) {
+    buyerName = raw.receiver.fullName || raw.receiver.name || buyerName;
+    buyerPhone = raw.receiver.phone || buyerPhone;
+    buyerAddress =
+      [raw.receiver.address || raw.receiver.street, raw.receiver.ward, raw.receiver.city]
+        .filter(Boolean)
+        .join(', ') || buyerAddress;
+  } else if (raw.destination) {
+    buyerName = raw.destination.recipientName || buyerName;
+    buyerPhone = raw.destination.phone || buyerPhone;
+    buyerAddress = raw.destination.address || buyerAddress;
+  } else if (raw.shippingAddress) {
+    try {
+      const parsed = typeof raw.shippingAddress === 'string' ? JSON.parse(raw.shippingAddress) : raw.shippingAddress;
+      buyerName = parsed.fullName || parsed.recipientName || buyerName;
+      buyerPhone = parsed.phone || buyerPhone;
+      buyerAddress = parsed.street || parsed.fullAddress || [parsed.ward, parsed.city].filter(Boolean).join(', ') || buyerAddress;
+    } catch {
+      buyerAddress = String(raw.shippingAddress);
+    }
+  }
+
+  const items = Array.isArray(raw.items) && raw.items.length > 0
+    ? raw.items.map((it, idx) => ({
+        id: it.orderItemId || it.id || `item-${idx}`,
+        title: it.productName || it.title || 'Sản phẩm Nexus',
+        sku: it.skuCode || it.sku || `SKU-${idx}`,
+        quantity: it.quantity || 1,
+        unitPrice: Number(it.unitPrice || it.price || 0),
+        image: it.productImageUrl || it.imageUrl || it.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+        condition: it.condition || 'Chính hãng',
+      }))
+    : [
+        {
+          id: `item-${id}`,
+          title: raw.title || 'Sản phẩm giao dịch',
+          sku: 'SKU-NEXUS',
+          quantity: 1,
+          unitPrice: Number(raw.totalAmount || 0),
+          image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+          condition: 'Chính hãng',
+        },
+      ];
+
+  const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
+
+  return {
+    id: String(id),
+    orderId: String(id),
+    orderNumber,
+    createdAt: raw.createdAt || raw.placedAt || new Date().toISOString(),
+    displayTime: raw.createdAt
+      ? new Date(raw.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+      : (raw.placedAt || 'Vừa xong'),
+    type: raw.source === 'AUCTION' ? 'auction' : 'retail',
+    status: raw.status || 'PAID',
+    statusLabel: raw.statusLabel || ORDER_STATUS_LABELS_VI[raw.status] || raw.status,
+    statusLockedByAdmin: Boolean(raw.statusLockedByAdmin),
+    statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : [],
+    buyer: {
+      name: buyerName,
+      phone: buyerPhone,
+      email: raw.buyer?.email || raw.email || '',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+      address: buyerAddress,
+    },
+    seller: {
+      name: raw.sellerReview?.sellerName || raw.seller?.name || 'Nexus Verified Merchant',
+      tier: 'Diamond Merchant',
+    },
+    items,
+    financials: {
+      escrowTotal: totalAmount,
+      totalAmount,
+      currency: raw.currency || 'VND',
+    },
+    fulfillment: {
+      carrier: raw.carrier?.provider || raw.carrierCode || 'Giao Hàng Nhanh (GHN Express)',
+      trackingNumber: raw.trackingNumber || raw.trackingCode || (raw.fulfillment?.trackingNumber) || 'Chưa tạo vận đơn',
+    },
+  };
+}
+
+export default function AdminOrderManagementPage() {
+  const [orders, setOrders] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [selectedOrderForDetail, setSelectedOrderForDetail] = useState(null)
+  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false)
+  const [selectedOrderForEscrow, setSelectedOrderForEscrow] = useState(null)
+  const [isEscrowModalOpen, setIsEscrowModalOpen] = useState(false)
+  const [toastMessage, setToastMessage] = useState(null)
+
+  const loadOrders = useCallback(async () => {
+    setIsLoading(true)
+    try {
+      const data = await fetchAdminOrders()
+      const list = Array.isArray(data) ? data : []
+      const normalized = list.map(normalizeAdminOrder).filter(Boolean)
+      setOrders(normalized)
+      setSelectedOrderForDetail((prev) => {
+        if (!prev) return null
+        return normalized.find((o) => o.id === prev.id) || prev
+      })
+    } catch (err) {
+      console.warn('Cannot load admin orders:', err?.message)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadOrders()
+    })
+    return () => { active = false }
+  }, [loadOrders])
+
+  const metrics = useMemo(() => {
+    const totalCount = orders.length
+    const gmv = orders.reduce(
+      (sum, o) => sum + Number(o.financials?.totalAmount || o.financials?.escrowTotal || o.totalAmount || 0),
+      0
+    )
+    const formatVnd = (amount) => new Intl.NumberFormat('vi-VN').format(Math.round(amount)) + ' đ'
+    const formattedGmv = formatVnd(gmv)
+
+    const inTransit = orders.filter((o) =>
+      ['PROCESSING', 'SHIPPED', 'IN_TRANSIT', 'SHIPPING'].includes(String(o.status || '').toUpperCase())
+    ).length
+
+    const escrowActiveOrders = orders.filter(
+      (o) => !['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(String(o.status || '').toUpperCase())
+    )
+    const escrowAmount = escrowActiveOrders.reduce(
+      (sum, o) => sum + Number(o.financials?.escrowTotal || o.financials?.totalAmount || 0),
+      0
+    )
+
+    return {
+      totalOrders: {
+        count: totalCount.toLocaleString('vi-VN'),
+        subText: 'Tổng đơn hàng trên hệ thống',
+      },
+      totalGmv: {
+        value: formattedGmv,
+        subText: 'Tổng doanh số gộp toàn sàn',
+      },
+      escrowSecured: {
+        value: formatVnd(escrowAmount),
+        lockedCount: `${escrowActiveOrders.length} đơn đang giữ ký quỹ`,
+      },
+      pendingSettlement: {
+        count: inTransit.toLocaleString('vi-VN'),
+        subText: 'Đơn đang xử lý & giao hàng',
+      },
+    }
+  }, [orders])
+
+  // Search & Filter State
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+
+  // Selection State
+  const [selectedOrderIds, setSelectedOrderIds] = useState([])
+
+  const showToast = (message, icon = 'check_circle') => {
+    setToastMessage({ message, icon })
+    setTimeout(() => {
+      setToastMessage(null)
+    }, 3500)
+  }
+
+  // Filter Logic
+  const filteredOrders = useMemo(() => {
+    return orders.filter((order) => {
+      // Search
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase()
+        const matchId = order.id.toLowerCase().includes(q)
+        const matchNumber = order.orderNumber.toLowerCase().includes(q)
+        const matchBuyer = order.buyer?.name?.toLowerCase().includes(q) || false
+        const matchSeller = order.seller?.name?.toLowerCase().includes(q) || false
+        const matchTracking = order.fulfillment?.trackingNumber?.toLowerCase().includes(q) || false
+        const matchSku = order.items?.[0]?.sku?.toLowerCase().includes(q) || false
+        const matchTitle = order.items?.[0]?.title?.toLowerCase().includes(q) || false
+
+        if (
+          !matchId &&
+          !matchNumber &&
+          !matchBuyer &&
+          !matchSeller &&
+          !matchTracking &&
+          !matchSku &&
+          !matchTitle
+        ) {
+          return false
+        }
+      }
+
+      // Status
+      if (statusFilter !== 'all') {
+        if (order.status !== statusFilter) {
+          return false
+        }
+      }
+
+      // Type
+      if (typeFilter !== 'all') {
+        if (order.type !== typeFilter) {
+          return false
+        }
+      }
+
+      return true
+    })
+  }, [orders, searchQuery, statusFilter, typeFilter])
+
+  // Selection Handlers
+  const handleToggleSelectAll = () => {
+    if (selectedOrderIds.length === filteredOrders.length) {
+      setSelectedOrderIds([])
+    } else {
+      setSelectedOrderIds(filteredOrders.map((o) => o.id))
+    }
+  }
+
+  const handleToggleSelectOrder = (orderId) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    )
+  }
+
+  const handleResetFilters = () => {
+    setSearchQuery('')
+    setStatusFilter('all')
+    setTypeFilter('all')
+    setSelectedOrderIds([])
+    showToast('Đã đặt lại bộ lọc về mặc định')
+  }
+
+  // Inspect Handlers
+  const handleInspectOrder = (order) => {
+    setSelectedOrderForDetail(order)
+    setIsDetailDrawerOpen(true)
+  }
+
+  const handleOpenEscrowModal = (order) => {
+    setSelectedOrderForEscrow(order)
+    setIsEscrowModalOpen(true)
+  }
+
+  const handleCopyTracking = (tracking) => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(tracking)
+    }
+    showToast(`Đã sao chép mã vận đơn ${tracking}!`, 'content_copy')
+  }
+
+  // Escrow Ruling Settlement Handler
+  const handleConfirmEscrowAction = (orderId, actionType) => {
+    setOrders((prev) =>
+      prev.map((ord) => {
+        if (ord.id === orderId) {
+          if (actionType === 'release') {
+            return {
+              ...ord,
+              status: 'DELIVERED',
+              statusLabel: 'Đã giao & Tất toán',
+              statusColor: 'emerald',
+              financials: {
+                ...ord.financials,
+                escrowLocked: 0.0,
+                payoutStatus: 'Đã tất toán & chuyển cho người bán',
+              },
+            }
+          } else if (actionType === 'refund') {
+            return {
+              ...ord,
+              status: 'REFUNDED',
+              statusLabel: 'Đã hoàn tiền cho người mua',
+              statusColor: 'neutral',
+              financials: {
+                ...ord.financials,
+                escrowLocked: 0.0,
+                payoutStatus: 'Đã hoàn 100% về ví người mua',
+              },
+            }
+          } else if (actionType === 'freeze') {
+            return {
+              ...ord,
+              status: 'DISPUTED',
+              statusLabel: 'Tranh chấp / Đóng băng',
+              statusColor: 'rose',
+              financials: {
+                ...ord.financials,
+                payoutStatus: 'Đang đóng băng ký quỹ (Đang điều tra)',
+              },
+            }
+          }
+        }
+        return ord
+      })
+    )
+
+    if (actionType === 'release') {
+      showToast(`Đã giải ngân ký quỹ cho đơn ${orderId}. Tiền đã chuyển cho người bán.`, 'verified')
+    } else if (actionType === 'refund') {
+      showToast(`Đã hoàn tiền đơn ${orderId} cho người mua thành công.`, 'undo')
+    } else {
+      showToast(`Đã đóng băng đơn ${orderId}. Chuyển lên Trung tâm Tranh chấp.`, 'security')
+    }
+  }
+
+  // Batch actions
+  const handleBatchAction = (type) => {
+    if (type === 'release') {
+      setOrders((prev) =>
+        prev.map((ord) => {
+          if (selectedOrderIds.includes(ord.id)) {
+            return {
+              ...ord,
+              status: 'DELIVERED',
+              statusLabel: 'Đã giao & Tất toán',
+              financials: { ...ord.financials, escrowLocked: 0.0 },
+            }
+          }
+          return ord
+        })
+      )
+      showToast(`Đã giải ngân hàng loạt ký quỹ cho ${selectedOrderIds.length} đơn hàng.`, 'verified')
+      setSelectedOrderIds([])
+    } else if (type === 'freeze') {
+      setOrders((prev) =>
+        prev.map((ord) => {
+          if (selectedOrderIds.includes(ord.id)) {
+            return {
+              ...ord,
+              status: 'DISPUTED',
+              statusLabel: 'Tranh chấp / Đóng băng',
+            }
+          }
+          return ord
+        })
+      )
+      showToast(`Đã đóng băng hàng loạt ký quỹ cho ${selectedOrderIds.length} đơn hàng.`, 'ac_unit')
+      setSelectedOrderIds([])
+    }
+  }
+
+  // Export CSV
+  const handleExportCsv = () => {
+    const headers = [
+      'Mã đơn hàng',
+      'Thời gian tạo',
+      'Loại đơn',
+      'Trạng thái',
+      'Tên sản phẩm',
+      'SKU',
+      'Người mua',
+      'Email người mua',
+      'Người bán',
+      'Tổng thanh toán (VNĐ)',
+      'Đang ký quỹ (VNĐ)',
+      'Đơn vị vận chuyển',
+      'Mã vận đơn',
+    ]
+
+    const rows = filteredOrders.map((o) => [
+      o.orderNumber,
+      `"${o.displayTime}"`,
+      o.type,
+      o.status,
+      `"${o.items?.[0]?.title || ''}"`,
+      o.items?.[0]?.sku || '',
+      `"${o.buyer?.name || ''}"`,
+      o.buyer?.email || '',
+      `"${o.seller?.name || ''}"`,
+      o.financials?.totalAmount || 0,
+      o.financials?.escrowLocked || 0,
+      `"${o.fulfillment?.carrier || ''}"`,
+      `"${o.fulfillment?.trackingNumber || ''}"`,
+    ])
+
+    const csvContent =
+      'data:text/csv;charset=utf-8,' +
+      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
+
+    const encodedUri = encodeURI(csvContent)
+    const link = document.createElement('a')
+    link.setAttribute('href', encodedUri)
+    link.setAttribute('download', `nexus_admin_orders_${new Date().toISOString().slice(0, 10)}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+
+    showToast('Đã xuất báo cáo đơn hàng CSV thành công!', 'download_done')
+  }
+
+  const handleRefresh = () => {
+    loadOrders()
+    showToast('Đã đồng bộ dữ liệu đơn hàng và hành trình vận chuyển.', 'sync')
+  }
+
+  return (
+    <div className="bg-[#faf9f5] font-sans text-[#1b1c1a] min-h-screen flex flex-col">
+      {/* Global Admin Header with active nav set to 'orders' */}
+      <AdminHeader activeNav="orders" />
+
+      {/* Toast Notification Container */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 transform transition-all duration-300 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 animate-in slide-in-from-bottom-5">
+          <span className="material-symbols-outlined text-[20px] text-emerald-400">
+            {toastMessage.icon || 'check_circle'}
+          </span>
+          <span className="text-xs font-medium tracking-wide">
+            {toastMessage.message}
+          </span>
+        </div>
+      )}
+
+      {/* Main Container */}
+      <main className="w-full pt-6 pb-16 flex-1 bg-[#faf9f5]">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-5">
+          {/* Top KPI Metrics Overview */}
+          <OrderMetricsOverview
+            metrics={metrics}
+            onExportCsv={handleExportCsv}
+            onRefresh={handleRefresh}
+          />
+
+          {/* Search & Filter Toolbar */}
+          <OrderToolbar
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
+            typeFilter={typeFilter}
+            onTypeFilterChange={setTypeFilter}
+            selectedCount={selectedOrderIds.length}
+            totalFiltered={filteredOrders.length}
+            onResetFilters={handleResetFilters}
+            onBatchAction={handleBatchAction}
+          />
+
+          {/* Orders Table */}
+          <OrderTable
+            orders={filteredOrders}
+            isLoading={isLoading}
+            selectedOrderIds={selectedOrderIds}
+            onToggleSelectAll={handleToggleSelectAll}
+            onToggleSelectOrder={handleToggleSelectOrder}
+            onInspectOrder={handleInspectOrder}
+            onOpenEscrowModal={handleOpenEscrowModal}
+            onCopyTracking={handleCopyTracking}
+          />
+        </div>
+      </main>
+
+      {/* Slide-over Order Detail Drawer */}
+      <OrderDetailDrawer
+        order={selectedOrderForDetail}
+        isOpen={isDetailDrawerOpen}
+        onClose={() => setIsDetailDrawerOpen(false)}
+        onOpenEscrowModal={(order) => {
+          setIsDetailDrawerOpen(false)
+          handleOpenEscrowModal(order)
+        }}
+        onCopyTracking={handleCopyTracking}
+        onShowToast={showToast}
+        onStatusChanged={loadOrders}
+      />
+
+      {/* Escrow Settlement & Arbitration Modal */}
+      <ForceReleaseEscrowModal
+        order={selectedOrderForEscrow}
+        isOpen={isEscrowModalOpen}
+        onClose={() => setIsEscrowModalOpen(false)}
+        onConfirmAction={handleConfirmEscrowAction}
+      />
+
+      {/* Global Admin Footer */}
+      <AdminFooter />
+    </div>
+  )
+}

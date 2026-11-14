@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
+import { toSlug } from '../../../api/adminCategories'
 
 const COMMON_ICONS = [
   'category',
@@ -50,23 +51,25 @@ function CategoryForm({
     return null
   }
 
+  const generateSlug = (val, chosenParentId) => {
+    const cleanKebab = toSlug(val)
+    if (!cleanKebab) return ''
+
+    let basePrefix = ''
+    if (chosenParentId) {
+      const pCat = findCategoryInTree(allCategories, chosenParentId)
+      if (pCat && pCat.slug) {
+        basePrefix = pCat.slug.replace(/\/+$/, '')
+      }
+    }
+    return basePrefix ? `${basePrefix}/${cleanKebab}` : `/${cleanKebab}`
+  }
+
   // Auto-generate slug from name if not manually modified
   const handleNameChange = (val) => {
     setName(val)
     if (!isSlugManual) {
-      const generated = val
-        .toLowerCase()
-        .trim()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/[\s_-]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-
-      let basePrefix = ''
-      if (parentId) {
-        const pCat = findCategoryInTree(allCategories, parentId)
-        if (pCat) basePrefix = pCat.slug
-      }
-      setSlug(basePrefix ? `${basePrefix}/${generated}` : `/${generated}`)
+      setSlug(generateSlug(val, parentId))
     }
   }
 
@@ -114,12 +117,12 @@ function CategoryForm({
       {/* Category Name */}
       <div>
         <label className="block text-xs font-semibold text-[#222222] mb-1">
-          Category Name *
+          Tên danh mục *
         </label>
         <input
           type="text"
           required
-          placeholder="e.g. Mechanical Keyboards & Peripherals"
+          placeholder="VD: Bàn phím cơ & Phụ kiện"
           value={name}
           onChange={(e) => handleNameChange(e.target.value)}
           className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
@@ -130,14 +133,17 @@ function CategoryForm({
       <div>
         <div className="flex items-center justify-between mb-1">
           <label className="text-xs font-semibold text-[#222222]">
-            Canonical Slug Path *
+            Đường dẫn tĩnh (Slug) *
           </label>
           <button
             type="button"
-            onClick={() => setIsSlugManual(false)}
+            onClick={() => {
+              setIsSlugManual(false)
+              setSlug(generateSlug(name, parentId))
+            }}
             className="text-[11px] text-[#E46E2E] hover:underline cursor-pointer"
           >
-            Auto-generate
+            Tự động tạo
           </button>
         </div>
         <input
@@ -157,25 +163,30 @@ function CategoryForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Parent Category
+            Danh mục cha
           </label>
           <select
             value={parentId}
+            disabled={Boolean(categoryToEdit)}
             onChange={(e) => {
-              setParentId(e.target.value)
-              setIsSlugManual(false)
+              const newPId = e.target.value
+              setParentId(newPId)
+              setSlug(generateSlug(name, newPId))
             }}
-            className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] cursor-pointer"
+            className={`w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222] ${
+              categoryToEdit ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+            title={categoryToEdit ? 'Không thể thay đổi danh mục cha sau khi đã tạo' : ''}
           >
-            <option value="">Root Level 1 (Top Level Parent)</option>
+            <option value="">Không có (Danh mục gốc - Cấp 1)</option>
             {allCategories.map((root) => {
               const isRootDisabled = Boolean(
                 categoryToEdit && String(categoryToEdit.id) === String(root.id)
               )
               return (
-                <optgroup key={root.id} label={`Root: ${root.name}`}>
-                  <option value={root.id} disabled={isRootDisabled}>
-                    └─ {root.name} (L1)
+                <Fragment key={root.id}>
+                  <option value={root.id} disabled={isRootDisabled} className="font-semibold text-[#222222]">
+                    [Cấp 1] {root.name}
                   </option>
                   {root.children &&
                     root.children.map((sub) => {
@@ -185,23 +196,28 @@ function CategoryForm({
                             String(categoryToEdit.id) === String(root.id))
                       )
                       return (
-                        <option key={sub.id} value={sub.id} disabled={isSubDisabled}>
-                          &nbsp;&nbsp;&nbsp;&nbsp;└─ {sub.name} (L2)
+                        <option key={sub.id} value={sub.id} disabled={isSubDisabled} className="text-[#555555]">
+                          &nbsp;&nbsp;&nbsp;&nbsp;└─ [Cấp 2] {sub.name}
                         </option>
                       )
                     })}
-                </optgroup>
+                </Fragment>
               )
             })}
           </select>
+          {categoryToEdit && (
+            <p className="mt-1 text-[11px] text-[#434343]">
+              Không thể thay đổi cấu trúc phân cấp sau khi đã tạo danh mục.
+            </p>
+          )}
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            Hierarchy Depth Cap
+            Giới hạn độ sâu phân cấp
           </label>
           <div className="px-3.5 py-2 bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg text-xs font-semibold flex items-center justify-between text-[#222222]">
-            <span>Depth: Level {calculatedLevel}</span>
+            <span>Độ sâu: Cấp {calculatedLevel}</span>
             <span
               className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
                 calculatedLevel === 1
@@ -212,10 +228,10 @@ function CategoryForm({
               }`}
             >
               {calculatedLevel === 1
-                ? 'Root'
+                ? 'Danh mục gốc'
                 : calculatedLevel === 2
-                ? 'Section'
-                : 'Terminal Leaf'}
+                ? 'Nhóm danh mục'
+                : 'Nhánh chi tiết'}
             </span>
           </div>
         </div>
@@ -224,7 +240,7 @@ function CategoryForm({
       {/* Icon Selector */}
       <div>
         <label className="block text-xs font-semibold text-[#222222] mb-1">
-          Category Icon
+          Biểu tượng danh mục
         </label>
         <div className="flex items-center gap-2 mb-2">
           <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-[#222222] shrink-0 border border-[#E5E5E0]">
@@ -234,7 +250,7 @@ function CategoryForm({
             type="text"
             value={icon}
             onChange={(e) => setIcon(e.target.value)}
-            placeholder="icon name (e.g. devices, headphones)"
+            placeholder="Tên biểu tượng (VD: devices, headphones)"
             className="flex-1 px-3 py-1.5 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
           />
         </div>
@@ -261,13 +277,13 @@ function CategoryForm({
       {/* Display Order */}
       <div>
         <label className="block text-xs font-semibold text-[#222222] mb-1">
-          Sort Order Key
+          Thứ tự hiển thị
         </label>
         <input
           type="text"
           value={order}
           onChange={(e) => setOrder(e.target.value)}
-          placeholder="e.g. 1 or 1.1 or 1.1.1"
+          placeholder="VD: 1 hoặc 1.1 hoặc 1.1.1"
           className="w-full px-3.5 py-2 text-xs font-mono bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
         />
       </div>
@@ -278,9 +294,7 @@ function CategoryForm({
           shield
         </span>
         <span className="leading-relaxed">
-          Governance Policy: Categories with active SKUs automatically enforce{' '}
-          <code className="font-mono font-semibold">allow_delete: false</code> to guarantee
-          transactional ledger consistency.
+          Chính sách quản trị: Các danh mục đang chứa sản phẩm hoặc danh mục con sẽ được tự động bảo vệ để tránh xóa nhầm, đảm bảo an toàn dữ liệu giao dịch.
         </span>
       </div>
 
@@ -291,7 +305,7 @@ function CategoryForm({
           onClick={onClose}
           className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
         >
-          Cancel
+          Hủy
         </button>
         <button
           type="submit"
@@ -300,7 +314,7 @@ function CategoryForm({
           <span className="material-symbols-outlined text-[16px]">
             {categoryToEdit ? 'save' : 'add'}
           </span>
-          <span>{categoryToEdit ? 'Save Changes' : 'Create Category'}</span>
+          <span>{categoryToEdit ? 'Lưu thay đổi' : 'Tạo danh mục'}</span>
         </button>
       </div>
     </form>
@@ -338,10 +352,10 @@ export default function CreateCategoryModal({
             </span>
             <h2 className="text-base font-bold text-[#222222]">
               {categoryToEdit
-                ? 'Edit Category Taxonomy'
+                ? 'Chỉnh Sửa Danh Mục'
                 : parentCategory
-                ? `Add Subcategory under ${parentCategory.name}`
-                : 'Create New Category'}
+                ? `Thêm Danh Mục Con trong ${parentCategory.name}`
+                : 'Tạo Danh Mục Mới'}
             </h2>
           </div>
           <button

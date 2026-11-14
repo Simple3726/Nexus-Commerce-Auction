@@ -15,13 +15,44 @@ export const CURRENCY_SYMBOLS = {
 }
 
 /**
+ * Robustly parses a Vietnamese Dong amount from various possible formats:
+ * - number: 200000 -> 200000
+ * - string with dots: "200.000" -> 200000
+ * - string with commas: "200,000" -> 200000
+ * - formatted string: "200.000 đ", "200.000 ₫", "200.000 VND" -> 200000
+ * - SQL decimal representation: "200000.00" -> 200000
+ */
+export function parseVNDAmount(value) {
+  if (value === null || value === undefined || value === '') return 0
+  if (typeof value === 'number') return isNaN(value) ? 0 : Math.round(value)
+
+  let str = String(value).trim()
+  if (!str) return 0
+
+  // Remove currency symbols, units, and spaces ($ or ₫ or đ or VND)
+  str = str.replace(/[$₫đĐ\s]|vnd/gi, '')
+
+  // If string has a standard decimal point with 1 or 2 digits at the end (e.g. "80000.00" or "$100.00")
+  if (/^\d+\.\d{1,2}$/.test(str)) {
+    return Math.round(parseFloat(str)) || 0
+  }
+
+  // Strip all non-digit characters. In VNĐ, dots and commas are thousand separators.
+  const digits = str.replace(/\D/g, '')
+  if (!digits) return 0
+  const n = parseInt(digits, 10)
+  return isNaN(n) ? 0 : n
+}
+
+/**
  * Format a numeric amount to Vietnamese dong string.
  * e.g. 24680000  → "24.680.000 đ"
  * e.g. 12340     → "12.340 đ"
+ * e.g. "200.000" → "200.000 đ"
  */
 export function formatVND(amount) {
   if (amount === null || amount === undefined || amount === '') return ''
-  const n = typeof amount === 'string' ? Number(amount.replace(/[^0-9.-]/g, '')) : amount
+  const n = typeof amount === 'number' ? amount : parseVNDAmount(amount)
   if (isNaN(n)) return ''
   return new Intl.NumberFormat('vi-VN').format(n) + ' đ'
 }
@@ -58,10 +89,12 @@ export function formatPriceInput(value, currency = 'USD') {
   if (value === null || value === undefined || value === '') return ''
 
   if (currency === 'VND') {
-    const raw = String(value).replace(/\D/g, '')
-    if (!raw) return ''
-    const cleaned = raw.replace(/^0+(?=\d)/, '')
-    return cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+    const num = typeof value === 'number' ? value : parseFloat(String(value).replace(/,/g, ''))
+    if (isNaN(num)) return ''
+    if (num === 0) return '0'
+    const rounded = Math.round(num)
+    const raw = String(rounded)
+    return raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
   }
 
   // USD, EUR, GBP

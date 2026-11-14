@@ -38,6 +38,12 @@ class UserServiceTest {
     @Mock
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
+    @Mock
+    private com.nexus.user.infrastructure.persistence.StoreJpaRepository storeRepository;
+
+    @Mock
+    private com.nexus.user.application.port.UserReviewRepository reviewRepository;
+
     @InjectMocks
     private UserServiceImpl userService;
 
@@ -392,5 +398,85 @@ class UserServiceTest {
         BusinessException ex = assertThrows(BusinessException.class, () -> userService.createUser(adminId, req));
         assertEquals(UserErrorCode.USR_ROLE_NOT_FOUND, ex.getErrorCode());
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getSellerStore: Successfully returns seller and store info")
+    void getSellerStore_success() {
+        UUID sellerId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        User seller = User.builder()
+                .id(sellerId)
+                .fullName("Khanh Van")
+                .avatarUrl("https://example.com/avatar.jpg")
+                .role("SELLER")
+                .status("ACTIVE")
+                .build();
+
+        com.nexus.user.infrastructure.persistence.StoreJpaEntity store = com.nexus.user.infrastructure.persistence.StoreJpaEntity.builder()
+                .id(storeId)
+                .sellerId(sellerId)
+                .name("Khanh Van Store")
+                .status("ACTIVE")
+                .rating(java.math.BigDecimal.valueOf(4.8))
+                .build();
+
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
+        when(storeRepository.findBySellerId(sellerId)).thenReturn(Optional.of(store));
+        when(reviewRepository.calculateAverageScore(sellerId)).thenReturn(4.8);
+        when(reviewRepository.countByTargetUser(sellerId)).thenReturn(120L);
+
+        SellerStoreResponse res = userService.getSellerStore(sellerId);
+
+        assertNotNull(res);
+        assertEquals(sellerId, res.seller().id());
+        assertEquals("Khanh Van", res.seller().name());
+        assertEquals("https://example.com/avatar.jpg", res.seller().avatar());
+        assertEquals(storeId, res.store().id());
+        assertEquals("Khanh Van Store", res.store().name());
+        assertEquals(4.8, res.store().averageRating());
+        assertEquals(120L, res.store().totalReviews());
+    }
+
+    @Test
+    @DisplayName("getSellerStore: User not found throws USR_USER_NOT_FOUND")
+    void getSellerStore_userNotFound() {
+        UUID sellerId = UUID.randomUUID();
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> userService.getSellerStore(sellerId));
+        assertEquals(UserErrorCode.USR_USER_NOT_FOUND, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("getSellerStore: Store not found throws USR_STORE_NOT_FOUND")
+    void getSellerStore_storeNotFound() {
+        UUID sellerId = UUID.randomUUID();
+        User seller = User.builder().id(sellerId).fullName("Khanh Van").role("SELLER").status("ACTIVE").build();
+
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
+        when(storeRepository.findBySellerId(sellerId)).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> userService.getSellerStore(sellerId));
+        assertEquals(UserErrorCode.USR_STORE_NOT_FOUND, ex.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("getSellerStore: Suspended store throws USR_STORE_NOT_FOUND")
+    void getSellerStore_storeSuspended() {
+        UUID sellerId = UUID.randomUUID();
+        User seller = User.builder().id(sellerId).fullName("Khanh Van").role("SELLER").status("ACTIVE").build();
+        com.nexus.user.infrastructure.persistence.StoreJpaEntity store = com.nexus.user.infrastructure.persistence.StoreJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .sellerId(sellerId)
+                .name("Suspended Store")
+                .status("SUSPENDED")
+                .build();
+
+        when(userRepository.findByIdNotDeleted(sellerId)).thenReturn(Optional.of(seller));
+        when(storeRepository.findBySellerId(sellerId)).thenReturn(Optional.of(store));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> userService.getSellerStore(sellerId));
+        assertEquals(UserErrorCode.USR_STORE_NOT_FOUND, ex.getErrorCode());
     }
 }

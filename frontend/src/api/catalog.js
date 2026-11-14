@@ -1,4 +1,5 @@
 import { request } from './client';
+import { getProductVariants as getSellerProductVariants } from './seller/products';
 
 export const MOCK_PRODUCT_LIST = {
   success: true,
@@ -1702,6 +1703,64 @@ const isTestEnv =
   navigator.userAgent &&
   navigator.userAgent.includes('jsdom');
 
+export function normalizeProductCardItem(item) {
+  if (!item) return null;
+  const displayPrice = Number(item.display_price ?? item.displayPrice ?? item.price ?? 0);
+  const originalPrice =
+    item.original_price != null || item.originalPrice != null
+      ? Number(item.original_price ?? item.originalPrice)
+      : null;
+  const isAuction = Boolean(item.is_auction_enabled ?? item.isAuctionEnabled);
+
+  const thumbnail =
+    item.thumbnail ||
+    item.primary_image_url ||
+    item.primaryImageUrl ||
+    (Array.isArray(item.images) && (
+      item.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+      item.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+      item.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+      item.images[0]?.imageUrl ||
+      item.images[0]?.image_url ||
+      item.images[0]?.url
+    )) ||
+    'https://placehold.co/600x600?text=Nexus+Product';
+
+  return {
+    ...item,
+    id: item.id,
+    name: item.name || 'Product',
+    description: item.description || '',
+    display_price: displayPrice,
+    displayPrice: displayPrice,
+    price: displayPrice,
+    original_price: originalPrice,
+    originalPrice: originalPrice,
+    currency: item.currency || 'VND',
+    condition: item.condition || 'NEW',
+    status: item.status || 'ACTIVE',
+    is_auction_enabled: isAuction,
+    isAuctionEnabled: isAuction,
+    badge: isAuction ? 'AUCTION' : 'DIRECT BUY',
+    thumbnail,
+    category:
+      typeof item.category === 'object' && item.category !== null
+        ? item.category
+        : {
+            id: item.categoryId || item.category_id || 'cat_general',
+            name: typeof item.category === 'string' ? item.category : 'General',
+          },
+    seller_id: item.seller_id || item.sellerId,
+    variant_count:
+      item.variant_count ??
+      item.variantCount ??
+      (Array.isArray(item.variants) ? item.variants.length : 0),
+    default_variant_id: item.default_variant_id || item.defaultVariantId,
+    rating: item.rating ?? item.averageRating ?? null,
+    review_count: item.review_count ?? item.reviewCount ?? item.totalReviews ?? 0,
+  };
+}
+
 /**
  * Unified Search API
  * Connects directly to Backend catalog-service: GET /api/v1/search
@@ -1734,6 +1793,9 @@ export const searchProducts = async (params = {}) => {
     if (params.isAuction !== undefined && params.isAuction !== null) {
       queryParams.append('isAuction', params.isAuction);
     }
+    if (params.brand) {
+      queryParams.append('brand', params.brand.trim());
+    }
     if (params.sort) {
       queryParams.append('sort', params.sort);
     }
@@ -1758,7 +1820,7 @@ export const searchProducts = async (params = {}) => {
         success: true,
         message: 'Request processed successfully',
         data: {
-          items,
+          items: items.map(normalizeProductCardItem),
           pagination: pagination || {
             page: Number(params.page) || 1,
             limit: Number(params.limit) || 20,
@@ -1796,15 +1858,118 @@ export const searchProducts = async (params = {}) => {
   };
 };
 
+/**
+ * Public Products Listing API
+ * Primary endpoint for catalog listing: GET /api/v1/products
+ * If search filters are passed, routes to searchProducts (GET /api/v1/search).
+ */
 export const getProducts = async (params = {}) => {
-  return searchProducts(params);
+  const hasSearchFilters = Boolean(
+    params.q ||
+    params.minPrice != null ||
+    params.maxPrice != null ||
+    params.condition ||
+    params.isAuction !== undefined ||
+    params.categoryId
+  );
+
+  if (hasSearchFilters) {
+    return await searchProducts(params);
+  }
+
+  try {
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.append('page', params.page);
+    if (params.limit) queryParams.append('limit', params.limit || 20);
+    if (params.sort) queryParams.append('sort', params.sort);
+
+    const qs = queryParams.toString();
+    const res = await request(`/products${qs ? `?${qs}` : ''}`, { method: 'GET' });
+
+    const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : null);
+    const pagination = res?.pagination || res?.data?.pagination;
+
+    if (Array.isArray(items)) {
+      return {
+        success: true,
+        message: 'Request processed successfully',
+        data: {
+          items: items.map(normalizeProductCardItem),
+          pagination: pagination || {
+            page: Number(params.page) || 1,
+            limit: Number(params.limit) || 20,
+            total: items.length,
+            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          },
+        },
+      };
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products error, trying /search fallback:', err?.message || err);
+  }
+
+  return await searchProducts(params);
 };
 
 /**
  * Public Category Navigation API
  * Connects directly to Backend catalog-service: GET /api/v1/categories?scope=GLOBAL
  */
+let inMemoryGlobalCategories = null;
+
 export const getCategories = async (params = {}) => {
+  const isCleanCategoryItem = (c) => {
+    if (!c || !c.name || typeof c.name !== 'string') return false;
+    const n = c.name.trim();
+    if (n.includes('?') || n.includes('\uFFFD')) return false;
+    if (/^Test/i.test(n)) return false;
+    if (/Store$/i.test(n)) return false;
+    if (
+      n === 'Haute Horology & Timepieces' ||
+      n === 'Precision Audio & Studio Gear' ||
+      n === 'Bespoke Keyboards & Peripherals' ||
+      n === 'Visual Engineering & Optics' ||
+      n === 'Industrial Artifacts & EDC' ||
+      n === 'Electronic'
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const isDefaultGlobal =
+    (!params.scope || params.scope === 'GLOBAL') &&
+    !params.sellerId &&
+    !params.parentId &&
+    !params.page;
+
+  // Instant response from memory or sessionStorage cache only if data is clean and refresh not forced
+  if (isDefaultGlobal && !isTestEnv && !params.refresh) {
+    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0 && inMemoryGlobalCategories.every(isCleanCategoryItem)) {
+      return { success: true, data: inMemoryGlobalCategories };
+    }
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const cached = sessionStorage.getItem('nexus_global_categories');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            if (parsed.every(isCleanCategoryItem)) {
+              inMemoryGlobalCategories = parsed;
+              return { success: true, data: parsed };
+            } else {
+              // Automatically purge stale/corrupted legacy mock cache
+              sessionStorage.removeItem('nexus_global_categories');
+              inMemoryGlobalCategories = null;
+            }
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
   try {
     const queryParams = new URLSearchParams();
     if (params.page) queryParams.append('page', params.page);
@@ -1819,15 +1984,28 @@ export const getCategories = async (params = {}) => {
 
     const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : null);
     if (Array.isArray(items) && items.length > 0) {
+      const mapped = items.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        parentId: cat.parentId || null,
+        level: cat.level || 1,
+        count: cat.productCount ?? cat.count ?? null,
+      }));
+
+      if (isDefaultGlobal && !isTestEnv) {
+        inMemoryGlobalCategories = mapped;
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          try {
+            sessionStorage.setItem('nexus_global_categories', JSON.stringify(mapped));
+          } catch {
+            // ignore storage errors
+          }
+        }
+      }
+
       return {
         success: true,
-        data: items.map((cat) => ({
-          id: cat.id,
-          name: cat.name,
-          parentId: cat.parentId || null,
-          level: cat.level || 1,
-          count: cat.productCount ?? cat.count ?? null,
-        })),
+        data: mapped,
       };
     }
   } catch (err) {
@@ -1883,35 +2061,189 @@ export const getProductById = async (id) => {
     const res = await request(`/products/${id}`, { method: 'GET' });
     const productData = res?.data || res;
     if (productData && (productData.id || productData.name)) {
+      const displayPriceNum = Number(
+        productData.displayPrice ?? productData.display_price ?? productData.price ?? 0
+      );
+      let cachedPricing = null;
+      if (typeof window !== 'undefined' && productData.id) {
+        try {
+          const raw = window.localStorage?.getItem(`nexus_product_pricing_${productData.id}`);
+          if (raw) cachedPricing = JSON.parse(raw);
+        } catch {
+          // ignore
+        }
+      }
+      let metaCompare = null;
+      let metaCost = null;
+      let metaWeight = null;
+      let metaLength = null;
+      let metaWidth = null;
+      let metaHeight = null;
+      if (Array.isArray(productData.images)) {
+        for (const img of productData.images) {
+          const u = img?.imageUrl || img?.image_url || img?.url || '';
+          const mIdx = u.indexOf('#meta=');
+          if (mIdx >= 0) {
+            const mRaw = u.slice(mIdx + '#meta='.length);
+            const cpM = mRaw.match(/cp:([0-9.]+)/);
+            const costM = mRaw.match(/cost:([0-9.]+)/);
+            const wM = mRaw.match(/(?:^|,)w:([0-9.]+)/);
+            const lM = mRaw.match(/(?:^|,)l:([0-9.]+)/);
+            const wiM = mRaw.match(/(?:^|,)wi:([0-9.]+)/);
+            const hM = mRaw.match(/(?:^|,)h:([0-9.]+)/);
+            if (cpM) metaCompare = Number(cpM[1]);
+            if (costM) metaCost = Number(costM[1]);
+            if (wM) metaWeight = Number(wM[1]);
+            if (lM) metaLength = Number(lM[1]);
+            if (wiM) metaWidth = Number(wiM[1]);
+            if (hM) metaHeight = Number(hM[1]);
+            break;
+          }
+        }
+      }
+      const comparePrice =
+        productData.compareAtPrice ??
+        productData.compare_at_price ??
+        productData.originalPrice ??
+        productData.original_price ??
+        cachedPricing?.compare_at_price ??
+        cachedPricing?.compareAtPrice ??
+        metaCompare ??
+        null;
+      const costPrice =
+        productData.costPerItem ??
+        productData.cost_per_item ??
+        cachedPricing?.cost_per_item ??
+        cachedPricing?.costPerItem ??
+        metaCost ??
+        null;
+      const weightGrams =
+        productData.weightGrams ??
+        productData.weight_grams ??
+        cachedPricing?.weight_grams ??
+        cachedPricing?.weightGrams ??
+        metaWeight ??
+        500;
+      const lengthCm =
+        productData.lengthCm ??
+        productData.length_cm ??
+        cachedPricing?.length_cm ??
+        cachedPricing?.lengthCm ??
+        metaLength ??
+        20;
+      const widthCm =
+        productData.widthCm ??
+        productData.width_cm ??
+        cachedPricing?.width_cm ??
+        cachedPricing?.widthCm ??
+        metaWidth ??
+        15;
+      const heightCm =
+        productData.heightCm ??
+        productData.height_cm ??
+        cachedPricing?.height_cm ??
+        cachedPricing?.heightCm ??
+        metaHeight ??
+        10;
+      const categoryId =
+        productData.categoryId ||
+        productData.category_id ||
+        productData.category?.id ||
+        null;
+      const categoryName =
+        productData.category?.name ||
+        productData.categoryName ||
+        productData.category_name ||
+        (typeof productData.category === 'string' ? productData.category : 'Store Category');
+
       return {
+        ...productData,
         id: productData.id,
         name: productData.name,
         description: productData.description,
         long_description:
           productData.longDescription || productData.long_description || productData.description,
-        display_price: Number(productData.displayPrice ?? productData.display_price ?? 0),
+        display_price: displayPriceNum,
+        displayPrice: displayPriceNum,
+        price: displayPriceNum,
+        compare_at_price: comparePrice,
+        compareAtPrice: comparePrice,
+        original_price: comparePrice,
+        cost_per_item: costPrice,
+        costPerItem: costPrice,
+        weight_grams: weightGrams,
+        weightGrams,
+        length_cm: lengthCm,
+        lengthCm,
+        width_cm: widthCm,
+        widthCm,
+        height_cm: heightCm,
+        heightCm,
+        stock: productData.stock ?? cachedPricing?.stock ?? undefined,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',
         status: productData.status || 'ACTIVE',
         is_auction_enabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        isAuctionEnabled: Boolean(productData.isAuctionEnabled ?? productData.is_auction_enabled),
+        categoryId,
+        category_id: categoryId,
         thumbnail:
           productData.thumbnail ||
-          'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
-        images: productData.images || [],
+          productData.primary_image_url ||
+          productData.primaryImageUrl ||
+          (Array.isArray(productData.images) && (
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+            productData.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+            productData.images[0]?.imageUrl ||
+            productData.images[0]?.image_url ||
+            productData.images[0]?.url
+          )) ||
+          'https://placehold.co/600x600?text=Nexus+Product',
+        images: Array.isArray(productData.images)
+          ? productData.images.map((img) => ({
+              id: img.id,
+              url: img.url || img.imageUrl || img.image_url,
+              imageUrl: img.imageUrl || img.url || img.image_url,
+              image_url: img.image_url || img.imageUrl || img.url,
+              isPrimary: Boolean(img.isPrimary ?? img.is_primary),
+              is_primary: Boolean(img.isPrimary ?? img.is_primary),
+              sortOrder: img.sortOrder ?? img.sort_order ?? 0,
+              sort_order: img.sortOrder ?? img.sort_order ?? 0,
+            }))
+          : [],
         category: productData.category || {
-          id: 'cat_general',
-          name: 'Curated General',
+          id: categoryId || 'cat_general',
+          name: categoryName,
         },
         seller_id: productData.sellerId || productData.seller_id,
         rating: productData.rating || null,
         review_count: productData.reviewCount || 0,
         sku: productData.sku || `NX-${String(productData.id).slice(0, 8).toUpperCase()}`,
         specs: productData.specs || [],
-        variant_types: productData.variantTypes || productData.variant_types || [],
+        variant_types: productData.variantTypes || productData.variant_types || null,
+        variants: productData.variants || productData.product_variants || [],
         property_details: productData.property_details,
         job_details: productData.job_details,
         seller_info: productData.seller_info,
         company_info: productData.company_info,
+        address:
+          productData.address ||
+          productData.location ||
+          productData.warehouse_address ||
+          productData.warehouseAddress ||
+          productData.seller_address ||
+          productData.sellerAddress ||
+          productData.seller_info?.address ||
+          productData.seller_info?.location ||
+          productData.property_details?.address ||
+          productData.origin ||
+          null,
+        location:
+          productData.location ||
+          productData.address ||
+          productData.seller_info?.location ||
+          null,
       };
     }
   } catch (err) {
@@ -1923,3 +2255,238 @@ export const getProductById = async (id) => {
 
   return isTestEnv ? MOCK_PRODUCT_LIST.data.items[0] : null;
 };
+
+/**
+ * Public Product Variants API
+ * GET /api/v1/products/{id}/variants
+ * Connects directly to backend catalog-service to retrieve variant options for the given product.
+ */
+export const getProductVariants = async (productId, params = {}) => {
+  if (!productId) return [];
+  return await getSellerProductVariants(productId, params);
+};
+
+/**
+ * Fast Autocomplete Suggestions API
+ * GET /api/v1/search/autocomplete?q=...
+ * Returns 5 keyword suggestions and 3-5 featured products
+ */
+export const getSearchAutocomplete = async (query = '') => {
+  const q = (query || '').trim();
+  if (!q) {
+    return { keywords: [], products: [] };
+  }
+
+  try {
+    const res = await request(`/search/autocomplete?q=${encodeURIComponent(q)}`, { method: 'GET' });
+    const data = res?.data || res;
+    if (data && (Array.isArray(data.keywords) || Array.isArray(data.products))) {
+      return {
+        keywords: Array.isArray(data.keywords) ? data.keywords.slice(0, 5) : [],
+        products: Array.isArray(data.products)
+          ? data.products.slice(0, 5).map((p) => ({
+              id: p.id,
+              name: p.name,
+              thumbnail: p.thumbnail,
+              displayPrice: Number(p.displayPrice || p.display_price || 0),
+              currency: p.currency || 'VND',
+              isAuction: Boolean(p.isAuction || p.isAuctionEnabled || p.is_auction_enabled),
+            }))
+          : [],
+      };
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/search/autocomplete error:', err?.message || err);
+  }
+
+  // Fallback for mock or test environment ONLY
+  if (isTestEnv) {
+    const qLower = q.toLowerCase();
+    const mockMatches = MOCK_PRODUCT_LIST.data.items.filter(
+      (item) => item.name?.toLowerCase().includes(qLower) || item.sku?.toLowerCase().includes(qLower)
+    );
+
+    const keywords = Array.from(
+      new Set(mockMatches.map((m) => m.name).concat(mockMatches.map((m) => m.category?.name).filter(Boolean)))
+    ).slice(0, 5);
+
+    const products = mockMatches.slice(0, 4).map((p) => ({
+      id: p.id,
+      name: p.name,
+      thumbnail: p.thumbnail,
+      displayPrice: p.display_price,
+      currency: p.currency || 'VND',
+      isAuction: Boolean(p.is_auction_enabled),
+    }));
+
+    return { keywords, products };
+  }
+
+  // In live production browser, return clean empty suggestions without mock data
+  return { keywords: [], products: [] };
+};
+
+/**
+ * Similar Products (Alternative Replacement) API
+ * GET /api/v1/products/{id}/similar?limit=6
+ * Retrieves alternative products in same subcategory with price +-30%
+ */
+export const getSimilarProducts = async (productId, limit = 6) => {
+  if (!productId) return [];
+
+  try {
+    const res = await request(`/products/${productId}/similar?limit=${limit}`, { method: 'GET' });
+    const items = res?.data || res?.items || res;
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map(normalizeProductCardItem);
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products/{id}/similar error:', err?.message || err);
+  }
+
+  // Fallback ONLY for unit test environment
+  if (isTestEnv) {
+    const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+    if (!base) return MOCK_PRODUCT_LIST.data.items.slice(0, limit).map(normalizeProductCardItem);
+
+    const price = base.display_price || 0;
+    const similar = MOCK_PRODUCT_LIST.data.items.filter(
+      (item) =>
+        item.id !== productId &&
+        item.display_price >= 0.5 * price &&
+        item.display_price <= 1.5 * price
+    );
+
+    return (similar.length > 0 ? similar : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+      .slice(0, limit)
+      .map(normalizeProductCardItem);
+  }
+
+  // In live production browser, return clean empty array without injecting fake products
+  return [];
+};
+
+/**
+ * Compatible / Cross-sell Products API
+ * GET /api/v1/products/{id}/compatible?limit=6
+ * Retrieves complementary accessories and cross-sell items outside main category
+ */
+export const getCompatibleProducts = async (productId, limit = 6) => {
+  if (!productId) return [];
+
+  try {
+    const res = await request(`/products/${productId}/compatible?limit=${limit}`, { method: 'GET' });
+    const items = res?.data || res?.items || res;
+    if (Array.isArray(items) && items.length > 0) {
+      return items.map(normalizeProductCardItem);
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/products/{id}/compatible error:', err?.message || err);
+  }
+
+  // Fallback ONLY for unit test environment
+  if (isTestEnv) {
+    const base = MOCK_PRODUCT_LIST.data.items.find((item) => item.id === productId);
+    const others = MOCK_PRODUCT_LIST.data.items.filter(
+      (item) => item.id !== productId && item.category?.id !== base?.category?.id
+    );
+
+    return (others.length > 0 ? others : MOCK_PRODUCT_LIST.data.items.filter((i) => i.id !== productId))
+      .slice(0, limit)
+      .map(normalizeProductCardItem);
+  }
+
+  // In live production browser, return clean empty array without injecting fake products
+  return [];
+};
+
+const normalizeNavigationCategory = (item) => ({
+  id: item?.id,
+  parentId: item?.parentId ?? item?.parent_id ?? null,
+  name: item?.name || '',
+  level: item?.level ?? null,
+  scope: item?.scope || 'GLOBAL',
+  sellerId: item?.sellerId ?? item?.seller_id ?? null,
+});
+
+const extractNavigationCategoryItems = (res) => {
+  const rawItems =
+    res?.data?.items ||
+    res?.items ||
+    (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
+  return Array.isArray(rawItems) ? rawItems.map(normalizeNavigationCategory).filter((c) => c.id) : [];
+};
+
+/**
+ * Fetches all GLOBAL categories from the backend catalog API (zero mock fallback).
+ * When parentId is null/undefined, the backend returns Level-1 root categories.
+ * When parentId is provided, returns direct child categories of that parent.
+ */
+export const getGlobalCategoriesByParent = async (parentId = null) => {
+  const items = [];
+  let page = 1;
+
+  while (page <= 10) {
+    const query = new URLSearchParams({
+      scope: 'GLOBAL',
+      page: String(page),
+      limit: '100',
+    });
+    if (parentId) {
+      query.set('parentId', String(parentId));
+    }
+
+    const res = await request(`/categories?${query.toString()}`, { method: 'GET' });
+    const pageItems = extractNavigationCategoryItems(res);
+    items.push(...pageItems);
+
+    const pagination = res?.data?.pagination || res?.pagination;
+    const totalPages = Number(pagination?.totalPages || 1);
+    if (page >= totalPages) break;
+    page += 1;
+  }
+
+  if (!parentId) {
+    return items.filter((cat) => cat.parentId == null && (cat.level == null || Number(cat.level) === 1));
+  }
+  return items;
+};
+
+/**
+ * Fetches Level-2 categories for a selected Level-1 category and their Level-3 children in parallel.
+ * Strictly backed by real API calls with zero mock data.
+ */
+export const getGlobalCategoryMegaMenuTree = async (level1Id) => {
+  if (!level1Id) return [];
+
+  const level2Categories = await getGlobalCategoriesByParent(level1Id);
+  if (level2Categories.length === 0) return [];
+
+  return Promise.all(
+    level2Categories.map(async (level2) => {
+      const level3Children = await getGlobalCategoriesByParent(level2.id);
+      return {
+        ...level2,
+        children: level3Children,
+      };
+    })
+  );
+};
+
+/**
+ * Product Seller and Store Information API
+ * GET /api/v1/products/{productId}/seller
+ * Retrieves seller identity and store metadata (including product count and rating) for a product.
+ */
+export const getProductSellerInfo = async (productId) => {
+  if (!productId) return null;
+
+  try {
+    const res = await request(`/products/${productId}/seller`, { method: 'GET' });
+    return res?.data !== undefined ? res.data : res;
+  } catch (err) {
+    console.warn(`Failed to fetch seller info for product ${productId}:`, err?.message || err);
+    return null;
+  }
+};
+

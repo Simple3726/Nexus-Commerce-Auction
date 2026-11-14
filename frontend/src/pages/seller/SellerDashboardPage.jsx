@@ -45,6 +45,8 @@ function SellerDashboardPage() {
             navigate('/seller/products')
           } else if (tabId === 'categories') {
             navigate('/seller/categories')
+          } else if (tabId === 'inventory') {
+            navigate('/seller/inventory')
           } else if (tabId === 'orders') {
             navigate('/seller/orders')
           } else if (tabId === 'auctions') {
@@ -59,7 +61,7 @@ function SellerDashboardPage() {
         <WelcomeSection
           onAddProduct={() => navigate('/seller/product/create')}
           onCreateAuction={() => navigate('/seller/auctions')}
-          onExportReport={() => showToast('Exporting daily seller report...')}
+          onExportReport={() => showToast('Đang xuất báo cáo doanh thu hằng ngày...')}
         />
 
         {/* 6-Card KPI Summary */}
@@ -82,11 +84,11 @@ function SellerDashboardPage() {
           data-purpose="top-products-and-auctions"
         >
           <TopProductsTable
-            onEditProduct={(p) => showToast(`Editing product: ${p.name}`)}
+            onEditProduct={(p) => navigate(`/seller/products?edit=${encodeURIComponent(p.id)}`)}
             onAddProduct={() => navigate('/seller/product/create')}
           />
           <AuctionPerformanceCard
-            onLaunchAuction={() => showToast('Launch Live Auction triggered')}
+            onLaunchAuction={() => navigate('/seller/auctions')}
           />
         </section>
 
@@ -98,8 +100,14 @@ function SellerDashboardPage() {
           <OrdersAttentionCard />
           <div className="lg:col-span-5 flex flex-col gap-6">
             <InventoryAlertsCard
-              onRestock={(sku) => showToast(`Restock request sent for SKU: ${sku}`)}
-              onReorder={(sku) => showToast(`Reorder triggered for SKU: ${sku}`)}
+              onRestock={(sku) => {
+                showToast(`Đang mở kho để nhập thêm cho mã SKU: ${sku}`)
+                navigate('/seller/inventory')
+              }}
+              onReorder={(sku) => {
+                showToast(`Đang mở kho để đặt nhập lại cho mã SKU: ${sku}`)
+                navigate('/seller/inventory')
+              }}
             />
             <RecentActivityFeed />
           </div>
@@ -110,10 +118,14 @@ function SellerDashboardPage() {
           onAction={(actId) => {
             if (actId === 'add-product') {
               navigate('/seller/product/create')
+            } else if (actId === 'inventory') {
+              navigate('/seller/products')
             } else if (actId === 'orders') {
               navigate('/seller/orders')
+            } else if (actId === 'auction') {
+              navigate('/seller/auctions')
             } else {
-              showToast(`Quick action triggered: ${actId}`)
+              showToast('Đang chuyển hướng thao tác nhanh...')
             }
           }}
         />

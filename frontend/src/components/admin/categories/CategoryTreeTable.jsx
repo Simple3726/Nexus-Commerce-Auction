@@ -35,6 +35,22 @@ export default function CategoryTreeTable({
 
   const flattenedCategories = flattenTree(categories)
 
+  const totalCategoriesCount = flattenedCategories.length
+  const maxDepth = flattenedCategories.reduce((max, c) => Math.max(max, c.level || 1), 1)
+
+  const itemsToPaginate = viewMode === 'tree' ? categories : flattenedCategories
+  const totalPages = Math.max(1, Math.ceil(itemsToPaginate.length / rowsPerPage))
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
+
+  const paginatedNodes = viewMode === 'tree'
+    ? categories.slice((safeCurrentPage - 1) * rowsPerPage, safeCurrentPage * rowsPerPage)
+    : flattenedCategories.slice((safeCurrentPage - 1) * rowsPerPage, safeCurrentPage * rowsPerPage)
+
+  const startIndex = totalCategoriesCount === 0 ? 0 : (safeCurrentPage - 1) * rowsPerPage + 1
+  const endIndex = Math.min(safeCurrentPage * rowsPerPage, totalCategoriesCount)
+
+
+
   const renderCategoryRow = (cat) => {
     const isSelected = selectedCategoryIds.includes(cat.id)
     const hasChildren = cat.children && cat.children.length > 0
@@ -84,7 +100,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onToggleBranch(cat.id)}
                 className="w-6 h-6 flex items-center justify-center rounded hover:bg-surface-container text-[#434343] transition-colors cursor-pointer"
-                title={isExpanded ? 'Collapse branch' : 'Expand branch'}
+                title={isExpanded ? 'Thu gọn nhánh' : 'Mở rộng nhánh'}
               >
                 <span className="material-symbols-outlined text-[18px]">
                   {isExpanded ? 'expand_more' : 'chevron_right'}
@@ -124,7 +140,7 @@ export default function CategoryTreeTable({
                       ? 'text-[#222222] text-sm'
                       : isLevel2
                       ? 'text-[#222222] text-sm font-medium'
-                      : 'text-[#222222] text-xs font-normal'
+                      : 'text-[#222222] text-[13px] font-normal'
                   }`}
                   onClick={() => onEditCategory(cat)}
                 >
@@ -133,7 +149,7 @@ export default function CategoryTreeTable({
 
                 {/* Level badge */}
                 <span
-                  className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                  className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                     isLevel1
                       ? 'bg-surface-container text-[#434343]'
                       : isLevel2
@@ -141,18 +157,18 @@ export default function CategoryTreeTable({
                       : 'bg-[#E46E2E]/10 text-[#E46E2E]'
                   }`}
                 >
-                  {cat.type}
+                  {isLevel1 ? 'Danh mục gốc' : isLevel2 ? 'Nhóm danh mục' : 'Nhánh chi tiết'}
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-[#434343] truncate">{cat.slug}</span>
+              <span className="tabular-nums text-xs text-[#666666] truncate">{cat.slug}</span>
             </div>
           </div>
         </td>
 
         {/* Depth Badge */}
-        <td className="py-3 px-4">
+        <td className="py-3 px-4 whitespace-nowrap">
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+            className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold ${
               isLevel1
                 ? 'bg-surface-container text-[#222222]'
                 : isLevel2
@@ -160,48 +176,54 @@ export default function CategoryTreeTable({
                 : 'bg-[#E46E2E]/10 text-[#E46E2E]'
             }`}
           >
-            {cat.levelLabel || `Level ${cat.level}`}
+            {`Cấp ${cat.level || 1}`}
           </span>
         </td>
 
         {/* Assigned SKUs */}
-        <td className="py-3 px-4 text-right">
+        <td className="py-3 px-4 text-right whitespace-nowrap">
           <span
-            className={`font-mono font-semibold ${
-              cat.skus > 0 ? 'text-[#222222]' : 'text-surface-tint'
+            className={`tabular-nums text-sm font-bold ${
+              cat.skus > 0 ? 'text-[#222222]' : 'text-[#555555]'
             }`}
           >
             {typeof cat.skus === 'number'
-              ? cat.skus.toLocaleString()
+              ? cat.skus.toLocaleString('vi-VN')
               : cat.skusFormatted || cat.skus || 0}
           </span>
-          <span className="text-xs text-[#434343] block">
-            {cat.skusSubtext || (cat.skus > 0 ? 'products' : 'empty')}
+          <span className="text-xs text-[#666666] ml-1">
+            {cat.skus > 0 ? 'sản phẩm' : 'trống'}
           </span>
         </td>
 
         {/* Governance & Deletion Rule */}
-        <td className="py-3 px-4">
+        <td className="py-3.5 px-4 whitespace-nowrap">
           {cat.locked ? (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-surface-container text-[#434343]">
-              <span className="material-symbols-outlined text-[14px] text-[#434343]">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap bg-surface-container text-[#434343]">
+              <span className="material-symbols-outlined text-[15px] text-[#434343]">
                 lock
               </span>
-              <span>{cat.ruleText || `Locked (${cat.skus?.toLocaleString() || 0} SKUs)`}</span>
+              <span>
+                {cat.skus > 0
+                  ? `Đã khóa (${cat.skus.toLocaleString()} SKU)`
+                  : cat.hasStoreMappings
+                  ? 'Đã khóa • Có ánh xạ gian hàng'
+                  : 'Đã khóa • Có danh mục con'}
+              </span>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <span className="material-symbols-outlined text-[14px] text-emerald-700">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <span className="material-symbols-outlined text-[15px] text-emerald-700">
                 lock_open
               </span>
-              <span>Empty • Deletable</span>
+              <span>Trống • Có thể xóa</span>
             </div>
           )}
         </td>
 
         {/* Order */}
-        <td className="py-3 px-4 text-center">
-          <span className="font-mono text-xs text-[#434343]">{cat.order}</span>
+        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+          <span className="tabular-nums text-sm font-semibold text-[#434343]">{cat.order}</span>
         </td>
 
         {/* Actions */}
@@ -213,7 +235,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onAddSubcategory(cat)}
                 className="p-1 rounded text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-                title={`Add Subcategory under ${cat.name}`}
+                title={`Thêm danh mục con trong ${cat.name}`}
               >
                 <span className="material-symbols-outlined text-[17px]">create_new_folder</span>
               </button>
@@ -224,7 +246,7 @@ export default function CategoryTreeTable({
               type="button"
               onClick={() => onAddProduct?.(cat)}
               className="p-1 rounded text-[#E46E2E] hover:text-[#D05C1E] hover:bg-orange-50 transition-colors cursor-pointer"
-              title={`Add Product in ${cat.name}`}
+              title={`Thêm sản phẩm vào ${cat.name}`}
             >
               <span className="material-symbols-outlined text-[17px]">add_box</span>
             </button>
@@ -234,7 +256,7 @@ export default function CategoryTreeTable({
               type="button"
               onClick={() => onEditCategory(cat)}
               className="p-1 rounded text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-              title="Edit Category"
+              title="Chỉnh sửa danh mục"
             >
               <span className="material-symbols-outlined text-[17px]">edit</span>
             </button>
@@ -245,7 +267,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onDeleteCategory(cat)}
                 className="p-1 rounded text-surface-tint/50 hover:text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
-                title="Locked: Protected by Governance Rule"
+                title="Đã khóa: Được bảo vệ bởi quy tắc toàn vẹn"
               >
                 <span className="material-symbols-outlined text-[17px]">delete</span>
               </button>
@@ -254,7 +276,7 @@ export default function CategoryTreeTable({
                 type="button"
                 onClick={() => onDeleteCategory(cat)}
                 className="p-1 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                title="Delete Empty Category"
+                title="Xóa danh mục trống"
               >
                 <span className="material-symbols-outlined text-[17px]">delete</span>
               </button>
@@ -292,16 +314,16 @@ export default function CategoryTreeTable({
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all categories"
+                  aria-label="Chọn tất cả danh mục"
                   className="w-4 h-4 rounded text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3 px-4 min-w-[340px]">Category Taxonomy &amp; Path</th>
-              <th className="py-3 px-4 w-28">Depth</th>
-              <th className="py-3 px-4 w-36 text-right">Assigned SKUs</th>
-              <th className="py-3 px-4 w-60">Governance &amp; Deletion Rule</th>
-              <th className="py-3 px-4 w-20 text-center">Order</th>
-              <th className="py-3 px-4 w-32 text-right">Actions</th>
+              <th className="py-4 px-4 min-w-[340px] whitespace-nowrap">Tên Danh Mục &amp; Đường Dẫn</th>
+              <th className="py-4 px-4 min-w-[110px] whitespace-nowrap">Cấp Độ</th>
+              <th className="py-4 px-4 min-w-[150px] text-right whitespace-nowrap">Sản Phẩm (SKU)</th>
+              <th className="py-4 px-4 min-w-[230px] whitespace-nowrap">Trạng Thái &amp; Quy Tắc Xóa</th>
+              <th className="py-4 px-4 min-w-[90px] text-center whitespace-nowrap">Thứ Tự</th>
+              <th className="py-4 px-4 min-w-[130px] text-right whitespace-nowrap">Thao Tác</th>
             </tr>
           </thead>
 
@@ -313,7 +335,7 @@ export default function CategoryTreeTable({
                     <span className="material-symbols-outlined text-[36px] text-gray-400">
                       folder_off
                     </span>
-                    <p className="text-sm font-medium">No categories match your search or filter.</p>
+                    <p className="text-sm font-medium">Không tìm thấy danh mục nào phù hợp với bộ lọc.</p>
                   </div>
                 </td>
               </tr>
@@ -321,8 +343,8 @@ export default function CategoryTreeTable({
           ) : (
             <tbody className="divide-y divide-surface-container-high font-body-md text-sm text-[#222222]">
               {viewMode === 'tree'
-                ? renderTreeRows(categories)
-                : flattenedCategories.map((cat) => renderCategoryRow(cat))}
+                ? renderTreeRows(paginatedNodes)
+                : paginatedNodes.map((cat) => renderCategoryRow(cat))}
             </tbody>
           )}
         </table>
@@ -332,23 +354,23 @@ export default function CategoryTreeTable({
       <div className="p-4 bg-[#FFFFFF] border-t border-[#E5E5E0] flex flex-col md:flex-row items-center justify-between gap-4 font-label-sm text-sm text-[#434343]">
         <div className="flex flex-wrap items-center gap-3">
           <span>
-            Showing <strong className="text-[#222222]">1 to {flattenedCategories.length}</strong>{' '}
-            of <strong className="text-[#222222]">124</strong> categories
+            Hiển thị <strong className="text-[#222222]">{startIndex} - {endIndex}</strong>{' '}
+            trên tổng số <strong className="text-[#222222]">{totalCategoriesCount}</strong> danh mục
           </span>
           <span className="text-surface-tint">•</span>
           <span>
-            Tree Depth: <strong className="text-[#222222]">3 Levels</strong>
+            Độ sâu cây: <strong className="text-[#222222]">{maxDepth} cấp</strong>
           </span>
           <span className="text-surface-tint">•</span>
           <span>
-            Selected:{' '}
-            <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> items
+            Đã chọn:{' '}
+            <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> mục
           </span>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1.5 text-xs">
-            <span>Rows per page:</span>
+            <span>Số dòng mỗi trang:</span>
             <select
               value={rowsPerPage}
               onChange={(e) => onRowsPerPageChange && onRowsPerPageChange(Number(e.target.value))}
@@ -363,43 +385,37 @@ export default function CategoryTreeTable({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              disabled={currentPage <= 1}
-              onClick={() => onPageChange && onPageChange(currentPage - 1)}
-              className="px-2.5 py-1 rounded text-surface-tint/50 bg-surface-container-low cursor-not-allowed hover:bg-surface-container transition-colors disabled:opacity-40"
+              disabled={safeCurrentPage <= 1}
+              onClick={() => onPageChange && onPageChange(safeCurrentPage - 1)}
+              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="Trang trước"
             >
               <span className="material-symbols-outlined text-[16px] align-middle">
                 chevron_left
               </span>
             </button>
+
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => onPageChange && onPageChange(page)}
+                className={`px-3 py-1 rounded font-semibold text-xs transition-colors cursor-pointer ${
+                  page === safeCurrentPage
+                    ? 'bg-[#E46E2E] text-[#FFFFFF] shadow-xs'
+                    : 'text-[#434343] hover:text-[#222222] hover:bg-surface-container'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+
             <button
               type="button"
-              className="px-3 py-1 rounded font-semibold text-xs bg-[#E46E2E] text-[#FFFFFF] shadow-xs cursor-pointer"
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1 rounded font-semibold text-xs text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-            >
-              2
-            </button>
-            <button
-              type="button"
-              className="px-3 py-1 rounded font-semibold text-xs text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-            >
-              3
-            </button>
-            <span className="px-1 text-surface-tint">...</span>
-            <button
-              type="button"
-              className="px-3 py-1 rounded font-semibold text-xs text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
-            >
-              7
-            </button>
-            <button
-              type="button"
-              onClick={() => onPageChange && onPageChange(currentPage + 1)}
-              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors cursor-pointer"
+              disabled={safeCurrentPage >= totalPages}
+              onClick={() => onPageChange && onPageChange(safeCurrentPage + 1)}
+              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="Trang sau"
             >
               <span className="material-symbols-outlined text-[16px] align-middle">
                 chevron_right

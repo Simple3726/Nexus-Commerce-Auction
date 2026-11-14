@@ -14,13 +14,12 @@ const TOOLBAR_BUTTONS = [
   { icon: 'redo', group: 3, command: 'redo' },
 ]
 
-const DEFAULT_DESCRIPTION = `<h3>Redefining Audio Immersion</h3><p>Industry-leading noise cancellation with two processors and eight microphones.</p>`
 const MAX_WORDS = 10000
 
 const CONDITION_OPTIONS = [
-  { value: 'NEW', label: 'New' },
-  { value: 'USED', label: 'Used' },
-  { value: 'REFURBISHED', label: 'Refurbished' },
+  { value: 'NEW', label: 'Mới 100%' },
+  { value: 'USED', label: 'Đã qua sử dụng' },
+  { value: 'LIKE_NEW', label: 'Tân trang (Like New)' },
 ]
 
 function countWords(htmlOrText) {
@@ -39,18 +38,16 @@ function BasicInfoCard({ formData, onChange }) {
   const editorRef = useRef(null)
   const isInternalChangeRef = useRef(false)
 
-  const [wordCount, setWordCount] = useState(() =>
-    countWords(formData.description || DEFAULT_DESCRIPTION)
-  )
+  const [wordCount, setWordCount] = useState(() => countWords(formData?.description || ""))
 
   // Initialize and sync content with formData.description
   useEffect(() => {
     if (editorRef.current) {
-      const initialHtml = formData.description !== undefined ? formData.description : DEFAULT_DESCRIPTION
+      const initialHtml = formData?.description || ""
       if (editorRef.current.innerHTML !== initialHtml && !isInternalChangeRef.current) {
         editorRef.current.innerHTML = initialHtml
-        setWordCount(countWords(editorRef.current.innerText || ''))
       }
+      setWordCount(countWords(editorRef.current.innerText || ""))
     }
     isInternalChangeRef.current = false
   }, [formData.description])
@@ -146,95 +143,66 @@ function BasicInfoCard({ formData, onChange }) {
     lastGroup = btn.group
   })
 
-  const isRealEstate = formData?.category_id === 'cat_real_estate'
-  const isJob = formData?.category_id === 'cat_jobs'
-
-  const cardTitle = isRealEstate
-    ? 'Property Information'
-    : isJob
-    ? 'Job Position Information'
-    : 'Basic Information'
-
-  const cardSubtitle = isRealEstate
-    ? 'Provide a compelling listing title and comprehensive description for the property'
-    : isJob
-    ? 'Provide the job title and comprehensive description for the vacancy'
-    : 'Provide essential identity details for your listing'
-
-  const nameLabel = isRealEstate
-    ? 'Property Listing Title'
-    : isJob
-    ? 'Job Position Title'
-    : 'Product Name'
-
-  const namePlaceholder = isRealEstate
-    ? 'e.g., Luxury 2BR Penthouse at Landmark 81 with River View, Fully Furnished'
-    : isJob
-    ? 'e.g., Senior Frontend Engineer (React/TypeScript & Next.js)'
-    : 'e.g., Sony WH-1000XM5 Wireless Noise Cancelling Headphones'
-
-  const descLabel = isRealEstate
-    ? 'Property Overview & Highlights'
-    : isJob
-    ? 'Job Description & Overview'
-    : 'Product Description'
-
   return (
     <div className="bg-white rounded-lg border border-[#E5E2DA] p-6 shadow-xs">
       {/* Card Header */}
       <div className="border-b border-[#E5E2DA] pb-4 mb-5">
-        <h2 className="text-lg font-semibold text-[#222222]">{cardTitle}</h2>
-        <p className="text-xs text-[#434343] mt-0.5">{cardSubtitle}</p>
+        <h2 className="text-lg font-semibold text-[#222222]">Thông tin cơ bản</h2>
+        <p className="text-xs text-[#434343] mt-0.5">Cung cấp thông tin định danh và mô tả chi tiết cho sản phẩm của bạn</p>
       </div>
 
       <div className="space-y-4">
         {/* Product Name */}
         <div>
           <label className="block text-xs font-semibold text-[#222222] mb-1">
-            {nameLabel} <span className="text-red-500">*</span>
+            Tên sản phẩm <span className="text-red-500">*</span>
           </label>
           <input
             className="w-full text-sm text-[#222222] bg-white border border-[#E5E2DA] rounded px-3 py-2 outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all placeholder:text-[#9ca3af]"
-            placeholder={namePlaceholder}
+            placeholder="VD: Tai nghe chống ồn không dây Sony WH-1000XM5"
             type="text"
             value={formData.name || ''}
             onChange={(e) => onChange('name', e.target.value)}
           />
         </div>
 
-        {/* Condition - Hidden for Real Estate & Jobs */}
-        {!isRealEstate && !isJob && (
-          <div>
-            <label className="block text-xs font-semibold text-[#222222] mb-1">
-              Condition <span className="text-red-500">*</span>
-            </label>
-            <div className="flex items-center gap-2">
-              {CONDITION_OPTIONS.map((opt) => (
+        {/* Condition */}
+        <div>
+          <label className="block text-xs font-semibold text-[#222222] mb-1">
+            Tình trạng <span className="text-red-500">*</span>
+          </label>
+          <div className="flex items-center gap-2">
+            {CONDITION_OPTIONS.map((opt) => {
+              const isSelected =
+                formData.condition === opt.value ||
+                (opt.value === 'LIKE_NEW' &&
+                  (formData.condition === 'REFURBISHED' || formData.condition === 'LIKE_NEW'))
+              return (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => onChange('condition', opt.value)}
                   className={`flex-1 px-3 py-2 text-xs font-semibold rounded border transition-all ${
-                    formData.condition === opt.value
-                      ? 'bg-[#E46E2E]/10 border-[#E46E2E] text-[#E46E2E]'
+                    isSelected
+                      ? 'bg-[#E46E2E]/10 border-[#E46E2E] text-[#E46E2E] ring-1 ring-[#E46E2E]'
                       : 'bg-white border-[#E5E2DA] text-[#434343] hover:border-[#E46E2E]/50 hover:text-[#222222]'
                   }`}
                 >
                   {opt.label}
                 </button>
-              ))}
-            </div>
+              )
+            })}
           </div>
-        )}
+        </div>
 
         {/* Product Description */}
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-xs font-semibold text-[#222222]">
-              {descLabel} <span className="text-red-500">*</span>
+              Mô tả sản phẩm <span className="text-red-500">*</span>
             </label>
             <span className="text-[11px] text-[#737373]">
-              Rich formatting enabled • Max {MAX_WORDS.toLocaleString()} words
+              Hỗ trợ định dạng văn bản • Tối đa {MAX_WORDS.toLocaleString('vi-VN')} từ
             </span>
           </div>
 
@@ -284,7 +252,7 @@ function BasicInfoCard({ formData, onChange }) {
               <div className="flex items-center gap-1.5">
                 {wordCount >= MAX_WORDS && (
                   <span className="text-[10px] text-red-600 font-semibold bg-red-50 border border-red-200 px-1.5 py-0.5 rounded leading-none">
-                    Limit reached
+                    Đã đạt giới hạn
                   </span>
                 )}
                 <span
@@ -295,13 +263,13 @@ function BasicInfoCard({ formData, onChange }) {
                       ? 'text-amber-600 font-semibold'
                       : 'text-[#434343]'
                   }`}
-                  title={`${wordCount.toLocaleString()} out of ${MAX_WORDS.toLocaleString()} words limit`}
+                  title={`${wordCount.toLocaleString('vi-VN')} / ${MAX_WORDS.toLocaleString('vi-VN')} từ`}
                 >
                   <strong className={wordCount >= MAX_WORDS ? 'text-red-600' : 'text-[#222222]'}>
-                    {wordCount.toLocaleString()}
+                    {wordCount.toLocaleString('vi-VN')}
                   </strong>
                   {' / '}
-                  {MAX_WORDS.toLocaleString()} words
+                  {MAX_WORDS.toLocaleString('vi-VN')} từ
                 </span>
               </div>
             </div>

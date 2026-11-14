@@ -1,0 +1,1015 @@
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import {
+  getAddresses,
+  persistAddressesToLocalProfile,
+  getProfileShippingAddresses,
+  getUserProfile,
+} from '../../api/user';
+import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
+import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
+import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
+import { getAuthUser } from '../../utils/auth';
+import { getAccessToken, getRefreshToken } from '../../api/client';
+import { calculateParcelMetrics, CENTRAL_WAREHOUSE } from '../../api/shipping';
+import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
+import { formatVND } from '../../utils/currency';
+import { Button } from '../ui';
+
+// eslint-disable-next-line react-refresh/only-export-components
+export const isMockAddress = (addr) => {
+  if (!addr) return true;
+  const street = String(addr.street || addr.addressLine || addr.streetAddress || '');
+  const phone = String(addr.phone || addr.phoneNumber || '');
+  const recipient = String(addr.fullName || addr.recipientName || '');
+  return (
+    !street.trim() ||
+    street.includes('215 Đường 138') ||
+    street.includes('Phường Tăng Nhơn Phú') ||
+    phone.includes('0916671227') ||
+    (recipient.includes('Thành viên') && street.includes('138'))
+  );
+};
+
+export const CheckoutStepForm = ({
+  items = [],
+  onSubmitCheckout,
+  selectedAddress,
+  setSelectedAddress,
+  deliveryMethod,
+  setDeliveryMethod,
+  paymentMethod,
+  setPaymentMethod,
+  orderNote,
+  setOrderNote,
+  isRedirecting = false,
+  checkoutSession = null,
+  shippingOptions = [],
+  shippingQuoteStatus = 'idle',
+  shippingQuoteError = '',
+  onRefreshShippingOptions,
+  onSelectShippingOption,
+  onVoucherChange,
+  isSubmittingOrder = false,
+  checkoutError = '',
+  parcelMetrics = null,
+  isInitializingSession = false,
+}) => {
+  const resolvedParcelMetrics = useMemo(
+    () => parcelMetrics || calculateParcelMetrics(items),
+    [parcelMetrics, items]
+  );
+
+  const user = getAuthUser();
+  const profileAddresses = useMemo(() => getProfileShippingAddresses(), []);
+  const initialDefaultAddr =
+    selectedAddress || profileAddresses.find((a) => a.isDefault) || profileAddresses[0] || null;
+
+  const defaultFullName =
+    selectedAddress?.fullName ||
+    selectedAddress?.recipientName ||
+    initialDefaultAddr?.fullName ||
+    user?.name ||
+    user?.fullName ||
+    user?.alias ||
+    '';
+  const defaultPhone =
+    selectedAddress?.phone ||
+    selectedAddress?.phoneNumber ||
+    initialDefaultAddr?.phone ||
+    user?.phone ||
+    user?.phoneNumber ||
+    '';
+  const defaultStreet =
+    selectedAddress?.street ||
+    selectedAddress?.addressLine ||
+    initialDefaultAddr?.street ||
+    initialDefaultAddr?.addressLine ||
+    '';
+  const defaultWard =
+    selectedAddress?.ward || initialDefaultAddr?.ward || '';
+  const initialParsed = parseDistrictAndCity(
+    selectedAddress?.city || selectedAddress?.province || initialDefaultAddr?.city || initialDefaultAddr?.province || '',
+    selectedAddress?.district || initialDefaultAddr?.district || '',
+    defaultWard
+  );
+
+  // Form input states for address (matching backend ShippingAddressDto)
+  const [addressForm, setAddressForm] = useState({
+    fullName: defaultFullName,
+    phone: defaultPhone,
+    street: defaultStreet,
+    ward: defaultWard,
+    district: selectedAddress?.district || initialDefaultAddr?.district || initialParsed.district || '',
+    city: selectedAddress?.city || selectedAddress?.province || initialDefaultAddr?.city || initialParsed.city || '',
+    country: selectedAddress?.country || initialDefaultAddr?.country || 'Vietnam',
+    orderNote: orderNote || '',
+  });
+
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSelectModalOpen, setIsSelectModalOpen] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(null);
+  const [savedAddressesList, setSavedAddressesList] = useState(() => {
+    try {
+      const local = Array.isArray(profileAddresses) && profileAddresses.length > 0
+        ? profileAddresses
+        : getProfileShippingAddresses();
+      if (Array.isArray(local) && local.length > 0) {
+        return local.filter((a) => !isMockAddress(a));
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  const onRefreshShippingRef = useRef(onRefreshShippingOptions);
+  useEffect(() => {
+    onRefreshShippingRef.current = onRefreshShippingOptions;
+  }, [onRefreshShippingOptions]);
+
+  const selectedAddressRef = useRef(selectedAddress);
+  useEffect(() => {
+    selectedAddressRef.current = selectedAddress;
+  }, [selectedAddress]);
+
+  const defaultFullNameRef = useRef(defaultFullName);
+  useEffect(() => {
+    defaultFullNameRef.current = defaultFullName;
+  }, [defaultFullName]);
+
+  const defaultPhoneRef = useRef(defaultPhone);
+  useEffect(() => {
+    defaultPhoneRef.current = defaultPhone;
+  }, [defaultPhone]);
+
+  // Handle Saved Address Selection
+  const handleSelectAddress = useCallback((addr) => {
+    if (!addr) return;
+    const parsed = parseDistrictAndCity(addr.city || addr.province, addr.district);
+    setSelectedAddress(addr);
+    const nextAddress = {
+      fullName: addr.fullName || addr.recipientName || user?.name || user?.fullName || '',
+      phone: addr.phone || addr.phoneNumber || user?.phone || user?.phoneNumber || '',
+      street: addr.street || addr.addressLine || '',
+      ward: addr.ward || '',
+      district: addr.district || parsed.district || '',
+      city: addr.city || addr.province || parsed.city || '',
+      country: addr.country || 'Vietnam',
+      orderNote: orderNote || '',
+    };
+    setAddressForm((prev) => ({
+      ...prev,
+      ...nextAddress,
+    }));
+  }, [setSelectedAddress, user?.name, user?.fullName, user?.phone, user?.phoneNumber, orderNote]);
+
+  const handleSelectAddressRef = useRef(handleSelectAddress);
+  useEffect(() => {
+    handleSelectAddressRef.current = handleSelectAddress;
+  }, [handleSelectAddress]);
+
+  const handleOpenEditAddress = (addr) => {
+    setEditingAddress(addr);
+    setIsSelectModalOpen(false);
+    setIsAddModalOpen(true);
+  };
+
+  const handleCloseAddModal = () => {
+    setIsAddModalOpen(false);
+    setEditingAddress(null);
+  };
+
+  const handleAddressAdded = (createdAddr) => {
+    const mappedAddr = {
+      ...createdAddr,
+      tag: createdAddr.tag || createdAddr.label || 'Nhà riêng',
+      fullName: createdAddr.fullName || createdAddr.recipientName || defaultFullName,
+      phone: createdAddr.phone || createdAddr.phoneNumber || defaultPhone,
+      street: createdAddr.street || createdAddr.addressLine || '',
+      ward: createdAddr.ward || '',
+      district: createdAddr.district || '',
+      city: createdAddr.city || createdAddr.province || '',
+      country: createdAddr.country || 'Vietnam',
+      isDefault: Boolean(createdAddr.isDefault),
+    };
+    setSavedAddressesList((prev) => {
+      const next = mappedAddr.isDefault
+        ? [mappedAddr, ...prev.map((a) => ({ ...a, isDefault: false }))]
+        : [mappedAddr, ...prev];
+      persistAddressesToLocalProfile(next, mappedAddr.isDefault ? mappedAddr.fullAddress : null);
+      return next;
+    });
+    handleSelectAddress(mappedAddr);
+    setIsAddModalOpen(false);
+    setEditingAddress(null);
+  };
+
+  const handleAddressUpdated = (updatedAddr) => {
+    const mappedAddr = {
+      ...updatedAddr,
+      id: updatedAddr.id || editingAddress?.id,
+      tag: updatedAddr.tag || updatedAddr.label || 'Nhà riêng',
+      fullName: updatedAddr.fullName || updatedAddr.recipientName || defaultFullName,
+      phone: updatedAddr.phone || updatedAddr.phoneNumber || defaultPhone,
+      street: updatedAddr.street || updatedAddr.addressLine || '',
+      ward: updatedAddr.ward || '',
+      district: updatedAddr.district || '',
+      city: updatedAddr.city || updatedAddr.province || '',
+      country: updatedAddr.country || 'Vietnam',
+      isDefault: Boolean(updatedAddr.isDefault),
+    };
+    setSavedAddressesList((prev) => {
+      const next = prev.map((a) =>
+        a.id === mappedAddr.id
+          ? mappedAddr
+          : mappedAddr.isDefault
+            ? { ...a, isDefault: false }
+            : a
+      );
+      persistAddressesToLocalProfile(next, mappedAddr.isDefault ? mappedAddr.fullAddress : null);
+      return next;
+    });
+    if (selectedAddress?.id === mappedAddr.id || !selectedAddress || mappedAddr.isDefault) {
+      handleSelectAddress(mappedAddr);
+    }
+    setIsAddModalOpen(false);
+    setEditingAddress(null);
+  };
+
+  // Pre-select default address on mount if not already selected
+  useEffect(() => {
+    if (!selectedAddressRef.current && initialDefaultAddr && !isMockAddress(initialDefaultAddr)) {
+      handleSelectAddressRef.current?.(initialDefaultAddr);
+    }
+  }, [initialDefaultAddr]);
+
+  // Load real saved addresses from User Service strictly once on mount when authenticated
+  const hasLoadedAddressesRef = useRef(false);
+  useEffect(() => {
+    let active = true;
+    const hasAuth = Boolean(getAccessToken() || getRefreshToken() || getAuthUser());
+    if (!hasAuth) return () => { active = false; };
+    if (hasLoadedAddressesRef.current) return () => { active = false; };
+    hasLoadedAddressesRef.current = true;
+
+    Promise.allSettled([getAddresses(true), getUserProfile()])
+      .then(([addrRes]) => {
+        if (!active) return;
+        const remoteList = addrRes.status === 'fulfilled' && Array.isArray(addrRes.value) ? addrRes.value : [];
+        let listToUse = remoteList;
+
+        if (listToUse.length === 0) {
+          const freshProfileAddresses = getProfileShippingAddresses();
+          if (freshProfileAddresses.length > 0) {
+            listToUse = freshProfileAddresses;
+          }
+        }
+
+        if (listToUse.length === 0) return;
+
+        const mapped = listToUse.map((addr) => {
+          const parsed = parseDistrictAndCity(addr.city || addr.province, addr.district);
+          return {
+            ...addr,
+            id: addr.id,
+            tag: addr.label === 'Home' ? 'Nhà riêng' : (addr.label || addr.tag || (addr.isDefault ? 'Địa chỉ mặc định' : 'Địa chỉ đã lưu')),
+            fullName: addr.recipientName || addr.fullName || defaultFullNameRef.current,
+            phone: addr.phone || addr.phoneNumber || defaultPhoneRef.current,
+            street: addr.addressLine || addr.streetAddress || addr.street || '',
+            ward: addr.ward || '',
+            district: addr.district || parsed.district || '',
+            city: addr.city || addr.province || parsed.city || '',
+            country: addr.country || 'Vietnam',
+            isDefault: Boolean(addr.isDefault),
+          };
+        });
+
+        const validMapped = mapped.filter((a) => !isMockAddress(a));
+        setSavedAddressesList(validMapped);
+        const primary = validMapped.find((a) => a.isDefault) || validMapped[0];
+        if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current) || selectedAddressRef.current.id === 'addr-primary')) {
+          handleSelectAddressRef.current?.(primary);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          const fallback = getProfileShippingAddresses().filter((a) => !isMockAddress(a));
+          if (fallback.length > 0) {
+            setSavedAddressesList(fallback);
+            const primary = fallback.find((a) => a.isDefault) || fallback[0];
+            if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current))) {
+              handleSelectAddressRef.current?.(primary);
+            }
+          }
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Also auto-select default address on mount if savedAddressesList already populated from profile cache
+  useEffect(() => {
+    if (isMockAddress(selectedAddress) && savedAddressesList.length > 0) {
+      const primary = savedAddressesList.find((a) => a.isDefault) || savedAddressesList[0];
+      if (primary && !isMockAddress(primary)) {
+        handleSelectAddressRef.current?.(primary);
+      }
+    }
+  }, [selectedAddress, savedAddressesList]);
+
+  // Voucher state
+  const [appliedVoucher, setAppliedVoucher] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_voucher');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Active delivery options: use real carrier quotes from commerce-service
+  const availableDeliveryOptions = useMemo(() => {
+    if (Array.isArray(shippingOptions) && shippingOptions.length > 0) {
+      return shippingOptions;
+    }
+    return [];
+  }, [shippingOptions]);
+
+  // Calculations (prefer server checkout session totals when confirmed, fallback to client calculation)
+  const localSubtotal = useMemo(() => {
+    return items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
+  }, [items]);
+
+  const subtotal =
+    checkoutSession && Number(checkoutSession.subtotal) > 0
+      ? Number(checkoutSession.subtotal)
+      : localSubtotal;
+
+  const activeDelivery =
+    availableDeliveryOptions.find((d) => d.id === deliveryMethod || d.quoteId === deliveryMethod) ||
+    availableDeliveryOptions[0];
+
+  const shippingFee =
+    checkoutSession?.status === 'CONFIRMED' && checkoutSession?.shippingFee != null
+      ? Number(checkoutSession.shippingFee)
+      : Number(activeDelivery?.price ?? 0);
+
+  const localDiscountAmount = useMemo(() => {
+    if (!appliedVoucher) return 0;
+    if (appliedVoucher.type === 'percentage') {
+      const raw = subtotal * (appliedVoucher.rate || 0);
+      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
+    }
+    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
+  }, [appliedVoucher, subtotal]);
+
+  const discountAmount =
+    checkoutSession?.status === 'CONFIRMED' && Number(checkoutSession?.discountAmount) > 0
+      ? Number(checkoutSession.discountAmount)
+      : localDiscountAmount;
+
+  const totalAmount = useMemo(() => {
+    if (
+      checkoutSession?.status === 'CONFIRMED' &&
+      Number(checkoutSession?.totalAmount) > 0 &&
+      !appliedVoucher
+    ) {
+      return Number(checkoutSession.totalAmount);
+    }
+    return Math.max(0, subtotal + shippingFee - discountAmount);
+  }, [checkoutSession, subtotal, shippingFee, discountAmount, appliedVoucher]);
+
+  const isShippingCalculating =
+    shippingQuoteStatus === 'loading' || isInitializingSession;
+
+  const hasValidAddress = Boolean(
+    addressForm.street &&
+    (addressForm.ward || addressForm.district || addressForm.city) &&
+    !isMockAddress(addressForm)
+  );
+
+  const hasRealShippingQuote =
+    Boolean(
+      (checkoutSession?.status === 'CONFIRMED' && checkoutSession?.shippingFee != null) ||
+      (shippingQuoteStatus === 'ready' && availableDeliveryOptions.length > 0)
+    );
+
+  const canSubmit =
+    !isRedirecting &&
+    !isSubmittingOrder &&
+    !isShippingCalculating &&
+    hasValidAddress &&
+    hasRealShippingQuote;
+
+  const handleApplyVoucher = (voucher) => {
+    setAppliedVoucher(voucher);
+    if (onVoucherChange) {
+      onVoucherChange(voucher, addressForm, activeDelivery);
+    }
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    try {
+      sessionStorage.removeItem('nexus_applied_voucher');
+    } catch {
+      // ignore
+    }
+    if (onVoucherChange) {
+      onVoucherChange(null, addressForm, activeDelivery);
+    }
+  };
+
+  const handleDeliveryOptionChange = (opt) => {
+    setDeliveryMethod(opt.id);
+    if (onSelectShippingOption) {
+      onSelectShippingOption(opt, addressForm, appliedVoucher);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (isShippingCalculating || isSubmittingOrder || isRedirecting) return;
+    if (!hasValidAddress) {
+      setIsSelectModalOpen(true);
+      return;
+    }
+    if (!hasRealShippingQuote) {
+      if (onRefreshShippingOptions) {
+        onRefreshShippingOptions(addressForm);
+      }
+      return;
+    }
+    const shippingAddressDto = buildShippingAddressDto(addressForm);
+    onSubmitCheckout({
+      shippingDetails: {
+        ...addressForm,
+        ...shippingAddressDto,
+        deliveryMethod: activeDelivery,
+      },
+      shippingAddressDto,
+      selectedShippingOption: activeDelivery,
+      couponCode: appliedVoucher?.code || null,
+      paymentMethod,
+      cardDetails: null,
+      pricing: {
+        subtotal,
+        shippingFee,
+        discountAmount,
+        totalAmount,
+      },
+      orderItems: items,
+    });
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
+      {checkoutError && (
+        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px] text-amber-600">info</span>
+            <span>{checkoutError}</span>
+          </div>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left Column: 7 Cols - Shipping, Delivery & Payment Details */}
+          <div className="lg:col-span-7 space-y-6">
+            {/* Card 1: Shipping Information */}
+            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
+              <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-[#E5E5E0]">
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
+                    <span className="material-symbols-outlined text-[20px]">location_on</span>
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-[#222222]">Thông tin giao hàng</h2>
+                    <p className="text-xs text-[#71717A]">Chọn địa chỉ đã lưu hoặc nhập thông tin người nhận mới.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Saved Addresses Section & Selected Address Display */}
+              <div className="mb-4">
+                <div className="flex items-center justify-between mb-2.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71717A] uppercase tracking-wider">
+                    <span className="material-symbols-outlined text-[17px] text-[#E46E2E]">
+                      bookmark
+                    </span>
+                    <span>Địa chỉ đã lưu ({savedAddressesList.length})</span>
+                  </div>
+                </div>
+
+                {/* Outside Active Delivery Address Banner */}
+                {selectedAddress ? (
+                  <div className="p-4 rounded-xl border border-[#E46E2E] bg-[#FFF8F5] relative transition-all shadow-2xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-[#222222]">
+                            {selectedAddress.tag || selectedAddress.label || 'Nhà riêng'}
+                          </span>
+                          {selectedAddress.isDefault && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
+                              Mặc định
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                            <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                            <span>Địa chỉ giao hàng đã chọn</span>
+                          </span>
+                        </div>
+                        <p className="text-xs font-medium text-[#222222]">
+                          {selectedAddress.fullName || selectedAddress.recipientName} • {selectedAddress.phone || selectedAddress.phoneNumber}
+                        </p>
+                        <p className="text-xs text-[#71717A] mt-0.5 leading-relaxed">
+                          {selectedAddress.fullAddress ||
+                            [
+                              selectedAddress.street || selectedAddress.addressLine,
+                              selectedAddress.ward,
+                              selectedAddress.city || selectedAddress.province,
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsSelectModalOpen(true)}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E46E2E]/40 text-[#E46E2E] bg-white hover:bg-[#FFF8F5] transition-colors shrink-0 cursor-pointer shadow-2xs flex items-center gap-1"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">sync_alt</span>
+                        <span>Thay đổi</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
+                    <span className="material-symbols-outlined text-neutral-400 text-3xl">location_off</span>
+                    <p className="text-xs text-neutral-600 font-medium">Chưa chọn địa chỉ giao hàng.</p>
+                    <div className="flex items-center justify-center gap-2">
+                      {savedAddressesList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setIsSelectModalOpen(true)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">list</span>
+                          <span>Chọn địa chỉ đã lưu</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAddress(null);
+                          setIsAddModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#d05d1f] transition-colors cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">add</span>
+                        <span>Thêm địa chỉ mới</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Order Notes / Delivery Instructions */}
+              <div>
+                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
+                  Ghi chú đơn hàng / Hướng dẫn giao hàng
+                </label>
+                <textarea
+                  rows={2}
+                  value={addressForm.orderNote}
+                  onChange={(e) => {
+                    setAddressForm({ ...addressForm, orderNote: e.target.value });
+                    setOrderNote(e.target.value);
+                  }}
+                  placeholder="VD: Gọi trước khi giao 15 phút, hàng dễ vỡ xin nhẹ tay..."
+                  className="w-full p-3 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
+                />
+              </div>
+            </section>
+
+            {/* Card 2: Delivery Method */}
+            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
+              <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-[#E5E5E0]">
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
+                    <span className="material-symbols-outlined text-[20px]">local_shipping</span>
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-[#222222]">Phương thức vận chuyển</h2>
+                    <p className="text-xs text-[#71717A]">Tất cả kiện hàng đều được niêm phong và bảo hiểm vận chuyển.</p>
+                  </div>
+                </div>
+
+                {checkoutSession?.checkoutId && onRefreshShippingOptions && (
+                  <button
+                    type="button"
+                    onClick={() => onRefreshShippingOptions(addressForm)}
+                    disabled={shippingQuoteStatus === 'loading'}
+                    className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">refresh</span>
+                    <span>{shippingQuoteStatus === 'loading' ? 'Đang tính phí...' : 'Cập nhật phí vận chuyển'}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* GHN Central Warehouse & Parcel Metrics Strip */}
+              <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-600">
+                <div className="flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[15px] text-[#E46E2E]">warehouse</span>
+                  <span>
+                    Xuất kho: <strong className="text-[#222222]">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.province || CENTRAL_WAREHOUSE.city})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 font-mono text-[11px] text-neutral-700">
+                  <span>{resolvedParcelMetrics.weightKgText}</span>
+                  <span className="text-neutral-300">•</span>
+                  <span>{resolvedParcelMetrics.dimensionsText}</span>
+                </div>
+              </div>
+
+              {shippingQuoteStatus === 'loading' && (
+                <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50 p-5 flex flex-col items-center justify-center gap-2 text-center">
+                  <span className="material-symbols-outlined text-[#E46E2E] animate-spin text-2xl">progress_activity</span>
+                  <p className="text-xs font-semibold text-neutral-800">Đang tính phí vận chuyển GHN...</p>
+                  <p className="text-[11px] text-neutral-500">Đang gửi trọng lượng ({resolvedParcelMetrics.weightKgText}) và kích thước ({resolvedParcelMetrics.dimensionsText}) tới GHN</p>
+                </div>
+              )}
+
+              {shippingQuoteStatus === 'fulfillment_pending' && (
+                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800 flex items-start gap-2">
+                  <span className="material-symbols-outlined text-[16px] text-amber-600 mt-0.5">schedule</span>
+                  <div>
+                    <p className="font-semibold">Đang chờ API tính phí vận chuyển từ Fulfillment Service</p>
+                    <p className="text-[11px] text-amber-700 mt-0.5">
+                      {shippingQuoteError ||
+                        'Commerce API (/api/v1/checkout/:id/shipping-options) đã kết nối; đang đợi phản hồi tính cước từ GHN.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {availableDeliveryOptions.length === 0 && shippingQuoteStatus !== 'loading' ? (
+                <div className="p-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-center space-y-2.5">
+                  <span className="material-symbols-outlined text-neutral-400 text-2xl">local_shipping</span>
+                  <p className="text-xs font-semibold text-neutral-800">Chưa có bảng giá vận chuyển</p>
+                  <p className="text-[11px] text-neutral-500 max-w-sm mx-auto">
+                    {shippingQuoteError || 'Vui lòng chọn hoặc nhập địa chỉ nhận hàng để GHN tính toán cước phí chính xác theo kiện hàng.'}
+                  </p>
+                  {onRefreshShippingOptions && (
+                    <button
+                      type="button"
+                      onClick={() => onRefreshShippingOptions(addressForm)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#E46E2E] text-white hover:bg-[#ce5e20] transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">refresh</span>
+                      <span>Tính phí vận chuyển GHN</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {availableDeliveryOptions.map((opt) => {
+                    const isSelected = deliveryMethod === opt.id || deliveryMethod === opt.quoteId;
+                    return (
+                      <label
+                        key={opt.quoteId || opt.id}
+                        className={`flex items-start justify-between p-4 rounded-xl border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                            : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3.5">
+                          <input
+                            type="radio"
+                            name="deliveryMethod"
+                            value={opt.id}
+                            checked={isSelected}
+                            onChange={() => handleDeliveryOptionChange(opt)}
+                            className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                          />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-[#222222]">{opt.name || opt.serviceTypeName}</span>
+                              {opt.estimate && (
+                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  {opt.estimate}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#71717A] mt-1 font-medium">
+                              Đơn vị vận chuyển: {opt.carrier || opt.carrierName || 'GHN'}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
+                          {formatVND(opt.price)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Card 3: Payment Method */}
+            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
+              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#E5E5E0]">
+                <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
+                  <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+                </span>
+                <div>
+                  <h2 className="text-base font-bold text-[#222222]">Phương thức thanh toán</h2>
+                  <p className="text-xs text-[#71717A]">Chọn cổng thanh toán trực tuyến VNPAY hoặc thanh toán tiền mặt khi nhận hàng.</p>
+                </div>
+              </div>
+
+              <div className="space-y-3.5">
+                {/* Option 1: VNPAY Gateway (Default & Recommended) */}
+                <div
+                  onClick={() => setPaymentMethod('VNPAY')}
+                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                    paymentMethod === 'VNPAY'
+                      ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                      : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start gap-3.5">
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value="VNPAY"
+                        checked={paymentMethod === 'VNPAY'}
+                        onChange={() => setPaymentMethod('VNPAY')}
+                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-[#222222]">
+                            Cổng thanh toán VNPAY (ATM / QR Code / Visa / Napas)
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
+                            Khuyên dùng
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#71717A] mt-1">
+                          Chuyển hướng an toàn tới Cổng thanh toán VNPAY Sandbox. Quét mã VietQR hoặc thanh toán thẻ ngân hàng.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-blue-600 text-[24px]">
+                      credit_card
+                    </span>
+                  </div>
+                </div>
+
+                {/* Option 2: COD */}
+                <div
+                  onClick={() => setPaymentMethod('COD')}
+                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                    paymentMethod === 'COD'
+                      ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                      : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start gap-3.5">
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value="COD"
+                        checked={paymentMethod === 'COD'}
+                        onChange={() => setPaymentMethod('COD')}
+                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                      />
+                      <div>
+                        <span className="text-sm font-bold text-[#222222]">Thanh toán khi nhận hàng (COD)</span>
+                        <p className="text-xs text-[#71717A] mt-0.5">Thanh toán tiền mặt trực tiếp sau khi đồng kiểm sản phẩm khi nhận hàng.</p>
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-[#71717A] text-[24px]">
+                      payments
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment Button directly under Payment Method */}
+              <div className="pt-4 border-t border-[#E5E5E0] mt-4">
+                <Button
+                  type="submit"
+                  disabled={!canSubmit}
+                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isRedirecting ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span>Đang chuyển hướng tới VNPAY Sandbox...</span>
+                    </>
+                  ) : isSubmittingOrder ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span>Đang xử lý đặt hàng...</span>
+                    </>
+                  ) : isShippingCalculating ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span>Đang tính phí vận chuyển...</span>
+                    </>
+                  ) : !hasValidAddress ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">location_on</span>
+                      <span>Vui lòng chọn địa chỉ giao hàng</span>
+                    </>
+                  ) : !hasRealShippingQuote ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">error_outline</span>
+                      <span>Chưa thể lấy cước vận chuyển</span>
+                    </>
+                  ) : paymentMethod === 'VNPAY' ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                      <span>{`Thanh toán qua VNPAY • ${formatVND(totalAmount)}`}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                      <span>{`Đặt hàng • ${formatVND(totalAmount)}`}</span>
+                    </>
+                  )}
+                </Button>
+                <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+                  <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
+                  <span>Khoản tiền được bảo vệ an toàn trong tài khoản ký quỹ NEXUS cho đến khi bạn xác nhận nhận hàng.</span>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* Right Column: 5 Cols - Sticky Order Summary Card */}
+          <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
+            <div className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
+              <div className="flex items-center justify-between pb-4 border-b border-[#E5E5E0]">
+                <h2 className="text-base font-bold text-[#222222]">Tóm tắt đơn hàng</h2>
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
+                  {items.length} sản phẩm
+                </span>
+              </div>
+
+              {/* Item List Compact Preview */}
+              <div className="divide-y divide-[#E5E5E0] max-h-56 overflow-y-auto pr-1 my-3">
+                {items.map((item) => (
+                  <div key={item.cartItemId || item.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={item.thumbnail || item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                        alt={item.name}
+                        className="w-12 h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
+                        onError={(e) => {
+                          const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                          if (e.target.src !== placeholder) {
+                            e.target.src = placeholder;
+                          }
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#222222] truncate">{item.name}</p>
+                        {(item.variantDescription || item.variant) && (
+                          <p className="text-[11px] text-[#71717A] truncate font-medium">
+                            {item.variantDescription || item.variant}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-[#71717A]">
+                          SL: {item.quantity} • {formatVND(Number(item.price) || 0)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-[#222222] whitespace-nowrap">
+                      {formatVND((Number(item.price) || 0) * (Number(item.quantity) || 1))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Voucher Promo Code Dropdown Selector */}
+              <div className="pt-3 border-t border-[#E5E5E0]">
+                <VoucherDropdownSelector
+                  subtotal={subtotal}
+                  appliedVoucher={appliedVoucher}
+                  onApplyVoucher={handleApplyVoucher}
+                  onRemoveVoucher={handleRemoveVoucher}
+                  showAppliedPill={true}
+                />
+              </div>
+
+              {/* Cost Breakdown */}
+              <div className="space-y-2.5 pt-4 border-t border-[#E5E5E0] text-xs">
+                <div className="flex justify-between text-[#71717A]">
+                  <span>Tạm tính</span>
+                  <span className="font-medium text-[#222222]">
+                    {formatVND(subtotal)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-[#71717A]">Phí vận chuyển bảo hiểm</span>
+                  {isShippingCalculating ? (
+                    <span className="text-amber-600 font-medium flex items-center gap-1 text-[11px]">
+                      <span className="material-symbols-outlined text-[13px] animate-spin">progress_activity</span>
+                      Đang tính phí...
+                    </span>
+                  ) : !hasValidAddress ? (
+                    <span className="text-neutral-400 text-[11px] font-normal">Chưa chọn địa chỉ</span>
+                  ) : !hasRealShippingQuote ? (
+                    <span className="text-rose-600 text-[11px] font-medium flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[13px]">warning</span>
+                      Chưa lấy được cước
+                    </span>
+                  ) : shippingFee > 0 ? (
+                    <span className="font-semibold text-emerald-600">
+                      {formatVND(shippingFee)}
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-emerald-600">0 đ (Miễn phí)</span>
+                  )}
+                </div>
+
+                {discountAmount > 0 && (
+                  <div className="flex justify-between text-rose-600 font-semibold">
+                    <span>Giảm giá voucher</span>
+                    <span className="font-semibold text-rose-600">-{formatVND(discountAmount)}</span>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-[#E5E5E0] flex justify-between items-baseline">
+                  <div>
+                    <span className="text-sm font-bold text-[#222222] block">Tổng thanh toán</span>
+                    <span className="text-[10px] text-neutral-400 font-normal">Đã bao gồm thuế & bảo vệ ký quỹ</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xl sm:text-2xl font-extrabold text-[#E46E2E]">
+                      {isShippingCalculating ? (
+                        <span className="text-sm font-medium text-amber-600 animate-pulse">Đang tính tổng...</span>
+                      ) : !hasRealShippingQuote ? (
+                        <span className="text-sm font-medium text-neutral-400">Chưa có cước phí</span>
+                      ) : (
+                        formatVND(totalAmount)
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-[#E5E5E0] flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+                <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
+                <span>Khoản tiền được bảo vệ an toàn trong tài khoản ký quỹ NEXUS cho đến khi bạn xác nhận nhận hàng.</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </form>
+
+      {/* Modal to select from saved addresses popup */}
+      <CheckoutSelectAddressModal
+        isOpen={isSelectModalOpen}
+        onClose={() => setIsSelectModalOpen(false)}
+        addresses={savedAddressesList}
+        selectedAddressId={selectedAddress?.id}
+        onSelectAddress={handleSelectAddress}
+        onOpenAddAddressModal={() => {
+          setEditingAddress(null);
+          setIsAddModalOpen(true);
+        }}
+        onEditAddress={handleOpenEditAddress}
+      />
+
+      {/* Modal to add new or edit address directly to database (with Interactive Map Picker) */}
+      <CheckoutAddAddressModal
+        isOpen={isAddModalOpen}
+        onClose={handleCloseAddModal}
+        onAddressAdded={handleAddressAdded}
+        onAddressUpdated={handleAddressUpdated}
+        addressToEdit={editingAddress}
+        defaultRecipient={addressForm.fullName}
+        defaultPhone={addressForm.phone}
+        defaultCity={addressForm.city}
+        defaultAddressLine={addressForm.street}
+      />
+    </div>
+  );
+};
+
+export default CheckoutStepForm;

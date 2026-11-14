@@ -7,11 +7,13 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
 
   useEffect(() => {
     let isMounted = true
-    getSellerProducts().then((res) => {
-      if (isMounted && Array.isArray(res)) {
-        setProducts(res)
-      }
-    })
+    getSellerProducts()
+      .then((res) => {
+        if (isMounted && Array.isArray(res)) {
+          setProducts(res)
+        }
+      })
+      .catch(() => {})
     return () => {
       isMounted = false
     }
@@ -30,14 +32,14 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
           <span className="p-1 bg-amber-100 text-amber-700 rounded flex items-center justify-center">
             <Icon name="warning" className="size-4" />
           </span>
-          <h2 className="text-sm font-bold text-[#222222]">Low Stock & Inventory Alerts</h2>
+          <h2 className="text-base font-bold text-[#222222]">Cảnh báo sắp hết hàng &amp; tồn kho</h2>
         </div>
-        <span className={`text-xs font-semibold px-2 py-0.5 rounded border ${
+        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded border whitespace-nowrap ${
           outOfStockCount > 0
             ? 'text-red-600 bg-red-50 border-red-200'
             : 'text-neutral-600 bg-neutral-100 border-neutral-200'
         }`}>
-          {outOfStockCount} Out of Stock
+          {outOfStockCount} hết hàng
         </span>
       </div>
 
@@ -46,9 +48,9 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
           <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-1.5 border border-emerald-100">
             <Icon name="check" className="size-4" />
           </div>
-          <p className="text-xs font-semibold text-[#222222]">Inventory levels are healthy</p>
-          <p className="text-[11px] text-[#737373] mt-0.5">
-            No items currently exceed safety threshold limits.
+          <p className="text-[13px] font-semibold text-[#222222]">Mức tồn kho ổn định</p>
+          <p className="text-xs text-[#737373] mt-0.5">
+            Không có sản phẩm nào chạm ngưỡng cảnh báo an toàn.
           </p>
         </div>
       ) : (
@@ -70,15 +72,15 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
                       isOut ? 'text-red-900 flex items-center gap-1.5 flex-wrap' : 'text-[#222222]'
                     }`}
                   >
-                    <span>{item.name} ({item.sku || 'N/A'})</span>
+                    <span>{item.name} ({item.sku || 'Chưa có SKU'})</span>
                     {isOut && (
                       <span className="px-1.5 py-0.2 text-[9px] font-bold bg-red-600 text-white rounded">
-                        OUT OF STOCK
+                        HẾT HÀNG
                       </span>
                     )}
                   </div>
                   <div className={`text-[11px] ${isOut ? 'text-red-700' : 'text-[#737373]'}`}>
-                    {item.stock ?? 0} units remaining in stock
+                    Còn {item.stock ?? 0} sản phẩm trong kho
                   </div>
                 </div>
 
@@ -91,7 +93,7 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
                       : 'bg-white text-[#222222] border border-[#E5E2DA] hover:bg-neutral-100'
                   }`}
                 >
-                  {isOut ? 'Reorder' : 'Restock'}
+                  {isOut ? 'Đặt nhập lại' : 'Nhập thêm'}
                 </button>
               </div>
             )

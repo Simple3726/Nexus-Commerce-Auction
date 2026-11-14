@@ -1,128 +1,253 @@
-import { useState, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import EventMetricsOverview from '../../components/admin/events/EventMetricsOverview'
 import EventToolbar from '../../components/admin/events/EventToolbar'
 import EventLogTable from '../../components/admin/events/EventLogTable'
 import EventPayloadModal from '../../components/admin/events/EventPayloadModal'
-import EventGovernanceNote from '../../components/admin/events/EventGovernanceNote'
+import { fetchAdminEventLogs } from '../../api/adminLogs'
+import { isWithinDateRange } from '../../utils/cryptoAudit'
+
 export default function AdminEventLogsPage() {
-  const [logs] = useState([])
+  const [logs, setLogs] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [errorMessage, setErrorMessage] = useState(null)
 
-  const metrics = useMemo(() => {
-    const count = logs.length
-    return {
-      indicators: {
-        ingestionRate: '0 events/min',
-        retention: '90 Days Hot',
-        streamHealth: '100% Operational',
-      },
-      overview: {
-        totalEvents: {
-          count: count.toLocaleString(),
-          badge: '+0.0%',
-          note: 'Event stream synchronized',
-        },
-        securityAuth: {
-          count: logs
-            .filter((l) => l.service === 'auth-service' || l.action?.toLowerCase().includes('auth'))
-            .length.toLocaleString(),
-          badge: '0 isolated',
-          note: 'Security events monitored',
-        },
-        commerceBidStream: {
-          count: logs
-            .filter((l) => l.service === 'commerce-engine' || l.action?.toLowerCase().includes('order'))
-            .length.toLocaleString(),
-          badge: '100% TPS',
-          note: 'Auction bids & commerce events',
-        },
-        deadLetterFailures: {
-          count: '0 Failures',
-          badge: 'Clean DLQ',
-          note: 'Zero unhandled event errors in queue',
-        },
-      },
-    }
-  }, [logs])
-
-  // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('')
   const [actionFilter, setActionFilter] = useState('all')
   const [serviceFilter, setServiceFilter] = useState('all')
   const [severityFilter, setSeverityFilter] = useState('all')
-  const [dateRangeFilter, setDateRangeFilter] = useState('24h')
-
-  // Live stream tail state
+  const [dateRangeFilter, setDateRangeFilter] = useState('all')
+  const [knownActions, setKnownActions] = useState([])
+  const [knownServices, setKnownServices] = useState([])
   const [isTailing, setIsTailing] = useState(true)
-
-  // Selection state
   const [selectedIds, setSelectedIds] = useState([])
-
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
-
-  // Modal & Toast state
   const [selectedLogForPayload, setSelectedLogForPayload] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
 
-  const showToast = (msg) => {
+  const isMountedRef = useRef(true)
+
+  const showToast = useCallback((msg) => {
     setToastMessage(msg)
     setTimeout(() => {
       setToastMessage(null)
     }, 3000)
-  }
+  }, [])
 
-  // Filter Logic
+  const loadEventLogs = useCallback(
+    async (mode = 'refresh') => {
+      if (mode === 'retry') {
+        setIsLoading(true)
+        setErrorMessage(null)
+      } else if (mode === 'refresh') {
+        setIsRefreshing(true)
+      }
+
+      try {
+        const data = await fetchAdminEventLogs({
+          limit: 200,
+        })
+        if (isMountedRef.current && Array.isArray(data)) {
+          setLogs(data)
+          const acts = Array.from(new Set(data.map((l) => l.action).filter(Boolean)))
+          if (acts.length > 0) {
+            setKnownActions((prev) => Array.from(new Set([...prev, ...acts])).sort())
+          }
+          const svcs = Array.from(new Set(data.map((l) => l.service).filter(Boolean)))
+          if (svcs.length > 0) {
+            setKnownServices((prev) => Array.from(new Set([...prev, ...svcs])).sort())
+          }
+          if (mode === 'refresh') {
+            showToast('Đã đồng bộ luồng sự kiện mới nhất với máy chủ')
+          }
+        }
+      } catch (err) {
+        if (isMountedRef.current) {
+          const msg =
+            err?.message ||
+            'Không thể kết nối tới máy chủ nhật ký sự kiện. Vui lòng kiểm tra lại dịch vụ.'
+          if (mode === 'retry') {
+            setErrorMessage(msg)
+          } else if (mode === 'refresh') {
+            showToast('Không thể đồng bộ luồng sự kiện')
+          }
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setIsLoading(false)
+          setIsRefreshing(false)
+        }
+      }
+    },
+    [showToast]
+  )
+
+  useEffect(() => {
+    isMountedRef.current = true
+    fetchAdminEventLogs({ limit: 200 })
+      .then((data) => {
+        if (isMountedRef.current && Array.isArray(data)) {
+          setLogs(data)
+          const acts = Array.from(new Set(data.map((l) => l.action).filter(Boolean)))
+          if (acts.length > 0) {
+            setKnownActions((prev) => Array.from(new Set([...prev, ...acts])).sort())
+          }
+          const svcs = Array.from(new Set(data.map((l) => l.service).filter(Boolean)))
+          if (svcs.length > 0) {
+            setKnownServices((prev) => Array.from(new Set([...prev, ...svcs])).sort())
+          }
+        }
+      })
+      .catch((err) => {
+        if (isMountedRef.current) {
+          setErrorMessage(
+            err?.message ||
+              'Không thể kết nối tới máy chủ nhật ký sự kiện. Vui lòng kiểm tra lại dịch vụ.'
+          )
+        }
+      })
+      .finally(() => {
+        if (isMountedRef.current) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  // Live tailing periodic polling every 10 seconds
+  useEffect(() => {
+    if (!isTailing) return
+
+    const intervalId = setInterval(() => {
+      loadEventLogs('silent')
+    }, 10000)
+
+    return () => clearInterval(intervalId)
+  }, [isTailing, loadEventLogs])
+
+  const availableActions = useMemo(() => {
+    const current = logs.map((l) => l.action).filter(Boolean)
+    return Array.from(new Set([...knownActions, ...current])).sort()
+  }, [knownActions, logs])
+
+  const availableServices = useMemo(() => {
+    const current = logs.map((l) => l.service).filter(Boolean)
+    return Array.from(new Set([...knownServices, ...current])).sort()
+  }, [knownServices, logs])
+
+  const metrics = useMemo(() => {
+    const count = logs.length
+    const criticalFailures = logs.filter(
+      (l) => l.severity === 'CRITICAL' || (l.message && l.message.toLowerCase().includes('lỗi'))
+    ).length
+    const warnCount = logs.filter((l) => l.severity === 'WARN').length
+
+    return {
+      indicators: {
+        ingestionRate: `${count > 0 ? Math.max(1, Math.round(count / 10)) : 0} sự kiện/phút`,
+        retention: 'Lưu nóng 90 ngày',
+        streamHealth: criticalFailures > 0 ? 'Có lỗi cần xử lý' : '100% Ổn định',
+      },
+      overview: {
+        totalEvents: {
+          title: dateRangeFilter === 'all' ? 'Tổng Sự Kiện Hệ Thống' : 'Tổng Sự Kiện Đã Đồng Bộ',
+          count: count.toLocaleString('vi-VN'),
+          badge: 'Trực tuyến',
+          note: 'Luồng sự kiện được đồng bộ hóa liên tục',
+        },
+        securityAuth: {
+          count: logs
+            .filter(
+              (l) =>
+                l.service?.includes('user') ||
+                l.action?.toLowerCase().includes('user') ||
+                l.action?.toLowerCase().includes('password')
+            )
+            .length.toLocaleString('vi-VN'),
+          badge: 'Đã xác minh',
+          note: 'Giám sát sự kiện bảo mật & xác thực người dùng',
+        },
+        commerceBidStream: {
+          count: logs
+            .filter(
+              (l) =>
+                l.service?.includes('catalog') ||
+                l.service?.includes('commerce') ||
+                l.service?.includes('auction') ||
+                l.action?.toLowerCase().includes('product') ||
+                l.action?.toLowerCase().includes('order') ||
+                l.action?.toLowerCase().includes('bid')
+            )
+            .length.toLocaleString('vi-VN'),
+          badge: 'Đồng bộ 100%',
+          note: 'Sự kiện danh mục, sản phẩm, đấu giá & đơn hàng',
+        },
+        deadLetterFailures: {
+          hasError: criticalFailures > 0,
+          count:
+            criticalFailures > 0
+              ? `${criticalFailures} sự kiện lỗi`
+              : warnCount > 0
+                ? `${warnCount} cảnh báo`
+                : '0 lỗi',
+          badge: criticalFailures > 0 ? 'Cần can thiệp' : warnCount > 0 ? 'Theo dõi' : 'Hàng đợi sạch',
+          note:
+            criticalFailures > 0
+              ? 'Phát hiện sự kiện Outbox/Relay chuyển tiếp thất bại'
+              : warnCount > 0
+                ? 'Có cảnh báo nghiệp vụ trong luồng sự kiện'
+                : 'Không có sự kiện lỗi tồn đọng chưa xử lý',
+        },
+      },
+    }
+  }, [logs, dateRangeFilter])
+
   const filteredLogs = useMemo(() => {
     return logs.filter((item) => {
-      // Search
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase()
-        const matchAction = item.action.toLowerCase().includes(query)
-        const matchMessage = item.message.toLowerCase().includes(query)
-        const matchOperator = item.operator.name.toLowerCase().includes(query)
-        const matchOpId = item.operator.id.toLowerCase().includes(query)
-        const matchTraceId = item.id.toLowerCase().includes(query)
+        const matchAction = (item.action || '').toLowerCase().includes(query)
+        const matchMessage = (item.message || '').toLowerCase().includes(query)
+        const matchOperator = (item.operator?.name || '').toLowerCase().includes(query)
+        const matchOpId = (item.operator?.id || '').toLowerCase().includes(query)
+        const matchTraceId = (item.id || '').toLowerCase().includes(query)
         if (!matchAction && !matchMessage && !matchOperator && !matchOpId && !matchTraceId) {
           return false
         }
       }
 
-      // Action Filter
-      if (actionFilter !== 'all') {
-        if (item.action !== actionFilter) {
-          return false
-        }
+      if (actionFilter !== 'all' && item.action !== actionFilter) {
+        return false
       }
 
-      // Service Filter
-      if (serviceFilter !== 'all') {
-        if (item.service !== serviceFilter) {
-          return false
-        }
+      if (serviceFilter !== 'all' && item.service !== serviceFilter) {
+        return false
       }
 
-      // Severity Filter
-      if (severityFilter !== 'all') {
-        if (item.severity !== severityFilter) {
-          return false
-        }
+      if (severityFilter !== 'all' && item.severity !== severityFilter) {
+        return false
+      }
+
+      if (!isWithinDateRange(item.timestamp, dateRangeFilter)) {
+        return false
       }
 
       return true
     })
-  }, [logs, searchQuery, actionFilter, serviceFilter, severityFilter])
+  }, [logs, searchQuery, actionFilter, serviceFilter, severityFilter, dateRangeFilter])
 
-  // Pagination Logic
   const totalPages = Math.ceil(filteredLogs.length / rowsPerPage) || 1
   const paginatedLogs = useMemo(() => {
     const startIndex = (currentPage - 1) * rowsPerPage
     return filteredLogs.slice(startIndex, startIndex + rowsPerPage)
   }, [filteredLogs, currentPage, rowsPerPage])
 
-  // Selection Handlers
   const handleToggleSelectAll = () => {
     if (selectedIds.length === paginatedLogs.length) {
       setSelectedIds([])
@@ -142,22 +267,22 @@ export default function AdminEventLogsPage() {
     setActionFilter('all')
     setServiceFilter('all')
     setSeverityFilter('all')
-    setDateRangeFilter('24h')
+    setDateRangeFilter('all')
     setCurrentPage(1)
     setSelectedIds([])
-    showToast('Filters reset to default')
+    showToast('Đã đặt lại tất cả bộ lọc về mặc định')
   }
 
   const handleToggleTail = () => {
     setIsTailing((prev) => {
       const next = !prev
-      showToast(next ? 'Live stream resumed (real-time ingestion active)' : 'Live tail stream paused')
+      showToast(next ? 'Đã tiếp tục theo dõi luồng trực tiếp' : 'Đã tạm dừng theo dõi luồng trực tiếp')
       return next
     })
   }
 
   const handleRefresh = () => {
-    showToast('Event stream synced with cluster')
+    loadEventLogs('refresh')
   }
 
   const handleExport = () => {
@@ -182,17 +307,16 @@ export default function AdminEventLogsPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('Exported event logs to JSON successfully')
+    showToast('Đã xuất nhật ký sự kiện ra tệp JSON thành công')
   }
 
   const handleFilterEntity = (log) => {
-    setSearchQuery(log.operator.id)
-    showToast(`Filtering by entity: ${log.operator.id}`)
+    setSearchQuery(log.operator?.id || '')
+    showToast(`Đang lọc theo thực thể: ${log.operator?.id || ''}`)
   }
 
   return (
     <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
-      {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
           <span className="material-symbols-outlined text-emerald-400 text-[18px]">
@@ -202,147 +326,143 @@ export default function AdminEventLogsPage() {
         </div>
       )}
 
-      {/* Admin Top Navigation Header */}
       <AdminHeader activeNav="event-logs" />
 
-      {/* Main Content Area */}
-      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-20 flex-1 bg-[#FAF9F5]">
-        {/* Section 1: Page Header, Indicators & Metric Cards */}
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5] space-y-4">
         <EventMetricsOverview metrics={metrics} />
 
-        {/* Section 2: Toolbar & Comprehensive Search/Filter Controls */}
+        {errorMessage && (
+          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-red-600 text-[20px]">
+                error
+              </span>
+              <span>{errorMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadEventLogs('retry')}
+              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors cursor-pointer"
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
         <EventToolbar
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           actionFilter={actionFilter}
-          onActionFilterChange={setActionFilter}
+          onActionFilterChange={(v) => {
+            setActionFilter(v)
+            setCurrentPage(1)
+          }}
           serviceFilter={serviceFilter}
-          onServiceFilterChange={setServiceFilter}
+          onServiceFilterChange={(v) => {
+            setServiceFilter(v)
+            setCurrentPage(1)
+          }}
           severityFilter={severityFilter}
-          onSeverityFilterChange={setSeverityFilter}
+          onSeverityFilterChange={(v) => {
+            setSeverityFilter(v)
+            setCurrentPage(1)
+          }}
           dateRangeFilter={dateRangeFilter}
-          onDateRangeFilterChange={setDateRangeFilter}
+          onDateRangeFilterChange={(v) => {
+            setDateRangeFilter(v)
+            setCurrentPage(1)
+          }}
           isTailing={isTailing}
           onToggleTail={handleToggleTail}
           onRefresh={handleRefresh}
           onExport={handleExport}
           onResetFilters={handleResetFilters}
+          availableActions={availableActions}
+          availableServices={availableServices}
+          isRefreshing={isRefreshing}
         />
 
-        {/* Section 3: Event Log Data Table */}
-        <div className="mb-4">
-          <EventLogTable
-            logs={paginatedLogs}
-            selectedIds={selectedIds}
-            onToggleSelectAll={handleToggleSelectAll}
-            onToggleSelectRow={handleToggleSelectRow}
-            onViewPayload={(log) => setSelectedLogForPayload(log)}
-            onCopyTraceId={(traceId) => showToast(`Trace ID ${traceId} copied!`)}
-            onFilterEntity={handleFilterEntity}
-          />
+        <EventLogTable
+          logs={paginatedLogs}
+          selectedIds={selectedIds}
+          isLoading={isLoading}
+          onToggleSelectAll={handleToggleSelectAll}
+          onToggleSelectRow={handleToggleSelectRow}
+          onViewPayload={(log) => setSelectedLogForPayload(log)}
+          onCopyTraceId={() => showToast('Đã sao chép mã sự kiện vào bộ nhớ tạm')}
+          onFilterEntity={handleFilterEntity}
+        />
 
-          {/* Section 4: Table Pagination Toolbar */}
-          <div className="p-4 bg-white rounded-b-xl border-x border-b border-[#efeeea] shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-4 text-xs text-[#434343]">
-              <span>
-                Showing{' '}
-                <strong className="text-[#222222]">
-                  {filteredLogs.length === 0
-                    ? 0
-                    : (currentPage - 1) * rowsPerPage + 1}
-                </strong>{' '}
-                to{' '}
-                <strong className="text-[#222222]">
-                  {Math.min(currentPage * rowsPerPage, filteredLogs.length)}
-                </strong>{' '}
-                of <strong className="text-[#222222]">2,418,920</strong> events
-              </span>
-              <span className="inline-block w-1 h-1 rounded-full bg-gray-300"></span>
-              <span className="text-gray-500">
-                Selected: {selectedIds.length} events
-              </span>
-            </div>
-
-            <div className="flex items-center gap-4">
-              {/* Rows per page selector */}
-              <div className="flex items-center gap-2 text-xs text-[#434343]">
-                <span>Rows per page:</span>
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    setRowsPerPage(Number(e.target.value))
-                    setCurrentPage(1)
-                  }}
-                  className="bg-[#FAF9F5] border border-[#e3e2df] text-[#222222] text-xs rounded px-2 py-1 focus:outline-none cursor-pointer"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                </select>
-              </div>
-
-              {/* Pagination Controls */}
-              <div className="flex items-center gap-1 font-mono text-xs">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className={`px-2.5 py-1.5 rounded-lg border border-[#e3e2df] text-[#434343] transition-colors ${
-                    currentPage <= 1
-                      ? 'opacity-40 cursor-not-allowed bg-[#f4f4f0]'
-                      : 'hover:bg-[#efeeea] hover:text-[#222222] cursor-pointer'
-                  }`}
-                >
-                  Previous
-                </button>
-
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => setCurrentPage(page)}
-                    className={`w-7 h-7 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer ${
-                      currentPage === page
-                        ? 'bg-[#E46E2E] text-white shadow-xs'
-                        : 'bg-[#f4f4f0] hover:bg-[#efeeea] text-[#222222]'
-                    }`}
-                  >
-                    {page}
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className={`px-2.5 py-1.5 rounded-lg border border-[#e3e2df] text-[#434343] transition-colors ${
-                    currentPage >= totalPages
-                      ? 'opacity-40 cursor-not-allowed bg-[#f4f4f0]'
-                      : 'hover:bg-[#efeeea] hover:text-[#222222] cursor-pointer'
-                  }`}
-                >
-                  Next
-                </button>
-              </div>
+        <div className="bg-white p-4 rounded-xl border border-[#efeeea] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[#5f5e5e]">
+            <span>
+              Hiển thị{' '}
+              <strong className="text-[#1b1c1a]">
+                {filteredLogs.length === 0
+                  ? 0
+                  : (currentPage - 1) * rowsPerPage + 1}{' '}
+                đến{' '}
+                {Math.min(currentPage * rowsPerPage, filteredLogs.length)}
+              </strong>{' '}
+              trong tổng số{' '}
+              <strong className="text-[#1b1c1a]">
+                {filteredLogs.length.toLocaleString('vi-VN')}
+              </strong>{' '}
+              sự kiện
+            </span>
+            <span className="text-[#efeeea] hidden sm:inline">|</span>
+            <div className="flex items-center gap-1.5">
+              <span>Số dòng mỗi trang:</span>
+              <select
+                value={rowsPerPage}
+                onChange={(e) => {
+                  setRowsPerPage(Number(e.target.value))
+                  setCurrentPage(1)
+                }}
+                className="bg-[#f4f4f0] border border-[#e3e2df] text-[#1b1c1a] text-xs rounded px-2 py-0.5 focus:outline-none cursor-pointer"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
             </div>
           </div>
-        </div>
 
-        {/* Section 5: Governance Note */}
-        <EventGovernanceNote />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+              disabled={currentPage === 1 || isLoading}
+              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              Trang trước
+            </button>
+            <span className="text-xs text-[#5f5e5e] px-2">
+              Trang <strong>{currentPage}</strong> / {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+              disabled={currentPage === totalPages || isLoading}
+              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              Trang sau
+            </button>
+          </div>
+        </div>
       </main>
 
-      {/* Global Administrative Footer */}
       <AdminFooter />
 
-      {/* JSON Payload Inspector Modal */}
-      <EventPayloadModal
-        isOpen={Boolean(selectedLogForPayload)}
-        onClose={() => setSelectedLogForPayload(null)}
-        log={selectedLogForPayload}
-        onCopyPayload={() => showToast('Payload JSON copied to clipboard!')}
-      />
+      {selectedLogForPayload && (
+        <EventPayloadModal
+          isOpen={Boolean(selectedLogForPayload)}
+          log={selectedLogForPayload}
+          onClose={() => setSelectedLogForPayload(null)}
+          onCopySuccess={() => showToast('Đã sao chép gói dữ liệu sự kiện')}
+        />
+      )}
     </div>
   )
 }

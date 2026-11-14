@@ -1,10 +1,69 @@
 package com.nexus.auction.application.port.out;
 
 import com.nexus.auction.domain.model.Auction;
+import com.nexus.auction.domain.model.AuctionStatus;
+import com.nexus.auction.domain.model.VisibilityType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface AuctionRepository {
+
     Optional<Auction> findById(UUID id);
+
     Auction save(Auction a);
+
+    default boolean existsOpenAuctionBySkuId(UUID skuId) {
+        return false;
+    }
+
+    default boolean existsOpenAuctionByProductId(UUID productId) {
+        return false;
+    }
+
+    default long countOpenAuctionsBySellerId(UUID sellerId) {
+        return 0L;
+    }
+
+    default boolean isAllowedBidder(UUID auctionId, UUID userId) {
+        return false;
+    }
+
+    default Set<UUID> findAllowedBidderIds(UUID auctionId) {
+        return Set.of();
+    }
+
+    default void replaceAllowedBidders(UUID auctionId, Collection<UUID> userIds) {
+    }
+
+    default Page<Auction> findBySellerWithFilters(UUID sellerId, AuctionStatus status, String keyword, Pageable pageable) {
+        return Page.empty();
+    }
+
+    default Page<Auction> findByAdminWithFilters(AuctionStatus status, UUID sellerId, VisibilityType visibility, String keyword, Pageable pageable) {
+        return Page.empty();
+    }
+
+    default List<Object[]> getSellerStatsGroupedByStatus(UUID sellerId) {
+        return List.of();
+    }
+
+    default Page<Auction> findDiscoveryAuctions(
+            Collection<AuctionStatus> statuses,
+            boolean filterByStatus,
+            String keyword,
+            UUID viewerId,
+            boolean isAdmin,
+            Pageable pageable
+    ) {
+        return Page.empty();
+    }
+
+    default List<Auction> findAllByIds(Collection<UUID> ids) {
+        return List.of();
+    }
 }

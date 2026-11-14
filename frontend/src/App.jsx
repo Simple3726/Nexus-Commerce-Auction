@@ -1,37 +1,91 @@
-import { useEffect, useState, useCallback } from 'react'
-import LoginPage from './pages/auth/LoginPage'
-import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
-import ResetPasswordPage from './pages/auth/ResetPasswordPage'
-import VerifyEmailPage from './pages/auth/VerifyEmailPage'
-import SignUpPage from './pages/auth/SignUpPage'
-import { ProductListPage } from './pages/catalog/ProductListPage'
-import { ProductDetailPage } from './pages/catalog/ProductDetailPage'
-import { ShoppingCartPage } from './pages/cart/ShoppingCartPage'
-import { OrderDetailPage } from './pages/orders/OrderDetailPage'
-import { OrdersBidsHistoryPage } from './pages/orders/OrdersBidsHistoryPage'
-import SellerDashboardPage from './pages/seller/SellerDashboardPage'
-import SellerCreateProductPage from './pages/seller/SellerCreateProductPage'
-import SellerOrdersPage from './pages/seller/SellerOrdersPage'
-import SellerProductsPage from './pages/seller/SellerProductsPage'
-import SellerAuctionsPage from './pages/seller/SellerAuctionsPage'
-import { SellerCategoriesPage } from './pages/seller/SellerCategoriesPage'
-import { LiveAuctionRoomPage } from './pages/auction/LiveAuctionRoomPage'
-import AdminUserManagementPage from './pages/admin/AdminUserManagementPage'
-import AdminUserDetailPage from './pages/admin/AdminUserDetailPage'
-import AdminProductManagementPage from './pages/admin/AdminProductManagementPage'
-import AdminAuctionManagementPage from './pages/admin/AdminAuctionManagementPage'
-import AdminCategoryManagementPage from './pages/admin/AdminCategoryManagementPage'
-import AdminPromotionManagementPage from './pages/admin/AdminPromotionManagementPage'
-import AdminRoleManagementPage from './pages/admin/AdminRoleManagementPage'
-import AdminDisputeManagementPage from './pages/admin/AdminDisputeManagementPage'
-import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage'
-import AdminEventLogsPage from './pages/admin/AdminEventLogsPage'
-import { UserProfilePage } from './pages/profile/UserProfilePage'
-import AdminCreateTicketPage from './pages/admin/AdminCreateTicketPage'
-import AdminTicketListPage from './pages/admin/AdminTicketListPage'
-import AdminTicketDetailPage from './pages/admin/AdminTicketDetailPage'
-import AccessDeniedPage from './pages/auth/AccessDeniedPage'
-import { getAuthUser, checkRouteAccess } from './utils/auth'
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
+import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
+import { extractProductId } from './utils/productSlug'
+
+// Helper for named export components
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
+
+// Home & Private Sales (Lazy loaded)
+const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
+const PrivateSalesPage = lazyNamed(() => import('./pages/privatesales/PrivateSalesPage'), 'PrivateSalesPage')
+
+// Auth Pages (Lazy loaded)
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'))
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'))
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'))
+const SignUpPage = lazy(() => import('./pages/auth/SignUpPage'))
+const AccessDeniedPage = lazy(() => import('./pages/auth/AccessDeniedPage'))
+
+// Catalog & Shopping (Lazy loaded)
+const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'), 'ProductListPage')
+const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
+const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
+const CheckoutPage = lazyNamed(() => import('./pages/checkout/CheckoutPage'), 'CheckoutPage')
+const PaymentResultPage = lazyNamed(() => import('./pages/payment/PaymentResultPage'), 'PaymentResultPage')
+
+// Orders & Bids (Lazy loaded)
+const OrderDetailPage = lazyNamed(() => import('./pages/orders/OrderDetailPage'), 'OrderDetailPage')
+const OrdersBidsHistoryPage = lazyNamed(() => import('./pages/orders/OrdersBidsHistoryPage'), 'OrdersBidsHistoryPage')
+
+// Live Auction (Lazy loaded)
+const AuctionDiscoveryPage = lazyNamed(() => import('./pages/auction/AuctionDiscoveryPage'), 'AuctionDiscoveryPage')
+const LiveAuctionRoomPage = lazyNamed(() => import('./pages/auction/LiveAuctionRoomPage'), 'LiveAuctionRoomPage')
+
+// User Profile & Wallet (Lazy loaded)
+const UserProfilePage = lazyNamed(() => import('./pages/profile/UserProfilePage'), 'UserProfilePage')
+const BuyerWalletPage = lazy(() => import('./pages/wallet/BuyerWalletPage'))
+const WalletTopUpResultPage = lazy(() => import('./pages/wallet/WalletTopUpResultPage'))
+
+// Seller Portal (Lazy loaded)
+const SellerDashboardPage = lazy(() => import('./pages/seller/SellerDashboardPage'))
+const SellerCreateProductPage = lazy(() => import('./pages/seller/SellerCreateProductPage'))
+const SellerOrdersPage = lazy(() => import('./pages/seller/SellerOrdersPage'))
+const SellerProductsPage = lazy(() => import('./pages/seller/SellerProductsPage'))
+const SellerInventoryPage = lazy(() => import('./pages/seller/SellerInventoryPage'))
+const SellerAuctionsPage = lazy(() => import('./pages/seller/SellerAuctionsPage'))
+const SellerCategoriesPage = lazyNamed(() => import('./pages/seller/SellerCategoriesPage'), 'SellerCategoriesPage')
+const SellerPromotionManagementPage = lazy(() => import('./pages/seller/SellerPromotionManagementPage'))
+const SellerWalletPage = lazy(() => import('./pages/seller/SellerWalletPage'))
+const StoreRegisterPage = lazy(() => import('./pages/seller/StoreRegisterPage'))
+
+// Admin Portal (Lazy loaded)
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
+const AdminUserManagementPage = lazy(() => import('./pages/admin/AdminUserManagementPage'))
+const AdminStoreApprovalsPage = lazy(() => import('./pages/admin/AdminStoreApprovalsPage'))
+const AdminUserDetailPage = lazy(() => import('./pages/admin/AdminUserDetailPage'))
+const AdminProductManagementPage = lazy(() => import('./pages/admin/AdminProductManagementPage'))
+const AdminOrderManagementPage = lazy(() => import('./pages/admin/AdminOrderManagementPage'))
+const AdminTransactionPage = lazy(() => import('./pages/admin/Transaction'))
+const AdminCommercePage = lazy(() => import('./pages/admin/Commerce'))
+const AdminAuctionManagementPage = lazy(() => import('./pages/admin/AdminAuctionManagementPage'))
+const AdminCategoryManagementPage = lazy(() => import('./pages/admin/AdminCategoryManagementPage'))
+const AdminPromotionManagementPage = lazy(() => import('./pages/admin/AdminPromotionManagementPage'))
+const AdminRoleManagementPage = lazy(() => import('./pages/admin/AdminRoleManagementPage'))
+const AdminDisputeManagementPage = lazy(() => import('./pages/admin/AdminDisputeManagementPage'))
+const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage'))
+const AdminEventLogsPage = lazy(() => import('./pages/admin/AdminEventLogsPage'))
+const AdminCreateTicketPage = lazy(() => import('./pages/admin/AdminCreateTicketPage'))
+const CustomerSupportCreatePage = lazy(() => import('./pages/support/CustomerSupportCreatePage'))
+const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage'))
+const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
+const NotificationCenterPage = lazy(() => import('./pages/notifications/NotificationCenterPage'))
+
+// Loading Fallback Component
+function PageFallback() {
+  return (
+    <div className="min-h-screen bg-[#FDFBF7] flex flex-col items-center justify-center p-6 text-neutral-800">
+      <div className="relative flex items-center justify-center mb-4">
+        <div className="w-12 h-12 rounded-full border-4 border-[#DDD8CE] border-t-[#E46E2E] animate-spin" />
+        <span className="absolute font-bold text-xs tracking-wider text-[#E46E2E]">N</span>
+      </div>
+      <p className="text-sm font-medium text-neutral-500 animate-pulse tracking-wide">
+        Đang tải...
+      </p>
+    </div>
+  )
+}
 
 function App() {
   const [routePath, setRoutePath] = useState(window.location.pathname)
@@ -42,10 +96,11 @@ function App() {
     const currentFull = window.location.pathname + window.location.search + window.location.hash
     if (path !== currentFull) {
       window.history.pushState({}, '', path)
-      setRoutePath(targetPath)
-      setCurrentUser(getAuthUser())
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.dispatchEvent(new PopStateEvent('popstate'))
     }
+    setRoutePath(targetPath)
+    setCurrentUser(getAuthUser())
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
   useEffect(() => {
@@ -55,62 +110,104 @@ function App() {
       setCurrentUser(getAuthUser())
     }
     const handleAuthChange = () => {
-      setCurrentUser(getAuthUser())
-    }
+      const nextUser = getAuthUser();
+      setCurrentUser((prevUser) => {
+        if (!prevUser && !nextUser) return prevUser;
+        if (
+          prevUser &&
+          nextUser &&
+          prevUser.id === nextUser.id &&
+          prevUser.email === nextUser.email &&
+          prevUser.role === nextUser.role &&
+          prevUser.name === nextUser.name &&
+          prevUser.avatar === nextUser.avatar &&
+          prevUser.storeName === nextUser.storeName
+        ) {
+          return prevUser;
+        }
+        return nextUser;
+      });
+    };
 
     window.addEventListener('popstate', handlePopState)
     window.addEventListener('nexus_user_updated', handleAuthChange)
     window.addEventListener('nexus_auth_changed', handleAuthChange)
+    window.addEventListener('nexus_workspace_mode_changed', handleAuthChange)
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
       window.removeEventListener('nexus_user_updated', handleAuthChange)
       window.removeEventListener('nexus_auth_changed', handleAuthChange)
+      window.removeEventListener('nexus_workspace_mode_changed', handleAuthChange)
       delete window.nexusNavigate
     }
   }, [navigate])
 
-  // =========================================================================
-  // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
-  // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
-  // =========================================================================
+  const renderCurrentRoute = () => {
+    // =========================================================================
+    // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
+    // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
+    // =========================================================================
 
-  // When url is /login or /signin, always stay on LoginPage without redirecting away
-  if (routePath === '/login' || routePath === '/signin') {
-    return <LoginPage />
-  }
-
-  const access = checkRouteAccess(routePath, currentUser)
-
-  // 1. If user is already authenticated and visits guest-only routes (/signup, /register)
-  if (!access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo) {
-    if (routePath !== access.redirectTo) {
-      window.history.replaceState({}, '', access.redirectTo)
+    // When url is /login or /signin, always stay on LoginPage without redirecting away
+    if (routePath === '/login' || routePath === '/signin') {
+      return <LoginPage />
     }
-  }
 
-  // 2. If unauthenticated user attempts to visit protected route
-  if (!access.allowed && access.reason === 'UNAUTHENTICATED' && access.redirectTo) {
-    window.history.replaceState({}, '', access.redirectTo)
-    return <LoginPage />
-  }
+    // Store Registration for Buyer / Onboarding: always accessible to logged-in buyers and guests
+    if (
+      routePath === '/seller/register' ||
+      routePath === '/register-store' ||
+      routePath === '/seller/store-register' ||
+      routePath === '/seller-register'
+    ) {
+      if (!currentUser) {
+        window.history.replaceState({}, '', `/login?redirect=${encodeURIComponent(routePath)}`)
+        return <LoginPage />
+      }
+      return <StoreRegisterPage />
+    }
 
-  // 3. If authenticated user attempts to access route without sufficient role permission
-  if (!access.allowed && access.reason === 'FORBIDDEN') {
-    return (
-      <AccessDeniedPage
-        currentRole={currentUser?.role}
-        requiredRole={access.requiredRole}
-        currentPath={routePath}
-        userEmail={currentUser?.email}
-      />
-    )
-  }
+    const access = checkRouteAccess(routePath, currentUser)
 
-  const currentPath =
-    !access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo
-      ? access.redirectTo
-      : routePath
+    // 1. If user is already authenticated and visits guest-only routes (/signup, /register)
+    if (!access.allowed && access.reason === 'ALREADY_AUTHENTICATED' && access.redirectTo) {
+      if (routePath !== access.redirectTo) {
+        window.history.replaceState({}, '', access.redirectTo)
+      }
+    }
+
+    // 2. If unauthenticated user attempts to visit protected route
+    if (!access.allowed && access.reason === 'UNAUTHENTICATED' && access.redirectTo) {
+      window.history.replaceState({}, '', access.redirectTo)
+      return <LoginPage />
+    }
+
+    // 3. If authenticated user attempts to access route without sufficient role permission
+    if (!access.allowed && access.reason === 'FORBIDDEN') {
+      return (
+        <AccessDeniedPage
+          currentRole={currentUser?.role}
+          requiredRole={access.requiredRole}
+          currentPath={routePath}
+          userEmail={currentUser?.email}
+        />
+      )
+    }
+
+    // 4. Admin accounts are confined to the Admin Portal (no Buyer pages)
+    if (!access.allowed && access.reason === 'ADMIN_PORTAL_ONLY' && access.redirectTo) {
+      if (routePath !== access.redirectTo) {
+        window.history.replaceState({}, '', access.redirectTo)
+      }
+    }
+
+    const currentPath =
+      !access.allowed &&
+      (access.reason === 'ALREADY_AUTHENTICATED' || access.reason === 'ADMIN_PORTAL_ONLY') &&
+      access.redirectTo
+        ? access.redirectTo
+        : routePath
 
   // Admin Portal Routes
   if (currentPath.startsWith('/admin/users/') && currentPath !== '/admin/users') {
@@ -130,11 +227,47 @@ function App() {
   }
 
   if (
+    currentPath === '/admin/transactions' ||
+    currentPath === '/admin/transaction' ||
+    currentPath === '/admin/escrow'
+  ) {
+    return <AdminTransactionPage />
+  }
+
+  if (
+    currentPath === '/admin/commerce' ||
+    currentPath === '/admin/commerce-hub'
+  ) {
+    return <AdminCommercePage />
+  }
+
+  if (
+    currentPath === '/admin/orders' ||
+    currentPath === '/admin/order-management'
+  ) {
+    return <AdminOrderManagementPage />
+  }
+
+  if (
+    currentPath === '/admin' ||
+    currentPath === '/admin/dashboard' ||
+    currentPath === '/admin/overview'
+  ) {
+    return <AdminDashboard />
+  }
+
+  if (
     currentPath === '/admin/users' ||
-    currentPath === '/admin/user-management' ||
-    currentPath === '/admin'
+    currentPath === '/admin/user-management'
   ) {
     return <AdminUserManagementPage />
+  }
+
+  if (
+    currentPath === '/admin/store-approvals' ||
+    currentPath === '/admin/store-registrations'
+  ) {
+    return <AdminStoreApprovalsPage />
   }
 
   if (
@@ -194,6 +327,14 @@ function App() {
   }
 
   if (
+    currentPath === '/support/create' ||
+    currentPath === '/support/new' ||
+    currentPath === '/support/tickets/create'
+  ) {
+    return <CustomerSupportCreatePage />
+  }
+
+  if (
     currentPath.startsWith('/admin/tickets/') &&
     currentPath !== '/admin/tickets'
   ) {
@@ -217,11 +358,49 @@ function App() {
   }
 
   if (
-    currentPath === '/support/tickets' ||
-    currentPath === '/support' ||
-    currentPath === '/admin/tickets'
+    currentPath === '/admin/tickets' ||
+    (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
+    (currentPath === '/support' && currentUser?.role === ROLES.ADMIN)
   ) {
     return <AdminTicketListPage />
+  }
+
+  if (
+    currentPath === '/support/tickets' ||
+    currentPath === '/support'
+  ) {
+    return <CustomerSupportCreatePage />
+  }
+
+  // Seamless Seller <-> Buyer workspace synchronization:
+  // When a SELLER accesses seller hub routes, activate SELLER mode.
+  // When a SELLER accesses marketplace/buyer routes, activate BUYER mode.
+  if (currentUser?.role === ROLES.SELLER) {
+    const isSellerPath =
+      (currentPath.startsWith('/seller') &&
+        currentPath !== '/seller/register' &&
+        currentPath !== '/seller/store-register' &&
+        currentPath !== '/register-store' &&
+        currentPath !== '/seller-register') ||
+      currentPath === '/dashboard'
+
+    const activeMode = getWorkspaceMode(currentUser)
+
+    if (isSellerPath && activeMode !== ROLES.SELLER) {
+      setWorkspaceMode(ROLES.SELLER)
+    } else if (!isSellerPath && activeMode !== ROLES.BUYER) {
+      setWorkspaceMode(ROLES.BUYER)
+    }
+  }
+
+  // Store Registration for Buyer
+  if (
+    currentPath === '/seller/register' ||
+    currentPath === '/register-store' ||
+    currentPath === '/seller/store-register' ||
+    currentPath === '/seller-register'
+  ) {
+    return <StoreRegisterPage />
   }
 
   if (
@@ -234,6 +413,16 @@ function App() {
   }
 
   if (
+    currentPath.startsWith('/seller/products/') &&
+    currentPath !== '/seller/products' &&
+    currentPath !== '/seller/products/create' &&
+    !currentPath.startsWith('/seller/products/edit')
+  ) {
+    const productId = currentPath.replace('/seller/products/', '')
+    return <ProductDetailPage productId={productId} />
+  }
+
+  if (
     currentPath === '/seller/orders' ||
     currentPath === '/seller/order-management'
   ) {
@@ -241,8 +430,15 @@ function App() {
   }
 
   if (
-    currentPath === '/seller/products' ||
     currentPath === '/seller/inventory' ||
+    currentPath === '/seller/inventory-management' ||
+    currentPath === '/seller/stock'
+  ) {
+    return <SellerInventoryPage />
+  }
+
+  if (
+    currentPath === '/seller/products' ||
     currentPath === '/seller/product-list' ||
     currentPath === '/seller/products-management'
   ) {
@@ -264,6 +460,23 @@ function App() {
     currentPath === '/seller/auctions-management'
   ) {
     return <SellerAuctionsPage />
+  }
+
+  if (
+    currentPath === '/seller/promotions' ||
+    currentPath === '/seller/vouchers' ||
+    currentPath === '/seller/coupons' ||
+    currentPath === '/seller/promotion-management'
+  ) {
+    return <SellerPromotionManagementPage />
+  }
+
+  if (
+    currentPath === '/seller/wallet' ||
+    currentPath === '/seller/wallets' ||
+    currentPath === '/seller/revenue-wallet'
+  ) {
+    return <SellerWalletPage />
   }
 
   if (
@@ -290,6 +503,15 @@ function App() {
     return <VerifyEmailPage />
   }
 
+  // Notification Center Route
+  if (
+    currentPath === '/notifications' ||
+    currentPath === '/notification-center' ||
+    currentPath === '/notification'
+  ) {
+    return <NotificationCenterPage />
+  }
+
   // User Profile & Reputation Center Route
   if (
     currentPath === '/profile' ||
@@ -299,28 +521,72 @@ function App() {
     return <UserProfilePage />
   }
 
+  // Buyer Wallet Route
+  if (
+    currentPath === '/wallet' ||
+    currentPath === '/wallets' ||
+    currentPath === '/user/wallet' ||
+    currentPath === '/my-wallet'
+  ) {
+    return <BuyerWalletPage />
+  }
+
+  // Wallet Top-up Result Route (VNPAY return / redirect)
+  if (
+    currentPath === '/wallet/top-up-result' ||
+    currentPath === '/wallet/result' ||
+    currentPath === '/wallet/payment/result' ||
+    currentPath.startsWith('/wallet/top-up-result')
+  ) {
+    return <WalletTopUpResultPage />
+  }
+
   // Live Auction Room Route
   if (currentPath.startsWith('/auctions/') && currentPath !== '/auctions') {
     const auctionId = currentPath.replace('/auctions/', '')
     return <LiveAuctionRoomPage auctionId={auctionId} />
   }
 
+  // Auction Discovery Hub (/auctions)
   if (
     currentPath === '/auctions' ||
+    currentPath === '/auction-discovery' ||
+    currentPath === '/auctions-discovery'
+  ) {
+    return <AuctionDiscoveryPage />
+  }
+
+  // Live Auction Room Direct Route
+  if (
     currentPath === '/live-auction' ||
     currentPath === '/live'
   ) {
     return <LiveAuctionRoomPage />
   }
 
+  // Dedicated Commerce Checkout & Payment Flow
+  if (
+    currentPath === '/checkout' ||
+    currentPath === '/commerce/checkout' ||
+    currentPath === '/payment/qr'
+  ) {
+    return <CheckoutPage />
+  }
+
+  // Payment Result Route (VNPAY return / redirect)
+  if (currentPath === '/payment/result' || currentPath.startsWith('/payment/result')) {
+    return <PaymentResultPage />
+  }
+
   // Shopping Cart & Escrow Checkout Route
-  if (currentPath === '/cart' || currentPath === '/checkout') {
+  if (currentPath === '/cart') {
     return <ShoppingCartPage />
   }
 
   // Nexus Orders & Bids History Route
   if (
     currentPath === '/orders' ||
+    currentPath === '/order' ||
     currentPath === '/orders/history' ||
     currentPath === '/bids' ||
     currentPath === '/collector/orders'
@@ -329,8 +595,11 @@ function App() {
   }
 
   // Order Detail & Shipment Tracking Route
-  if (currentPath.startsWith('/orders/') && currentPath !== '/orders') {
-    const orderId = currentPath.replace('/orders/', '')
+  if (
+    (currentPath.startsWith('/orders/') && currentPath !== '/orders') ||
+    (currentPath.startsWith('/order/') && currentPath !== '/order')
+  ) {
+    const orderId = currentPath.replace(/^\/orders?\//, '')
     return <OrderDetailPage orderId={orderId} />
   }
 
@@ -343,7 +612,8 @@ function App() {
 
   // Product Detail Route
   if (currentPath.startsWith('/products/') && currentPath !== '/products') {
-    const productId = currentPath.replace('/products/', '')
+    const rawParam = currentPath.replace('/products/', '')
+    const productId = extractProductId(rawParam)
     return <ProductDetailPage productId={productId} />
   }
 
@@ -365,16 +635,42 @@ function App() {
     return <LoginPage />
   }
 
-  // Product List / Catalog Route
-  if (
-    currentPath === '/products' ||
-    currentPath === '/' ||
-    currentPath === '/marketplace'
-  ) {
+  // Home / Landing Page Route
+  if (currentPath === '/' || currentPath === '/home') {
+    return <HomePage />
+  }
+
+  // Private Sales & Private Treaty Route
+  if (currentPath === '/private-sales' || currentPath === '/private-treaty') {
+    return <PrivateSalesPage />
+  }
+
+  // Canonical redirect: /marketplace -> /products
+  if (currentPath === '/marketplace') {
+    window.history.replaceState({}, '', '/products')
     return <ProductListPage />
   }
 
-  return <LoginPage />
+  // Product List / Catalog Route
+  if (currentPath === '/products') {
+    return <ProductListPage />
+  }
+
+  // Fallback for public / unmatched routes: render Home, never force login
+  if (currentUser?.role === ROLES.ADMIN) {
+    return <AdminDashboard />
+  }
+  if (currentUser?.role === ROLES.SELLER) {
+    return <SellerDashboardPage />
+  }
+  return <HomePage />
+}
+
+  return (
+    <Suspense fallback={<PageFallback />}>
+      {renderCurrentRoute()}
+    </Suspense>
+  )
 }
 
 export default App

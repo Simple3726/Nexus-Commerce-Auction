@@ -1,4 +1,6 @@
-<div xmlns:th="http://www.thymeleaf.org">
-    <h2 th:text="${headline != null ? headline : subject}" style="font-size: 18px; color: #0f172a; margin-top: 0;">Notification</h2>
-    <p th:utext="${content}" style="line-height: 1.6; color: #334155;">Notification Content</p>
+<div xmlns:th="http://www.thymeleaf.org" style="margin-bottom: 24px;">
+    <h2 th:text="${headline != null ? headline : subject}" style="font-size: 20px; font-weight: 800; color: #111827; margin: 0 0 12px 0;">Notification</h2>
+    <div class="info-card">
+        <div th:utext="${content}" style="line-height: 1.6; color: #334155; font-size: 14px;">Notification Content</div>
+    </div>
 </div>

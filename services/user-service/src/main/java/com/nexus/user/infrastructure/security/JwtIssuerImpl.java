@@ -37,6 +37,9 @@ public class JwtIssuerImpl implements JwtIssuer {
     // TTL mặc định của Refresh Token: 7 ngày (đồng bộ với Use Case Spec)
     private static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(7);
 
+    // In-memory fallback for local dev when Redis is not running
+    private static final java.util.Map<String, String> localRefreshTokenStore = new java.util.concurrent.ConcurrentHashMap<>();
+
     // Dependencies
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JwtIssuerImpl.class);
     private final JwtEncoder          jwtEncoder;         // Nimbus – ký JWT bằng RSA Private Key
@@ -79,14 +82,30 @@ public class JwtIssuerImpl implements JwtIssuer {
         Instant now = Instant.now();
 
         // 2. Tạo JWT claims
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
                 .issuer("nexus-user-service")                           // iss: định danh issuer
                 .issuedAt(now)                                          // iat
                 .expiresAt(now.plusSeconds(accessTokenTtlSeconds))      // exp
                 .subject(user.getId().toString())                       // sub = userId (UUID string)
                 .claim("email", user.getEmail())
-                .claim("role", user.getRole())
-                .build();
+                .claim("role", user.getRole());
+
+        if (user.getFullName() != null && !user.getFullName().isBlank()) {
+            claimsBuilder.claim("name", user.getFullName());
+            claimsBuilder.claim("fullName", user.getFullName());
+        }
+        if (user.getAlias() != null && !user.getAlias().isBlank()) {
+            claimsBuilder.claim("alias", user.getAlias());
+        }
+        if (user.getAvatarUrl() != null && !user.getAvatarUrl().isBlank()) {
+            // NEVER put large base64 data URIs into JWT claims, as they bloat the Authorization header to 100KB+
+            // and cause Tomcat/Node/Vite to reject every single request with HTTP 400 Bad Request or HTTP 431!
+            if (!user.getAvatarUrl().startsWith("data:") && user.getAvatarUrl().length() < 1000) {
+                claimsBuilder.claim("avatar", user.getAvatarUrl());
+            }
+        }
+
+        JwtClaimsSet claims = claimsBuilder.build();
 
         // 3. Ký JWT bằng thuật toán RS256 (Nimbus dùng Private Key từ JWKSource)
         String accessToken = jwtEncoder.encode(
@@ -127,6 +146,10 @@ public class JwtIssuerImpl implements JwtIssuer {
             storedValue = redisTemplate.opsForValue().get(redisKey);
         } catch (Exception e) {
             log.warn("Redis unavailable during token refresh: {}", e.getMessage());
+        }
+
+        if (storedValue == null) {
+            storedValue = localRefreshTokenStore.get(refreshToken);
         }
 
         if (storedValue == null) {
@@ -172,6 +195,7 @@ public class JwtIssuerImpl implements JwtIssuer {
      */
     @Override
     public void revoke(String refreshToken) {
+        localRefreshTokenStore.remove(refreshToken);
         // Xóa key khỏi Redis. Nếu token không tồn tại (đã hết hạn) → không làm gì thêm.
         try {
             redisTemplate.delete(RT_PREFIX + refreshToken);
@@ -199,6 +223,7 @@ public class JwtIssuerImpl implements JwtIssuer {
         String redisKey     = RT_PREFIX + refreshToken;
         String redisValue   = userId.toString() + ":" + role;
 
+        localRefreshTokenStore.put(refreshToken, redisValue);
         try {
             redisTemplate.opsForValue().set(redisKey, redisValue, REFRESH_TOKEN_TTL);
         } catch (Exception e) {

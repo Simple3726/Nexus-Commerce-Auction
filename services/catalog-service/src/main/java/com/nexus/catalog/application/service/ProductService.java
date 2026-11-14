@@ -9,7 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.util.UUID;
 
-public interface ProductService {
+public interface ProductService extends ProductVariantService {
 
     ProductListEnvelope getProductCards(Integer page, Integer limit, String sort);
 
@@ -24,6 +24,12 @@ public interface ProductService {
     }
 
     PublicProductDetailResponse getProductById(UUID id, UUID currentUserId, boolean isAdmin);
+
+    default com.nexus.catalog.application.dto.response.ProductSellerResponse getProductSellerInfo(UUID productId) {
+        return getProductSellerInfo(productId, null, false);
+    }
+
+    com.nexus.catalog.application.dto.response.ProductSellerResponse getProductSellerInfo(UUID productId, UUID currentUserId, boolean isAdmin);
 
     ProductResponse updateProduct(UUID id, UUID currentUserId, boolean isAdmin, UpdateProductRequest request);
 

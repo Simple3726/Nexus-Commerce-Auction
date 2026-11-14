@@ -21,7 +21,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -65,7 +64,7 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/register successfully returns HTTP 201 and ApiResponse envelope")
+    @DisplayName("POST /api/v1/auth/register (Step 1) successfully returns HTTP 200 and OTP sent message")
     void register_Success() throws Exception {
         RegisterRequest req = new RegisterRequest(
                 "Jane Doe",
@@ -86,10 +85,62 @@ class AuthControllerTest {
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isCreated())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Verification OTP code has been sent to your email. Please verify within 10 minutes."))
                 .andExpect(jsonPath("$.data.email").value("thib@example.com"))
                 .andExpect(jsonPath("$.data.role").value("BUYER"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/register/verify (Step 2) successfully returns HTTP 201 Created and official RegisterResponse")
+    void verifyRegistration_Success() throws Exception {
+        VerifyRegistrationRequest req = new VerifyRegistrationRequest("thib@example.com", "654321");
+        String userId = UUID.randomUUID().toString();
+        RegisterResponse res = new RegisterResponse(userId, "thib@example.com", "BUYER");
+
+        when(authService.verifyRegistration(any(VerifyRegistrationRequest.class))).thenReturn(res);
+
+        mockMvc.perform(post("/api/v1/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Registration verified and account created successfully"))
+                .andExpect(jsonPath("$.data.userId").value(userId))
+                .andExpect(jsonPath("$.data.email").value("thib@example.com"))
+                .andExpect(jsonPath("$.data.role").value("BUYER"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/register/verify with invalid OTP returns HTTP 400 and USR_REGISTRATION_OTP_INVALID")
+    void verifyRegistration_InvalidOtp_ReturnsBadRequest() throws Exception {
+        VerifyRegistrationRequest req = new VerifyRegistrationRequest("thib@example.com", "000000");
+
+        when(authService.verifyRegistration(any(VerifyRegistrationRequest.class)))
+                .thenThrow(new BusinessException(UserErrorCode.USR_REGISTRATION_OTP_INVALID));
+
+        mockMvc.perform(post("/api/v1/auth/register/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("USR_REGISTRATION_OTP_INVALID"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/register/resend-otp successfully returns HTTP 200")
+    void resendRegistrationOtp_Success() throws Exception {
+        ResendRegistrationOtpRequest req = new ResendRegistrationOtpRequest("thib@example.com");
+
+        mockMvc.perform(post("/api/v1/auth/register/resend-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("A new 6-digit verification code has been sent to your email"));
+
+        org.mockito.Mockito.verify(authService).resendRegistrationOtp(any(ResendRegistrationOtpRequest.class));
     }
 
     @Test

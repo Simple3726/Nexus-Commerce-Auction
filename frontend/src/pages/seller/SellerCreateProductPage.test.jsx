@@ -11,138 +11,171 @@ describe('SellerCreateProductPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.localStorage.clear()
+    window.sessionStorage.clear()
   })
 
   it('renders create product header, form sections and action buttons', () => {
     render(<SellerCreateProductPage />)
 
-    expect(screen.getByText('Create New Product')).toBeInTheDocument()
-    expect(screen.getByText('Basic Information')).toBeInTheDocument()
-    expect(screen.getByText('Variants')).toBeInTheDocument()
-    expect(screen.getByText('Pricing')).toBeInTheDocument()
-    expect(screen.getByText('Cancel')).toBeInTheDocument()
-    expect(screen.getByText('Save as Draft')).toBeInTheDocument()
-    expect(screen.getByText('Save & Publish Product')).toBeInTheDocument()
+    expect(screen.getAllByText('Tạo sản phẩm mới').length).toBeGreaterThan(0)
+    expect(screen.getByText('Thông tin cơ bản')).toBeInTheDocument()
+    expect(screen.getByText('Phân loại & Biến thể')).toBeInTheDocument()
+    expect(screen.getByText('Định giá & Vận chuyển')).toBeInTheDocument()
+    expect(screen.getByText('Phân loại & Tổ chức')).toBeInTheDocument()
+    expect(screen.getByText('Hình ảnh sản phẩm')).toBeInTheDocument()
+    expect(screen.getByText('Hủy')).toBeInTheDocument()
+    expect(screen.getByText('Lưu bản nháp')).toBeInTheDocument()
+    expect(screen.getByText('Lưu & Đăng bán sản phẩm')).toBeInTheDocument()
+  })
+
+  it('renders GHN packaging weight and parcel dimension inputs with live volumetric weight preview', () => {
+    render(<SellerCreateProductPage />)
+
+    expect(
+      screen.getByText(/Đóng gói & Kích thước vận chuyển \(Cơ sở tính phí GHN\)/i)
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/Cân nặng sau đóng gói/i)).toHaveValue(500)
+    expect(screen.getByLabelText(/Chiều dài kiện hàng/i)).toHaveValue(20)
+    expect(screen.getByLabelText(/Chiều rộng kiện hàng/i)).toHaveValue(15)
+    expect(screen.getByLabelText(/Chiều cao kiện hàng/i)).toHaveValue(10)
+
+    // Change weight to 2500g
+    const weightInput = screen.getByLabelText(/Cân nặng sau đóng gói/i)
+    fireEvent.change(weightInput, { target: { value: '2500' } })
+    expect(weightInput).toHaveValue(2500)
   })
 
   it('shows validation error toast when required product name is empty', () => {
     render(<SellerCreateProductPage />)
 
-    const nameInput = screen.getByPlaceholderText(
-      /e\.g\., Sony WH-1000XM5 Wireless Noise Cancelling Headphones/i
-    )
-
-    // Clear product name
-    fireEvent.change(nameInput, { target: { value: '' } })
-
-    const publishButton = screen.getByText('Save & Publish Product')
+    const publishButton = screen.getByText('Lưu & Đăng bán sản phẩm')
     fireEvent.click(publishButton)
 
-    expect(screen.getByText('Please enter product name!')).toBeInTheDocument()
+    expect(screen.getByText('Vui lòng nhập tên sản phẩm!')).toBeInTheDocument()
   })
 
-  it('saves product as draft when clicking Save as Draft button', () => {
+  it('shows validation error toast when price is missing or 0', () => {
     render(<SellerCreateProductPage />)
 
-    const draftButton = screen.getByText('Save as Draft')
+    const nameInput = screen.getByPlaceholderText(
+      /VD: Tai nghe chống ồn không dây Sony WH-1000XM5/i
+    )
+    fireEvent.change(nameInput, { target: { value: 'Mechanical Keyboard Test' } })
+
+    const publishButton = screen.getByText('Lưu & Đăng bán sản phẩm')
+    fireEvent.click(publishButton)
+
+    expect(screen.getByText('Vui lòng nhập giá bán hợp lệ lớn hơn 0!')).toBeInTheDocument()
+  })
+
+  it('saves product as draft when clicking Save as Draft button with product title', async () => {
+    render(<SellerCreateProductPage />)
+
+    const nameInput = screen.getByPlaceholderText(
+      /VD: Tai nghe chống ồn không dây Sony WH-1000XM5/i
+    )
+    fireEvent.change(nameInput, { target: { value: 'Draft Mechanical Keyboard' } })
+
+    const draftButton = screen.getByText('Lưu bản nháp')
     fireEvent.click(draftButton)
 
     expect(
-      screen.getByText(
-        'Draft saved successfully! Redirecting to products list...'
-      )
+      await screen.findByText('Đã lưu bản nháp thành công! Đang chuyển hướng về danh sách sản phẩm...')
     ).toBeInTheDocument()
   })
 
-  it('successfully publishes product and displays success notification', () => {
+  it('successfully publishes product when valid name and price are entered', async () => {
     render(<SellerCreateProductPage />)
 
-    const publishButton = screen.getByText('Save & Publish Product')
+    const nameInput = screen.getByPlaceholderText(
+      /VD: Tai nghe chống ồn không dây Sony WH-1000XM5/i
+    )
+    fireEvent.change(nameInput, { target: { value: 'Keychron Q1 Pro Wireless' } })
+
+    const priceInputs = screen.getAllByPlaceholderText('350.000')
+    fireEvent.change(priceInputs[priceInputs.length - 1], { target: { value: '4500000' } })
+
+    const publishButton = screen.getByText('Lưu & Đăng bán sản phẩm')
     fireEvent.click(publishButton)
 
     expect(
-      screen.getByText(
-        'Product saved and published successfully! Redirecting...'
-      )
+      await screen.findByText('Đã lưu và đăng bán sản phẩm thành công! Đang chuyển hướng...')
     ).toBeInTheDocument()
   })
 
-  it('renders specialized Real Estate card and hides variants when Real Estate category is selected', () => {
+  it('renders standard product variants card and allow selecting condition', () => {
     render(<SellerCreateProductPage />)
 
-    // Open category dropdown
-    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
-    fireEvent.click(categoryBtn)
-
-    // Select Real Estate category
-    const realEstateOption = screen.getByText(/Real Estate > Properties & Apartments/i)
-    fireEvent.click(realEstateOption)
-
-    // Expect Real Estate specs card to appear
+    expect(screen.getByText('Phân loại & Biến thể')).toBeInTheDocument()
     expect(
-      screen.getByText('Property Specifications & Details')
+      screen.getByText(/Thiết lập mã SKU, giá bán, thuộc tính phân loại/i)
     ).toBeInTheDocument()
-    expect(screen.getByText('Real Estate')).toBeInTheDocument()
-    expect(screen.getByText(/Usable Area \(m²\)/i)).toBeInTheDocument()
 
-    // Variants section should be hidden for real estate
-    expect(screen.queryByText('Variants')).not.toBeInTheDocument()
+    // Condition options
+    expect(screen.getByRole('button', { name: 'Mới 100%' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đã qua sử dụng' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tân trang (Like New)' })).toBeInTheDocument()
   })
 
-  it('renders specialized Job card when Jobs category is selected', () => {
+  it('renders standard Organization card with Category and Brand fields', () => {
     render(<SellerCreateProductPage />)
 
-    // Open category dropdown
-    const categoryBtn = screen.getByText(/Electronics > Audio > Headphones/i)
-    fireEvent.click(categoryBtn)
-
-    // Select Job category
-    const jobOption = screen.getByText(/Jobs & Careers > Recruitment & Employment/i)
-    fireEvent.click(jobOption)
-
-    // Expect Job specs card to appear
-    expect(
-      screen.getByText('Job & Compensation Details')
-    ).toBeInTheDocument()
-    expect(screen.getByText('Careers & Recruitment')).toBeInTheDocument()
-    expect(screen.getByText(/Salary Range \/ Compensation/i)).toBeInTheDocument()
+    expect(screen.getByText('Phân loại & Tổ chức')).toBeInTheDocument()
+    expect(screen.getAllByText(/Danh mục/i).length).toBeGreaterThan(0)
+    expect(screen.getByText('Thương hiệu')).toBeInTheDocument()
+    expect(screen.getByText('Kiểu dáng / Dòng sản phẩm')).toBeInTheDocument()
   })
 
-  it('dynamically adapts right sidebar cards (status, organization, media) for Real Estate and Jobs', () => {
+  it('renders initial stock and free-text variant attributes without pre-filled defaults', () => {
     render(<SellerCreateProductPage />)
 
-    // Initially standard product
-    expect(screen.getByText('Product Status')).toBeInTheDocument()
-    expect(screen.getByText('Organization')).toBeInTheDocument()
-    expect(screen.getByText('Product Media')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Sony')).toBeInTheDocument()
+    expect(screen.getByText('Phân loại & Biến thể')).toBeInTheDocument()
+    expect(screen.getAllByText(/Tồn kho ban đầu/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Thuộc tính biến thể/i).length).toBeGreaterThan(0)
 
-    // Switch to Real Estate via listing type pill
-    const realEstateTab = screen.getByRole('button', { name: /Real Estate & Properties/i })
-    fireEvent.click(realEstateTab)
+    const skuInput = screen.getByPlaceholderText('VD: NX-WHXM5-BLK')
+    expect(skuInput.value).toBe('')
 
-    expect(screen.getByText('Listing Status')).toBeInTheDocument()
-    expect(screen.getByText('Developer & Classification')).toBeInTheDocument()
-    expect(screen.getByText('Property & Floorplan Media')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Masterise Homes')).toBeInTheDocument()
+    const nameInput = screen.getByPlaceholderText('VD: Đen, 128GB...')
+    expect(nameInput.value).toBe('')
 
-    // Switch to Jobs via listing type pill
-    const jobTab = screen.getByRole('button', { name: /Jobs & Careers/i })
-    fireEvent.click(jobTab)
+    fireEvent.change(nameInput, { target: { value: 'Matte Black' } })
+    expect(screen.getByDisplayValue('Matte Black')).toBeInTheDocument()
+  })
 
-    expect(screen.getByText('Job Posting Status')).toBeInTheDocument()
-    expect(screen.getByText('Company & Industry Classification')).toBeInTheDocument()
-    expect(screen.getByText('Company & Workplace Media')).toBeInTheDocument()
-    expect(screen.getAllByDisplayValue('NEXUS ENTERPRISE GROUP INC.')).toHaveLength(2)
+  it('opens variant attribute dropdown to select common suggested options and add custom values', () => {
+    render(<SellerCreateProductPage />)
 
-    // Switch back to Products
-    const productTab = screen.getByRole('button', { name: /Products & Auctions/i })
-    fireEvent.click(productTab)
+    // Click the Color dropdown trigger
+    const colorTrigger = screen.getByText('Chọn màu sắc từ danh sách...')
+    fireEvent.click(colorTrigger)
 
-    expect(screen.getByText('Product Status')).toBeInTheDocument()
-    expect(screen.getByText('Organization')).toBeInTheDocument()
-    expect(screen.getByText('Product Media')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Sony')).toBeInTheDocument()
+    expect(screen.getByText('TÙY CHỌN MÀU SẮC GỢI Ý:')).toBeInTheDocument()
+
+    // Select a common suggested color
+    const blackOption = screen.getByRole('button', { name: 'Black' })
+    fireEvent.click(blackOption)
+
+    // Add a custom color via top input bar
+    const customColorInput = screen.getByPlaceholderText('Thêm màu sắc mới...')
+    fireEvent.change(customColorInput, { target: { value: 'Cyber Neon' } })
+    fireEvent.keyDown(customColorInput, { key: 'Enter' })
+
+    expect(screen.getAllByText('Cyber Neon').length).toBeGreaterThan(0)
+  })
+
+  it('allows adding custom variant attribute columns via Add Other Attribute menu', () => {
+    render(<SellerCreateProductPage />)
+
+    const addOtherBtn = screen.getByText('Thêm thuộc tính khác')
+    fireEvent.click(addOtherBtn)
+
+    expect(screen.getByText('THUỘC TÍNH BỔ SUNG PHỔ BIẾN:')).toBeInTheDocument()
+
+    const customAttrInput = screen.getByPlaceholderText('Tên thuộc tính mới...')
+    fireEvent.change(customAttrInput, { target: { value: 'Switch Type' } })
+    fireEvent.keyDown(customAttrInput, { key: 'Enter' })
+
+    expect(screen.getByText('Switch Type')).toBeInTheDocument()
   })
 })
-

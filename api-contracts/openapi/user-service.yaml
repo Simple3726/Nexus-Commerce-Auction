@@ -167,6 +167,72 @@ paths:
                     items:
                       type: object
 
+  /api/v1/auth/register/verify:
+    post:
+      summary: Verify registration OTP and activate user account
+      operationId: verifyRegistrationOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otpCode]
+              properties:
+                email:
+                  type: string
+                  format: email
+                otpCode:
+                  type: string
+                  example: "123456"
+      responses:
+        "200":
+          description: OTP verified and account persisted
+
+  /api/v1/users/me:
+    get:
+      summary: Get authenticated user profile, addresses, and seller store status
+      operationId: getMyProfile
+      responses:
+        "200":
+          description: Current user profile
+    put:
+      summary: Update authenticated user personal profile
+      operationId: updateMyProfile
+      responses:
+        "200":
+          description: Profile updated successfully
+
+  /api/v1/wallets/me:
+    get:
+      summary: Get dual-wallet balance (available & escrow) and transaction history
+      operationId: getMyWallet
+      responses:
+        "200":
+          description: Wallet balance and recent transactions
+
+  /api/v1/support-tickets:
+    get:
+      summary: List support tickets with two-way message threads
+      operationId: getSupportTickets
+      responses:
+        "200":
+          description: Paginated support tickets
+    post:
+      summary: Create a new support ticket
+      operationId: createSupportTicket
+      responses:
+        "201":
+          description: Support ticket created
+
+  /api/v1/admin/audit-logs:
+    get:
+      summary: Query system audit logs and event trail for Admin console
+      operationId: getAdminAuditLogs
+      responses:
+        "200":
+          description: Paginated admin audit logs
+
 components:
   schemas:
     RegisterData:

@@ -1,0 +1,92 @@
+-- V14: Seed standard 3-level GLOBAL category taxonomy tree (synchronized with Supabase Cloud UUIDs)
+-- 1. Ensure existing V1 root category has GLOBAL scope and standard name so child categories pass trg_categories_scope_context
+UPDATE categories
+SET scope = 'GLOBAL',
+    name = 'Haute Horology & Timepieces',
+    status = 'ACTIVE'
+WHERE id = '00000000-0000-0000-0000-000000000001';
+
+-- 2. Level 1: Master Global Categories (parent_id IS NULL)
+INSERT INTO categories (id, name, level, status, parent_id, scope, seller_id)
+VALUES
+    ('00000000-0000-0000-0000-000000000001', 'Haute Horology & Timepieces', 1, 'ACTIVE', NULL, 'GLOBAL', NULL),
+    ('00000000-0000-0000-0000-000000000002', 'Precision Audio & Studio Gear', 1, 'ACTIVE', NULL, 'GLOBAL', NULL),
+    ('00000000-0000-0000-0000-000000000003', 'Bespoke Keyboards & Peripherals', 1, 'ACTIVE', NULL, 'GLOBAL', NULL),
+    ('151dd1f5-ed4c-4043-9aac-95ca45084276', 'Electronic', 1, 'ACTIVE', NULL, 'GLOBAL', NULL),
+    ('50000000-0000-0000-0000-000000000001', 'Fashion & Luxury Apparel', 1, 'ACTIVE', NULL, 'GLOBAL', NULL),
+    ('60000000-0000-0000-0000-000000000001', 'Home & Living', 1, 'ACTIVE', NULL, 'GLOBAL', NULL)
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name,
+    level = EXCLUDED.level,
+    status = EXCLUDED.status,
+    scope = EXCLUDED.scope;
+
+-- 3. Level 2: Sub-Categories (parent_id points to Level 1)
+INSERT INTO categories (id, name, level, status, parent_id, scope, seller_id)
+VALUES
+    -- Haute Horology & Timepieces
+    ('10000000-0000-0000-0000-000000000001', 'Luxury Watches', 2, 'ACTIVE', '00000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    -- Precision Audio & Studio Gear
+    ('20000000-0000-0000-0000-000000000001', 'Audio Equipment', 2, 'ACTIVE', '00000000-0000-0000-0000-000000000002', 'GLOBAL', NULL),
+    -- Bespoke Keyboards & Peripherals
+    ('30000000-0000-0000-0000-000000000001', 'Custom Keyboards', 2, 'ACTIVE', '00000000-0000-0000-0000-000000000003', 'GLOBAL', NULL),
+    -- Electronic
+    ('07c88e52-02b6-4bcc-8fd4-97d097a699fe', 'Phone', 2, 'ACTIVE', '151dd1f5-ed4c-4043-9aac-95ca45084276', 'GLOBAL', NULL),
+    ('40000000-0000-0000-0000-000000000001', 'Cameras & Optics', 2, 'ACTIVE', '151dd1f5-ed4c-4043-9aac-95ca45084276', 'GLOBAL', NULL),
+    -- Fashion & Luxury Apparel
+    ('50000000-0000-0000-0000-000000000002', 'Men''s Fashion', 2, 'ACTIVE', '50000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('50000000-0000-0000-0000-000000000006', 'Women''s Fashion', 2, 'ACTIVE', '50000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('50000000-0000-0000-0000-000000000009', 'Footwear & Sneakers', 2, 'ACTIVE', '50000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    -- Home & Living
+    ('60000000-0000-0000-0000-000000000002', 'Interior Decor', 2, 'ACTIVE', '60000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('60000000-0000-0000-0000-000000000005', 'Kitchenware & Dining', 2, 'ACTIVE', '60000000-0000-0000-0000-000000000001', 'GLOBAL', NULL)
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name,
+    level = EXCLUDED.level,
+    status = EXCLUDED.status,
+    parent_id = EXCLUDED.parent_id,
+    scope = EXCLUDED.scope;
+
+-- 4. Level 3: Specialized Classifications (parent_id points to Level 2)
+INSERT INTO categories (id, name, level, status, parent_id, scope, seller_id)
+VALUES
+    -- Luxury Watches (10000000-0000-0000-0000-000000000001)
+    ('10000000-0000-0000-0000-000000000002', 'Mechanical Chronographs', 3, 'ACTIVE', '10000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('10000000-0000-0000-0000-000000000003', 'Automatic Timepieces', 3, 'ACTIVE', '10000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('10000000-0000-0000-0000-000000000004', 'Diver 300m+', 3, 'ACTIVE', '10000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    -- Audio Equipment (20000000-0000-0000-0000-000000000001)
+    ('20000000-0000-0000-0000-000000000002', 'Headphones & Earphones', 3, 'ACTIVE', '20000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('20000000-0000-0000-0000-000000000003', 'Studio Monitors', 3, 'ACTIVE', '20000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('20000000-0000-0000-0000-000000000004', 'DACs & Amplifiers', 3, 'ACTIVE', '20000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    -- Custom Keyboards (30000000-0000-0000-0000-000000000001)
+    ('30000000-0000-0000-0000-000000000002', 'Custom Mechanical Keyboards', 3, 'ACTIVE', '30000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('30000000-0000-0000-0000-000000000003', 'Keycaps & Switches', 3, 'ACTIVE', '30000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('30000000-0000-0000-0000-000000000004', 'Hot-Swap DIY Kits', 3, 'ACTIVE', '30000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    -- Phone (07c88e52-02b6-4bcc-8fd4-97d097a699fe)
+    ('5f82b5cc-6d78-49a3-91ab-16bd63f85e0a', 'Android', 3, 'ACTIVE', '07c88e52-02b6-4bcc-8fd4-97d097a699fe', 'GLOBAL', NULL),
+    ('b4ab4f30-4089-413d-ba99-0a2aee4ec89f', 'Apple', 3, 'ACTIVE', '07c88e52-02b6-4bcc-8fd4-97d097a699fe', 'GLOBAL', NULL),
+    ('5e7709d8-2624-4fcc-9fe9-88b29fa510d1', 'Samsung', 3, 'ACTIVE', '07c88e52-02b6-4bcc-8fd4-97d097a699fe', 'GLOBAL', NULL),
+    -- Cameras & Optics (40000000-0000-0000-0000-000000000001)
+    ('40000000-0000-0000-0000-000000000002', 'Sony (Alpha / Mirrorless / Lenses)', 3, 'ACTIVE', '40000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('40000000-0000-0000-0000-000000000003', 'Canon (EOS R / Cinema EOS)', 3, 'ACTIVE', '40000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    ('40000000-0000-0000-0000-000000000004', 'Fujifilm & Nikon', 3, 'ACTIVE', '40000000-0000-0000-0000-000000000001', 'GLOBAL', NULL),
+    -- Men's Fashion (50000000-0000-0000-0000-000000000002)
+    ('50000000-0000-0000-0000-000000000003', 'Shirts & Polos', 3, 'ACTIVE', '50000000-0000-0000-0000-000000000002', 'GLOBAL', NULL),
+    ('50000000-0000-0000-0000-000000000004', 'Jackets & Outerwear', 3, 'ACTIVE', '50000000-0000-0000-0000-000000000002', 'GLOBAL', NULL),
+    ('50000000-0000-0000-0000-000000000005', 'Pants & Denim', 3, 'ACTIVE', '50000000-0000-0000-0000-000000000002', 'GLOBAL', NULL),
+    -- Women's Fashion (50000000-0000-0000-0000-000000000006)
+    ('50000000-0000-0000-0000-000000000007', 'Dresses & Gowns', 3, 'ACTIVE', '50000000-0000-0000-0000-000000000006', 'GLOBAL', NULL),
+    ('50000000-0000-0000-0000-000000000008', 'Bags & Accessories', 3, 'ACTIVE', '50000000-0000-0000-0000-000000000006', 'GLOBAL', NULL),
+    -- Footwear & Sneakers (50000000-0000-0000-0000-000000000009)
+    ('50000000-0000-0000-0000-000000000010', 'Limited Sneakers', 3, 'ACTIVE', '50000000-0000-0000-0000-000000000009', 'GLOBAL', NULL),
+    -- Interior Decor (60000000-0000-0000-0000-000000000002)
+    ('60000000-0000-0000-0000-000000000003', 'Scented Candles & Essential Oils', 3, 'ACTIVE', '60000000-0000-0000-0000-000000000002', 'GLOBAL', NULL),
+    ('60000000-0000-0000-0000-000000000004', 'Ambient & Decorative Lighting', 3, 'ACTIVE', '60000000-0000-0000-0000-000000000002', 'GLOBAL', NULL),
+    -- Kitchenware & Dining (60000000-0000-0000-0000-000000000005)
+    ('60000000-0000-0000-0000-000000000006', 'Ceramic Tableware & Cups', 3, 'ACTIVE', '60000000-0000-0000-0000-000000000005', 'GLOBAL', NULL)
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name,
+    level = EXCLUDED.level,
+    status = EXCLUDED.status,
+    parent_id = EXCLUDED.parent_id,
+    scope = EXCLUDED.scope;

@@ -1,0 +1,222 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import * as clientModule from './client'
+import {
+  ORDER_STATUS_TABS,
+  canBuyerCancelOrder,
+  normalizeStatusHistoryItem,
+  normalizeOrderDetail,
+  fetchOrderDetail,
+  fetchOrders,
+  cancelOrder,
+  fetchSellerOrders,
+  updateSellerOrderStatus,
+  fetchAdminOrders,
+  updateAdminOrderStatus,
+} from './orders'
+
+describe('orders API client', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('normalizes raw order data with GHN fulfillment, channel type, and audit history', () => {
+    const raw = {
+      orderId: 'uuid-123',
+      orderNumber: 'ORD-2026-001',
+      source: 'AUCTION',
+      status: 'CONFIRMED',
+      totalAmount: 150000,
+      carrierCode: 'GHN',
+      carrierServiceCode: '2',
+      statusLockedByAdmin: false,
+      statusHistory: [
+        {
+          historyId: 'h-1',
+          oldStatus: 'PAID',
+          newStatus: 'CONFIRMED',
+          actorRole: 'SELLER',
+          changedAt: '2026-11-07T10:00:00Z',
+          note: 'Đã kiểm tra tồn kho',
+        },
+      ],
+    }
+    const normalized = normalizeOrderDetail(raw)
+    expect(normalized.id).toBe('uuid-123')
+    expect(normalized.orderNumber).toBe('ORD-2026-001')
+    expect(normalized.status).toBe('CONFIRMED')
+    expect(normalized.orderType).toBe('AUCTION_WIN')
+    expect(normalized.orderTypeLabel).toBe('Đấu giá thắng')
+    expect(normalized.trackingNumber).toBeNull()
+    expect(normalized.carrier.provider).toBe('GHN Express')
+    expect(normalized.carrier.trackingCode).toBeNull()
+    expect(normalized.canCancel).toBe(true)
+    expect(normalized.statusHistory).toHaveLength(1)
+    expect(normalized.statusHistory[0].fromStatusLabel).toContain('Đã thanh toán')
+    expect(normalized.statusHistory[0].toStatusLabel).toContain('Đã xác nhận')
+    expect(normalized.statusHistory[0].actorRoleLabel).toBe('Người bán')
+  })
+
+  it('exposes all 8 fulfillment statuses in ORDER_STATUS_TABS and enforces canBuyerCancelOrder policy', () => {
+    const tabIds = ORDER_STATUS_TABS.map((t) => t.id)
+    expect(tabIds).toEqual([
+      'ALL',
+      'PENDING_PAYMENT',
+      'PAID',
+      'CONFIRMED',
+      'PROCESSING',
+      'SHIPPED',
+      'DELIVERED',
+      'CANCELLED',
+      'REFUNDED',
+    ])
+    expect(canBuyerCancelOrder('CONFIRMED', false)).toBe(true)
+    expect(canBuyerCancelOrder('PROCESSING', false)).toBe(true)
+    expect(canBuyerCancelOrder('CONFIRMED', true)).toBe(false)
+    expect(canBuyerCancelOrder('SHIPPED', false)).toBe(false)
+    expect(canBuyerCancelOrder('DELIVERED', false)).toBe(false)
+
+    const hist = normalizeStatusHistoryItem({
+      oldStatus: 'SHIPPED',
+      newStatus: 'REFUNDED',
+      actorRole: 'ADMIN',
+      changedAt: '2026-11-07T12:00:00Z',
+      note: 'Hòa giải khiếu nại',
+    })
+    expect(hist.actorRoleLabel).toBe('Trọng tài Admin')
+    expect(hist.createdAt).toBe('2026-11-07T12:00:00Z')
+  })
+
+  it('fetchOrders calls /orders with query params', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      data: [{ orderId: 'ord-1', status: 'PENDING_PAYMENT' }],
+    })
+
+    const orders = await fetchOrders({ status: 'PENDING_PAYMENT', page: 2, limit: 10 })
+    expect(spy).toHaveBeenCalledWith('/orders?status=PENDING_PAYMENT&page=2&limit=10', { method: 'GET' })
+    expect(orders).toHaveLength(1)
+    expect(orders[0].id).toBe('ord-1')
+  })
+
+  it('cancelOrder calls PATCH /orders/:id/cancel with reason', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      data: { orderId: 'ord-1', status: 'CANCELLED' },
+    })
+
+    const result = await cancelOrder('ord-1', 'Need to change address')
+    expect(spy).toHaveBeenCalledWith('/orders/ord-1/cancel', {
+      method: 'PATCH',
+      body: JSON.stringify({ reason: 'Need to change address' }),
+    })
+    expect(result.status).toBe('CANCELLED')
+  })
+
+  it('fetchSellerOrders and updateSellerOrderStatus call seller endpoints', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      data: [{ orderId: 's-ord-1', status: 'PROCESSING' }],
+    })
+
+    const list = await fetchSellerOrders({ status: 'PROCESSING' })
+    expect(spy).toHaveBeenCalledWith('/seller/orders?status=PROCESSING&page=1&limit=20', { method: 'GET' })
+    expect(list).toHaveLength(1)
+
+    spy.mockResolvedValueOnce({
+      data: { orderId: 's-ord-1', status: 'SHIPPED' },
+    })
+    const updated = await updateSellerOrderStatus('s-ord-1', 'SHIPPED', 'In transit')
+    expect(spy).toHaveBeenCalledWith('/seller/orders/s-ord-1/status', {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'SHIPPED', note: 'In transit' }),
+    })
+    expect(updated.status).toBe('SHIPPED')
+  })
+
+  it('fetchAdminOrders and updateAdminOrderStatus call admin endpoints', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      data: [{ orderId: 'adm-1', status: 'DELIVERED' }],
+    })
+
+    const list = await fetchAdminOrders()
+    expect(spy).toHaveBeenCalledWith('/admin/orders?page=1&limit=20', { method: 'GET' })
+    expect(list).toHaveLength(1)
+
+    spy.mockResolvedValueOnce({
+      data: { orderId: 'adm-1', status: 'REFUNDED' },
+    })
+    const updated = await updateAdminOrderStatus('adm-1', 'REFUNDED', 'Dispute refund')
+    expect(spy).toHaveBeenCalledWith('/admin/orders/adm-1/status', {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'REFUNDED', note: 'Dispute refund', resumeCarrierSync: false }),
+    })
+    expect(updated.status).toBe('REFUNDED')
+  })
+
+  it('parses serialized JSON shippingAddress strings and deduplicates ward/district segments', () => {
+    const raw = {
+      orderId: 'ord-json-addr',
+      status: 'PENDING_PAYMENT',
+      shippingAddress: JSON.stringify({
+        city: 'Thành phố Hồ Chí Minh',
+        ward: 'Phường Tăng Nhơn Phú',
+        phone: '0369164703',
+        street: 'Đường D2B',
+        country: 'Vietnam',
+        district: 'Phường Tăng Nhơn Phú',
+        fullName: 'Khánh Văn',
+      }),
+    }
+
+    const normalized = normalizeOrderDetail(raw)
+    expect(normalized.destination.recipientName).toBe('Khánh Văn')
+    expect(normalized.destination.phone).toBe('0369164703')
+    expect(normalized.destination.addressLines).toEqual([
+      'Đường D2B',
+      'Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh',
+    ])
+    expect(normalized.shippingAddress).toBe(
+      'Đường D2B, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh'
+    )
+    expect(normalized.receiver.fullName).toBe('Khánh Văn')
+    expect(normalized.receiver.phone).toBe('0369164703')
+  })
+
+  it('resolves real catalog product name and thumbnail when order item holds a generated SKU placeholder', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockImplementation(async (path) => {
+      if (path === '/orders/ord-sku-1') {
+        return {
+          data: {
+            orderId: 'ord-sku-1',
+            status: 'PENDING_PAYMENT',
+            items: [
+              {
+                orderItemId: 'item-1',
+                productId: '30000001-4bea-6000-8000-000000000001',
+                skuCode: 'SKU-30000001-4BEA60-V1',
+                productName: 'Product - SKU-30000001-4bea60-V1',
+                variantName: 'Phiên bản Tiêu chuẩn (Standard)',
+                quantity: 1,
+                unitPrice: 3200000,
+              },
+            ],
+          },
+        }
+      }
+      if (path === '/products/30000001-4bea-6000-8000-000000000001') {
+        return {
+          data: {
+            id: '30000001-4bea-6000-8000-000000000001',
+            name: 'Đồng hồ thông minh NEXUS Watch Series 5',
+            thumbnail: 'https://cdn.nexus.io/watch-s5.jpg',
+          },
+        }
+      }
+      throw new Error(`Unexpected path: ${path}`)
+    })
+
+    const detail = await fetchOrderDetail('ord-sku-1')
+    expect(spy).toHaveBeenCalledWith('/orders/ord-sku-1', { method: 'GET' })
+    expect(spy).toHaveBeenCalledWith('/products/30000001-4bea-6000-8000-000000000001', { method: 'GET' })
+    expect(detail.items[0].title).toBe('Đồng hồ thông minh NEXUS Watch Series 5')
+    expect(detail.items[0].productName).toBe('Đồng hồ thông minh NEXUS Watch Series 5')
+    expect(detail.items[0].image).toBe('https://cdn.nexus.io/watch-s5.jpg')
+  })
+})

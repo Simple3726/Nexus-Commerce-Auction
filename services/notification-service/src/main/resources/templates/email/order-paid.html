@@ -1,14 +1,28 @@
-<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,</p>
+<div style="margin-bottom: 24px;">
+    <div style="margin-bottom: 12px;">
+        <span class="badge-verified">&#10003; Thanh Toán Thành Công &bull; Order Settled</span>
+    </div>
 
-<p>Your order <b th:text="${'#' + orderId}">#ORDER</b> has been paid successfully!</p>
+    <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
+        Xin chào <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,
+    </h2>
 
-<div style="background: #f0fdf4; border-left: 4px solid #22c55e; padding: 16px; margin: 20px 0; border-radius: 4px;">
-    <p style="margin: 0; color: #166534; font-size: 14px;">Total amount paid:</p>
-    <p class="price" style="margin: 4px 0 0 0; color: #16a34a;"><span th:text="${totalAmount != null ? totalAmount : '0'}">0</span> VND</p>
+    <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px;">
+        Đơn hàng <b class="highlight" th:text="${'#' + orderId}">#ORDER</b> của bạn đã được thanh toán thành công qua cổng thanh toán bảo mật.
+    </p>
+
+    <div class="info-card" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
+        <p style="margin: 0; color: #166534; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Tổng số tiền đã quyết toán:</p>
+        <p class="price" style="margin: 6px 0 0 0; color: #15803d; font-size: 26px;">
+            <span th:text="${totalAmount != null ? totalAmount : '0'}">0</span> VND
+        </p>
+    </div>
+
+    <p style="margin: 16px 0 0 0; color: #64748b; font-size: 14px;">
+        Người bán đang tiến hành đóng gói và chuẩn bị kiện hàng theo đúng cam kết SLA. Hệ thống sẽ tiếp tục thông báo khi bưu kiện được bàn giao cho đơn vị vận chuyển.
+    </p>
+
+    <p style="text-align: center; margin-top: 24px;">
+        <a th:href="${orderLink != null ? orderLink : 'http://localhost:5173/orders/' + orderId}" class="button">Xem Chi Tiết Đơn Hàng</a>
+    </p>
 </div>
-
-<p>The seller is packing and preparing your order. We will notify you once your package is handed over to the shipping carrier.</p>
-
-<p style="text-align: center;">
-    <a th:href="${orderLink != null ? orderLink : 'http://localhost:5173/orders/' + orderId}" class="button">View Order Details</a>
-</p>

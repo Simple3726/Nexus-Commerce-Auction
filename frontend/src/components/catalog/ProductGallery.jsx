@@ -1,36 +1,83 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { OutOfStockWatermark } from './OutOfStockWatermark';
 
-export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
-  const defaultImages = [
-    {
-      url: product?.thumbnail || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Main Angle Studio View',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Brushed Titanium View',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=1200&q=80',
-      alt: 'Carbon & Brass View',
-    },
-  ];
+export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOfStock = false }) => {
+  const effectiveOutOfStock = Boolean(
+    isOutOfStock ||
+      product?.stock_quantity === 0 ||
+      product?.quantity_available === 0 ||
+      product?.stock === 0 ||
+      product?.status === 'OUT_OF_STOCK'
+  );
+  const rawImages = (() => {
+    if (!Array.isArray(product?.images) || product.images.length === 0) return [];
+    const mainOnly = product.images.filter((img) => {
+      const u = typeof img === 'string' ? img : (img?.url || img?.imageUrl || img?.image_url || '');
+      return u && !String(u).includes('#variant=');
+    });
+    const source = mainOnly.length > 0 ? mainOnly : product.images;
+    const seen = new Map();
+    const deduped = [];
+    source.forEach((img, i) => {
+      const rawUrl = typeof img === 'string' ? img : (img?.url || img?.imageUrl || img?.image_url || '');
+      const clean = rawUrl ? String(rawUrl).split('#')[0] : '';
+      if (!clean) return;
+      const isPrimary = Boolean(typeof img === 'object' && (img?.isPrimary || img?.is_primary));
+      if (seen.has(clean)) {
+        if (isPrimary) {
+          deduped[seen.get(clean)].isPrimary = true;
+        }
+        return;
+      }
+      seen.set(clean, deduped.length);
+      deduped.push({
+        url: clean,
+        alt: (typeof img === 'object' && img?.alt) || `${product?.name || 'Sản phẩm'} - Ảnh ${i + 1}`,
+        isPrimary,
+      });
+    });
+    return deduped;
+  })();
 
-  const images = product?.images && product.images.length > 0 ? product.images : defaultImages;
-  const [internalActiveIdx, setInternalActiveIdx] = useState(0);
+  const defaultThumbnail =
+    product?.thumbnail || product?.primary_image_url || product?.primaryImageUrl || null;
+
+  const images =
+    rawImages.length > 0
+      ? rawImages
+      : defaultThumbnail
+      ? [{ url: defaultThumbnail, alt: product?.name || 'Ảnh sản phẩm', isPrimary: true }]
+      : [
+          {
+            url: 'https://placehold.co/600x600?text=Nexus+Product',
+            alt: 'Ảnh minh họa sản phẩm',
+          },
+        ];
+
+  const [internalActiveIdx, setInternalActiveIdx] = useState(null);
   const [isWishlisted, setIsWishlisted] = useState(false);
 
   // Zoom state
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomScale, setZoomScale] = useState(2);
 
-  // Determine active image index
+  // Default to the primary image if available in images array
+  const primaryImageIdx = images.findIndex((img) => img.isPrimary);
+  const defaultIdx = primaryImageIdx >= 0 ? primaryImageIdx : 0;
+
+  const cleanUrl = (u) => (typeof u === 'string' ? u.split('#')[0].split('?')[0].trim() : '');
   const matchingIdx = activeImageUrl
-    ? images.findIndex((img) => img.url === activeImageUrl)
+    ? images.findIndex((img) => cleanUrl(img.url) === cleanUrl(activeImageUrl))
     : -1;
-  const activeIdx = matchingIdx >= 0 ? matchingIdx : internalActiveIdx;
-  const currentHeroUrl = activeImageUrl || images[activeIdx]?.url || product?.thumbnail;
-  const currentHeroAlt = images[activeIdx]?.alt || product?.name;
+  const activeIdx =
+    matchingIdx >= 0
+      ? matchingIdx
+      : internalActiveIdx !== null && internalActiveIdx >= 0 && internalActiveIdx < images.length
+      ? internalActiveIdx
+      : defaultIdx;
+  const currentHeroUrl =
+    activeImageUrl || images[activeIdx]?.url || defaultThumbnail || 'https://placehold.co/600x600?text=Nexus+Product';
+  const currentHeroAlt = images[activeIdx]?.alt || product?.name || 'Ảnh sản phẩm';
 
   const handleThumbnailClick = (img, index) => {
     setInternalActiveIdx(index);
@@ -67,26 +114,67 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
     setZoomScale(2);
   };
 
+  const thumbnailsRef = useRef(null);
+  const thumbnailRefs = useRef([]);
+
+  const handleScrollPrev = () => {
+    if (!thumbnailsRef.current) return;
+    const { clientWidth, scrollWidth } = thumbnailsRef.current;
+    if (scrollWidth > clientWidth + 4) {
+      thumbnailsRef.current.scrollBy({ left: -180, behavior: 'smooth' });
+    } else {
+      const prevIdx = activeIdx > 0 ? activeIdx - 1 : images.length - 1;
+      handleThumbnailClick(images[prevIdx], prevIdx);
+    }
+  };
+
+  const handleScrollNext = () => {
+    if (!thumbnailsRef.current) return;
+    const { clientWidth, scrollWidth } = thumbnailsRef.current;
+    if (scrollWidth > clientWidth + 4) {
+      thumbnailsRef.current.scrollBy({ left: 180, behavior: 'smooth' });
+    } else {
+      const nextIdx = activeIdx < images.length - 1 ? activeIdx + 1 : 0;
+      handleThumbnailClick(images[nextIdx], nextIdx);
+    }
+  };
+
+  useEffect(() => {
+    const activeEl = thumbnailRefs.current[activeIdx];
+    const container = thumbnailsRef.current;
+    if (activeEl && container) {
+      const elLeft = activeEl.offsetLeft;
+      const elRight = elLeft + activeEl.offsetWidth;
+      const contLeft = container.scrollLeft;
+      const contRight = contLeft + container.clientWidth;
+
+      if (elLeft < contLeft) {
+        container.scrollTo({ left: Math.max(0, elLeft - 8), behavior: 'smooth' });
+      } else if (elRight > contRight) {
+        container.scrollTo({ left: elRight - container.clientWidth + 8, behavior: 'smooth' });
+      }
+    }
+  }, [activeIdx]);
+
   return (
     <div className="flex flex-col gap-4">
       {/* Primary Showcase Viewport Card */}
       <div
         onClick={toggleZoom}
-        className={`bg-white border border-line rounded-xl overflow-hidden shadow-sm relative group p-6 flex flex-col items-center justify-center aspect-[4/3] bg-gradient-to-b from-white to-surface/50 select-none ${
+        className={`bg-white border border-line rounded-xl overflow-hidden shadow-2xs relative group p-3 sm:p-4 flex flex-col items-center justify-center w-full aspect-square max-h-[410px] sm:max-h-[430px] bg-gradient-to-b from-white to-surface/50 select-none ${
           isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
         }`}
       >
         {/* Top Badges Overlay */}
         <div className="absolute top-4 left-4 z-10 flex items-center gap-2 flex-wrap pointer-events-none">
-          <span className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-semibold text-ink shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-            In Stock
-          </span>
           <span className="inline-flex items-center gap-1 bg-surface/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-medium text-muted">
-            <span className="material-symbols-outlined text-[14px] text-primary">verified_user</span>
-            100% Insured Transit
+            <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">verified_user</span>
+            Bảo hiểm vận chuyển 100%
           </span>
         </div>
+
+        {/* Out-of-Stock Center Watermark */}
+        {effectiveOutOfStock && <OutOfStockWatermark size="lg" />}
 
         {/* Quick Action Buttons */}
         <div
@@ -96,10 +184,10 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           <button
             type="button"
             onClick={() => setIsWishlisted(!isWishlisted)}
-            className={`w-9 h-9 rounded-full bg-white border border-line hover:border-outline-variant flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
-              isWishlisted ? 'text-primary' : 'text-ink hover:text-primary'
+            className={`w-9 h-9 rounded-full bg-white border border-line hover:border-[#E46E2E]/50 flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
+              isWishlisted ? 'text-[#E46E2E]' : 'text-ink hover:text-[#E46E2E]'
             }`}
-            title="Save to Watchlist"
+            title="Lưu vào danh sách theo dõi"
           >
             <span className={`material-symbols-outlined text-[18px] ${isWishlisted ? 'fill' : ''}`}>
               favorite
@@ -112,10 +200,10 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             onClick={toggleZoom}
             className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-all cursor-pointer ${
               isZoomed
-                ? 'bg-primary border-primary text-white ring-2 ring-primary/20 scale-105'
-                : 'bg-white border-line hover:border-outline-variant text-ink hover:text-primary'
+                ? 'bg-[#E46E2E] border-[#E46E2E] text-white ring-2 ring-[#E46E2E]/20 scale-105'
+                : 'bg-white border-line hover:border-[#E46E2E]/50 text-ink hover:text-[#E46E2E]'
             }`}
-            title={isZoomed ? 'Zoom Out / Normal View' : 'Zoom In (+)'}
+            title={isZoomed ? 'Thu nhỏ / Chế độ thường' : 'Phóng to (+)'}
           >
             <span className="material-symbols-outlined text-[18px]">
               {isZoomed ? 'zoom_out' : 'zoom_in'}
@@ -132,8 +220,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
             <button
               type="button"
               onClick={handleZoomOut}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer"
-              title="Zoom Out (-)"
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer"
+              title="Thu nhỏ (-)"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
             </button>
@@ -146,8 +234,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleZoomIn}
               disabled={zoomScale >= 3.5}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-primary transition-colors cursor-pointer disabled:opacity-40"
-              title="Zoom In (+)"
+              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer disabled:opacity-40"
+              title="Phóng to (+)"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
             </button>
@@ -158,7 +246,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
               type="button"
               onClick={handleResetZoom}
               className="w-7 h-7 flex items-center justify-center rounded text-secondary hover:bg-surface hover:text-ink transition-colors cursor-pointer"
-              title="Reset Zoom"
+              title="Đặt lại mức thu phóng"
             >
               <span className="material-symbols-outlined text-[16px]">close</span>
             </button>
@@ -170,62 +258,83 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
           key={currentHeroUrl}
           src={currentHeroUrl}
           alt={currentHeroAlt}
+          onError={(e) => {
+            const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80';
+            if (e.target.src !== placeholder) {
+              e.target.src = placeholder;
+            }
+          }}
           style={{
             transform: isZoomed ? `scale(${zoomScale})` : 'scale(1)',
             transformOrigin: 'center center',
             transition: 'transform 0.25s ease-out',
           }}
-          className="w-full h-full object-contain p-2 max-h-[460px] pointer-events-none will-change-transform"
+          className="w-full h-full object-contain p-1 max-h-[380px] sm:max-h-[400px] pointer-events-none will-change-transform"
         />
       </div>
 
-      {/* Thumbnail Strip Gallery - 3 cols when 3 images */}
-      <div className={`grid ${images.length <= 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-3 lg:gap-4`}>
-        {images.map((img, index) => {
-          const isActive = (activeImageUrl && img.url === activeImageUrl) || (!activeImageUrl && index === activeIdx);
-          return (
-            <button
-              key={index}
-              type="button"
-              onClick={() => handleThumbnailClick(img, index)}
-              className={`group relative aspect-[4/3] bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer ${
-                isActive
-                  ? 'border-2 border-primary ring-2 ring-primary/20 shadow-xs'
-                  : 'border border-line hover:border-outline-variant opacity-80 hover:opacity-100'
-              }`}
-            >
-              <img
-                src={img.url}
-                alt={img.alt}
-                className="w-full h-full object-contain rounded"
-              />
-            </button>
-          );
-        })}
-      </div>
+      {/* Thumbnail Strip Gallery with Prev / Next Navigation Controls */}
+      {images.length > 1 && (
+        <div className="relative flex items-center w-full">
+          {/* Prev Thumbnail Button */}
+          <button
+            type="button"
+            onClick={handleScrollPrev}
+            aria-label="Ảnh trước"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            title="Ảnh trước"
+          >
+            <span className="material-symbols-outlined text-[22px] select-none">chevron_left</span>
+          </button>
 
-      {/* Curated Lot Assurance Banner */}
-      <div className="bg-white border border-line rounded-xl p-4 flex items-center justify-between mt-2 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-surface border border-line flex items-center justify-center text-primary shrink-0">
-            <span className="material-symbols-outlined text-[20px] fill">shield_with_heart</span>
+          {/* Scrollable Thumbnails Track */}
+          <div
+            ref={thumbnailsRef}
+            className="relative flex items-center gap-2.5 overflow-x-auto scrollbar-none py-1 scroll-smooth flex-1 min-w-0"
+          >
+            {images.map((img, index) => {
+              const isActive = index === activeIdx;
+              return (
+                <button
+                  key={index}
+                  ref={(el) => (thumbnailRefs.current[index] = el)}
+                  type="button"
+                  onClick={() => handleThumbnailClick(img, index)}
+                  onMouseEnter={() => handleThumbnailClick(img, index)}
+                  className={`group relative w-18 h-18 sm:w-20 sm:h-20 aspect-square bg-white rounded-lg overflow-hidden p-1.5 transition-all focus:outline-none cursor-pointer shrink-0 ${
+                    isActive
+                      ? 'border-2 border-[#E46E2E] ring-2 ring-[#E46E2E]/20 shadow-xs'
+                      : 'border border-line hover:border-[#E46E2E]/50 opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={img.url}
+                    alt={img.alt}
+                    onError={(e) => {
+                      const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
+                      if (e.target.src !== placeholder) {
+                        e.target.src = placeholder;
+                      }
+                    }}
+                    className="w-full h-full object-contain rounded"
+                  />
+                </button>
+              );
+            })}
           </div>
-          <div>
-            <p className="text-[13px] font-bold text-ink leading-tight">
-              Nexus Vault Authentication Guarantee
-            </p>
-            <p className="text-xs text-secondary mt-0.5">
-              Inspected and sealed with encrypted NFC provenance card before shipping.
-            </p>
-          </div>
+
+          {/* Next Thumbnail Button */}
+          <button
+            type="button"
+            onClick={handleScrollNext}
+            aria-label="Ảnh tiếp theo"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            title="Ảnh tiếp theo"
+          >
+            <span className="material-symbols-outlined text-[22px] select-none">chevron_right</span>
+          </button>
         </div>
-        <a
-          href="#protocol"
-          className="text-xs text-primary hover:underline font-semibold whitespace-nowrap hidden sm:inline ml-4"
-        >
-          View Protocol
-        </a>
-      </div>
+      )}
     </div>
   );
 };

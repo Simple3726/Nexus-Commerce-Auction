@@ -1,0 +1,928 @@
+import { useState, useEffect, useMemo, useCallback } from 'react'
+import { CatalogHeader } from '../../components/layout/CatalogHeader'
+import { CatalogFooter } from '../../components/layout/CatalogFooter'
+import {
+  getWalletByType,
+  getWalletTransactions,
+  initiateTopUp,
+  verifyVnPayReturnDirect,
+  requestWithdrawal,
+  getMyPayouts,
+} from '../../api/wallet'
+import { VIETNAM_BANKS } from '../../api/user'
+import { formatVND, parseVNDAmount } from '../../utils/currency'
+import { getAuthUser, ROLES } from '../../utils/auth'
+
+const TOPUP_PRESETS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000]
+
+export default function BuyerWalletPage() {
+  const [currentUser] = useState(() => getAuthUser())
+  const [wallet, setWallet] = useState(null)
+  const [transactions, setTransactions] = useState([])
+  const [payouts, setPayouts] = useState([])
+  const [activeTab, setActiveTab] = useState('transactions') // 'transactions' | 'topup' | 'withdraw' | 'payouts'
+  const [txFilter, setTxFilter] = useState('ALL')
+  const [isLoading, setIsLoading] = useState(true)
+  const [toast, setToast] = useState(null)
+
+  // Top-up State
+  const [topUpAmount, setTopUpAmount] = useState(200000)
+  const [customTopUpInput, setCustomTopUpInput] = useState('')
+  const [isSubmittingTopUp, setIsSubmittingTopUp] = useState(false)
+
+  // Withdraw State
+  const [withdrawAmount, setWithdrawAmount] = useState('')
+  const [selectedBankCode, setSelectedBankCode] = useState('VCB')
+  const [accountNumber, setAccountNumber] = useState('')
+  const [accountHolder, setAccountHolder] = useState(currentUser?.name || '')
+  const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false)
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ message, type })
+    setTimeout(() => setToast(null), 4000)
+  }, [])
+
+  // 1. Load Wallet Data
+  const loadWalletData = useCallback(async () => {
+    try {
+      const w = await getWalletByType('BUYER')
+      setWallet(w)
+      const txData = await getWalletTransactions('BUYER', { page: 0, size: 50 })
+      setTransactions(txData.content || [])
+      const poData = await getMyPayouts({ page: 0, size: 20 })
+      setPayouts(poData.content || [])
+    } catch (err) {
+      console.warn('Lỗi tải thông tin ví:', err)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let isMounted = true
+    getWalletByType('BUYER')
+      .then((w) => {
+        if (!isMounted) return
+        setWallet(w)
+        return Promise.allSettled([
+          getWalletTransactions('BUYER', { page: 0, size: 50 }),
+          getMyPayouts({ page: 0, size: 20 }),
+        ])
+      })
+      .then((results) => {
+        if (!isMounted || !results) return
+        if (results[0].status === 'fulfilled') {
+          setTransactions(results[0].value?.content || [])
+        }
+        if (results[1].status === 'fulfilled') {
+          setPayouts(results[1].value?.content || [])
+        }
+      })
+      .catch((err) => {
+        console.warn('Lỗi tải thông tin ví:', err)
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  // 2. Handle VNPay Return URL params verification if redirected back from payment gateway
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const urlParams = new URLSearchParams(window.location.search)
+    const hasVnPayParams =
+      urlParams.has('vnp_ResponseCode') ||
+      urlParams.has('vnp_TxnRef') ||
+      urlParams.get('status') === 'success'
+
+    if (hasVnPayParams) {
+      const responseCode = urlParams.get('vnp_ResponseCode')
+      const statusParam = urlParams.get('status')
+
+      if (responseCode === '00' || statusParam === 'success') {
+        const paramsObj = {}
+        urlParams.forEach((val, key) => {
+          paramsObj[key] = val
+        })
+
+        verifyVnPayReturnDirect(paramsObj)
+          .then((updated) => {
+            if (updated) setWallet(updated)
+            showToast('Nạp tiền vào Ví thành công qua VNPAY! Số dư đã được cộng tức thì.', 'success')
+            loadWalletData()
+          })
+          .catch(() => {
+            showToast('Đã ghi nhận giao dịch nạp tiền. Số dư ví đang được cập nhật!', 'success')
+            loadWalletData()
+          })
+      } else if (responseCode && responseCode !== '00') {
+        const errMsg = `Giao dịch VNPAY không thành công (Mã phản hồi: ${responseCode}).`
+        Promise.resolve().then(() => {
+          showToast(errMsg, 'error')
+        })
+      }
+
+      // Clean query params from URL without page reload
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [showToast, loadWalletData])
+
+  // Filter transactions
+  const filteredTransactions = useMemo(() => {
+    if (txFilter === 'ALL') return transactions
+    return transactions.filter((t) => {
+      if (txFilter === 'TOP_UP') return t.referenceType === 'TOP_UP'
+      if (txFilter === 'PAYOUT') return t.referenceType === 'PAYOUT' || t.referenceType === 'WITHDRAW'
+      if (txFilter === 'ORDER') return t.referenceType === 'ORDER_PAYMENT' || t.referenceType === 'ORDER'
+      if (txFilter === 'AUCTION') return t.referenceType.includes('AUCTION') || t.referenceType.includes('HOLD')
+      return true
+    })
+  }, [transactions, txFilter])
+
+  // 3. Handle Top-up Submission
+  const handleTopUpSubmit = async (e) => {
+    e.preventDefault()
+    const finalAmount = customTopUpInput ? parseVNDAmount(customTopUpInput) : topUpAmount
+    if (!finalAmount || finalAmount < 10000) {
+      showToast('Số tiền nạp tối thiểu là 10.000 đ', 'error')
+      return
+    }
+    if (finalAmount > 100000000) {
+      showToast('Số tiền nạp một lần tối đa là 100.000.000 đ', 'error')
+      return
+    }
+
+    setIsSubmittingTopUp(true)
+    try {
+      const res = await initiateTopUp({
+        amount: finalAmount,
+        walletType: 'BUYER',
+      })
+
+      if (res?.paymentUrl) {
+        showToast('Đang chuyển hướng tới cổng thanh toán VNPAY...', 'info')
+        setTimeout(() => {
+          window.location.href = res.paymentUrl
+        }, 800)
+      } else {
+        showToast('Khởi tạo giao dịch VNPAY thành công.', 'success')
+        loadWalletData()
+      }
+    } catch (err) {
+      showToast(err?.message || 'Không thể kết nối cổng VNPAY. Vui lòng thử lại sau!', 'error')
+    } finally {
+      setIsSubmittingTopUp(false)
+    }
+  }
+
+  // 4. Handle Withdraw Submission
+  const handleWithdrawSubmit = async (e) => {
+    e.preventDefault()
+    const amountNum = parseVNDAmount(withdrawAmount)
+    const available = wallet?.availableBalance ?? 0
+
+    if (!amountNum || amountNum < 50000) {
+      showToast('Số tiền rút tối thiểu là 50.000 đ', 'error')
+      return
+    }
+    if (amountNum > available) {
+      showToast(`Số dư khả dụng không đủ để rút ${formatVND(amountNum)}!`, 'error')
+      return
+    }
+    if (!accountNumber.trim()) {
+      showToast('Vui lòng nhập số tài khoản ngân hàng thụ hưởng', 'error')
+      return
+    }
+    if (!accountHolder.trim()) {
+      showToast('Vui lòng nhập tên chủ tài khoản ngân hàng', 'error')
+      return
+    }
+
+    setIsSubmittingWithdraw(true)
+    try {
+      await requestWithdrawal({
+        walletType: 'BUYER',
+        amount: amountNum,
+        bankCode: selectedBankCode,
+        bankAccountNumber: accountNumber.trim(),
+        bankAccountHolder: accountHolder.trim().toUpperCase(),
+      })
+      showToast('Yêu cầu rút tiền đã được tạo thành công và đang chờ kế toán xét duyệt.', 'success')
+      setWithdrawAmount('')
+      setAccountNumber('')
+      setActiveTab('payouts')
+      loadWalletData()
+    } catch (err) {
+      showToast(err?.message || 'Không thể tạo yêu cầu rút tiền. Vui lòng thử lại!', 'error')
+    } finally {
+      setIsSubmittingWithdraw(false)
+    }
+  }
+
+  const isSeller = currentUser?.role === ROLES.SELLER || currentUser?.role === 'SELLER'
+  const [isSellerBannerDismissed, setIsSellerBannerDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('nexus_dismiss_seller_wallet_banner') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const handleDismissSellerBanner = () => {
+    setIsSellerBannerDismissed(true)
+    try {
+      localStorage.setItem('nexus_dismiss_seller_wallet_banner', 'true')
+    } catch {
+      // ignore
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FDFBF7] flex flex-col font-sans text-neutral-900">
+      <CatalogHeader />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl text-white shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 ${
+            toast.type === 'error' ? 'bg-rose-600' : toast.type === 'info' ? 'bg-blue-600' : 'bg-emerald-600'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">
+            {toast.type === 'error' ? 'error' : toast.type === 'info' ? 'info' : 'check_circle'}
+          </span>
+          <span>{toast.message}</span>
+        </div>
+      )}
+
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Breadcrumb Navigation */}
+        <div className="flex items-center gap-2 text-xs text-neutral-500 mb-6">
+          <a
+            href="/"
+            onClick={(e) => {
+              if (window.nexusNavigate) {
+                e.preventDefault()
+                window.nexusNavigate('/')
+              }
+            }}
+            className="hover:text-neutral-900 transition-colors"
+          >
+            Trang chủ
+          </a>
+          <span>/</span>
+          <span className="text-neutral-900 font-medium">Ví Người Mua (NEXUS Wallet)</span>
+        </div>
+
+        {/* Section 1: Hero Banner & Balance Cards */}
+        <div className="bg-white rounded-3xl border border-neutral-200/80 shadow-xs p-6 sm:p-8 mb-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-neutral-100">
+            <div className="flex items-center gap-4">
+              <div className="w-14 h-14 rounded-2xl bg-[#FFF8F5] border border-[#FCD9C7] flex items-center justify-center text-[#E46E2E] shadow-2xs">
+                <span className="material-symbols-outlined text-[32px]">account_balance_wallet</span>
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
+                    Ví Cá Nhân Người Mua
+                  </h1>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Hoạt động • Nexus Escrow
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-500 mt-1">
+                  Chủ tài khoản:{' '}
+                  <strong className="text-neutral-800">{currentUser?.alias || currentUser?.name || 'Thành viên NEXUS'}</strong>
+                  {wallet?.id && (
+                    <span className="ml-2 font-mono text-[11px] text-neutral-400">
+                      (ID: {String(wallet.id).slice(0, 8)}...{String(wallet.id).slice(-4)})
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Actions & Role Switcher */}
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setActiveTab('topup')}
+                className="px-5 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#D05D1F] text-white text-xs font-bold inline-flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                <span>Nạp tiền ví</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('withdraw')}
+                className="px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-bold border border-neutral-300 inline-flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">payments</span>
+                <span>Rút tiền</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Seller Cross-Link Banner if current user is Seller */}
+          {isSeller && !isSellerBannerDismissed && (
+            <div className="relative mt-5 p-3.5 pr-9 sm:pr-10 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in duration-200">
+              {/* Close Button at top-right corner */}
+              <button
+                type="button"
+                onClick={handleDismissSellerBanner}
+                className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 p-1 text-amber-700/60 hover:text-amber-950 hover:bg-amber-100/80 rounded-md transition-colors cursor-pointer"
+                title="Đóng thông báo này"
+                aria-label="Đóng thông báo này"
+              >
+                <span className="material-symbols-outlined text-[14px] leading-none block">close</span>
+              </button>
+
+              <div className="flex items-center gap-2.5 flex-1">
+                <span className="material-symbols-outlined text-amber-700 text-[20px] shrink-0">storefront</span>
+                <span className="text-xs text-amber-900 font-medium">
+                  Tài khoản của bạn đã được duyệt làm <strong>Người Bán (Seller)</strong>. Quản lý doanh thu bán hàng và giải ngân ký quỹ tại Ví Người Bán.
+                </span>
+              </div>
+              <div className="flex items-center shrink-0 self-start sm:self-auto">
+                <a
+                  href="/seller/wallet"
+                  onClick={(e) => {
+                    if (window.nexusNavigate) {
+                      e.preventDefault()
+                      window.nexusNavigate('/seller/wallet')
+                    }
+                  }}
+                  className="text-xs font-bold text-[#E46E2E] hover:text-[#C55317] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Mở Ví Người Bán</span>
+                  <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* 3 Balance Metric Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+            {/* 1. Số dư khả dụng */}
+            <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200/90 relative overflow-hidden group">
+              <div className="flex items-center justify-between text-neutral-500 mb-2">
+                <span className="text-xs font-medium uppercase tracking-wider">Số dư khả dụng</span>
+                <span className="material-symbols-outlined text-neutral-400 text-[20px]">savings</span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-[#E46E2E] tabular-nums tracking-tight">
+                {isLoading ? '...' : formatVND(wallet?.availableBalance ?? 0)}
+              </div>
+              <p className="text-[11px] text-neutral-500 mt-2">
+                Sẵn sàng thanh toán đơn hàng &amp; đặt giá đấu giá
+              </p>
+            </div>
+
+            {/* 2. Đang ký quỹ / Giữ chỗ */}
+            <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200/90 relative overflow-hidden">
+              <div className="flex items-center justify-between text-neutral-500 mb-2">
+                <span className="text-xs font-medium uppercase tracking-wider">Đang ký quỹ / Tạm giữ</span>
+                <span className="material-symbols-outlined text-neutral-400 text-[20px]">lock_clock</span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-neutral-900 tabular-nums tracking-tight">
+                {isLoading ? '...' : formatVND(wallet?.holdBalance ?? 0)}
+              </div>
+              <p className="text-[11px] text-neutral-500 mt-2">
+                Bảo chứng cọc đấu giá &amp; đơn hàng đang xử lý
+              </p>
+            </div>
+
+            {/* 3. Tổng số dư ví */}
+            <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200/90 relative overflow-hidden">
+              <div className="flex items-center justify-between text-neutral-500 mb-2">
+                <span className="text-xs font-medium uppercase tracking-wider">Tổng tài sản ví</span>
+                <span className="material-symbols-outlined text-neutral-400 text-[20px]">account_balance</span>
+              </div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-neutral-900 tabular-nums tracking-tight">
+                {isLoading ? '...' : formatVND(wallet?.balance ?? 0)}
+              </div>
+              <p className="text-[11px] text-neutral-500 mt-2">
+                Đơn vị tiền tệ: <strong className="font-semibold text-neutral-700">VNĐ</strong>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 2: Tab Navigation */}
+        <div className="flex border-b border-neutral-200 mb-6 gap-2 sm:gap-6 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab('transactions')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'transactions'
+                ? 'border-[#E46E2E] text-[#E46E2E]'
+                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+            <span>Biến động số dư ({transactions.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('topup')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'topup'
+                ? 'border-[#E46E2E] text-[#E46E2E]'
+                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">add_card</span>
+            <span>Nạp tiền qua VNPAY</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('withdraw')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'withdraw'
+                ? 'border-[#E46E2E] text-[#E46E2E]'
+                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">payments</span>
+            <span>Rút tiền về Ngân hàng</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('payouts')}
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'payouts'
+                ? 'border-[#E46E2E] text-[#E46E2E]'
+                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">history</span>
+            <span>Yêu cầu rút tiền ({payouts.length})</span>
+          </button>
+        </div>
+
+        {/* Section 3: Tab Content */}
+        {/* TAB 1: Transactions Table */}
+        {activeTab === 'transactions' && (
+          <div className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
+            {/* Filter Toolbar */}
+            <div className="p-4 sm:p-5 border-b border-neutral-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-neutral-500 font-medium">Lọc giao dịch:</span>
+                {[
+                  { id: 'ALL', label: 'Tất cả' },
+                  { id: 'TOP_UP', label: 'Nạp tiền' },
+                  { id: 'ORDER', label: 'Mua hàng' },
+                  { id: 'AUCTION', label: 'Đấu giá / Cọc' },
+                  { id: 'PAYOUT', label: 'Rút tiền' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTxFilter(f.id)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+                      txFilter === f.id
+                        ? 'bg-neutral-900 text-white'
+                        : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={loadWalletData}
+                className="text-xs font-semibold text-[#E46E2E] hover:text-[#C55317] inline-flex items-center gap-1 self-start sm:self-auto cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">refresh</span>
+                <span>Làm mới</span>
+              </button>
+            </div>
+
+            {/* Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#FAF8F5] text-neutral-500 uppercase tracking-wider font-semibold border-b border-neutral-100">
+                  <tr>
+                    <th className="py-3.5 px-4">Thời gian</th>
+                    <th className="py-3.5 px-4">Mã giao dịch / Tham chiếu</th>
+                    <th className="py-3.5 px-4">Phân loại</th>
+                    <th className="py-3.5 px-4">Diễn giải</th>
+                    <th className="py-3.5 px-4 text-right">Số tiền</th>
+                    <th className="py-3.5 px-4 text-right">Số dư sau GD</th>
+                    <th className="py-3.5 px-4 text-center">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100">
+                  {filteredTransactions.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-neutral-400">
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <span className="material-symbols-outlined text-[36px] text-neutral-300">receipt_long</span>
+                          <p className="text-neutral-600 font-medium">Chưa có giao dịch biến động số dư nào</p>
+                          <p className="text-[11px] text-neutral-400">Các giao dịch nạp tiền, đặt cọc và thanh toán sẽ hiển thị tại đây.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTransactions.map((tx) => {
+                      const isCredit = tx.direction === 'CREDIT'
+                      return (
+                        <tr key={tx.id} className="hover:bg-neutral-50/80 transition-colors">
+                          <td className="py-3.5 px-4 text-neutral-500 whitespace-nowrap">
+                            {new Date(tx.createdAt).toLocaleString('vi-VN', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            })}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono font-medium text-neutral-800">
+                            {tx.referenceId}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
+                              {tx.referenceType}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-neutral-700 max-w-xs truncate" title={tx.description}>
+                            {tx.description}
+                          </td>
+                          <td className={`py-3.5 px-4 text-right font-bold tabular-nums whitespace-nowrap ${
+                            isCredit ? 'text-emerald-600' : 'text-rose-600'
+                          }`}>
+                            {isCredit ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-medium text-neutral-600 tabular-nums whitespace-nowrap">
+                            {formatVND(tx.balanceAfter)}
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {tx.status}
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: Top-up Form via VNPay */}
+        {activeTab === 'topup' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 bg-white rounded-3xl border border-neutral-200/80 p-6 sm:p-8 shadow-xs">
+              <h2 className="text-lg font-bold text-neutral-900 mb-1 flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#E46E2E]">add_card</span>
+                <span>Nạp tiền vào Ví Người Mua qua Cổng VNPAY</span>
+              </h2>
+              <p className="text-xs text-neutral-500 mb-6">
+                Số tiền nạp sẽ được cộng trực tiếp vào ví sau khi giao dịch thành công.
+              </p>
+
+              <form onSubmit={handleTopUpSubmit} className="space-y-6">
+                {/* Amount presets */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-2">
+                    Chọn nhanh mức tiền nạp
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {TOPUP_PRESETS.map((preset) => {
+                      const isSelected = !customTopUpInput && topUpAmount === preset
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setTopUpAmount(preset)
+                            setCustomTopUpInput('')
+                          }}
+                          className={`py-3 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-[#E46E2E] bg-[#FFF8F5] text-[#E46E2E] shadow-2xs'
+                              : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300'
+                          }`}
+                        >
+                          {formatVND(preset)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom amount */}
+                <div>
+                  <label htmlFor="customAmount" className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1.5">
+                    Hoặc nhập số tiền tùy chọn (VNĐ)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="customAmount"
+                      type="text"
+                      placeholder="Ví dụ: 300.000"
+                      value={customTopUpInput}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/\D/g, '')
+                        if (raw) {
+                          setCustomTopUpInput(Number(raw).toLocaleString('vi-VN'))
+                        } else {
+                          setCustomTopUpInput('')
+                        }
+                      }}
+                      className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-bold text-neutral-900"
+                    />
+                    <span className="absolute right-4 top-3 text-xs font-bold text-neutral-400">VNĐ</span>
+                  </div>
+                  <p className="text-[11px] text-neutral-400 mt-1">Tối thiểu: 10.000 đ • Tối đa: 100.000.000 đ</p>
+                </div>
+
+                {/* Gateway selection */}
+                <div className="p-4 rounded-2xl bg-neutral-50 border border-neutral-200/80">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center font-bold text-blue-700 text-xs">
+                        VNPAY
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-neutral-900">Cổng thanh toán điện tử VNPAY</p>
+                        <p className="text-[11px] text-neutral-500">Hỗ trợ Thẻ ATM nội địa, Internet Banking &amp; Quét mã VNPAY-QR</p>
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-emerald-600">check_circle</span>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmittingTopUp}
+                  className="w-full py-3.5 px-6 rounded-xl bg-[#E46E2E] hover:bg-[#D05D1F] disabled:opacity-50 text-white font-bold text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {isSubmittingTopUp ? (
+                    <>
+                      <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"></div>
+                      <span>Đang kết nối VNPAY...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-[18px]">lock</span>
+                      <span>
+                        Xác nhận nạp {formatVND(customTopUpInput ? parseVNDAmount(customTopUpInput) : topUpAmount)} qua VNPAY
+                      </span>
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+
+            {/* VNPay Sandbox Testing Card */}
+            <div className="bg-[#FAF8F5] rounded-3xl border border-neutral-200 p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-2 text-amber-700 mb-3">
+                  <span className="material-symbols-outlined text-[20px]">science</span>
+                  <span className="text-xs font-bold uppercase tracking-wider">Thông tin Thẻ Test VNPay Sandbox</span>
+                </div>
+                <p className="text-xs text-neutral-600 leading-relaxed mb-4">
+                  Hệ thống đang kết nối môi trường Sandbox của VNPay. Bạn có thể sử dụng thông tin thẻ dưới đây để thực hiện test nạp tiền thành công:
+                </p>
+
+                <div className="space-y-3 bg-white p-4 rounded-2xl border border-neutral-200/90 text-xs">
+                  <div>
+                    <span className="text-[11px] text-neutral-400 block">Ngân hàng</span>
+                    <strong className="text-neutral-900">NCB (Ngân hàng Quốc Dân)</strong>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-neutral-400 block">Số thẻ kiểm thử</span>
+                    <strong className="font-mono text-neutral-900 select-all">9704198526191432198</strong>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-neutral-400 block">Tên chủ thẻ</span>
+                    <strong className="text-neutral-900">NGUYEN VAN A</strong>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-neutral-400 block">Ngày phát hành</span>
+                    <strong className="font-mono text-neutral-900">07/15</strong>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-neutral-400 block">Mã OTP xác thực</span>
+                    <strong className="font-mono text-emerald-700 font-bold">123456</strong>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: Withdraw Form */}
+        {activeTab === 'withdraw' && (
+          <div className="max-w-2xl bg-white rounded-3xl border border-neutral-200/80 p-6 sm:p-8 shadow-xs">
+            <h2 className="text-lg font-bold text-neutral-900 mb-1 flex items-center gap-2">
+              <span className="material-symbols-outlined text-[#E46E2E]">payments</span>
+              <span>Yêu cầu rút tiền về Tài khoản Ngân hàng</span>
+            </h2>
+            <p className="text-xs text-neutral-500 mb-6">
+              Số dư khả dụng hiện tại: <strong className="text-emerald-600">{formatVND(wallet?.availableBalance ?? 0)}</strong>
+            </p>
+
+            <form onSubmit={handleWithdrawSubmit} className="space-y-5">
+              {/* Select Bank */}
+              <div>
+                <label htmlFor="bankSelect" className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1.5">
+                  Ngân hàng thụ hưởng
+                </label>
+                <select
+                  id="bankSelect"
+                  value={selectedBankCode}
+                  onChange={(e) => setSelectedBankCode(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-xs sm:text-sm font-medium text-neutral-900 bg-white"
+                >
+                  {VIETNAM_BANKS.map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.name} ({b.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Account Number */}
+              <div>
+                <label htmlFor="accountNumber" className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1.5">
+                  Số tài khoản ngân hàng
+                </label>
+                <input
+                  id="accountNumber"
+                  type="text"
+                  placeholder="Nhập số tài khoản ngân hàng..."
+                  value={accountNumber}
+                  onChange={(e) => setAccountNumber(e.target.value.replace(/[^0-9]/g, ''))}
+                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-mono text-neutral-900"
+                />
+              </div>
+
+              {/* Account Holder */}
+              <div>
+                <label htmlFor="accountHolder" className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1.5">
+                  Tên chủ tài khoản (Viết hoa không dấu)
+                </label>
+                <input
+                  id="accountHolder"
+                  type="text"
+                  placeholder="VÍ DỤ: NGUYEN VAN A"
+                  value={accountHolder}
+                  onChange={(e) => setAccountHolder(e.target.value.toUpperCase())}
+                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-bold uppercase text-neutral-900"
+                />
+              </div>
+
+              {/* Amount to withdraw */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="withdrawAmount" className="text-xs font-bold uppercase tracking-wider text-neutral-600">
+                    Số tiền cần rút (VNĐ)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setWithdrawAmount(Number(wallet?.availableBalance ?? 0).toLocaleString('vi-VN'))}
+                    className="text-[11px] font-bold text-[#E46E2E] hover:underline cursor-pointer"
+                  >
+                    Rút tối đa
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    id="withdrawAmount"
+                    type="text"
+                    placeholder="Tối thiểu 50.000 đ"
+                    value={withdrawAmount}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '')
+                      setWithdrawAmount(raw ? Number(raw).toLocaleString('vi-VN') : '')
+                    }}
+                    className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-bold text-neutral-900"
+                  />
+                  <span className="absolute right-4 top-3 text-xs font-bold text-neutral-400">VNĐ</span>
+                </div>
+                <p className="text-[11px] text-neutral-400 mt-1">Phí rút tiền: <strong className="text-emerald-600 font-semibold">Miễn phí (0 đ)</strong></p>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={isSubmittingWithdraw}
+                  className="w-full py-3.5 px-6 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 text-white font-bold text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {isSubmittingWithdraw ? (
+                    <>
+                      <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"></div>
+                      <span>Đang gửi yêu cầu...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-[18px]">send</span>
+                      <span>Gửi yêu cầu rút tiền</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* TAB 4: Payout Requests History */}
+        {activeTab === 'payouts' && (
+          <div className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-neutral-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-neutral-900">Danh sách phiếu yêu cầu rút tiền</h3>
+                <p className="text-[11px] text-neutral-500">Các yêu cầu sẽ được kế toán sàn đối soát và chuyển khoản trong vòng 24 giờ làm việc.</p>
+              </div>
+              <button
+                type="button"
+                onClick={loadWalletData}
+                className="text-xs font-semibold text-[#E46E2E] hover:text-[#C55317] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">refresh</span>
+                <span>Làm mới</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#FAF8F5] text-neutral-500 uppercase tracking-wider font-semibold border-b border-neutral-100">
+                  <tr>
+                    <th className="py-3 px-4">Ngày yêu cầu</th>
+                    <th className="py-3 px-4">Mã phiếu</th>
+                    <th className="py-3 px-4">Ngân hàng</th>
+                    <th className="py-3 px-4">Tài khoản thụ hưởng</th>
+                    <th className="py-3 px-4 text-right">Số tiền rút</th>
+                    <th className="py-3 px-4 text-center">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100">
+                  {payouts.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-neutral-400">
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <span className="material-symbols-outlined text-[36px] text-neutral-300">payments</span>
+                          <p className="text-neutral-600 font-medium">Chưa có yêu cầu rút tiền nào</p>
+                          <p className="text-[11px] text-neutral-400">Khi bạn tạo lệnh rút tiền về ngân hàng, thông tin theo dõi sẽ xuất hiện ở đây.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    payouts.map((p) => {
+                      const isApproved = p.status === 'APPROVED' || p.status === 'COMPLETED'
+                      const isRejected = p.status === 'REJECTED'
+                      return (
+                        <tr key={p.id} className="hover:bg-neutral-50 transition-colors">
+                          <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
+                            {new Date(p.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
+                          </td>
+                          <td className="py-3 px-4 font-mono font-medium text-neutral-900">
+                            #{String(p.id).slice(0, 8)}
+                          </td>
+                          <td className="py-3 px-4 font-semibold text-neutral-800">
+                            {p.bankCode}
+                          </td>
+                          <td className="py-3 px-4 text-neutral-600 font-mono">
+                            {p.bankAccountNumber} • <span className="text-neutral-900 font-sans font-bold">{p.bankAccountHolder}</span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-bold text-neutral-900 tabular-nums">
+                            {formatVND(p.amount)}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                isApproved
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : isRejected
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {isApproved ? 'Đã chuyển tiền' : isRejected ? 'Bị từ chối' : 'Đang xử lý'}
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <CatalogFooter />
+    </div>
+  )
+}

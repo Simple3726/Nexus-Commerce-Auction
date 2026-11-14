@@ -14,38 +14,90 @@ export const ROLES = {
  */
 export function getCookie(name) {
   if (typeof document === 'undefined') return null
-  const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'))
+  const match = document.cookie.match(new RegExp('(^|;\\s*)' + name + '=([^;]+)'))
   return match ? decodeURIComponent(match[2]) : null
 }
 
 /**
- * Safely parse JWT access token from cookie.
+ * Safely parse JWT access token from cookie or stored user session.
  * Validates expiration (exp) and returns user info with normalized role.
  */
 export function getAuthUser() {
-  if (typeof document === 'undefined') return null
+  if (typeof document === 'undefined' && typeof window === 'undefined') return null
 
   const token =
-    (typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_access_token')) ||
+    (typeof window !== 'undefined' && (
+      window.sessionStorage?.getItem('nexus_access_token') ||
+      window.localStorage?.getItem('nexus_access_token')
+    )) ||
     getCookie('access_token')
 
+  let sessUser = {}
+  let localUser = {}
+  if (typeof window !== 'undefined') {
+    try {
+      if (window.sessionStorage?.getItem('nexus_user')) {
+        sessUser = JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
+      }
+    } catch {
+      sessUser = {}
+    }
+    try {
+      if (window.localStorage?.getItem('nexus_user')) {
+        localUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
+      }
+    } catch {
+      localUser = {}
+    }
+  }
+
+  const isSameAccount =
+    sessUser?.id && localUser?.id
+      ? String(sessUser.id) === String(localUser.id)
+      : sessUser?.email && localUser?.email
+      ? sessUser.email.toLowerCase().trim() === localUser.email.toLowerCase().trim()
+      : false
+
+  const emailPrefix = ((sessUser?.email || localUser?.email || '').split('@')[0] || '').toLowerCase().trim()
+  const sessNameLower = (sessUser?.name || '').toLowerCase().trim()
+  const sessNameIsFallback =
+    !sessUser?.name ||
+    sessNameLower === 'user' ||
+    (emailPrefix && sessNameLower === emailPrefix) ||
+    (sessUser?.id && sessUser.name === String(sessUser.id))
+
   const savedUser =
-    typeof window !== 'undefined' && window.sessionStorage?.getItem('nexus_user')
-      ? JSON.parse(window.sessionStorage.getItem('nexus_user') || '{}')
-      : typeof window !== 'undefined' && window.localStorage
-      ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')
-      : {}
+    sessUser?.id || sessUser?.email
+      ? {
+          ...sessUser,
+          name:
+            isSameAccount && sessNameIsFallback && localUser?.name
+              ? localUser.name
+              : sessUser.name,
+          avatar: (sessUser.avatar && !sessUser.avatar.includes('photo-1507003211169-0a1dd7228f2d'))
+            ? sessUser.avatar
+            : (isSameAccount && localUser?.avatar && !localUser.avatar.includes('photo-1507003211169-0a1dd7228f2d') ? localUser.avatar : null),
+        }
+      : localUser
 
   if (!token) {
     if (!savedUser?.id && !savedUser?.email) return null
-    const roleRaw = (savedUser.role || 'BUYER').toUpperCase().trim()
-    const role = roleRaw === 'ADMIN' ? ROLES.ADMIN : roleRaw === 'SELLER' ? ROLES.SELLER : ROLES.BUYER
+    const roleRaw = (savedUser.role || '').toUpperCase().trim()
+    const emailRaw = (savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (roleRaw === 'ADMIN' || roleRaw === 'ROLE_ADMIN' || emailRaw.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (roleRaw === 'SELLER' || roleRaw === 'ROLE_SELLER' || emailRaw.includes('seller')) {
+      role = ROLES.SELLER
+    }
     return {
       id: savedUser.id,
       email: savedUser.email,
       role,
-      name: savedUser.name || savedUser.email?.split('@')[0] || 'User',
-      avatar: savedUser.avatar || null,
+      name: savedUser.alias || savedUser.name || savedUser.email?.split('@')[0] || 'User',
+      fullName: savedUser.fullName || savedUser.name || null,
+      alias: savedUser.alias || savedUser.name || null,
+      avatar: savedUser.avatar && !savedUser.avatar.includes('photo-1507003211169-0a1dd7228f2d') ? savedUser.avatar : null,
       storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
     }
   }
@@ -71,30 +123,55 @@ export function getAuthUser() {
 
     // Token expiration check (exp is in seconds)
     if (payload.exp && Date.now() >= payload.exp * 1000) {
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        sessionStorage.removeItem('nexus_access_token')
-        sessionStorage.removeItem('nexus_refresh_token')
-      }
-      document.cookie = 'access_token=; path=/; max-age=0'
-      document.cookie = 'refresh_token=; path=/; max-age=0'
       if (!savedUser?.id && !savedUser?.email) return null
     }
 
-    const rawRole = (payload.role || savedUser.role || 'BUYER').toUpperCase().trim()
-    const role = rawRole === 'ADMIN' ? ROLES.ADMIN : rawRole === 'SELLER' ? ROLES.SELLER : ROLES.BUYER
-
-    const resultUser = {
-      id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || null,
-      email: payload.email || savedUser.email || '',
-      role,
-      name: savedUser.name || payload.name || payload.email?.split('@')[0] || 'User',
-      avatar: savedUser.avatar || null,
-      storeName: savedUser.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
+    const rawRole = (payload.role || savedUser.role || '').toUpperCase().trim()
+    const rawEmail = (payload.email || savedUser.email || '').toLowerCase().trim()
+    let role = ROLES.BUYER
+    if (rawRole === 'ADMIN' || rawRole === 'ROLE_ADMIN' || rawEmail.includes('admin')) {
+      role = ROLES.ADMIN
+    } else if (rawRole === 'SELLER' || rawRole === 'ROLE_SELLER' || rawEmail.includes('seller')) {
+      role = ROLES.SELLER
     }
 
-    if (typeof window !== 'undefined' && window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {
+    const isGenericOrMxh = (str) => {
+      if (!str || typeof str !== 'string') return true
+      const s = str.trim()
+      return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === ''
+    }
+    const cleanStr = (val) => (!isGenericOrMxh(val) ? val.trim() : null)
+
+    const resolvedAuthName =
+      cleanStr(savedUser.fullName) ||
+      cleanStr(payload.fullName) ||
+      cleanStr(savedUser.alias) ||
+      cleanStr(payload.alias) ||
+      cleanStr(savedUser.name) ||
+      cleanStr(payload.name) ||
+      (payload.email || savedUser.email || '').split('@')[0] ||
+      'Thành viên'
+
+    const resultUser = {
+      id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
+      email: payload.email || savedUser.email || '',
+      role,
+      name: resolvedAuthName,
+      fullName: cleanStr(savedUser.fullName) || cleanStr(payload.fullName) || resolvedAuthName,
+      alias: cleanStr(savedUser.alias) || cleanStr(payload.alias) || resolvedAuthName,
+      avatar: (savedUser.avatar && !savedUser.avatar.includes('photo-1507003211169-0a1dd7228f2d') && !savedUser.avatar.includes('>U</text>')) || (payload.avatar && !payload.avatar.includes('photo-1507003211169-0a1dd7228f2d') && !payload.avatar.includes('>U</text>')) ? (savedUser.avatar || payload.avatar) : null,
+      storeName: savedUser.storeName || payload.storeName || (role === ROLES.SELLER ? 'Seller Partner' : null),
+    }
+
+    if (typeof window !== 'undefined') {
       try {
-        window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+        const rawName = savedUser.name || savedUser.alias || ''
+        if (isGenericOrMxh(rawName)) {
+          if (window.sessionStorage) window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+          if (window.localStorage) window.localStorage.setItem('nexus_user', JSON.stringify(resultUser))
+        } else if (window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {
+          window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
+        }
       } catch {
         // ignore
       }
@@ -112,12 +189,12 @@ export function getAuthUser() {
 export function getDefaultRouteForRole(role) {
   switch ((role || '').toUpperCase()) {
     case ROLES.ADMIN:
-      return '/admin/users'
+      return '/admin/dashboard'
     case ROLES.SELLER:
       return '/seller/dashboard'
     case ROLES.BUYER:
     default:
-      return '/marketplace'
+      return '/'
   }
 }
 
@@ -140,19 +217,34 @@ export function getRouteRequirement(pathname) {
     return 'ADMIN'
   }
 
+  // Seller registration & onboarding: open to any authenticated user (Buyer)
+  if (
+    path === '/seller/register' ||
+    path === '/register-store' ||
+    path === '/seller/store-register' ||
+    path === '/seller-register'
+  ) {
+    return 'AUTHENTICATED'
+  }
+
   // 3. Seller Hub Routes: strictly SELLER (ADMIN is also restricted to maintain role isolation)
   if (path.startsWith('/seller') || path === '/dashboard') {
     return 'SELLER'
   }
 
   // 4. Authenticated Routes (Any authenticated user: Buyer, Seller, Admin)
-  // - Cart & Checkout: mandatory login
+  // Requires JWT authentication:
+  // - Buyer Checkout & Payment Initiation (/checkout, /commerce/checkout, /payment/qr)
   // - Support & Tickets: open to all logged-in users to submit and view tickets
-  // - Personal profile & order tracking
+  // - Personal profile & order tracking (/profile, /orders, /notifications, /wallet)
+  // Note: Guest Cart (/cart) is PUBLIC - does NOT require JWT.
   if (
-    path === '/cart' ||
     path === '/checkout' ||
+    path === '/commerce/checkout' ||
+    path === '/payment/qr' ||
+    path.startsWith('/payment/result') ||
     path.startsWith('/support') ||
+    path.startsWith('/notification') ||
     path === '/profile' ||
     path === '/account' ||
     path === '/user/profile' ||
@@ -160,12 +252,13 @@ export function getRouteRequirement(pathname) {
     path === '/bids' ||
     path === '/collector/orders' ||
     path === '/order-tracking' ||
-    path === '/order-detail'
+    path === '/order-detail' ||
+    path.startsWith('/wallet')
   ) {
     return 'AUTHENTICATED'
   }
 
-  // 5. Public Routes (Catalog, Live Auctions, Password Recovery)
+  // 5. Public Routes (Catalog, Products, Categories, Live Auctions, Guest Cart, Password Recovery)
   return 'PUBLIC'
 }
 
@@ -180,6 +273,20 @@ export function getRouteRequirement(pathname) {
  */
 export function checkRouteAccess(pathname, user) {
   const requirement = getRouteRequirement(pathname)
+
+  // Admin isolation: ADMIN accounts are confined to the Admin Portal and
+  // cannot browse Buyer-facing pages (home, catalog, cart, checkout, profile...).
+  if (
+    user &&
+    (user.role === ROLES.ADMIN || user.role === 'ADMIN') &&
+    (requirement === 'PUBLIC' || requirement === 'AUTHENTICATED')
+  ) {
+    return {
+      allowed: false,
+      reason: 'ADMIN_PORTAL_ONLY',
+      redirectTo: getDefaultRouteForRole(ROLES.ADMIN),
+    }
+  }
 
   // Public routes: Accessible to everyone
   if (requirement === 'PUBLIC') {
@@ -240,4 +347,56 @@ export function checkRouteAccess(pathname, user) {
   }
 
   return { allowed: true, reason: 'OK' }
+}
+
+
+export const WORKSPACE_MODE_KEY = 'nexus_workspace_mode'
+
+/**
+ * Get the active workspace role mode for the current user.
+ * A SELLER account defaults to 'SELLER' mode and ONLY switches to 'BUYER'
+ * when explicitly toggled via the avatar dropdown menu.
+ */
+export function getWorkspaceMode(user = getAuthUser()) {
+  if (!user) return ROLES.BUYER
+  if (user.role === ROLES.ADMIN || user.role === 'ADMIN') return ROLES.ADMIN
+  const isSellerAccount = user.role === ROLES.SELLER || user.role === 'SELLER'
+  if (!isSellerAccount) return ROLES.BUYER
+
+  if (typeof window !== 'undefined') {
+    const saved =
+      window.sessionStorage?.getItem(WORKSPACE_MODE_KEY) ||
+      window.localStorage?.getItem(WORKSPACE_MODE_KEY)
+    if (saved === ROLES.BUYER) return ROLES.BUYER
+    if (saved === ROLES.SELLER) return ROLES.SELLER
+  }
+  return ROLES.SELLER
+}
+
+/**
+ * Explicitly switch workspace mode ('SELLER' | 'BUYER') from the avatar menu.
+ */
+export function setWorkspaceMode(mode) {
+  const normalized = (mode || '').toUpperCase().trim() === ROLES.BUYER ? ROLES.BUYER : ROLES.SELLER
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage?.setItem(WORKSPACE_MODE_KEY, normalized)
+      window.localStorage?.setItem(WORKSPACE_MODE_KEY, normalized)
+      window.dispatchEvent(new CustomEvent('nexus_workspace_mode_changed', { detail: normalized }))
+      window.dispatchEvent(new CustomEvent('nexus_user_updated'))
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return normalized
+}
+
+/**
+ * Returns true if the current authenticated user is a SELLER and is currently in SELLER workspace mode.
+ */
+export function isSellerWorkspace(user = getAuthUser()) {
+  if (!user) return false
+  const isSellerAccount = user.role === ROLES.SELLER || user.role === 'SELLER'
+  if (!isSellerAccount) return false
+  return getWorkspaceMode(user) === ROLES.SELLER
 }

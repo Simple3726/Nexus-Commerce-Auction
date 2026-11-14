@@ -12,7 +12,7 @@ const formatMmSs = (totalSeconds) =>
  * resend timer countdown, and email change callback.
  */
 function VerifyEmailForm({
-  email = 'alex.collector@nexus-marketplace.com',
+  email = 'tai-khoan@nexus.vn',
   expiresAt = null,
   onSubmit = () => { },
   onResend = () => { },
@@ -112,10 +112,10 @@ function VerifyEmailForm({
           </div>
 
           <h2 className="text-2xl leading-snug font-bold tracking-tight text-ink lg:text-[26px]">
-            Enter Verification Code
+            Nhập mã xác thực
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            A 6-digit verification code has been sent to
+            Mã xác thực gồm 6 chữ số đã được gửi tới
             <br />
             <span className="font-semibold text-ink">{email}</span>
           </p>
@@ -125,7 +125,7 @@ function VerifyEmailForm({
             onClick={onChangeEmail}
             className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-medium text-brand transition-colors hover:underline"
           >
-            <span>Change email</span>
+            <span>Đổi địa chỉ email</span>
             <Icon name="edit" className="size-3.5" />
           </button>
         </div>
@@ -163,7 +163,7 @@ function VerifyEmailForm({
                   }`}
               >
                 <Icon name={isExpired ? 'timer_off' : 'timer'} className="size-4" />
-                <span>{isExpired ? 'Code expired' : 'Code expires in'}</span>
+                <span>{isExpired ? 'Mã đã hết hạn' : 'Mã hết hạn sau'}</span>
               </div>
               <span
                 className={`font-mono text-base font-bold tabular-nums ${isExpired ? 'text-red-600' : isExpiringSoon ? 'text-amber-700' : 'text-ink'
@@ -181,7 +181,7 @@ function VerifyEmailForm({
             </div>
             {isExpired && (
               <p className="mt-2 text-xs text-red-600">
-                This code is no longer valid. Please request a new code below.
+                Mã xác thực này không còn hiệu lực. Vui lòng yêu cầu gửi mã mới bên dưới.
               </p>
             )}
           </div>
@@ -200,7 +200,7 @@ function VerifyEmailForm({
                 value={digit}
                 placeholder="•"
                 disabled={isExpired}
-                aria-label={`Digit ${idx + 1}`}
+                aria-label={`Chữ số thứ ${idx + 1}`}
                 onChange={(e) => handleDigitChange(idx, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(idx, e.target.value ? null : e)}
                 className="size-12 rounded-xl border border-line bg-surface text-center text-2xl font-bold text-ink shadow-xs transition-all focus:border-brand focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:size-14"
@@ -211,10 +211,10 @@ function VerifyEmailForm({
           {/* Resend Section */}
           <div className="text-center text-[13px] text-muted">
             <p>
-              Didn&apos;t receive the code?{' '}
+              Chưa nhận được mã?{' '}
               {!canResend ? (
                 <span className="font-medium text-on-surface-variant">
-                  Resend code in {formattedCountdown}
+                  Gửi lại mã sau {formattedCountdown}
                 </span>
               ) : (
                 <button
@@ -222,7 +222,7 @@ function VerifyEmailForm({
                   onClick={handleResendClick}
                   className="font-semibold text-brand transition-colors hover:underline"
                 >
-                  Resend code now
+                  Gửi lại mã ngay
                 </button>
               )}
             </p>
@@ -235,7 +235,7 @@ function VerifyEmailForm({
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3.5 px-6 text-[15px] font-semibold text-white shadow-md transition-all hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-80"
           >
             <Icon name="verified" className="size-5" />
-            <span>{isSubmitting ? 'Verifying code...' : 'Verify Code'}</span>
+            <span>{isSubmitting ? 'Đang xác thực...' : 'Xác nhận mã'}</span>
           </button>
         </form>
 
@@ -250,16 +250,11 @@ function VerifyEmailForm({
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
           >
             <Icon name="arrow_back" className="size-4" />
-            <span>Back to Login</span>
+            <span>Quay lại Đăng nhập</span>
           </a>
         </div>
       </div>
 
-      {/* Trust Seal Footer inside Card */}
-      <div className="mt-8 flex items-center justify-center gap-2 border-t border-surface-container-high/60 pt-6 text-xs text-muted">
-        <Icon name="shield_lock" className="size-4 text-secondary" />
-        <span>Protected by NEXUS Escrow &amp; 256-bit encryption</span>
-      </div>
     </div>
   )
 }

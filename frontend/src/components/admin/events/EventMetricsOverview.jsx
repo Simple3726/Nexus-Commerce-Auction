@@ -5,35 +5,17 @@ export default function EventMetricsOverview({ metrics }) {
 
   return (
     <section className="flex flex-col gap-5 w-full mb-6">
-      {/* Breadcrumb & Top Page Header */}
       <div className="flex flex-col gap-4">
-        <nav className="flex items-center gap-2 text-xs text-[#434343]">
-          <span className="hover:text-[#222222] cursor-pointer transition-colors">
-            Admin Portal
-          </span>
-          <span className="material-symbols-outlined text-[14px] text-gray-400">
-            chevron_right
-          </span>
-          <span className="hover:text-[#222222] cursor-pointer transition-colors">
-            System Observability
-          </span>
-          <span className="material-symbols-outlined text-[14px] text-gray-400">
-            chevron_right
-          </span>
-          <span className="text-[#E46E2E] font-semibold">Event Logs</span>
-        </nav>
-
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-[#222222]">
-              Event Logs
+              Nhật Ký Sự Kiện Hệ Thống
             </h1>
             <p className="text-[#434343] text-xs sm:text-sm">
-              Monitor automated system event messages, platform activity streams, and traceability records
+              Giám sát luồng thông điệp sự kiện tự động, hoạt động thời gian thực trên nền tảng và hồ sơ truy vết kỹ thuật
             </p>
           </div>
 
-          {/* Real-time Status Indicators */}
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white shadow-xs border border-[#efeeea]">
               <span className="relative flex h-2 w-2">
@@ -41,7 +23,7 @@ export default function EventMetricsOverview({ metrics }) {
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
               </span>
               <span className="text-xs font-medium text-[#222222]">
-                Ingestion: <span className="font-semibold">{indicators.ingestionRate}</span>
+                Tốc độ ghi: <span className="font-semibold">{indicators.ingestionRate}</span>
               </span>
             </div>
 
@@ -49,7 +31,7 @@ export default function EventMetricsOverview({ metrics }) {
               <span className="material-symbols-outlined text-[16px] text-[#434343]">
                 history
               </span>
-              <span className="text-xs text-[#434343]">Retention:</span>
+              <span className="text-xs text-[#434343]">Lưu trữ:</span>
               <span className="text-xs font-semibold text-[#222222]">
                 {indicators.retention}
               </span>
@@ -59,7 +41,7 @@ export default function EventMetricsOverview({ metrics }) {
               <span className="material-symbols-outlined text-[16px] text-emerald-600">
                 verified
               </span>
-              <span className="text-xs text-[#434343]">Stream Health:</span>
+              <span className="text-xs text-[#434343]">Trạng thái luồng:</span>
               <span className="text-xs font-semibold text-emerald-700">
                 {indicators.streamHealth}
               </span>
@@ -68,13 +50,11 @@ export default function EventMetricsOverview({ metrics }) {
         </div>
       </div>
 
-      {/* Metric Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Card 1 */}
         <div className="p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all hover:border-[#E46E2E]">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] uppercase tracking-wider text-[#434343] font-semibold">
-              Total Events (24h)
+              {overview.totalEvents.title || 'Tổng Sự Kiện Hệ Thống'}
             </span>
             <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-[#efeeea] flex items-center justify-center text-[#222222]">
               <span className="material-symbols-outlined text-[18px]">dataset</span>
@@ -93,11 +73,10 @@ export default function EventMetricsOverview({ metrics }) {
           </div>
         </div>
 
-        {/* Card 2 */}
         <div className="p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all hover:border-[#E46E2E]">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] uppercase tracking-wider text-[#434343] font-semibold">
-              Security &amp; Auth
+              Bảo Mật &amp; Xác Thực
             </span>
             <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-[#efeeea] flex items-center justify-center text-[#222222]">
               <span className="material-symbols-outlined text-[18px]">security</span>
@@ -116,11 +95,10 @@ export default function EventMetricsOverview({ metrics }) {
           </div>
         </div>
 
-        {/* Card 3 */}
         <div className="p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all hover:border-[#E46E2E]">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] uppercase tracking-wider text-[#434343] font-semibold">
-              Commerce &amp; Bid Stream
+              Thương Mại &amp; Đấu Giá
             </span>
             <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-[#efeeea] flex items-center justify-center text-[#222222]">
               <span className="material-symbols-outlined text-[18px]">gavel</span>
@@ -139,22 +117,47 @@ export default function EventMetricsOverview({ metrics }) {
           </div>
         </div>
 
-        {/* Card 4 */}
-        <div className="p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all hover:border-emerald-600">
+        <div
+          className={`p-5 rounded-xl bg-white border border-[#efeeea] shadow-xs flex flex-col justify-between transition-all ${
+            overview.deadLetterFailures.hasError
+              ? 'hover:border-red-500'
+              : 'hover:border-emerald-600'
+          }`}
+        >
           <div className="flex items-center justify-between mb-3">
             <span className="text-[11px] uppercase tracking-wider text-[#434343] font-semibold">
-              Dead Letter / Failures
+              Hàng Đợi Lỗi / Thất Bại
             </span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <span className="material-symbols-outlined text-[18px]">check_circle</span>
+            <div
+              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                overview.deadLetterFailures.hasError
+                  ? 'bg-red-50 text-red-600'
+                  : 'bg-emerald-50 text-emerald-600'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {overview.deadLetterFailures.hasError ? 'warning' : 'check_circle'}
+              </span>
             </div>
           </div>
           <div>
             <div className="flex items-baseline gap-2 mb-1">
-              <span className="text-2xl font-bold tracking-tight text-emerald-700">
+              <span
+                className={`text-2xl font-bold tracking-tight ${
+                  overview.deadLetterFailures.hasError
+                    ? 'text-red-600'
+                    : 'text-emerald-700'
+                }`}
+              >
                 {overview.deadLetterFailures.count}
               </span>
-              <span className="inline-flex items-center text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+              <span
+                className={`inline-flex items-center text-[11px] font-semibold px-1.5 py-0.5 rounded ${
+                  overview.deadLetterFailures.hasError
+                    ? 'text-red-700 bg-red-100'
+                    : 'text-emerald-700 bg-emerald-100'
+                }`}
+              >
                 {overview.deadLetterFailures.badge}
               </span>
             </div>

@@ -1,179 +1,105 @@
-import { useState, useRef, useEffect } from 'react'
-
-function UserActionMenu({
+export function UserRowActions({
   user,
-  isNearBottom = false,
   onViewUserDetail,
   onEditUser,
   onResetPassword,
   onToggleSuspend,
   onApproveKyc,
 }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const menuRef = useRef(null)
-
-  useEffect(() => {
-    const handleOutsideClick = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setIsOpen(false)
-      }
-    }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleOutsideClick)
-      document.addEventListener('touchstart', handleOutsideClick)
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick)
-      document.removeEventListener('touchstart', handleOutsideClick)
-    }
-  }, [isOpen])
-
   const isSuspended = user.status === 'suspended'
   const isPending = user.status === 'pending'
-  const isAdmin = user.role === 'admin'
 
   return (
-    <div className="relative inline-block text-left" ref={menuRef}>
+    <div className="flex items-center justify-end gap-1">
+      {/* View Profile */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="p-1.5 hover:text-[#222222] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer text-[#434343]"
-        title="More Actions"
-        aria-label="User actions"
+        onClick={() => {
+          if (window.nexusNavigate) {
+            window.nexusNavigate(`/admin/users/${user.id}`)
+          } else if (onViewUserDetail) {
+            onViewUserDetail(user)
+          } else if (onEditUser) {
+            onEditUser(user)
+          }
+        }}
+        className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
+        title="Xem Hồ Sơ"
+        aria-label={`Xem hồ sơ của ${user.name}`}
       >
-        <span className="material-symbols-outlined text-[20px] select-none">
-          more_vert
+        <span className="material-symbols-outlined text-[18px]">
+          visibility
         </span>
       </button>
 
-      {isOpen && (
-        <div
-          className={`absolute right-0 ${
-            isNearBottom ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } w-48 bg-white rounded-xl shadow-xl border border-[#E5E5E0] py-1.5 z-40 text-left text-xs divide-y divide-[#E5E5E0]/60 animate-in fade-in zoom-in-95 duration-150`}
+      {/* Approve KYC (if pending) */}
+      {isPending && onApproveKyc && (
+        <button
+          type="button"
+          onClick={() => onApproveKyc(user)}
+          className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+          title="Duyệt KYC"
+          aria-label={`Duyệt KYC cho ${user.name}`}
         >
-          <div className="py-1">
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false)
-                if (window.nexusNavigate) {
-                  window.nexusNavigate(`/admin/users/${user.id}`)
-                } else {
-                  onViewUserDetail(user)
-                }
-              }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
-            >
-              <span className="material-symbols-outlined text-[17px] text-[#434343]">
-                open_in_new
-              </span>
-              <span>Full Profile Page</span>
-            </button>
+          <span className="material-symbols-outlined text-[18px]">
+            check_circle
+          </span>
+        </button>
+      )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false)
-                onViewUserDetail(user)
-              }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
-            >
-              <span className="material-symbols-outlined text-[17px] text-[#434343]">
-                visibility
-              </span>
-              <span>Quick Dossier</span>
-            </button>
+      {/* Reset Password */}
+      {onResetPassword && (
+        <button
+          type="button"
+          onClick={() => onResetPassword(user)}
+          className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-[#1b1c1a] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
+          title="Đặt Lại Mật Khẩu"
+          aria-label={`Đặt lại mật khẩu cho ${user.name}`}
+        >
+          <span className="material-symbols-outlined text-[18px]">
+            lock_reset
+          </span>
+        </button>
+      )}
 
-            {isPending ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOpen(false)
-                  onApproveKyc(user)
-                }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer text-left font-medium"
-              >
-                <span className="material-symbols-outlined text-[17px]">
-                  check_circle
-                </span>
-                <span>Approve KYC</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOpen(false)
-                  onEditUser(user)
-                }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
-              >
-                <span className="material-symbols-outlined text-[17px] text-[#434343]">
-                  edit
-                </span>
-                <span>Edit User</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false)
-                onResetPassword(user)
-              }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
-            >
-              <span className="material-symbols-outlined text-[17px] text-[#434343]">
-                lock_reset
-              </span>
-              <span>Reset Password</span>
-            </button>
-          </div>
-
-          <div className="py-1">
-            {isSuspended ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOpen(false)
-                  onToggleSuspend(user)
-                }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer text-left font-medium"
-              >
-                <span className="material-symbols-outlined text-[17px]">
-                  lock_open
-                </span>
-                <span>Unsuspend User</span>
-              </button>
-            ) : isAdmin ? (
-              <div className="flex items-center gap-2.5 px-3.5 py-2 text-gray-400 cursor-not-allowed select-none">
-                <span className="material-symbols-outlined text-[17px]">lock</span>
-                <span>Admin Protected</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOpen(false)
-                  onToggleSuspend(user)
-                }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
-              >
-                <span className="material-symbols-outlined text-[17px]">
-                  block
-                </span>
-                <span>Suspend / Ban</span>
-              </button>
-            )}
-          </div>
-        </div>
+      {/* Suspend / Unsuspend */}
+      {onToggleSuspend && (
+        isSuspended ? (
+          <button
+            type="button"
+            onClick={() => onToggleSuspend(user)}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+            title="Mở Khóa Tài Khoản"
+            aria-label={`Mở khóa tài khoản ${user.name}`}
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              lock_open
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onToggleSuspend(user)}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#574239] hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+            title="Khóa Tài Khoản"
+            aria-label={`Khóa tài khoản ${user.name}`}
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              block
+            </span>
+          </button>
+        )
       )}
     </div>
   )
 }
 
+export const UserActionMenu = UserRowActions
+
+
 export default function UserTable({
   users,
+  isLoading = false,
   selectedUserIds,
   onToggleSelectAll,
   onToggleSelectUser,
@@ -229,37 +155,42 @@ export default function UserTable({
               onChange={onToggleSelectAll}
               className="rounded border-[#cfc4c5] text-[#E46E2E] focus:ring-0 cursor-pointer w-4 h-4 accent-[#E46E2E]"
             />
-            <span>Select All ({users.length})</span>
+            <span>Chọn Tất Cả ({users.length})</span>
           </label>
           <span className="text-[11px] text-[#434343] font-mono">
-            {selectedUserIds.length} selected
+            Đã chọn {selectedUserIds.length}
           </span>
         </div>
 
-        {users.length === 0 ? (
+        {isLoading && users.length === 0 ? (
+          <div className="py-12 text-center text-[#434343] px-4">
+            <div className="w-9 h-9 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] mx-auto mb-2">
+              <span className="material-symbols-outlined text-[20px] animate-spin">sync</span>
+            </div>
+            <p className="text-sm font-semibold text-[#1b1c1a]">Đang tải danh sách người dùng...</p>
+          </div>
+        ) : users.length === 0 ? (
           <div className="py-12 text-center text-[#434343] px-4">
             <span className="material-symbols-outlined text-[36px] text-gray-400">
               person_search
             </span>
-            <p className="text-sm font-medium mt-1">No users match your filters.</p>
+            <p className="text-sm font-medium mt-1">Không tìm thấy người dùng phù hợp với bộ lọc.</p>
           </div>
         ) : (
           <div className="divide-y divide-[#E5E5E0]/70">
-            {users.map((user, index) => {
+            {users.map((user) => {
               const isSelected = selectedUserIds.includes(user.id)
               const isSuspended = user.status === 'suspended'
-              const isNearBottom = index >= users.length - 2 && users.length > 2
 
               return (
                 <div
                   key={user.id}
-                  className={`p-4 transition-colors ${
-                    isSuspended
-                      ? 'bg-rose-50/20'
-                      : isSelected
+                  className={`p-4 transition-colors ${isSuspended
+                    ? 'bg-rose-50/20'
+                    : isSelected
                       ? 'bg-[#FAF9F5]'
                       : 'bg-white'
-                  }`}
+                    }`}
                 >
                   {/* Top: Checkbox, Avatar, Name, ID & Badges */}
                   <div className="flex items-start justify-between gap-3">
@@ -275,14 +206,15 @@ export default function UserTable({
                           <img
                             src={user.avatar}
                             alt={user.name}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                           />
                         </div>
                       ) : (
                         <div
-                          className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${
-                            user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
-                          }`}
+                          className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
+                            }`}
                         >
                           {user.initials}
                         </div>
@@ -326,9 +258,8 @@ export default function UserTable({
                         </span>
                       )}
 
-                      <UserActionMenu
+                      <UserRowActions
                         user={user}
-                        isNearBottom={isNearBottom}
                         onViewUserDetail={onViewUserDetail}
                         onEditUser={onEditUser}
                         onResetPassword={onResetPassword}
@@ -357,9 +288,8 @@ export default function UserTable({
                         </span>
                       </div>
                       <div
-                        className={`flex items-center gap-1 mt-0.5 text-[10px] truncate ${
-                          user.securityColor || 'text-emerald-700'
-                        }`}
+                        className={`flex items-center gap-1 mt-0.5 text-[10px] truncate ${user.securityColor || 'text-emerald-700'
+                          }`}
                       >
                         <span className="material-symbols-outlined text-[13px]">
                           {user.securityIcon || 'verified'}
@@ -434,48 +364,69 @@ export default function UserTable({
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                User Profile
+                Hồ Sơ Người Dùng
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Phone &amp; Identification
+                Số Điện Thoại &amp; Định Danh
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Role
+                Vai Trò
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Trust &amp; Reputation
+                Độ Tin Cậy &amp; Uy Tín
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Status
+                Trạng Thái
               </th>
               <th
                 className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
                 scope="col"
               >
-                Registered / Last Active
+                Ngày Đăng Ký / Hoạt Động
               </th>
               <th
-                className="py-3.5 pl-4 pr-6 text-xs font-semibold uppercase tracking-wider text-[#434343] text-right w-16"
+                className="py-3.5 pl-4 pr-6 text-xs font-semibold uppercase tracking-wider text-[#434343] text-right whitespace-nowrap"
                 scope="col"
               >
-                Actions
+                Thao Tác
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5E5E0]/60">
-            {users.length === 0 ? (
+            {isLoading && users.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={8}
+                  className="py-12 text-center text-[#434343] bg-white"
+                >
+                  <div className="flex flex-col items-center justify-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                      <span className="material-symbols-outlined text-[22px] animate-spin">
+                        sync
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-[#1b1c1a]">
+                      Đang tải danh sách người dùng...
+                    </p>
+                    <p className="text-xs text-[#737373]">
+                      Hệ thống đang đồng bộ hồ sơ người dùng, vui lòng chờ giây lát.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : users.length === 0 ? (
               <tr>
                 <td
                   colSpan={8}
@@ -490,22 +441,20 @@ export default function UserTable({
                 </td>
               </tr>
             ) : (
-              users.map((user, index) => {
+              users.map((user) => {
                 const isSelected = selectedUserIds.includes(user.id)
                 const isSuspended = user.status === 'suspended'
                 const isPending = user.status === 'pending'
-                const isNearBottom = index >= users.length - 2 && users.length > 2
 
                 return (
                   <tr
                     key={user.id}
-                    className={`transition-colors group ${
-                      isSuspended
-                        ? 'bg-rose-50/20 hover:bg-rose-50/40'
-                        : isSelected
+                    className={`transition-colors group ${isSuspended
+                      ? 'bg-rose-50/20 hover:bg-rose-50/40'
+                      : isSelected
                         ? 'bg-[#FAF9F5]'
                         : 'hover:bg-[#FAF9F5]/70'
-                    }`}
+                      }`}
                   >
                     {/* Checkbox Column */}
                     <td className="py-3.5 pl-4 pr-2 text-center">
@@ -526,14 +475,15 @@ export default function UserTable({
                             <img
                               src={user.avatar}
                               alt={user.name}
+                              loading="lazy"
+                              decoding="async"
                               className="w-full h-full object-cover"
                             />
                           </div>
                         ) : (
                           <div
-                            className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${
-                              user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
-                            }`}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${user.initialsBg || 'bg-gray-100 text-gray-700 border-gray-200'
+                              }`}
                           >
                             {user.initials}
                           </div>
@@ -575,9 +525,8 @@ export default function UserTable({
                           {user.phone}
                         </span>
                         <div
-                          className={`flex items-center gap-1 mt-0.5 text-[11px] ${
-                            user.securityColor || 'text-emerald-700'
-                          }`}
+                          className={`flex items-center gap-1 mt-0.5 text-[11px] ${user.securityColor || 'text-emerald-700'
+                            }`}
                         >
                           <span className="material-symbols-outlined text-[14px]">
                             {user.securityIcon || 'verified'}
@@ -603,9 +552,8 @@ export default function UserTable({
                       <div className="flex flex-col gap-1 w-36">
                         <div className="flex items-center justify-between text-xs">
                           <span
-                            className={`font-semibold ${
-                              isSuspended ? 'text-rose-700' : 'text-[#222222]'
-                            }`}
+                            className={`font-semibold ${isSuspended ? 'text-rose-700' : 'text-[#222222]'
+                              }`}
                           >
                             Score: {user.score}/100
                           </span>
@@ -621,17 +569,16 @@ export default function UserTable({
                             </span>
                           ) : (
                             <span
-                              className={`text-[10px] font-semibold ${
-                                isSuspended
-                                  ? 'text-rose-600'
-                                  : user.role === 'admin'
+                              className={`text-[10px] font-semibold ${isSuspended
+                                ? 'text-rose-600'
+                                : user.role === 'admin'
                                   ? 'text-purple-700'
                                   : isPending
-                                  ? 'text-amber-600'
-                                  : user.role === 'support'
-                                  ? 'text-emerald-700'
-                                  : 'text-[#434343]'
-                              }`}
+                                    ? 'text-amber-600'
+                                    : user.role === 'support'
+                                      ? 'text-emerald-700'
+                                      : 'text-[#434343]'
+                                }`}
                             >
                               {user.tierSub || user.tier}
                             </span>
@@ -656,9 +603,8 @@ export default function UserTable({
                       {user.status === 'active' && (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           <span
-                            className={`w-1.5 h-1.5 rounded-full bg-emerald-600 ${
-                              user.pulse ? 'animate-pulse' : ''
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full bg-emerald-600 ${user.pulse ? 'animate-pulse' : ''
+                              }`}
                           ></span>
                           ACTIVE
                         </span>
@@ -693,11 +639,10 @@ export default function UserTable({
                       </div>
                     </td>
 
-                    {/* Actions Column: 3-Dots Menu */}
-                    <td className="py-3.5 pl-4 pr-6 text-right">
-                      <UserActionMenu
+                    {/* Actions Column: Permanently Visible Inline Action Buttons */}
+                    <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
+                      <UserRowActions
                         user={user}
-                        isNearBottom={isNearBottom}
                         onViewUserDetail={onViewUserDetail}
                         onEditUser={onEditUser}
                         onResetPassword={onResetPassword}

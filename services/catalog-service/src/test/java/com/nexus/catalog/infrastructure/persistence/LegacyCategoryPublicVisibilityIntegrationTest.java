@@ -61,6 +61,7 @@ class LegacyCategoryPublicVisibilityIntegrationTest {
                 CategoryHierarchyPolicy.maxDepth(),
                 PageRequest.of(0, 20))).isEmpty();
         assertThat(categoryRepository.findPublicRootsInContext(
-                CategoryScope.GLOBAL, null, PageRequest.of(0, 20))).isEmpty();
+                CategoryScope.GLOBAL, null, PageRequest.of(0, 20)).getContent())
+                .noneMatch(category -> category.getId().equals(legacyCategoryId) || category.getScope() == null);
     }
 }

@@ -1,0 +1,224 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import * as client from './client'
+import {
+  normalizeAdminAuction,
+  fetchAdminAuctions,
+  createAdminAuction,
+  cancelAdminAuction,
+} from './adminAuctions'
+
+describe('Admin Auction APIs & Normalization (auction-service)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  describe('normalizeAdminAuction', () => {
+    it('returns null if input is falsy', () => {
+      expect(normalizeAdminAuction(null)).toBeNull()
+      expect(normalizeAdminAuction(undefined)).toBeNull()
+    })
+
+    it('correctly maps ACTIVE auction matching auction-service schema', () => {
+      const raw = {
+        id: '11111111-2222-3333-4444-555555555555',
+        product_name_snapshot: 'Patek Philippe Nautilus 5711/1R',
+        image_url_snapshot: 'https://images.example.com/patek.jpg',
+        starting_price: 80000,
+        current_price: 112500,
+        bid_count: 24,
+        status: 'ACTIVE',
+        start_time: '2026-10-25T10:00:00Z',
+        end_time: new Date(Date.now() + 3600000 * 4).toISOString(),
+        seller_id: 'seller-uuid-1',
+      }
+
+      const normalized = normalizeAdminAuction(raw)
+
+      expect(normalized.id).toBe('11111111-2222-3333-4444-555555555555')
+      expect(normalized.title).toBe('Patek Philippe Nautilus 5711/1R')
+      expect(normalized.image).toBe('https://images.example.com/patek.jpg')
+      expect(normalized.status).toBe('live')
+      expect(normalized.statusLabel).toBe('LIVE')
+      expect(normalized.currentBid).toBe(112500)
+      expect(normalized.currentBidFormatted).toBe('$112,500.00')
+      expect(normalized.startingPrice).toBe(80000)
+      expect(normalized.startPriceFormatted).toBe('$80,000.00')
+      expect(normalized.bidCount).toBe(24)
+      expect(normalized.timeStatus).toMatch(/Ends in \d+h \d+m/)
+    })
+
+    it('correctly maps SCHEDULED auction to upcoming', () => {
+      const futureStart = new Date(Date.now() + 86400000 * 2).toISOString()
+      const raw = {
+        id: '22222222-2222-3333-4444-555555555555',
+        product_name_snapshot: 'Rolex Daytona Platinum',
+        starting_price: 50000,
+        current_price: 50000,
+        bid_count: 0,
+        status: 'SCHEDULED',
+        start_time: futureStart,
+        end_time: new Date(Date.now() + 86400000 * 5).toISOString(),
+      }
+
+      const normalized = normalizeAdminAuction(raw)
+
+      expect(normalized.status).toBe('upcoming')
+      expect(normalized.statusLabel).toBe('UPCOMING')
+      expect(normalized.timeStatus).toMatch(/Starts in \d+d/)
+    })
+
+    it('correctly maps ENDED and SETTLED auctions', () => {
+      const rawEnded = {
+        id: '33333333-2222-3333-4444-555555555555',
+        product_name_snapshot: 'Audemars Piguet Royal Oak',
+        starting_price: 30000,
+        current_price: 45000,
+        status: 'ENDED',
+      }
+      const rawSettled = {
+        id: '44444444-2222-3333-4444-555555555555',
+        product_name_snapshot: 'Cartier Tank Americaine',
+        starting_price: 15000,
+        current_price: 18000,
+        status: 'SETTLED',
+      }
+
+      expect(normalizeAdminAuction(rawEnded).status).toBe('ended')
+      expect(normalizeAdminAuction(rawSettled).status).toBe('ended')
+    })
+
+    it('correctly maps CANCELLED and FAILED auctions', () => {
+      const rawCancelled = {
+        id: '55555555-2222-3333-4444-555555555555',
+        status: 'CANCELLED',
+      }
+      const rawFailed = {
+        id: '66666666-2222-3333-4444-555555555555',
+        status: 'FAILED',
+      }
+
+      expect(normalizeAdminAuction(rawCancelled).status).toBe('cancelled')
+      expect(normalizeAdminAuction(rawFailed).status).toBe('cancelled')
+    })
+  })
+
+  describe('fetchAdminAuctions', () => {
+    it('fetches real auctions from GET /admin/auctions and normalizes them', async () => {
+      const mockRawList = [
+        {
+          id: 'auc-1',
+          product_name_snapshot: 'Lot 1',
+          current_price: 100,
+          status: 'ACTIVE',
+        },
+        {
+          id: 'auc-2',
+          product_name_snapshot: 'Lot 2',
+          current_price: 200,
+          status: 'SCHEDULED',
+        },
+      ]
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockRawList)
+
+      const result = await fetchAdminAuctions()
+
+      expect(requestSpy).toHaveBeenCalledWith('/admin/auctions', { method: 'GET' })
+      expect(result).toHaveLength(2)
+      expect(result[0].title).toBe('Lot 1')
+      expect(result[0].status).toBe('live')
+      expect(result[1].title).toBe('Lot 2')
+      expect(result[1].status).toBe('upcoming')
+    })
+
+    it('supports response wrapped in { data: { items: [...] } }', async () => {
+      const mockResponse = {
+        data: {
+          items: [
+            {
+              id: 'auc-nested',
+              product_name_snapshot: 'Nested Lot',
+              status: 'ACTIVE',
+            },
+          ],
+        },
+      }
+
+      vi.spyOn(client, 'request').mockResolvedValue(mockResponse)
+
+      const result = await fetchAdminAuctions()
+
+      expect(result).toHaveLength(1)
+      expect(result[0].title).toBe('Nested Lot')
+    })
+
+    it('returns empty array when backend returns empty data with no mock or localStorage fallback', async () => {
+      vi.spyOn(client, 'request').mockResolvedValue({ items: [] })
+
+      const result = await fetchAdminAuctions()
+
+      expect(result).toEqual([])
+    })
+  })
+
+  describe('createAdminAuction', () => {
+    it('sends POST /admin/auctions with lot payload and normalizes response', async () => {
+      const payload = {
+        title: 'New Lot',
+        startingPrice: 500,
+        category: 'Watches',
+      }
+
+      const mockResponse = {
+        data: {
+          id: 'new-auc-uuid',
+          product_name_snapshot: 'New Lot',
+          starting_price: 500,
+          current_price: 500,
+          status: 'SCHEDULED',
+        },
+      }
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockResponse)
+
+      const result = await createAdminAuction(payload)
+
+      expect(requestSpy).toHaveBeenCalledWith('/admin/auctions', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      expect(result.id).toBe('new-auc-uuid')
+      expect(result.title).toBe('New Lot')
+      expect(result.status).toBe('upcoming')
+    })
+  })
+
+  describe('cancelAdminAuction', () => {
+    it('calls POST /admin/auctions/{id}/cancel with cancel reason', async () => {
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({ success: true })
+
+      await cancelAdminAuction('auc-cancel-123', 'Suspected fraud')
+
+      expect(requestSpy).toHaveBeenCalledWith('/admin/auctions/auc-cancel-123/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Suspected fraud' }),
+      })
+    })
+
+    it('falls back to POST /auctions/{id}/cancel if /admin route fails', async () => {
+      const requestSpy = vi.spyOn(client, 'request').mockImplementation((url) => {
+        if (url.startsWith('/admin/auctions/')) {
+          return Promise.reject(new Error('404 Not Found'))
+        }
+        return Promise.resolve({ success: true })
+      })
+
+      await cancelAdminAuction('auc-fallback-123', 'Administrative order')
+
+      expect(requestSpy).toHaveBeenCalledWith('/auctions/auc-fallback-123/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Administrative order' }),
+      })
+    })
+  })
+})

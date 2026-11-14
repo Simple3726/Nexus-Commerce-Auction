@@ -1,17 +1,99 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import RoleTable from '../../components/admin/roles/RoleTable'
-import CreateRoleModal from '../../components/admin/roles/CreateRoleModal'
-import RolePermissionDrawer from '../../components/admin/roles/RolePermissionDrawer'
-import {
-  MOCK_ROLE_METRICS,
-  MOCK_ADMIN_ROLES,
-} from '../../data/mockAdminRoles'
+import { fetchAdminRoles, createAdminRole } from '../../api/adminRoles'
+import { Button } from '../../components/ui/button'
+import { Badge } from '../../components/ui/badge'
+import { Card } from '../../components/ui/card'
+
+// Lazy loaded modals & drawers for performance optimization
+const CreateRoleModal = lazy(() => import('../../components/admin/roles/CreateRoleModal'))
+const RolePermissionDrawer = lazy(() => import('../../components/admin/roles/RolePermissionDrawer'))
 
 export default function AdminRoleManagementPage() {
-  const [roles, setRoles] = useState(MOCK_ADMIN_ROLES)
-  const [metrics] = useState(MOCK_ROLE_METRICS)
+  // State-driven data management directly from user-service
+  const [roles, setRoles] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Fetch real roles from user-service on mount
+  useEffect(() => {
+    let isMounted = true
+    fetchAdminRoles()
+      .then((loaded) => {
+        if (isMounted) {
+          setRoles(Array.isArray(loaded) ? loaded : [])
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load admin roles from user-service:', err)
+        if (isMounted) {
+          setLoadError(err?.message || 'Không thể kết nối đến user-service')
+          setRoles([])
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const reloadRoles = async () => {
+    setIsLoading(true)
+    setLoadError(null)
+    try {
+      const loaded = await fetchAdminRoles()
+      setRoles(Array.isArray(loaded) ? loaded : [])
+    } catch (err) {
+      console.error('Failed to reload admin roles:', err)
+      setLoadError(err?.message || 'Không thể kết nối đến user-service')
+      setRoles([])
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const metrics = useMemo(() => {
+    return {
+      totalRoles: roles.length,
+      totalPrivileges: roles.reduce((sum, r) => sum + (r.permissions?.length || 0), 0),
+      superuserTier: {
+        count: `${roles.filter((r) => r.code?.includes('ADMIN') || r.scope === 'system').length} vai trò`,
+        badge: 'Toàn Quyền',
+        description: 'Quản trị tối cao & Quản trị Sàn',
+        icon: 'verified_user',
+        iconColor: 'text-purple-600',
+      },
+      commercialRoles: {
+        count: `${roles.filter((r) => r.scope === 'commercial' || r.code?.includes('SELLER')).length} vai trò`,
+        badge: 'Thương Mại',
+        description: 'Người Bán & Người Mua',
+        icon: 'storefront',
+        iconColor: 'text-blue-600',
+      },
+      operationsRoles: {
+        count: `${roles.filter((r) => r.scope === 'operations').length} vai trò`,
+        badge: 'Vận Hành & CSKH',
+        description: 'Kiểm toán & Trọng tài khiếu nại',
+        icon: 'support_agent',
+        iconColor: 'text-amber-600',
+      },
+      systemRoles: {
+        count: `${roles.filter((r) => r.scope === 'service' || (!r.isSystem && r.scope !== 'commercial')).length} vai trò`,
+        badge: 'Tùy Chỉnh',
+        description: 'Vai trò phân quyền mở rộng',
+        icon: 'api',
+        iconColor: 'text-[#E46E2E]',
+      },
+    }
+  }, [roles])
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('')
@@ -40,7 +122,7 @@ export default function AdminRoleManagementPage() {
     }, 3500)
   }
 
-  // Keyboard shortcut ⌘K / Ctrl+K
+  // Keyboard shortcut Ctrl+K / Cmd+K
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -60,9 +142,9 @@ export default function AdminRoleManagementPage() {
       // Search Query
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim()
-        const matchName = role.name.toLowerCase().includes(query)
-        const matchCode = role.code.toLowerCase().includes(query)
-        const matchDesc = role.description.toLowerCase().includes(query)
+        const matchName = role.name?.toLowerCase().includes(query)
+        const matchCode = role.code?.toLowerCase().includes(query)
+        const matchDesc = role.description?.toLowerCase().includes(query)
         if (!matchName && !matchCode && !matchDesc) {
           return false
         }
@@ -84,7 +166,7 @@ export default function AdminRoleManagementPage() {
 
       // Matrix Filter
       if (isMatrixFilterActive) {
-        if (role.privilegeCount < 20) return false
+        if (role.privilegeCount < 5) return false
       }
 
       return true
@@ -125,27 +207,45 @@ export default function AdminRoleManagementPage() {
     setIsCreateModalOpen(true)
   }
 
-  const handleSaveRole = (roleData) => {
-    if (roleToEdit) {
-      setRoles((prev) =>
-        prev.map((r) => (r.id === roleData.id ? { ...r, ...roleData } : r))
+  const handleSaveRole = async (roleData) => {
+    setIsSubmitting(true)
+    try {
+      await createAdminRole(roleData)
+      showToast(
+        roleToEdit
+          ? `Vai trò "${roleData.name}" đã được cập nhật thành công.`
+          : `Đã tạo vai trò mới "${roleData.name}" vào hệ thống user-service.`
       )
-      showToast(`Role "${roleData.name}" has been updated successfully.`)
-    } else {
-      setRoles((prev) => [roleData, ...prev])
-      showToast(`New role "${roleData.name}" has been created.`)
+      setIsCreateModalOpen(false)
+      setRoleToEdit(null)
+      await reloadRoles()
+    } catch (err) {
+      showToast(`Lỗi lưu vai trò: ${err?.message || 'Lỗi máy chủ'}`)
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
-  const handleDeleteRole = (role) => {
+  const handleDeleteRole = async (role) => {
     if (!role.canDelete) {
-      showToast('System core roles cannot be deleted.')
+      showToast('Vai trò cốt lõi hệ thống không thể xóa.')
       return
     }
-    if (window.confirm(`Are you sure you want to delete the role "${role.name}"?`)) {
+    let ok = true
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Xóa Vai Trò',
+        message: `Bạn có chắc chắn muốn xóa vai trò "${role.name}" không?`,
+        confirmText: 'Xóa vai trò',
+        variant: 'danger',
+      })
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm(`Bạn có chắc chắn muốn xóa vai trò "${role.name}" không?`)
+    }
+    if (ok) {
       setRoles((prev) => prev.filter((r) => r.id !== role.id))
       setSelectedRoleIds((prev) => prev.filter((id) => id !== role.id))
-      showToast(`Role "${role.name}" has been deleted.`)
+      showToast(`Vai trò "${role.name}" đã được xóa khỏi hệ thống.`)
     }
   }
 
@@ -155,7 +255,14 @@ export default function AdminRoleManagementPage() {
   }
 
   const handleExportMatrix = () => {
-    const headers = ['Role Name', 'Role Code', 'Category', 'Privileges Assigned', 'Bound Users', 'System Protected']
+    const headers = [
+      'Role Name',
+      'Role Code',
+      'Category',
+      'Privileges Assigned',
+      'Bound Users',
+      'System Protected',
+    ]
     const csvRows = [
       headers.join(','),
       ...filteredRoles.map((r) =>
@@ -176,17 +283,15 @@ export default function AdminRoleManagementPage() {
     link.download = `nexus_rbac_roles_${new Date().toISOString().slice(0, 10)}.csv`
     link.click()
     URL.revokeObjectURL(url)
-    showToast('RBAC Privilege Matrix exported successfully as CSV.')
+    showToast('Đã xuất ma trận đặc quyền RBAC thành file CSV.')
   }
 
   return (
-    <div className="bg-surface-warm font-sans text-charcoal antialiased min-h-screen flex flex-col">
+    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
       {/* Toast Notification */}
       {notificationToast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl bg-charcoal text-white shadow-xl border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200">
-          <span className="material-symbols-outlined text-brand text-[20px]">
-            check_circle
-          </span>
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#1b1c1a] text-white shadow-xl border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <span className="material-symbols-outlined text-emerald-400 text-[18px]">check_circle</span>
           <span className="text-xs font-medium">{notificationToast}</span>
         </div>
       )}
@@ -194,278 +299,299 @@ export default function AdminRoleManagementPage() {
       {/* 1. Global Top Navigation Bar */}
       <AdminHeader activeNav="roles" />
 
-      {/* Main Content Container (offset for fixed header) */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-12 flex flex-col gap-6">
-        
+      {/* Main Content Container */}
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex flex-col gap-6">
         {/* 2. Page Header Section & Metric Overview Cards */}
         <div className="flex flex-col gap-5">
-          {/* Breadcrumb & Title Row */}
+          {/* Title Row */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs text-muted-text mb-1.5 font-medium">
-                <a
-                  href="/admin"
-                  onClick={(e) => {
-                    if (window.nexusNavigate) {
-                      e.preventDefault()
-                      window.nexusNavigate('/admin')
-                    }
-                  }}
-                  className="hover:text-charcoal transition-colors"
-                >
-                  Admin Portal
-                </a>
-                <span>/</span>
-                <span className="text-muted-text">Access Control</span>
-                <span>/</span>
-                <span className="text-charcoal font-semibold">Role Management</span>
-              </div>
-              <h1 className="font-display text-2xl md:text-[28px] font-bold text-charcoal tracking-tight">
-                Role Management
+              <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5">
+                <span>Quản Lý Vai Trò &amp; Phân Quyền (RBAC)</span>
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                  Kiểm Soát Truy Cập
+                </span>
               </h1>
-              <p className="text-sm text-muted-text mt-1">
-                Manage system roles, access control codes, and permission privilege matrices
+              <p className="text-xs text-[#737373] mt-0.5">
+                Quản lý các vai trò hệ thống, mã định danh phân quyền và ma trận đặc quyền bảo mật
               </p>
             </div>
 
             {/* Header Summary Badges */}
-            <div className="flex items-center gap-3">
-              <div className="px-3.5 py-2 rounded-lg bg-surface-card border border-border-subtle flex items-center gap-2.5 shadow-xs">
-                <span className="material-symbols-outlined text-brand text-[20px]">
-                  admin_panel_settings
-                </span>
-                <div className="text-left leading-tight">
-                  <span className="text-[11px] text-muted-text block uppercase font-medium">
-                    Defined Roles
-                  </span>
-                  <span className="text-sm font-bold text-charcoal">
-                    {roles.length} Active Roles
-                  </span>
-                </div>
-              </div>
-              <div className="px-3.5 py-2 rounded-lg bg-surface-card border border-border-subtle flex items-center gap-2.5 shadow-xs">
-                <span className="material-symbols-outlined text-muted-text text-[20px]">
-                  vpn_key
-                </span>
-                <div className="text-left leading-tight">
-                  <span className="text-[11px] text-muted-text block uppercase font-medium">
-                    Total Privileges
-                  </span>
-                  <span className="text-sm font-bold text-charcoal">
-                    {metrics.totalPrivileges} Permissions
-                  </span>
-                </div>
-              </div>
+            <div className="flex items-center gap-2.5">
+              {isLoading ? (
+                <>
+                  <div className="w-32 h-10 bg-white border border-[#E5E2DA] rounded-xl animate-pulse" />
+                  <div className="w-32 h-10 bg-white border border-[#E5E2DA] rounded-xl animate-pulse" />
+                </>
+              ) : (
+                <>
+                  <div className="px-3.5 py-2 rounded-xl bg-white border border-[#E5E2DA] flex items-center gap-2.5 shadow-2xs">
+                    <span className="material-symbols-outlined text-[#E46E2E] text-[20px]">
+                      admin_panel_settings
+                    </span>
+                    <div className="text-left leading-tight">
+                      <span className="text-[11px] text-[#737373] block uppercase font-medium">
+                        Vai Trò Kích Hoạt
+                      </span>
+                      <span className="text-xs font-bold text-[#222222]">
+                        {roles.length} vai trò
+                      </span>
+                    </div>
+                  </div>
+                  <div className="px-3.5 py-2 rounded-xl bg-white border border-[#E5E2DA] flex items-center gap-2.5 shadow-2xs">
+                    <span className="material-symbols-outlined text-[#737373] text-[20px]">
+                      vpn_key
+                    </span>
+                    <div className="text-left leading-tight">
+                      <span className="text-[11px] text-[#737373] block uppercase font-medium">
+                        Tổng Đặc Quyền
+                      </span>
+                      <span className="text-xs font-bold text-[#222222]">
+                        {metrics.totalPrivileges} đặc quyền
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
           {/* Quick KPI Stats Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* KPI 1: Superuser */}
-            <div className="p-4 rounded-xl bg-surface-card border border-border-subtle flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-              <div className="flex items-center justify-between text-muted-text">
-                <span className="text-xs font-semibold uppercase tracking-wider">
-                  Superuser Tier
-                </span>
-                <span
-                  className={`material-symbols-outlined text-[18px] ${metrics.superuserTier.iconColor}`}
+            {isLoading ? (
+              [...Array(4)].map((_, idx) => (
+                <div
+                  key={idx}
+                  className="p-4 rounded-2xl bg-white border border-[#E5E2DA] shadow-xs flex flex-col justify-between gap-3 animate-pulse h-28"
                 >
-                  {metrics.superuserTier.icon}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between mt-1">
-                <span className="text-2xl font-bold font-display text-charcoal">
-                  {metrics.superuserTier.count}
-                </span>
-                <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
-                  {metrics.superuserTier.badge}
-                </span>
-              </div>
-              <span className="text-[11px] text-muted-text">
-                {metrics.superuserTier.description}
-              </span>
-            </div>
+                  <div className="flex items-center justify-between">
+                    <div className="h-3 bg-[#E5E2DA] rounded w-24" />
+                    <div className="w-5 h-5 bg-[#E5E2DA] rounded-full" />
+                  </div>
+                  <div className="h-6 bg-[#E5E2DA] rounded w-20" />
+                  <div className="h-2.5 bg-[#E5E2DA] rounded w-32" />
+                </div>
+              ))
+            ) : (
+              <>
+                {/* KPI 1: Superuser */}
+                <Card className="p-4 flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between text-[#737373]">
+                    <span className="text-xs font-semibold uppercase tracking-wider">
+                      Cấp Quản Trị Tối Cao
+                    </span>
+                    <span className={`material-symbols-outlined text-[18px] ${metrics.superuserTier.iconColor}`}>
+                      {metrics.superuserTier.icon}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-[#222222]">
+                      {metrics.superuserTier.count}
+                    </span>
+                    <Badge variant="outline" className="text-purple-700 bg-purple-50 border-purple-200">
+                      {metrics.superuserTier.badge}
+                    </Badge>
+                  </div>
+                  <span className="text-[11px] text-[#737373]">
+                    {metrics.superuserTier.description}
+                  </span>
+                </Card>
 
-            {/* KPI 2: Commercial Roles */}
-            <div className="p-4 rounded-xl bg-surface-card border border-border-subtle flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-              <div className="flex items-center justify-between text-muted-text">
-                <span className="text-xs font-semibold uppercase tracking-wider">
-                  Commercial Roles
-                </span>
-                <span
-                  className={`material-symbols-outlined text-[18px] ${metrics.commercialRoles.iconColor}`}
-                >
-                  {metrics.commercialRoles.icon}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between mt-1">
-                <span className="text-2xl font-bold font-display text-charcoal">
-                  {metrics.commercialRoles.count}
-                </span>
-                <span className="text-xs font-medium text-muted-text bg-surface-tinted px-2 py-0.5 rounded border border-border-subtle">
-                  {metrics.commercialRoles.badge}
-                </span>
-              </div>
-              <span className="text-[11px] text-muted-text">
-                {metrics.commercialRoles.description}
-              </span>
-            </div>
+                {/* KPI 2: Commercial Roles */}
+                <Card className="p-4 flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between text-[#737373]">
+                    <span className="text-xs font-semibold uppercase tracking-wider">
+                      Khối Thương Mại
+                    </span>
+                    <span className={`material-symbols-outlined text-[18px] ${metrics.commercialRoles.iconColor}`}>
+                      {metrics.commercialRoles.icon}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-[#222222]">
+                      {metrics.commercialRoles.count}
+                    </span>
+                    <Badge variant="outline" className="text-blue-700 bg-blue-50 border-blue-200">
+                      {metrics.commercialRoles.badge}
+                    </Badge>
+                  </div>
+                  <span className="text-[11px] text-[#737373]">
+                    {metrics.commercialRoles.description}
+                  </span>
+                </Card>
 
-            {/* KPI 3: Operations & Support */}
-            <div className="p-4 rounded-xl bg-surface-card border border-border-subtle flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-              <div className="flex items-center justify-between text-muted-text">
-                <span className="text-xs font-semibold uppercase tracking-wider">
-                  Operations & Support
-                </span>
-                <span
-                  className={`material-symbols-outlined text-[18px] ${metrics.operationsRoles.iconColor}`}
-                >
-                  {metrics.operationsRoles.icon}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between mt-1">
-                <span className="text-2xl font-bold font-display text-charcoal">
-                  {metrics.operationsRoles.count}
-                </span>
-                <span className="text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-100">
-                  {metrics.operationsRoles.badge}
-                </span>
-              </div>
-              <span className="text-[11px] text-muted-text">
-                {metrics.operationsRoles.description}
-              </span>
-            </div>
+                {/* KPI 3: Operations & Support */}
+                <Card className="p-4 flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between text-[#737373]">
+                    <span className="text-xs font-semibold uppercase tracking-wider">
+                      Vận Hành &amp; Hỗ Trợ
+                    </span>
+                    <span className={`material-symbols-outlined text-[18px] ${metrics.operationsRoles.iconColor}`}>
+                      {metrics.operationsRoles.icon}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-[#222222]">
+                      {metrics.operationsRoles.count}
+                    </span>
+                    <Badge variant="outline" className="text-amber-700 bg-amber-50 border-amber-200">
+                      {metrics.operationsRoles.badge}
+                    </Badge>
+                  </div>
+                  <span className="text-[11px] text-[#737373]">
+                    {metrics.operationsRoles.description}
+                  </span>
+                </Card>
 
-            {/* KPI 4: System Integration */}
-            <div className="p-4 rounded-xl bg-surface-card border border-border-subtle flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-              <div className="flex items-center justify-between text-muted-text">
-                <span className="text-xs font-semibold uppercase tracking-wider">
-                  System Integration
-                </span>
-                <span
-                  className={`material-symbols-outlined text-[18px] ${metrics.systemRoles.iconColor}`}
-                >
-                  {metrics.systemRoles.icon}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between mt-1">
-                <span className="text-2xl font-bold font-display text-charcoal">
-                  {metrics.systemRoles.count}
-                </span>
-                <span className="text-xs font-medium text-brand bg-brand-light px-2 py-0.5 rounded border border-brand-border">
-                  {metrics.systemRoles.badge}
-                </span>
-              </div>
-              <span className="text-[11px] text-muted-text">
-                {metrics.systemRoles.description}
-              </span>
-            </div>
+                {/* KPI 4: Custom Roles */}
+                <Card className="p-4 flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between text-[#737373]">
+                    <span className="text-xs font-semibold uppercase tracking-wider">
+                      Vai Trò Tùy Chỉnh
+                    </span>
+                    <span className={`material-symbols-outlined text-[18px] ${metrics.systemRoles.iconColor}`}>
+                      {metrics.systemRoles.icon}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between mt-1">
+                    <span className="text-2xl font-black text-[#222222]">
+                      {metrics.systemRoles.count}
+                    </span>
+                    <Badge variant="outline" className="text-[#E46E2E] bg-orange-50 border-orange-200">
+                      {metrics.systemRoles.badge}
+                    </Badge>
+                  </div>
+                  <span className="text-[11px] text-[#737373]">
+                    {metrics.systemRoles.description}
+                  </span>
+                </Card>
+              </>
+            )}
           </div>
         </div>
 
-        {/* 3. Main Content Area & Toolbar */}
-        <div className="p-4 rounded-xl bg-surface-card border border-border-subtle shadow-[0_1px_3px_rgba(0,0,0,0.02)] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-          {/* Left side: Search input with ⌘K shortcut */}
-          <div className="flex-1 max-w-md relative flex items-center">
-            <span className="material-symbols-outlined absolute left-3.5 text-muted-text text-[20px] pointer-events-none">
-              search
-            </span>
-            <input
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search roles by name or role code..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value)
-                setCurrentPage(1)
-              }}
-              className="w-full h-10 pl-10 pr-12 rounded-lg bg-surface-warm border border-border-subtle text-charcoal placeholder:text-muted-text/70 text-sm focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-all"
-            />
-            <kbd className="absolute right-3 px-1.5 py-0.5 rounded text-[10px] font-mono text-muted-text bg-white border border-border-subtle shadow-2xs">
-              ⌘K
-            </kbd>
+        {/* Load Error Alert with Retry button */}
+        {loadError && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className="material-symbols-outlined text-amber-600 text-[22px]">warning</span>
+              <div>
+                <p className="text-xs font-bold text-amber-900">Thông Báo Kết Nối Dịch Vụ Người Dùng</p>
+                <p className="text-xs text-amber-700">{loadError}</p>
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={reloadRoles}
+              className="bg-white border-amber-300 text-amber-900 hover:bg-amber-100 shrink-0"
+            >
+              Thử Lại Kết Nối
+            </Button>
           </div>
+        )}
 
-          {/* Center: Filters */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
+        {/* 3. Action Toolbar & Filter Hub */}
+        <div className="rounded-2xl bg-white border border-[#E5E2DA] p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-xs">
+          {/* Left: Search input & Scope filters */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+            {/* Search Input with Ctrl+K Badge */}
+            <div className="relative flex-1 max-w-md">
+              <span className="material-symbols-outlined absolute left-3 top-2 text-[#737373] text-[18px]">
+                search
+              </span>
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Tìm kiếm theo tên vai trò, mã role_code, mô tả..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setCurrentPage(1)
+                }}
+                className="w-full h-9 pl-9 pr-12 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] placeholder:text-[#737373] focus:outline-none focus:border-[#E46E2E] transition-all"
+              />
+              <span className="absolute right-2.5 top-2 text-[10px] font-mono text-[#737373] bg-[#FAF9F5] px-1.5 py-0.5 rounded border border-[#E5E2DA] pointer-events-none">
+                ⌘K
+              </span>
+            </div>
+
+            {/* Scope Filter Dropdown */}
+            <div className="flex items-center gap-2">
               <select
                 value={scopeFilter}
                 onChange={(e) => {
                   setScopeFilter(e.target.value)
                   setCurrentPage(1)
                 }}
-                aria-label="Filter by access scope"
-                className="h-10 pl-3 pr-8 rounded-lg bg-surface-card border border-border-subtle text-sm text-charcoal font-medium focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand appearance-none cursor-pointer"
+                aria-label="Lọc theo phạm vi"
+                className="h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
               >
-                <option value="all">All Access Scopes</option>
-                <option value="admin">System Administration</option>
-                <option value="commercial">Commercial & Trading</option>
-                <option value="operations">Support & Disputes</option>
+                <option value="all">Tất Cả Phạm Vi</option>
+                <option value="system">Hệ Thống Cốt Lõi</option>
+                <option value="commercial">Thương Mại &amp; Mua Bán</option>
+                <option value="operations">Vận Hành &amp; Trọng Tài</option>
+                <option value="service">Dịch Vụ &amp; Tích Hợp</option>
               </select>
-              <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-muted-text pointer-events-none text-[18px]">
-                expand_more
-              </span>
-            </div>
 
-            <div className="relative">
+              {/* Status Filter */}
               <select
                 value={statusFilter}
                 onChange={(e) => {
                   setStatusFilter(e.target.value)
                   setCurrentPage(1)
                 }}
-                aria-label="Filter by status"
-                className="h-10 pl-3 pr-8 rounded-lg bg-surface-card border border-border-subtle text-sm text-charcoal font-medium focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand appearance-none cursor-pointer"
+                aria-label="Lọc theo loại vai trò"
+                className="h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
               >
-                <option value="all">Status: All Active</option>
-                <option value="system">System Protected (Default)</option>
-                <option value="custom">Custom Tenant Roles</option>
+                <option value="all">Tất Cả Loại Vai Trò</option>
+                <option value="system">Hệ Thống Bảo Vệ</option>
+                <option value="custom">Vai Trò Tùy Chỉnh</option>
               </select>
-              <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-muted-text pointer-events-none text-[18px]">
-                expand_more
-              </span>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setIsMatrixFilterActive((prev) => !prev)}
-              className={`h-10 px-3.5 rounded-lg border text-sm font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                isMatrixFilterActive
-                  ? 'border-brand bg-brand-light text-brand font-semibold'
-                  : 'border-border-subtle bg-surface-warm hover:bg-surface-tinted text-muted-text hover:text-charcoal'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">tune</span>
-              <span>Matrix Filter</span>
-            </button>
           </div>
 
-          {/* Right side: Action Buttons */}
-          <div className="shrink-0 flex items-center gap-3">
+          {/* Right: Matrix filter & Primary action button */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+            <button
+              type="button"
+              onClick={() => setIsMatrixFilterActive(!isMatrixFilterActive)}
+              className={`h-9 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                isMatrixFilterActive
+                  ? 'bg-orange-50 border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                  : 'bg-white border-[#E5E2DA] text-[#222222] hover:bg-[#F4F1EA]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                {isMatrixFilterActive ? 'filter_alt' : 'filter_list'}
+              </span>
+              <span>Lọc Ma Trận Quyền</span>
+            </button>
+
             <button
               type="button"
               onClick={handleExportMatrix}
-              className="h-10 px-4 rounded-lg border border-border-subtle bg-surface-card hover:bg-surface-tinted text-charcoal text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+              className="h-9 px-3 rounded-xl border border-[#E5E2DA] bg-white hover:bg-[#F4F1EA] text-[#737373] hover:text-[#222222] transition-colors cursor-pointer flex items-center justify-center"
+              title="Xuất Ma Trận Quyền RBAC (CSV)"
+              aria-label="Xuất CSV"
             >
-              <span className="material-symbols-outlined text-[18px] text-muted-text">
-                download
-              </span>
-              <span>Export Matrix</span>
+              <span className="material-symbols-outlined text-[18px]">download</span>
             </button>
 
-            <button
-              type="button"
+            <Button
+              variant="brand"
+              size="sm"
               onClick={handleOpenCreateModal}
-              className="h-10 px-4 rounded-lg bg-brand hover:bg-brand-hover text-white text-sm font-semibold shadow-sm hover:shadow transition-all flex items-center gap-2 cursor-pointer"
+              className="gap-1.5 shrink-0"
             >
               <span className="material-symbols-outlined text-[18px]">add</span>
-              <span>+ Create New Role</span>
-            </button>
+              <span>Tạo Vai Trò Mới</span>
+            </Button>
           </div>
         </div>
 
-        {/* 4. Role Data Table Container */}
+        {/* 4. Primary Data Table */}
         <RoleTable
           roles={paginatedRoles}
           selectedRoleIds={selectedRoleIds}
@@ -478,107 +604,45 @@ export default function AdminRoleManagementPage() {
           totalPages={totalPages}
           onPageChange={setCurrentPage}
           rowsPerPage={rowsPerPage}
-          onRowsPerPageChange={(newVal) => {
-            setRowsPerPage(newVal)
+          onRowsPerPageChange={(n) => {
+            setRowsPerPage(n)
             setCurrentPage(1)
           }}
+          isLoading={isLoading}
         />
-
-        {/* Quick Permission Matrix Preview Accordion Card */}
-        <div className="p-5 rounded-xl bg-surface-card border border-border-subtle shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border-subtle">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-brand-light text-brand flex items-center justify-center">
-                <span className="material-symbols-outlined text-[20px]">grid_view</span>
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-charcoal">
-                  Quick Privilege Matrix Legend
-                </h3>
-                <p className="text-xs text-muted-text">
-                  Standard permission categories mapped to role assignments
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleViewMatrix(roles[0])}
-              className="text-xs font-semibold text-brand hover:text-brand-hover inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <span>Open Full RBAC Matrix View</span>
-              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
-            <div className="p-3 rounded-lg bg-surface-warm border border-border-subtle flex flex-col gap-1.5">
-              <span className="font-semibold text-charcoal flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                System Governance
-              </span>
-              <p className="text-muted-text text-[11px] leading-tight">
-                Config, Audit Logs, Event Traces, User Bans, Security Tokens
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-surface-warm border border-border-subtle flex flex-col gap-1.5">
-              <span className="font-semibold text-charcoal flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                Catalog & Live Bidding
-              </span>
-              <p className="text-muted-text text-[11px] leading-tight">
-                Lot Creation, Reserve Settings, Anti-sniping timers, Order Fulfillment
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-surface-warm border border-border-subtle flex flex-col gap-1.5">
-              <span className="font-semibold text-charcoal flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                Dispute Resolution
-              </span>
-              <p className="text-muted-text text-[11px] leading-tight">
-                Escrow Freezes, Evidence Audits, Payout Overrides, Courier Claims
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-surface-warm border border-border-subtle flex flex-col gap-1.5">
-              <span className="font-semibold text-charcoal flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                Financial Clearing
-              </span>
-              <p className="text-muted-text text-[11px] leading-tight">
-                Vietcombank Gateway, Escrow Vault Reconciliations, VAT Invoicing
-              </p>
-            </div>
-          </div>
-        </div>
       </main>
 
       {/* Global Administrative Footer */}
       <AdminFooter />
 
-      {/* Modals & Drawers */}
-      {isCreateModalOpen && (
-        <CreateRoleModal
-          key={roleToEdit ? roleToEdit.id : 'create-new'}
-          isOpen={isCreateModalOpen}
-          onClose={() => {
-            setIsCreateModalOpen(false)
-            setRoleToEdit(null)
-          }}
-          onSave={handleSaveRole}
-          roleToEdit={roleToEdit}
-        />
-      )}
+      {/* Lazy-loaded Modals & Drawers with Suspense */}
+      <Suspense fallback={null}>
+        {isCreateModalOpen && (
+          <CreateRoleModal
+            key={roleToEdit ? roleToEdit.id : 'create-new'}
+            isOpen={isCreateModalOpen}
+            onClose={() => {
+              setIsCreateModalOpen(false)
+              setRoleToEdit(null)
+            }}
+            onSave={handleSaveRole}
+            roleToEdit={roleToEdit}
+            isSubmitting={isSubmitting}
+          />
+        )}
 
-      {isMatrixDrawerOpen && selectedRoleForMatrix && (
-        <RolePermissionDrawer
-          isOpen={isMatrixDrawerOpen}
-          onClose={() => {
-            setIsMatrixDrawerOpen(false)
-            setSelectedRoleForMatrix(null)
-          }}
-          role={selectedRoleForMatrix}
-          onEditRole={handleOpenEditModal}
-        />
-      )}
+        {isMatrixDrawerOpen && selectedRoleForMatrix && (
+          <RolePermissionDrawer
+            isOpen={isMatrixDrawerOpen}
+            onClose={() => {
+              setIsMatrixDrawerOpen(false)
+              setSelectedRoleForMatrix(null)
+            }}
+            role={selectedRoleForMatrix}
+            onEditRole={handleOpenEditModal}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

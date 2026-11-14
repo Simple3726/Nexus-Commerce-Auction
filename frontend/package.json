@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node --max-http-header-size=1048576 node_modules/vite/bin/vite.js",
     "build": "vite build",
     "lint": "eslint .",
     "test": "vitest run",
@@ -12,9 +12,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@stomp/stompjs": "^7.5.0",
     "@tailwindcss/vite": "^4.3.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-hook-form": "^7.91.0",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {

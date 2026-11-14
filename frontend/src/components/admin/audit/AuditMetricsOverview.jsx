@@ -5,26 +5,15 @@ export default function AuditMetricsOverview({ metrics }) {
 
   return (
     <div className="flex flex-col gap-5 w-full">
-      {/* 1. Breadcrumbs & Top Quick Meta */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <nav className="flex items-center gap-1.5 text-[#5f5e5e]">
-          <span className="flex items-center gap-1 text-[#474746]">
-            <span className="material-symbols-outlined text-[16px]">domain</span>
-            <span>Admin Portal</span>
-          </span>
-          <span className="text-[#cfc4c5]">/</span>
-          <span className="text-[#5f5e5e]">Compliance &amp; Security</span>
-          <span className="text-[#cfc4c5]">/</span>
-          <span className="text-[#1b1c1a] font-semibold">Audit Logs</span>
-        </nav>
-
+      {/* 1. Top Quick Meta */}
+      <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
         <div className="flex items-center gap-2 text-[#5f5e5e] font-mono text-[11px]">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#e9e8e4] text-[#1b1c1a] font-semibold">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-            LEDGER CONSENSUS: {consensus.status}
+            ĐỒNG THUẬN SỔ CÁI: {consensus.status}
           </span>
           <span className="text-[#cfc4c5]">•</span>
-          <span className="font-semibold text-[#1b1c1a]">BLOCK {consensus.blockNumber}</span>
+          <span className="font-semibold text-[#1b1c1a]">KHỐI {consensus.blockNumber}</span>
         </div>
       </div>
 
@@ -37,10 +26,10 @@ export default function AuditMetricsOverview({ metrics }) {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-[#1b1c1a] tracking-tight leading-tight">
-                Audit Logs
+                Nhật Ký Kiểm Toán
               </h1>
               <p className="text-xs sm:text-sm text-[#5f5e5e] mt-0.5">
-                Monitor immutable audit trails for critical platform activities including logins, order processing, payments, and auction results.
+                Giám sát dấu vết kiểm toán bất biến cho các hoạt động trọng yếu trên sàn bao gồm đăng nhập, xử lý đơn hàng, thanh toán và kết quả đấu giá.
               </p>
             </div>
           </div>
@@ -52,14 +41,14 @@ export default function AuditMetricsOverview({ metrics }) {
             <span className="material-symbols-outlined text-[16px] text-[#5f5e5e]">
               history_toggle_off
             </span>
-            <span>7 Years Compliant (WORM)</span>
+            <span>Lưu trữ chuẩn 7 năm (WORM)</span>
           </div>
 
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
             <span className="material-symbols-outlined text-[16px] text-emerald-700">
               shield_lock
             </span>
-            <span>SHA-256 Merkle Chain Verified</span>
+            <span>Xác thực chuỗi Merkle SHA-256</span>
           </div>
 
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f4f4f0] border border-[#e3e2df] text-[#1b1c1a] text-xs font-medium">
@@ -73,11 +62,10 @@ export default function AuditMetricsOverview({ metrics }) {
 
       {/* 3. Summary Metric Cards Row (4 cards) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Card 1 */}
         <div className="bg-white rounded-xl p-4 sm:p-5 shadow-xs border border-[#efeeea] flex flex-col justify-between gap-3 hover:border-black transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-[11px] uppercase tracking-wider text-[#5f5e5e] font-semibold">
-              Total Audit Trails
+              Tổng Bản Ghi Kiểm Toán
             </span>
             <div className="w-8 h-8 rounded-lg bg-[#f4f4f0] flex items-center justify-center text-[#1b1c1a]">
               <span className="material-symbols-outlined text-[18px]">receipt_long</span>
@@ -101,11 +89,10 @@ export default function AuditMetricsOverview({ metrics }) {
           </div>
         </div>
 
-        {/* Card 2 */}
         <div className="bg-white rounded-xl p-4 sm:p-5 shadow-xs border border-[#efeeea] flex flex-col justify-between gap-3 hover:border-black transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-[11px] uppercase tracking-wider text-[#5f5e5e] font-semibold">
-              Security &amp; Auth Audits
+              Kiểm Toán Bảo Mật &amp; Xác Thực
             </span>
             <div className="w-8 h-8 rounded-lg bg-[#f4f4f0] flex items-center justify-center text-[#1b1c1a]">
               <span className="material-symbols-outlined text-[18px]">passkey</span>
@@ -129,11 +116,10 @@ export default function AuditMetricsOverview({ metrics }) {
           </div>
         </div>
 
-        {/* Card 3 */}
         <div className="bg-white rounded-xl p-4 sm:p-5 shadow-xs border border-[#efeeea] flex flex-col justify-between gap-3 hover:border-black transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-[11px] uppercase tracking-wider text-[#5f5e5e] font-semibold">
-              Financial &amp; Settlement
+              Tài Chính &amp; Quyết Toán
             </span>
             <div className="w-8 h-8 rounded-lg bg-[#f4f4f0] flex items-center justify-center text-[#1b1c1a]">
               <span className="material-symbols-outlined text-[18px]">account_balance</span>
@@ -157,11 +143,10 @@ export default function AuditMetricsOverview({ metrics }) {
           </div>
         </div>
 
-        {/* Card 4 */}
         <div className="bg-white rounded-xl p-4 sm:p-5 shadow-xs border border-[#efeeea] flex flex-col justify-between gap-3 hover:border-emerald-600 transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-[11px] uppercase tracking-wider text-[#5f5e5e] font-semibold">
-              Integrity &amp; Tamper Detection
+              Toàn Vẹn &amp; Chống Giả Mạo
             </span>
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
               <span className="material-symbols-outlined text-[18px]">tap_and_play</span>

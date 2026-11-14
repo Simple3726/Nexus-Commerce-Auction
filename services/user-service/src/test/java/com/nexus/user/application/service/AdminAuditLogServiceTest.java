@@ -1,0 +1,146 @@
+package com.nexus.user.application.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.user.application.dto.AuditLogResponse;
+import com.nexus.user.application.dto.EventLogResponse;
+import com.nexus.user.application.dto.UserComplianceSummaryResponse;
+import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.model.User;
+import com.nexus.user.infrastructure.persistence.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AdminAuditLogServiceTest {
+
+    @Mock
+    private AdminAuditLogJpaRepository auditLogRepository;
+
+    @Mock
+    private UserComplianceLogJpaRepository complianceLogRepository;
+
+    @Mock
+    private UserActivityLogJpaRepository activityLogRepository;
+
+    @Mock
+    private ReputationHistoryJpaRepository reputationHistoryRepository;
+
+    @Mock
+    private StoreRegistrationJpaRepository storeRegistrationRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private JdbcTemplate jdbcTemplate;
+
+    private AdminAuditLogServiceImpl auditLogService;
+
+    @BeforeEach
+    void setUp() {
+        auditLogService = new AdminAuditLogServiceImpl(
+                auditLogRepository,
+                complianceLogRepository,
+                activityLogRepository,
+                reputationHistoryRepository,
+                storeRegistrationRepository,
+                userRepository,
+                jdbcTemplate,
+                new ObjectMapper()
+        );
+    }
+
+    @Test
+    @DisplayName("recordAudit computes SHA-256 hash and persists immutable audit entry")
+    void recordAudit_computesSha256AndSaves() {
+        when(auditLogRepository.save(any(AdminAuditLogJpaEntity.class))).thenAnswer(inv -> {
+            AdminAuditLogJpaEntity e = inv.getArgument(0);
+            e.setId(UUID.randomUUID());
+            e.setCreatedAt(Instant.now());
+            return e;
+        });
+
+        AuditLogResponse response = auditLogService.recordAudit(
+                "USER_STATUS_CHANGED",
+                "security",
+                "ADM-01",
+                "Marcus Vance",
+                "ADMIN",
+                "10.0.14.88",
+                "USER",
+                "USR-001",
+                Map.of("newStatus", "BANNED")
+        );
+
+        assertThat(response.action()).isEqualTo("USER_STATUS_CHANGED");
+        assertThat(response.sha256()).startsWith("0x");
+        assertThat(response.actor().name()).isEqualTo("Marcus Vance");
+        verify(auditLogRepository).save(any(AdminAuditLogJpaEntity.class));
+    }
+
+    @Test
+    @DisplayName("getEventLogs maps outbox events with severity and service metadata")
+    void getEventLogs_mapsOutboxEvents() {
+        Map<String, Object> outboxRow = Map.of(
+                "id", UUID.randomUUID().toString(),
+                "event_type", "user.reputation.penalty.applied.v1",
+                "aggregate_type", "USER",
+                "aggregate_id", UUID.randomUUID().toString(),
+                "payload_text", "{\"penaltyPoints\":10}",
+                "retry_count", 0,
+                "created_at", Timestamp.from(Instant.now())
+        );
+        when(jdbcTemplate.queryForList(anyString(), anyInt())).thenReturn(List.of(outboxRow));
+        when(auditLogRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+
+        List<EventLogResponse> events = auditLogService.getEventLogs(null, null, null, null, 50);
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).action()).isEqualTo("user.reputation.penalty.applied.v1");
+        assertThat(events.get(0).severity()).isEqualTo("WARN");
+    }
+
+    @Test
+    @DisplayName("getUserComplianceSummary computes risk metrics and returns compliance & activity trails")
+    void getUserComplianceSummary_returnsMetrics() {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder()
+                .id(userId)
+                .email("buyer@nexus.com")
+                .fullName("Buyer One")
+                .reputationScore(95)
+                .status("ACTIVE")
+                .build();
+        when(userRepository.findByIdNotDeleted(userId)).thenReturn(Optional.of(user));
+        when(complianceLogRepository.findByUserIdOrderByCreatedAtDesc(userId)).thenReturn(List.of());
+        when(reputationHistoryRepository.findByUserIdOrderByCreatedAtDesc(userId)).thenReturn(List.of());
+        when(storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.empty());
+
+        UserComplianceSummaryResponse summary = auditLogService.getUserComplianceSummary(userId);
+
+        assertThat(summary.userId()).isEqualTo(userId);
+        assertThat(summary.kycDataIntegrity()).isEqualTo("Standard Tier-1 Verified");
+        assertThat(summary.multiAccountGraph()).isEqualTo("Negative / Clean");
+        assertThat(summary.trustScore()).isEqualTo(95);
+        assertThat(summary.items()).isNotEmpty();
+    }
+}

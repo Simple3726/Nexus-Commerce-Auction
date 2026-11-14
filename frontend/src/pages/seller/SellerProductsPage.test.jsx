@@ -51,6 +51,19 @@ vi.mock('../../api/seller/products', () => ({
   updateStoredSellerProduct: vi.fn().mockResolvedValue({}),
   deleteStoredSellerProduct: vi.fn().mockResolvedValue({}),
   resetStoredSellerProducts: vi.fn().mockReturnValue([...FIXTURE_PRODUCTS]),
+  getProductVariants: vi.fn().mockResolvedValue([
+    {
+      id: 'var-101',
+      sku: 'NX-SUB-126610-BLK',
+      variantName: 'Rolex Submariner - Black Dial',
+      price: 350000000,
+      status: 'ACTIVE',
+      attributes: [{ name: 'Dial Color', value: 'Black' }],
+    },
+  ]),
+  createProductVariant: vi.fn().mockResolvedValue({ id: 'var-new' }),
+  updateProductVariant: vi.fn().mockResolvedValue({ success: true }),
+  deleteProductVariant: vi.fn().mockResolvedValue({ success: true }),
 }))
 
 describe('SellerProductsPage', () => {
@@ -61,12 +74,12 @@ describe('SellerProductsPage', () => {
   it('renders products management hub title and metric statistics', () => {
     render(<SellerProductsPage />)
 
-    expect(screen.getByText('Product Management')).toBeInTheDocument()
-    expect(screen.getByText('Total Products')).toBeInTheDocument()
-    expect(screen.getAllByText('Active').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('In Auction').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Low Stock').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Out of Stock').length).toBeGreaterThan(0)
+    expect(screen.getByText('Quản lý sản phẩm')).toBeInTheDocument()
+    expect(screen.getByText('Tổng sản phẩm')).toBeInTheDocument()
+    expect(screen.getAllByText('Đang bán').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Đang đấu giá').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Sắp hết hàng').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Hết hàng').length).toBeGreaterThan(0)
   })
 
   it('renders products table with mock products and SKUs on current page', () => {
@@ -85,8 +98,8 @@ describe('SellerProductsPage', () => {
   it('filters products by clicking status tabs', () => {
     render(<SellerProductsPage />)
 
-    // Click on "In Auction" tab
-    const auctionTab = screen.getByRole('button', { name: /In Auction/i })
+    // Click on "Đang đấu giá" tab
+    const auctionTab = screen.getByRole('button', { name: /Đang đấu giá/i })
     fireEvent.click(auctionTab)
 
     // Auction product should be visible
@@ -98,8 +111,8 @@ describe('SellerProductsPage', () => {
       screen.queryByText('Keychron Q1 Pro Custom Wireless Keyboard')
     ).not.toBeInTheDocument()
 
-    // Click on "Out of Stock" tab with exact regex match
-    const outOfStockTab = screen.getByRole('button', { name: /^Out of Stock/i })
+    // Click on "Hết hàng" tab with exact regex match
+    const outOfStockTab = screen.getByRole('button', { name: /^Hết hàng/i })
     fireEvent.click(outOfStockTab)
 
     expect(
@@ -114,7 +127,7 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     const searchInput = screen.getByPlaceholderText(
-      /Search by product name, SKU/i
+      /Tìm kiếm theo tên sản phẩm, mã SKU/i
     )
 
     // Search for "Rolex"
@@ -132,7 +145,7 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     // Find status buttons
-    const activeButtons = screen.getAllByTitle(/Click to set to Draft/i)
+    const activeButtons = screen.getAllByTitle(/Nhấn để chuyển sang Bản nháp/i)
     expect(activeButtons.length).toBeGreaterThan(0)
 
     // Click to toggle status of first active product
@@ -140,7 +153,7 @@ describe('SellerProductsPage', () => {
 
     // Should now show toast or status changed
     expect(
-      screen.getAllByTitle(/Click to set to Active/i).length
+      screen.getAllByTitle(/Nhấn để chuyển sang Đang bán/i).length
     ).toBeGreaterThan(0)
   })
 
@@ -148,28 +161,28 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     // Find delete button
-    const deleteButtons = screen.getAllByTitle('Delete product')
+    const deleteButtons = screen.getAllByTitle('Xóa sản phẩm')
     expect(deleteButtons.length).toBeGreaterThan(0)
 
     // Click delete on first product
     fireEvent.click(deleteButtons[0])
 
     // Modal should appear
-    expect(screen.getByText('Confirm deleting product?')).toBeInTheDocument()
-    expect(screen.getByText('Confirm Delete')).toBeInTheDocument()
+    expect(screen.getByText('Xác nhận xóa sản phẩm?')).toBeInTheDocument()
+    expect(screen.getByText('Xác nhận xóa')).toBeInTheDocument()
 
     // Confirm deletion
-    fireEvent.click(screen.getByText('Confirm Delete'))
+    fireEvent.click(screen.getByText('Xác nhận xóa'))
 
     // Modal should close
-    expect(screen.queryByText('Confirm deleting product?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Xác nhận xóa sản phẩm?')).not.toBeInTheDocument()
   })
 
   it('triggers editing existing product when clicking pencil edit button', () => {
     const pushStateSpy = vi.spyOn(window.history, 'pushState')
     render(<SellerProductsPage />)
 
-    const editButtons = screen.getAllByTitle('Edit product')
+    const editButtons = screen.getAllByTitle('Chỉnh sửa sản phẩm')
     expect(editButtons.length).toBeGreaterThan(0)
 
     fireEvent.click(editButtons[0])
@@ -179,4 +192,39 @@ describe('SellerProductsPage', () => {
       expect.stringMatching(/\/seller\/product\/create\?id=prod-.*&mode=edit/)
     )
   })
+
+  it('renders variant count badge and expands accordion row to show variants sub-table', () => {
+    render(<SellerProductsPage />)
+
+    // Variant count badges should be rendered
+    const variantBadges = screen.getAllByText(/biến thể/i)
+    expect(variantBadges.length).toBeGreaterThan(0)
+
+    // Click "Xem biến thể" button
+    const toggleButtons = screen.getAllByRole('button', { name: /Xem biến thể/i })
+    expect(toggleButtons.length).toBeGreaterThan(0)
+    fireEvent.click(toggleButtons[0])
+
+    // Accordion should expand and show sub-table
+    expect(screen.getByText(/Biến thể của/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Tồn kho/i).length).toBeGreaterThan(0)
+
+    // Clicking again collapses
+    const collapseButton = screen.getByRole('button', { name: /Thu gọn/i })
+    fireEvent.click(collapseButton)
+    expect(screen.queryByText(/Biến thể của/i)).not.toBeInTheDocument()
+  })
+
+  it('opens manage variants modal when clicking tune icon button', () => {
+    render(<SellerProductsPage />)
+
+    const manageButtons = screen.getAllByTitle('Quản lý biến thể')
+    expect(manageButtons.length).toBeGreaterThan(0)
+
+    fireEvent.click(manageButtons[0])
+
+    expect(screen.getByText('Quản lý biến thể sản phẩm')).toBeInTheDocument()
+    expect(screen.getByText('Thêm biến thể mới')).toBeInTheDocument()
+  })
 })
+

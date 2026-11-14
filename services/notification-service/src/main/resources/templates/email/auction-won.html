@@ -1,10 +1,26 @@
-<p>Hello <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,</p>
+<div style="margin-bottom: 24px;">
+    <div style="margin-bottom: 12px;">
+        <span class="badge-verified">&#9733; Auction Winner &bull; Chiến Thắng Đấu Giá</span>
+    </div>
 
-<p>Congratulations! You are the winning bidder for <strong th:text="${auctionTitle != null ? auctionTitle : 'the auction item'}">Auction Item</strong>.</p>
+    <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
+        Xin chúc mừng <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,
+    </h2>
 
-<div style="background: #f8fafc; border: 1px dashed #94a3b8; padding: 20px; margin: 20px 0; border-radius: 8px; text-align: center;">
-    <p style="margin: 0; color: #64748b; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Winning Bid Amount:</p>
-    <p style="margin: 10px 0 0 0; font-size: 28px; font-weight: 800; color: #16a34a;" th:text="${winningAmount != null ? winningAmount + ' VND' : 'N/A'}">1,000,000 VND</p>
+    <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px;">
+        Bạn là người chiến thắng phiên đấu giá cho sản phẩm: <b class="highlight" th:text="${auctionTitle != null ? auctionTitle : 'the auction item'}">Auction Item</b>.
+    </p>
+
+    <div class="info-card" style="text-align: center; background: #fffaf7; border: 1px solid #fbd5c6;">
+        <p style="margin: 0; color: #9a3412; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">Mức giá chốt thắng cuộc (Winning Bid):</p>
+        <p class="price" style="margin: 8px 0 0 0; font-size: 30px;" th:text="${winningAmount != null ? winningAmount + ' VND' : 'N/A'}">1,000,000 VND</p>
+    </div>
+
+    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin: 16px 0; color: #64748b; font-size: 13px;">
+        &#9200; <b>Lưu ý quan trọng:</b> Vui lòng hoàn tất thanh toán trong vòng <b>24 giờ</b> để xác nhận quyền sở hữu và tiến hành giao nhận hàng an toàn qua hệ thống Safe Escrow của Nexus.
+    </div>
+
+    <p style="text-align: center; margin-top: 24px;">
+        <a th:href="${paymentLink != null ? paymentLink : 'http://localhost:5173/orders'}" class="button">Hoàn Tất Thanh Toán Ngay</a>
+    </p>
 </div>
-
-<p style="color: #64748b; font-size: 13px;">Please complete payment within 24 hours to secure your order and arrange shipment.</p>

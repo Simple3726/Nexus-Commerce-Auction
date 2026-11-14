@@ -31,8 +31,10 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.svc || '_app') THEN
       EXECUTE format(
-        'CREATE ROLE %I LOGIN NOINHERIT CONNECTION LIMIT %s PASSWORD %L',
+        'CREATE ROLE %I LOGIN CREATEDB NOINHERIT CONNECTION LIMIT %s PASSWORD %L',
         r.svc || '_app', r.conn_limit, r.pwd);
+    ELSE
+      EXECUTE format('ALTER ROLE %I CREATEDB', r.svc || '_app');
     END IF;
 
     -- postgres cần là member để ALTER SCHEMA ... OWNER
@@ -49,3 +51,15 @@ END $$;
 
 -- 3) Role service KHÔNG tự tạo object trong public
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+
+-- 4) Quyền tối thiểu giữa các service (Least Privilege)
+-- fulfillment_app chỉ cần đọc một số bảng catalog và commerce_svc.order_item cho quản lý tồn kho và seller inventory.
+-- TUYỆT ĐỐI KHÔNG cấp quyền vào user_svc (chứa thông tin tài khoản và password_hash).
+GRANT USAGE ON SCHEMA catalog_svc TO fulfillment_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA catalog_svc TO fulfillment_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE catalog_app IN SCHEMA catalog_svc GRANT SELECT ON TABLES TO fulfillment_app;
+
+GRANT USAGE ON SCHEMA commerce_svc TO fulfillment_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA commerce_svc TO fulfillment_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE commerce_app IN SCHEMA commerce_svc GRANT SELECT ON TABLES TO fulfillment_app;
+

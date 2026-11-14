@@ -13,6 +13,7 @@ import com.nexus.user.domain.model.UserReview;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +38,9 @@ public class ReputationServiceImpl implements ReputationService {
     private final UserReviewRepository reviewRepository;
     private final ReputationHistoryRepository historyRepository;
     private final DomainEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private AdminAuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -169,6 +173,107 @@ public class ReputationServiceImpl implements ReputationService {
             eventPublisher.publish("USER", user.getId().toString(), "user.trust_level.changed.v1",
                     Map.of("userId", user.getId(), "oldLevel", oldLevel.name(), "newLevel", newLevel.name()));
         }
+    }
+
+    private static final UUID SYSTEM_ADMIN_ID = UUID.fromString("0c11b6db-53ea-4646-9034-5d327b77553c");
+    private static final int BR14_TIMEOUT_PENALTY_POINTS = 10;
+
+    @Override
+    @Transactional
+    public boolean applyAuctionTimeoutPenalty(UUID userId, int penaltyPoints, String auctionId, String reason) {
+        User user = userRepository.findByIdNotDeletedWithLock(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        String sanitizedAuctionId = (auctionId != null && !auctionId.isBlank()) ? auctionId.trim() : "UNKNOWN";
+        String deduplicationKey = "[AUCTION_TIMEOUT:" + sanitizedAuctionId + "]";
+
+        if (!"UNKNOWN".equalsIgnoreCase(sanitizedAuctionId)) {
+            boolean alreadyPenalized = historyRepository.existsTimeoutPenaltyForAuction(userId, sanitizedAuctionId);
+
+            if (alreadyPenalized) {
+                log.info("Auction payment timeout penalty already applied for userId={}, auctionId={}. Skipping duplicate penalty.",
+                        userId, sanitizedAuctionId);
+                return false;
+            }
+        }
+
+        if (penaltyPoints != 0 && penaltyPoints != BR14_TIMEOUT_PENALTY_POINTS) {
+            throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED, "BR-14 requires exact 10 penalty points");
+        }
+        int effectivePenalty = -BR14_TIMEOUT_PENALTY_POINTS;
+        int oldScore = user.getReputationScore();
+        TrustLevel oldLevel = TrustLevel.fromScore(oldScore);
+        int newScore = Math.max(0, Math.min(100, oldScore + effectivePenalty));
+
+        user.setReputationScore(newScore);
+        userRepository.save(user);
+
+        String resolvedReason;
+        if (reason != null && !reason.isBlank()) {
+            resolvedReason = reason.contains(deduplicationKey)
+                    ? reason.trim()
+                    : (deduplicationKey + " " + reason.trim());
+        } else {
+            resolvedReason = deduplicationKey + " Quá hạn thanh toán phiên đấu giá #" + sanitizedAuctionId;
+        }
+
+        UUID adjustedBy = resolveSystemActor();
+
+        ReputationHistory history = ReputationHistory.builder()
+                .userId(userId)
+                .adjustedBy(adjustedBy)
+                .deltaScore(effectivePenalty)
+                .previousScore(oldScore)
+                .newScore(newScore)
+                .reason(resolvedReason)
+                .build();
+        historyRepository.save(history);
+
+        if (auditLogService != null) {
+            try {
+                auditLogService.recordUserCompliance(
+                        userId,
+                        "Auction Payment Timeout Penalty (" + effectivePenalty + " pts): " + resolvedReason,
+                        "SANCTION / PENALTY",
+                        "Score: " + oldScore + " -> " + newScore,
+                        "SYS-AUCTION-SETTLEMENT",
+                        "gavel",
+                        true,
+                        sanitizedAuctionId
+                );
+            } catch (Exception ignored) {}
+        }
+
+        TrustLevel newLevel = TrustLevel.fromScore(newScore);
+
+        eventPublisher.publish("USER", user.getId().toString(), "user.reputation.updated.v1",
+                Map.of("userId", user.getId(), "delta", effectivePenalty, "newScore", newScore, "reason", resolvedReason));
+
+        eventPublisher.publish("USER", user.getId().toString(), "user.reputation.penalty.applied.v1",
+                Map.of(
+                        "userId", user.getId(),
+                        "auctionId", sanitizedAuctionId,
+                        "penaltyPoints", Math.abs(effectivePenalty),
+                        "penalty", effectivePenalty,
+                        "newScore", newScore,
+                        "reason", resolvedReason
+                ));
+
+        if (oldLevel != newLevel) {
+            eventPublisher.publish("USER", user.getId().toString(), "user.trust_level.changed.v1",
+                    Map.of("userId", user.getId(), "oldLevel", oldLevel.name(), "newLevel", newLevel.name()));
+        }
+
+        return true;
+    }
+
+    private UUID resolveSystemActor() {
+        return userRepository.findById(SYSTEM_ADMIN_ID)
+                .map(User::getId)
+                .orElseThrow(() -> new BusinessException(
+                        UserErrorCode.USR_INTERNAL_ERROR,
+                        "System administrator account (0c11b6db-53ea-4646-9034-5d327b77553c) not found for audit logging"
+                ));
     }
 
     @Override

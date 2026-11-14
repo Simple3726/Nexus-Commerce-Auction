@@ -4,6 +4,7 @@ import com.nexus.catalog.application.dto.request.CreateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
+import com.nexus.catalog.application.dto.response.ProductSellerResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
 import com.nexus.catalog.application.port.SellerVerificationService;
 import com.nexus.catalog.application.service.ProductService;
@@ -33,6 +34,7 @@ public class ProductController {
 
     private final ProductService productService;
     private final SellerVerificationService sellerVerificationService;
+    private final com.nexus.catalog.application.service.SearchService searchService;
 
     @GetMapping
     @Operation(summary = "List all products", description = "Public or Seller scoped endpoint to list products")
@@ -108,6 +110,47 @@ public class ProductController {
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
+    @GetMapping("/{productId}/seller")
+    @Operation(
+            summary = "Get seller and store information by product ID",
+            description = "Public endpoint to retrieve seller identity and store metadata (including product count and rating) for a product."
+    )
+    public ApiResponse<ProductSellerResponse> getProductSellerInfo(
+            @Parameter(description = "UUID of the product", example = "123e4567-e89b-12d3-a456-426614174000")
+            @PathVariable("productId") UUID productId,
+            Authentication auth) {
+        UUID currentUserId = null;
+        boolean isAdmin = false;
+        if (auth instanceof JwtAuthenticationToken jwtAuthentication && auth.isAuthenticated()) {
+            Jwt jwt = jwtAuthentication.getToken();
+            try {
+                currentUserId = UUID.fromString(jwt.getSubject());
+                isAdmin = isAdmin(jwt);
+            } catch (Exception ignored) {
+            }
+        }
+        ProductSellerResponse response = (currentUserId == null && !isAdmin)
+                ? productService.getProductSellerInfo(productId)
+                : productService.getProductSellerInfo(productId, currentUserId, isAdmin);
+        return ApiResponse.ok("Get seller information successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/{id}/similar")
+    @Operation(summary = "Get similar products", description = "Retrieve alternative products in same category with price +/- 30%")
+    public ApiResponse<java.util.List<com.nexus.catalog.application.dto.response.ProductCardResponse>> getSimilarProducts(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "6") int limit) {
+        return ApiResponse.ok(searchService.getSimilarProducts(id, limit), MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/{id}/compatible")
+    @Operation(summary = "Get compatible / cross-sell products", description = "Retrieve complementary products or accessories")
+    public ApiResponse<java.util.List<com.nexus.catalog.application.dto.response.ProductCardResponse>> getCompatibleProducts(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "6") int limit) {
+        return ApiResponse.ok(searchService.getCompatibleProducts(id, limit), MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     @PatchMapping("/{id}")
     @Operation(summary = "Partially update product", description = "Update product details and/or status")
     public ApiResponse<ProductResponse> updateProduct(
@@ -164,13 +207,16 @@ public class ProductController {
 
     private UUID resolveTargetSeller(Jwt jwt, UUID actorId, UUID requestedSellerId) {
         if (!isAdmin(jwt)) {
-            if (!actorId.equals(requestedSellerId)) {
+            if (requestedSellerId != null && !actorId.equals(requestedSellerId)) {
                 throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS,
                         "SELLER can create Products only for the JWT subject");
             }
             return actorId;
         }
-
+        if (requestedSellerId == null) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,
+                    "sellerId is required when an administrator creates a product");
+        }
         sellerVerificationService.requireActiveSeller(requestedSellerId, jwt.getTokenValue());
         return requestedSellerId;
     }

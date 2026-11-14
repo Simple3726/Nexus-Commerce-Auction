@@ -8,25 +8,52 @@ import UserPagination from '../../components/admin/users/UserPagination'
 import CreateUserModal from '../../components/admin/users/CreateUserModal'
 import UserDetailDrawer from '../../components/admin/users/UserDetailDrawer'
 import { request } from '../../api/client'
+import { updateAdminUser } from '../../api/user'
 
 function normalizeAdminUser(u) {
+  const roleLower = (u.role || 'buyer').toLowerCase()
+  const statusLower = (u.status || 'active').toLowerCase()
+  const fullName = u.full_name || u.fullName || u.name || 'User'
+  const words = fullName.trim().split(/\s+/)
+  const initials = u.initials || (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
+
   return {
     id: u.id,
-    name: u.fullName || u.name || 'User',
+    name: fullName,
+    fullName: fullName,
     email: u.email || '',
     phone: u.phone || u.phoneNumber || '',
-    role: (u.role || 'buyer').toLowerCase(),
-    roleLabel: (u.role || 'BUYER').toUpperCase(),
-    status: (u.status || 'active').toLowerCase(),
-    statusLabel: (u.status || 'ACTIVE').toUpperCase(),
-    score: u.reputationScore ?? u.score ?? 100,
-    registeredDate: u.createdAt
-      ? new Date(u.createdAt).toLocaleDateString('vi-VN')
+    role: roleLower,
+    roleLabel: roleLower.toUpperCase(),
+    status: statusLower,
+    statusLabel: statusLower.toUpperCase(),
+    score: u.reputation_score ?? u.reputationScore ?? u.score ?? 100,
+    tier: u.tier || (roleLower === 'admin' ? 'SYSTEM ADMINISTRATOR' : roleLower === 'seller' ? 'VERIFIED MERCHANT' : 'VERIFIED BUYER'),
+    tierSub: u.tierSub || (roleLower === 'admin' ? 'Level 4 Clearance' : roleLower === 'seller' ? 'High Volume Seller' : 'Verified KYC'),
+    rating: u.rating || (roleLower === 'seller' ? 4.9 : roleLower === 'admin' ? 5.0 : 4.8),
+    registeredDate: u.created_at || u.createdAt
+      ? new Date(u.created_at || u.createdAt).toLocaleDateString('vi-VN')
       : u.registeredDate || 'Recently',
-    avatar: u.avatarUrl || u.avatar || null,
-    idType: u.idType || 'National ID',
+    avatar: u.avatar_url || u.avatarUrl || u.avatar || null,
+    initials: initials,
+    initialsBg: u.initialsBg || 'bg-blue-100 text-blue-700 border-blue-200',
+    idType: u.id_type || u.idType || 'National ID',
     securityIcon: u.securityIcon || 'verified',
     securityColor: u.securityColor || 'text-emerald-700',
+    auctionsWon: u.auctions_won ?? u.auctionsWon ?? 0,
+    totalTx: u.total_tx ?? u.totalTx ?? 0,
+    pulse: Boolean(u.pulse),
+  }
+}
+
+function getInitialFiltersFromUrl() {
+  if (typeof window === 'undefined') {
+    return { role: 'all', status: 'all' }
+  }
+  const params = new URLSearchParams(window.location.search)
+  return {
+    role: (params.get('role') || 'all').toLowerCase(),
+    status: (params.get('status') || 'all').toLowerCase(),
   }
 }
 
@@ -37,9 +64,7 @@ export default function AdminUserManagementPage() {
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const realOnly = parsed.filter((u) => !u.id || !String(u.id).startsWith('usr_'))
-          if (realOnly.length > 0) return realOnly
-          localStorage.removeItem('nexus_admin_users')
+          return parsed.map(normalizeAdminUser)
         }
       }
     } catch {
@@ -100,17 +125,22 @@ export default function AdminUserManagementPage() {
     }
   }, [users])
 
-  // Live backend sync on mount
+  // Live backend sync on mount (Supabase via user-service)
+  const [loadError, setLoadError] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+
   useEffect(() => {
     let isMounted = true
     const loadUsers = async () => {
+      if (isMounted) setIsLoading(true)
       try {
-        const res = await request('/admin/users?limit=50')
+        setLoadError(null)
+        const res = await request('/admin/users?limit=200')
         const items =
           res?.data?.items ||
           res?.items ||
           (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
-        if (isMounted && Array.isArray(items) && items.length > 0) {
+        if (isMounted && Array.isArray(items)) {
           const normalized = items.map(normalizeAdminUser)
           setUsers(normalized)
           try {
@@ -121,6 +151,11 @@ export default function AdminUserManagementPage() {
         }
       } catch (err) {
         console.warn('Could not load users from backend:', err?.message || err)
+        if (isMounted) {
+          setLoadError(err?.message || 'Không thể tải danh sách người dùng từ máy chủ.')
+        }
+      } finally {
+        if (isMounted) setIsLoading(false)
       }
     }
 
@@ -130,16 +165,28 @@ export default function AdminUserManagementPage() {
     }
   }, [])
 
-  // Filters State
+  // Filters State (initialized and synced with URL query params ?role=...&status=...)
+  const initialUrlFilters = getInitialFiltersFromUrl()
   const [searchQuery, setSearchQuery] = useState('')
-  const [roleFilter, setRoleFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [roleFilter, setRoleFilter] = useState(initialUrlFilters.role)
+  const [statusFilter, setStatusFilter] = useState(initialUrlFilters.status)
   const [genderFilter, setGenderFilter] = useState('all')
 
   // Selection & Pagination State
   const [selectedUserIds, setSelectedUserIds] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = getInitialFiltersFromUrl()
+      setRoleFilter(next.role)
+      setStatusFilter(next.status)
+      setCurrentPage(1)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   // Modal & Drawer State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -171,14 +218,26 @@ export default function AdminUserManagementPage() {
 
       // Role Filter
       if (roleFilter !== 'all') {
-        if (user.role.toLowerCase() !== roleFilter.toLowerCase()) {
+        const userRole = user.role.toLowerCase()
+        const targetRole = roleFilter.toLowerCase()
+        if (targetRole === 'staff') {
+          if (!['admin', 'staff', 'support'].includes(userRole)) {
+            return false
+          }
+        } else if (userRole !== targetRole) {
           return false
         }
       }
 
       // Status Filter
       if (statusFilter !== 'all') {
-        if (user.status.toLowerCase() !== statusFilter.toLowerCase()) {
+        const userStatus = user.status.toLowerCase()
+        const targetStatus = statusFilter.toLowerCase()
+        if (targetStatus === 'pending') {
+          if (userStatus !== 'pending' && userStatus !== 'pending_kyc') {
+            return false
+          }
+        } else if (userStatus !== targetStatus) {
           return false
         }
       }
@@ -193,6 +252,12 @@ export default function AdminUserManagementPage() {
       return true
     })
   }, [users, searchQuery, roleFilter, statusFilter, genderFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / rowsPerPage))
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * rowsPerPage
+    return filteredUsers.slice(start, start + rowsPerPage)
+  }, [filteredUsers, currentPage, rowsPerPage])
 
   // Selection Handlers
   const handleToggleSelectAll = () => {
@@ -262,32 +327,44 @@ export default function AdminUserManagementPage() {
     showToast(`Password reset link dispatched for ${user.email}`)
   }
 
-  const handleToggleSuspend = (user) => {
+  const handleToggleSuspend = async (user) => {
     const isNowSuspended = user.status === 'suspended'
     const newStatus = isNowSuspended ? 'active' : 'suspended'
     const newStatusLabel = isNowSuspended ? 'ACTIVE' : 'SUSPENDED'
 
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === user.id
-          ? { ...u, status: newStatus, statusLabel: newStatusLabel }
-          : u
+    try {
+      await updateAdminUser(user.id, { status: newStatusLabel })
+
+      setUsers((prev) => {
+        const updated = prev.map((u) =>
+          u.id === user.id
+            ? { ...u, status: newStatus, statusLabel: newStatusLabel }
+            : u
+        )
+        try {
+          localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
+        } catch {
+          // ignore
+        }
+        return updated
+      })
+
+      if (selectedUserForDetail && selectedUserForDetail.id === user.id) {
+        setSelectedUserForDetail((prev) => ({
+          ...prev,
+          status: newStatus,
+          statusLabel: newStatusLabel,
+        }))
+      }
+
+      showToast(
+        isNowSuspended
+          ? `Account reinstated for ${user.name}`
+          : `Account suspended for ${user.name}`
       )
-    )
-
-    if (selectedUserForDetail && selectedUserForDetail.id === user.id) {
-      setSelectedUserForDetail((prev) => ({
-        ...prev,
-        status: newStatus,
-        statusLabel: newStatusLabel,
-      }))
+    } catch (err) {
+      showToast(`Failed to update status: ${err?.message || 'Server error'}`)
     }
-
-    showToast(
-      isNowSuspended
-        ? `Account reinstated for ${user.name}`
-        : `Account suspended for ${user.name}`
-    )
   }
 
   const handleApproveKyc = (user) => {
@@ -338,10 +415,17 @@ export default function AdminUserManagementPage() {
       <AdminHeader activeNav="users" />
 
       {/* Main Content Area */}
-      <main className="w-full pt-28 xl:pt-20 flex-1 bg-[#FAF9F5]">
+      <main className="w-full flex-1 bg-[#FAF9F5]">
         <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-8">
           {/* Section 1: Page Header & Quick Overview Metric Pills */}
           <UserMetricsOverview metrics={metrics} />
+
+          {loadError && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-amber-600">warning</span>
+              <span>{loadError} (Đảm bảo `user-service` đang chạy để đồng bộ dữ liệu Supabase.)</span>
+            </div>
+          )}
 
           {/* Section 2: Toolbar & Comprehensive Search/Filter Controls */}
           <UserToolbar
@@ -360,7 +444,8 @@ export default function AdminUserManagementPage() {
 
           {/* Section 3: User Data Table */}
           <UserTable
-            users={filteredUsers}
+            users={paginatedUsers}
+            isLoading={isLoading}
             selectedUserIds={selectedUserIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectUser={handleToggleSelectUser}
@@ -374,12 +459,15 @@ export default function AdminUserManagementPage() {
           {/* Section 4: Bottom Pagination Bar */}
           <UserPagination
             currentPage={currentPage}
-            totalPages={Math.max(1, Math.ceil(filteredUsers.length / rowsPerPage))}
+            totalPages={totalPages}
             totalItemsCount={filteredUsers.length}
-            displayedCount={filteredUsers.length}
+            displayedCount={paginatedUsers.length}
             selectedCount={selectedUserIds.length}
             rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={setRowsPerPage}
+            onRowsPerPageChange={(n) => {
+              setRowsPerPage(n)
+              setCurrentPage(1)
+            }}
             onPageChange={setCurrentPage}
           />
         </div>

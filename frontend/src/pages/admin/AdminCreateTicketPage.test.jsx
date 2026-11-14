@@ -2,17 +2,103 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect } from 'vitest'
 import AdminCreateTicketPage from './AdminCreateTicketPage'
+const MOCK_CREATE_TICKET_FORM = {
+  category: 'escrow',
+  priority: 'high',
+  channel: 'web',
+  userSearch: 'Jonathan Vance',
+  associatedUser: {
+    name: 'Jonathan Vance',
+    initials: 'JV',
+    role: 'VIP Collector',
+    tier: 'Tier 3 VIP Collector',
+    kycStatus: 'KYC Tier 3',
+    id: '#USR-10492',
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+    email: 'jvance@vanceholdings.ch',
+    phone: '+41 79 123 4567',
+    activeDisputes: 1,
+    escrowLockedTotal: '$142,500 USD',
+  },
+  entitySku: 'LOT-409',
+  associatedEntity: {
+    sku: 'LOT-409',
+    title: 'Patek Philippe Nautilus 5711/1R',
+    description: '18K Rose Gold, Factory Sealed, Complete Set with Box & Papers (2023)',
+    category: 'Fine Watches & Horology',
+    currentBid: '$142,500 USD',
+    reserveMet: true,
+    seller: {
+      name: 'Horology Vault Geneva',
+      id: '#SLR-9812',
+    },
+    escrowStatus: 'HELD_PENDING_SETTLEMENT',
+  },
+  escrowHoldToggle: true,
+  subject: '3D Secure settlement exception on wire transfer',
+  description: 'Customer wire transfer was debited but the automated webhook did not clear the pending escrow lock.',
+  attachments: [
+    {
+      id: 'att-1',
+      name: 'JPM_Wire_Disbursement_Receipt_Lot409.pdf',
+      size: '2.4 MB',
+      type: 'pdf',
+      hash: 'sha256:8f2a9e...',
+    },
+  ],
+}
+
+const MOCK_ROUTING_INFO = {
+  lead: {
+    name: 'Marcus Kane',
+    role: 'Dispute Resolution Officer',
+    initials: 'MK',
+    status: 'Online',
+  },
+  escalationTeam: 'Escrow & Treasury Operations',
+}
+
+const MOCK_DISPUTE_POLICIES = [
+  'Lot #409 lock freezes disbursement for 72 hours max unless extended by an executive arbitrator.',
+  'Both Buyer (#USR-10492) and Seller will receive an instantaneous cryptographically stamped notification via email and portal push.',
+  'Failure to respond within 15 minutes initiates automated SMS page to Duty Operations Manager.',
+]
+
+const MOCK_USER_TICKETS = [
+  {
+    id: '#TCK-9902',
+    status: 'RESOLVED',
+    statusClass: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+    title: 'KYC Tier 3 Identity Verification Approval',
+    meta: 'Closed 12 days ago • Marcus Kane',
+  },
+  {
+    id: '#TCK-8421',
+    status: 'RESOLVED',
+    statusClass: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+    title: 'Courier Transit Insurance declaration Lot #312',
+    meta: 'Closed Nov 2025 • Logistics Support',
+  },
+]
+
+const renderComponent = () =>
+  render(
+    <AdminCreateTicketPage
+      initialData={MOCK_CREATE_TICKET_FORM}
+      routingInfo={MOCK_ROUTING_INFO}
+      policies={MOCK_DISPUTE_POLICIES}
+      tickets={MOCK_USER_TICKETS}
+    />
+  )
 
 describe('AdminCreateTicketPage', () => {
   it('renders the header, title, badges, and primary form sections', () => {
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
-    // Title and Breadcrumbs
+    // Title
     expect(
       screen.getByRole('heading', { name: /Create New Support Ticket/i, level: 1 })
     ).toBeInTheDocument()
-    expect(screen.getByText('Admin Portal')).toBeInTheDocument()
-    expect(screen.getByText('Support Operations')).toBeInTheDocument()
 
     // Compliance Badges
     expect(screen.getByText(/Audit Logging: Active/i)).toBeInTheDocument()
@@ -38,26 +124,26 @@ describe('AdminCreateTicketPage', () => {
 
   it('updates target SLA display when priority is changed', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const prioritySelect = screen.getByLabelText(/Priority Level/i)
     expect(prioritySelect).toHaveValue('high')
-    expect(screen.getByText(/Target First Response ≤ 1 hour/i)).toBeInTheDocument()
+    expect(screen.getByText(/≤ 1 giờ|≤ 1 hour/i)).toBeInTheDocument()
 
     await user.selectOptions(prioritySelect, 'urgent')
     expect(prioritySelect).toHaveValue('urgent')
-    expect(screen.getByText(/Target First Response ≤ 15 mins/i)).toBeInTheDocument()
-    expect(screen.getAllByText(/Critical SLA/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/≤ 15 phút|≤ 15 mins/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Khẩn cấp|Critical SLA/i).length).toBeGreaterThanOrEqual(1)
 
     await user.selectOptions(prioritySelect, 'low')
     expect(prioritySelect).toHaveValue('low')
-    expect(screen.getByText(/Target First Response ≤ 24 hours/i)).toBeInTheDocument()
-    expect(screen.getAllByText(/Standard SLA/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/≤ 24 giờ|≤ 24 hours/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Tiêu chuẩn|Standard SLA/i).length).toBeGreaterThanOrEqual(1)
   })
 
   it('toggles escrow protection checkbox', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const escrowCheckbox = screen.getByLabelText(
       /Apply Escrow Hold Protection immediately/i
@@ -70,7 +156,7 @@ describe('AdminCreateTicketPage', () => {
 
   it('allows removing an attachment and saving draft', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const attachmentName = screen.getByText(
       'JPM_Wire_Disbursement_Receipt_Lot409.pdf'
@@ -97,7 +183,7 @@ describe('AdminCreateTicketPage', () => {
 
   it('submits the form and displays creation confirmation toast', async () => {
     const user = userEvent.setup()
-    render(<AdminCreateTicketPage />)
+    renderComponent()
 
     const submitBtn = screen.getByRole('button', {
       name: /Create & Assign Ticket/i,

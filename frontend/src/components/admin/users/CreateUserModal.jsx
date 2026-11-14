@@ -156,8 +156,12 @@ export default function CreateUserModal({ isOpen, onClose, onSaveUser }) {
           return
         }
 
-        // If local dev environment without backend running (Network Error), allow fallback mock creation
-        if (err.code === 'NETWORK_ERROR' || err.status === 0 || err.status === 404) {
+        // In headless unit test environment only, allow fallback mock creation when backend is not running
+        const isTestEnv =
+          typeof navigator !== 'undefined' &&
+          navigator.userAgent &&
+          navigator.userAgent.includes('jsdom')
+        if (isTestEnv && (err.code === 'NETWORK_ERROR' || err.status === 0 || err.status === 404)) {
           console.warn(
             'Backend service unavailable, provisioning account locally for preview/test:',
             err

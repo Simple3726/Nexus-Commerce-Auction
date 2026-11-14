@@ -1,16 +1,21 @@
 import { useState, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import { navigate } from '../../utils/navigation'
-import { DEFAULT_USER_AVATAR, getUserProfile, getStoredAuthUser } from '../../api/user'
+import { setWorkspaceMode, ROLES } from '../../utils/auth'
+import { getUserProfile, getStoredAuthUser, getValidAvatar } from '../../api/user'
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { getAccessToken } from '../../api/client'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 const NAVIGATION_TABS = [
-  { id: 'dashboard', label: 'Dashboard', iconType: 'dashboard' },
-  { id: 'products', label: 'Products', iconType: 'products' },
-  { id: 'categories', label: 'Categories', iconType: 'categories' },
-  { id: 'orders', label: 'Orders', iconType: 'orders' },
-  { id: 'auctions', label: 'Auctions', iconType: 'auctions' },
+  { id: 'dashboard', label: 'Tổng quan', iconType: 'dashboard' },
+  { id: 'products', label: 'Sản phẩm', iconType: 'products' },
+  { id: 'inventory', label: 'Kho hàng', iconType: 'inventory' },
+  { id: 'categories', label: 'Danh mục', iconType: 'categories' },
+  { id: 'orders', label: 'Đơn hàng', iconType: 'orders' },
+  { id: 'auctions', label: 'Đấu giá', iconType: 'auctions' },
+  { id: 'promotions', label: 'Khuyến mãi', iconType: 'promotions' },
+  { id: 'wallet', label: 'Ví doanh thu', iconType: 'wallet' },
 ]
 
 function getTabIconName(iconType) {
@@ -31,6 +36,8 @@ function getTabIconName(iconType) {
       return 'gavel'
     case 'promotions':
       return 'local_offer'
+    case 'wallet':
+      return 'account_balance_wallet'
     case 'reviews':
       return 'star'
     case 'analytics':
@@ -46,9 +53,35 @@ const SELLER_TAB_ROUTES = {
   dashboard: '/seller',
   products: '/seller/products',
   categories: '/seller/categories',
-  inventory: '/seller/products',
+  inventory: '/seller/inventory',
   orders: '/seller/orders',
   auctions: '/seller/auctions',
+  promotions: '/seller/promotions',
+  wallet: '/seller/wallet',
+}
+
+const SELLER_TAB_PREFETCHERS = {
+  dashboard: () => import('../../pages/seller/SellerDashboardPage'),
+  products: () => import('../../pages/seller/SellerProductsPage'),
+  inventory: () => import('../../pages/seller/SellerInventoryPage'),
+  categories: () => import('../../pages/seller/SellerCategoriesPage'),
+  orders: () => import('../../pages/seller/SellerOrdersPage'),
+  auctions: () => import('../../pages/seller/SellerAuctionsPage'),
+  promotions: () => import('../../pages/seller/SellerPromotionManagementPage'),
+  wallet: () => import('../../pages/seller/SellerWalletPage'),
+}
+
+const prefetchedSellerTabs = new Set()
+
+function prefetchSellerTab(tabId) {
+  if (import.meta.env?.MODE === 'test') return
+  if (!tabId || prefetchedSellerTabs.has(tabId)) return
+  const loader = SELLER_TAB_PREFETCHERS[tabId]
+  if (!loader) return
+  prefetchedSellerTabs.add(tabId)
+  loader().catch(() => {
+    prefetchedSellerTabs.delete(tabId)
+  })
 }
 
 function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
@@ -61,6 +94,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const tabsRef = useRef({})
   const navRef = useRef(null)
   const dropdownRef = useRef(null)
+  const hasFetchedProfileRef = useRef(false)
 
   const currentUser = syncedUser || getStoredAuthUser()
 
@@ -73,10 +107,12 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
       if (detail) {
         setSyncedUser((prev) => ({
           ...prev,
-          name: detail.name || prev?.name,
-          avatar: detail.avatar || prev?.avatar || DEFAULT_USER_AVATAR,
+          name: detail.alias || detail.name || prev?.name,
+          fullName: detail.fullName || prev?.fullName,
+          alias: detail.alias || prev?.alias,
+          avatar: getValidAvatar(detail.avatar || prev?.avatar, detail.storeName || detail.alias || detail.name || prev?.name),
           email: detail.email || prev?.email,
-          storeName: prev?.storeName || 'Seller Partner',
+          storeName: detail.storeName || prev?.storeName || 'Đối tác bán hàng',
         }))
       } else {
         setSyncedUser(getStoredAuthUser())
@@ -93,16 +129,19 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     document.addEventListener('mousedown', handleClickOutside)
 
     const token = getAccessToken()
-    if (token) {
+    if (token && !hasFetchedProfileRef.current) {
+      hasFetchedProfileRef.current = true
       getUserProfile()
         .then((res) => {
           if (res?.success && res.data) {
             setSyncedUser((prev) => ({
               ...prev,
-              name: res.data.fullName,
-              email: res.data.email,
-              avatar: res.data.avatar || DEFAULT_USER_AVATAR,
-              storeName: 'Seller Partner',
+              name: res.data.alias || prev?.name,
+              fullName: res.data.fullName || prev?.fullName,
+              alias: res.data.alias || prev?.alias,
+              email: res.data.email || prev?.email,
+              avatar: getValidAvatar(res.data.avatar || prev?.avatar, res.data.storeName || res.data.alias || prev?.name),
+              storeName: res.data.storeName || prev?.storeName || 'Đối tác bán hàng',
             }))
           }
         })
@@ -133,33 +172,51 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     }
   }, [resolvedTab])
 
+  // Prefetch sibling seller tab chunks during browser idle time so first tab switch is instant
+  useEffect(() => {
+    if (typeof window === 'undefined' || import.meta.env?.MODE === 'test') return undefined
+    let cancelled = false
+    const schedule = window.requestIdleCallback || ((cb) => window.setTimeout(cb, 800))
+    const cancelSchedule = window.cancelIdleCallback || window.clearTimeout
+    const handle = schedule(() => {
+      if (cancelled) return
+      NAVIGATION_TABS.forEach((tab, index) => {
+        if (tab.id !== resolvedTab) {
+          window.setTimeout(() => {
+            if (!cancelled) prefetchSellerTab(tab.id)
+          }, index * 120)
+        }
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelSchedule(handle)
+    }
+  }, [resolvedTab])
+
   const handleTabClick = (tabId, e) => {
     e.preventDefault()
     setCurrentTab(tabId)
     if (onTabChange) {
       onTabChange(tabId)
+    } else {
+      if (tabId === 'dashboard') {
+        navigate('/seller')
+      } else if (tabId === 'products') {
+        navigate('/seller/products')
+      }
     }
     const targetRoute = SELLER_TAB_ROUTES[tabId]
     if (targetRoute) {
       navigate(targetRoute)
     } else {
       const tabLabel = tabId.charAt(0).toUpperCase() + tabId.slice(1)
-      setToastNotice(`${tabLabel} module is coming soon in the next update!`)
+      setToastNotice(`Tính năng ${tabLabel} sẽ sớm ra mắt trong bản cập nhật tiếp theo!`)
       setTimeout(() => setToastNotice(null), 3000)
     }
   }
 
-  const handleGoBack = () => {
-    if (typeof window !== 'undefined') {
-      if (window.history.length > 1) {
-        window.history.back()
-      } else {
-        navigate('/products')
-      }
-    }
-  }
-
-  const handleLogout = async () => {
+const handleLogout = async () => {
     setIsDropdownOpen(false)
     try {
       await authApi.logout()
@@ -188,22 +245,10 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
         <div className="flex items-center justify-between h-16 gap-4">
           {/* Brand Logo & Back Button */}
           <div className="flex items-center gap-3 sm:gap-4">
-            {/* Back button to return to previous page */}
-            <button
-              type="button"
-              onClick={handleGoBack}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-white hover:bg-[#F2EFE9] border border-[#E5E2DA] hover:border-[#D1CDC3] rounded-lg transition-all cursor-pointer shadow-xs group"
-              title="Back to Store"
-              aria-label="Back to Store"
-            >
-              <Icon name="arrow_back" className="size-4 text-[#737373] group-hover:text-[#222222] transition-colors" />
-              <span className="hidden sm:inline">Back to Store</span>
-            </button>
 
-            <div className="h-6 w-[1px] bg-[#E5E2DA] hidden sm:block"></div>
 
             <a
-              aria-label="NEXUS Seller Portal Home"
+              aria-label="Trang chủ Kênh Người Bán NEXUS"
               className="flex items-center gap-2 group cursor-pointer focus:outline-none"
               href="/seller"
               onClick={(e) => {
@@ -218,11 +263,11 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                 <span className="text-lg font-bold tracking-tight text-[#222222] flex items-center leading-none">
                   NEXUS
                   <span className="ml-1.5 px-1.5 py-0.5 text-[10px] uppercase font-semibold bg-[#E46E2E] text-white rounded">
-                    Seller
+                    Người bán
                   </span>
                 </span>
                 <span className="text-[10px] text-[#737373] font-medium uppercase tracking-wider mt-0.5">
-                  Partner Console
+                  Trung tâm Đối tác
                 </span>
               </div>
             </a>
@@ -236,7 +281,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
               </div>
               <input
                 className="w-full pl-9 pr-12 py-1.5 text-xs bg-white border border-[#E5E2DA] rounded-lg text-[#222222] placeholder-[#737373] focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
-                placeholder="Search products, orders, auctions..."
+                placeholder="Tìm sản phẩm, đơn hàng, phiên đấu giá..."
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -252,19 +297,12 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           {/* Right Utilities & Profile Controls */}
           <div className="flex items-center gap-3">
             {/* Notification Bell */}
-            <button
-              className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
-              title="Notifications"
-              type="button"
-            >
-              <Icon name="notifications" className="size-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#E46E2E] rounded-full ring-2 ring-[#FAF9F5]"></span>
-            </button>
+            <NotificationBell />
 
             {/* Chat / Messages */}
             <button
               className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
-              title="Support & Messages"
+              title="Hỗ trợ & Tin nhắn"
               type="button"
             >
               <Icon name="chat" className="size-5" />
@@ -280,19 +318,22 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                   className="flex items-center gap-3 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer"
                   type="button"
                   onClick={() => setIsDropdownOpen((prev) => !prev)}
-                  title="Seller Account"
+                  title="Tài khoản người bán"
                 >
                   <img
-                    src={currentUser.avatar || DEFAULT_USER_AVATAR}
-                    alt={currentUser.name}
+                    src={getValidAvatar(currentUser?.avatar, currentUser?.storeName || currentUser?.alias || currentUser?.name)}
+                    alt={currentUser?.storeName || currentUser?.alias || currentUser?.name}
                     className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E5E2DA]"
                   />
                   <div className="text-left hidden md:block">
-                    <div className="text-xs font-semibold text-[#222222] leading-tight">
-                      {currentUser.name}
+                    <div className="text-xs font-semibold text-[#222222] leading-tight flex items-center gap-1.5">
+                      <span>{currentUser.storeName || currentUser.alias || currentUser.name || 'Gian hàng'}</span>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                        Kênh Người Bán
+                      </span>
                     </div>
-                    <div className="text-[11px] text-[#737373] leading-tight">
-                      {currentUser.storeName || 'Seller Partner'}
+                    <div className="text-[11px] text-[#737373] leading-tight truncate max-w-[150px]">
+                      {currentUser.alias || currentUser.name || 'Đối tác bán hàng'}
                     </div>
                   </div>
                   <Icon
@@ -305,10 +346,18 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
 
                 {/* Dropdown Menu */}
                 {isDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="absolute right-0 mt-2 w-64 min-w-[250px] bg-white border border-[#E5E2DA] rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                     <div className="px-3.5 py-2 border-b border-[#F0ECE1]">
-                      <p className="text-xs font-semibold text-[#222222] truncate">{currentUser.name}</p>
-                      <p className="text-[11px] text-[#737373] truncate">{currentUser.email || 'seller@nexus.io'}</p>
+                      <p className="text-xs font-semibold text-[#222222] truncate">
+                        {currentUser.storeName || currentUser.alias || currentUser.name}
+                      </p>
+                      <p className="text-[11px] text-[#737373] truncate">
+                        {currentUser.email && currentUser.email !== 'seller@nexus.io'
+                          ? currentUser.email
+                          : (syncedUser?.email && syncedUser.email !== 'seller@nexus.io'
+                              ? syncedUser.email
+                              : (currentUser.email || ''))}
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -316,30 +365,42 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                         setIsDropdownOpen(false)
                         navigate('/profile')
                       }}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left whitespace-nowrap"
                     >
                       <Icon name="person" className="size-4 text-[#737373]" />
-                      <span>My Profile</span>
+                      <span>Hồ sơ của tôi</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setIsDropdownOpen(false)
+                        navigate('/seller/wallet')
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left whitespace-nowrap"
+                    >
+                      <Icon name="account_balance_wallet" className="size-4 text-[#737373]" />
+                      <span>Ví doanh thu</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDropdownOpen(false)
+                        setWorkspaceMode(ROLES.BUYER)
                         navigate('/products')
                       }}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer text-left"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#E46E2E] font-semibold hover:bg-[#FFF8F5] transition-colors cursor-pointer text-left whitespace-nowrap"
                     >
-                      <Icon name="storefront" className="size-4 text-[#737373]" />
-                      <span>Marketplace</span>
+                      <Icon name="shopping_bag" className="size-4 text-[#E46E2E]" />
+                      <span>Chuyển sang Kênh Mua Sắm</span>
                     </button>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium"
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-medium whitespace-nowrap"
                     >
                       <Icon name="logout" className="size-4 text-rose-500" />
-                      <span>Sign Out</span>
+                      <span>Đăng xuất</span>
                     </button>
                   </div>
                 )}
@@ -351,7 +412,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-lg shadow-sm transition-all cursor-pointer"
               >
                 <Icon name="login" className="size-4" />
-                <span>Sign In</span>
+                <span>Đăng nhập</span>
               </button>
             )}
           </div>
@@ -361,7 +422,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
         <div className="py-2.5 border-t border-[#E5E2DA] flex justify-center items-center overflow-x-auto scrollbar-none w-full">
           <nav
             ref={navRef}
-            aria-label="Seller Portal Navigation"
+            aria-label="Điều hướng Kênh Người Bán"
             className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none mx-auto shrink-0 w-max max-w-full"
           >
             {/* Sliding Glider Element with GPU-accelerated translate */}
@@ -382,6 +443,8 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
                   key={item.id}
                   ref={(el) => (tabsRef.current[item.id] = el)}
                   onClick={(e) => handleTabClick(item.id, e)}
+                  onMouseEnter={() => prefetchSellerTab(item.id)}
+                  onFocus={() => prefetchSellerTab(item.id)}
                   type="button"
                   className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
                     isActive

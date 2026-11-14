@@ -7,10 +7,10 @@ export default function EventGovernanceNote() {
         </div>
         <div>
           <span className="font-bold text-[#222222] uppercase tracking-wider text-[11px]">
-            NEXUS EVENT SOURCING &amp; IMMUTABLE LOG GOVERNANCE (RFC-LOG-902)
+            QUẢN TRỊ LUỒNG SỰ KIỆN &amp; NHẬT KÝ BẤT BIẾN NEXUS (RFC-LOG-902)
           </span>
           <p className="text-[11px] text-[#434343] mt-0.5">
-            All records appended to cryptographically verifiable, write-once-read-many (WORM) event streams. Guaranteed zero data loss across distributed replicas.
+            Toàn bộ bản ghi được nối tiếp vào luồng sự kiện chỉ đọc (WORM) xác thực bằng mật mã, cam kết không thất thoát dữ liệu trên các bản sao phân tán.
           </p>
         </div>
       </div>
@@ -20,13 +20,13 @@ export default function EventGovernanceNote() {
           <span className="material-symbols-outlined text-[13px] text-emerald-600">
             key
           </span>
-          SHA-256 Chained
+          Liên kết chuỗi SHA-256
         </span>
         <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#5f5e5e] bg-[#f4f4f0] px-2 py-0.5 rounded border border-[#e3e2df]">
           <span className="material-symbols-outlined text-[13px] text-emerald-600">
             lock
           </span>
-          TLS 1.3 In-Flight
+          Mã hóa đường truyền TLS 1.3
         </span>
       </div>
     </div>

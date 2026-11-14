@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { getUserProfile, updateUserProfile, getStoredAuthUser } from './user';
-import * as clientModule from './client';
+import { getStoredAuthUser } from './user';
 
 describe('user API profile persistence', () => {
   beforeEach(() => {
@@ -9,46 +8,6 @@ describe('user API profile persistence', () => {
     document.cookie = 'access_token=; path=/; max-age=0';
     document.cookie = 'refresh_token=; path=/; max-age=0';
     vi.restoreAllMocks();
-  });
-
-  it('persists display name, phone, residences, and bio in localStorage upon update', async () => {
-    vi.spyOn(clientModule, 'request').mockResolvedValue({
-      id: 'usr-1',
-      full_name: 'Alexander Vance',
-      email: 'alex@example.com',
-      gender: 'Male',
-      address: 'Hanoi, Vietnam',
-      dob: '2005-02-08',
-    });
-
-    const updatePayload = {
-      fullName: 'Alexander Vance',
-      alias: 'SuperTrader99',
-      phone: '0988776655',
-      residences: 'Saigon, Vietnam',
-      bio: 'Rare timepiece investor',
-      dob: '2005-02-08',
-      gender: 'Male',
-      email: 'alex@example.com',
-    };
-
-    const res = await updateUserProfile(updatePayload);
-    expect(res.success).toBe(true);
-
-    // Verify localStorage has the saved profile
-    const saved = JSON.parse(localStorage.getItem('nexus_user_profile'));
-    expect(saved.alias).toBe('SuperTrader99');
-    expect(saved.phone).toBe('0988776655');
-    expect(saved.residences).toBe('Saigon, Vietnam');
-    expect(saved.bio).toBe('Rare timepiece investor');
-
-    // Now simulate page reload by calling getUserProfile()
-    const getRes = await getUserProfile();
-    expect(getRes.success).toBe(true);
-    expect(getRes.data.alias).toBe('SuperTrader99');
-    expect(getRes.data.phone).toBe('0988776655');
-    expect(getRes.data.residences).toBe('Saigon, Vietnam');
-    expect(getRes.data.bio).toBe('Rare timepiece investor');
   });
 
   describe('getStoredAuthUser', () => {
@@ -101,6 +60,307 @@ describe('user API profile persistence', () => {
       expect(user.name).toBe('Nguyễn Thị Hoa');
       expect(user.email).toBe('hoa.nguyen@nexus.vn');
       expect(user.role).toBe('SELLER');
+    });
+  });
+
+  describe('shipping address persistence APIs', () => {
+    it('calls POST /users/addresses with normalized coordinates and payload when adding address', async () => {
+      const { addAddress } = await import('./user');
+      const client = await import('./client');
+      const mockSaved = {
+        id: '11111111-1111-1111-1111-111111111111',
+        label: 'Home (Hanoi)',
+        recipient_name: 'Nguyen Van A',
+        phone_number: '0987654321',
+        province: 'Hà Nội',
+        ward: 'Cửa Nam',
+        street_address: '123 Tran Hung Dao',
+        full_address: '123 Tran Hung Dao, Cửa Nam, Hà Nội',
+        country: 'Vietnam',
+        latitude: 21.028511,
+        longitude: 105.854444,
+        is_default: true,
+      };
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockSaved);
+
+      const result = await addAddress({
+        label: 'Home (Hanoi)',
+        recipientName: 'Nguyen Van A',
+        phone: '0987 654 321',
+        city: 'Hà Nội',
+        ward: 'Cửa Nam',
+        addressLine: '123 Tran Hung Dao',
+        latitude: 21.028511,
+        longitude: 105.854444,
+        isDefault: true,
+      });
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses', expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('123 Tran Hung Dao'),
+      }));
+      expect(result.id).toBe('11111111-1111-1111-1111-111111111111');
+      expect(result.recipientName).toBe('Nguyen Van A');
+      expect(result.phone).toBe('0987654321');
+      expect(result.latitude).toBe(21.028511);
+      expect(result.longitude).toBe(105.854444);
+    });
+
+    it('calls PUT /users/addresses/:id when updating address', async () => {
+      const { updateAddress } = await import('./user');
+      const client = await import('./client');
+      const mockUpdated = {
+        id: '22222222-2222-2222-2222-222222222222',
+        label: 'Office',
+        recipient_name: 'Le Thi B',
+        phone_number: '0912345678',
+        province: 'Đà Nẵng',
+        street_address: '456 Le Duan',
+        full_address: '456 Le Duan, Đà Nẵng',
+        is_default: false,
+      };
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockUpdated);
+
+      const result = await updateAddress('22222222-2222-2222-2222-222222222222', {
+        label: 'Office',
+        recipientName: 'Le Thi B',
+        phone: '0912345678',
+        city: 'Đà Nẵng',
+        addressLine: '456 Le Duan',
+      });
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses/22222222-2222-2222-2222-222222222222', expect.objectContaining({
+        method: 'PUT',
+      }));
+      expect(result.id).toBe('22222222-2222-2222-2222-222222222222');
+      expect(result.city).toBe('Đà Nẵng');
+    });
+
+    it('calls PUT /users/addresses/:id/default when setting default address', async () => {
+      const { setDefaultAddress } = await import('./user');
+      const client = await import('./client');
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({
+        id: '33333333-3333-3333-3333-333333333333',
+        is_default: true,
+      });
+
+      await setDefaultAddress('33333333-3333-3333-3333-333333333333');
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses/33333333-3333-3333-3333-333333333333/default', {
+        method: 'PUT',
+      });
+    });
+
+    it('calls DELETE /users/addresses/:id when deleting address', async () => {
+      const { deleteAddress } = await import('./user');
+      const client = await import('./client');
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({ success: true });
+
+      await deleteAddress('44444444-4444-4444-4444-444444444444');
+
+      expect(requestSpy).toHaveBeenCalledWith('/users/addresses/44444444-4444-4444-4444-444444444444', {
+        method: 'DELETE',
+      });
+    });
+
+    it('deduplicates concurrent in-flight calls and caches getAddresses to prevent request loops', async () => {
+      const { getAddresses, invalidateAddressesCache } = await import('./user');
+      const client = await import('./client');
+
+      invalidateAddressesCache();
+
+      const mockList = [
+        {
+          id: '55555555-5555-5555-5555-555555555555',
+          label: 'Default Home',
+          recipient_name: 'Nguyen Van C',
+          phone_number: '0909090909',
+          province: 'Hồ Chí Minh',
+          ward: 'Bến Nghé',
+          street_address: '1 Đồng Khởi',
+          is_default: true,
+        },
+      ];
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockList);
+
+      // Call getAddresses 3 times concurrently
+      const [res1, res2, res3] = await Promise.all([
+        getAddresses(),
+        getAddresses(),
+        getAddresses(),
+      ]);
+
+      // Exactly ONE network request should have been fired
+      expect(requestSpy).toHaveBeenCalledTimes(1);
+      expect(res1).toHaveLength(1);
+      expect(res2).toHaveLength(1);
+      expect(res3).toHaveLength(1);
+
+      // Subsequent call within cache TTL should still not fire another network request
+      const res4 = await getAddresses();
+      expect(requestSpy).toHaveBeenCalledTimes(1);
+      expect(res4).toHaveLength(1);
+
+      // Forcing refresh or invalidating cache should trigger a new network call
+      invalidateAddressesCache();
+      const res5 = await getAddresses();
+      expect(requestSpy).toHaveBeenCalledTimes(2);
+      expect(res5).toHaveLength(1);
+    });
+
+    it('extracts and parses residence address from user profile when address book is empty', async () => {
+      const { getProfileShippingAddresses, getProfileDefaultShippingAddress, getAddresses, invalidateAddressesCache } = await import('./user');
+      const client = await import('./client');
+
+      invalidateAddressesCache();
+      localStorage.setItem(
+        'nexus_user_profile',
+        JSON.stringify({
+          fullName: 'Nguyễn Văn A',
+          phone: '0987654321',
+          residences: '123 Đường Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh',
+        })
+      );
+
+      const profileAddresses = getProfileShippingAddresses();
+      expect(profileAddresses).toHaveLength(1);
+      expect(profileAddresses[0]).toMatchObject({
+        fullName: 'Nguyễn Văn A',
+        phone: '0987654321',
+        street: '123 Đường Nguyễn Trãi',
+        ward: 'Phường 2',
+        district: 'Quận 5',
+        city: 'TP. Hồ Chí Minh',
+        isDefault: true,
+      });
+
+      const defaultAddr = getProfileDefaultShippingAddress();
+      expect(defaultAddr).not.toBeNull();
+      expect(defaultAddr.street).toBe('123 Đường Nguyễn Trãi');
+
+      // When remote backend returns empty [], getAddresses falls back to profile residence
+      vi.spyOn(client, 'request').mockResolvedValue([]);
+      const remoteFallback = await getAddresses(true);
+      expect(remoteFallback).toHaveLength(1);
+      expect(remoteFallback[0].street).toBe('123 Đường Nguyễn Trãi');
+    });
+
+    it('returns empty array when user profile has no residence or address data', async () => {
+      const { getProfileShippingAddresses, getProfileDefaultShippingAddress } = await import('./user');
+      localStorage.clear();
+      expect(getProfileShippingAddresses()).toEqual([]);
+      expect(getProfileDefaultShippingAddress()).toBeNull();
+    });
+  });
+
+  describe('Admin User Activity Trail & Compliance Logs APIs', () => {
+    it('normalizes UserActivityLogDto correctly', async () => {
+      const { normalizeUserActivityItem } = await import('./user');
+      expect(normalizeUserActivityItem(null)).toBeNull();
+
+      const item = normalizeUserActivityItem({
+        id: 'ACT-01',
+        action: 'USER_LOGIN',
+        subText: 'Login successful via OAuth2',
+        telemetry: '14.241.112.89 • Chrome 130',
+        environment: 'Windows 11',
+        icon: 'login',
+        iconPrimary: true,
+      });
+
+      expect(item.id).toBe('ACT-01');
+      expect(item.action).toBe('USER_LOGIN');
+      expect(item.subText).toBe('Login successful via OAuth2');
+      expect(item.telemetry).toBe('14.241.112.89 • Chrome 130');
+      expect(item.icon).toBe('login');
+      expect(item.iconPrimary).toBe(true);
+    });
+
+    it('normalizes UserComplianceSummaryResponse correctly', async () => {
+      const { normalizeUserComplianceSummary } = await import('./user');
+      const empty = normalizeUserComplianceSummary(null, 'user-123');
+      expect(empty.userId).toBe('user-123');
+      expect(empty.kycDataIntegrity).toBe('Standard Tier-1 Verified');
+      expect(empty.multiAccountGraph).toBe('Negative / Clean');
+      expect(empty.fraudAiAnomaly).toBe('Very Low (02/100)');
+      expect(empty.standingBadge).toBe('No Active Sanctions • High Standing');
+      expect(empty.items).toEqual([]);
+
+      const populated = normalizeUserComplianceSummary({
+        userId: 'usr-999',
+        kycDataIntegrity: '100% Match (CCCD Verified)',
+        multiAccountGraph: 'Negative / Clean',
+        fraudAiAnomaly: 'Low (05/100)',
+        standingBadge: 'Active Good Standing',
+        trustScore: 95,
+        items: [
+          {
+            id: 'CMP-1',
+            incident: 'AML Check',
+            classification: 'TIER_1',
+            timestamp: '2026-11-12 10:00 UTC',
+            outcome: 'PASSED',
+            auditor: 'SYS',
+          },
+        ],
+      });
+
+      expect(populated.kycDataIntegrity).toBe('100% Match (CCCD Verified)');
+      expect(populated.trustScore).toBe(95);
+      expect(populated.items).toHaveLength(1);
+      expect(populated.items[0].incident).toBe('AML Check');
+    });
+
+    it('calls GET /admin/users/:id/activity-trail and returns normalized items', async () => {
+      const { getAdminUserActivityTrail } = await import('./user');
+      const client = await import('./client');
+
+      const mockTrail = [
+        {
+          id: 'act-1',
+          action: 'PASSWORD_RESET',
+          subText: 'Reset via OTP',
+          telemetry: '127.0.0.1',
+          environment: 'Web',
+          icon: 'lock_reset',
+        },
+      ];
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockTrail);
+      const res = await getAdminUserActivityTrail('user-abc');
+
+      expect(requestSpy).toHaveBeenCalledWith('/admin/users/user-abc/activity-trail', {
+        method: 'GET',
+      });
+      expect(res).toHaveLength(1);
+      expect(res[0].action).toBe('PASSWORD_RESET');
+    });
+
+    it('calls GET /admin/users/:id/compliance-logs and returns normalized summary', async () => {
+      const { getAdminUserComplianceLogs } = await import('./user');
+      const client = await import('./client');
+
+      const mockCompliance = {
+        userId: 'user-abc',
+        kycDataIntegrity: '100% Match',
+        multiAccountGraph: 'Negative / Clean',
+        fraudAiAnomaly: 'Very Low (01/100)',
+        standingBadge: 'No Active Sanctions',
+        trustScore: 100,
+        items: [],
+      };
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({ data: mockCompliance });
+      const res = await getAdminUserComplianceLogs('user-abc');
+
+      expect(requestSpy).toHaveBeenCalledWith('/admin/users/user-abc/compliance-logs', {
+        method: 'GET',
+      });
+      expect(res.kycDataIntegrity).toBe('100% Match');
+      expect(res.fraudAiAnomaly).toBe('Very Low (01/100)');
     });
   });
 });

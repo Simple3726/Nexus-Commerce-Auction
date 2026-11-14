@@ -80,9 +80,21 @@ public class SecurityConfig {
     @Bean
     public KeyPair rsaKeyPair() {
         try {
+            java.io.File keyFile = new java.io.File(System.getProperty("java.io.tmpdir"), "nexus-dev-rsa.key");
+            if (keyFile.exists()) {
+                try (java.io.ObjectInputStream ois = new java.io.ObjectInputStream(new java.io.FileInputStream(keyFile))) {
+                    return (KeyPair) ois.readObject();
+                } catch (Exception ex) {
+                    // fall through and regenerate
+                }
+            }
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);         // 2048-bit là minimum an toàn
-            return generator.generateKeyPair();
+            KeyPair pair = generator.generateKeyPair();
+            try (java.io.ObjectOutputStream oos = new java.io.ObjectOutputStream(new java.io.FileOutputStream(keyFile))) {
+                oos.writeObject(pair);
+            } catch (Exception ignored) {}
+            return pair;
         } catch (Exception e) {
             throw new IllegalStateException("Failed to generate RSA KeyPair", e);
         }
@@ -188,6 +200,13 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/v1/auth/**",          // Tất cả auth endpoints
                     "/api/v1/users/*/reputation", // Public reputation overview (SRS 3.1.2.6)
+                    "/api/v1/users/*/public-profile", // Public user profile overview
+                    "/api/v1/users/*/store",          // Public seller store info
+                    "/api/v1/users/geocoding/**", // Geocoding & Map autocomplete/reverse proxy
+                    "/api/v1/wallets/vnpay-ipn",  // VNPay Webhook IPN
+                    "/api/v1/wallets/top-up/vnpay-return", // VNPay Return URL redirect
+                    "/api/v1/internal/**",        // Internal Inter-Service Escrow & Event Endpoints (validated via X-Internal-Token)
+                    "/api/v1/seller-registrations/check-slug", // Check slug availability
                     "/.well-known/jwks.json",   // JWK Set cho các service khác
                     "/v3/api-docs/**",          // OpenAPI spec
                     "/swagger-ui/**",           // Swagger UI
@@ -195,6 +214,7 @@ public class SecurityConfig {
                     "/actuator/**",             // Health & metrics
                     "/error"                    // Cho phép Spring Boot chuyển tiếp trang lỗi trả về đúng status
                 ).permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/admin/tickets").authenticated()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()   // Các endpoint còn lại cần JWT
             )

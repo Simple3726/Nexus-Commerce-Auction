@@ -1,4 +1,4 @@
-import { addToCart } from '../../utils/cart';
+import { toProductPath } from '../../utils/productSlug';
 
 export const ProductCard = ({ product }) => {
   const {
@@ -9,14 +9,47 @@ export const ProductCard = ({ product }) => {
     is_auction_enabled,
     category,
     condition,
-    rating = 4.9,
-    review_count = 12,
+    rating,
+    review_count,
   } = product;
 
+  // Real review counts and average rating from server or submitted user reviews
+  let effectiveReviewCount = review_count != null && review_count > 0 ? review_count : 0;
+  let effectiveRating = rating != null && rating > 0 ? Number(rating).toFixed(1) : null;
+
+  if (typeof window !== 'undefined' && product?.id && (!review_count || !rating)) {
+    try {
+      const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
+      const matched = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
+      if (matched.length > 0) {
+        if (!effectiveReviewCount) effectiveReviewCount = matched.length;
+        if (!effectiveRating) {
+          const sum = matched.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
+          effectiveRating = (sum / matched.length).toFixed(1);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  const productDetailPath = toProductPath(product?.name, product?.id);
   const handleNavigate = (e) => {
     e.preventDefault();
-    window.history.pushState({}, '', `/products/${product.id}`);
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    if (is_auction_enabled) {
+      if (window.nexusNavigate) {
+        window.nexusNavigate(`/auctions/${product.id}`);
+      } else {
+        window.history.pushState({}, '', `/auctions/${product.id}`);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    } else {
+      if (window.nexusNavigate) {
+        window.nexusNavigate(productDetailPath);
+      } else {
+        window.history.pushState({}, '', productDetailPath);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    }
   };
 
   const isRealEstate =
@@ -36,30 +69,49 @@ export const ProductCard = ({ product }) => {
     category?.name?.toLowerCase().includes('tuyển dụng') ||
     Boolean(product?.job_details);
 
-  const formatCategoryName = (name) => {
-    if (!name) return 'Curated Lot';
-    const lower = name.toLowerCase();
-    if (lower.includes('tai nghe')) {
-      return 'Planar Magnetic Headphones';
-    }
-    return name;
+  const formatCategoryName = (catName) => {
+    if (!catName) return 'Sản phẩm tuyển chọn';
+    return catName;
   };
 
   const categoryDisplayName = isRealEstate
-    ? 'Real Estate & Properties'
+    ? 'Bất động sản & Nhà đất'
     : isJob
-    ? 'Jobs & Recruitment'
+    ? 'Việc làm & Tuyển dụng'
     : formatCategoryName(category?.name);
 
   const formatCardPrice = (price) => {
-    if (!price) return '0 đ';
+    if (!price) return '0 VNĐ';
     if (isRealEstate && price >= 1000000000) {
-      return `${(price / 1000000000).toLocaleString('en-US', { maximumFractionDigits: 1 })}B VND`;
+      return `${(price / 1000000000).toLocaleString('en-US', { maximumFractionDigits: 1 })} tỷ VNĐ`;
     }
     if (isJob) {
-      return `${(price / 1000000).toLocaleString('en-US', { maximumFractionDigits: 0 })}M VND/mo`;
+      return `${(price / 1000000).toLocaleString('en-US', { maximumFractionDigits: 0 })} triệu/tháng`;
     }
-    return `${display_price?.toLocaleString('en-US')} ${currency === 'VND' ? 'VND' : currency}`;
+    return `${display_price?.toLocaleString('en-US')} ${currency === 'VND' ? 'VNĐ' : currency}`;
+  };
+
+  const cardThumbnail =
+    thumbnail ||
+    product?.primary_image_url ||
+    product?.primaryImageUrl ||
+    (Array.isArray(product?.images) && (
+      product.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
+      product.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+      product.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+      product.images[0]?.imageUrl ||
+      product.images[0]?.image_url ||
+      product.images[0]?.url
+    )) ||
+    'https://placehold.co/600x600?text=Nexus+Product';
+
+  const formatCondition = (cond) => {
+    if (!cond) return null;
+    const upper = cond.toUpperCase();
+    if (upper === 'NEW' || upper === 'MINT') return 'Mới 100%';
+    if (upper === 'LIKE_NEW') return 'Như mới';
+    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Đã qua sử dụng';
+    return cond.replace('_', ' ');
   };
 
   return (
@@ -67,10 +119,18 @@ export const ProductCard = ({ product }) => {
       <div>
         {/* Media Thumbnail */}
         <div className="relative bg-surface-container-low aspect-square overflow-hidden cursor-pointer">
-          <a href={`/products/${product.id}`} onClick={handleNavigate} className="block w-full h-full">
+          <a href={productDetailPath} onClick={handleNavigate} className="block w-full h-full">
             <img
-              src={thumbnail || 'https://placehold.co/600x600?text=Nexus+Product'}
+              src={cardThumbnail}
               alt={name}
+              loading="lazy"
+              decoding="async"
+              onError={(e) => {
+                const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
+                if (e.target.src !== placeholder) {
+                  e.target.src = placeholder;
+                }
+              }}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
           </a>
@@ -80,27 +140,27 @@ export const ProductCard = ({ product }) => {
             {isRealEstate ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">verified</span>
-                Real Estate
+                Bất động sản
               </span>
             ) : isJob ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px]">work</span>
-                Hiring
+                Tuyển dụng
               </span>
             ) : is_auction_enabled ? (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                Live Auction
+                Đấu giá trực tiếp
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/90 backdrop-blur text-on-surface border border-surface-container-high shadow-xs">
-                Direct Buy
+                Mua ngay
               </span>
             )}
 
             {condition && !isRealEstate && !isJob && (
               <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/80 backdrop-blur text-secondary uppercase border border-surface-container-high">
-                {condition.replace('_', ' ')}
+                {formatCondition(condition)}
               </span>
             )}
           </div>
@@ -109,7 +169,7 @@ export const ProductCard = ({ product }) => {
           <button
             type="button"
             className="absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-container-lowest/90 backdrop-blur flex items-center justify-center text-secondary hover:text-primary shadow-xs transition-colors cursor-pointer"
-            title="Add to Wishlist"
+            title="Thêm vào yêu thích"
           >
             <span className="material-symbols-outlined text-[1.15rem]">favorite</span>
           </button>
@@ -120,7 +180,7 @@ export const ProductCard = ({ product }) => {
           <span className="text-[0.6875rem] font-medium text-secondary uppercase tracking-wider block">
             {categoryDisplayName}
           </span>
-          <a href={`/products/${product.id}`} onClick={handleNavigate} className="block">
+          <a href={productDetailPath} onClick={handleNavigate} className="block">
             <h3
               className="text-[0.9375rem] font-semibold text-on-surface line-clamp-1 group-hover:text-primary transition-colors cursor-pointer"
               title={name}
@@ -129,95 +189,72 @@ export const ProductCard = ({ product }) => {
             </h3>
           </a>
 
-          {rating ? (
+          {effectiveRating && effectiveReviewCount > 0 ? (
             <div className="flex items-center gap-1.5 text-xs pt-0.5">
               <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
-              <span className="font-bold text-on-surface tabular-nums">{rating}</span>
+              <span className="font-bold text-on-surface tabular-nums">{effectiveRating}</span>
               <span className="text-secondary tabular-nums">
-                ({review_count || 0} {isJob ? 'applicants' : 'reviews'})
+                ({effectiveReviewCount} {isJob ? 'ứng viên' : 'đánh giá'})
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Verified Listing</span>
+              <span className="text-[0.75rem]">Chưa có đánh giá</span>
             </div>
           )}
         </div>
       </div>
 
-      {/* Pricing & Cart Action */}
+      {/* Pricing & Actions */}
       <div className="p-4 pt-0 space-y-3">
-        <div className="flex items-baseline justify-between gap-2 border-t border-surface-container-high pt-3">
-          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase shrink-0">
-            {isRealEstate
-              ? 'PRICE'
-              : isJob
-              ? 'SALARY'
-              : is_auction_enabled
-              ? 'CURRENT BID'
-              : 'FIXED PRICE'}
-          </span>
-          <span className="text-[1.125rem] font-bold text-on-surface tabular-nums whitespace-nowrap">
-            {formatCardPrice(display_price)}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            if (isRealEstate || isJob) {
-              if (window.nexusNavigate) {
-                window.nexusNavigate(`/products/${product.id}`);
-              } else {
-                window.history.pushState({}, '', `/products/${product.id}`);
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }
-              return;
-            }
-            if (is_auction_enabled) {
-              if (window.nexusNavigate) {
-                window.nexusNavigate(`/auctions/${product.id}`);
-              } else {
-                window.history.pushState({}, '', `/auctions/${product.id}`);
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }
-              return;
-            }
-            // Direct buy product -> Add to cart & navigate
-            addToCart(product, 1);
-            if (window.nexusNavigate) {
-              window.nexusNavigate('/cart');
-            } else {
-              window.history.pushState({}, '', '/cart');
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            }
-          }}
-          className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
-            isRealEstate
-              ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
-              : isJob
-              ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
-              : 'bg-primary-container hover:bg-primary text-on-primary'
-          }`}
+        <a
+          href={is_auction_enabled ? `/auctions/${product.id}` : productDetailPath}
+          onClick={handleNavigate}
+          className="block border-t border-surface-container-high pt-2.5 space-y-0.5 group/price cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[1.15rem]">
+          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase block">
             {isRealEstate
-              ? 'apartment'
+              ? 'GIÁ BÁN'
               : isJob
-              ? 'work'
+              ? 'MỨC LƯƠNG'
               : is_auction_enabled
-              ? 'gavel'
-              : 'shopping_bag'}
+              ? 'GIÁ HIỆN TẠI'
+              : 'GIÁ MUA NGAY'}
           </span>
-          {isRealEstate
-            ? 'View Property'
-            : isJob
-            ? 'Apply Now'
-            : is_auction_enabled
-            ? 'Place Bid'
-            : 'Add to Cart'}
-        </button>
+          <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
+            {formatCardPrice(display_price)}
+          </div>
+        </a>
+
+        {/* Action Button: Keep for auctions, real estate, jobs */}
+        {(is_auction_enabled || isRealEstate || isJob) && (
+          <button
+            type="button"
+            onClick={handleNavigate}
+            className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
+              isRealEstate
+                ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
+                : isJob
+                ? 'bg-[#1976D2] hover:bg-[#1565C0] text-white'
+                : 'bg-primary-container hover:bg-primary text-on-primary'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[1.15rem]">
+              {isRealEstate
+                ? 'apartment'
+                : isJob
+                ? 'work'
+                : 'gavel'}
+            </span>
+            <span>
+              {isRealEstate
+                ? 'Xem bất động sản'
+                : isJob
+                ? 'Ứng tuyển ngay'
+                : 'Đặt giá ngay'}
+            </span>
+          </button>
+        )}
       </div>
     </article>
   );

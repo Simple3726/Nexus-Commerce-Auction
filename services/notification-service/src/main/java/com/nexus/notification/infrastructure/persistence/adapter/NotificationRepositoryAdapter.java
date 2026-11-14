@@ -1,6 +1,7 @@
 package com.nexus.notification.infrastructure.persistence.adapter;
 
 import com.nexus.notification.domain.model.Notification;
+import com.nexus.notification.domain.model.NotificationAudience;
 import com.nexus.notification.domain.model.NotificationType;
 import com.nexus.notification.domain.repository.NotificationRepository;
 import com.nexus.notification.infrastructure.persistence.entity.NotificationJpaEntity;
@@ -33,6 +34,7 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
                 .sourceEventId(notification.getSourceEventId())
                 .isMandatory(notification.isMandatory())
                 .isRead(notification.isRead())
+                .audience(notification.getAudience() != null ? notification.getAudience().name() : "BUYER")
                 .createdAt(notification.getCreatedAt() != null ? notification.getCreatedAt() : Instant.now())
                 .readAt(notification.getReadAt())
                 .build();
@@ -65,6 +67,18 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
     }
 
     @Override
+    @Transactional
+    public void deleteById(UUID id) {
+        repository.deleteById(id);
+    }
+
+    @Override
+    @Transactional
+    public int deleteAllReadByUserId(UUID userId) {
+        return repository.deleteAllReadByUserId(userId);
+    }
+
+    @Override
     public boolean existsBySourceEventIdAndUserIdAndType(UUID sourceEventId, UUID userId, String type) {
         return repository.existsBySourceEventIdAndUserIdAndType(sourceEventId, userId, type);
     }
@@ -79,6 +93,15 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
             type = NotificationType.SYSTEM_ANNOUNCEMENT;
         }
 
+        NotificationAudience audience = NotificationAudience.BUYER;
+        try {
+            if (entity.getAudience() != null) {
+                audience = NotificationAudience.valueOf(entity.getAudience());
+            }
+        } catch (IllegalArgumentException ignored) {
+            audience = NotificationAudience.BUYER;
+        }
+
         return Notification.builder()
                 .id(entity.getId())
                 .userId(entity.getUserId())
@@ -88,6 +111,7 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
                 .sourceEventId(entity.getSourceEventId())
                 .isMandatory(entity.isMandatory())
                 .isRead(entity.isRead())
+                .audience(audience)
                 .createdAt(entity.getCreatedAt())
                 .readAt(entity.getReadAt())
                 .build();

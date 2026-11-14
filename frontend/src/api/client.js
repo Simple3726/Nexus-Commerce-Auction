@@ -18,19 +18,40 @@ export function getCookie(name) {
  * Helper to get active access token (sessionStorage takes precedence for multi-tab isolation)
  */
 export function getAccessToken() {
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    const sessionToken = sessionStorage.getItem('nexus_access_token')
-    if (sessionToken) return sessionToken
-    const cookieToken = getCookie('access_token')
-    if (cookieToken) {
+  if (typeof window !== 'undefined') {
+    let token = null
+    if (window.sessionStorage) {
+      token = sessionStorage.getItem('nexus_access_token')
+    }
+    if (!token) {
+      const cookieToken = getCookie('access_token')
+      if (cookieToken) {
+        token = cookieToken
+        try {
+          sessionStorage?.setItem('nexus_access_token', cookieToken)
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (!token && window.localStorage) {
+      token = localStorage.getItem('nexus_access_token')
+    }
+
+    // Tự động dọn sạch token rác cũ bị nhúng base64 ảnh đại diện > 4KB gây lỗi HTTP 400 / 431
+    if (token && token.length > 4096) {
+      console.warn('[client] Detected oversized token (>4KB) with embedded base64. Auto-clearing legacy token.')
       try {
-        sessionStorage.setItem('nexus_access_token', cookieToken)
+        sessionStorage?.removeItem('nexus_access_token')
+        localStorage?.removeItem('nexus_access_token')
+        document.cookie = 'access_token=; path=/; max-age=0'
       } catch {
         // ignore
       }
-      return cookieToken
+      return null
     }
-    return null
+
+    return token
   }
   return getCookie('access_token')
 }
@@ -39,17 +60,23 @@ export function getAccessToken() {
  * Helper to get active refresh token (sessionStorage takes precedence for multi-tab isolation)
  */
 export function getRefreshToken() {
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    const sessionToken = sessionStorage.getItem('nexus_refresh_token')
-    if (sessionToken) return sessionToken
+  if (typeof window !== 'undefined') {
+    if (window.sessionStorage) {
+      const sessionToken = sessionStorage.getItem('nexus_refresh_token')
+      if (sessionToken) return sessionToken
+    }
     const cookieToken = getCookie('refresh_token')
     if (cookieToken) {
       try {
-        sessionStorage.setItem('nexus_refresh_token', cookieToken)
+        sessionStorage?.setItem('nexus_refresh_token', cookieToken)
       } catch {
         // ignore
       }
       return cookieToken
+    }
+    if (window.localStorage) {
+      const localToken = localStorage.getItem('nexus_refresh_token')
+      if (localToken) return localToken
     }
     return null
   }
@@ -76,7 +103,7 @@ async function performTokenRefresh() {
       'Content-Type': 'application/json',
       'X-Refresh-Token': refreshToken,
     },
-    credentials: 'include',
+    credentials: 'omit',
   })
 
   const json = await response.json().catch(() => null)
@@ -89,9 +116,56 @@ async function performTokenRefresh() {
   const newRefreshToken = tokenData.refreshToken || tokenData.refresh_token
   const expiresIn = Number(tokenData.expiresIn || tokenData.expires_in) || 3600
 
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
-    if (newRefreshToken) sessionStorage.setItem('nexus_refresh_token', newRefreshToken)
+  if (typeof window !== 'undefined') {
+    if (window.sessionStorage) {
+      if (accessToken) sessionStorage.setItem('nexus_access_token', accessToken)
+      if (newRefreshToken) sessionStorage.setItem('nexus_refresh_token', newRefreshToken)
+    }
+    if (window.localStorage) {
+      if (localStorage.getItem('nexus_access_token') && accessToken) {
+        localStorage.setItem('nexus_access_token', accessToken)
+      }
+      if (localStorage.getItem('nexus_refresh_token') && newRefreshToken) {
+        localStorage.setItem('nexus_refresh_token', newRefreshToken)
+      }
+    }
+
+    try {
+      if (accessToken) {
+        const parts = accessToken.split('.')
+        if (parts.length >= 2) {
+          let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+          while (base64.length % 4 !== 0) base64 += '='
+          const decodedStr = decodeURIComponent(
+            window.atob(base64)
+              .split('')
+              .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+              .join('')
+          )
+          const payload = JSON.parse(decodedStr)
+          let currentSess = {}
+          try {
+            currentSess = JSON.parse(sessionStorage.getItem('nexus_user') || '{}')
+          } catch {
+            currentSess = {}
+          }
+          const updatedUser = {
+            ...currentSess,
+            id: payload.userId || payload.user_id || payload.sub || payload.id || currentSess.id,
+            email: payload.email || payload.sub || currentSess.email,
+            role: (payload.role || currentSess.role || 'BUYER').toUpperCase().trim(),
+            name: payload.name || payload.fullName || currentSess.name || 'User',
+          }
+          sessionStorage.setItem('nexus_user', JSON.stringify(updatedUser))
+          if (window.localStorage && localStorage.getItem('nexus_user')) {
+            localStorage.setItem('nexus_user', JSON.stringify(updatedUser))
+          }
+          window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updatedUser }))
+        }
+      }
+    } catch {
+      // ignore
+    }
   }
 
   const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
@@ -108,6 +182,7 @@ async function performTokenRefresh() {
 }
 
 function isAuthBypassEndpoint(endpoint) {
+  if (endpoint.includes('/auth/')) return true;
   return (
     endpoint.includes('/auth/login') ||
     endpoint.includes('/auth/register') ||
@@ -118,27 +193,119 @@ function isAuthBypassEndpoint(endpoint) {
   )
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const GET_CACHE_TTL_MS = 15000
+const inFlightGetRequests = new Map()
+const getResponseCache = new Map()
+
+export function clearApiCache() {
+  getResponseCache.clear()
+}
+
+function isRuntimeCacheEnabled() {
+  return typeof window !== 'undefined' && import.meta.env?.MODE !== 'test'
+}
+
+function resolveActiveUserId(token) {
+  if (typeof window === 'undefined') return null
+  if (token) {
+    try {
+      const parts = token.split('.')
+      if (parts.length >= 2) {
+        let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+        while (base64.length % 4 !== 0) base64 += '='
+        const payload = JSON.parse(window.atob(base64))
+        const sub = payload.userId || payload.user_id || payload.sub || payload.id
+        if (sub && UUID_PATTERN.test(String(sub))) return String(sub)
+      }
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    const rawUser =
+      window.sessionStorage?.getItem('nexus_user') ||
+      window.localStorage?.getItem('nexus_user')
+    if (!rawUser) return null
+    const parsed = JSON.parse(rawUser)
+    const candidateId = parsed?.id || parsed?.userId || parsed?.user_id
+    if (candidateId && UUID_PATTERN.test(String(candidateId))) {
+      return String(candidateId)
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
 export async function request(endpoint, options = {}) {
-  const url = `${BASE_URL}${endpoint}`
+  // Normalize endpoint: avoid double prefixing BASE_URL
+  let url = endpoint.startsWith('http')
+    ? endpoint
+    : endpoint.startsWith(BASE_URL)
+      ? endpoint
+      : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`
 
-  // Attach Bearer token from tab session (or cookie fallback)
-  const token = getAccessToken()
+  const { params, headers: customHeaders, skipAuthRedirect, noCache, ...fetchOptions } = options
+  const method = String(fetchOptions.method || 'GET').toUpperCase()
 
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
+  // Append query parameters if provided
+  if (params && typeof params === 'object') {
+    const searchParams = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        searchParams.append(key, String(value))
+      }
+    })
+    const queryString = searchParams.toString()
+    if (queryString) {
+      url += (url.includes('?') ? '&' : '?') + queryString
+    }
   }
 
-  try {
+  // Attach Bearer token from tab session (or cookie fallback)
+  const isAuthBypass = isAuthBypassEndpoint(endpoint)
+  const token = isAuthBypass ? null : getAccessToken()
+  const activeUserId = isAuthBypass ? null : resolveActiveUserId(token)
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    getResponseCache.clear()
+  }
+
+  const cacheKey = `${activeUserId || 'anon'}:${url}`
+  const canUseGetCache = method === 'GET' && !noCache && !options._retry && !isAuthBypass && isRuntimeCacheEnabled()
+
+  if (canUseGetCache) {
+    const cached = getResponseCache.get(cacheKey)
+    if (cached && Date.now() - cached.timestamp < GET_CACHE_TTL_MS) {
+      return cached.data
+    }
+    if (inFlightGetRequests.has(cacheKey)) {
+      return inFlightGetRequests.get(cacheKey)
+    }
+  }
+
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(activeUserId ? { 'X-User-Id': activeUserId } : {}),
+    ...customHeaders,
+  }
+
+  const runFetch = async () => {
+    try {
     const response = await fetch(url, {
-      credentials: 'include', // Automatically send and receive cookies with requests
-      ...options,
+      credentials: options.credentials || 'omit', // Default to 'omit' to prevent sending bloated localhost cookies that cause HTTP 431
+      ...fetchOptions,
       headers,
     })
 
-    // Handle 401 Unauthorized with Auto-Refresh Interceptor
-    if (response.status === 401 && !options._retry && !isAuthBypassEndpoint(endpoint)) {
+    // Handle 401 Unauthorized with Auto-Refresh Interceptor (only when a refresh token exists)
+    const refreshToken = getRefreshToken()
+    if (response.status === 401 && !options._retry && !isAuthBypassEndpoint(endpoint) && refreshToken) {
       try {
         if (!refreshPromise) {
           refreshPromise = performTokenRefresh().finally(() => {
@@ -158,13 +325,45 @@ export async function request(endpoint, options = {}) {
           _retry: true,
         })
       } catch {
-        // Clear invalid cookies
+        // Clear invalid cookies and storage tokens completely
         const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
         const secureAttr = isSecure ? '; Secure' : ''
-        document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
-        document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+        if (typeof document !== 'undefined') {
+          document.cookie = `access_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+          document.cookie = `refresh_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+        }
 
-        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        if (typeof window !== 'undefined') {
+          if (window.sessionStorage) {
+            sessionStorage.removeItem('nexus_access_token')
+            sessionStorage.removeItem('nexus_refresh_token')
+            sessionStorage.removeItem('nexus_user')
+            sessionStorage.removeItem('nexus_user_profile')
+          }
+          if (window.localStorage) {
+            localStorage.removeItem('nexus_access_token')
+            localStorage.removeItem('nexus_refresh_token')
+            localStorage.removeItem('nexus_user')
+            localStorage.removeItem('nexus_user_profile')
+          }
+        }
+
+        // Only redirect to /login if NOT on a public page (guests browsing products, auctions, cart are never kicked to /login)
+        const currentPath = typeof window !== 'undefined' ? window.location.pathname : ''
+        const isPublicPath =
+          currentPath === '/' ||
+          currentPath === '/home' ||
+          currentPath === '/products' ||
+          currentPath === '/marketplace' ||
+          currentPath === '/cart' ||
+          currentPath.startsWith('/products/') ||
+          currentPath.startsWith('/auctions') ||
+          currentPath.startsWith('/store') ||
+          currentPath === '/login' ||
+          currentPath === '/signup' ||
+          currentPath === '/register'
+
+        if (!skipAuthRedirect && typeof window !== 'undefined' && !isPublicPath) {
           if (window.nexusNavigate) {
             window.nexusNavigate('/login')
           } else {
@@ -192,7 +391,11 @@ export async function request(endpoint, options = {}) {
     }
 
     // Backend format: { success: true, data: ..., message: ... }
-    return data?.data !== undefined ? data.data : data
+    const result = data?.data !== undefined ? data.data : data
+    if (canUseGetCache) {
+      getResponseCache.set(cacheKey, { data: result, timestamp: Date.now() })
+    }
+    return result
   } catch (error) {
     if (error.code && error.status) {
       throw error
@@ -203,4 +406,15 @@ export async function request(endpoint, options = {}) {
       message: error.message || 'Unable to connect to the server.',
     }
   }
+  }
+
+  if (canUseGetCache) {
+    const promise = runFetch().finally(() => {
+      inFlightGetRequests.delete(cacheKey)
+    })
+    inFlightGetRequests.set(cacheKey, promise)
+    return promise
+  }
+
+  return runFetch()
 }

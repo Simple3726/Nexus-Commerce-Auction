@@ -51,67 +51,32 @@ export default function TicketListPagination({
           <span className="hidden sm:inline">Previous</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onPageChange(1)}
-          className={`w-8 h-8 rounded-lg font-semibold flex items-center justify-center shadow-2xs transition-colors ${
-            currentPage === 1
-              ? 'bg-[#E46E2E] text-white'
-              : 'bg-white border border-[#E5E5E0] hover:bg-[#efeeea] text-[#222222]'
-          }`}
-        >
-          1
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onPageChange(2)}
-          className={`w-8 h-8 rounded-lg font-medium flex items-center justify-center transition-colors ${
-            currentPage === 2
-              ? 'bg-[#E46E2E] text-white'
-              : 'bg-white border border-[#E5E5E0] hover:bg-[#efeeea] text-[#222222]'
-          }`}
-        >
-          2
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onPageChange(3)}
-          className={`w-8 h-8 rounded-lg font-medium flex items-center justify-center transition-colors ${
-            currentPage === 3
-              ? 'bg-[#E46E2E] text-white'
-              : 'bg-white border border-[#E5E5E0] hover:bg-[#efeeea] text-[#222222]'
-          }`}
-        >
-          3
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onPageChange(4)}
-          className={`w-8 h-8 rounded-lg font-medium hidden sm:flex items-center justify-center transition-colors ${
-            currentPage === 4
-              ? 'bg-[#E46E2E] text-white'
-              : 'bg-white border border-[#E5E5E0] hover:bg-[#efeeea] text-[#222222]'
-          }`}
-        >
-          4
-        </button>
-
-        <span className="px-1 text-[#434343]">...</span>
-
-        <button
-          type="button"
-          onClick={() => onPageChange(totalPages)}
-          className={`w-8 h-8 rounded-lg font-medium flex items-center justify-center transition-colors ${
-            currentPage === totalPages
-              ? 'bg-[#E46E2E] text-white'
-              : 'bg-white border border-[#E5E5E0] hover:bg-[#efeeea] text-[#222222]'
-          }`}
-        >
-          {totalPages}
-        </button>
+        {Array.from({ length: totalPages }, (_, i) => i + 1)
+          .filter((p) => {
+            if (totalPages <= 5) return true
+            if (p === 1 || p === totalPages) return true
+            return Math.abs(p - currentPage) <= 1
+          })
+          .map((p, idx, arr) => {
+            const prev = arr[idx - 1]
+            const showEllipsis = prev && p - prev > 1
+            return (
+              <span key={p} className="flex items-center gap-1">
+                {showEllipsis && <span className="px-1 text-[#434343]">...</span>}
+                <button
+                  type="button"
+                  onClick={() => onPageChange(p)}
+                  className={`w-8 h-8 rounded-lg font-semibold flex items-center justify-center shadow-2xs transition-colors ${
+                    currentPage === p
+                      ? 'bg-[#E46E2E] text-white'
+                      : 'bg-white border border-[#E5E5E0] hover:bg-[#efeeea] text-[#222222]'
+                  }`}
+                >
+                  {p}
+                </button>
+              </span>
+            )
+          })}
 
         <button
           type="button"

@@ -9,6 +9,10 @@ public interface UserService {
     // Profile (APIs 1, 2)
     UserProfileResponse getProfile(UUID userId);
 
+    PublicUserProfileResponse getPublicProfile(UUID userId);
+
+    SellerStoreResponse getSellerStore(UUID sellerId);
+
     IdResponse updateProfile(UUID userId, UpdateProfileRequest request);
 
     void changePassword(UUID userId, ChangePasswordRequest request);

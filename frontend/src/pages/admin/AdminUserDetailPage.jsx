@@ -1,46 +1,128 @@
 import { useState, useMemo, useEffect } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
-import { request } from '../../api/client'
+import {
+  getAdminUserDetail,
+  updateAdminUser,
+  getAdminUserActivityTrail,
+  getAdminUserComplianceLogs,
+} from '../../api/user'
+
+function translateComplianceBadge(badge, status) {
+  if (status === 'suspended' || (badge || '').toLowerCase().includes('suspend')) {
+    return 'Tài khoản bị khóa • Giới hạn hiệu lực'
+  }
+  if ((badge || '').toLowerCase().includes('monitor')) {
+    return 'Đang giám sát tuân thủ'
+  }
+  if ((badge || '').toLowerCase().includes('no active') || (badge || '').toLowerCase().includes('high standing')) {
+    return 'Không có chế tài • Độ tin cậy cao'
+  }
+  return badge || 'Độ tin cậy tốt'
+}
+
+function translateKycIntegrity(text) {
+  if (!text) return 'Xác thực cơ bản Cấp 1'
+  if (text.includes('100% Match') || text.includes('CCCD Verified')) return 'Khớp 100% (Đã xác thực CCCD)'
+  if (text.includes('Standard Tier-1')) return 'Xác thực cơ bản Cấp 1'
+  return text
+}
+
+function translateMultiAccount(text) {
+  if (!text) return 'Âm tính / Bình thường'
+  if (text.includes('Negative') || text.includes('Clean')) return 'Âm tính / Bình thường'
+  if (text.includes('Flagged')) return 'Cảnh báo / Cần xem xét'
+  return text
+}
+
+function translateFraudAnomaly(text) {
+  if (!text) return 'Rất thấp (02/100)'
+  return text
+    .replace(/Very Low/gi, 'Rất thấp')
+    .replace(/Moderate/gi, 'Trung bình')
+    .replace(/Elevated/gi, 'Nâng cao')
+    .replace(/Low/gi, 'Thấp')
+}
+
+function translateOutcome(outcome) {
+  if (!outcome) return 'ĐÃ GHI NHẬN'
+  const map = {
+    PASSED: 'ĐẠT',
+    APPROVED: 'ĐÃ DUYỆT',
+    REJECTED: 'TỪ CHỐI',
+    RECORDED: 'ĐÃ GHI NHẬN',
+    PENDING: 'CHỜ XỬ LÝ',
+  }
+  return map[String(outcome).toUpperCase()] || outcome
+}
 
 function normalizeAdminUserDetail(u) {
   if (!u) return null
+  const rawRole = (u.role || 'BUYER').toLowerCase()
+  const rawStatus = (u.status || 'ACTIVE').toLowerCase()
+
+  const roleLabels = {
+    admin: 'QUẢN TRỊ',
+    seller: 'NGƯỜI BÁN',
+    buyer: 'NGƯỜI MUA',
+  }
+
+  const statusLabels = {
+    active: 'HOẠT ĐỘNG',
+    suspended: 'ĐÃ KHÓA',
+    pending: 'CHỜ DUYỆT',
+    inactive: 'KHÔNG HOẠT ĐỘNG',
+  }
+
+  const tierLabels = {
+    admin: 'QUẢN TRỊ VIÊN HỆ THỐNG',
+    seller: 'NGƯỜI BÁN ĐÃ XÁC MINH',
+    buyer: 'NGƯỜI MUA TIÊU CHUẨN',
+  }
+
   return {
-    id: u.id || 'N/A',
-    name: u.fullName || u.name || 'User Profile',
-    email: u.email || 'user@nexus.marketplace',
-    phone: u.phone || u.phoneNumber || '+84 000 000 000',
-    role: (u.role || 'buyer').toLowerCase(),
-    roleLabel: (u.role || 'BUYER').toUpperCase(),
-    status: (u.status || 'active').toLowerCase(),
-    statusLabel: (u.status || 'ACTIVE').toUpperCase(),
-    tier: u.tier || 'STANDARD TIER',
-    score: u.reputationScore ?? u.score ?? 100,
-    registeredDate: u.createdAt
-      ? new Date(u.createdAt).toLocaleDateString('vi-VN')
-      : u.registeredDate || 'Recently',
-    avatar: u.avatarUrl || u.avatar || null,
-    idType: u.idType || 'National Citizen ID Card',
-    securityIcon: u.securityIcon || 'verified',
-    securityColor: u.securityColor || 'text-emerald-700',
-    activityTrail: u.activityTrail || [],
+    id: u.id || '',
+    name: u.full_name || u.fullName || u.name || 'Hồ sơ người dùng',
+    email: u.email || 'Chưa cung cấp',
+    phone: u.phone || u.phoneNumber || '',
+    phoneCode: u.phone ? 'VN (+84)' : '',
+    role: rawRole,
+    roleLabel: roleLabels[rawRole] || rawRole.toUpperCase(),
+    status: rawStatus,
+    statusLabel: statusLabels[rawStatus] || rawStatus.toUpperCase(),
+    tier: tierLabels[rawRole] || 'NGƯỜI MUA TIÊU CHUẨN',
+    score: u.trust_score ?? u.trustScore ?? u.reputationScore ?? u.score ?? 100,
+    registeredDate: u.created_at || u.createdAt
+      ? new Date(u.created_at || u.createdAt).toLocaleDateString('vi-VN')
+      : 'Gần đây',
+    avatar: u.avatar_url || u.avatarUrl || u.avatar || null,
+    idType: u.id_type || u.idType || 'Căn cước công dân',
+    cccd: u.identification_number || u.identificationNumber || '',
+    gender: u.gender || '',
+    dob: u.dob || '',
+    address: u.address || '',
+    vatId: u.vat_id || u.vatId || '',
+    totalTx: u.total_tx ?? u.totalTx ?? 0,
+    auctionsWon: u.auctions_won ?? u.auctionsWon ?? 0,
+    totalAuctionsJoined: u.total_auctions_joined ?? u.totalAuctionsJoined ?? 0,
+    complianceLogs: u.compliance_logs || u.complianceLogs || [],
+    activityTrail: u.activity_trail || u.activityTrail || [],
     addresses: u.addresses || [],
     sessions: u.sessions || [],
-    stats: u.stats || {
-      lifetimeVolume: '$0.00',
-      totalAuctionsJoined: 0,
-      wonLots: 0,
-      escrowCleared: '$0.00',
-      activeListings: 0,
-    },
+    paymentRails: u.payment_rails || u.paymentRails || [],
   }
 }
 
-export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
+export default function AdminUserDetailPage({ userId = '' }) {
   const [toast, setToast] = useState(null)
   const [isRefreshingTrail, setIsRefreshingTrail] = useState(false)
+  const [isSubmittingStatus, setIsSubmittingStatus] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
   const [isFilterActive, setIsFilterActive] = useState(false)
+  const [activityTrail, setActivityTrail] = useState([])
+  const [isLoadingActivity, setIsLoadingActivity] = useState(() => Boolean(userId))
+  const [complianceSummary, setComplianceSummary] = useState(null)
+  const [isLoadingCompliance, setIsLoadingCompliance] = useState(() => Boolean(userId))
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem('nexus_admin_users')
@@ -54,23 +136,47 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
     } catch {
       // ignore
     }
-    return normalizeAdminUserDetail({ id: userId })
+    return normalizeAdminUserDetail(userId ? { id: userId } : null)
   })
 
   useEffect(() => {
     let isMounted = true
-    const fetchUser = async () => {
-      try {
-        const res = await request(`/admin/users/${userId}`)
-        const data = res?.data || res
-        if (isMounted && data?.id) {
-          setUser(normalizeAdminUserDetail(data))
-        }
-      } catch (err) {
-        console.warn('Could not load user details from backend:', err?.message || err)
-      }
+
+    if (userId) {
+      Promise.allSettled([
+        getAdminUserDetail(userId),
+        getAdminUserActivityTrail(userId),
+        getAdminUserComplianceLogs(userId),
+      ])
+        .then(([detailRes, trailRes, complianceRes]) => {
+          if (!isMounted) return
+
+          if (detailRes.status === 'fulfilled') {
+            const data = detailRes.value?.data || detailRes.value
+            if (data?.id) {
+              setUser(normalizeAdminUserDetail(data))
+            }
+          }
+
+          if (trailRes.status === 'fulfilled') {
+            setActivityTrail(Array.isArray(trailRes.value) ? trailRes.value : [])
+          }
+
+          if (complianceRes.status === 'fulfilled') {
+            setComplianceSummary(complianceRes.value)
+          }
+        })
+        .catch((err) => {
+          console.warn('Could not load user details from backend:', err?.message || err)
+        })
+        .finally(() => {
+          if (isMounted) {
+            setIsLoadingActivity(false)
+            setIsLoadingCompliance(false)
+          }
+        })
     }
-    fetchUser()
+
     return () => {
       isMounted = false
     }
@@ -81,22 +187,80 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
     if (window.detailToastTimer) clearTimeout(window.detailToastTimer)
     window.detailToastTimer = setTimeout(() => {
       setToast(null)
-    }, 3200)
+    }, 3500)
   }
 
   const handleCopyEmail = () => {
-    if (navigator.clipboard) {
+    if (navigator.clipboard && user?.email && user.email !== 'Chưa cung cấp') {
       navigator.clipboard.writeText(user.email)
+      showToast('Đã sao chép email vào bộ nhớ tạm', 'content_copy')
     }
-    showToast('Email copied to clipboard', 'content_copy')
   }
 
-  const handleRefreshAudit = () => {
+  const handleToggleSuspend = async () => {
+    if (!user?.id) {
+      showToast('Mã người dùng không hợp lệ', 'error')
+      return
+    }
+
+    const isCurrentlySuspended = user.status?.toLowerCase() === 'suspended'
+    const newStatus = isCurrentlySuspended ? 'ACTIVE' : 'SUSPENDED'
+    const newStatusLabel = isCurrentlySuspended ? 'HOẠT ĐỘNG' : 'ĐÃ KHÓA'
+    const newStatusLower = newStatus.toLowerCase()
+
+    setIsSubmittingStatus(true)
+    try {
+      await updateAdminUser(user.id, { status: newStatus })
+
+      setUser((prev) => ({
+        ...prev,
+        status: newStatusLower,
+        statusLabel: newStatusLabel,
+      }))
+
+      try {
+        const saved = localStorage.getItem('nexus_admin_users')
+        if (saved) {
+          const list = JSON.parse(saved)
+          if (Array.isArray(list)) {
+            const updated = list.map((u) =>
+              u.id === user.id
+                ? { ...u, status: newStatusLower, statusLabel: newStatusLabel }
+                : u
+            )
+            localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      showToast(
+        isCurrentlySuspended
+          ? `Đã mở khóa tài khoản: ${user.name} hiện đang HOẠT ĐỘNG`
+          : `Đã khóa tài khoản: ${user.name} hiện ĐÃ BỊ KHÓA`,
+        isCurrentlySuspended ? 'check_circle' : 'block'
+      )
+    } catch (err) {
+      const errMsg = err?.message || 'Cập nhật trạng thái tài khoản thất bại'
+      showToast(`Lỗi: ${errMsg}`, 'error')
+    } finally {
+      setIsSubmittingStatus(false)
+    }
+  }
+
+  const handleRefreshAudit = async () => {
+    if (!userId) return
     setIsRefreshingTrail(true)
-    setTimeout(() => {
+    try {
+      const freshTrail = await getAdminUserActivityTrail(userId)
+      setActivityTrail(freshTrail)
+      showToast('Đã làm mới dữ liệu dấu vết kiểm toán', 'sync')
+    } catch {
+      showToast('Không thể làm mới dữ liệu dấu vết kiểm toán', 'error')
+    } finally {
       setIsRefreshingTrail(false)
-      showToast('Audit trail telemetry refreshed', 'sync')
-    }, 600)
+    }
   }
 
   const handleNavigateBack = (e) => {
@@ -109,18 +273,51 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
     }
   }
 
-  // Filtered activity trail if user types in search or toggles filter
   const displayedActivities = useMemo(() => {
-    const list = user.activityTrail || []
+    const list = activityTrail.length > 0 ? activityTrail : user.activityTrail || []
     if (!searchFilter.trim()) return list
     const q = searchFilter.toLowerCase()
     return list.filter(
       (a) =>
-        a.action.toLowerCase().includes(q) ||
+        (a.action || '').toLowerCase().includes(q) ||
         (a.subText && a.subText.toLowerCase().includes(q)) ||
-        a.telemetry.toLowerCase().includes(q)
+        (a.telemetry || '').toLowerCase().includes(q) ||
+        (a.environment || '').toLowerCase().includes(q)
     )
-  }, [user.activityTrail, searchFilter])
+  }, [activityTrail, user.activityTrail, searchFilter])
+
+  // Derive dynamic session health info from actual activity trail telemetry
+  const latestActivity = activityTrail[0] || null
+  const sessionGeoLocation = latestActivity?.telemetry
+    ? latestActivity.telemetry.includes('•')
+      ? latestActivity.telemetry.split('•')[1]?.trim()
+      : latestActivity.telemetry
+    : 'Chưa có vị trí gần đây'
+  const sessionIpTelemetry = latestActivity?.telemetry
+    ? latestActivity.telemetry.split('•')[0]?.trim()
+    : 'IP Chưa xác định'
+  const sessionEnvironment = latestActivity?.environment || 'Nền tảng Nexus Web'
+
+  // Dynamic system flags based on actual role & status
+  const systemFlags = useMemo(() => {
+    const flags = []
+    if (user.status === 'suspended') {
+      flags.push({ label: 'Tài khoản đang bị khóa', icon: 'block', isWarning: true })
+    }
+    if (user.role === 'admin') {
+      flags.push({ label: 'Quản trị viên hệ thống', icon: 'shield_person' })
+      flags.push({ label: 'Xác thực 2 lớp (2FA)', icon: 'lock' })
+      flags.push({ label: 'Toàn quyền kiểm soát', icon: 'verified_user' })
+    } else if (user.role === 'seller') {
+      flags.push({ label: 'Người bán đã xác minh', icon: 'storefront' })
+      flags.push({ label: 'Bảo hiểm ký quỹ', icon: 'lock' })
+      flags.push({ label: 'Độ tin cậy cao', icon: 'trending_up' })
+    } else {
+      flags.push({ label: 'Người mua tiêu chuẩn', icon: 'person_check' })
+      flags.push({ label: 'Giao dịch bảo đảm', icon: 'verified' })
+    }
+    return flags
+  }, [user.role, user.status])
 
   return (
     <div className="bg-[#faf9f5] font-sans text-[#1b1c1a] min-h-screen flex flex-col">
@@ -143,12 +340,12 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
         </span>
       </div>
 
-      <main className="w-full pt-20 pb-12 flex-1 bg-[#faf9f5]">
+      <main className="w-full pt-6 pb-12 flex-1 bg-[#faf9f5]">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-5 sm:gap-6">
           {/* Top Context & Header Action Toolbar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl shadow-xs border border-[#efeeea]">
             <div className="flex flex-col gap-1.5 min-w-0">
-              {/* Breadcrumb line */}
+              {/* Back navigation */}
               <div className="flex items-center gap-2 text-xs text-[#574239] flex-wrap">
                 <a
                   href="/admin/users"
@@ -158,47 +355,41 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                   <span className="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-0.5">
                     arrow_back
                   </span>
-                  Back to User Management
+                  Quay lại Quản lý Người dùng
                 </a>
-                <span className="text-[#cfc4c5]">/</span>
-                <span className="text-[#574239]">Users</span>
-                <span className="text-[#cfc4c5]">/</span>
-                <span className="text-[#1b1c1a] font-mono font-semibold">
-                  {user.id}
-                </span>
               </div>
 
               {/* Title & Tier Pill */}
               <div className="flex items-center flex-wrap gap-2.5 pt-1">
                 <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-[#1b1c1a] tracking-tight">
-                  User Profile: {user.name}
+                  Hồ sơ người dùng: {user.name}
                 </h1>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e9e8e4] text-[#1b1c1a] text-[11px] font-semibold tracking-wide uppercase">
-                  {user.tier || 'ENTERPRISE TIER 3'}
+                  {user.tier}
                 </span>
               </div>
 
               {/* Meta indicators */}
               <p className="text-xs text-[#574239] flex items-center flex-wrap gap-x-2.5 gap-y-1">
                 <span>
-                  Account ID:{' '}
+                  Mã tài khoản:{' '}
                   <strong className="text-[#1b1c1a] font-mono">
                     #{user.id}
                   </strong>
                 </span>
                 <span className="text-[#cfc4c5]">•</span>
                 <span>
-                  Registered:{' '}
+                  Ngày đăng ký:{' '}
                   <strong className="text-[#1b1c1a]">
-                    {user.registeredDate || 'Apr 04, 2026'}
+                    {user.registeredDate || 'Chưa xác định'}
                   </strong>
                 </span>
                 <span className="text-[#cfc4c5]">•</span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                  Last Active:{' '}
+                  Hoạt động gần nhất:{' '}
                   <strong className="text-[#1b1c1a]">
-                    {user.lastActive || 'Today, 14:22 UTC'}
+                    {latestActivity?.loggedTime || user.lastActive || 'Gần đây'}
                   </strong>
                 </span>
               </p>
@@ -210,7 +401,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                 type="button"
                 onClick={() =>
                   showToast(
-                    'Password reset link dispatched to authorized user contact',
+                    'Đã gửi liên kết đặt lại mật khẩu tới người dùng',
                     'vpn_key'
                   )
                 }
@@ -219,30 +410,42 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                 <span className="material-symbols-outlined text-[18px] text-[#574239]">
                   key
                 </span>
-                <span>Reset Password</span>
+                <span>Đặt lại mật khẩu</span>
               </button>
 
               <button
                 type="button"
-                onClick={() =>
-                  showToast(
-                    'Initiating suspension safeguard dialog...',
-                    'gpp_maybe'
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#ffdad6]/60 text-[#ba1a1a] text-xs font-medium transition-colors border border-[#ffdad6] shadow-xs cursor-pointer"
+                onClick={handleToggleSuspend}
+                disabled={isSubmittingStatus}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors shadow-xs cursor-pointer ${
+                  isSubmittingStatus ? 'opacity-60 cursor-not-allowed' : ''
+                } ${
+                  user.status?.toLowerCase() === 'suspended'
+                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    : 'bg-white hover:bg-[#ffdad6]/60 text-[#ba1a1a] border border-[#ffdad6]'
+                }`}
               >
-                <span className="material-symbols-outlined text-[18px]">
-                  lock_person
+                <span className={`material-symbols-outlined text-[18px] ${isSubmittingStatus ? 'animate-spin' : ''}`}>
+                  {isSubmittingStatus
+                    ? 'progress_activity'
+                    : user.status?.toLowerCase() === 'suspended'
+                    ? 'lock_open'
+                    : 'lock_person'}
                 </span>
-                <span>Suspend Account</span>
+                <span>
+                  {isSubmittingStatus
+                    ? 'Đang cập nhật...'
+                    : user.status?.toLowerCase() === 'suspended'
+                    ? 'Mở khóa tài khoản'
+                    : 'Khóa tài khoản'}
+                </span>
               </button>
 
               <button
                 type="button"
                 onClick={() =>
                   showToast(
-                    `Editor workspace unlocked for #${user.id}`,
+                    `Đã mở giao diện chỉnh sửa thông tin cho #${user.id}`,
                     'edit_square'
                   )
                 }
@@ -251,7 +454,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                 <span className="material-symbols-outlined text-[18px]">
                   edit
                 </span>
-                <span>Edit Information</span>
+                <span>Chỉnh sửa thông tin</span>
               </button>
             </div>
           </div>
@@ -264,17 +467,20 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
               <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-[#efeeea] flex flex-col gap-5">
                 <div className="flex items-start gap-4">
                   <div className="relative shrink-0">
-                    <img
-                      className="w-20 h-20 rounded-2xl object-cover shadow-xs bg-[#e9e8e4] border border-[#efeeea]"
-                      alt={user.name}
-                      src={
-                        user.avatar ||
-                        'https://lh3.googleusercontent.com/aida-public/AB6AXuBGYc7OsUaIIUYxSPBHp7dbRL5_HCVGIi-5wDUtRRmd9a6yiqZW-uuMQvKgPZVfmCpJgwLKLeJTsfjKLXkOml4eXQMNM7mkHijDdd39VjGdaU9MPmA0laqC88ouOm7zwGENCRmqCSyLDDjXZDB2mSvqD0geJ85vLIx1wCrOu3iBw1xsst__v7DsDY8zqYzZtt_4eY7Y6D4JUwRVyUeZhhZAywseltoIroz4xtMsT5mG0GE_-V4teR8d'
-                      }
-                    />
+                    {user.avatar ? (
+                      <img
+                        className="w-20 h-20 rounded-2xl object-cover shadow-xs bg-[#e9e8e4] border border-[#efeeea]"
+                        alt={user.name}
+                        src={user.avatar}
+                      />
+                    ) : (
+                      <div className="w-20 h-20 rounded-2xl bg-[#000000] text-white flex items-center justify-center text-2xl font-bold shadow-xs border border-[#efeeea]">
+                        {user.name?.charAt(0)?.toUpperCase() || 'U'}
+                      </div>
+                    )}
                     <div
                       className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#000000] text-white flex items-center justify-center shadow-md ring-2 ring-white"
-                      title="Enterprise Identity Verified"
+                      title="Danh tính đã xác minh"
                     >
                       <span className="material-symbols-outlined text-[14px]">
                         verified
@@ -287,69 +493,30 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                       <h2 className="text-lg sm:text-xl font-bold text-[#1b1c1a] truncate">
                         {user.name}
                       </h2>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#efeeea] text-[#1b1c1a] text-[11px] font-semibold tracking-wide">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                        {user.statusLabel || 'ACTIVE'}
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide ${
+                        user.status?.toLowerCase() === 'suspended'
+                          ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                          : 'bg-[#efeeea] text-[#1b1c1a]'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${
+                          user.status?.toLowerCase() === 'suspended' ? 'bg-rose-600' : 'bg-emerald-600'
+                        }`}></span>
+                        {user.statusLabel}
                       </span>
                     </div>
 
                     <span className="text-xs text-[#574239] font-mono mt-0.5">
-                      {user.username || '@nguyenvana_nexus'}
+                      {user.email !== 'Chưa cung cấp' ? user.email : user.username || ''}
                     </span>
 
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#e9e8e4] text-[#1b1c1a] text-[11px] font-medium">
                         <span className="material-symbols-outlined text-[14px]">
-                          storefront
+                          badge
                         </span>
-                        Verified Merchant
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#e9e8e4] text-[#1b1c1a] text-[11px] font-medium">
-                        <span className="material-symbols-outlined text-[14px]">
-                          gavel
-                        </span>
-                        Tier 3 Bidder
+                        {user.roleLabel}
                       </span>
                     </div>
-                  </div>
-                </div>
-
-                {/* Trust Badges Strip (3 Columns) */}
-                <div className="grid grid-cols-3 gap-2 p-2 rounded-xl bg-[#f4f4f0] border border-[#efeeea]">
-                  <div className="flex flex-col items-center justify-center text-center p-2 rounded-lg">
-                    <span className="material-symbols-outlined text-[#000000] text-[20px]">
-                      badge
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#1b1c1a] mt-1">
-                      KYC Level 2
-                    </span>
-                    <span className="text-[10px] text-[#574239] line-clamp-1">
-                      Validated Biometric
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col items-center justify-center text-center p-2 bg-white rounded-lg shadow-xs border border-[#efeeea]/60">
-                    <span className="material-symbols-outlined text-[#000000] text-[20px]">
-                      mark_email_read
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#1b1c1a] mt-1">
-                      Email Verified
-                    </span>
-                    <span className="text-[10px] text-[#574239] line-clamp-1">
-                      Corporate Domain
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col items-center justify-center text-center p-2 rounded-lg">
-                    <span className="material-symbols-outlined text-[#000000] text-[20px]">
-                      phonelink_ring
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#1b1c1a] mt-1">
-                      2FA / Passkey
-                    </span>
-                    <span className="text-[10px] text-[#574239] line-clamp-1">
-                      Hardware Token
-                    </span>
                   </div>
                 </div>
 
@@ -357,160 +524,134 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                 <div className="flex flex-col divide-y divide-[#efeeea] text-xs">
                   {/* Primary Email */}
                   <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#574239]">Primary Email</span>
+                    <span className="text-[#574239]">Email chính</span>
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-[#1b1c1a] font-medium truncate font-mono">
                         {user.email}
                       </span>
-                      <button
-                        type="button"
-                        onClick={handleCopyEmail}
-                        title="Copy Email"
-                        className="p-1 rounded hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">
-                          content_copy
-                        </span>
-                      </button>
+                      {user.email && user.email !== 'Chưa cung cấp' && (
+                        <button
+                          type="button"
+                          onClick={handleCopyEmail}
+                          title="Sao chép Email"
+                          className="p-1 rounded hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">
+                            content_copy
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   {/* Phone Contact */}
                   <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#574239]">Phone Contact</span>
+                    <span className="text-[#574239]">Số điện thoại</span>
                     <div className="flex items-center gap-2">
                       <span className="text-[#1b1c1a] font-medium font-mono">
-                        {user.phone || '+84 (912) 345-678'}
+                        {user.phone || 'Chưa cung cấp'}
                       </span>
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#efeeea] text-[#1b1c1a]">
-                        {user.phoneCode || 'VN (+84)'}
-                      </span>
+                      {user.phoneCode && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#efeeea] text-[#1b1c1a]">
+                          {user.phoneCode}
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   {/* Identity CCCD/ID */}
                   <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#574239]">Identity (CCCD/ID)</span>
+                    <span className="text-[#574239]">Số CCCD / Định danh</span>
                     <div className="flex items-center gap-1.5 text-right">
                       <span className="text-[#1b1c1a] font-mono font-medium">
-                        {user.cccd || '079201004829'}
+                        {user.cccd || 'Chưa cung cấp'}
                       </span>
-                      <span
-                        className="material-symbols-outlined text-[16px] text-emerald-600"
-                        title="National Citizen Database Verified"
-                      >
-                        check_circle
-                      </span>
+                      {user.cccd && (
+                        <span
+                          className="material-symbols-outlined text-[16px] text-emerald-600"
+                          title="Định danh hợp lệ"
+                        >
+                          check_circle
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  {/* Date of Birth & Age */}
+                  {/* Date of Birth */}
                   <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#574239]">Date of Birth &amp; Age</span>
+                    <span className="text-[#574239]">Ngày sinh</span>
                     <span className="text-[#1b1c1a] font-medium">
-                      {user.dob || 'Nov 15, 1991 (34 yrs)'}
+                      {user.dob || 'Chưa cung cấp'}
                     </span>
                   </div>
 
                   {/* Gender */}
                   <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#574239]">Gender</span>
+                    <span className="text-[#574239]">Giới tính</span>
                     <span className="text-[#1b1c1a] font-medium capitalize">
-                      {user.gender || 'Male'}
+                      {user.gender === 'male'
+                        ? 'Nam'
+                        : user.gender === 'female'
+                        ? 'Nữ'
+                        : user.gender || 'Chưa xác định'}
                     </span>
                   </div>
 
                   {/* Registered Address */}
                   <div className="py-2.5 flex items-start justify-between gap-3">
-                    <span className="text-[#574239] shrink-0">Registered Address</span>
+                    <span className="text-[#574239] shrink-0">Địa chỉ đăng ký</span>
                     <span className="text-[#1b1c1a] font-medium text-right max-w-[280px]">
-                      {user.address ||
-                        '124 Le Loi Boulevard, Ben Nghe Ward, District 1, Ho Chi Minh City, 700000, Vietnam'}
+                      {user.address || 'Chưa có địa chỉ'}
                     </span>
                   </div>
 
-                  {/* Enterprise VAT / Tax ID */}
-                  <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-[#574239]">Enterprise VAT / Tax ID</span>
-                    <span className="text-[#1b1c1a] font-mono font-medium">
-                      {user.vatId || '8392019482'}
-                    </span>
-                  </div>
-
-                  {/* Linked Settlement Methods */}
-                  <div className="py-2.5 flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#574239]">Linked Settlement Methods</span>
-                      <span className="text-[11px] font-semibold text-[#000000]">
-                        2 Active Rail(s)
+                  {/* VAT ID (if present) */}
+                  {user.vatId && (
+                    <div className="py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-[#574239]">Mã số thuế / VAT</span>
+                      <span className="text-[#1b1c1a] font-mono font-medium">
+                        {user.vatId}
                       </span>
                     </div>
-
-                    <div className="flex flex-col gap-2 mt-1">
-                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#f4f4f0] text-[#1b1c1a] border border-[#efeeea]">
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="material-symbols-outlined text-[18px] text-[#574239]">
-                            account_balance
-                          </span>
-                          <span>Vietcombank (Corporate Escrow)</span>
-                        </div>
-                        <span className="font-mono text-xs font-medium">
-                          •••• 9928
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#f4f4f0] text-[#1b1c1a] border border-[#efeeea]">
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="material-symbols-outlined text-[18px] text-[#574239]">
-                            shield_locked
-                          </span>
-                          <span>Nexus Collateral Bond</span>
-                        </div>
-                        <span className="font-mono text-xs font-semibold text-[#000000]">
-                          $15,000.00 Bonded
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Internal Tags & Admin Labels */}
                 <div className="flex flex-col gap-2 pt-1 border-t border-[#efeeea]">
                   <span className="text-[11px] uppercase tracking-wider font-semibold text-[#574239]">
-                    System Internal Flags
+                    Cờ hệ thống nội bộ
                   </span>
                   <div className="flex items-center flex-wrap gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#efeeea] text-[#1b1c1a] text-xs">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#000000]"></span>
-                      VIP Seller
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#efeeea] text-[#1b1c1a] text-xs">
-                      <span className="material-symbols-outlined text-[14px]">
-                        lock
+                    {systemFlags.map((flag, idx) => (
+                      <span
+                        key={`flag-${idx}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs ${
+                          flag.isWarning
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-[#efeeea] text-[#1b1c1a]'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">
+                          {flag.icon}
+                        </span>
+                        {flag.label}
                       </span>
-                      Escrow Insured
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#efeeea] text-[#1b1c1a] text-xs">
-                      <span className="material-symbols-outlined text-[14px]">
-                        trending_down
-                      </span>
-                      Low Chargeback Rate
-                    </span>
+                    ))}
                     <button
                       type="button"
-                      onClick={() => showToast('Tag editor modal opened', 'label')}
+                      onClick={() => showToast('Đã mở hộp thoại gắn nhãn', 'label')}
                       className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#e9e8e4] hover:bg-[#e3e2df] text-[#1b1c1a] text-[11px] font-medium transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[14px] mr-1">
                         add
                       </span>
-                      Add Tag
+                      Thêm nhãn
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Security & Access Credentials Mini Card */}
+              {/* Security & Access Credentials Card */}
               <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-[#efeeea] flex flex-col gap-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -518,42 +659,44 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                       security
                     </span>
                     <h3 className="text-base font-bold text-[#1b1c1a]">
-                      Authentication &amp; Session Health
+                      Bảo mật &amp; Trạng thái Phiên
                     </h3>
                   </div>
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#efeeea] text-[#574239] font-medium">
-                    FIDO2-L3
+                    FIDO2 / JWT
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-3 bg-[#f4f4f0] rounded-xl flex flex-col gap-1 border border-[#efeeea]">
                     <span className="text-[#574239] text-[11px]">
-                      Primary Session Geo
+                      Vị trí phiên gần nhất
                     </span>
                     <span className="font-semibold text-[#1b1c1a]">
-                      Ho Chi Minh City, VN
+                      {sessionGeoLocation}
                     </span>
                     <span className="font-mono text-[10px] text-[#574239]">
-                      AS45899 VNPT
+                      {sessionIpTelemetry}
                     </span>
                   </div>
 
                   <div className="p-3 bg-[#f4f4f0] rounded-xl flex flex-col gap-1 border border-[#efeeea]">
-                    <span className="text-[#574239] text-[11px]">Password Age</span>
+                    <span className="text-[#574239] text-[11px]">Tình trạng xác thực</span>
                     <span className="font-semibold text-[#1b1c1a]">
-                      42 Days Ago
+                      {user.status === 'suspended' ? 'Tạm ngưng phiên' : 'Hoạt động an toàn'}
                     </span>
                     <span className="text-[10px] text-[#574239] font-mono">
-                      Entropy: 88 bits
+                      {sessionEnvironment}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between text-xs pt-1 border-t border-[#efeeea]">
-                  <span className="text-[#574239]">Concurrent Active Sessions:</span>
+                  <span className="text-[#574239]">Phiên truy cập đã ghi nhận:</span>
                   <span className="font-medium text-[#1b1c1a]">
-                    1 Mobile (iOS) • 1 Desktop (macOS)
+                    {activityTrail.length > 0
+                      ? `${activityTrail.length} sự kiện đo lường ghi nhận`
+                      : '1 phiên thiết bị hiện tại'}
                   </span>
                 </div>
               </div>
@@ -570,11 +713,11 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                         verified_user
                       </span>
                       <h3 className="text-lg font-bold text-[#1b1c1a]">
-                        Trust Matrix &amp; Commercial Performance
+                        Ma trận Tin cậy &amp; Hiệu suất Thương mại
                       </h3>
                     </div>
                     <p className="text-xs text-[#574239] mt-1">
-                      Aggregated cross-platform compliance and platform order volume scoring.
+                      Tổng hợp điểm số tuân thủ nền tảng và khối lượng giao dịch.
                     </p>
                   </div>
 
@@ -582,13 +725,13 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                   <div className="flex items-center gap-3 shrink-0 bg-[#f4f4f0] px-4 py-2.5 rounded-xl border border-[#efeeea]">
                     <div className="flex flex-col items-end">
                       <span className="text-2xl font-black text-[#1b1c1a] leading-none">
-                        98
+                        {user.score ?? 100}
                         <span className="text-xs text-[#574239] font-medium">
                           /100
                         </span>
                       </span>
                       <span className="text-[10px] font-semibold text-[#000000] uppercase tracking-wide mt-0.5">
-                        Optimal Standing
+                        {user.score >= 80 ? 'Độ tin cậy tối ưu' : user.score >= 50 ? 'Độ tin cậy khá' : 'Đang xem xét'}
                       </span>
                     </div>
 
@@ -609,7 +752,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                           d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                           fill="none"
                           stroke="currentColor"
-                          strokeDasharray="98, 100"
+                          strokeDasharray={`${Math.min(100, Math.max(0, user.score ?? 100))}, 100`}
                           strokeLinecap="round"
                           strokeWidth="3.5"
                         />
@@ -621,55 +764,13 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                   </div>
                 </div>
 
-                {/* Customer Feedback Summary Pill */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-[#efeeea] border border-[#e3e2df]">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="flex text-amber-500">
-                      <span className="material-symbols-outlined text-[18px]">
-                        star
-                      </span>
-                      <span className="material-symbols-outlined text-[18px]">
-                        star
-                      </span>
-                      <span className="material-symbols-outlined text-[18px]">
-                        star
-                      </span>
-                      <span className="material-symbols-outlined text-[18px]">
-                        star
-                      </span>
-                      <span className="material-symbols-outlined text-[18px]">
-                        star_half
-                      </span>
-                    </div>
-                    <span className="text-xs font-bold text-[#1b1c1a]">
-                      4.9 / 5.0
-                    </span>
-                    <span className="text-xs text-[#574239]">
-                      (342 Verified Counterparty Reviews)
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast('Opening counterparty review inspector', 'reviews')
-                    }
-                    className="text-xs font-semibold text-[#000000] hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
-                  >
-                    Read Feedback
-                    <span className="material-symbols-outlined text-[14px]">
-                      arrow_forward
-                    </span>
-                  </button>
-                </div>
-
                 {/* 4 Core Metrics Bento Grid (2x2) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   {/* Metric 1: Orders */}
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Successful Orders
+                        Giao dịch hoàn tất
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
                         inventory_2
@@ -678,28 +779,28 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          184
+                          {user.totalTx || 0}
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
-                          completed
+                          thành công
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Total Seller Volume
+                          Trạng thái giao dịch
                         </span>
                         <span className="font-mono font-bold text-[#1b1c1a]">
-                          $148,250 GMV
+                          {user.totalTx > 0 ? 'Có phát sinh giao dịch' : 'Chưa có lịch sử'}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Metric 2: Auctions */}
+                  {/* Metric 2: Auctions Joined */}
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Live / Closed Auctions
+                        Đấu giá đã tham gia
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
                         gavel
@@ -708,48 +809,48 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          42
+                          {user.totalAuctionsJoined || 0}
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
-                          created
+                          phiên
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Lot Clearance Rate
+                          Mức độ tham gia
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          98.2% (0 Shilling)
+                          {user.totalAuctionsJoined > 0 ? 'Đang tham gia' : 'Chưa tham gia'}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Metric 3: Buyer Bids */}
+                  {/* Metric 3: Won Lots */}
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Bids Placed as Buyer
+                        Đấu giá đã thắng
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
-                        shopping_cart_checkout
+                        emoji_events
                       </span>
                     </div>
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          76
+                          {user.auctionsWon || 0}
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
-                          bids submitted
+                          phiên thắng
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Win Conversion
+                          Tỷ lệ nhận hàng
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          28 Won (36.8%)
+                          {user.auctionsWon > 0 ? 'Đã trúng đấu giá' : '0 phiên'}
                         </span>
                       </div>
                     </div>
@@ -759,7 +860,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                   <div className="p-4 rounded-xl bg-[#f4f4f0] border border-[#efeeea] flex flex-col justify-between gap-2 hover:bg-[#efeeea]/80 transition-colors">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[#574239] font-medium">
-                        Dispute / Friction Rate
+                        Tranh chấp &amp; Khiếu nại
                       </span>
                       <span className="material-symbols-outlined text-[#574239] text-[20px]">
                         balance
@@ -768,18 +869,18 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          0.12%
+                          0
                         </span>
                         <span className="text-xs font-medium text-emerald-700">
-                          industry best
+                          không vi phạm
                         </span>
                       </div>
                       <div className="flex items-center justify-between mt-1 text-xs">
                         <span className="text-[11px] font-semibold text-[#574239]">
-                          Historical Cases
+                          Chế tài nền tảng
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          1 Resolved Amicably
+                          0 trường hợp
                         </span>
                       </div>
                     </div>
@@ -795,12 +896,20 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                       policy
                     </span>
                     <h3 className="text-base sm:text-lg font-bold text-[#1b1c1a]">
-                      Compliance, Sanctions &amp; Risk Log
+                      Nhật ký Tuân thủ, Chế tài &amp; Rủi ro
                     </h3>
                   </div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#efeeea] text-xs font-semibold text-[#1b1c1a] self-start sm:self-auto">
-                    <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
-                    No Active Sanctions • High Standing
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        (complianceSummary?.standingBadge || '').toLowerCase().includes('suspend') || user.status === 'suspended'
+                          ? 'bg-red-600'
+                          : (complianceSummary?.standingBadge || '').toLowerCase().includes('monitor')
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-600'
+                      }`}
+                    ></span>
+                    {translateComplianceBadge(complianceSummary?.standingBadge, user.status)}
                   </div>
                 </div>
 
@@ -809,10 +918,10 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                   <div className="p-3 bg-[#f4f4f0] rounded-xl flex items-center justify-between border border-[#efeeea]">
                     <div className="flex flex-col">
                       <span className="text-[11px] text-[#574239]">
-                        KYC Data Integrity
+                        Độ toàn vẹn dữ liệu KYC
                       </span>
                       <span className="text-xs font-bold text-[#1b1c1a]">
-                        100% Match
+                        {translateKycIntegrity(complianceSummary?.kycDataIntegrity || (user.cccd ? '100% Match (CCCD Verified)' : 'Standard Tier-1 Verified'))}
                       </span>
                     </div>
                     <span className="material-symbols-outlined text-emerald-600 text-[20px]">
@@ -823,24 +932,30 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                   <div className="p-3 bg-[#f4f4f0] rounded-xl flex items-center justify-between border border-[#efeeea]">
                     <div className="flex flex-col">
                       <span className="text-[11px] text-[#574239]">
-                        Multi-Account Graph
+                        Đồ thị Đa tài khoản
                       </span>
                       <span className="text-xs font-bold text-[#1b1c1a]">
-                        Negative / Clean
+                        {translateMultiAccount(complianceSummary?.multiAccountGraph || (user.status === 'suspended' ? 'Flagged for Review' : 'Negative / Clean'))}
                       </span>
                     </div>
-                    <span className="material-symbols-outlined text-emerald-600 text-[20px]">
-                      group_off
+                    <span
+                      className={`material-symbols-outlined text-[20px] ${
+                        (complianceSummary?.multiAccountGraph || '').toLowerCase().includes('flag')
+                          ? 'text-amber-600'
+                          : 'text-emerald-600'
+                      }`}
+                    >
+                      {(complianceSummary?.multiAccountGraph || '').toLowerCase().includes('flag') ? 'warning' : 'group_off'}
                     </span>
                   </div>
 
                   <div className="p-3 bg-[#f4f4f0] rounded-xl flex items-center justify-between border border-[#efeeea]">
                     <div className="flex flex-col">
                       <span className="text-[11px] text-[#574239]">
-                        Fraud AI Anomaly
+                        Bất thường AI chống gian lận
                       </span>
                       <span className="text-xs font-bold text-[#1b1c1a]">
-                        Very Low (02/100)
+                        {translateFraudAnomaly(complianceSummary?.fraudAiAnomaly || (user.score < 80 ? 'Moderate (35/100)' : 'Very Low (02/100)'))}
                       </span>
                     </div>
                     <span className="material-symbols-outlined text-emerald-600 text-[20px]">
@@ -850,67 +965,91 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                 </div>
 
                 {/* Compliance Log Table */}
-                <div className="overflow-x-auto mt-1 rounded-xl border border-[#efeeea]">
-                  <table className="w-full text-left text-xs">
+                <div className="flex flex-col gap-2 pt-1">
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-[#574239]">
+                    Bảng sự kiện tuân thủ &amp; kỷ luật ({isLoadingCompliance ? '...' : (complianceSummary?.items || user.complianceLogs || []).length} bản ghi)
+                  </span>
+                  <div className="overflow-x-auto rounded-xl border border-[#efeeea]">
+                    <table className="w-full text-left text-xs">
                     <thead className="bg-[#efeeea] text-[#574239] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="py-2.5 px-3.5 font-semibold">
-                          Incident / Action
+                          Sự kiện / Hành động
                         </th>
                         <th className="py-2.5 px-3.5 font-semibold">
-                          Classification
+                          Phân loại
                         </th>
                         <th className="py-2.5 px-3.5 font-semibold">
-                          Timestamp
+                          Thời gian
                         </th>
-                        <th className="py-2.5 px-3.5 font-semibold">Outcome</th>
+                        <th className="py-2.5 px-3.5 font-semibold">Kết quả</th>
                         <th className="py-2.5 px-3.5 font-semibold text-right">
-                          Auditor
+                          Bên kiểm toán
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#efeeea] bg-white">
-                      {(user.complianceLogs || []).map((log) => (
-                        <tr
-                          key={log.id}
-                          className="hover:bg-[#f4f4f0] transition-colors"
-                        >
-                          <td className="py-3 px-3.5">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`material-symbols-outlined text-[16px] ${
-                                  log.isPrimary ? 'text-[#000000]' : 'text-[#574239]'
-                                }`}
-                              >
-                                {log.icon || 'verified'}
-                              </span>
-                              <span className="font-medium text-[#1b1c1a]">
-                                {log.incident}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3.5 text-[#574239]">
-                            {log.classification}
-                          </td>
-                          <td className="py-3 px-3.5 font-mono text-[11px] text-[#574239]">
-                            {log.timestamp}
-                          </td>
-                          <td className="py-3 px-3.5">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#efeeea] text-[#1b1c1a] text-[11px] font-semibold">
-                              {log.outcome}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3.5 text-right font-mono text-[11px] text-[#574239]">
-                            {log.auditor}
+                      {isLoadingCompliance ? (
+                        Array.from({ length: 3 }).map((_, i) => (
+                          <tr key={`comp-skel-${i}`} className="animate-pulse">
+                            <td colSpan={5} className="py-3 px-3.5">
+                              <div className="h-4 bg-[#e5e4e0] rounded w-full" />
+                            </td>
+                          </tr>
+                        ))
+                      ) : (complianceSummary?.items || user.complianceLogs || []).length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="py-6 text-center text-[#574239]"
+                          >
+                            Không có vi phạm tuân thủ hoặc hồ sơ kỷ luật nào cho tài khoản này.
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        (complianceSummary?.items || user.complianceLogs || []).map((log) => (
+                          <tr
+                            key={log.id}
+                            className="hover:bg-[#f4f4f0] transition-colors"
+                          >
+                            <td className="py-3 px-3.5">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`material-symbols-outlined text-[16px] ${
+                                    log.isPrimary ? 'text-[#000000]' : 'text-[#574239]'
+                                  }`}
+                                >
+                                  {log.icon || 'verified'}
+                                </span>
+                                <span className="font-medium text-[#1b1c1a]">
+                                  {log.incident}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-3.5 text-[#574239]">
+                              {log.classification}
+                            </td>
+                            <td className="py-3 px-3.5 font-mono text-[11px] text-[#574239]">
+                              {log.timestamp}
+                            </td>
+                            <td className="py-3 px-3.5">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#efeeea] text-[#1b1c1a] text-[11px] font-semibold">
+                                {translateOutcome(log.outcome)}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3.5 text-right font-mono text-[11px] text-[#574239]">
+                              {log.auditor}
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
               </div>
+            </div>
 
-              {/* Card C: Recent User Activity & System Audit Log */}
+            {/* Card C: Recent User Activity & System Audit Log */}
               <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-[#efeeea] flex flex-col gap-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -918,7 +1057,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                       manage_history
                     </span>
                     <h3 className="text-base sm:text-lg font-bold text-[#1b1c1a]">
-                      Recent Activity &amp; Audit Trail
+                      Hoạt động Gần đây &amp; Dấu vết Kiểm toán
                     </h3>
                   </div>
 
@@ -931,7 +1070,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                           ? 'bg-[#efeeea] border-[#dec0b4] text-[#1b1c1a]'
                           : 'border-transparent'
                       }`}
-                      title="Filter log entries"
+                      title="Lọc danh sách sự kiện"
                     >
                       <span className="material-symbols-outlined text-[18px]">
                         filter_list
@@ -941,7 +1080,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                       type="button"
                       onClick={handleRefreshAudit}
                       className="p-1.5 rounded-lg hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-                      title="Refresh feed"
+                      title="Làm mới danh sách"
                     >
                       <span
                         className={`material-symbols-outlined text-[18px] ${
@@ -962,7 +1101,7 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                     </span>
                     <input
                       type="text"
-                      placeholder="Filter audit events by action or telemetry..."
+                      placeholder="Lọc sự kiện kiểm toán theo hành vi hoặc IP..."
                       value={searchFilter}
                       onChange={(e) => setSearchFilter(e.target.value)}
                       className="w-full bg-transparent text-xs text-[#1b1c1a] placeholder:text-[#574239]/60 focus:outline-none"
@@ -987,27 +1126,35 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                     <thead className="bg-[#efeeea] text-[#574239] text-[11px] uppercase tracking-wider">
                       <tr>
                         <th className="py-2.5 px-3.5 font-semibold">
-                          User Activity / Event Trigger
+                          Hoạt động người dùng / Sự kiện kích hoạt
                         </th>
                         <th className="py-2.5 px-3.5 font-semibold">
-                          Telemetry / IP
+                          Thông tin đo lường / IP
                         </th>
                         <th className="py-2.5 px-3.5 font-semibold">
-                          Environment
+                          Môi trường
                         </th>
                         <th className="py-2.5 px-3.5 font-semibold text-right">
-                          Logged Time
+                          Thời gian ghi nhận
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#efeeea] bg-white">
-                      {displayedActivities.length === 0 ? (
+                      {isLoadingActivity ? (
+                        Array.from({ length: 4 }).map((_, i) => (
+                          <tr key={`act-skel-${i}`} className="animate-pulse">
+                            <td colSpan={4} className="py-3.5 px-3.5">
+                              <div className="h-4 bg-[#e5e4e0] rounded w-full" />
+                            </td>
+                          </tr>
+                        ))
+                      ) : displayedActivities.length === 0 ? (
                         <tr>
                           <td
                             colSpan={4}
                             className="py-6 text-center text-[#574239]"
                           >
-                            No matching events found.
+                            Không tìm thấy sự kiện phù hợp.
                           </td>
                         </tr>
                       ) : (
@@ -1058,21 +1205,21 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                 {/* Card Pagination & Deep Dive Trail */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#efeeea] text-xs">
                   <span className="text-[#574239]">
-                    Showing{' '}
+                    Hiển thị{' '}
                     <span className="font-semibold text-[#1b1c1a]">
-                      {displayedActivities.length} of{' '}
-                      {user.totalActivityEvents || '1,289'}
+                      {displayedActivities.length} trên{' '}
+                      {activityTrail.length || (user.activityTrail || []).length || displayedActivities.length}
                     </span>{' '}
-                    events for this account
+                    sự kiện của tài khoản này
                   </span>
                   <button
                     type="button"
                     onClick={() =>
-                      showToast('Loading full cryptographic audit ledger...', 'history_edu')
+                      showToast('Đang tải toàn bộ dữ liệu kiểm toán...', 'history_edu')
                     }
                     className="inline-flex items-center gap-1 font-semibold text-[#000000] hover:underline cursor-pointer self-start sm:self-auto"
                   >
-                    View Full Audit Trail
+                    Xem toàn bộ dấu vết kiểm toán
                     <span className="material-symbols-outlined text-[16px]">
                       arrow_forward
                     </span>
@@ -1089,9 +1236,9 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
                 admin_panel_settings
               </span>
               <span>
-                Operator Access:{' '}
-                <strong className="font-semibold">Level 4 Supervisory</strong> •
-                All actions are cryptographically signed.
+                Quyền vận hành:{' '}
+                <strong className="font-semibold">Giám sát cấp 4</strong> •
+                Mọi hành động đều được ký mật mã.
               </span>
             </div>
 
@@ -1099,27 +1246,27 @@ export default function AdminUserDetailPage({ userId = 'USR-84920' }) {
               <button
                 type="button"
                 onClick={() =>
-                  showToast('Exporting GDPR/AML Data Dossier...', 'download')
+                  showToast('Đang xuất hồ sơ dữ liệu GDPR/AML...', 'download')
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#f4f4f0] text-[#1b1c1a] font-medium transition-colors shadow-2xs border border-[#e3e2df] cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   download
                 </span>
-                Export Compliance Dossier
+                Xuất hồ sơ tuân thủ
               </button>
 
               <button
                 type="button"
                 onClick={() =>
-                  showToast('Opened Support Ticket Generator', 'support')
+                  showToast('Đã mở bộ tạo phiếu tranh chấp', 'support')
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#f4f4f0] text-[#1b1c1a] font-medium transition-colors shadow-2xs border border-[#e3e2df] cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">
                   contact_support
                 </span>
-                Open Internal Dispute Ticket
+                Mở phiếu khiếu nại nội bộ
               </button>
             </div>
           </div>

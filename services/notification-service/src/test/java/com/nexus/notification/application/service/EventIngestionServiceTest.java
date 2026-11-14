@@ -7,6 +7,8 @@ import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.application.port.WebSocketPushPort;
 import com.nexus.notification.domain.model.InboxEvent;
 import com.nexus.notification.domain.model.Notification;
+import com.nexus.notification.domain.model.NotificationAudience;
+import com.nexus.notification.domain.model.NotificationType;
 import com.nexus.notification.domain.model.UserContact;
 import com.nexus.notification.domain.repository.InboxEventRepository;
 import com.nexus.notification.domain.repository.NotificationChannelRepository;
@@ -15,19 +17,23 @@ import com.nexus.notification.domain.repository.NotificationRepository;
 import com.nexus.notification.domain.repository.UserContactRepository;
 import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -140,6 +146,48 @@ class EventIngestionServiceTest {
         verify(notificationRepository).save(any(Notification.class));
         verify(webSocketPushPort).pushToUser(eq(userId), any());
         verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(any(InboxEvent.class));
+    }
+
+    @Test
+    void ingest_registrationOtpRequested_shouldCreateMandatoryNotificationAndSendEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "newuser@nexus.vn";
+        String otpCode = "123456";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.registration-otp-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email,
+                        "fullName", "Nguyen Van A",
+                        "otpCode", otpCode
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .fullName("Nguyen Van A")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("registration-otp"), any(), any())).thenReturn("<p>OTP: 123456</p>");
+        when(templateRendererPort.renderSubject(eq("registration-otp"), any(), any())).thenReturn("Mã xác thực đăng ký tài khoản Nexus");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(userContactRepository).save(any(UserContact.class));
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Mã xác thực đăng ký tài khoản Nexus"), eq("<p>OTP: 123456</p>"));
+        verify(channelRepository).recordAttempt(any());
+        verify(webSocketPushPort, never()).pushToUser(any(), any());
     }
 
     @Test
@@ -333,6 +381,184 @@ class EventIngestionServiceTest {
     }
 
     @Test
+    void ingest_auctionWon_withSeller_shouldNotifyBothWinnerAndSeller() {
+        UUID eventId = UUID.randomUUID();
+        UUID winnerId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.won.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "winnerId", winnerId.toString(),
+                        "sellerId", sellerId.toString(),
+                        "auctionTitle", "Luxury Watch",
+                        "winningAmount", 12000000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(winnerId), any());
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+    }
+
+    @Test
+    void ingest_orderPaid_withSeller_shouldNotifyBothBuyerAndSeller() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.paid.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", "NX-99881",
+                        "buyerId", buyerId.toString(),
+                        "sellerId", sellerId.toString(),
+                        "totalAmount", 450000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+    }
+
+    @Test
+    void ingest_auctionSettled_withRealPayload_shouldNotifyWinnerAndSellerWithCorrectAudience() {
+        UUID eventId = UUID.randomUUID();
+        UUID winnerId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID auctionId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.settled.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", auctionId.toString(),
+                        "winnerId", winnerId.toString(),
+                        "sellerId", sellerId.toString(),
+                        "productNameSnapshot", "Rolex Submariner 41mm",
+                        "finalPrice", 250000000,
+                        "bidCount", 15,
+                        "paymentDeadlineAt", "2026-11-13T10:00:00Z"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository, times(2)).save(notifCaptor.capture());
+
+        List<Notification> savedNotifs = notifCaptor.getAllValues();
+        Notification winnerNotif = savedNotifs.stream().filter(n -> n.getUserId().equals(winnerId)).findFirst().orElseThrow();
+        assertThat(winnerNotif.getType()).isEqualTo(NotificationType.AUCTION_WON);
+        assertThat(winnerNotif.getAudience()).isEqualTo(NotificationAudience.BUYER);
+        assertThat(winnerNotif.getContent()).contains("Rolex Submariner 41mm").contains("250000000");
+
+        Notification sellerNotif = savedNotifs.stream().filter(n -> n.getUserId().equals(sellerId)).findFirst().orElseThrow();
+        assertThat(sellerNotif.getType()).isEqualTo(NotificationType.AUCTION_ENDED);
+        assertThat(sellerNotif.getAudience()).isEqualTo(NotificationAudience.SELLER);
+        assertThat(sellerNotif.getContent()).contains("Rolex Submariner 41mm");
+
+        verify(webSocketPushPort).pushToUser(eq(winnerId), any());
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+    }
+
+    @Test
+    void ingest_orderPaid_withMultipleSellers_shouldNotifyBuyerAndAllDistinctSellers() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        UUID seller1 = UUID.randomUUID();
+        UUID seller2 = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.paid.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", UUID.randomUUID().toString(),
+                        "orderNumber", "NX-ORD-MULTI-100",
+                        "buyerId", buyerId.toString(),
+                        "sellerIds", List.of(seller1.toString(), seller2.toString()),
+                        "totalAmount", 1500000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository, times(3)).save(notifCaptor.capture());
+
+        List<Notification> savedNotifs = notifCaptor.getAllValues();
+        Notification buyerNotif = savedNotifs.stream().filter(n -> n.getUserId().equals(buyerId)).findFirst().orElseThrow();
+        assertThat(buyerNotif.getAudience()).isEqualTo(NotificationAudience.BUYER);
+        assertThat(buyerNotif.getTitle()).contains("Thanh toán đơn hàng thành công");
+
+        Notification seller1Notif = savedNotifs.stream().filter(n -> n.getUserId().equals(seller1)).findFirst().orElseThrow();
+        assertThat(seller1Notif.getAudience()).isEqualTo(NotificationAudience.SELLER);
+        assertThat(seller1Notif.getTitle()).contains("Đơn hàng mới đã được thanh toán");
+
+        Notification seller2Notif = savedNotifs.stream().filter(n -> n.getUserId().equals(seller2)).findFirst().orElseThrow();
+        assertThat(seller2Notif.getAudience()).isEqualTo(NotificationAudience.SELLER);
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+        verify(webSocketPushPort).pushToUser(eq(seller1), any());
+        verify(webSocketPushPort).pushToUser(eq(seller2), any());
+    }
+
+    @Test
+    void ingest_orderCreated_shouldNotifyBuyerOrderCreated() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.created.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", UUID.randomUUID().toString(),
+                        "orderNumber", "NX-ORD-NEW-200",
+                        "buyerId", buyerId.toString()
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository, times(1)).save(notifCaptor.capture());
+
+        Notification captured = notifCaptor.getValue();
+        assertThat(captured.getType()).isEqualTo(NotificationType.ORDER_CREATED);
+        assertThat(captured.getAudience()).isEqualTo(NotificationAudience.BUYER);
+        assertThat(captured.getTitle()).isEqualTo("Đơn hàng mới đã được tạo");
+        assertThat(captured.getContent()).contains("NX-ORD-NEW-200").contains("hoàn tất thanh toán");
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+    }
+
+    @Test
     void ingest_auctionCancelled_shouldCreateNotificationAndPushWs() {
         UUID eventId = UUID.randomUUID();
         UUID sellerId = UUID.randomUUID();
@@ -414,5 +640,291 @@ class EventIngestionServiceTest {
         verify(userContactRepository).save(existingContact);
         org.junit.jupiter.api.Assertions.assertEquals("updated@nexus.vn", existingContact.getEmail());
         org.junit.jupiter.api.Assertions.assertEquals("Nguyen Van Updated", existingContact.getFullName());
+    }
+
+    @Test
+    void ingest_categoryMappingReviewed_approved_shouldCreateNotificationAndSendEmailAndWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        String sellerEmail = "seller@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("catalog.category_mapping_reviewed.v1")
+                .sourceService("catalog-service")
+                .payload(Map.of(
+                        "sellerId", sellerId.toString(),
+                        "storeCategoryId", UUID.randomUUID().toString(),
+                        "globalCategoryId", UUID.randomUUID().toString(),
+                        "storeCategoryName", "Đồng Hồ Cổ Điển",
+                        "globalCategoryName", "Đồng Hồ & Phụ Kiện",
+                        "status", "APPROVED",
+                        "reviewReason", "Hợp lệ"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(sellerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(sellerId)
+                        .email(sellerEmail)
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("category-mapping-reviewed"), any(), any())).thenReturn("<p>Approved</p>");
+        when(templateRendererPort.renderSubject(eq("category-mapping-reviewed"), any(), any())).thenReturn("Category Mapping Approved");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+        verify(emailSenderPort).sendHtmlEmail(eq(sellerEmail), eq("Category Mapping Approved"), eq("<p>Approved</p>"));
+        verify(channelRepository).recordAttempt(any());
+    }
+
+    @Test
+    void ingest_categoryMappingRequested_shouldBroadcastToAdmin() {
+        UUID eventId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("catalog.category_mapping_requested.v1")
+                .sourceService("catalog-service")
+                .payload(Map.of(
+                        "sellerId", UUID.randomUUID().toString(),
+                        "storeCategoryId", UUID.randomUUID().toString(),
+                        "globalCategoryId", UUID.randomUUID().toString(),
+                        "requestReason", "Mở bán đồ gốm"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushBroadcast(eq("/topic/admin/notifications"), any());
+    }
+
+    @Test
+    void ingest_sellerRegistrationSubmitted_shouldBroadcastToAdminAndNotifyBuyer() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.seller_registration_submitted.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "storeName", "Tiệm Đồ Cổ Nexus",
+                        "storeSlug", "tiem-do-co",
+                        "contactEmail", "seller@nexus.com"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushBroadcast(eq("/topic/admin/notifications"), any());
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_sellerRegistrationReviewed_whenApproved_shouldSendApprovedNotification() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.seller_registration_reviewed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "storeName", "Tiệm Đồ Cổ Nexus",
+                        "approved", true
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_walletTopupCompleted_shouldSendWalletTopupNotification() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "walletType", "BUYER",
+                        "amount", 100000,
+                        "txnRef", "TOPUP_99999"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_auctionSettledV1_shouldCreateNotificationForWinnerAndSeller() {
+        UUID eventId = UUID.randomUUID();
+        UUID winnerId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        String email = "winner@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.settled.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "sellerId", sellerId.toString(),
+                        "winnerId", winnerId.toString(),
+                        "productNameSnapshot", "Tranh cổ sơn mài Đông Dương",
+                        "finalPrice", 12000000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(winnerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(winnerId)
+                        .email(email)
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("auction-won"), any(), any())).thenReturn("<p>Won</p>");
+        when(templateRendererPort.renderSubject(eq("auction-won"), any(), any())).thenReturn("Congratulations, You Won!");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(winnerId), any());
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Congratulations, You Won!"), eq("<p>Won</p>"));
+    }
+
+    @Test
+    void ingest_auctionSettledV1_withoutWinner_shouldNotifySellerNoWinner() {
+        UUID eventId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.settled.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "sellerId", sellerId.toString(),
+                        "productNameSnapshot", "Đồng hồ Rolex cổ"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_orderCancelledV1_shouldCreateNotificationAndSendWsAndEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.cancelled.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", UUID.randomUUID().toString(),
+                        "orderNumber", "ORD-2026-9999",
+                        "buyerId", buyerId.toString(),
+                        "sellerId", sellerId.toString(),
+                        "reason", "Người mua yêu cầu hủy đơn"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(buyerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(buyerId)
+                        .email(email)
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("order-cancelled"), any(), any())).thenReturn("<p>Order Cancelled</p>");
+        when(templateRendererPort.renderSubject(eq("order-cancelled"), any(), any())).thenReturn("Thông báo hủy đơn hàng");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Thông báo hủy đơn hàng"), eq("<p>Order Cancelled</p>"));
+    }
+
+    @Test
+    void ingest_orderRefundedV1_shouldCreateNotificationAndSendWsAndEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.refunded.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "refundId", UUID.randomUUID().toString(),
+                        "orderId", UUID.randomUUID().toString(),
+                        "orderNumber", "ORD-2026-8888",
+                        "userId", buyerId.toString(),
+                        "amount", 2500000,
+                        "reason", "Hoàn tiền do sản phẩm lỗi kỹ thuật"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(buyerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(buyerId)
+                        .email(email)
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("order-refund"), any(), any())).thenReturn("<p>Refunded</p>");
+        when(templateRendererPort.renderSubject(eq("order-refund"), any(), any())).thenReturn("Thông báo hoàn tiền đơn hàng");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Thông báo hoàn tiền đơn hàng"), eq("<p>Refunded</p>"));
     }
 }

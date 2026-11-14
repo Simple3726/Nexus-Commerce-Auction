@@ -6,7 +6,11 @@ export default function DeleteCategoryModal({
 }) {
   if (!isOpen || !category) return null
 
-  const isLocked = category.skus > 0 || (category.children && category.children.length > 0)
+  const isLocked =
+    Boolean(category.locked) ||
+    category.skus > 0 ||
+    Boolean(category.children && category.children.length > 0) ||
+    Boolean(category.hasStoreMappings)
 
   return (
     <div
@@ -26,7 +30,7 @@ export default function DeleteCategoryModal({
               {isLocked ? 'lock' : 'delete_forever'}
             </span>
             <h2 className="text-base font-bold text-[#222222]">
-              {isLocked ? 'Category Protected from Deletion' : 'Confirm Category Deletion'}
+              {isLocked ? 'Danh Mục Được Bảo Vệ Không Thể Xóa' : 'Xác Nhận Xóa Danh Mục'}
             </h2>
           </div>
           <button
@@ -41,16 +45,16 @@ export default function DeleteCategoryModal({
         {/* Content */}
         <div className="p-6 space-y-4">
           <div className="p-3.5 bg-[#FAF9F5] rounded-xl border border-[#E5E5E0] text-xs">
-            <span className="text-[#434343] block">Target Category Taxonomy:</span>
+            <span className="text-[#434343] block">Danh mục chỉ định:</span>
             <strong className="text-[#222222] block mt-0.5 text-sm font-semibold truncate">
               {category.name}
             </strong>
             <div className="flex items-center gap-2 font-mono text-[11px] text-[#434343] mt-1">
               <span>{category.slug}</span>
               <span>•</span>
-              <span>{category.levelLabel || `Level ${category.level}`}</span>
+              <span>{`Cấp ${category.level}`}</span>
               <span>•</span>
-              <span>{category.skus} SKUs assigned</span>
+              <span>{category.skus} SKU được gán</span>
             </div>
           </div>
 
@@ -60,21 +64,39 @@ export default function DeleteCategoryModal({
                 <span className="material-symbols-outlined text-[16px] text-amber-700">
                   warning
                 </span>
-                <span>Governance Rule: allow_delete: false</span>
+                <span>Chính sách bảo vệ danh mục</span>
               </div>
               <p className="text-[#434343] leading-relaxed">
-                This category cannot be deleted because it contains{' '}
-                <strong className="text-[#222222]">{category.skus} active product SKUs</strong>
-                {category.children && category.children.length > 0 && ' and child subcategories'}.
-                To delete this taxonomy node, please reassign or unbind all attached products first.
+                Danh mục này không thể xóa vì đang{' '}
+                {category.hasStoreMappings ? (
+                  <>
+                    có liên kết với <strong className="text-[#222222]">Ánh Xạ Danh Mục Gian Hàng</strong>.
+                  </>
+                ) : category.skus > 0 && category.children?.length > 0 ? (
+                  <>
+                    chứa <strong className="text-[#222222]">{category.skus} sản phẩm (SKU) đang hoạt động</strong> và{' '}
+                    <strong className="text-[#222222]">{category.children.length} danh mục con</strong>.
+                  </>
+                ) : category.skus > 0 ? (
+                  <>
+                    chứa <strong className="text-[#222222]">{category.skus} sản phẩm (SKU) đang hoạt động</strong>.
+                  </>
+                ) : (
+                  <>
+                    chứa <strong className="text-[#222222]">{category.children?.length || 0} danh mục con</strong>.
+                  </>
+                )}
+                {' '}
+                {category.hasStoreMappings
+                  ? 'Để đảm bảo tính toàn vẹn dữ liệu và nhật ký kiểm toán, các danh mục đã có ánh xạ gian hàng sẽ không thể xóa.'
+                  : 'Để xóa danh mục này, vui lòng xóa hoặc chuyển tất cả danh mục con và sản phẩm sang danh mục khác trước.'}
               </p>
             </div>
           ) : (
             <p className="text-xs text-[#434343] leading-relaxed">
-              Are you sure you want to permanently delete category{' '}
-              <strong className="text-[#222222]">{category.name}</strong> ({category.slug})?
-              This category currently has <strong className="text-emerald-700">0 SKUs</strong> and can be
-              safely purged from the database.
+              Bạn có chắc chắn muốn xóa vĩnh viễn danh mục{' '}
+              <strong className="text-[#222222]">{category.name}</strong> ({category.slug}) không?
+              Danh mục này hiện có <strong className="text-emerald-700">0 SKU</strong> và có thể xóa an toàn khỏi cơ sở dữ liệu.
             </p>
           )}
 
@@ -85,7 +107,7 @@ export default function DeleteCategoryModal({
               onClick={onClose}
               className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
             >
-              {isLocked ? 'Close' : 'Cancel'}
+              {isLocked ? 'Đóng' : 'Hủy'}
             </button>
             {!isLocked && (
               <button
@@ -97,7 +119,7 @@ export default function DeleteCategoryModal({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">delete</span>
-                <span>Permanently Delete</span>
+                <span>Xóa vĩnh viễn</span>
               </button>
             )}
           </div>

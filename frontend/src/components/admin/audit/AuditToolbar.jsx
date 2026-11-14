@@ -12,8 +12,10 @@ export default function AuditToolbar({
   dateRangeFilter,
   onDateRangeFilterChange,
   onVerifyIntegrity,
+  isVerifyingIntegrity = false,
   onExportCsv,
   onRefresh,
+  isRefreshing = false,
 }) {
   const searchInputRef = useRef(null)
 
@@ -32,9 +34,7 @@ export default function AuditToolbar({
 
   return (
     <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#efeeea] shadow-xs">
-      {/* Search & Filter Controls */}
       <div className="flex flex-1 flex-wrap items-center gap-2">
-        {/* Search with ⌘K */}
         <div className="relative flex-1 min-w-[260px] max-w-md">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#5f5e5e] text-[18px]">
             search
@@ -44,7 +44,7 @@ export default function AuditToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search audit logs by action, user ID, or IP address..."
+            placeholder="Tìm nhật ký kiểm toán theo hành động, mã người dùng hoặc IP..."
             className="w-full bg-[#f4f4f0] text-[#1b1c1a] placeholder:text-[#5f5e5e] pl-9 pr-14 py-2 rounded-lg text-xs outline-none focus:bg-[#efeeea] focus:ring-1 focus:ring-black transition-colors"
           />
           <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
@@ -54,74 +54,71 @@ export default function AuditToolbar({
           </div>
         </div>
 
-        {/* Dropdowns */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Category Dropdown */}
           <div className="relative">
             <select
               value={categoryFilter}
               onChange={(e) => onCategoryFilterChange(e.target.value)}
               className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] text-xs pl-3 pr-8 py-2 rounded-lg outline-none cursor-pointer transition-colors"
             >
-              <option value="all">All Categories</option>
-              <option value="auth">User Authentication &amp; RBAC</option>
-              <option value="order">Order Lifecycle</option>
-              <option value="payment">Payment &amp; Escrow</option>
-              <option value="auction">Live Auction Broker</option>
-              <option value="rbac">Role &amp; Permission Shift</option>
+              <option value="all">Tất cả phân mục</option>
+              <option value="auth">Xác thực &amp; Phân quyền</option>
+              <option value="order">Vòng đời đơn hàng</option>
+              <option value="payment">Thanh toán &amp; Ký quỹ</option>
+              <option value="auction">Điều phối đấu giá</option>
+              <option value="rbac">Thay đổi vai trò &amp; đặc quyền</option>
             </select>
             <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#5f5e5e] text-[16px] pointer-events-none">
               expand_more
             </span>
           </div>
 
-          {/* Actor Dropdown */}
           <div className="relative">
             <select
               value={actorFilter}
               onChange={(e) => onActorFilterChange(e.target.value)}
               className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] text-xs pl-3 pr-8 py-2 rounded-lg outline-none cursor-pointer transition-colors"
             >
-              <option value="all">All Actors</option>
-              <option value="Superuser">Superuser</option>
-              <option value="System Daemon">System Daemon</option>
-              <option value="Merchant">Merchant</option>
-              <option value="Collector">Collector</option>
-              <option value="Buyer">Buyer</option>
+              <option value="all">Tất cả tác nhân</option>
+              <option value="Superuser">Quản trị tối cao</option>
+              <option value="System Daemon">Tiến trình hệ thống</option>
+              <option value="Merchant">Người bán</option>
+              <option value="Collector">Nhà sưu tầm</option>
+              <option value="Buyer">Người mua</option>
             </select>
             <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#5f5e5e] text-[16px] pointer-events-none">
               expand_more
             </span>
           </div>
 
-          {/* Record Immutability Filter */}
           <div className="relative">
             <select
               value={recordTypeFilter}
               onChange={(e) => onRecordTypeFilterChange(e.target.value)}
               className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] text-xs pl-3 pr-8 py-2 rounded-lg outline-none cursor-pointer transition-colors"
             >
-              <option value="all">All Records (Verified Immutable)</option>
-              <option value="consensus">Consensus Stamped</option>
-              <option value="notarized">Cross-Notarized</option>
+              <option value="all">Tất cả bản ghi (Bất biến)</option>
+              <option value="consensus">Đã đóng dấu đồng thuận</option>
+              <option value="notarized">Đã công chứng chéo</option>
             </select>
             <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#5f5e5e] text-[16px] pointer-events-none">
               expand_more
             </span>
           </div>
 
-          {/* Date Range Dropdown */}
           <div className="relative">
             <select
               value={dateRangeFilter}
               onChange={(e) => onDateRangeFilterChange(e.target.value)}
               className="appearance-none bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] text-xs pl-3 pr-8 py-2 rounded-lg outline-none cursor-pointer transition-colors"
             >
-              <option value="7d">Last 7 Days</option>
-              <option value="today">Today</option>
-              <option value="30d">Last 30 Days</option>
-              <option value="q2">Fiscal Quarter (Q2)</option>
-              <option value="custom">Custom RFC3339 Range</option>
+              <option value="all">Toàn bộ thời gian</option>
+              <option value="today">Hôm nay</option>
+              <option value="24h">24 giờ qua</option>
+              <option value="7d">7 ngày qua</option>
+              <option value="30d">30 ngày qua</option>
+              <option value="q2">Quý tài chính hiện tại</option>
+              <option value="custom">Khoảng thời gian tùy chỉnh</option>
             </select>
             <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#5f5e5e] text-[16px] pointer-events-none">
               calendar_today
@@ -130,18 +127,18 @@ export default function AuditToolbar({
         </div>
       </div>
 
-      {/* Action Buttons */}
       <div className="flex items-center gap-2 self-end lg:self-auto shrink-0">
         <button
           type="button"
           onClick={onVerifyIntegrity}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] text-xs font-semibold transition-colors cursor-pointer"
+          disabled={isVerifyingIntegrity}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] disabled:opacity-50 text-[#1b1c1a] text-xs font-semibold transition-colors cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[16px] text-emerald-700">
-            verified
+          <span className={`material-symbols-outlined text-[16px] text-emerald-700 ${isVerifyingIntegrity ? 'animate-spin' : ''}`}>
+            {isVerifyingIntegrity ? 'sync' : 'verified'}
           </span>
-          <span className="hidden sm:inline">Verify Ledger Integrity</span>
-          <span className="sm:hidden">Verify</span>
+          <span className="hidden sm:inline">Kiểm Tra Toàn Vẹn Sổ Cái</span>
+          <span className="sm:hidden">Kiểm tra</span>
         </button>
 
         <button
@@ -150,17 +147,22 @@ export default function AuditToolbar({
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E46E2E] hover:opacity-90 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
         >
           <span className="material-symbols-outlined text-[16px]">file_download</span>
-          <span>Export Audit Records</span>
+          <span>Xuất Bản Ghi Kiểm Toán</span>
         </button>
 
         <button
           type="button"
           onClick={onRefresh}
-          className="p-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] transition-colors cursor-pointer"
-          title="Refresh Feed"
-          aria-label="Refresh Feed"
+          disabled={isRefreshing}
+          className={`p-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] transition-colors cursor-pointer ${
+            isRefreshing ? 'opacity-70 cursor-not-allowed' : ''
+          }`}
+          title="Làm mới dữ liệu"
+          aria-label="Làm mới dữ liệu"
         >
-          <span className="material-symbols-outlined text-[18px]">sync</span>
+          <span className={`material-symbols-outlined text-[18px] ${isRefreshing ? 'animate-spin' : ''}`}>
+            sync
+          </span>
         </button>
       </div>
     </div>

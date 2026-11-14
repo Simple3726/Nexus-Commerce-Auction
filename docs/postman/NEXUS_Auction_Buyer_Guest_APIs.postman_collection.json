@@ -1,0 +1,634 @@
+{
+  "info": {
+    "_postman_id": "a90f1e24-3456-4789-abcd-nexusauction01",
+    "name": "NEXUS - Buyer & Guest Auction APIs",
+    "description": "Comprehensive Postman collection for testing the 6 Buyer & Guest Auction APIs in NEXUS E-Commerce Auction platform.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8084",
+      "type": "string"
+    },
+    {
+      "key": "buyerJwt",
+      "value": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlMTAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJyb2xlIjoiQlVZRVItem1.placeholder",
+      "type": "string"
+    },
+    {
+      "key": "vipBuyerJwt",
+      "value": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlMTAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDIiLCJyb2xlIjoiQlVZRVItem1.placeholder",
+      "type": "string"
+    },
+    {
+      "key": "sellerJwt",
+      "value": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkMTAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJyb2xlIjoiU0VMTEVSIn1.placeholder",
+      "type": "string"
+    },
+    {
+      "key": "publicAuctionId",
+      "value": "a1000000-0000-0000-0000-000000000001",
+      "type": "string"
+    },
+    {
+      "key": "restrictedAuctionId",
+      "value": "a1000000-0000-0000-0000-000000000002",
+      "type": "string"
+    },
+    {
+      "key": "scheduledAuctionId",
+      "value": "a1000000-0000-0000-0000-000000000003",
+      "type": "string"
+    },
+    {
+      "key": "settledAuctionId",
+      "value": "a1000000-0000-0000-0000-000000000004",
+      "type": "string"
+    },
+    {
+      "key": "completedAuctionId",
+      "value": "a1000000-0000-0000-0000-000000000005",
+      "type": "string"
+    },
+    {
+      "key": "nonExistentAuctionId",
+      "value": "a9999999-9999-9999-9999-999999999999",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Guest Auction Discovery",
+      "item": [
+        {
+          "name": "Default Public Discovery (Guest - 200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions?page=0&size=12",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "12" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response is successful', function () { var json = pm.response.json(); pm.expect(json.success).to.be.true; pm.expect(json.data.items).to.be.an('array'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter By Status, Keyword and Sort (Guest - 200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions?status=LIVE&q=Rolex&sort=PRICE_HIGH&page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions"],
+              "query": [
+                { "key": "status", "value": "LIVE" },
+                { "key": "q", "value": "Rolex" },
+                { "key": "sort", "value": "PRICE_HIGH" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Auction Details & Deep Visibility",
+      "item": [
+        {
+          "name": "Public Auction Detail (Guest - 200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Contains minimum_next_bid', function () { var json = pm.response.json(); pm.expect(json.data.minimum_next_bid).to.be.a('number'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restricted Auction Detail (VIP Buyer - 200 OK Deep Visibility)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{vipBuyerJwt}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{restrictedAuctionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{restrictedAuctionId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 for VIP Buyer', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Visibility is RESTRICTED', function () { var json = pm.response.json(); pm.expect(json.data.visibility).to.eql('RESTRICTED'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restricted Auction Detail (Guest - 404 Fail-Closed)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{restrictedAuctionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{restrictedAuctionId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Fail-closed returns 404 for Guest', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Error code is AUC_001', function () { var json = pm.response.json(); pm.expect(json.error.code).to.eql('AUC_001'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Buyer Place Bid",
+      "item": [
+        {
+          "name": "Place Valid Bid (Buyer - 201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{buyerJwt}}" },
+              { "key": "Idempotency-Key", "value": "postman-bid-{{$timestamp}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 12000000.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}/bids",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}", "bids"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Returns bid_id and amount', function () { var json = pm.response.json(); pm.expect(json.data.bid_id).to.be.a('string'); pm.expect(json.data.amount).to.eql(12000000); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place Bid on Restricted Auction (VIP Buyer - 201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{vipBuyerJwt}}" },
+              { "key": "Idempotency-Key", "value": "postman-vip-bid-{{$timestamp}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 55000000.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{restrictedAuctionId}}/bids",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{restrictedAuctionId}}", "bids"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () { pm.response.to.have.status(201); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Auction Bid History (Masking & isMine)",
+      "item": [
+        {
+          "name": "Get Bid History (Guest - Masked Bidder & is_mine=false)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}/bids?page=0&size=20&sort=AMOUNT_DESC",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}", "bids"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" },
+                { "key": "sort", "value": "AMOUNT_DESC" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Bidder identity is masked and is_mine is false for guest', function () { var json = pm.response.json(); if (json.data.items.length > 0) { pm.expect(json.data.items[0].is_mine).to.be.false; pm.expect(json.data.items[0].masked_bidder_name).to.be.a('string'); pm.expect(json.data.items[0].bidder_id).to.be.undefined; } });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Bid History (Buyer - is_mine=true for own bids)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{buyerJwt}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}/bids?page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}", "bids"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - My Bids",
+      "item": [
+        {
+          "name": "Get My Bids (Buyer - 200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{buyerJwt}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/bids?page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "users", "me", "bids"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('All bids have is_mine = true', function () { var json = pm.response.json(); json.data.items.forEach(function (item) { pm.expect(item.is_mine).to.be.true; }); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get My Bids Filtered by Status (Buyer - 200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{buyerJwt}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/bids?status=WINNING&page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "users", "me", "bids"],
+              "query": [
+                { "key": "status", "value": "WINNING" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Auction Settlement",
+      "item": [
+        {
+          "name": "Get Settlement (Guest - Masked Winner & Hidden Deadlines)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{settledAuctionId}}/settlement",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{settledAuctionId}}", "settlement"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('winner_id and payment_deadline_at are hidden for guest', function () { var json = pm.response.json(); pm.expect(json.data.winner_id).to.be.null; pm.expect(json.data.payment_deadline_at).to.be.null; pm.expect(json.data.masked_winner_name).to.be.a('string'); pm.expect(json.data.is_winner).to.be.false; });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Settlement (Winner - Full Details)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{buyerJwt}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{settledAuctionId}}/settlement",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{settledAuctionId}}", "settlement"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 - Error & Permission Scenarios (401, 403, 404, 409, 422)",
+      "item": [
+        {
+          "name": "401 Unauthorized - Place Bid Without JWT",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Idempotency-Key", "value": "no-auth-123" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 15000000.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}/bids",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}", "bids"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "403 Forbidden - Seller Self-Bidding (AUC_004)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sellerJwt}}" },
+              { "key": "Idempotency-Key", "value": "self-bid-123" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 20000000.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}/bids",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}", "bids"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('Error code is AUC_004', function () { var json = pm.response.json(); pm.expect(json.error.code).to.eql('AUC_004'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 Not Found - Non-Existent Auction (AUC_001)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{nonExistentAuctionId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{nonExistentAuctionId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Error code is AUC_001', function () { var json = pm.response.json(); pm.expect(json.error.code).to.eql('AUC_001'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 Conflict - Bid on Scheduled Auction (AUC_002)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{buyerJwt}}" },
+              { "key": "Idempotency-Key", "value": "sched-bid-123" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5000000.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{scheduledAuctionId}}/bids",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{scheduledAuctionId}}", "bids"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('Error code is AUC_002', function () { var json = pm.response.json(); pm.expect(json.error.code).to.eql('AUC_002'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 Conflict - Settlement on Active Auction (AUC_019)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}/settlement",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}", "settlement"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('Error code is AUC_019', function () { var json = pm.response.json(); pm.expect(json.error.code).to.eql('AUC_019'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 Unprocessable Entity - Bid Too Low (AUC_003)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{buyerJwt}}" },
+              { "key": "Idempotency-Key", "value": "low-bid-123" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1000.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auctions/{{publicAuctionId}}/bids",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auctions", "{{publicAuctionId}}", "bids"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 422', function () { pm.response.to.have.status(422); });",
+                  "pm.test('Error code is AUC_003', function () { var json = pm.response.json(); pm.expect(json.error.code).to.eql('AUC_003'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+

@@ -1,13 +1,735 @@
 openapi: 3.0.3
-info: { title: Auction Service API, version: 1.0.0 }
+info:
+  title: NEXUS Auction Service - Buyer & Guest APIs
+  version: 1.0.0
+  description: OpenAPI 3.0 specification for Buyer and Guest auction experience in NEXUS E-Commerce Auction platform.
+servers:
+  - url: http://localhost:8084
+    description: Local Auction Service
+
 paths:
-  /api/v1/auctions/{auctionId}/bids:
-    post:
-      summary: Place bid (UC-AUC-02)
+  /api/v1/auctions:
+    get:
+      summary: Khám phá danh sách các phiên đấu giá công khai và phiên kín được phép (API 1)
+      description: Hỗ trợ khách vãng lai (Guest) và người mua (Buyer) tìm kiếm, lọc và phân trang danh sách phiên đấu giá kèm Deep Visibility cho phiên RESTRICTED.
       parameters:
-        - { name: auctionId, in: path, required: true, schema: { type: string, format: uuid } }
-        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ALL, LIVE, UPCOMING, ENDED, ACTIVE, SCHEDULED, SETTLED, COMPLETED, UNPAID, FAILED, CANCELLED]
+            default: ALL
+          description: Lọc trạng thái phiên đấu giá (chấp nhận cả alias LIVE, UPCOMING, ENDED)
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Từ khóa tìm kiếm theo tên sản phẩm
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Từ khóa tìm kiếm (alias cho q)
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Danh mục sản phẩm (tương thích frontend)
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [TIME_REMAINING, PRICE_HIGH, PRICE_LOW, MOST_BIDS, LATEST]
+            default: TIME_REMAINING
+          description: Tiêu chí sắp xếp danh sách phiên
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+          description: Chỉ số trang (0-based)
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+            minimum: 1
+            maximum: 50
+          description: Kích thước trang
+      responses:
+        '200':
+          description: Danh sách phiên đấu giá hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponseBuyerAuctionSummary'
+        '400':
+          description: Tham số query status hoặc sort không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+
+  /api/v1/auctions/{id}:
+    get:
+      summary: Chi tiết phiên đấu giá kèm Deep Visibility (API 2)
+      description: Trả về thông tin chi tiết phiên đấu giá. Nếu phiên là RESTRICTED và người dùng không nằm trong danh sách được phép (hoặc chưa đăng nhập), hệ thống trả về 404 Not Found theo cơ chế fail-closed.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: UUID định danh phiên đấu giá
+      responses:
+        '200':
+          description: Chi tiết phiên đấu giá hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseBuyerAuctionDetail'
+        '400':
+          description: Định dạng UUID không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '404':
+          description: Không tìm thấy phiên hoặc phiên RESTRICTED không có quyền truy cập (AUC_001)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+
+  /api/v1/auctions/{id}/bids:
+    post:
+      summary: Đặt giá thầu vào phiên đấu giá (API 3)
+      description: Đặt giá thầu cho phiên đấu giá đang diễn ra (ACTIVE). Yêu cầu Bearer JWT hợp lệ và header Idempotency-Key chống trùng lặp.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: UUID định danh phiên đấu giá
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+          description: Khóa chống trùng lặp request đặt giá
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [amount], properties: { amount: { type: number } } } } }
-      responses: { "201": { description: Created }, "409": { description: Concurrent bid / not active }, "422": { description: Bid too low } }
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceBidRequest'
+      responses:
+        '201':
+          description: Đặt giá thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseBidResult'
+        '400':
+          description: Thiếu header Idempotency-Key (AUC_015) hoặc giá trị amount không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Chưa xác thực danh tính
+        '403':
+          description: Người bán không được tự đặt giá vào phiên của mình (AUC_004)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '404':
+          description: Phiên không tồn tại hoặc phiên RESTRICTED không có quyền truy cập (AUC_001)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '409':
+          description: Phiên không ở trạng thái ACTIVE (AUC_002) hoặc xung đột đặt giá đồng thời (AUC_005)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '422':
+          description: Giá đặt thấp hơn mức tối thiểu (AUC_003)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+
+    get:
+      summary: Lịch sử đặt giá của phiên đấu giá (API 4)
+      description: Trả về lịch sử đặt giá kèm Bidder Masking (BR-08) và cờ is_mine. Tuyệt đối không để lộ bidder_id thật hay idempotency_key.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: UUID định danh phiên đấu giá
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+          description: Chỉ số trang
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+          description: Kích thước trang
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [AMOUNT_DESC, TIME_DESC]
+            default: AMOUNT_DESC
+          description: Tiêu chí sắp xếp lịch sử đặt giá
+      responses:
+        '200':
+          description: Danh sách lịch sử đặt giá đã được che danh tính
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponseBidHistoryItem'
+        '400':
+          description: Định dạng UUID không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '404':
+          description: Phiên không tồn tại hoặc phiên RESTRICTED không có quyền truy cập (AUC_001)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+
+  /api/v1/users/me/bids:
+    get:
+      summary: Lịch sử đặt giá cá nhân của người mua (API 5)
+      description: Trả về danh sách các lượt đặt giá của chính người dùng đang đăng nhập dựa trên JWT claim sub, ghép kèm thông tin snapshot của phiên đấu giá.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [WINNING, OUTBID, WON, ACCEPTED, REJECTED]
+          description: Lọc theo trạng thái lượt đặt giá
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+          description: Chỉ số trang
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 50
+          description: Kích thước trang
+      responses:
+        '200':
+          description: Danh sách lượt đặt giá cá nhân hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponseUserBidItem'
+        '401':
+          description: Chưa xác thực danh tính
+
+  /api/v1/auctions/{id}/settlement:
+    get:
+      summary: Kết quả quyết toán phiên đấu giá (API 6)
+      description: Trả về kết quả quyết toán của phiên đấu giá đã kết thúc. Chỉ người thắng (Winner), Seller sở hữu và Admin mới thấy winner_id thật và payment_deadline_at; khách vãng lai và người mua khác chỉ thấy masked_winner_name và final_price.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: UUID định danh phiên đấu giá
+      responses:
+        '200':
+          description: Thông tin quyết toán phiên đấu giá
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseAuctionSettlement'
+        '400':
+          description: Định dạng UUID không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '404':
+          description: Phiên không tồn tại hoặc phiên RESTRICTED không có quyền truy cập (AUC_001)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '409':
+          description: Phiên chưa kết thúc hoặc chưa quyết toán (AUC_019)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '422':
+          description: Phiên không có người thắng (FAILED 0 bids) hoặc đã bị hủy CANCELLED (AUC_020)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+
+  /api/v1/seller/auctions:
+    get:
+      summary: Danh sách phiên đấu giá của Seller đang đăng nhập
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Danh sách phiên đấu giá của Seller
+    post:
+      summary: Tạo phiên đấu giá mới kèm kiểm tra SKU Ownership (Catalog) và khóa tồn kho (Fulfillment)
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Tạo phiên đấu giá thành công
+
+  /api/v1/admin/auctions/{id}/cancel:
+    post:
+      summary: Admin buộc hủy phiên đấu giá vi phạm và tự động nhả tồn kho đã khóa
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Hủy phiên đấu giá thành công
+
+  /api/v1/internal/events:
+    post:
+      summary: Nhận sự kiện nội bộ (order.paid.v1, order.cancelled.v1, product.deleted.v1)
+      responses:
+        '200':
+          description: Xử lý sự kiện thành công
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    PlaceBidRequest:
+      type: object
+      required:
+        - amount
+      properties:
+        amount:
+          type: number
+          format: double
+          minimum: 0.01
+          description: Mức giá đặt thầu (VND)
+
+    BuyerAuctionSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        sku_id:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        image_url:
+          type: string
+        starting_price:
+          type: number
+        bid_increment:
+          type: number
+        current_price:
+          type: number
+        minimum_next_bid:
+          type: number
+        bid_count:
+          type: integer
+        status:
+          type: string
+        visibility:
+          type: string
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        ends_in_seconds:
+          type: integer
+        starts_in_seconds:
+          type: integer
+        is_leading:
+          type: boolean
+        masked_highest_bidder:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    BuyerAuctionDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        sku_id:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        image_url:
+          type: string
+        starting_price:
+          type: number
+        bid_increment:
+          type: number
+        current_price:
+          type: number
+        minimum_next_bid:
+          type: number
+        bid_count:
+          type: integer
+        status:
+          type: string
+        visibility:
+          type: string
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        original_end_time:
+          type: string
+          format: date-time
+        extension_count:
+          type: integer
+        max_extensions:
+          type: integer
+        ends_in_seconds:
+          type: integer
+        starts_in_seconds:
+          type: integer
+        is_leading:
+          type: boolean
+        is_participating:
+          type: boolean
+        masked_highest_bidder:
+          type: string
+        recent_bids:
+          type: array
+          items:
+            $ref: '#/components/schemas/BidHistoryItemResponse'
+        created_at:
+          type: string
+          format: date-time
+
+    BidHistoryItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        auction_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        status:
+          type: string
+        masked_bidder_name:
+          type: string
+        is_mine:
+          type: boolean
+        is_winning:
+          type: boolean
+        placed_at:
+          type: string
+          format: date-time
+
+    UserBidItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        auction_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        status:
+          type: string
+        is_winning:
+          type: boolean
+        is_mine:
+          type: boolean
+        placed_at:
+          type: string
+          format: date-time
+        product_name:
+          type: string
+        image_url:
+          type: string
+        auction_status:
+          type: string
+        current_price:
+          type: number
+        end_time:
+          type: string
+          format: date-time
+        winner_id:
+          type: string
+          format: uuid
+        final_price:
+          type: number
+        payment_deadline_at:
+          type: string
+          format: date-time
+        payment_status:
+          type: string
+
+    AuctionSettlementResponse:
+      type: object
+      properties:
+        auction_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        sku_id:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        image_url:
+          type: string
+        status:
+          type: string
+        visibility:
+          type: string
+        final_price:
+          type: number
+        winner_id:
+          type: string
+          format: uuid
+        masked_winner_name:
+          type: string
+        is_winner:
+          type: boolean
+        bid_count:
+          type: integer
+        settled_at:
+          type: string
+          format: date-time
+        payment_deadline_at:
+          type: string
+          format: date-time
+        payment_status:
+          type: string
+
+    BidResult:
+      type: object
+      properties:
+        bid_id:
+          type: string
+          format: uuid
+        auction_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        current_price:
+          type: number
+        placed_at:
+          type: string
+          format: date-time
+
+    PageResponseBuyerAuctionSummary:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/BuyerAuctionSummaryResponse'
+            page:
+              type: integer
+            size:
+              type: integer
+            total_elements:
+              type: integer
+            total_pages:
+              type: integer
+            has_next:
+              type: boolean
+
+    ApiResponseBuyerAuctionDetail:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/BuyerAuctionDetailResponse'
+
+    ApiResponseBidResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/BidResult'
+
+    PageResponseBidHistoryItem:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/BidHistoryItemResponse'
+            page:
+              type: integer
+            size:
+              type: integer
+            total_elements:
+              type: integer
+            total_pages:
+              type: integer
+            has_next:
+              type: boolean
+
+    PageResponseUserBidItem:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserBidItemResponse'
+            page:
+              type: integer
+            size:
+              type: integer
+            total_elements:
+              type: integer
+            total_pages:
+              type: integer
+            has_next:
+              type: boolean
+
+    ApiResponseAuctionSettlement:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/AuctionSettlementResponse'
+
+    ApiErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: AUC_001
+            message:
+              type: string
+              example: Không tìm thấy phiên đấu giá
+            details:
+              type: array
+              items:
+                type: string
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

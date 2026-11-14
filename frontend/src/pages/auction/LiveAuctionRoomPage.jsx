@@ -1,33 +1,307 @@
-import { useState, useEffect } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { AuctionTopStatusBar } from '../../components/auction/AuctionTopStatusBar';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
-import { AuctionCertificateCard } from '../../components/auction/AuctionCertificateCard';
-import { AuctionSellerCard } from '../../components/auction/AuctionSellerCard';
-import { AuctionSpecsAndProvenance } from '../../components/auction/AuctionSpecsAndProvenance';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
-import { getAuctionDetail, placeBid } from '../../api/auction';
-import { mockAuctionDetail } from '../../data/mockAuctionDetail';
+import { Badge, Button, Tabs, TabsList, TabsTrigger } from '../../components/ui';
+import {
+  depositAuction,
+  getAuctionBids,
+  getAuctionDetail,
+  getAuctionSettlement,
+  getMyBids,
+  isAuctionClosed,
+  placeBid,
+} from '../../api/auction';
+import { getAccessToken, getRefreshToken } from '../../api/client';
+import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
+import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
+
+const AuctionSellerCard = lazy(() =>
+  import('../../components/auction/AuctionSellerCard').then((m) => ({
+    default: m.AuctionSellerCard,
+  }))
+);
+const FloatingAuctionChat = lazy(() =>
+  import('../../components/auction/FloatingAuctionChat').then((m) => ({
+    default: m.FloatingAuctionChat,
+  }))
+);
+const AuctionSettlementCard = lazy(() =>
+  import('../../components/auction/AuctionSettlementCard').then((m) => ({
+    default: m.AuctionSettlementCard,
+  }))
+);
+
+const buildAuctionSpecs = (auction) => {
+  if (Array.isArray(auction?.specifications) && auction.specifications.length > 0) {
+    return auction.specifications.map((item, idx) => ({
+      label: item.label || item.name || `Thông số ${idx + 1}`,
+      value: item.value ?? '—',
+      icon: item.icon || 'tune',
+    }));
+  }
+  if (auction?.specifications && typeof auction.specifications === 'object') {
+    return Object.entries(auction.specifications).map(([label, value]) => ({
+      label,
+      value: value ?? '—',
+      icon: 'tune',
+    }));
+  }
+  return [
+    { label: 'Danh mục', value: auction?.category || 'Vật phẩm sưu tầm', icon: 'category' },
+    { label: 'Mã lô', value: auction?.lotCode || 'LÔ ĐẤU GIÁ', icon: 'qr_code_2' },
+    {
+      label: 'Giá khởi điểm',
+      value: formatVND(auction?.startingPrice ?? auction?.startingBid ?? 0),
+      icon: 'payments',
+    },
+    {
+      label: 'Bước giá',
+      value: formatVND(auction?.bidIncrement ?? auction?.bidStep ?? 250000),
+      icon: 'trending_up',
+    },
+    {
+      label: 'Tình trạng',
+      value: auction?.condition || 'Nguyên bản tuyển chọn',
+      icon: 'verified',
+    },
+    {
+      label: 'Bảo chứng',
+      value: 'Ký quỹ NEXUS 100%',
+      icon: 'shield',
+    },
+  ];
+};
+
+const formatBidTimestamp = (bid) => {
+  if (bid?.timeFormatted) return bid.timeFormatted;
+  const raw = bid?.timestamp || bid?.createdAt;
+  if (!raw) return 'Vừa xong';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+};
+
+/** Bỏ các khóa undefined để snapshot realtime không ghi đè dữ liệu tĩnh đã có. */
+function definedOnly(obj) {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+}
+
+function ScrollRevealSection({ children, scrollRootRef, className = '' }) {
+  const sectionRef = useRef(null);
+  const [isVisible, setIsVisible] = useState(
+    () => typeof window === 'undefined' || typeof IntersectionObserver === 'undefined'
+  );
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setIsVisible(entry.isIntersecting);
+        }
+      },
+      {
+        root: scrollRootRef?.current || null,
+        threshold: 0.05,
+        rootMargin: '0px 0px 40px 0px',
+      }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scrollRootRef]);
+
+  return (
+    <div
+      ref={sectionRef}
+      className={`transition-[opacity,transform,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform,filter] ${
+        isVisible
+          ? 'opacity-100 translate-y-0 blur-0'
+          : 'opacity-0 translate-y-4 blur-[3px]'
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 export const LiveAuctionRoomPage = ({ auctionId }) => {
-  const [auction, setAuction] = useState(mockAuctionDetail);
+  const [auction, setAuction] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isPlacingBid, setIsPlacingBid] = useState(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
+  const BID_PAGE_STEP = 4;
+  const [settlement, setSettlement] = useState(null);
+  const [settlementLoading, setSettlementLoading] = useState(false);
+  const [bidHistoryTab, setBidHistoryTab] = useState('LATEST');
+  const [bidSize, setBidSize] = useState(BID_PAGE_STEP);
+  const [isLoadingBids, setIsLoadingBids] = useState(false);
+  const [myBids, setMyBids] = useState([]);
+  const [myBidSize, setMyBidSize] = useState(BID_PAGE_STEP);
+  const [isLoadingMyBids, setIsLoadingMyBids] = useState(false);
+  const [myBidsError, setMyBidsError] = useState(null);
+  const [isDepositing, setIsDepositing] = useState(false);
+  const [depositError, setDepositError] = useState(null);
+  const mainContentRef = useRef(null);
+  const specsSectionRef = useRef(null);
+  const scrollAnimRafRef = useRef(null);
+  const isAnimatingScrollRef = useRef(false);
 
-  // Fetch auction details if auctionId is provided
+  const animateScrollTo = useCallback((targetTop, duration = 350) => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl) return;
+
+    if (scrollAnimRafRef.current) {
+      cancelAnimationFrame(scrollAnimRafRef.current);
+      scrollAnimRafRef.current = null;
+      isAnimatingScrollRef.current = false;
+    }
+
+    const startTop = mainEl.scrollTop;
+    const distance = targetTop - startTop;
+    if (Math.abs(distance) < 2) {
+      mainEl.scrollTop = targetTop;
+      return;
+    }
+
+    isAnimatingScrollRef.current = true;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      mainEl.scrollTop = startTop + distance * easeInOutCubic(progress);
+
+      if (progress < 1) {
+        scrollAnimRafRef.current = requestAnimationFrame(step);
+      } else {
+        mainEl.scrollTop = targetTop;
+        scrollAnimRafRef.current = null;
+        setTimeout(() => {
+          isAnimatingScrollRef.current = false;
+        }, 20);
+      }
+    };
+
+    scrollAnimRafRef.current = requestAnimationFrame(step);
+  }, []);
+
+  const scrollToSpecs = useCallback(() => {
+    const targetEl = specsSectionRef.current;
+    if (!targetEl) return;
+    animateScrollTo(Math.max(0, targetEl.offsetTop), 350);
+  }, [animateScrollTo]);
+
+  const hasAuction = Boolean(auction);
+
+  useEffect(() => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl || !hasAuction) return undefined;
+
+    const handleWheel = (e) => {
+      if (Math.abs(e.deltaY) < 4 || e.ctrlKey) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+
+      const sections = Array.from(mainEl.querySelectorAll(':scope > section'));
+      if (sections.length === 0) return;
+
+      if (isAnimatingScrollRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      const scrollTop = mainEl.scrollTop;
+      const viewHeight = mainEl.clientHeight;
+      const direction = e.deltaY > 0 ? 1 : -1;
+
+      // Find the section currently occupying the top of the viewport
+      let currentIdx = 0;
+      for (let i = 0; i < sections.length; i += 1) {
+        if (sections[i].offsetTop <= scrollTop + 12) {
+          currentIdx = i;
+        }
+      }
+
+      const currentSection = sections[currentIdx];
+      const sectionTop = currentSection.offsetTop;
+      const sectionBottom = sectionTop + currentSection.offsetHeight;
+
+      // Allow natural scrolling inside a section taller than the viewport until its edge
+      if (direction > 0 && scrollTop + viewHeight < sectionBottom - 8) return;
+      if (direction < 0 && scrollTop > sectionTop + 8) return;
+
+      const nextIdx = Math.max(0, Math.min(sections.length - 1, currentIdx + direction));
+      if (nextIdx === currentIdx) return;
+
+      e.preventDefault();
+      animateScrollTo(sections[nextIdx].offsetTop, 350);
+    };
+
+    mainEl.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      mainEl.removeEventListener('wheel', handleWheel);
+      if (scrollAnimRafRef.current) {
+        cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = null;
+      }
+      isAnimatingScrollRef.current = false;
+    };
+  }, [animateScrollTo, isLoading, hasAuction]);
+
+  const handleNavigate = (path) => {
+    if (window.nexusNavigate) {
+      window.nexusNavigate(path);
+    } else {
+      window.location.href = path;
+    }
+  };
+
+  // Fetch auction details (lần tải đầu tiên)
   useEffect(() => {
     let isMounted = true;
     const fetchDetail = async () => {
+      setIsLoading(true);
+      const isPreviewMock =
+        auctionId === 'preview' ||
+        (typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('mock') === '1');
+
+      if (isPreviewMock) {
+        if (isMounted) {
+          setAuction(AUCTION_ROOM_PREVIEW_MOCK);
+          setIsLoading(false);
+        }
+        return;
+      }
+
       try {
         const res = await getAuctionDetail(auctionId);
-        if (isMounted && res.success) {
-          setAuction(res.data);
+        if (isMounted) {
+          if (res?.success && res?.data) {
+            setAuction(res.data);
+          } else {
+            setAuction(null);
+          }
         }
       } catch (err) {
-        console.error('Failed to load auction detail:', err);
+        console.error('Không thể tải chi tiết phiên đấu giá:', err);
+        if (isMounted) {
+          setAuction(null);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     };
 
@@ -37,263 +311,814 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     };
   }, [auctionId]);
 
-  // Handle Placing a new Bid
+  // Fetch settlement summary khi phiên đấu giá đã kết thúc
+  const auctionClosed = isAuctionClosed(auction?.status);
+  useEffect(() => {
+    if (!auctionId || !auctionClosed) return undefined;
+    const isPreviewMock =
+      auctionId === 'preview' ||
+      (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('mock') === '1');
+    if (isPreviewMock) return undefined;
+
+    let active = true;
+    const fetchSettlement = async () => {
+      setSettlementLoading(true);
+      try {
+        const res = await getAuctionSettlement(auctionId);
+        if (active && res?.success && res?.data) {
+          setSettlement(res.data);
+        }
+      } catch (err) {
+        console.error('Không thể tải thông tin chốt phiên:', err);
+      } finally {
+        if (active) setSettlementLoading(false);
+      }
+    };
+
+    fetchSettlement();
+    return () => {
+      active = false;
+    };
+  }, [auctionId, auctionClosed]);
+
+  // Tải thêm lịch sử đặt giá phòng đấu giá (Mới nhất)
+  const handleLoadMoreRoomBids = useCallback(
+    async (nextSize) => {
+      if (!auctionId) return;
+      setBidSize(nextSize);
+      setIsLoadingBids(true);
+      try {
+        const items = await getAuctionBids(auctionId, {
+          sort: 'TIME_DESC',
+          size: nextSize,
+        });
+        setAuction((prev) => (prev ? { ...prev, bids: items } : prev));
+      } catch (err) {
+        console.error('Không thể tải lịch sử đặt giá:', err);
+      } finally {
+        setIsLoadingBids(false);
+      }
+    },
+    [auctionId]
+  );
+
+  // Chuyển tab giữa Mới nhất (phòng đấu giá) và Lịch sử đặt giá (cá nhân)
+  const handleBidTabChange = useCallback(
+    async (nextTab) => {
+      setBidHistoryTab(nextTab);
+      if (nextTab === 'MY_BIDS') {
+        const hasSession = Boolean(
+          getAccessToken() ||
+            getRefreshToken() ||
+            (typeof window !== 'undefined' &&
+              (window.sessionStorage?.getItem('nexus_user') ||
+                window.localStorage?.getItem('nexus_user')))
+        );
+        if (!hasSession) {
+          setMyBids([]);
+          setMyBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
+          return;
+        }
+        setMyBidSize(BID_PAGE_STEP);
+        setIsLoadingMyBids(true);
+        setMyBidsError(null);
+        try {
+          const data = await getMyBids({ page: 0, size: 100 });
+          const allMyBids = Array.isArray(data?.items) ? data.items : [];
+          const currentAuctionBids = auctionId
+            ? allMyBids.filter((bid) => String(bid.auctionId) === String(auctionId))
+            : allMyBids;
+          setMyBids(currentAuctionBids);
+        } catch (err) {
+          const msg =
+            err?.status === 401
+              ? 'Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.'
+              : err?.status === 403
+                ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+                : err?.message || 'Không thể tải lịch sử đặt giá của bạn.';
+          setMyBidsError(msg);
+        } finally {
+          setIsLoadingMyBids(false);
+        }
+      }
+    },
+    [auctionId]
+  );
+
+  // Realtime: polling GET /auctions/{id} + /auctions/{id}/bids mỗi 3 giây
+  const handleSnapshot = useCallback(({ auction: fresh, bids }) => {
+    setAuction((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ...definedOnly(fresh),
+        bids: bids ?? fresh.bids ?? prev.bids,
+      };
+    });
+  }, []);
+
+  const { refresh, connection } = useAuctionPolling({
+    auctionId,
+    enabled: Boolean(auction),
+    onSnapshot: handleSnapshot,
+  });
+
+  // Handle Placing a new Bid (Authenticated API: Cần JWT)
   const handlePlaceBid = async (amount) => {
+    if (!auction) return;
+    const token = getAccessToken();
+    if (!token) {
+      const redirectPath = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      if (window.nexusNavigate) {
+        window.nexusNavigate(redirectPath);
+      } else {
+        window.location.assign(redirectPath);
+      }
+      return;
+    }
     setIsPlacingBid(true);
     setBidError(null);
     setSuccessFeedback(null);
 
     try {
       const res = await placeBid({
-        auctionId: auction?.id,
+        auctionId: auction.id,
         amount,
       });
 
       if (res.success) {
-        // Optimistically update auction state with user's new winning bid
-        setAuction((prev) => {
-          const newBid = {
-            id: `bid-user-${Date.now()}`,
-            bidderName: 'You (Leading Bidder)',
-            bidderLocation: 'Vietnam',
-            amount: amount,
-            timestamp: 'Just now',
-            isWinning: true,
-            badge: 'Winning',
-          };
+        const confirmedPrice = Number(res.data?.current_price ?? res.data?.currentPrice);
+        if (Number.isFinite(confirmedPrice)) {
+          setAuction((prev) => (prev ? { ...prev, currentHighestBid: confirmedPrice } : prev));
+        }
 
-          // Mark previous bids as outbid
-          const updatedBids = [
-            newBid,
-            ...(prev.bids || []).map((b) => ({ ...b, isWinning: false, badge: 'Outbid' })),
-          ];
-
-          return {
-            ...prev,
-            currentHighestBid: amount,
-            bids: updatedBids,
-          };
-        });
-
-        setSuccessFeedback(`Bid placed successfully for ${formatVND(amount)}! You are currently the highest bidder.`);
+        setSuccessFeedback(`Đặt giá thành công ở mức ${formatVND(amount)}! Bạn hiện là người trả giá cao nhất.`);
         setTimeout(() => setSuccessFeedback(null), 5000);
       }
     } catch (err) {
-      setBidError(err.message || 'Failed to place bid. Please try again.');
+      setBidError(err.message || 'Không thể đặt giá thầu. Vui lòng thử lại.');
     } finally {
       setIsPlacingBid(false);
+      // Đồng bộ ngay giá/sổ cái/thời gian gia hạn từ server thay vì tự dựng dữ liệu cục bộ
+      refresh();
     }
   };
 
+  const handleDeposit = async () => {
+    if (!auction) return;
+    const token = getAccessToken();
+    if (!token) {
+      const redirectPath = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      if (window.nexusNavigate) {
+        window.nexusNavigate(redirectPath);
+      } else {
+        window.location.assign(redirectPath);
+      }
+      return;
+    }
+    setIsDepositing(true);
+    setDepositError(null);
+    try {
+      await depositAuction(auction.id);
+      setAuction((prev) => (prev ? { ...prev, myDepositStatus: 'HELD' } : prev));
+      setSuccessFeedback('Ký quỹ đặt cọc thành công! Bạn đã đủ điều kiện tham gia đấu giá.');
+      setTimeout(() => setSuccessFeedback(null), 5000);
+      refresh();
+    } catch (err) {
+      const msg = err.message || '';
+      if (msg.includes('insufficient') || msg.includes('số dư') || msg.includes('DEPOSIT_FAILED')) {
+        setDepositError('Số dư ví của bạn không đủ để đặt cọc. Vui lòng nạp thêm tiền vào ví.');
+      } else {
+        setDepositError(msg || 'Không thể đặt cọc. Vui lòng kiểm tra lại ví cá nhân.');
+      }
+    } finally {
+      setIsDepositing(false);
+    }
+  };
+
+  const handleBuyNow = async (price) => {
+    if (!auction) return;
+    return handlePlaceBid(price || auction.buyNowPrice);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans">
+        <CatalogHeader cartCount={2} />
+        <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-20 flex-grow flex flex-col items-center justify-center text-center gap-4">
+          <div className="w-12 h-12 rounded-full border-3 border-brand border-t-transparent animate-spin" />
+          <p className="text-sm font-semibold text-secondary">Đang tải thông tin phòng đấu giá...</p>
+        </main>
+        <CatalogFooter />
+      </div>
+    );
+  }
+
+  if (!auction) {
+    return (
+      <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans">
+        <CatalogHeader cartCount={2} />
+        <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-20 flex-grow flex items-center justify-center">
+          <div className="bg-surface-container-lowest border border-surface-container-high rounded-2xl p-8 sm:p-12 max-w-md w-full text-center space-y-4 shadow-2xs">
+            <div className="w-16 h-16 rounded-full bg-surface-container flex items-center justify-center text-secondary mx-auto">
+              <span className="material-symbols-outlined text-[32px]">gavel</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-on-surface">
+              Không tìm thấy phiên đấu giá
+            </h1>
+            <p className="text-xs sm:text-sm text-secondary leading-relaxed">
+              Phiên đấu giá không tồn tại hoặc đã kết thúc
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => handleNavigate('/auctions')}
+                className="px-6 py-3 bg-brand hover:bg-brand-hover text-white text-xs sm:text-sm font-bold rounded-xl transition-colors inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                <span>Quay lại danh sách đấu giá</span>
+              </button>
+            </div>
+          </div>
+        </main>
+        <CatalogFooter />
+      </div>
+    );
+  }
+
+  const specsList = buildAuctionSpecs(auction);
+  const firstRowSpecs = specsList.slice(0, 4);
+  const fifthSpec = specsList[4];
+  const heroBgImage =
+    auction.images?.[0]?.url ||
+    (typeof auction.images?.[0] === 'string' ? auction.images[0] : null) ||
+    auction.thumbnail ||
+    'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1000&q=80';
+  const secondBgImage =
+    auction.images?.[1]?.url ||
+    (typeof auction.images?.[1] === 'string' ? auction.images[1] : null) ||
+    heroBgImage;
+  const bidHistory = Array.isArray(auction.bids)
+    ? auction.bids
+    : Array.isArray(auction.recentBids)
+      ? auction.recentBids
+      : [];
+  const visibleBidHistory = bidHistory.slice(0, bidSize);
+  const totalRecordedBids = Math.max(auction.bidCount ?? 0, bidHistory.length);
+  const visibleMyBids = myBids.slice(0, myBidSize);
+  const baseStartingPrice = auction.startingPrice ?? auction.startingBid ?? 0;
+  const currentHighestPrice =
+    auction.currentHighestBid ?? auction.currentBid ?? baseStartingPrice;
+  const uniqueBiddersFromHistory = new Set(
+    bidHistory.map((b) => b.bidderId || b.bidderName).filter(Boolean)
+  ).size;
+  const bidderCount =
+    auction.bidderCount ??
+    auction.uniqueBidderCount ??
+    (uniqueBiddersFromHistory > 0
+      ? uniqueBiddersFromHistory
+      : auction.bidCount ?? bidHistory.length ?? 0);
+  const viewerCount =
+    auction.viewCount ??
+    auction.viewsCount ??
+    auction.viewerCount ??
+    auction.watchersCount ??
+    auction.watcherCount ??
+    0;
+
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans selection:bg-primary-fixed selection:text-on-primary-fixed">
+    <div
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+      className="bg-surface text-on-surface h-screen overflow-hidden flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed"
+    >
       {/* 1. Top Navigation Bar */}
       <CatalogHeader cartCount={2} />
 
-      {/* 2. Top Status Bar */}
-      <AuctionTopStatusBar auction={auction} />
-
-      {/* 3. Main Live Auction Room Canvas */}
-      <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-6 flex-grow">
-        {/* Breadcrumb Navigation */}
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center space-x-2 text-xs sm:text-sm text-secondary mb-4 flex-wrap"
-        >
-          <a href="/" className="hover:text-on-surface transition-colors">
-            Home
-          </a>
-          <span className="text-secondary/50">/</span>
-          <a href="/auctions" className="hover:text-on-surface transition-colors">
-            Live Auctions
-          </a>
-          <span className="text-secondary/50">/</span>
-          <span className="text-secondary">{auction?.category || 'Haute Horology & Timepieces'}</span>
-          <span className="text-secondary/50">/</span>
-          <span className="text-on-surface font-semibold truncate max-w-xs md:max-w-none">
-            {auction?.title || 'Aether Chrono-01 Tourbillon'}
-          </span>
-        </nav>
-
-        {/* Hero Lot Header: Title, Subtitle, Lot Code & Estimate Range */}
-        <div className="mb-6 pb-6 border-b border-surface-container-high flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5 max-w-3xl">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded bg-surface-container-high font-mono text-xs font-bold text-on-surface">
-                {auction?.lotCode || 'LOT #4092'}
+      {/* 2. Main Live Auction Room Scrollable Canvas (animated smooth section glide below header) */}
+      <main
+        ref={mainContentRef}
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain w-full"
+      >
+        {connection === 'reconnecting' && (
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <div
+              role="status"
+              className="mt-4 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px] text-amber-600 animate-spin">
+                sync_problem
               </span>
-              <span className="text-xs uppercase tracking-wider font-semibold text-secondary">
-                {auction?.category || 'Haute Horology & Timepieces'}
-              </span>
-              <span className="text-secondary/50 hidden sm:inline">•</span>
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-semibold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
-                <span>WOSTEP Inspected • Mint 100%</span>
-              </span>
+              <span>Mất kết nối máy chủ đấu giá, đang thử đồng bộ lại. Giá hiển thị có thể chưa mới nhất.</span>
             </div>
-
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-on-surface tracking-tight">
-              {auction?.title || 'Aether Chrono-01 Flying Tourbillon (Prototype No. 1)'}
-            </h1>
-
-            <p className="text-sm sm:text-base text-secondary">
-              {auction?.subtitle || 'Single-Piece Prototype • Grade 5 Titanium • 60-Second Flying Tourbillon'}
-            </p>
           </div>
-
-          <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-3.5 sm:p-4 text-left md:text-right shrink-0 shadow-2xs self-start md:self-auto">
-            <span className="text-xs font-medium text-secondary block">
-              Auction Estimate
-            </span>
-            <div className="text-base sm:text-lg font-bold text-on-surface tabular-nums">
-              {formatVND(auction?.estimateMin || 30000000)} – {formatVND(auction?.estimateMax || 45000000)}
-            </div>
-            <span className="text-[11px] text-secondary/80 block mt-0.5">
-              Starting Bid:{' '}
-              <strong className="text-on-surface font-semibold">
-                {formatVND(auction?.startingPrice || 25000000)}
-              </strong>
-            </span>
-          </div>
-        </div>
-
-        {/* Two-Column Split Architecture (7 Cols : 5 Cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT COLUMN: Asset Overview, Gallery, Certificate & Specs (7 Cols) */}
-          <div className="lg:col-span-7 space-y-6">
-            <AuctionMediaViewer images={auction?.images} />
-
-            <AuctionCertificateCard certificate={auction?.certificate} />
-
-            <AuctionSellerCard seller={auction?.seller} />
-
-            <AuctionSpecsAndProvenance
-              description={auction?.description}
-              specifications={auction?.specifications}
-              provenance={auction?.provenance}
-            />
-          </div>
-
-          {/* RIGHT COLUMN: Live Bidding Cockpit & Ledger (5 Cols) */}
-          <div className="lg:col-span-5 sticky top-36 space-y-6">
-            <LiveBiddingCockpit
-              auction={auction}
-              onPlaceBid={handlePlaceBid}
-              isPlacingBid={isPlacingBid}
-              error={bidError}
-              successFeedback={successFeedback}
-            />
-          </div>
-        </div>
-
-        {/* 4. Upcoming Lots in This Auction Session */}
-        {auction?.upcomingLots && auction.upcomingLots.length > 0 && (
-          <section className="mt-14 pt-8 border-t border-surface-container-high">
-            <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-              <div>
-                <h3 className="text-lg sm:text-xl font-bold text-on-surface">
-                  Upcoming Lots in This Session
-                </h3>
-                <p className="text-xs sm:text-sm text-secondary mt-0.5">
-                  Curated lots scheduled for bidding immediately following the conclusion of this lot
-                </p>
-              </div>
-              <a
-                href="/products"
-                className="text-xs sm:text-sm font-semibold text-brand hover:text-brand-dark flex items-center gap-1"
-              >
-                <span>View Full Catalog</span>
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </a>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-              {auction.upcomingLots.map((lot) => (
-                <div
-                  key={lot.id}
-                  className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden hover:shadow-md transition-shadow flex flex-col justify-between"
-                >
-                  <div className="relative aspect-4/3 bg-surface-container-low overflow-hidden">
-                    <img
-                      src={lot.thumbnail}
-                      alt={lot.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur text-[11px] font-mono font-bold text-on-surface border border-surface-container-high">
-                      {lot.lotCode}
-                    </span>
-                    <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-medium">
-                      {lot.startsIn}
-                    </span>
-                  </div>
-
-                  <div className="p-4 space-y-2">
-                    <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
-                      {lot.category}
-                    </span>
-                    <h4 className="text-sm font-semibold text-on-surface line-clamp-1" title={lot.title}>
-                      {lot.title}
-                    </h4>
-                    <div className="flex justify-between items-baseline pt-2 border-t border-surface-container-high">
-                      <span className="text-[11px] text-secondary">Starting Bid:</span>
-                      <span className="text-sm font-bold text-on-surface font-sans">
-                        {formatVND(lot.currentBid)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
         )}
 
-        {/* 5. Escrow Trust Standards Module */}
-        <section className="mt-12 bg-surface-container-low/60 border border-surface-container-high rounded-2xl p-6 sm:p-8">
-          <h3 className="text-base sm:text-lg font-bold text-on-surface mb-4 text-center sm:text-left">
-            NEXUS Escrow Custody &amp; Bidding Standards
+        {/* PHẦN (1): Ảnh sản phẩm + Title & Description đè lên khung + Giá animation góc dưới phải */}
+        <section
+          aria-label="Hình ảnh sản phẩm đấu giá"
+          className="w-full min-h-full flex flex-col justify-center py-4 sm:py-6"
+        >
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <AuctionMediaViewer
+              images={auction.images}
+              title={auction.title}
+              description={
+                auction.description ||
+                'Vật phẩm tuyển chọn đã qua kiểm định nguồn gốc độc lập và được bảo vệ ký quỹ NEXUS.'
+              }
+              startingPrice={baseStartingPrice}
+              currentPrice={currentHighestPrice}
+              viewerCount={viewerCount}
+              bidderCount={bidderCount}
+            />
+          </div>
+        </section>
+
+        {/* PHẦN (2): Trái dùng ảnh thứ 2 làm background + tối đa 5 thông số (tối đa 4/dòng, không cắt chữ) | Phải trong suốt không viền */}
+        <section
+          aria-label="Thông số nổi bật và đặt giá"
+          className="w-full min-h-full flex items-center py-6 sm:py-8"
+        >
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <ScrollRevealSection scrollRootRef={mainContentRef} className="w-full">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                {/* Left: 2nd product image background + max 5 specs overlaid (max 4 per row, full wrap) */}
+                <div className="lg:col-span-6 relative rounded-2xl overflow-hidden min-h-[380px] flex flex-col justify-end p-5 sm:p-6">
+                  <img
+                    src={secondBgImage}
+                    alt={auction.title}
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/30"
+                  />
+
+                  <div className="relative z-10 space-y-3 text-white">
+                    <div>
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-white/75 block">
+                        {auction.lotCode || 'LÔ ĐẤU GIÁ'} • {auction.category || 'Vật phẩm sưu tầm'}
+                      </span>
+                      <h2 className="text-lg sm:text-xl font-bold leading-snug mt-0.5 break-words">
+                        {auction.title}
+                      </h2>
+                    </div>
+
+                    {/* Row 1: tối đa 4 thuộc tính, xuống dòng đầy đủ không cắt chữ */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {firstRowSpecs.map((spec) => (
+                        <div
+                          key={spec.label}
+                          className="rounded-xl bg-black/35 backdrop-blur-xs p-2.5 space-y-1"
+                        >
+                          <div className="flex items-start gap-1.5 text-[11px] text-white/75">
+                            <span className="material-symbols-outlined text-[14px] text-brand shrink-0 mt-0.5">
+                              {spec.icon}
+                            </span>
+                            <span className="break-words whitespace-normal leading-snug">
+                              {spec.label}
+                            </span>
+                          </div>
+                          <div className="text-xs sm:text-sm font-semibold text-white break-words whitespace-normal leading-snug">
+                            {spec.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Row 2: thuộc tính thứ 5 + nút xem thêm bảng chi tiết */}
+                    {(fifthSpec || specsList.length > 5) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-stretch">
+                        {fifthSpec && (
+                          <div className="sm:col-span-3 rounded-xl bg-black/35 backdrop-blur-xs p-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-xs text-white/80">
+                              <span className="material-symbols-outlined text-[15px] text-brand shrink-0">
+                                {fifthSpec.icon}
+                              </span>
+                              <span className="break-words whitespace-normal">{fifthSpec.label}:</span>
+                            </div>
+                            <span className="text-xs sm:text-sm font-semibold text-white break-words whitespace-normal">
+                              {fifthSpec.value}
+                            </span>
+                          </div>
+                        )}
+
+                        {specsList.length > 5 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            aria-label="Xem thêm thông số sản phẩm"
+                            onClick={scrollToSpecs}
+                            className="h-auto min-h-[42px] rounded-xl bg-black/35 hover:bg-black/55 text-white border-0 flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[20px] text-brand">more_horiz</span>
+                            <span className="text-xs font-medium text-white/90">Xem thêm</span>
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: Transparent Live Bidding Cockpit + Settlement Card */}
+                <div className="lg:col-span-6 space-y-4">
+                  <LiveBiddingCockpit
+                    auction={auction}
+                    onPlaceBid={handlePlaceBid}
+                    onBuyNow={handleBuyNow}
+                    onDeposit={handleDeposit}
+                    isPlacingBid={isPlacingBid}
+                    isDepositing={isDepositing}
+                    depositError={depositError}
+                    error={bidError}
+                    successFeedback={successFeedback}
+                    transparent
+                  />
+
+                  {auctionClosed && (settlementLoading || settlement) && (
+                    <Suspense fallback={null}>
+                      <AuctionSettlementCard
+                        settlement={settlement}
+                        loading={settlementLoading}
+                        onNavigate={handleNavigate}
+                      />
+                    </Suspense>
+                  )}
+                </div>
+              </div>
+            </ScrollRevealSection>
+          </div>
+        </section>
+
+        {/* PHẦN (3): Toàn bộ phần Thông số chi tiết + Lịch sử đặt giá dùng ảnh nền trải full width & height thiết bị */}
+        <section
+          ref={specsSectionRef}
+          id="auction-specs-table"
+          aria-label="Bảng thông số kỹ thuật chi tiết"
+          className="relative w-full min-h-full overflow-hidden flex flex-col justify-center py-8 sm:py-10"
+        >
+          <img
+            src={heroBgImage}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover blur-lg opacity-30 scale-105 pointer-events-none select-none"
+          />
+
+          <div className="relative z-10 w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 space-y-8">
+            <ScrollRevealSection scrollRootRef={mainContentRef}>
+                <div className="bg-transparent space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h2 className="text-lg sm:text-xl font-bold text-on-surface">
+                      Thông số kỹ thuật chi tiết
+                    </h2>
+                    <span className="text-xs text-secondary font-medium">
+                      {specsList.length} hạng mục thông số
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-on-surface/10 bg-transparent">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm bg-transparent">
+                      <thead>
+                        <tr className="border-b border-on-surface/15 text-secondary">
+                          <th className="py-3 px-4 font-semibold w-1/3">Thông số</th>
+                          <th className="py-3 px-4 font-semibold">Giá trị chi tiết</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-on-surface/10">
+                        {specsList.map((spec) => (
+                          <tr key={spec.label} className="hover:bg-on-surface/5 transition-colors">
+                            <td className="py-3 px-4 font-medium text-secondary flex items-center gap-2">
+                              <span className="material-symbols-outlined text-[16px] text-brand shrink-0">
+                                {spec.icon}
+                              </span>
+                              <span className="break-words whitespace-normal">{spec.label}</span>
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-on-surface break-words whitespace-normal">
+                              {spec.value}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </ScrollRevealSection>
+          </div>
+        </section>
+
+        {/* PHẦN (4): Lịch sử đặt giá là một section riêng full width & height thiết bị */}
+        <section
+          id="auction-bid-history"
+          aria-label="Khu vực lịch sử đặt giá"
+          className="relative w-full min-h-full overflow-hidden flex flex-col justify-start pt-10 sm:pt-14 pb-10"
+        >
+          <img
+            src={secondBgImage}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover blur-lg opacity-25 scale-105 pointer-events-none select-none"
+          />
+
+          <div className="relative z-10 w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+              {/* Transparent Bid History with Horizontal Dividers & Price Difference */}
+              <ScrollRevealSection scrollRootRef={mainContentRef} className="relative z-10">
+                <div aria-label="Lịch sử đặt giá" className="bg-transparent space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                      <h2 className="text-lg sm:text-xl font-bold text-on-surface">
+                        Lịch sử đặt giá
+                      </h2>
+                      <span className="text-xs sm:text-sm text-secondary tabular-nums">
+                        {bidHistoryTab === 'MY_BIDS'
+                          ? `${myBids.length} lượt đặt giá cá nhân`
+                          : `${totalRecordedBids} lượt đặt giá được ghi nhận`}
+                      </span>
+                    </div>
+
+                    <Tabs
+                      value={bidHistoryTab}
+                      onValueChange={handleBidTabChange}
+                      className="w-auto"
+                    >
+                      <TabsList className="bg-surface-container-low/95 border-line">
+                        <TabsTrigger
+                          value="LATEST"
+                          className="text-xs font-semibold"
+                        >
+                          Mới nhất
+                        </TabsTrigger>
+                        <TabsTrigger
+                          value="MY_BIDS"
+                          className="text-xs font-semibold"
+                        >
+                          Lịch sử đặt giá
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </div>
+
+                  {bidHistoryTab === 'MY_BIDS' ? (
+                    isLoadingMyBids ? (
+                      <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15">
+                        Đang tải lịch sử đặt giá của bạn...
+                      </div>
+                    ) : myBidsError ? (
+                      <div className="py-8 text-center space-y-2 border-y border-dashed border-on-surface/15">
+                        <p className="text-sm text-secondary">{myBidsError}</p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleNavigate('/bids')}
+                          className="text-xs font-semibold"
+                        >
+                          Xem trang lịch sử cá nhân
+                        </Button>
+                      </div>
+                    ) : myBids.length === 0 ? (
+                      <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15">
+                        Bạn chưa có lượt đặt giá nào cho sản phẩm này.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-on-surface/15 border-y border-on-surface/15 bg-transparent">
+                        {visibleMyBids.map((bid, idx) => {
+                          const statusLabel =
+                            bid.status === 'WINNING'
+                              ? 'Đang dẫn đầu'
+                              : bid.status === 'OUTBID'
+                                ? 'Bị vượt giá'
+                                : bid.status === 'WON'
+                                  ? 'Đã thắng'
+                                  : 'Không trúng';
+                          const statusVariant =
+                            bid.status === 'WINNING'
+                              ? 'success'
+                              : bid.status === 'OUTBID'
+                                ? 'warning'
+                                : bid.status === 'WON'
+                                  ? 'warm'
+                                  : 'secondary';
+                          return (
+                            <div
+                              key={bid.id || `my-bid-${idx}`}
+                              className="py-3.5 px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-transparent"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-semibold text-on-surface truncate">
+                                    {bid.productName}
+                                  </span>
+                                  <Badge variant={statusVariant}>{statusLabel}</Badge>
+                                </div>
+                                <span className="text-xs text-secondary tabular-nums block">
+                                  {bid.placedAt
+                                    ? new Date(bid.placedAt).toLocaleString('vi-VN')
+                                    : 'Vừa xong'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center sm:flex-col sm:items-end justify-between gap-1">
+                                <span className="text-sm sm:text-base font-bold text-on-surface tabular-nums">
+                                  {formatVND(bid.amount ?? 0)}
+                                </span>
+                                {bid.auctionId && bid.auctionId !== auctionId && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleNavigate(`/auctions/${bid.auctionId}`)}
+                                    className="h-auto px-2 py-0.5 text-xs font-semibold text-brand"
+                                  >
+                                    Xem phiên
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : bidHistory.length === 0 ? (
+                    <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15 bg-transparent">
+                      Chưa có lượt đặt giá nào. Hãy là người đầu tiên mở giá cho phiên đấu giá này.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-on-surface/15 border-y border-on-surface/15 bg-transparent">
+                      {visibleBidHistory.map((bid, idx) => {
+                        const prevAmount =
+                          idx < bidHistory.length - 1
+                            ? bidHistory[idx + 1]?.amount ?? baseStartingPrice
+                            : baseStartingPrice;
+                        const diffAmount = Math.max(0, (bid.amount ?? 0) - prevAmount);
+                        const isHighest = idx === 0;
+
+                        return (
+                          <div
+                            key={bid.id || `${bid.bidderName}-${bid.amount}-${idx}`}
+                            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
+                              isHighest
+                                ? 'my-1.5 px-3.5 py-4 rounded-xl bg-white border border-red-300 shadow-sm'
+                                : 'py-3.5 px-1 bg-transparent'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                                  isHighest
+                                    ? 'bg-red-600 text-white ring-2 ring-red-400/50 shadow-xs'
+                                    : 'bg-on-surface/10 text-secondary'
+                                }`}
+                              >
+                                #{totalRecordedBids - idx}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span
+                                    className={`truncate ${
+                                      isHighest
+                                        ? 'text-sm sm:text-base font-bold text-on-surface'
+                                        : 'text-sm font-semibold text-on-surface'
+                                    }`}
+                                  >
+                                    {bid.bidderName || 'Nhà sưu tầm ẩn danh'}
+                                  </span>
+                                  {isHighest && (
+                                    <Badge variant="destructive" className="text-[10px] font-bold">
+                                      Dẫn đầu
+                                    </Badge>
+                                  )}
+                                </div>
+                                <span className="text-xs text-secondary tabular-nums">
+                                  {formatBidTimestamp(bid)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-baseline sm:flex-col sm:items-end justify-between gap-1 pl-10 sm:pl-0">
+                              <span
+                                className={`tabular-nums ${
+                                  isHighest
+                                    ? 'text-lg sm:text-xl font-extrabold text-red-600 tracking-tight'
+                                    : 'text-xs sm:text-sm font-medium text-neutral-500'
+                                }`}
+                              >
+                                {formatVND(bid.amount ?? 0)}
+                              </span>
+                              <span className="text-xs font-medium text-emerald-700 tabular-nums">
+                                {diffAmount > 0 ? `+${formatVND(diffAmount)} so với lượt trước` : 'Giá khởi điểm'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {bidHistoryTab === 'LATEST' &&
+                    (bidHistory.length > visibleBidHistory.length ||
+                      totalRecordedBids > visibleBidHistory.length) && (
+                    <div className="pt-2 flex justify-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isLoadingBids}
+                        onClick={() => handleLoadMoreRoomBids(bidSize + BID_PAGE_STEP)}
+                        className="text-xs font-semibold"
+                      >
+                        {isLoadingBids ? 'Đang tải...' : 'Xem thêm lượt đặt giá'}
+                      </Button>
+                    </div>
+                  )}
+
+                  {bidHistoryTab === 'MY_BIDS' && myBids.length > visibleMyBids.length && (
+                    <div className="pt-2 flex justify-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setMyBidSize((prev) => prev + BID_PAGE_STEP)}
+                        className="text-xs font-semibold"
+                      >
+                        Xem thêm lượt đặt giá
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </ScrollRevealSection>
+          </div>
+        </section>
+
+        {/* PHẦN CUỐI (4): Liquid Glass Seller + Tiêu chuẩn ký quỹ bảo chứng NEXUS (nền trong suốt) + Footer */}
+        <section
+          aria-label="Người bán và tiêu chuẩn NEXUS"
+          className="w-full min-h-full flex flex-col justify-between pt-6 sm:pt-8 space-y-8"
+        >
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <ScrollRevealSection scrollRootRef={mainContentRef} className="space-y-8">
+              <div aria-label="Thông tin người bán">
+                <Suspense fallback={null}>
+                  <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
+                </Suspense>
+              </div>
+
+              <div className="bg-transparent py-4 space-y-5">
+          <h3 className="text-base sm:text-lg font-bold text-on-surface text-center sm:text-left">
+            Tiêu chuẩn ký quỹ bảo chứng &amp; Đấu giá NEXUS
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-surface-container-lowest border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm shadow-2xs">
+              <div className="w-10 h-10 rounded-full border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm">
                 1
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-on-surface">Transparent Live Bidding</h4>
+                <h4 className="text-sm font-semibold text-on-surface">Đấu giá trực tuyến minh bạch</h4>
                 <p className="text-xs text-secondary mt-1 leading-relaxed">
-                  All floor bids are synchronized in real time. Dynamic anti-sniping protection automatically extends the clock on last-second bids.
+                  Mọi lượt đặt giá trên sàn đều được đồng bộ thời gian thực. Cơ chế chống giật thầu phút chót tự động gia hạn đồng hồ khi có lượt trả giá sát giờ.
                 </p>
               </div>
             </div>
 
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-surface-container-lowest border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm shadow-2xs">
+              <div className="w-10 h-10 rounded-full border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm">
                 2
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-on-surface">Escrow Custody Protection</h4>
+                <h4 className="text-sm font-semibold text-on-surface">Bảo vệ ký quỹ độc lập</h4>
                 <p className="text-xs text-secondary mt-1 leading-relaxed">
-                  Winning bid amounts are held in neutral escrow vaulting and never settled directly to sellers before authenticated receipt.
+                  Khoản tiền trúng thầu được phong tỏa an toàn trong tài khoản ký quỹ trung gian và chỉ giải ngân cho người bán sau khi người mua xác nhận vật phẩm.
                 </p>
               </div>
             </div>
 
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-surface-container-lowest border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm shadow-2xs">
+              <div className="w-10 h-10 rounded-full border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm">
                 3
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-on-surface">48-Hour Inspection &amp; Release</h4>
+                <h4 className="text-sm font-semibold text-on-surface">48 giờ đồng kiểm &amp; Giải ngân</h4>
                 <p className="text-xs text-secondary mt-1 leading-relaxed">
-                  Every collector is granted 48 hours upon physical receipt to verify authenticity and mechanical operation before settlement release.
+                  Mỗi nhà sưu tầm có trọn 48 giờ kể từ khi nhận hàng thực tế để kiểm tra tính xác thực và tình trạng vận hành trước khi hoàn tất thanh toán.
                 </p>
               </div>
             </div>
+              </div>
+              </div>
+            </ScrollRevealSection>
           </div>
+
+          {/* Shared Master Footer */}
+          <CatalogFooter />
         </section>
       </main>
 
-      {/* 6. Shared Master Footer */}
-      <CatalogFooter />
+      {/* Floating Messaging Widget at Bottom-Right Corner */}
+      <Suspense fallback={null}>
+        <FloatingAuctionChat seller={auction.seller} auctionId={auction.id} />
+      </Suspense>
     </div>
   );
 };

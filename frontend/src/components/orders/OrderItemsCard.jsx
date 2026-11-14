@@ -1,92 +1,121 @@
-export const OrderItemsCard = ({ items }) => {
+import { formatVND } from '../../utils/currency';
+import { toProductPath } from '../../utils/productSlug';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Badge,
+  Separator,
+} from '../ui';
+
+export const OrderItemsCard = ({ items = [] }) => {
+  const safeItems = Array.isArray(items) ? items : [];
+
+  const handleNavigateProduct = (productId, productName) => {
+    if (!productId) return;
+    const url = toProductPath(productName, productId);
+    if (window.nexusNavigate) {
+      window.nexusNavigate(url);
+    } else {
+      window.location.assign(url);
+    }
+  };
+
   return (
-    <div className="bg-white border border-line rounded-xl p-6 shadow-xs space-y-6">
-      <div className="flex items-center justify-between pb-3 border-b border-line">
-        <h2 className="text-base sm:text-lg font-bold text-ink flex items-center gap-2">
-          <span className="material-symbols-outlined text-brand">inventory</span>
-          <span>Purchased Lots & Items ({items.length})</span>
-        </h2>
-        <span className="text-xs text-muted">Direct Settlement</span>
-      </div>
+    <Card className="font-sans">
+      <CardHeader className="py-4 px-5 md:px-6">
+        <CardTitle className="flex items-center gap-2 font-bold">
+          <span className="material-symbols-outlined text-primary">inventory</span>
+          <span>Sản phẩm trong đơn hàng ({safeItems.length})</span>
+        </CardTitle>
+        <Badge variant="secondary" className="w-fit text-[11px]">
+          Bảo chứng giao dịch NEXUS Escrow
+        </Badge>
+      </CardHeader>
 
-      <div className="space-y-6">
-        {items.map((item, index) => (
-          <div
-            key={item.id}
-            className={`flex flex-col sm:flex-row gap-5 ${
-              index !== items.length - 1 ? 'pb-6 border-b border-line' : ''
-            }`}
-          >
-            {/* Thumbnail */}
-            <div className="w-full sm:w-32 sm:h-32 bg-surface border border-line rounded-lg overflow-hidden shrink-0 flex items-center justify-center p-2 group">
-              <img
-                src={item.image}
-                alt={item.title}
-                className="w-full h-full object-cover object-center rounded transition-transform duration-200 group-hover:scale-105"
-                loading="lazy"
-              />
-            </div>
+      <CardContent className="space-y-5">
+        {safeItems.map((item, index) => {
+          const priceValue = item.unitPrice ?? item.price ?? item.subtotal ?? 0;
+          const img =
+            item.image ||
+            item.imageUrl ||
+            item.productImageUrl ||
+            'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80';
+          const title = item.title || item.productName || 'Sản phẩm';
+          const sku = item.skuCode || item.lotNumber || null;
 
-            {/* Item Details */}
-            <div className="flex-grow space-y-2">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="inline-block text-[11px] font-bold text-primary uppercase tracking-wider bg-surface-container px-2 py-0.5 rounded mb-1">
-                    Lot #{item.lotNumber}
-                  </span>
-                  <h3 className="text-sm sm:text-base font-bold text-ink leading-snug">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs text-muted mt-0.5">{item.subtitle}</p>
+          return (
+            <div key={item.id || index} className="space-y-5">
+              <div className="flex flex-col sm:flex-row gap-4 sm:gap-5">
+                {/* Thumbnail */}
+                <div
+                  onClick={() => item.productId && handleNavigateProduct(item.productId, title)}
+                  className={`w-full sm:w-28 sm:h-28 bg-surface-container-low border border-line rounded-xl overflow-hidden shrink-0 flex items-center justify-center p-2 group ${
+                    item.productId ? 'cursor-pointer hover:border-primary' : ''
+                  }`}
+                  title={item.productId ? 'Xem chi tiết sản phẩm' : undefined}
+                >
+                  <img
+                    src={img}
+                    alt={title}
+                    className="w-full h-full object-cover object-center rounded-lg transition-transform duration-200 group-hover:scale-105"
+                    loading="lazy"
+                  />
                 </div>
-                <div className="text-right shrink-0">
-                  <div className="text-sm sm:text-base font-bold text-ink tabular-nums">
-                    ${item.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+
+                {/* Item Details */}
+                <div className="flex-grow space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      {sku && (
+                        <Badge
+                          variant="warm"
+                          className="rounded-md px-2 py-0.5 text-[10px] uppercase tracking-wider font-bold"
+                        >
+                          SKU: {sku}
+                        </Badge>
+                      )}
+                      <h3
+                        onClick={() => item.productId && handleNavigateProduct(item.productId, title)}
+                        className={`text-sm sm:text-base font-bold text-on-surface leading-snug ${
+                          item.productId ? 'cursor-pointer hover:text-primary hover:underline' : ''
+                        }`}
+                      >
+                        {title}
+                      </h3>
+                      {(item.variantName || item.subtitle) && (
+                        <p className="text-xs text-secondary">
+                          {item.variantName ? `Phân loại: ${item.variantName}` : item.subtitle}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-sm sm:text-base font-bold tabular-nums text-primary">
+                        {formatVND(priceValue)}
+                      </div>
+                      <div className="text-xs text-secondary">
+                        Số lượng: x{item.quantity || 1}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-muted">{item.priceLabel}</div>
-                </div>
-              </div>
 
-              {/* Consignor & Attributes */}
-              {item.consignor && (
-                <div className="pt-1 flex flex-wrap items-center gap-y-1 gap-x-3 text-xs text-muted">
-                  <span>
-                    Consigned by: <strong className="text-ink">{item.consignor}</strong>
-                  </span>
-                  {item.consignorScore && (
-                    <span className="inline-flex items-center text-[10px] font-semibold text-primary bg-surface-container px-1.5 py-0.5 rounded">
-                      Score: {item.consignorScore}
+                  <Separator className="border-dashed bg-transparent border-t border-line" />
+
+                  <div className="flex items-center justify-between text-xs text-secondary">
+                    <span>Thành tiền:</span>
+                    <span className="font-semibold text-on-surface tabular-nums">
+                      {formatVND(item.subtotal || priceValue * (item.quantity || 1))}
                     </span>
-                  )}
-                  <span>• Qty: {item.quantity}</span>
+                  </div>
                 </div>
-              )}
-
-              {/* Trust Badges */}
-              <div className="pt-2 flex flex-wrap items-center gap-2">
-                {(item.sealNumber || item.vaultSeal) && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink bg-surface border border-outline-variant px-2.5 py-1 rounded">
-                    <span className="material-symbols-outlined text-xs text-brand">lock</span>
-                    Security Seal: #{item.sealNumber || item.vaultSeal}
-                  </span>
-                )}
-                {item.provenanceCard && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink bg-surface border border-line px-2.5 py-1 rounded">
-                    <span className="material-symbols-outlined text-xs text-primary">verified</span>
-                    NFC Authenticity Card Included
-                  </span>
-                )}
-                {item.packagingNote && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-on-surface-variant bg-surface px-2.5 py-1 rounded border border-line">
-                    <span className="material-symbols-outlined text-xs">inventory_2</span>
-                    {item.packagingNote}
-                  </span>
-                )}
               </div>
+
+              {index !== safeItems.length - 1 && <Separator />}
             </div>
-          </div>
-        ))}
-      </div>
-    </div>
+          );
+        })}
+      </CardContent>
+    </Card>
   );
 };

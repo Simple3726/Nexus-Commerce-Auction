@@ -40,13 +40,13 @@ function ResetPasswordPage() {
     setSuccessMessage(null)
 
     if (!email) {
-      setErrorMessage('Missing recovery email. Please restart the password recovery process.')
+      setErrorMessage('Thiếu thông tin email khôi phục. Vui lòng thực hiện lại quy trình quên mật khẩu.')
       setIsSubmitting(false)
       return
     }
 
     if (!code) {
-      setErrorMessage('Missing 6-digit verification code. Please restart the recovery process.')
+      setErrorMessage('Thiếu mã xác thực 6 chữ số. Vui lòng thực hiện lại quy trình khôi phục.')
       setIsSubmitting(false)
       return
     }
@@ -58,7 +58,7 @@ function ResetPasswordPage() {
         newPassword,
       })
 
-      setSuccessMessage('Password reset successfully! Redirecting to login...')
+      setSuccessMessage('Đặt lại mật khẩu thành công! Đang chuyển đến trang đăng nhập...')
       sessionStorage.removeItem('pending_verification_email')
       sessionStorage.removeItem('pending_verification_code')
       clearOtpExpiry()
@@ -72,13 +72,13 @@ function ResetPasswordPage() {
       }, 1000)
     } catch (err) {
       if (err.code === 'USR_RESET_CODE_EXPIRED') {
-        setErrorMessage('Verification code has expired. Please request a new one.')
+        setErrorMessage('Mã xác thực đã hết hạn. Vui lòng yêu cầu mã mới.')
       } else if (err.code === 'USR_RESET_CODE_INVALID') {
-        setErrorMessage('Invalid verification code. Please check your code or request a new one.')
+        setErrorMessage('Mã xác thực không hợp lệ. Vui lòng kiểm tra lại hoặc yêu cầu mã mới.')
       } else if (err.code === 'USR_PASSWORD_SAME_AS_OLD') {
-        setErrorMessage('New password must be different from your old password.')
+        setErrorMessage('Mật khẩu mới phải khác với mật khẩu cũ của bạn.')
       } else {
-        setErrorMessage(err.message || 'Failed to update password. Please try again.')
+        setErrorMessage(err.message || 'Không thể cập nhật mật khẩu. Vui lòng thử lại.')
       }
     } finally {
       setIsSubmitting(false)
@@ -86,10 +86,10 @@ function ResetPasswordPage() {
   }
 
   const checklistItems = [
-    { label: 'At least 8 characters', valid: ruleLength },
-    { label: 'At least 1 uppercase & lowercase letter', valid: ruleCasing },
-    { label: 'Contains a number or special character', valid: ruleSpecial },
-    { label: 'Not an easily guessable password', valid: ruleUnique },
+    { label: 'Tối thiểu 8 ký tự', valid: ruleLength },
+    { label: 'Có ít nhất 1 chữ hoa và 1 chữ thường', valid: ruleCasing },
+    { label: 'Chứa chữ số hoặc ký tự đặc biệt', valid: ruleSpecial },
+    { label: 'Không trùng mật khẩu phổ biến dễ đoán', valid: ruleUnique },
   ]
 
   return (
@@ -102,7 +102,7 @@ function ResetPasswordPage() {
             className="flex items-center gap-2 text-xs font-medium text-on-surface-variant transition-colors hover:text-on-surface"
           >
             <Icon name="arrow_back" className="size-[18px]" />
-            <span>Back to Store</span>
+            <span>Quay lại Cửa hàng</span>
           </a>
 
           <a href="/marketplace" className="flex items-center gap-2">
@@ -110,7 +110,7 @@ function ResetPasswordPage() {
               NEXUS
             </span>
             <span className="rounded bg-surface-container-high px-2 py-0.5 text-xs tracking-wider text-on-surface uppercase">
-              Auctions
+              Đấu giá
             </span>
           </a>
 
@@ -136,22 +136,22 @@ function ResetPasswordPage() {
                   <div className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-surface-container-high px-2.5 py-1 text-xs text-ink">
                     <Icon name="verified" className="size-4 text-brand" />
                     <span className="text-[11px] font-semibold tracking-wide">
-                      High Security
+                      Bảo mật cao
                     </span>
                   </div>
 
                   {/* Heading & Intro */}
                   <h1 className="text-2xl leading-snug font-bold tracking-tight text-ink">
-                    Set New Password
+                    Thiết lập mật khẩu mới
                   </h1>
                   <p className="mt-2 text-xs leading-relaxed text-muted">
-                    Protect your escrow balance, VIP live auction rights, and payment methods on NEXUS.
+                    Bảo vệ số dư ký quỹ, quyền tham gia đấu giá VIP và phương thức thanh toán của bạn trên NEXUS.
                   </p>
 
                   {/* Requirements Dynamic Checklist */}
                   <div className="mt-5 space-y-2.5">
                     <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-                      Security Standards:
+                      Tiêu chuẩn bảo mật:
                     </p>
                     {checklistItems.map((item, index) => (
                       <div
@@ -185,10 +185,10 @@ function ResetPasswordPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-ink">
-                      NEXUS Vault 256-Bit
+                      Két bảo mật NEXUS
                     </p>
                     <p className="truncate text-[11px] leading-4 text-muted">
-                      End-to-end automated protection
+                      Mã hóa bảo vệ đầu-cuối tự động
                     </p>
                   </div>
                 </div>
@@ -201,16 +201,12 @@ function ResetPasswordPage() {
                   isSubmitting={isSubmitting}
                   success={successMessage}
                   error={errorMessage}
+                  accountEmail={email || undefined}
                   onPasswordChange={setPasswordValue}
                 />
               </div>
             </div>
 
-            {/* Trust Seal Below Card */}
-            <div className="mt-6 flex items-center justify-center gap-2 text-xs text-secondary">
-              <Icon name="verified" className="size-4.5 text-secondary" />
-              <span>Protected by NEXUS Escrow &amp; 256-bit SSL Security Protocol</span>
-            </div>
           </div>
         </div>
       </main>
@@ -218,16 +214,16 @@ function ResetPasswordPage() {
       {/* Footer */}
       <footer className="w-full bg-surface-container-low py-6 shadow-[0_-1px_8px_rgba(0,0,0,0.02)]">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-on-surface-variant sm:flex-row lg:px-12">
-          <p>© {new Date().getFullYear()} NEXUS Live Auctions Inc. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} NEXUS Đấu Giá Trực Tuyến. Bảo lưu mọi quyền.</p>
           <nav className="flex items-center gap-6">
             <a href="/terms" className="transition-colors hover:text-on-surface">
-              Terms of Service
+              Điều khoản dịch vụ
             </a>
             <a href="/privacy" className="transition-colors hover:text-on-surface">
-              Privacy Policy
+              Chính sách bảo mật
             </a>
             <a href="/help" className="transition-colors hover:text-on-surface">
-              Help Center
+              Trung tâm trợ giúp
             </a>
           </nav>
         </div>

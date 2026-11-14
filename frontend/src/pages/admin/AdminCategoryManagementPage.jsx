@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import { request } from '../../api/client'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import CategoryTreeTable from '../../components/admin/categories/CategoryTreeTable'
@@ -18,46 +19,8 @@ import {
   rejectAdminCategoryMapping,
 } from '../../api/adminCategories'
 export default function AdminCategoryManagementPage() {
-  // Initialize from persistent local storage, otherwise fallback to empty categories tree
-  const [categories, setCategories] = useState(() => {
-    let initialTree = []
-    try {
-      const saved = localStorage.getItem('nexus_admin_categories')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const realOnly = parsed.filter((c) => !c.id || !String(c.id).startsWith('cat-'))
-          if (realOnly.length > 0) {
-            initialTree = realOnly
-          } else {
-            localStorage.removeItem('nexus_admin_categories')
-          }
-        }
-      }
-    } catch {
-      // ignore parsing error
-    }
-
-    let products = []
-    try {
-      const savedProds = localStorage.getItem('nexus_admin_products')
-      if (savedProds) {
-        const parsedProds = JSON.parse(savedProds)
-        if (Array.isArray(parsedProds) && parsedProds.length > 0) {
-          const realProds = parsedProds.filter((p) => !p.id || !String(p.id).startsWith('prod-'))
-          if (realProds.length > 0) {
-            products = realProds
-          } else {
-            localStorage.removeItem('nexus_admin_products')
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-
-    return applyLiveProductCountsToTree(initialTree, products)
-  })
+  const [categories, setCategories] = useState([])
+  const [products, setProducts] = useState([])
 
   const [isLoadingApi, setIsLoadingApi] = useState(false)
 
@@ -90,10 +53,22 @@ export default function AdminCategoryManagementPage() {
   const [mappingRequests, setMappingRequests] = useState([])
   const [isLoadingMappings, setIsLoadingMappings] = useState(false)
 
+  // Dynamically compute live categories with synchronized SKU counts and store mapping locks
+  const liveCategories = useMemo(() => {
+    return applyLiveProductCountsToTree(categories, products, mappingRequests)
+  }, [categories, products, mappingRequests])
+
   const searchInputRef = useRef(null)
 
-  const showToast = (message) => {
-    setNotificationToast(message)
+  const showToast = (message, type = 'success') => {
+    const isError =
+      type === 'error' ||
+      String(message).toLowerCase().includes('failed') ||
+      String(message).toLowerCase().includes('error')
+    setNotificationToast({
+      message: typeof message === 'string' ? message : message?.message || 'Notification',
+      type: isError ? 'error' : 'success',
+    })
     setTimeout(() => {
       setNotificationToast(null)
     }, 3500)
@@ -133,14 +108,14 @@ export default function AdminCategoryManagementPage() {
       initMappings()
     }
     window.addEventListener('nexus_seller_categories_updated', handleSync)
-    window.addEventListener('storage', handleSync)
+    // Bỏ 'storage' listener — không cần thiết và gây re-fetch khi localStorage thay đổi
 
     return () => {
       isMounted = false
       window.removeEventListener('nexus_seller_categories_updated', handleSync)
-      window.removeEventListener('storage', handleSync)
     }
-  }, [activeTab])
+  // Dùng [] thay vì [activeTab] — tránh fetch lại mỗi khi chuyển tab
+  }, [])
 
   const pendingMappingCount = useMemo(() => {
     return mappingRequests.filter(
@@ -161,21 +136,32 @@ export default function AdminCategoryManagementPage() {
         sellerId: item.sellerId,
         reason: 'Fast-track approved by Administrator.',
       })
-      showToast(`Approved store category mapping: ${item.name || item.storeCategoryName}`)
+      showToast(`Đã phê duyệt danh mục gian hàng: ${item.name || item.storeCategoryName}`)
       loadMappingRequests()
     } catch (err) {
       console.error('Failed to quick approve mapping:', err)
-      showToast(`Approval failed: ${err?.message || 'Error'}`)
+      showToast(`Phê duyệt thất bại: ${err?.message || 'Lỗi'}`)
     }
   }
 
-  const handleQuickRejectMapping = async (item) => {
-    const defaultReason = 'Category does not meet platform catalog taxonomy guidelines.'
-    const reason = typeof window !== 'undefined' && window.prompt
-      ? window.prompt(`Enter rejection reason for "${item.name || item.storeCategoryName}":`, defaultReason)
-      : defaultReason
-    if (!reason) return
+  const handleQuickRejectMapping = async (item, customReason) => {
+    const defaultReason = 'Danh mục không đáp ứng tiêu chuẩn phân loại của sàn.'
+    let reason = customReason || defaultReason
 
+    if (!customReason) {
+      if (window.nexusPrompt) {
+        reason = await window.nexusPrompt({
+          title: 'Từ chối ánh xạ danh mục gian hàng',
+          message: `Nhập lý do từ chối cho "${item.name || item.storeCategoryName}":`,
+          defaultValue: defaultReason,
+          confirmText: 'Từ chối danh mục',
+          required: true,
+        })
+      } else if (typeof window !== 'undefined' && window.prompt) {
+        reason = window.prompt(`Nhập lý do từ chối cho "${item.name || item.storeCategoryName}":`, defaultReason)
+      }
+      if (!reason) return
+    }
     try {
       const id = item.id || item.storeCategoryId
       await rejectAdminCategoryMapping(id, {
@@ -188,89 +174,46 @@ export default function AdminCategoryManagementPage() {
         sellerId: item.sellerId,
         reason,
       })
-      showToast(`Rejected store category mapping: ${item.name || item.storeCategoryName}`)
+      showToast(`Đã từ chối danh mục gian hàng: ${item.name || item.storeCategoryName}`, 'success')
       loadMappingRequests()
     } catch (err) {
       console.error('Failed to quick reject mapping:', err)
-      showToast(`Rejection failed: ${err?.message || 'Error'}`)
+      showToast(`Từ chối thất bại: ${err?.message || 'Lỗi'}`, 'error')
     }
   }
 
-  // Persist categories to localStorage on changes
-  useEffect(() => {
-    try {
-      localStorage.setItem('nexus_admin_categories', JSON.stringify(categories))
-    } catch {
-      // ignore
-    }
-  }, [categories])
-
-  // Real-time synchronization when products are added/modified in Admin Products
-  useEffect(() => {
-    const handleProductsUpdated = () => {
-      try {
-        const savedProds = localStorage.getItem('nexus_admin_products')
-        if (savedProds) {
-          const parsed = JSON.parse(savedProds)
-          if (Array.isArray(parsed)) {
-            setCategories((prev) => applyLiveProductCountsToTree(prev, parsed))
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    window.addEventListener('nexus_admin_products_updated', handleProductsUpdated)
-    window.addEventListener('storage', handleProductsUpdated)
-    return () => {
-      window.removeEventListener('nexus_admin_products_updated', handleProductsUpdated)
-      window.removeEventListener('storage', handleProductsUpdated)
-    }
-  }, [])
-
-  // Fetch real categories from Catalog API /api/v1/categories?scope=GLOBAL on mount
+  // Fetch real categories and live products from Catalog API on mount
   useEffect(() => {
     let isMounted = true
     const syncFromBackend = async () => {
       try {
         setIsLoadingApi(true)
-        const res = await fetchAdminCategories()
-        const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
-        if (isMounted && Array.isArray(items) && items.length > 0) {
-          const tree = buildCategoryTree(items)
-          let currentProds = []
-          try {
-            const savedProds = localStorage.getItem('nexus_admin_products')
-            if (savedProds) {
-              const parsed = JSON.parse(savedProds)
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                currentProds = parsed
-              }
-            }
-          } catch {
-            // ignore
+        const [catRes, prodRes] = await Promise.allSettled([
+          fetchAdminCategories(),
+          // Giới hạn 50 sản phẩm thay vì 100 để giảm tải lần đầu
+          request('/products?limit=50&page=0'),
+        ])
+
+        if (isMounted && catRes.status === 'fulfilled') {
+          const res = catRes.value
+          const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
+          if (Array.isArray(items) && items.length > 0) {
+            const tree = buildCategoryTree(items)
+            setCategories(tree)
+            // Keep all parent categories closed/collapsed by default on initial page load
+            setExpandedBranchIds(new Set())
           }
-          const liveTree = applyLiveProductCountsToTree(tree, currentProds)
-          setCategories(liveTree)
-          const branchIds = []
-          const collect = (nodes) => {
-            nodes.forEach((n) => {
-              if (n.children && n.children.length > 0) {
-                branchIds.push(n.id)
-                collect(n.children)
-              }
-            })
+        }
+
+        if (isMounted && prodRes.status === 'fulfilled') {
+          const res = prodRes.value
+          const items = res?.data?.items || res?.items || (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+          if (Array.isArray(items)) {
+            setProducts(items)
           }
-          collect(liveTree)
-          setExpandedBranchIds(new Set(branchIds))
-          showToast(`Synced ${items.length} live categories from Catalog API`)
         }
       } catch (err) {
-        console.info(
-          'Catalog API /api/v1/categories unreachable, running in local persistence mode:',
-          err?.message || err
-        )
+        console.info('Catalog API unreachable, running with clean state:', err?.message || err)
       } finally {
         if (isMounted) setIsLoadingApi(false)
       }
@@ -305,44 +248,43 @@ export default function AdminCategoryManagementPage() {
         }
       })
     }
-    countNodes(categories)
+    countNodes(liveCategories)
 
-    const rootNames = categories
+    const rootNames = liveCategories
       .slice(0, 3)
       .map((c) => c.name)
       .join(', ')
 
     return {
       total: {
-        count: `${totalCount} Defined`,
-        maxDepth: 'Level 3',
-        activeMode: viewMode === 'tree' ? 'Tree View Active' : 'Flat List Active',
+        count: `${totalCount} danh mục`,
+        maxDepth: 'Cấp 3',
+        activeMode: viewMode === 'tree' ? 'Chế độ cây phân cấp' : 'Chế độ danh sách phẳng',
       },
       rootCategories: {
-        label: 'Root Categories (L1)',
-        count: `${l1Count} Categories`,
-        preview: rootNames ? `${rootNames}...` : 'No root categories defined yet',
-        badge: l1Count > 0 ? 'Active' : 'Empty',
+        label: 'Danh Mục Gốc (Cấp 1)',
+        count: `${l1Count} Danh mục`,
+        preview: rootNames ? `${rootNames}...` : 'Chưa có danh mục gốc nào',
       },
       subCategories: {
-        label: 'Subcategories (L2/L3)',
-        count: `${l2Count + l3Count} Nodes`,
-        l2Count: `${l2Count} L2 Sections`,
-        l3Count: `${l3Count} L3 Terminal Leafs`,
+        label: 'Danh Mục Con (Cấp 2/Cấp 3)',
+        count: `${l2Count + l3Count} Nhánh con`,
+        l2Count: `${l2Count} Nhóm Cấp 2`,
+        l3Count: `${l3Count} Nhánh lá Cấp 3`,
       },
       mappedSkus: {
-        label: 'Catalog Products Mapped',
-        count: `${totalSkus.toLocaleString()} SKUs`,
-        accuracy: '100% Classification Accuracy',
+        label: 'Sản Phẩm Đã Phân Loại',
+        count: `${totalSkus.toLocaleString()} SKU`,
+        accuracy: '100% Đã chuẩn hóa phân loại',
       },
       integrityRules: {
-        label: 'Integrity & Deletion Rules',
-        count: 'Zero Orphaned SKUs',
-        rule: 'allow_delete: false',
-        badge: 'Enforced',
+        label: 'Bảo Vệ Danh Mục',
+        count: '0 SKU Mồ Côi',
+        rule: 'Khóa xóa khi có dữ liệu',
+        badge: 'Đang bảo vệ',
       },
     }
-  }, [categories, viewMode])
+  }, [liveCategories, viewMode])
 
   // Keyboard shortcut ⌘K / Ctrl+K
   useEffect(() => {
@@ -382,14 +324,14 @@ export default function AdminCategoryManagementPage() {
         }
       })
     }
-    collectIds(categories)
+    collectIds(liveCategories)
 
     if (expandedBranchIds.size >= allIds.length) {
       setExpandedBranchIds(new Set())
-      showToast('Collapsed all branches')
+      showToast('Đã thu gọn toàn bộ nhánh danh mục')
     } else {
       setExpandedBranchIds(new Set(allIds))
-      showToast('Expanded all branches')
+      showToast('Đã mở rộng toàn bộ nhánh danh mục')
     }
   }
 
@@ -446,8 +388,8 @@ export default function AdminCategoryManagementPage() {
       }
     }
 
-    return categories.map(filterNode).filter((item) => item !== null)
-  }, [categories, searchQuery, levelFilter, statusFilter])
+    return liveCategories.map(filterNode).filter((item) => item !== null)
+  }, [liveCategories, searchQuery, levelFilter, statusFilter])
 
   // Selection
   const handleToggleSelectAll = () => {
@@ -515,7 +457,7 @@ export default function AdminCategoryManagementPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast(`Exported ${rows.length} category taxonomy nodes to CSV`)
+    showToast(`Đã xuất ${rows.length} danh mục ra tệp CSV`)
   }
 
   // Add subcategory shortcut
@@ -539,22 +481,13 @@ export default function AdminCategoryManagementPage() {
   }
 
   const handleSaveAdminProduct = (newProduct) => {
-    // 1. Save product into local storage for Admin Products catalog
-    let updatedProducts = []
-    try {
-      const existingRaw = localStorage.getItem('nexus_admin_products')
-      const existing = existingRaw ? JSON.parse(existingRaw) : []
-      updatedProducts = [newProduct, ...existing]
-      localStorage.setItem('nexus_admin_products', JSON.stringify(updatedProducts))
+    // Cascade SKU counts to the category node and all its ancestors via React state
+    setProducts((prev) => [newProduct, ...prev])
+    if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('nexus_admin_products_updated'))
-    } catch {
-      // ignore
     }
 
-    // 2. Cascade SKU counts to the category node and all its ancestors
-    setCategories((prev) => applyLiveProductCountsToTree(prev, updatedProducts))
-
-    showToast(`Registered catalog product "${newProduct.title}" in category "${newProduct.category}"`)
+    showToast(`Đã thêm sản phẩm "${newProduct.title}" vào danh mục "${newProduct.category}"`)
     setIsCreateProductModalOpen(false)
     setTargetCategoryForProduct(null)
   }
@@ -568,20 +501,37 @@ export default function AdminCategoryManagementPage() {
   const handleConfirmDelete = async (id) => {
     try {
       await deleteAdminCategory(id)
+      const removeNode = (nodes) => {
+        return nodes
+          .filter((n) => n.id !== id)
+          .map((n) => {
+            const updatedChildren = n.children ? removeNode(n.children) : []
+            const hasChildren = updatedChildren.length > 0
+            const currentSkus = n.skus || 0
+            const hasStoreMappings = Boolean(n.hasStoreMappings)
+            const isLocked = currentSkus > 0 || hasChildren || hasStoreMappings || Boolean(n.locked && currentSkus > 0)
+            let ruleText = 'Empty • Deletable'
+            if (currentSkus > 0) {
+              ruleText = `Locked (${currentSkus.toLocaleString()} SKUs)`
+            } else if (hasChildren) {
+              ruleText = 'Locked • Has Subcategories'
+            } else if (hasStoreMappings) {
+              ruleText = 'Locked • Has Store Mappings'
+            }
+            return {
+              ...n,
+              children: updatedChildren,
+              locked: isLocked,
+              ruleText,
+            }
+          })
+      }
+      setCategories((prev) => removeNode(prev))
+      showToast('Đã xóa danh mục thành công')
     } catch (err) {
-      console.info('Backend category delete API offline, deleting locally:', err?.message || err)
+      console.error('Backend category delete failed:', err)
+      showToast(`Xóa danh mục thất bại: ${err?.message || 'Không thể xóa danh mục này'}`)
     }
-
-    const removeNode = (nodes) => {
-      return nodes
-        .filter((n) => n.id !== id)
-        .map((n) => ({
-          ...n,
-          children: n.children ? removeNode(n.children) : [],
-        }))
-    }
-    setCategories((prev) => removeNode(prev))
-    showToast('Category taxonomy node purged successfully')
   }
 
   // Save (Create or Edit)
@@ -590,83 +540,34 @@ export default function AdminCategoryManagementPage() {
       try {
         await updateAdminCategory(newCat.id, {
           name: newCat.name,
-          parentId: newCat.parentId || null,
         })
       } catch (err) {
-        console.info('Backend category update API offline, updating locally:', err?.message || err)
+        console.error('Backend category update failed:', err)
+        showToast(`Cập nhật thất bại: ${err?.message || 'Lỗi'}`)
+        return
       }
 
-      // Re-parenting logic
-      let existingChildren = []
-      let oldParentId = null
-      const findOldNode = (nodes) => {
-        for (const n of nodes) {
+      // In-place update of category details
+      const updateNode = (nodes) => {
+        return nodes.map((n) => {
           if (n.id === newCat.id) {
-            existingChildren = n.children || []
-            oldParentId = n.parentId || null
-            return
+            return {
+              ...n,
+              ...newCat,
+              name: newCat.name,
+              slug: newCat.slug,
+              icon: newCat.icon,
+              children: n.children || [],
+            }
           }
           if (n.children && n.children.length > 0) {
-            findOldNode(n.children)
+            return { ...n, children: updateNode(n.children) }
           }
-        }
+          return n
+        })
       }
-      findOldNode(categories)
-
-      const mergedNode = {
-        ...newCat,
-        children: existingChildren,
-      }
-
-      const normalizedNewParent = newCat.parentId || null
-      if (normalizedNewParent === oldParentId) {
-        // Parent unchanged: in-place update
-        const updateNode = (nodes) => {
-          return nodes.map((n) => {
-            if (n.id === newCat.id) {
-              return mergedNode
-            }
-            if (n.children && n.children.length > 0) {
-              return { ...n, children: updateNode(n.children) }
-            }
-            return n
-          })
-        }
-        setCategories((prev) => updateNode(prev))
-      } else {
-        // Parent changed: remove from old location and insert under new parent
-        const removeNode = (nodes) => {
-          return nodes
-            .filter((n) => n.id !== newCat.id)
-            .map((n) => ({
-              ...n,
-              children: n.children ? removeNode(n.children) : [],
-            }))
-        }
-        const cleaned = removeNode(categories)
-
-        if (!normalizedNewParent) {
-          setCategories([mergedNode, ...cleaned])
-        } else {
-          const insertIntoParent = (nodes) => {
-            return nodes.map((n) => {
-              if (n.id === normalizedNewParent) {
-                return {
-                  ...n,
-                  children: [mergedNode, ...(n.children || [])],
-                }
-              }
-              if (n.children && n.children.length > 0) {
-                return { ...n, children: insertIntoParent(n.children) }
-              }
-              return n
-            })
-          }
-          setCategories(insertIntoParent(cleaned))
-          setExpandedBranchIds((prev) => new Set([...prev, normalizedNewParent]))
-        }
-      }
-      showToast(`Updated category: ${newCat.name}`)
+      setCategories((prev) => updateNode(prev))
+      showToast(`Đã cập nhật danh mục: ${newCat.name}`)
     } else {
       let createdId = newCat.id
       try {
@@ -686,6 +587,8 @@ export default function AdminCategoryManagementPage() {
       const finalCat = {
         ...newCat,
         id: createdId,
+        locked: false,
+        ruleText: 'Empty • Deletable',
       }
 
       if (!finalCat.parentId) {
@@ -695,7 +598,12 @@ export default function AdminCategoryManagementPage() {
           return nodes.map((n) => {
             if (n.id === finalCat.parentId) {
               const children = n.children ? [finalCat, ...n.children] : [finalCat]
-              return { ...n, children }
+              return {
+                ...n,
+                children,
+                locked: true,
+                ruleText: n.ruleText && !n.ruleText.includes('Deletable') ? n.ruleText : 'Locked • Has Subcategories',
+              }
             }
             if (n.children && n.children.length > 0) {
               return { ...n, children: addChild(n.children) }
@@ -706,7 +614,7 @@ export default function AdminCategoryManagementPage() {
         setCategories((prev) => addChild(prev))
         setExpandedBranchIds((prev) => new Set([...prev, finalCat.parentId]))
       }
-      showToast(`Created category: ${finalCat.name}`)
+      showToast(`Đã tạo danh mục mới: ${finalCat.name}`)
     }
   }
 
@@ -718,14 +626,13 @@ export default function AdminCategoryManagementPage() {
       if (Array.isArray(items) && items.length > 0) {
         const tree = buildCategoryTree(items)
         setCategories(tree)
-        localStorage.setItem('nexus_admin_categories', JSON.stringify(tree))
-        showToast(`Synced ${items.length} categories from Catalog API`)
+        showToast(`Đã đồng bộ ${items.length} danh mục từ hệ thống`)
       } else {
-        showToast('Catalog API returned 0 categories')
+        showToast('Hệ thống trả về 0 danh mục')
       }
     } catch (err) {
       console.info('Manual category API refresh failed:', err?.message || err)
-      showToast('Catalog API is offline, using local state')
+      showToast('Không thể kết nối API, đang sử dụng dữ liệu cục bộ')
     } finally {
       setIsLoadingApi(false)
     }
@@ -735,11 +642,21 @@ export default function AdminCategoryManagementPage() {
     <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans antialiased">
       {/* Toast Notification */}
       {notificationToast && (
-        <div className="fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="material-symbols-outlined text-emerald-400 text-[18px]">
-            check_circle
+        <div
+          className={`fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-semibold border backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 ${
+            notificationToast.type === 'error'
+              ? 'bg-rose-950/95 text-rose-100 border-rose-800 shadow-rose-950/30'
+              : 'bg-[#1b1c1a]/95 text-white border-neutral-700 shadow-black/40'
+          }`}
+        >
+          <span
+            className={`material-symbols-outlined text-[20px] ${
+              notificationToast.type === 'error' ? 'text-rose-400' : 'text-emerald-400'
+            }`}
+          >
+            {notificationToast.type === 'error' ? 'error' : 'check_circle'}
           </span>
-          <span>{notificationToast}</span>
+          <span>{notificationToast.message || notificationToast}</span>
         </div>
       )}
 
@@ -747,72 +664,50 @@ export default function AdminCategoryManagementPage() {
       <AdminHeader activeNav="categories" />
 
       {/* Main Content Area */}
-      <main className="w-full flex-1 pt-24 xl:pt-20 bg-[#FAF9F5]">
-        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-          {/* Top Breadcrumb & Page Head Section */}
-          <div className="flex flex-col gap-2">
-            {/* Breadcrumb */}
-            <nav className="flex items-center gap-1.5 text-[12px] text-[#434343]">
-              <a
-                href="/admin"
-                onClick={(e) => {
-                  e.preventDefault()
-                  if (window.nexusNavigate) window.nexusNavigate('/admin')
-                }}
-                className="hover:text-[#222222] transition-colors cursor-pointer"
-              >
-                Admin Portal
-              </a>
-              <span className="material-symbols-outlined text-[14px] text-[#cfc4c5]">
-                chevron_right
-              </span>
-              <span className="text-[#434343]">Catalog Governance</span>
-              <span className="material-symbols-outlined text-[14px] text-[#cfc4c5]">
-                chevron_right
-              </span>
-              <span className="text-[#222222] font-semibold">Category Management</span>
-            </nav>
-
-            {/* Header Actions & Title Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mt-1">
-              <div>
-                <h1 className="text-[26px] font-bold text-[#222222] tracking-tight leading-tight">
-                  Category Management
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5]">
+        <div className="flex flex-col w-full space-y-6">
+          {/* Top Page Head Section */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-baseline gap-2.5 pt-0.5">
+                <h1 className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight">
+                  Quản Lý Danh Mục
                 </h1>
-                <p className="text-[14px] text-[#434343] mt-1">
-                  Manage product category taxonomy, multi-level hierarchy structures (up to Level 3), and catalog mapping
-                </p>
+                <span className="px-2 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#434343] rounded-md">
+                  Cây danh mục chuẩn
+                </span>
+              </div>
+              <p className="text-xs text-[#434343] leading-relaxed">
+                Quản lý cấu trúc cây danh mục sản phẩm đa cấp (tối đa Cấp 3) và ánh xạ danh mục gian hàng.
+              </p>
+            </div>
+
+            {/* Status Badges */}
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
+                <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
+                <span className="text-[12px] text-[#434343]">Tổng danh mục:</span>
+                <span className="text-[12px] font-semibold text-[#222222]">
+                  {metrics.total.count}
+                </span>
               </div>
 
-              {/* Status Badges */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
-                  <span className="text-[12px] font-semibold text-[#222222]">
-                    Total Categories:
-                  </span>
-                  <span className="text-[12px] text-[#434343]">
-                    {metrics.total.count}
-                  </span>
-                </div>
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
+                <span className="material-symbols-outlined text-[16px] text-[#737373]">
+                  account_tree
+                </span>
+                <span className="text-[12px] text-[#434343]">
+                  Độ sâu tối đa: <strong className="text-[#222222] font-semibold">Cấp 3</strong>
+                </span>
+              </div>
 
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] shadow-2xs">
-                  <span className="material-symbols-outlined text-[16px] text-[#434343]">
-                    account_tree
-                  </span>
-                  <span className="text-[12px] text-[#434343]">
-                    Max Depth: <strong className="text-[#222222] font-semibold">Level 3</strong>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] shadow-2xs">
-                  <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">
-                    view_stream
-                  </span>
-                  <span className="text-[12px] text-[#222222] font-semibold">
-                    {viewMode === 'tree' ? 'Tree View Active' : 'Flat List Active'}
-                  </span>
-                </div>
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
+                <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">
+                  view_stream
+                </span>
+                <span className="text-[12px] text-[#222222] font-semibold">
+                  {viewMode === 'tree' ? 'Chế độ cây phân cấp' : 'Chế độ danh sách phẳng'}
+                </span>
               </div>
             </div>
           </div>
@@ -829,7 +724,7 @@ export default function AdminCategoryManagementPage() {
               }`}
             >
               <span className="material-symbols-outlined text-[18px]">account_tree</span>
-              <span>Global Taxonomy Tree</span>
+              <span>Cây Danh Mục Toàn Sàn</span>
             </button>
 
             <button
@@ -845,7 +740,7 @@ export default function AdminCategoryManagementPage() {
               }`}
             >
               <span className="material-symbols-outlined text-[18px]">rule_folder</span>
-              <span>Store Mapping Requests (Review &amp; Approve)</span>
+              <span>Yêu Cầu Ánh Xạ Gian Hàng</span>
               {pendingMappingCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E46E2E] text-white">
                   {pendingMappingCount}
@@ -860,15 +755,15 @@ export default function AdminCategoryManagementPage() {
               <div className="bg-white p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-bold text-[#222222]">
-                    Seller Store Category Mapping Requests
+                    Yêu Cầu Ánh Xạ Danh Mục Từ Gian Hàng
                   </h2>
                   <p className="text-xs text-[#737373] mt-0.5">
-                    Review, approve (F35), or reject (F36) store categories created by sellers. Transmits JSON data directly to backend catalog service.
+                    Xét duyệt, phê duyệt hoặc từ chối các danh mục gian hàng do người bán đề xuất.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <span className="px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg font-semibold">
-                    {pendingMappingCount} Pending Review
+                    {pendingMappingCount} Chờ duyệt
                   </span>
                 </div>
               </div>
@@ -884,104 +779,90 @@ export default function AdminCategoryManagementPage() {
           ) : (
             <>
           {/* Metric Summary Cards (4-column) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
             {/* Card 1: Root Categories */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.rootCategories.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.rootCategories.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">folder_special</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">folder_special</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-[11px] bg-surface-container-low px-2.5 py-1.5 rounded-lg border border-[#E5E5E0]/60">
-                <span className="truncate">{metrics.rootCategories.preview}</span>
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-[#E46E2E]/10 text-[#E46E2E] font-semibold">
-                  {metrics.rootCategories.badge}
-                </span>
+              <div className="mt-3 pt-2 text-[#737373] text-[11px] border-t border-[#F0EFEA] truncate">
+                {metrics.rootCategories.preview}
               </div>
             </div>
 
             {/* Card 2: Subcategories */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.subCategories.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.subCategories.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">mediation</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">mediation</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-xs">
-                <span>
-                  <strong className="text-[#222222]">54</strong> L2 Sections
-                </span>
-                <span className="text-surface-tint">•</span>
-                <span>
-                  <strong className="text-[#222222]">62</strong> L3 Terminal Leafs
-                </span>
+              <div className="mt-3 pt-2 flex items-center justify-between text-[#737373] text-[11px] border-t border-[#F0EFEA]">
+                <span>{metrics.subCategories.l2Count}</span>
+                <span>•</span>
+                <span>{metrics.subCategories.l3Count}</span>
               </div>
             </div>
 
             {/* Card 3: Mapped Catalog Products */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.mappedSkus.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.mappedSkus.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">inventory_2</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">inventory_2</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-[#434343] text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[16px] text-emerald-600">
-                    verified
-                  </span>
-                  <span>{metrics.mappedSkus.accuracy}</span>
-                </div>
+              <div className="mt-3 pt-2 flex items-center gap-1.5 text-[#737373] text-[11px] border-t border-[#F0EFEA]">
+                <span className="material-symbols-outlined text-[15px] text-emerald-600">
+                  verified
+                </span>
+                <span>{metrics.mappedSkus.accuracy}</span>
               </div>
             </div>
 
             {/* Card 4: Integrity & Locks */}
-            <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
               <div className="flex items-start justify-between">
                 <div className="flex flex-col">
-                  <span className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
                     {metrics.integrityRules.label}
                   </span>
-                  <span className="text-[26px] font-bold text-[#222222] mt-1 tracking-tight">
+                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
                     {metrics.integrityRules.count}
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#E46E2E] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[22px]">lock</span>
+                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E] border border-[#E5E5E0]">
+                  <span className="material-symbols-outlined text-[18px]">lock</span>
                 </div>
               </div>
-              <div className="mt-4 pt-3 flex items-center justify-between text-xs text-[#434343]">
-                <span className="text-[11px] truncate">
-                  Rule:{' '}
-                  <code className="font-mono bg-surface-container px-1 py-0.5 rounded text-[#222222]">
-                    {metrics.integrityRules.rule}
-                  </code>
-                </span>
-                <span className="text-[10px] text-[#222222] font-semibold bg-surface-container px-1.5 py-0.5 rounded border border-[#E5E5E0]">
+              <div className="mt-3 pt-2 flex items-center justify-between text-[11px] text-[#737373] border-t border-[#F0EFEA]">
+                <span>{metrics.integrityRules.rule}</span>
+                <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                   {metrics.integrityRules.badge}
                 </span>
               </div>
@@ -1001,7 +882,7 @@ export default function AdminCategoryManagementPage() {
                   ref={searchInputRef}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search taxonomy..."
+                  placeholder="Tìm kiếm danh mục..."
                   className="w-full pl-8 pr-11 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#222222] placeholder-[#767777] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#222222] border border-[#E5E5E0] transition-all"
                   type="text"
                 />
@@ -1012,30 +893,30 @@ export default function AdminCategoryManagementPage() {
 
               {/* Hierarchy Depth Filter */}
               <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
-                <span className="text-xs mr-1.5 font-medium text-[#767777]">Level:</span>
+                <span className="text-xs mr-1.5 font-medium text-[#767777]">Cấp độ:</span>
                 <select
                   value={levelFilter}
                   onChange={(e) => setLevelFilter(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-[#222222] focus:outline-none cursor-pointer"
                 >
-                  <option value="all">All Levels</option>
-                  <option value="1">Level 1 - Root</option>
-                  <option value="2">Level 2 - Section</option>
-                  <option value="3">Level 3 - Terminal</option>
+                  <option value="all">Tất cả cấp độ</option>
+                  <option value="1">Cấp 1 - Danh mục gốc</option>
+                  <option value="2">Cấp 2 - Nhóm danh mục</option>
+                  <option value="3">Cấp 3 - Nhánh chi tiết</option>
                 </select>
               </div>
 
               {/* Status / Rules Filter */}
               <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
-                <span className="text-xs mr-1.5 font-medium text-[#767777]">Status:</span>
+                <span className="text-xs mr-1.5 font-medium text-[#767777]">Trạng thái:</span>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-[#222222] focus:outline-none cursor-pointer"
                 >
-                  <option value="all">All Rules</option>
-                  <option value="locked">Locked (Has SKUs)</option>
-                  <option value="deletable">Deletable (Zero SKUs)</option>
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="locked">Đã khóa (Đang bảo vệ)</option>
+                  <option value="deletable">Có thể xóa (Trống)</option>
                 </select>
               </div>
 
@@ -1051,7 +932,7 @@ export default function AdminCategoryManagementPage() {
                   }`}
                 >
                   <span className="material-symbols-outlined text-[15px]">account_tree</span>
-                  <span>Tree</span>
+                  <span>Dạng cây</span>
                 </button>
                 <button
                   type="button"
@@ -1063,7 +944,7 @@ export default function AdminCategoryManagementPage() {
                   }`}
                 >
                   <span className="material-symbols-outlined text-[15px]">format_list_bulleted</span>
-                  <span>Flat</span>
+                  <span>Danh sách</span>
                 </button>
               </div>
             </div>
@@ -1074,13 +955,13 @@ export default function AdminCategoryManagementPage() {
                 type="button"
                 onClick={handleRefreshFromApi}
                 disabled={isLoadingApi}
-                title="Sync live categories from Catalog Service API (/api/v1/categories)"
+                title="Đồng bộ danh mục trực tiếp từ Catalog Service API (/api/v1/categories)"
                 className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
               >
                 <span className={`material-symbols-outlined text-[16px] ${isLoadingApi ? 'animate-spin text-[#E46E2E]' : ''}`}>
                   sync
                 </span>
-                <span>{isLoadingApi ? 'Syncing...' : 'Sync API'}</span>
+                <span>{isLoadingApi ? 'Đang đồng bộ...' : 'Đồng bộ API'}</span>
               </button>
 
               {viewMode === 'tree' && (
@@ -1092,7 +973,7 @@ export default function AdminCategoryManagementPage() {
                   <span className="material-symbols-outlined text-[16px]">
                     {isAllExpanded ? 'unfold_less' : 'unfold_more'}
                   </span>
-                  <span>{isAllExpanded ? 'Collapse All' : 'Expand All'}</span>
+                  <span>{isAllExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
                 </button>
               )}
 
@@ -1102,7 +983,7 @@ export default function AdminCategoryManagementPage() {
                 className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">file_download</span>
-                <span>Export CSV</span>
+                <span>Xuất CSV</span>
               </button>
 
               <button
@@ -1115,7 +996,7 @@ export default function AdminCategoryManagementPage() {
                 className="px-3.5 py-1.5 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-[#FFFFFF] rounded-lg transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">add</span>
-                <span>New Category</span>
+                <span>Thêm danh mục</span>
               </button>
             </div>
           </div>
@@ -1141,46 +1022,7 @@ export default function AdminCategoryManagementPage() {
           </>
           )}
 
-          {/* Bottom Governance / Integrity Rules Callout */}
-          <div className="bg-[#FFFFFF] p-6 rounded-xl border border-[#E5E5E0] shadow-xs">
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-[#E46E2E] shrink-0 mt-0.5 border border-[#E5E5E0]">
-                <span className="material-symbols-outlined text-[24px]">verified_user</span>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-sm uppercase tracking-wider font-bold text-[#222222]">
-                    Nexus Category Taxonomy Integrity &amp; Deletion Policy
-                  </h2>
-                  <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-surface-container text-[#434343] border border-[#E5E5E0]">
-                    GOV-RULE-CAT-09
-                  </span>
-                </div>
-                <p className="text-sm text-[#434343] mt-2 leading-relaxed">
-                  To maintain transactional immutability across settled orders, auction bid ledgers, and reporting streams, categories containing active or historical product bindings cannot be hard deleted (
-                  <code className="font-mono text-xs bg-surface-container px-1 py-0.5 rounded text-[#222222]">
-                    allow_delete: false
-                  </code>
-                  ). Category hierarchies are strictly capped at{' '}
-                  <strong className="text-[#222222]">Level 3 (Terminal Leafs)</strong> to optimize elastic search performance. Re-parenting or nesting a node automatically updates all associated child slug paths.
-                </p>
-                <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-[#434343]">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E]"></span>
-                    Hard Delete Lock Enforced
-                  </span>
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                    Cascade Re-parenting Engine Active
-                  </span>
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
-                    Real-time Slug Canonicalization
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          
         </div>
       </main>
 
@@ -1194,7 +1036,7 @@ export default function AdminCategoryManagementPage() {
         onSaveCategory={handleSaveCategory}
         categoryToEdit={categoryToEdit}
         parentCategory={parentCategoryForSub}
-        allCategories={categories}
+        allCategories={liveCategories}
       />
 
       {/* Delete Category Modal */}

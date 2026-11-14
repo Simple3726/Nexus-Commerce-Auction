@@ -1,14 +1,20 @@
 import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
-import { formatVND, formatSecondsCountdown } from '../../../api/seller/auctions'
+import { Badge, Button, Card, CardContent } from '../../ui'
+import { formatVND, formatSecondsCountdown, formatAuctionCategoryVi } from '../../../api/seller/auctions'
 
 export function AuctionsTable({
   auctions = [],
   onOpenBidHistory,
-  onExtendTime,
+  onEditAuction,
+  onCancelAuction,
   onNavigateCockpit,
+  isLoading = false,
+  error = null,
+  onRetry,
+  pagination = null,
+  onPageChange,
 }) {
-  // Live ticker that ticks every second to simulate a real-time auction room
   const [ticker, setTicker] = useState(0)
 
   useEffect(() => {
@@ -18,53 +24,102 @@ export function AuctionsTable({
     return () => clearInterval(interval)
   }, [])
 
+  if (isLoading && auctions.length === 0) {
+    return (
+      <Card aria-live="polite" className="bg-white border-[#E5E2DA] rounded-2xl shadow-sm">
+        <CardContent className="p-12 text-center space-y-3">
+          <div
+            aria-hidden="true"
+            className="w-8 h-8 border-2 border-[#E46E2E] border-t-transparent rounded-full animate-spin mx-auto"
+          />
+          <p className="text-xs sm:text-sm font-medium text-[#52525B]">
+            Đang tải danh sách phiên đấu giá từ máy chủ...
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (error && auctions.length === 0) {
+    return (
+      <Card role="alert" className="bg-white border-[#E5E2DA] rounded-2xl shadow-sm">
+        <CardContent className="p-12 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto text-rose-600">
+            <Icon name="cloud_off" className="size-6" aria-hidden="true" />
+          </div>
+          <h3 className="text-sm sm:text-base font-bold text-[#1A1A1A]">Không thể tải phiên đấu giá</h3>
+          <p className="text-xs sm:text-sm text-[#52525B] max-w-md mx-auto">{error}</p>
+          {onRetry && (
+            <Button type="button" variant="brand" size="sm" onClick={onRetry} className="text-xs font-semibold">
+              Thử tải lại
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+    )
+  }
+
   if (auctions.length === 0) {
     return (
-      <div className="bg-white border border-[#E5E2DA] rounded-xl p-12 text-center space-y-3 shadow-xs">
-        <div className="w-12 h-12 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center mx-auto text-[#737373]">
-          <Icon name="gavel" className="size-6 text-[#888888]" />
-        </div>
-        <h3 className="text-sm font-bold text-[#1A1A1A]">No auction lots found</h3>
-        <p className="text-xs text-[#737373] max-w-sm mx-auto">
-          No auctions match your current filters. Try resetting your search or select a different status tab.
-        </p>
-      </div>
+      <Card aria-live="polite" className="bg-white border-[#E5E2DA] rounded-2xl shadow-sm">
+        <CardContent className="p-12 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center mx-auto text-[#52525B]">
+            <Icon name="gavel" className="size-6 text-[#52525B]" aria-hidden="true" />
+          </div>
+          <h3 className="text-sm sm:text-base font-bold text-[#1A1A1A]">Không tìm thấy phiên đấu giá nào</h3>
+          <p className="text-xs sm:text-sm text-[#52525B] max-w-sm mx-auto">
+            Chưa có phiên đấu giá nào khớp với bộ lọc hiện tại. Hãy thử xóa từ khóa tìm kiếm hoặc chọn trạng thái khác.
+          </p>
+        </CardContent>
+      </Card>
     )
   }
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-xl overflow-hidden shadow-xs">
+    <Card className="bg-white border-[#E5E2DA] rounded-2xl overflow-hidden shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        <table
+          aria-label="Danh sách phiên đấu giá của người bán"
+          className="w-full text-left border-collapse"
+        >
           <thead>
-            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] font-semibold text-[#666666] uppercase tracking-wider">
-              <th className="py-3 px-4">Lot & Product</th>
-              <th className="py-3 px-4">Current Bid / Pricing</th>
-              <th className="py-3 px-4">Bids Activity</th>
-              <th className="py-3 px-4">Time Remaining</th>
-              <th className="py-3 px-4">Status</th>
-              <th className="py-3 px-4">Top Bidder</th>
-              <th className="py-3 px-4 text-right">Actions</th>
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] sm:text-xs font-semibold text-[#52525B] uppercase tracking-wider">
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Lô &amp; Sản phẩm</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Giá đặt hiện tại / Mức giá</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Hoạt động trả giá</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Thời gian còn lại</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Trạng thái</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Người dẫn đầu</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#F0ECE1] text-xs">
+          <tbody className="divide-y divide-[#E5E2DA] text-sm">
             {auctions.map((lot) => {
-              // Adjust time remaining with ticker
-              const adjustedSeconds = Math.max(0, lot.timeRemainingSeconds - ticker)
+              const adjustedSeconds = Math.max(0, (lot.timeRemainingSeconds || 0) - ticker)
               const isEndingSoon = lot.status === 'LIVE' && adjustedSeconds < 3600
+              const canEdit =
+                lot.canEdit !== undefined
+                  ? lot.canEdit
+                  : lot.status === 'UPCOMING' && (lot.totalBids || 0) === 0
+              const canCancel =
+                lot.canCancel !== undefined
+                  ? lot.canCancel
+                  : (lot.status === 'LIVE' || lot.status === 'UPCOMING') &&
+                    (lot.totalBids || 0) === 0 &&
+                    !lot.isCancelled
+              const isCancelled = lot.isCancelled || lot.rawStatus === 'CANCELLED'
 
               return (
-                <tr
-                  key={lot.id}
-                  className="hover:bg-[#FCFBF8] transition-colors group"
-                >
+                <tr key={lot.id} className="hover:bg-[#FAF9F5] transition-colors group">
                   {/* Lot & Product Info */}
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-3">
                       <img
                         src={lot.image}
                         alt={lot.title}
-                        className="w-12 h-12 rounded-lg object-cover border border-[#E5E2DA] shrink-0 bg-neutral-100"
+                        loading="lazy"
+                        decoding="async"
+                        className="w-12 h-12 rounded-xl object-cover border border-[#E5E2DA] shrink-0 bg-neutral-100"
                         onError={(e) => {
                           e.target.onerror = null
                           e.target.src =
@@ -73,54 +128,73 @@ export function AuctionsTable({
                       />
                       <div className="min-w-0 max-w-xs sm:max-w-sm">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold text-[#E46E2E] bg-orange-50 border border-orange-200 px-1.5 py-0.2 rounded">
+                          <Badge
+                            variant="warm"
+                            className="font-mono text-[10px] font-bold px-1.5 py-0 rounded"
+                          >
                             {lot.lotNumber}
-                          </span>
-                          <span className="text-[11px] text-[#737373] font-medium">
-                            {lot.category}
+                          </Badge>
+                          <span className="text-[11px] text-[#52525B] font-medium">
+                            {formatAuctionCategoryVi(lot.category)}
                           </span>
                         </div>
-                        <h4 className="text-xs font-bold text-[#1A1A1A] line-clamp-1 mt-0.5 group-hover:text-[#E46E2E] transition-colors">
+                        <h4 className="text-xs sm:text-sm font-semibold text-[#1A1A1A] line-clamp-1 mt-0.5 group-hover:text-[#C8561B] transition-colors">
                           {lot.title}
                         </h4>
-                        <span className="text-[10px] text-[#888888] font-mono block">
+                        <span className="text-[11px] text-[#52525B] font-mono block">
                           SKU: {lot.sku}
                         </span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          {lot.buyNowPrice > 0 && (
+                            <span className="text-[10px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">
+                              Mua ngay
+                            </span>
+                          )}
+                          {lot.depositRequired && (
+                            <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                              Cần cọc
+                            </span>
+                          )}
+                          {lot.endedByBuyNow && (
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
+                              Chốt Mua ngay
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </td>
 
                   {/* Pricing Details */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'UPCOMING' ? (
                       <div>
-                        <span className="text-[11px] text-[#737373] block">Starting Bid</span>
-                        <span className="font-bold text-xs text-[#1A1A1A]">
+                        <span className="text-[11px] text-[#52525B] block">Giá khởi điểm</span>
+                        <span className="font-bold text-xs sm:text-sm text-[#1A1A1A] tabular-nums">
                           {formatVND(lot.startingPrice)}
                         </span>
-                        <span className="text-[10px] text-[#888888] block">
-                          Reserve: {formatVND(lot.reservePrice)}
+                        <span className="text-[11px] text-[#52525B] block tabular-nums">
+                          {lot.reservePrice > 0
+                            ? `Giá sàn: ${formatVND(lot.reservePrice)}`
+                            : `Bước giá: +${formatVND(lot.bidIncrement)}`}
                         </span>
                       </div>
                     ) : (
                       <div>
                         <div className="flex items-baseline gap-1">
-                          <span className="font-bold text-sm text-[#1A1A1A]">
-                            {formatVND(lot.currentBid)}
+                          <span className="font-bold text-sm text-[#1A1A1A] tabular-nums">
+                            {formatVND(lot.currentBid || lot.startingPrice)}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          {lot.isReserveMet ? (
-                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
-                              Reserve Met
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
-                              Reserve Pending
-                            </span>
-                          )}
-                          <span className="text-[10px] text-[#737373]">
-                            +{formatVND(lot.bidIncrement)} step
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <Badge
+                            variant={lot.isReserveMet ? 'success' : 'warning'}
+                            className="text-[10px] px-1.5 py-0"
+                          >
+                            {lot.isReserveMet ? 'Đã đạt giá sàn' : 'Chưa đạt giá sàn'}
+                          </Badge>
+                          <span className="text-[11px] text-[#52525B] tabular-nums">
+                            +{formatVND(lot.bidIncrement)} bước giá
                           </span>
                         </div>
                       </div>
@@ -130,77 +204,88 @@ export function AuctionsTable({
                   {/* Bids Activity */}
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-1.5">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => onOpenBidHistory(lot)}
-                        className="inline-flex items-center gap-1 font-bold text-xs text-sky-700 hover:text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2 py-1 rounded cursor-pointer transition-colors"
-                        title="View Bid Timeline"
+                        aria-label={`Xem lịch sử đặt giá cho ${lot.lotNumber} (${lot.totalBids} lượt đặt)`}
+                        className="h-auto px-2.5 py-1 text-xs font-semibold text-sky-800 hover:text-sky-950 bg-sky-50 hover:bg-sky-100 border-sky-200 gap-1"
+                        title="Xem lịch sử đặt giá"
                       >
-                        <Icon name="history" className="size-3.5 text-sky-600" />
-                        <span>{lot.totalBids} bids</span>
-                      </button>
+                        <Icon name="history" className="size-3.5 text-sky-700" aria-hidden="true" />
+                        <span>{lot.totalBids} lượt đặt</span>
+                      </Button>
                     </div>
                     {lot.uniqueBidders > 0 && (
-                      <span className="text-[10px] text-[#737373] mt-0.5 block">
-                        {lot.uniqueBidders} registered bidders
+                      <span className="text-[11px] text-[#52525B] mt-0.5 block">
+                        {lot.uniqueBidders} người tham gia
                       </span>
                     )}
                   </td>
 
                   {/* Time Remaining */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'LIVE' ? (
                       <div className="space-y-0.5">
                         <div
-                          className={`font-mono text-xs font-bold inline-flex items-center gap-1.5 px-2 py-0.5 rounded ${
+                          className={`font-mono text-xs font-bold inline-flex items-center gap-1.5 px-2 py-0.5 rounded tabular-nums ${
                             isEndingSoon
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200 animate-pulse'
+                              ? 'bg-rose-50 text-rose-800 border border-rose-200 animate-pulse'
                               : 'bg-neutral-100 text-[#222222]'
                           }`}
                         >
                           <Icon
                             name="timer"
-                            className={`size-3.5 ${isEndingSoon ? 'text-rose-600' : 'text-[#666666]'}`}
+                            className={`size-3.5 ${isEndingSoon ? 'text-rose-700' : 'text-[#52525B]'}`}
+                            aria-hidden="true"
                           />
                           <span>{formatSecondsCountdown(adjustedSeconds)}</span>
                         </div>
                         {isEndingSoon && (
-                          <span className="text-[10px] text-rose-600 font-semibold block">
-                            🔥 Ending Soon!
+                          <span className="text-[11px] text-rose-700 font-semibold block">
+                            Sắp kết thúc!
                           </span>
                         )}
                       </div>
                     ) : lot.status === 'UPCOMING' ? (
-                      <div className="space-y-0.5">
-                        <span className="text-[11px] text-sky-700 font-medium flex items-center gap-1">
-                          <Icon name="event" className="size-3.5 text-sky-500" />
-                          Starts in {formatSecondsCountdown(lot.timeRemainingSeconds)}
-                        </span>
-                      </div>
+                      <span className="text-xs text-sky-800 font-medium flex items-center gap-1 tabular-nums">
+                        <Icon name="event" className="size-3.5 text-sky-600" aria-hidden="true" />
+                        Bắt đầu sau {formatSecondsCountdown(lot.timeRemainingSeconds)}
+                      </span>
+                    ) : isCancelled ? (
+                      <span className="text-xs text-rose-700 font-medium flex items-center gap-1">
+                        <Icon name="cancel" className="size-3.5 text-rose-600" aria-hidden="true" />
+                        Đã hủy phiên
+                      </span>
                     ) : (
-                      <span className="text-[11px] text-[#737373] font-medium flex items-center gap-1">
-                        <Icon name="check_circle" className="size-3.5 text-emerald-600" />
-                        Hammered & Closed
+                      <span className="text-xs text-[#52525B] font-medium flex items-center gap-1">
+                        <Icon name="check_circle" className="size-3.5 text-emerald-700" aria-hidden="true" />
+                        Đã kết thúc
                       </span>
                     )}
                   </td>
 
                   {/* Status Badge */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'LIVE' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-                        LIVE
-                      </span>
+                      <Badge variant="success" className="gap-1.5 font-semibold">
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                        ĐANG DIỄN RA
+                      </Badge>
                     ) : lot.status === 'UPCOMING' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-                        UPCOMING
-                      </span>
+                      <Badge className="bg-sky-100 text-sky-900 border-sky-200 gap-1.5 font-semibold">
+                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-sky-600" />
+                        SẮP DIỄN RA
+                      </Badge>
+                    ) : isCancelled ? (
+                      <Badge variant="destructive" className="font-semibold">
+                        ĐÃ HỦY
+                      </Badge>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-neutral-200 text-neutral-800">
-                        SETTLED
-                      </span>
+                      <Badge variant="secondary" className="font-semibold">
+                        ĐÃ KẾT THÚC
+                      </Badge>
                     )}
                   </td>
 
@@ -211,58 +296,80 @@ export function AuctionsTable({
                         <img
                           src={lot.topBidder.avatar}
                           alt={lot.topBidder.alias}
-                          className="w-6 h-6 rounded-full object-cover border border-[#E5E2DA]"
+                          loading="lazy"
+                          decoding="async"
+                          className="w-7 h-7 rounded-full object-cover border border-[#E5E2DA]"
                         />
                         <div>
                           <span className="font-semibold text-xs text-[#222222] block leading-tight">
                             {lot.topBidder.alias}
                           </span>
-                          <span className="text-[10px] text-[#737373] block leading-tight">
+                          <span className="text-[11px] text-[#52525B] block leading-tight">
                             {lot.topBidder.tier}
                           </span>
                         </div>
                       </div>
                     ) : (
-                      <span className="text-[#888888] text-[11px] italic">No bids yet</span>
+                      <span className="text-[#52525B] text-xs italic">Chưa có lượt đặt</span>
                     )}
                   </td>
 
                   {/* Actions */}
                   <td className="py-3.5 px-4 text-right">
-                    <div className="inline-flex items-center gap-1.5 justify-end">
-                      {lot.status === 'LIVE' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onExtendTime(lot.id, 15)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#444444] bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] hover:border-[#D0CCC2] rounded-md transition cursor-pointer"
-                            title="Extend lot duration by 15 minutes"
-                          >
-                            <Icon name="more_time" className="size-3.5 text-[#666666]" />
-                            <span>+15m</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => onNavigateCockpit(lot.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-md transition cursor-pointer shadow-2xs"
-                            title="Open Real-time Bidding Cockpit"
-                          >
-                            <Icon name="sensors" className="size-3.5 text-white animate-pulse" />
-                            <span>Cockpit</span>
-                          </button>
-                        </>
+                    <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
+                      {canEdit && onEditAuction && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onEditAuction(lot)}
+                          className="h-auto px-2.5 py-1 text-xs font-medium text-[#3F3F46] bg-[#FAF9F5] hover:bg-white border-[#E5E2DA] gap-1 shadow-2xs"
+                          title="Chỉnh sửa cấu hình trước giờ mở phiên"
+                        >
+                          <Icon name="edit" className="size-3.5 text-[#52525B]" aria-hidden="true" />
+                          <span>Chỉnh sửa</span>
+                        </Button>
                       )}
 
-                      <button
+                      {canCancel && onCancelAuction && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onCancelAuction(lot)}
+                          className="h-auto px-2.5 py-1 text-xs font-medium text-rose-800 bg-rose-50 hover:bg-rose-100 border-rose-200 gap-1"
+                          title="Hủy phiên đấu giá (khi chưa có lượt đặt giá)"
+                        >
+                          <Icon name="cancel" className="size-3.5 text-rose-700" aria-hidden="true" />
+                          <span>Hủy phiên</span>
+                        </Button>
+                      )}
+
+                      {(lot.status === 'LIVE' || lot.status === 'UPCOMING') && !isCancelled && (
+                        <Button
+                          type="button"
+                          variant="brand"
+                          size="sm"
+                          onClick={() => onNavigateCockpit(lot)}
+                          className="h-auto px-3 py-1 text-xs font-semibold gap-1 shadow-xs"
+                          title="Vào phòng đấu giá trực tiếp"
+                        >
+                          <Icon name="sensors" className="size-3.5 text-white animate-pulse" aria-hidden="true" />
+                          <span>Vào phòng đấu giá</span>
+                        </Button>
+                      )}
+
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => onOpenBidHistory(lot)}
-                        aria-label="View Full Bidding Logs"
-                        className="p-1 text-[#666666] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E2DA] rounded transition cursor-pointer"
-                        title="View Full Bidding Logs"
+                        aria-label="Xem toàn bộ lịch sử đặt giá"
+                        title="Xem toàn bộ lịch sử đặt giá"
+                        className="size-8 text-[#52525B] hover:text-[#1A1A1A] hover:bg-[#FAF9F5]"
                       >
-                        <Icon name="visibility" className="size-4" />
-                      </button>
+                        <Icon name="visibility" className="size-4" aria-hidden="true" />
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -271,6 +378,41 @@ export function AuctionsTable({
           </tbody>
         </table>
       </div>
-    </div>
+
+      {/* Server Pagination Footer */}
+      {pagination && pagination.totalPages > 1 && (
+        <nav
+          aria-label="Phân trang danh sách phiên đấu giá"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-t border-[#E5E2DA] bg-[#FAF9F5] text-xs sm:text-sm"
+        >
+          <span className="text-[#52525B]">
+            Trang <strong className="text-[#1A1A1A]">{pagination.page + 1}</strong> /{' '}
+            {pagination.totalPages} ({pagination.totalElements} phiên đấu giá)
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={pagination.page <= 0 || isLoading}
+              onClick={() => onPageChange?.(Math.max(0, pagination.page - 1))}
+              className="text-xs font-medium bg-white border-[#DDD8CE] shadow-2xs"
+            >
+              Trang trước
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={pagination.page + 1 >= pagination.totalPages || isLoading}
+              onClick={() => onPageChange?.(pagination.page + 1)}
+              className="text-xs font-medium bg-white border-[#DDD8CE] shadow-2xs"
+            >
+              Trang tiếp
+            </Button>
+          </div>
+        </nav>
+      )}
+    </Card>
   )
 }

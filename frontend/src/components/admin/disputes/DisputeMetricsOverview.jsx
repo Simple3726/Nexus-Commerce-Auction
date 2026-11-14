@@ -5,28 +5,20 @@ export default function DisputeMetricsOverview({ metrics }) {
 
   return (
     <div className="flex flex-col w-full mb-6">
-      {/* Breadcrumb & Top Bar */}
+      {/* Top Bar */}
       <div className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 text-xs text-[#434343]">
-            <span>Admin Portal</span>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-            <span>Trust &amp; Safety</span>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-            <span className="text-[#222222] font-semibold">Dispute Management</span>
-          </div>
-
           <div className="flex items-baseline gap-3 mt-1">
             <h1 className="text-[#222222] font-semibold text-2xl tracking-tight">
-              Dispute Management
+              Quản Lý Khiếu Nại Tranh Chấp
             </h1>
             <span className="text-xs text-[#434343] hidden sm:inline">
-              Portal Reference: DSP-SEC-2026
+              Mã phân hệ: DSP-SEC-2026
             </span>
           </div>
 
           <p className="text-sm text-[#434343]">
-            Handle transactional disputes, buyer-seller conflicts, reputation rating flags, and resolution outcomes
+            Xử lý các tranh chấp giao dịch, mâu thuẫn giữa người mua và người bán, đánh giá uy tín và đưa ra phán quyết giải ngân / hoàn quỹ ký quỹ Escrow.
           </p>
         </div>
 
@@ -36,7 +28,7 @@ export default function DisputeMetricsOverview({ metrics }) {
             <span className="w-2.5 h-2.5 rounded-full bg-[#E46E2E] animate-pulse"></span>
             <div className="flex flex-col">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#434343]">
-                Active Disputes
+                Khiếu nại đang mở
               </span>
               <span className="text-xs font-semibold text-[#222222]">
                 {quickChips.activeDisputes}
@@ -50,7 +42,7 @@ export default function DisputeMetricsOverview({ metrics }) {
             </span>
             <div className="flex flex-col">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#434343]">
-                Escrow Locked
+                Quỹ Escrow đang khóa
               </span>
               <span className="text-xs font-semibold text-[#222222]">
                 {quickChips.escrowLocked}
@@ -64,7 +56,7 @@ export default function DisputeMetricsOverview({ metrics }) {
             </span>
             <div className="flex flex-col">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#434343]">
-                Avg Resolution SLA
+                SLA xử lý trung bình
               </span>
               <span className="text-xs font-semibold text-[#222222]">
                 {quickChips.avgResolutionSla}
@@ -80,7 +72,7 @@ export default function DisputeMetricsOverview({ metrics }) {
         <div className="bg-[#FFFFFF] p-5 rounded-lg border border-[#E5E5E0] shadow-sm flex flex-col justify-between hover:border-[#E46E2E] transition-all">
           <div className="flex items-center justify-between text-[#434343] mb-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Total Disputes Filed
+              Tổng số khiếu nại
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#434343]">
               balance
@@ -89,7 +81,7 @@ export default function DisputeMetricsOverview({ metrics }) {
           <div className="flex items-baseline justify-between mb-2">
             <span className="text-2xl font-bold text-[#222222]">
               {overview.totalDisputes.count}{' '}
-              <span className="text-sm font-normal text-[#434343]">Lifetime</span>
+              <span className="text-sm font-normal text-[#434343]">vụ việc</span>
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#16A34A] bg-[#DCFCE7] px-2 py-0.5 rounded">
               <span className="material-symbols-outlined text-[12px]">trending_down</span>{' '}
@@ -97,7 +89,7 @@ export default function DisputeMetricsOverview({ metrics }) {
             </span>
           </div>
           <div className="text-xs text-[#434343] flex items-center justify-between pt-2 border-t border-[#F4F4F0]">
-            <span>Current backlog:</span>
+            <span>Đang tồn đọng:</span>
             <span className="font-semibold text-[#222222]">
               {overview.totalDisputes.backlog}
             </span>
@@ -108,7 +100,7 @@ export default function DisputeMetricsOverview({ metrics }) {
         <div className="bg-[#FFFFFF] p-5 rounded-lg border border-[#E5E5E0] shadow-sm flex flex-col justify-between hover:border-[#E46E2E] transition-all">
           <div className="flex items-center justify-between text-[#434343] mb-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Funds in Escrow Hold
+              Quỹ đang giữ trong Escrow
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#E46E2E]">
               verified_user
@@ -123,7 +115,7 @@ export default function DisputeMetricsOverview({ metrics }) {
             </span>
           </div>
           <div className="text-xs text-[#434343] flex items-center justify-between pt-2 border-t border-[#F4F4F0]">
-            <span>Isolated capital:</span>
+            <span>Giao dịch phong tỏa:</span>
             <span className="font-semibold text-[#222222]">
               {overview.escrowHold.lockedCount}
             </span>
@@ -134,7 +126,7 @@ export default function DisputeMetricsOverview({ metrics }) {
         <div className="bg-[#FFFFFF] p-5 rounded-lg border border-[#E5E5E0] shadow-sm flex flex-col justify-between hover:border-[#E46E2E] transition-all">
           <div className="flex items-center justify-between text-[#434343] mb-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Average Resolution Time
+              Thời gian xử lý trung bình
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#434343]">
               schedule
@@ -149,7 +141,7 @@ export default function DisputeMetricsOverview({ metrics }) {
             </span>
           </div>
           <div className="text-xs text-[#434343] flex items-center justify-between pt-2 border-t border-[#F4F4F0]">
-            <span>Internal target:</span>
+            <span>Mục tiêu cam kết:</span>
             <span className="font-semibold text-[#222222]">
               {overview.avgResolutionTime.target}
             </span>
@@ -160,7 +152,7 @@ export default function DisputeMetricsOverview({ metrics }) {
         <div className="bg-[#FFFFFF] p-5 rounded-lg border border-[#E5E5E0] shadow-sm flex flex-col justify-between hover:border-[#E46E2E] transition-all">
           <div className="flex items-center justify-between text-[#434343] mb-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Reputation Review Flags
+              Cảnh báo đánh giá uy tín
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#DC2626]">
               flag
@@ -175,7 +167,7 @@ export default function DisputeMetricsOverview({ metrics }) {
             </span>
           </div>
           <div className="text-xs text-[#434343] flex items-center justify-between pt-2 border-t border-[#F4F4F0]">
-            <span>Primary cause:</span>
+            <span>Nguyên nhân chính:</span>
             <span className="font-semibold text-[#222222] truncate ml-1">
               {overview.reputationFlags.primaryCause}
             </span>

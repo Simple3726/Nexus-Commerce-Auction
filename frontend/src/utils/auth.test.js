@@ -23,6 +23,7 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/products/123')).toBe('PUBLIC')
       expect(getRouteRequirement('/auctions')).toBe('PUBLIC')
       expect(getRouteRequirement('/live-auction')).toBe('PUBLIC')
+      expect(getRouteRequirement('/cart')).toBe('PUBLIC')
     })
 
     it('correctly maps guest-only routes', () => {
@@ -44,6 +45,7 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/seller/dashboard')).toBe('SELLER')
       expect(getRouteRequirement('/seller/products/create')).toBe('SELLER')
       expect(getRouteRequirement('/seller/orders')).toBe('SELLER')
+      expect(getRouteRequirement('/seller/inventory')).toBe('SELLER')
       expect(getRouteRequirement('/dashboard')).toBe('SELLER')
     })
 
@@ -52,24 +54,27 @@ describe('RBAC Route Authorization Engine', () => {
       expect(getRouteRequirement('/account')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/orders')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/orders/ORD-123')).toBe('AUTHENTICATED')
-      expect(getRouteRequirement('/cart')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/checkout')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/support')).toBe('AUTHENTICATED')
       expect(getRouteRequirement('/support/tickets/456')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/seller/register')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/register-store')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/seller/store-register')).toBe('AUTHENTICATED')
+      expect(getRouteRequirement('/seller-register')).toBe('AUTHENTICATED')
     })
   })
 
   describe('getDefaultRouteForRole', () => {
-    it('returns /admin/users for ADMIN', () => {
-      expect(getDefaultRouteForRole(ROLES.ADMIN)).toBe('/admin/users')
+    it('returns /admin/dashboard for ADMIN', () => {
+      expect(getDefaultRouteForRole(ROLES.ADMIN)).toBe('/admin/dashboard')
     })
 
     it('returns /seller/dashboard for SELLER', () => {
       expect(getDefaultRouteForRole(ROLES.SELLER)).toBe('/seller/dashboard')
     })
 
-    it('returns /marketplace for BUYER', () => {
-      expect(getDefaultRouteForRole(ROLES.BUYER)).toBe('/marketplace')
+    it('returns / for BUYER', () => {
+      expect(getDefaultRouteForRole(ROLES.BUYER)).toBe('/')
     })
   })
 
@@ -82,7 +87,15 @@ describe('RBAC Route Authorization Engine', () => {
       expect(checkRouteAccess('/marketplace', null).allowed).toBe(true)
       expect(checkRouteAccess('/marketplace', buyerUser).allowed).toBe(true)
       expect(checkRouteAccess('/products/123', sellerUser).allowed).toBe(true)
-      expect(checkRouteAccess('/auctions', adminUser).allowed).toBe(true)
+    })
+
+    it('confines ADMIN to the admin portal and redirects away from buyer pages', () => {
+      for (const path of ['/', '/auctions', '/products', '/cart', '/checkout', '/profile', '/support']) {
+        const res = checkRouteAccess(path, adminUser)
+        expect(res.allowed).toBe(false)
+        expect(res.reason).toBe('ADMIN_PORTAL_ONLY')
+        expect(res.redirectTo).toBe('/admin/dashboard')
+      }
     })
 
     it('redirects unauthenticated users trying to access protected routes', () => {
@@ -136,8 +149,15 @@ describe('RBAC Route Authorization Engine', () => {
       expect(resSeller.reason).toBe('OK')
     })
 
-    it('requires authentication for /cart, /checkout, and /support', () => {
-      expect(checkRouteAccess('/cart', null).allowed).toBe(false)
+    it('allows BUYER to access store registration without 403 Forbidden', () => {
+      expect(checkRouteAccess('/seller/register', buyerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/seller/register', buyerUser).reason).toBe('OK')
+      expect(checkRouteAccess('/register-store', buyerUser).allowed).toBe(true)
+      expect(checkRouteAccess('/seller/store-register', buyerUser).allowed).toBe(true)
+    })
+
+    it('allows guest access for /cart and requires authentication for /checkout and /support', () => {
+      expect(checkRouteAccess('/cart', null).allowed).toBe(true)
       expect(checkRouteAccess('/checkout', null).allowed).toBe(false)
       expect(checkRouteAccess('/support', null).allowed).toBe(false)
 
@@ -145,14 +165,13 @@ describe('RBAC Route Authorization Engine', () => {
       expect(checkRouteAccess('/checkout', buyerUser).allowed).toBe(true)
       expect(checkRouteAccess('/support', buyerUser).allowed).toBe(true)
       expect(checkRouteAccess('/support', sellerUser).allowed).toBe(true)
-      expect(checkRouteAccess('/support', adminUser).allowed).toBe(true)
     })
 
     it('redirects already-authenticated users trying to access /login', () => {
       const resAdmin = checkRouteAccess('/login', adminUser)
       expect(resAdmin.allowed).toBe(false)
       expect(resAdmin.reason).toBe('ALREADY_AUTHENTICATED')
-      expect(resAdmin.redirectTo).toBe('/admin/users')
+      expect(resAdmin.redirectTo).toBe('/admin/dashboard')
 
       const resSeller = checkRouteAccess('/login', sellerUser)
       expect(resSeller.allowed).toBe(false)
@@ -160,7 +179,53 @@ describe('RBAC Route Authorization Engine', () => {
 
       const resBuyer = checkRouteAccess('/login', buyerUser)
       expect(resBuyer.allowed).toBe(false)
-      expect(resBuyer.redirectTo).toBe('/marketplace')
+      expect(resBuyer.redirectTo).toBe('/')
+    })
+  })
+
+  describe('getAuthUser', () => {
+    beforeEach(() => {
+      document.cookie = 'access_token=; path=/; max-age=0'
+      document.cookie = 'refresh_token=; path=/; max-age=0'
+      window.localStorage.clear()
+    })
+
+    it('returns null when neither cookie nor localStorage is present', async () => {
+      const { getAuthUser } = await import('./auth')
+      expect(getAuthUser()).toBeNull()
+    })
+
+    it('falls back to localStorage nexus_user when cookie is absent', async () => {
+      const { getAuthUser, ROLES } = await import('./auth')
+      window.localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({
+          id: 'usr-123',
+          name: 'Khánh Văn',
+          email: 'sellermaivankhanh2005@gmail.com',
+          role: 'SELLER',
+        })
+      )
+      const user = getAuthUser()
+      expect(user).not.toBeNull()
+      expect(user.name).toBe('Khánh Văn')
+      expect(user.email).toBe('sellermaivankhanh2005@gmail.com')
+      expect(user.role).toBe(ROLES.SELLER)
+    })
+
+    it('resolves SELLER role for seller emails even if role was not set', async () => {
+      const { getAuthUser, ROLES } = await import('./auth')
+      window.localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({
+          id: 'usr-999',
+          name: 'Khánh Văn',
+          email: 'sellermaivankhanh2005@gmail.com',
+        })
+      )
+      const user = getAuthUser()
+      expect(user).not.toBeNull()
+      expect(user.role).toBe(ROLES.SELLER)
     })
   })
 

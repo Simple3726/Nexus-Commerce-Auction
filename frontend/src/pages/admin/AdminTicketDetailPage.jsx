@@ -5,13 +5,30 @@ import TicketDetailHeader from '../../components/admin/tickets/detail/TicketDeta
 import TicketConversationTimeline from '../../components/admin/tickets/detail/TicketConversationTimeline'
 import TicketReplyComposer from '../../components/admin/tickets/detail/TicketReplyComposer'
 import TicketPropertiesSidebar from '../../components/admin/tickets/detail/TicketPropertiesSidebar'
-import { MOCK_TICKET_DETAIL } from '../../data/mockTicketDetail'
-
-export default function AdminTicketDetailPage({ ticketId = 'TCK-9428' }) {
-  const [ticket, setTicket] = useState(() => ({
-    ...MOCK_TICKET_DETAIL,
-    rawId: ticketId,
-    id: ticketId.startsWith('#') ? ticketId : `#${ticketId}`,
+export default function AdminTicketDetailPage({ ticketId = '', initialTicket = null }) {
+  const [ticket, setTicket] = useState(() => initialTicket || ({
+    id: ticketId ? (ticketId.startsWith('#') ? ticketId : `#${ticketId}`) : 'N/A',
+    rawId: ticketId || '',
+    title: ticketId ? `Support Ticket ${ticketId}` : 'Support Ticket',
+    status: 'OPEN',
+    priority: 'Normal',
+    category: 'General Support',
+    breachCountdown: 'Compliant SLA',
+    slaPercentage: 100,
+    slaEscalationTier: 'Standard Tier SLA',
+    slaWindowText: 'Normal Queue',
+    submittedVia: 'Web Portal',
+    submittedAt: new Date().toLocaleDateString('vi-VN'),
+    refCode: 'N/A',
+    engineStatus: 'Operational',
+    assignedSpecialist: {
+      name: 'Unassigned',
+      role: 'Support Specialist',
+      initials: 'UN',
+    },
+    queueRouting: 'General Support Queue',
+    tags: [],
+    timelineMessages: [],
   }))
   const [toastMessage, setToastMessage] = useState(null)
 
@@ -177,7 +194,7 @@ export default function AdminTicketDetailPage({ ticketId = 'TCK-9428' }) {
       <AdminHeader activeNav="tickets" />
 
       {/* Main Workspace Canvas */}
-      <main className="w-full pt-20 pb-12 bg-[#FAF9F5] flex-1">
+      <main className="w-full pt-6 pb-12 bg-[#FAF9F5] flex-1">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           {/* Top Bar: Navigation, Breadcrumb & Actions */}
           <TicketDetailHeader

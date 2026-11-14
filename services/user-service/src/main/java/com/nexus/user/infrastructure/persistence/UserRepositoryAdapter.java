@@ -46,6 +46,11 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public Optional<User> findByIdNotDeletedWithLock(UUID id) {
+        return jpaRepository.findByIdAndDeletedAtIsNullWithLock(id).map(this::toDomain);
+    }
+
+    @Override
     public Optional<User> findByEmailOrPhone(String identifier) {
         return jpaRepository.findByEmailOrPhone(identifier, identifier).map(this::toDomain);
     }
@@ -67,6 +72,12 @@ public class UserRepositoryAdapter implements UserRepository {
         return jpaRepository.countByRoleAndActiveTrueAndDeletedAtIsNull("ADMIN");
     }
 
+    @Override
+    public Optional<User> findFirstActiveAdmin() {
+        return jpaRepository.findFirstByRoleAndActiveTrueAndDeletedAtIsNull("ADMIN")
+                .map(this::toDomain);
+    }
+
     private User toDomain(UserJpaEntity entity) {
         if (entity == null) return null;
         return User.builder()
@@ -86,6 +97,9 @@ public class UserRepositoryAdapter implements UserRepository {
                 .status(entity.getStatus())
                 .active(entity.getActive())
                 .deletedAt(entity.getDeletedAt())
+                .avatarUrl(entity.getAvatarUrl())
+                .bio(entity.getBio())
+                .alias(entity.getAlias())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
@@ -100,9 +114,9 @@ public class UserRepositoryAdapter implements UserRepository {
                 .phone(domain.getPhone())
                 .passwordHash(domain.getPasswordHash())
                 .role(domain.getRole())
-                .reputationScore(domain.getReputationScore())
-                .auctionsWon(domain.getAuctionsWon())
-                .totalTx(domain.getTotalTx())
+                .reputationScore(domain.getReputationScore() != null ? domain.getReputationScore() : 100)
+                .auctionsWon(domain.getAuctionsWon() != null ? domain.getAuctionsWon() : 0)
+                .totalTx(domain.getTotalTx() != null ? domain.getTotalTx() : 0)
                 .gender(domain.getGender())
                 .identificationNumber(domain.getIdentificationNumber())
                 .address(domain.getAddress())
@@ -110,6 +124,9 @@ public class UserRepositoryAdapter implements UserRepository {
                 .status(domain.getStatus() != null ? domain.getStatus() : "ACTIVE")
                 .active(domain.getActive() != null ? domain.getActive() : true)
                 .deletedAt(domain.getDeletedAt())
+                .avatarUrl(domain.getAvatarUrl())
+                .bio(domain.getBio())
+                .alias(domain.getAlias())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .build();

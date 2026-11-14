@@ -182,4 +182,60 @@ class ReputationServiceTest {
         assertEquals(1, res.items().size());
         assertEquals(10L, res.pagination().totalItems());
     }
+
+    @Test
+    @DisplayName("BE1-05 & BR-14: Apply auction payment timeout penalty deducts exactly 10 points and records system admin actor")
+    void applyAuctionTimeoutPenalty_success() {
+        when(userRepository.findByIdNotDeletedWithLock(sellerId)).thenReturn(Optional.of(seller));
+        when(historyRepository.existsTimeoutPenaltyForAuction(sellerId, "AUC-8801")).thenReturn(false);
+        User systemAdmin = User.builder().id(UUID.fromString("0c11b6db-53ea-4646-9034-5d327b77553c")).role("ADMIN").build();
+        when(userRepository.findById(eq(UUID.fromString("0c11b6db-53ea-4646-9034-5d327b77553c")))).thenReturn(Optional.of(systemAdmin));
+
+        boolean applied = reputationService.applyAuctionTimeoutPenalty(sellerId, 10, "AUC-8801", "Overdue auction settlement");
+
+        assertTrue(applied);
+        assertEquals(88, seller.getReputationScore());
+        verify(userRepository).save(seller);
+        verify(historyRepository).save(any());
+        verify(eventPublisher).publish(eq("USER"), eq(sellerId.toString()), eq("user.reputation.penalty.applied.v1"), any());
+    }
+
+    @Test
+    @DisplayName("BR-14: Reject caller attempting to deduct arbitrary amount (e.g. 250 points)")
+    void applyAuctionTimeoutPenalty_invalidPoints_throwsValidationException() {
+        when(userRepository.findByIdNotDeletedWithLock(sellerId)).thenReturn(Optional.of(seller));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> reputationService.applyAuctionTimeoutPenalty(sellerId, 250, "AUC-8801", "Illegal amount"));
+        assertEquals(UserErrorCode.USR_VALIDATION_FAILED, ex.getErrorCode());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("BE2-05: Duplicate auction timeout penalty is skipped idempotently without deducting points")
+    void applyAuctionTimeoutPenalty_whenAlreadyPenalized_skipsAndReturnsFalse() {
+        when(userRepository.findByIdNotDeletedWithLock(sellerId)).thenReturn(Optional.of(seller));
+        when(historyRepository.existsTimeoutPenaltyForAuction(sellerId, "AUC-8801")).thenReturn(true);
+
+        boolean applied = reputationService.applyAuctionTimeoutPenalty(sellerId, 10, "AUC-8801", "Overdue auction settlement");
+
+        assertFalse(applied);
+        assertEquals(98, seller.getReputationScore()); // Score remains unchanged
+        verify(userRepository, never()).save(any());
+        verify(historyRepository, never()).save(any());
+        verify(eventPublisher, never()).publish(any(), any(), eq("user.reputation.penalty.applied.v1"), any());
+    }
+
+    @Test
+    @DisplayName("Audit Safety: Throws USR_INTERNAL_ERROR if no system admin account exists")
+    void applyAuctionTimeoutPenalty_missingSystemAdmin_throwsInternalError() {
+        when(userRepository.findByIdNotDeletedWithLock(sellerId)).thenReturn(Optional.of(seller));
+        when(historyRepository.existsTimeoutPenaltyForAuction(sellerId, "AUC-8801")).thenReturn(false);
+        when(userRepository.findById(eq(UUID.fromString("0c11b6db-53ea-4646-9034-5d327b77553c")))).thenReturn(Optional.empty());
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> reputationService.applyAuctionTimeoutPenalty(sellerId, 10, "AUC-8801", "Overdue settlement"));
+        assertEquals(UserErrorCode.USR_INTERNAL_ERROR, ex.getErrorCode());
+        verify(historyRepository, never()).save(any());
+    }
 }

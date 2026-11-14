@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import BasicInfoCard from '../../components/seller/create-product/BasicInfoCard'
@@ -7,140 +7,207 @@ import PricingCard from '../../components/seller/create-product/PricingCard'
 import ProductStatusCard from '../../components/seller/create-product/ProductStatusCard'
 import OrganizationCard from '../../components/seller/create-product/OrganizationCard'
 import ProductMediaCard from '../../components/seller/create-product/ProductMediaCard'
-import RealEstateFormCard from '../../components/seller/create-product/RealEstateFormCard'
-import JobFormCard from '../../components/seller/create-product/JobFormCard'
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
 import {
   saveSellerProduct,
   updateStoredSellerProduct,
+  normalizeCondition,
   getStoredSellerProducts,
+  getSellerProducts,
+  getProductVariants,
   getActiveSellerId,
-  DEFAULT_SELLER_UUID,
   isUuid,
+  getProductPricingCache,
+  saveProductPricingCache,
+  saveVariantImagesCache,
+  getVariantAttributesCache,
+  saveVariantAttributesCache,
+  extractVariantImagesFromProductImages,
 } from '../../api/seller/products'
-import { getStoredSellerCategories } from '../../api/seller/categories'
 import { getProductById } from '../../api/catalog'
+import { useNotifications } from '../../context/NotificationContext'
+import { getStoredSellerCategories, restoreSellerOriginalName } from '../../api/seller/categories'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
 
-const PRODUCT_ATTRIBUTES = [
-  { attribute_id: BRAND_ATTR_ID, value: 'Sony' },
-  { attribute_id: TYPE_ATTR_ID, value: 'Noise-Cancelling, Wireless' },
-]
-
-const REAL_ESTATE_ATTRIBUTES = [
-  { attribute_id: BRAND_ATTR_ID, value: 'Masterise Homes' },
-  { attribute_id: TYPE_ATTR_ID, value: 'Apartment / Condominium' },
-]
-
-const JOB_ATTRIBUTES = [
-  { attribute_id: BRAND_ATTR_ID, value: 'NEXUS ENTERPRISE GROUP INC.' },
-  { attribute_id: TYPE_ATTR_ID, value: 'Information Technology' },
-]
-
-const PRODUCT_IMAGES = [
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-    is_primary: true,
-    sort_order: 0,
-  },
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=400&q=80',
-    is_primary: false,
-    sort_order: 1,
-  },
-]
-
-const REAL_ESTATE_IMAGES = [
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-    is_primary: true,
-    sort_order: 0,
-  },
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80',
-    is_primary: false,
-    sort_order: 1,
-  },
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
-    is_primary: false,
-    sort_order: 2,
-  },
-]
-
-const JOB_IMAGES = [
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-    is_primary: true,
-    sort_order: 0,
-  },
-  {
-    image_url:
-      'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80',
-    is_primary: false,
-    sort_order: 1,
-  },
-]
+function normalizeOrgAttributes(rawAttrs) {
+  const defaultAttrs = [
+    { attribute_id: BRAND_ATTR_ID, value: '' },
+    { attribute_id: TYPE_ATTR_ID, value: '' },
+  ]
+  if (!Array.isArray(rawAttrs) || rawAttrs.length === 0) {
+    return defaultAttrs
+  }
+  const map = new Map()
+  rawAttrs.forEach((a) => {
+    const attrId = a?.attribute_id || a?.attributeId
+    if (attrId) {
+      map.set(attrId, {
+        ...a,
+        attribute_id: attrId,
+        attributeId: attrId,
+        value: a.value ?? '',
+      })
+    }
+  })
+  const result = defaultAttrs.map((def) => map.get(def.attribute_id) || def)
+  map.forEach((val, key) => {
+    if (key !== BRAND_ATTR_ID && key !== TYPE_ATTR_ID) {
+      result.push(val)
+    }
+  })
+  return result
+}
 
 /**
- * Initial form state mirrors the API payload shape for POST /seller/products
+ * Normalizes product images for the edit form so all unique photos from
+ * the product detail response (main images + any additional product images)
+ * are preserved with clean URLs.
+ */
+function normalizeEditProductImages(rawImages = [], fallbackThumbnail = '') {
+  const cleanThumb = fallbackThumbnail ? String(fallbackThumbnail).split('#')[0] : ''
+
+  if (Array.isArray(rawImages) && rawImages.length > 0) {
+    const { mainImages } = extractVariantImagesFromProductImages(rawImages)
+    const seen = new Map()
+    const combined = []
+
+    const pushImg = (img, idx) => {
+      const rawUrl =
+        typeof img === 'string'
+          ? img
+          : img?.imageUrl || img?.image_url || img?.url || ''
+      const cleanUrl = rawUrl ? String(rawUrl).split('#')[0] : ''
+      if (!cleanUrl) return
+
+      const isExplicitPrimary = Boolean(
+        typeof img === 'object' && (img?.is_primary ?? img?.isPrimary)
+      )
+
+      if (seen.has(cleanUrl)) {
+        if (isExplicitPrimary) {
+          const existingIdx = seen.get(cleanUrl)
+          combined[existingIdx].is_primary = true
+          combined[existingIdx].isPrimary = true
+        }
+        return
+      }
+
+      seen.set(cleanUrl, combined.length)
+      combined.push({
+        id: (typeof img === 'object' && img?.id) || `img-${combined.length}`,
+        media_id: typeof img === 'object' ? img?.mediaId || img?.media_id : undefined,
+        mediaId: typeof img === 'object' ? img?.mediaId || img?.media_id : undefined,
+        image_url: cleanUrl,
+        imageUrl: cleanUrl,
+        url: cleanUrl,
+        is_primary: isExplicitPrimary,
+        isPrimary: isExplicitPrimary,
+        sort_order: Number(
+          (typeof img === 'object' ? img?.sortOrder ?? img?.sort_order : undefined) ?? idx
+        ),
+        sortOrder: Number(
+          (typeof img === 'object' ? img?.sortOrder ?? img?.sort_order : undefined) ?? idx
+        ),
+      })
+    }
+
+    const sourceImages = mainImages.length > 0 ? mainImages : rawImages
+    sourceImages.forEach((img, idx) => pushImg(img, idx))
+
+    if (combined.length > 0) {
+      let primaryIdx = combined.findIndex((i) => i.is_primary)
+      if (primaryIdx < 0 && cleanThumb) {
+        primaryIdx = combined.findIndex((i) => i.image_url === cleanThumb)
+      }
+      if (primaryIdx < 0) {
+        primaryIdx = 0
+      }
+      return combined.map((item, idx) => ({
+        ...item,
+        is_primary: idx === primaryIdx,
+        isPrimary: idx === primaryIdx,
+        sort_order: idx,
+        sortOrder: idx,
+      }))
+    }
+  }
+
+  if (cleanThumb) {
+    return [
+      {
+        id: 'primary-img',
+        image_url: cleanThumb,
+        imageUrl: cleanThumb,
+        url: cleanThumb,
+        is_primary: true,
+        isPrimary: true,
+        sort_order: 0,
+        sortOrder: 0,
+      },
+    ]
+  }
+
+  return []
+}
+
+/**
+ * Clean initial form state for standard E-Commerce & Auction products
  * @see API schema: CreateProductRequest
  */
 const INITIAL_FORM = {
   // ── Basic Info ──────────────────────────────────────────────
-  name: 'Sony WH-1000XM5 Wireless Noise Cancelling Headphones',
-  description:
-    '<h3>Redefining Audio Immersion</h3><p>Industry-leading noise cancellation with two processors and eight microphones.</p>',
+  name: '',
+  description: '',
   condition: 'NEW',
 
   // ── Pricing ─────────────────────────────────────────────────
-  display_price: 349.0,
-  compare_at_price: 399.0,
-  cost_per_item: 210.0,
-  currency: 'USD',
-  is_auction_enabled: true,
+  display_price: '',
+  compare_at_price: '',
+  cost_per_item: '',
+  currency: 'VND',
+  is_auction_enabled: false,
+
+  // ── Parcel Weight & Dimensions (GHN Shipping) ───────────────
+  weight_grams: 500,
+  length_cm: 20,
+  width_cm: 15,
+  height_cm: 10,
 
   // ── Status ──────────────────────────────────────────────────
   status: 'ACTIVE',
 
   // ── Organization ────────────────────────────────────────────
-  category_id: '22222222-2222-4222-8222-222222222222',
-  category_name: 'Electronics > Audio > Headphones',
-  attributes: PRODUCT_ATTRIBUTES,
+  category_id: '',
+  category_name: '',
+  attributes: [
+    { attribute_id: BRAND_ATTR_ID, value: '' },
+    { attribute_id: TYPE_ATTR_ID, value: '' },
+  ],
 
   // ── Variants ────────────────────────────────────────────────
   variants: [
     {
-      sku: 'NX-WHXM5-BLK',
-      variant_name: 'Standard Black',
-      price: 348.0,
-      stock: 15,
+      sku: '',
+      variant_name: '',
+      price: '',
+      stock: '',
+      initialStock: '',
       status: 'ACTIVE',
-      image_url:
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-      images: [
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-      ],
-      attributes: [
-        { attribute_id: 'a3333333-4444-5555-6666-777777777777', value: 'Black' },
-      ],
+      image_url: '',
+      images: [],
+      attributes: [],
     },
   ],
 
   // ── Images ──────────────────────────────────────────────────
-  images: PRODUCT_IMAGES,
+  images: [],
 }
 
 function SellerCreateProductPage() {
+  const { addNotification } = useNotifications()
   const [activeTab, setActiveTab] = useState('products')
 
   const searchParams =
@@ -154,6 +221,11 @@ function SellerCreateProductPage() {
       ? window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
       : null)
   const isEditMode = Boolean(editId)
+  const initialCategoryId = useRef(null)
+  const userModifiedImagesRef = useRef(false)
+  const userModifiedOrgAttrsRef = useRef(false)
+  const userModifiedVariantsRef = useRef(false)
+  const [isLoadingProduct, setIsLoadingProduct] = useState(isEditMode)
 
   const [formData, setFormData] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -165,157 +237,501 @@ function SellerCreateProductPage() {
           window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
 
         if (targetId) {
+          const sessionProductRaw = window.sessionStorage?.getItem(`nexus_edit_product_${targetId}`)
+          const sessionProduct = sessionProductRaw ? JSON.parse(sessionProductRaw) : null
+          const cachedPricing = getProductPricingCache(targetId)
           const stored = getStoredSellerProducts()
-          const found = stored.find((p) => p.id === targetId)
-          if (found) {
-            const isRE =
-              (found.category || '').toLowerCase().includes('real estate') ||
-              (found.category || '').toLowerCase().includes('property') ||
-              Boolean(found.property_details)
-            const isJB =
-              (found.category || '').toLowerCase().includes('job') ||
-              (found.category || '').toLowerCase().includes('career') ||
-              Boolean(found.job_details)
+          const storedItem = stored.find((p) => p.id === targetId)
+          const found =
+            storedItem && sessionProduct
+              ? {
+                  ...storedItem,
+                  ...sessionProduct,
+                  images:
+                    Array.isArray(sessionProduct.images) &&
+                    sessionProduct.images.length >= (storedItem.images?.length || 0)
+                      ? sessionProduct.images
+                      : storedItem.images || [],
+                }
+              : storedItem || sessionProduct
+
+          const displayPrice =
+            cachedPricing?.display_price ??
+            cachedPricing?.displayPrice ??
+            found?.display_price ??
+            found?.displayPrice ??
+            found?.price ??
+            ''
+
+          const comparePrice =
+            cachedPricing?.compare_at_price ??
+            cachedPricing?.compareAtPrice ??
+            found?.compare_at_price ??
+            found?.compareAtPrice ??
+            found?.original_price ??
+            found?.originalPrice ??
+            ''
+
+          const costPrice =
+            cachedPricing?.cost_per_item ??
+            cachedPricing?.costPerItem ??
+            found?.cost_per_item ??
+            found?.costPerItem ??
+            ''
+
+          const categoryId =
+            found?.categoryId ||
+            found?.category_id ||
+            found?.category?.id ||
+            cachedPricing?.category_id ||
+            ''
+
+          const categoryName =
+            found?.category?.name ||
+            found?.categoryName ||
+            (typeof found?.category === 'string' ? found.category : '') ||
+            cachedPricing?.category_name ||
+            ''
+
+          if (found || cachedPricing) {
+            const {
+              pricingMeta: initImgMeta,
+              stockMap: initStockMap,
+              variantAttrsMap: initVariantAttrsMap,
+            } = extractVariantImagesFromProductImages(found?.images || [])
+            const initAttrsCache = getVariantAttributesCache(targetId)
+            const rawOrgAttrs =
+              (Array.isArray(cachedPricing?.attributes) && cachedPricing.attributes.some((a) => a?.value))
+                ? cachedPricing.attributes
+                : (Array.isArray(found?.attributes) && found.attributes.some((a) => a?.value))
+                ? found.attributes
+                : (Array.isArray(initImgMeta?.attributes) && initImgMeta.attributes.some((a) => a?.value))
+                ? initImgMeta.attributes
+                : cachedPricing?.attributes || found?.attributes || initImgMeta?.attributes || INITIAL_FORM.attributes
+
+            const weightGramsInit =
+              cachedPricing?.weight_grams ??
+              cachedPricing?.weightGrams ??
+              initImgMeta?.weight_grams ??
+              found?.weight_grams ??
+              found?.weightGrams ??
+              500
+            const lengthCmInit =
+              cachedPricing?.length_cm ??
+              cachedPricing?.lengthCm ??
+              initImgMeta?.length_cm ??
+              found?.length_cm ??
+              found?.lengthCm ??
+              20
+            const widthCmInit =
+              cachedPricing?.width_cm ??
+              cachedPricing?.widthCm ??
+              initImgMeta?.width_cm ??
+              found?.width_cm ??
+              found?.widthCm ??
+              15
+            const heightCmInit =
+              cachedPricing?.height_cm ??
+              cachedPricing?.heightCm ??
+              initImgMeta?.height_cm ??
+              found?.height_cm ??
+              found?.heightCm ??
+              10
 
             return {
               ...INITIAL_FORM,
-              name: found.name || '',
-              description: found.description || found.long_description || '',
-              condition: found.condition || 'NEW',
-              display_price: found.displayPrice ?? found.display_price ?? 0,
-              compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? 0,
-              status: found.status || 'ACTIVE',
-              currency: found.currency || 'VND',
-              is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
-              category_id: isRE
-                ? 'cat_real_estate'
-                : isJB
-                ? 'cat_jobs'
-                : found.categoryId || INITIAL_FORM.category_id,
-              category_name: found.category || 'Audio & Acoustics',
-              variants: [
-                {
-                  sku: found.sku || 'NX-VAR-01',
-                  variant_name: 'Standard Edition',
-                  price: found.displayPrice ?? found.display_price ?? 0,
-                  stock: found.stock ?? 10,
-                  status: found.status || 'ACTIVE',
-                  image_url: found.thumbnail || INITIAL_FORM.variants[0].image_url,
-                  images: [found.thumbnail || INITIAL_FORM.variants[0].image_url],
-                  attributes: [],
-                },
-              ],
-              images: [
-                {
-                  image_url: found.thumbnail || INITIAL_FORM.images[0].image_url,
-                  is_primary: true,
-                  sort_order: 0,
-                },
-              ],
-              property_details: found.property_details || null,
-              job_details: found.job_details || null,
+              name: restoreSellerOriginalName(found?.name || ''),
+              description: found?.description || '',
+              condition: normalizeCondition(found?.condition || 'NEW'),
+              display_price: displayPrice,
+              compare_at_price: comparePrice,
+              cost_per_item: costPrice,
+              weight_grams: weightGramsInit,
+              length_cm: lengthCmInit,
+              width_cm: widthCmInit,
+              height_cm: heightCmInit,
+              status: found?.status || 'ACTIVE',
+              currency: found?.currency || 'VND',
+              is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled),
+              category_id: categoryId,
+              category_name: restoreSellerOriginalName(categoryName),
+              attributes: normalizeOrgAttributes(rawOrgAttrs),
+              images: normalizeEditProductImages(
+                found?.images,
+                found?.thumbnail || found?.primary_image_url || found?.primaryImageUrl
+              ),
+              variants: Array.isArray(found?.variants) && found.variants.length > 0
+                ? found.variants.map((v) => {
+                    const skuUpper = (v.sku || '').trim().toUpperCase()
+                    const resolvedVStock =
+                      (skuUpper && initStockMap?.[skuUpper]) ??
+                      v.stock ??
+                      v.initialStock ??
+                      0
+                    const vAttrs =
+                      Array.isArray(v.attributes) && v.attributes.length > 0
+                        ? v.attributes
+                        : initAttrsCache[v.id] ||
+                          (skuUpper && initAttrsCache[skuUpper]) ||
+                          (skuUpper && initVariantAttrsMap?.[skuUpper]) ||
+                          []
+                    return {
+                      id: v.id,
+                      sku: v.sku || '',
+                      variant_name: v.variant_name || v.variantName || 'Standard',
+                      variantName: v.variant_name || v.variantName || 'Standard',
+                      price: v.price ?? displayPrice ?? '',
+                      stock: resolvedVStock,
+                      initialStock: resolvedVStock,
+                      status: v.status || 'ACTIVE',
+                      image_url: v.image_url || v.thumbnail || '',
+                      images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
+                      attributes: (vAttrs || []).map((a) => ({
+                        ...a,
+                        attribute_id: a.attributeId || a.attribute_id,
+                        attributeId: a.attributeId || a.attribute_id,
+                        code: a.code || '',
+                        name: a.name || '',
+                      })),
+                    }
+                  })
+                : [
+                    {
+                      sku: found?.sku || '',
+                      variant_name: 'Standard',
+                      price: displayPrice,
+                      stock: cachedPricing?.stock ?? found?.stock ?? 10,
+                      status: 'ACTIVE',
+                      image_url: found?.thumbnail || '',
+                      images: [],
+                      attributes: [],
+                    },
+                  ],
             }
           }
         }
-
-        const catId = params.get('categoryId')
-        const catName = params.get('category')
-        if (catId || catName) {
-          return {
-            ...INITIAL_FORM,
-            category_id: catId || INITIAL_FORM.category_id,
-            category_name: catName || '',
-          }
-        }
       } catch {
-        // fallback
+        // continue
       }
     }
-
-    const isTestEnv = typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')
-    const baseForm = isTestEnv ? INITIAL_FORM : {
-      name: '',
-      description: '',
-      condition: 'NEW',
-      display_price: '',
-      compare_at_price: '',
-      cost_per_item: '',
-      currency: 'VND',
-      is_auction_enabled: false,
-      status: 'DRAFT',
-      category_id: '',
-      category_name: '',
-      attributes: [],
-      variants: [],
-      images: [],
-    }
-
-    const activeSellerId = getActiveSellerId()
-    let initialCategoryId = ''
-    if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
-      try {
-        const storedCats = getStoredSellerCategories()
-        const ownCat = storedCats.find(
-          (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
-        )
-        if (ownCat) {
-          initialCategoryId = ownCat.id
-        }
-      } catch {
-        // fallback
-      }
-    } else if (activeSellerId === DEFAULT_SELLER_UUID && isTestEnv) {
-      initialCategoryId = INITIAL_FORM.category_id
-    }
-
-    return {
-      ...baseForm,
-      category_id: initialCategoryId,
-    }
+    return INITIAL_FORM
   })
 
+  // Load product details from Backend API when in edit mode
   useEffect(() => {
     if (!editId) return
+
     let isCancelled = false
 
-    const loadEditProduct = async () => {
-      const list = getStoredSellerProducts()
-      let found = list.find((p) => p.id === editId)
-
-      if (!found) {
-        try {
-          const detail = await getProductById(editId)
-          if (detail && !isCancelled) found = detail
-        } catch {
-          // ignore
+    async function loadEditProduct() {
+      setIsLoadingProduct(true)
+      let found = null
+      try {
+        const stored = getStoredSellerProducts()
+        const storedItem = stored.find((p) => p.id === editId)
+        if (storedItem) {
+          found = { ...storedItem }
         }
-      }
 
-      if (found && !isCancelled) {
-        const isRE =
-          (found.category?.name || found.category || '')
-            .toLowerCase()
-            .includes('real estate') || Boolean(found.property_details)
-        const isJB =
-          (found.category?.name || found.category || '')
-            .toLowerCase()
-            .includes('job') || Boolean(found.job_details)
+        // Always fetch full product detail from GET /api/v1/products/{id} when editId is a UUID,
+        // because the summary list endpoint (GET /api/v1/seller/products) only returns a single
+        // thumbnail and omits the full images array.
+        if (isUuid(editId)) {
+          try {
+            const detail = await getProductById(editId)
+            if (detail && !isCancelled) {
+              const detailImages =
+                Array.isArray(detail.images) && detail.images.length > 0
+                  ? detail.images
+                  : Array.isArray(found?.images) && found.images.length > 0
+                  ? found.images
+                  : []
+              found = found
+                ? {
+                    ...found,
+                    ...detail,
+                    categoryId:
+                      detail.categoryId ||
+                      detail.category_id ||
+                      found.categoryId ||
+                      found.category_id,
+                    category_id:
+                      detail.category_id ||
+                      detail.categoryId ||
+                      found.category_id ||
+                      found.categoryId,
+                    category:
+                      detail.category &&
+                      (typeof detail.category === 'string'
+                        ? detail.category !== 'Store Category'
+                        : detail.category.name !== 'Store Category')
+                        ? detail.category
+                        : found.category || detail.category,
+                    images: detailImages,
+                  }
+                : { ...detail, images: detailImages }
+            }
+          } catch {
+            // ignore
+          }
+        }
 
-        setFormData((prev) => ({
-          ...prev,
-          name: found.name || prev.name,
-          description: found.description || found.long_description || prev.description,
-          condition: found.condition || prev.condition,
-          display_price: found.displayPrice ?? found.display_price ?? prev.display_price,
-          compare_at_price: found.compareAtPrice ?? found.compare_at_price ?? prev.compare_at_price,
-          status: found.status || prev.status,
-          currency: found.currency || prev.currency,
-          is_auction_enabled: Boolean(found.isAuctionEnabled ?? found.is_auction_enabled),
-          category_id: isRE ? 'cat_real_estate' : isJB ? 'cat_jobs' : prev.category_id,
-          category_name: found.category?.name || found.category || prev.category_name,
-          property_details: found.property_details || prev.property_details,
-          job_details: found.job_details || prev.job_details,
-        }))
+        if (found?.id) {
+          try {
+            const vars = await getProductVariants(found.id, { productImages: found.images })
+            if (Array.isArray(vars) && vars.length > 0) {
+              const prevVarMap = new Map()
+              if (Array.isArray(found.variants)) {
+                found.variants.forEach((pv) => {
+                  if (pv.id) prevVarMap.set(String(pv.id), pv)
+                  if (pv.sku) prevVarMap.set(String(pv.sku).trim().toUpperCase(), pv)
+                })
+              }
+
+              found.variants = vars.map((v) => {
+                const skuUpper = (v.sku || '').trim().toUpperCase()
+                const prevV = (v.id && prevVarMap.get(String(v.id))) || (skuUpper && prevVarMap.get(skuUpper))
+                const resolvedImages =
+                  Array.isArray(v.images) && v.images.length > 0
+                    ? v.images
+                    : Array.isArray(prevV?.images) && prevV.images.length > 0
+                    ? prevV.images
+                    : v.image_url
+                    ? [v.image_url]
+                    : prevV?.image_url
+                    ? [prevV.image_url]
+                    : []
+
+                const rawVAttrs =
+                  Array.isArray(v.attributes) && v.attributes.length > 0
+                    ? v.attributes
+                    : Array.isArray(prevV?.attributes) && prevV.attributes.length > 0
+                    ? prevV.attributes
+                    : []
+
+                return {
+                  ...v,
+                  images: resolvedImages,
+                  image_url: resolvedImages[0] || v.image_url || '',
+                  stock: v.stock ?? v.initialStock ?? prevV?.stock ?? 10,
+                  initialStock: v.stock ?? v.initialStock ?? prevV?.initialStock ?? 10,
+                  attributes: (rawVAttrs || []).map((a) => ({
+                    ...a,
+                    attribute_id: a.attributeId || a.attribute_id,
+                    attributeId: a.attributeId || a.attribute_id,
+                    code: a.code || '',
+                    name: a.name || '',
+                  })),
+                }
+              })
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        if (!found || (!found.categoryId && !found.category_id) || found.status === 'DRAFT' || found.status === 'INACTIVE') {
+          try {
+            const sellerList = await getSellerProducts({ status: 'ALL' })
+            if (Array.isArray(sellerList)) {
+              const matched = sellerList.find((p) => p.id === editId)
+              if (matched && !isCancelled) {
+                const preservedImages =
+                  Array.isArray(found?.images) && found.images.length > 0
+                    ? found.images
+                    : Array.isArray(matched.images) && matched.images.length > 0
+                    ? matched.images
+                    : []
+                found = found
+                  ? {
+                      ...matched,
+                      ...found,
+                      categoryId:
+                        found.categoryId ||
+                        found.category_id ||
+                        matched.categoryId ||
+                        matched.category_id,
+                      category_id:
+                        found.category_id ||
+                        found.categoryId ||
+                        matched.category_id ||
+                        matched.categoryId,
+                      category:
+                        found.category &&
+                        (typeof found.category === 'string'
+                          ? found.category !== 'Store Category'
+                          : found.category.name !== 'Store Category')
+                          ? found.category
+                          : matched.category || found.category,
+                      images: preservedImages,
+                    }
+                  : matched
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        const cachedPricing = getProductPricingCache(editId)
+        const { pricingMeta: imgPricingMeta } = extractVariantImagesFromProductImages(found?.images || [])
+
+        if ((found || cachedPricing) && !isCancelled) {
+          const displayPrice =
+            cachedPricing?.display_price ??
+            cachedPricing?.displayPrice ??
+            found?.display_price ??
+            found?.displayPrice ??
+            found?.price ??
+            found?.variants?.[0]?.price ??
+            ''
+
+          const comparePrice =
+            cachedPricing?.compare_at_price ??
+            cachedPricing?.compareAtPrice ??
+            imgPricingMeta?.compare_at_price ??
+            found?.compare_at_price ??
+            found?.compareAtPrice ??
+            found?.original_price ??
+            found?.originalPrice ??
+            ''
+
+          const costPrice =
+            cachedPricing?.cost_per_item ??
+            cachedPricing?.costPerItem ??
+            imgPricingMeta?.cost_per_item ??
+            found?.cost_per_item ??
+            found?.costPerItem ??
+            ''
+
+          const weightGramsVal =
+            cachedPricing?.weight_grams ??
+            cachedPricing?.weightGrams ??
+            imgPricingMeta?.weight_grams ??
+            found?.weight_grams ??
+            found?.weightGrams ??
+            null
+          const lengthCmVal =
+            cachedPricing?.length_cm ??
+            cachedPricing?.lengthCm ??
+            imgPricingMeta?.length_cm ??
+            found?.length_cm ??
+            found?.lengthCm ??
+            null
+          const widthCmVal =
+            cachedPricing?.width_cm ??
+            cachedPricing?.widthCm ??
+            imgPricingMeta?.width_cm ??
+            found?.width_cm ??
+            found?.widthCm ??
+            null
+          const heightCmVal =
+            cachedPricing?.height_cm ??
+            cachedPricing?.heightCm ??
+            imgPricingMeta?.height_cm ??
+            found?.height_cm ??
+            found?.heightCm ??
+            null
+
+          const resolvedCategoryId =
+            found?.categoryId ||
+            found?.category_id ||
+            found?.category?.id ||
+            cachedPricing?.category_id ||
+            null
+
+          if (resolvedCategoryId) {
+            initialCategoryId.current = resolvedCategoryId
+          }
+
+          setFormData((prev) => {
+            const normalizedImages = normalizeEditProductImages(
+              found?.images,
+              found?.thumbnail || found?.primary_image_url || found?.primaryImageUrl
+            )
+            const rawOrgAttrs =
+              (Array.isArray(cachedPricing?.attributes) && cachedPricing.attributes.some((a) => a?.value))
+                ? cachedPricing.attributes
+                : (Array.isArray(imgPricingMeta?.attributes) && imgPricingMeta.attributes.some((a) => a?.value))
+                ? imgPricingMeta.attributes
+                : (Array.isArray(found?.attributes) && found.attributes.some((a) => a?.value))
+                ? found.attributes
+                : prev.attributes
+
+            return {
+              ...prev,
+              name: restoreSellerOriginalName(found?.name || prev.name),
+              description: found?.description || found?.long_description || prev.description,
+              condition: normalizeCondition(found?.condition || prev.condition),
+              display_price: displayPrice !== '' ? displayPrice : prev.display_price,
+              compare_at_price: comparePrice !== '' ? comparePrice : prev.compare_at_price,
+              cost_per_item: costPrice !== '' ? costPrice : prev.cost_per_item,
+              weight_grams: weightGramsVal ?? prev.weight_grams ?? 500,
+              length_cm: lengthCmVal ?? prev.length_cm ?? 20,
+              width_cm: widthCmVal ?? prev.width_cm ?? 15,
+              height_cm: heightCmVal ?? prev.height_cm ?? 10,
+              status: prev.status !== INITIAL_FORM.status ? prev.status : (found?.status || prev.status),
+              currency: found?.currency || prev.currency,
+              is_auction_enabled: Boolean(found?.isAuctionEnabled ?? found?.is_auction_enabled ?? prev.is_auction_enabled),
+              category_id: resolvedCategoryId || prev.category_id,
+              category_name: restoreSellerOriginalName(
+                found?.category?.name ||
+                  (typeof found?.category === 'string' ? found.category : '') ||
+                  prev.category_name
+              ),
+              attributes: userModifiedOrgAttrsRef.current
+                ? prev.attributes
+                : normalizeOrgAttributes(rawOrgAttrs),
+              images: userModifiedImagesRef.current
+                ? prev.images
+                : normalizedImages.length > 0
+                ? normalizedImages
+                : prev.images,
+              variants: userModifiedVariantsRef.current
+                ? prev.variants
+                : Array.isArray(found?.variants) && found.variants.length > 0
+                ? found.variants.map((v, vIdx) => {
+                    const prevVar = prev.variants?.[vIdx]
+                    const vAttrs =
+                      Array.isArray(v.attributes) && v.attributes.length > 0
+                        ? v.attributes
+                        : Array.isArray(prevVar?.attributes) && prevVar.attributes.length > 0
+                        ? prevVar.attributes
+                        : []
+                    return {
+                      ...v,
+                      variant_name: v.variant_name || v.variantName || 'Standard',
+                      variantName: v.variant_name || v.variantName || 'Standard',
+                      images: Array.isArray(v.images) && v.images.length > 0 ? v.images : (v.image_url ? [v.image_url] : []),
+                      image_url: (Array.isArray(v.images) && v.images[0]) || v.image_url || '',
+                      attributes: (vAttrs || []).map((a) => ({
+                        ...a,
+                        attribute_id: a.attributeId || a.attribute_id,
+                        attributeId: a.attributeId || a.attribute_id,
+                        code: a.code || '',
+                        name: a.name || '',
+                      })),
+                    }
+                  })
+                : [
+                    {
+                      sku: found?.sku || prev.variants?.[0]?.sku || '',
+                      variant_name: 'Standard',
+                      price: displayPrice !== '' ? displayPrice : prev.variants?.[0]?.price || '',
+                      stock: cachedPricing?.stock ?? found?.stock ?? prev.variants?.[0]?.stock ?? 10,
+                      status: 'ACTIVE',
+                      image_url: found?.thumbnail || prev.variants?.[0]?.image_url || '',
+                      images: [],
+                      attributes: prev.variants?.[0]?.attributes || [],
+                    },
+                  ],
+            }
+          })
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingProduct(false)
+        }
       }
     }
 
@@ -332,7 +748,7 @@ function SellerCreateProductPage() {
         const params = new URLSearchParams(window.location.search)
         const catName = params.get('category')
         if (catName) {
-          return `Category set to: "${catName}"`
+          return `Đã chọn danh mục: "${catName}"`
         }
       } catch {
         // ignore
@@ -342,173 +758,56 @@ function SellerCreateProductPage() {
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const isRealEstate = formData.category_id === 'cat_real_estate'
-  const isJob = formData.category_id === 'cat_jobs'
-
   const handleChange = (field, value) => {
+    if (field === 'images') {
+      userModifiedImagesRef.current = true
+    }
+    if (field === 'attributes') {
+      userModifiedOrgAttrsRef.current = true
+    }
+    if (field === 'variants') {
+      userModifiedVariantsRef.current = true
+    }
     setFormData((prev) => {
       const next = { ...prev, [field]: value }
-
-      // When user changes category in dropdown (e.g. from OrganizationCard)
-      if (field === 'category_id') {
-        if (value === 'cat_real_estate') {
-          if (next.name === INITIAL_FORM.name || next.name.includes('Engineer')) {
-            next.name = 'Masteri Centre Point 2BR Luxury Apartment - 36ha Grand Park View'
-            next.description =
-              '<h3>Luxury Apartment with Panoramic View</h3><p>Relocating family transferring modern 2-bedroom apartment with full luxury imported furnishings. Transparent title deed, ready for immediate transfer.</p>'
-            next.currency = 'VND'
-            next.display_price = 3850000000
-          }
-          next.is_auction_enabled = false
-          next.attributes = REAL_ESTATE_ATTRIBUTES
-          next.images = REAL_ESTATE_IMAGES
-          if (!next.property_details) {
-            next.property_details = {
-              property_type: 'Apartment / Condominium',
-              project_name: 'Masteri Centre Point',
-              address: 'Nguyen Xien St, Long Binh Ward, Thu Duc City, Ho Chi Minh City',
-              area: 72,
-              bedrooms: '2',
-              bathrooms: '2',
-              main_direction: 'Southeast',
-              balcony_direction: 'Southeast',
-              legal_status: 'Ownership Certificate (Pink Book / Title Deed)',
-              furniture_status: 'Fully Furnished (Luxury)',
-              floor: 'Floor 18',
-              seller_role: 'Direct Owner',
-              contact_name: 'Alex Nguyen',
-              contact_phone: '+84 909 888 777',
+      if (field === 'images' && Array.isArray(prev.images) && Array.isArray(value)) {
+        const nextCleanSet = new Set(
+          value
+            .map((img) => {
+              const u = typeof img === 'string' ? img : (img?.image_url || img?.imageUrl || img?.url || '')
+              return u ? String(u).split('#')[0] : ''
+            })
+            .filter(Boolean)
+        )
+        const removedCleanSet = new Set(
+          prev.images
+            .map((img) => {
+              const u = typeof img === 'string' ? img : (img?.image_url || img?.imageUrl || img?.url || '')
+              return u ? String(u).split('#')[0] : ''
+            })
+            .filter((u) => u && !nextCleanSet.has(u))
+        )
+        if (removedCleanSet.size > 0 && Array.isArray(prev.variants)) {
+          next.variants = prev.variants.map((v) => {
+            const vImgs = (Array.isArray(v.images) ? v.images : []).filter((u) => {
+              const clean = typeof u === 'string' ? u.split('#')[0] : ''
+              return clean && !removedCleanSet.has(clean)
+            })
+            const vImgUrlClean = v.image_url ? String(v.image_url).split('#')[0] : ''
+            const nextImgUrl = removedCleanSet.has(vImgUrlClean) ? (vImgs[0] || '') : (v.image_url || vImgs[0] || '')
+            return {
+              ...v,
+              images: vImgs,
+              image_url: nextImgUrl,
             }
-          }
-        } else if (value === 'cat_jobs') {
-          if (next.name === INITIAL_FORM.name || next.name.includes('Masteri')) {
-            next.name = 'Senior Frontend Engineer (React/TypeScript & Next.js)'
-            next.description =
-              '<h3>Job Overview</h3><p>Join our core engineering team building the high-throughput NEXUS marketplace and auction platform. Global remote-friendly culture, competitive equity, and modern tech stack.</p>'
-            next.currency = 'USD'
-            next.display_price = 3500
-          }
-          next.is_auction_enabled = false
-          next.attributes = JOB_ATTRIBUTES
-          next.images = JOB_IMAGES
-          if (!next.job_details) {
-            next.job_details = {
-              company_name: 'NEXUS ENTERPRISE GROUP INC.',
-              salary_range: '$2,500 - $4,000 / month',
-              salary_period: 'Monthly',
-              education_level: "Bachelor's Degree or Higher",
-              experience_level: '3 - 5 years of experience',
-              job_type: 'Full-time',
-              vacancies: '02 positions',
-              gender_requirement: 'No preference',
-              age_requirement: '24 - 36 years old',
-              deadline: '30/11/2026',
-              industry: 'Information Technology / Software',
-              work_address:
-                'Level 18, Bitexco Financial Tower, 2 Hai Trieu, Ben Nghe, District 1, HCMC',
-              work_time: 'Mon - Fri (08:30 - 17:30)',
-              contact_name: 'NEXUS Talent Acquisition',
-              contact_phone: '+84 988 776 655',
-              contact_email: 'careers@nexus.vn',
-            }
-          }
-        } else {
-          // Switching back from real estate or jobs to standard product category
-          if (prev.category_id === 'cat_real_estate' || prev.category_id === 'cat_jobs') {
-            if (next.name.includes('Masteri') || next.name.includes('Engineer')) {
-              next.name = INITIAL_FORM.name
-              next.description = INITIAL_FORM.description
-              next.currency = 'USD'
-              next.display_price = 349.0
-            }
-            next.is_auction_enabled = true
-            next.attributes = PRODUCT_ATTRIBUTES
-            next.images = PRODUCT_IMAGES
-          }
+          })
         }
       }
-
-      return next
-    })
-  }
-
-  const handleSelectListingType = (type, catId) => {
-    setFormData((prev) => {
-      const next = { ...prev, category_id: catId }
-
-      if (type === 'REAL_ESTATE') {
-        if (next.name === INITIAL_FORM.name || next.name.includes('Engineer')) {
-          next.name = 'Masteri Centre Point 2BR Luxury Apartment - 36ha Grand Park View'
-          next.description =
-            '<h3>Luxury Apartment with Panoramic View</h3><p>Relocating family transferring modern 2-bedroom apartment with full luxury imported furnishings. Transparent title deed, ready for immediate transfer.</p>'
+      if (field === 'display_price' && Array.isArray(prev.variants) && prev.variants.length === 1) {
+        if (!prev.variants[0].price || String(prev.variants[0].price) === String(prev.display_price)) {
+          next.variants = [{ ...prev.variants[0], price: value }]
         }
-        next.currency = 'VND'
-        next.display_price = (next.display_price === 349 || next.display_price === 3500) ? 3850000000 : next.display_price
-        next.is_auction_enabled = false
-        next.attributes = REAL_ESTATE_ATTRIBUTES
-        next.images = REAL_ESTATE_IMAGES
-        if (!next.property_details) {
-          next.property_details = {
-            property_type: 'Apartment / Condominium',
-            project_name: 'Masteri Centre Point',
-            address: 'Nguyen Xien St, Long Binh Ward, Thu Duc City, Ho Chi Minh City',
-            area: 72,
-            bedrooms: '2',
-            bathrooms: '2',
-            main_direction: 'Southeast',
-            balcony_direction: 'Southeast',
-            legal_status: 'Ownership Certificate (Pink Book / Title Deed)',
-            furniture_status: 'Fully Furnished (Luxury)',
-            floor: 'Floor 18',
-            seller_role: 'Direct Owner',
-            contact_name: 'Alex Nguyen',
-            contact_phone: '+84 909 888 777',
-          }
-        }
-      } else if (type === 'JOB') {
-        if (next.name === INITIAL_FORM.name || next.name.includes('Masteri') || next.name.includes('Căn Hộ')) {
-          next.name = 'Senior Frontend Engineer (React/TypeScript & Next.js)'
-          next.description =
-            '<h3>Job Overview</h3><p>Join our core engineering team building the high-throughput NEXUS marketplace and auction platform. Global remote-friendly culture, competitive equity, and modern tech stack.</p>'
-        }
-        next.currency = 'USD'
-        next.display_price = (next.display_price === 349 || next.display_price === 3850000000) ? 3500 : next.display_price
-        next.is_auction_enabled = false
-        next.attributes = JOB_ATTRIBUTES
-        next.images = JOB_IMAGES
-        if (!next.job_details) {
-          next.job_details = {
-            company_name: 'NEXUS ENTERPRISE GROUP INC.',
-            salary_range: '$2,500 - $4,000 / month',
-            salary_period: 'Monthly',
-            education_level: "Bachelor's Degree or Higher",
-            experience_level: '3 - 5 years of experience',
-            job_type: 'Full-time',
-            vacancies: '02 positions',
-            gender_requirement: 'No preference',
-            age_requirement: '24 - 36 years old',
-            deadline: '30/11/2026',
-            industry: 'Information Technology / Software',
-            work_address:
-              'Level 18, Bitexco Financial Tower, 2 Hai Trieu, Ben Nghe, District 1, HCMC',
-            work_time: 'Mon - Fri (08:30 - 17:30)',
-            contact_name: 'NEXUS Talent Acquisition',
-            contact_phone: '+84 988 776 655',
-            contact_email: 'careers@nexus.vn',
-          }
-        }
-      } else {
-        if (next.name.includes('Masteri') || next.name.includes('Engineer') || next.name.includes('Căn Hộ')) {
-          next.name = INITIAL_FORM.name
-          next.description = INITIAL_FORM.description
-        }
-        next.currency = 'USD'
-        next.display_price = 349.0
-        next.is_auction_enabled = true
-        next.attributes = PRODUCT_ATTRIBUTES
-        next.images = PRODUCT_IMAGES
       }
-
       return next
     })
   }
@@ -524,251 +823,427 @@ function SellerCreateProductPage() {
 
   const validateForm = () => {
     if (!formData.name || !formData.name.trim()) {
-      showToast(
-        isRealEstate
-          ? 'Please enter property listing title!'
-          : isJob
-          ? 'Please enter job position title!'
-          : 'Please enter product name!'
-      )
+      showToast('Vui lòng nhập tên sản phẩm!')
       return false
     }
-    if (!isJob) {
-      const price = parseFloat(formData.display_price)
-      if (isNaN(price) || price <= 0) {
-        showToast('Please enter a valid price greater than 0!')
+    const price = parseFloat(formData.display_price)
+    if (isNaN(price) || price <= 0) {
+      showToast('Vui lòng nhập giá bán hợp lệ lớn hơn 0!')
+      return false
+    }
+
+    if (Array.isArray(formData.variants) && formData.variants.length > 0) {
+      const skus = formData.variants.map((v) => (v.sku || '').trim().toUpperCase()).filter(Boolean)
+      const uniqueSkus = new Set(skus)
+      if (uniqueSkus.size !== skus.length) {
+        showToast('Phát hiện trùng mã SKU giữa các biến thể! Mỗi biến thể phải có một mã SKU duy nhất.')
+        return false
+      }
+
+      const comboKeys = formData.variants
+        .map((v) => {
+          const attrs = Array.isArray(v.attributes) ? v.attributes : []
+          return attrs
+            .filter((a) => a.value)
+            .map((a) => `${a.name || a.code || a.attribute_id}:${a.value}`)
+            .sort()
+            .join(' | ')
+        })
+        .filter(Boolean)
+
+      const uniqueCombos = new Set(comboKeys)
+      if (uniqueCombos.size !== comboKeys.length) {
+        showToast(
+          'Phát hiện trùng tổ hợp thuộc tính biến thể! Vui lòng chọn thuộc tính khác biệt cho từng biến thể.'
+        )
         return false
       }
     }
+
+    // Chặn lưu URL blob: rác khi MinIO offline
+    const hasBlobImages = (formData.images || []).some(
+      (img) => String(img.image_url || img.imageUrl || img.url || '').startsWith('blob:') || img.is_local_fallback
+    )
+    const hasBlobVariantImages = (formData.variants || []).some((v) =>
+      (v.images || []).some((url) => String(url || '').startsWith('blob:')) ||
+      String(v.image_url || '').startsWith('blob:')
+    )
+    if (hasBlobImages || hasBlobVariantImages) {
+      showToast('Ảnh sản phẩm chưa được tải lên máy chủ MinIO/S3 (đang là URL blob tạm thời). Vui lòng kiểm tra dịch vụ lưu trữ và tải lại ảnh!')
+      return false
+    }
+
     return true
   }
 
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
     if (!formData.name || !formData.name.trim()) {
-      showToast('Please enter at least a title to save draft!')
+      showToast('Vui lòng nhập ít nhất tên sản phẩm để lưu bản nháp!')
       return
     }
 
     if (!formData.category_id) {
-      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng của bạn trước khi lưu bản nháp!')
+      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng trước khi lưu bản nháp!')
+      return
+    }
+
+    const hasBlobDraft =
+      (formData.images || []).some(
+        (img) => String(img.image_url || img.imageUrl || img.url || '').startsWith('blob:') || img.is_local_fallback
+      ) ||
+      (formData.variants || []).some(
+        (v) =>
+          (v.images || []).some((url) => String(url || '').startsWith('blob:')) ||
+          String(v.image_url || '').startsWith('blob:')
+      )
+    if (hasBlobDraft) {
+      showToast('Ảnh sản phẩm chưa được tải lên máy chủ MinIO/S3 (đang là URL blob tạm thời). Vui lòng kiểm tra dịch vụ lưu trữ và tải lại ảnh!')
       return
     }
 
     setIsSubmitting(true)
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
-      formData.images?.find((i) => i.is_primary)?.image_url ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.image_url ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.imageUrl ||
       formData.images?.[0]?.image_url ||
+      formData.images?.[0]?.imageUrl ||
       formData.variants?.[0]?.image_url ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
+      ''
 
-    let categoryName = formData.category_name || 'Store Category'
-    if (isRealEstate) {
-      categoryName = 'Real Estate & Properties'
-    } else if (isJob) {
-      categoryName = 'Jobs & Recruitment'
-    }
+    const matchedStoreCat = (() => {
+      try {
+        const storeCats = getStoredSellerCategories() || []
+        return storeCats.find((c) => String(c.id || c.storeCategoryId) === String(formData.category_id))
+      } catch {
+        return null
+      }
+    })()
+    const categoryName =
+      (formData.category_name && formData.category_name !== 'Store Category' ? formData.category_name : null) ||
+      matchedStoreCat?.name ||
+      ''
 
-    let navTimer = setTimeout(() => {
-      navigate('/seller/products')
-    }, 1200)
+    const totalVariantStock =
+      Array.isArray(formData.variants) && formData.variants.length > 0
+        ? formData.variants.reduce((sum, v) => {
+            const s = v?.stock ?? v?.initialStock
+            return sum + (s !== undefined && s !== null && s !== '' ? Math.max(0, parseInt(s, 10) || 0) : 0)
+          }, 0)
+        : 0
 
-    if (isEditMode) {
-      const updates = {
-        name: formData.name.trim(),
-        description: formData.description || '',
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 0),
-        status: 'DRAFT',
-        categoryId: formData.category_id,
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        thumbnail: primaryImg,
-        category: categoryName,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
+    const weightGrams = Math.max(50, parseInt(formData.weight_grams, 10) || 500)
+    const lengthCm = Math.max(1, parseInt(formData.length_cm, 10) || 20)
+    const widthCm = Math.max(1, parseInt(formData.width_cm, 10) || 15)
+    const heightCm = Math.max(1, parseInt(formData.height_cm, 10) || 10)
+
+    try {
+      if (isEditMode) {
+        const updates = {
+          name: formData.name.trim(),
+          description: formData.description || '',
+          condition: normalizeCondition(formData.condition || 'NEW'),
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
+          stock: totalVariantStock,
+          status: 'DRAFT',
+          ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          ...(categoryName ? { category: categoryName, categoryName } : {}),
+          attributes: formData.attributes || [],
+          variants: formData.variants || [],
+        }
+
+        saveProductPricingCache(editId, updates)
+        if (Array.isArray(formData.variants)) {
+          saveVariantImagesCache(editId, formData.variants)
+          saveVariantAttributesCache(editId, formData.variants)
+        }
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
+          } catch {
+            // ignore
+          }
+        }
+
+        await updateStoredSellerProduct(editId, updates)
+      } else {
+        await saveSellerProduct({
+          name: formData.name.trim(),
+          description: formData.description || '',
+          categoryId: formData.category_id,
+          sellerId: getActiveSellerId(),
+          currency: 'VND',
+          sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
+          category: categoryName,
+          condition: normalizeCondition(formData.condition || 'NEW'),
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
+          stock: totalVariantStock,
+          lowStockThreshold: 5,
+          status: 'DRAFT',
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          currentBid: formData.is_auction_enabled ? price : null,
+          bidCount: 0,
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          attributes: formData.attributes || [],
+          variants: formData.variants || [],
+          salesCount: 0,
+          createdAt: new Date().toISOString(),
+          rating: 5.0,
+        })
       }
 
-      updateStoredSellerProduct(editId, updates).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to update product draft via backend API:', err)
-        showToast(`Lỗi lưu bản nháp: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
+      showToast('Đã lưu bản nháp thành công! Đang chuyển hướng về danh sách sản phẩm...')
+      addNotification?.({
+        type: isEditMode ? 'PRODUCT_UPDATED' : 'PRODUCT_CREATED',
+        category: 'SYSTEM',
+        title: isEditMode ? 'Cập nhật bản nháp sản phẩm' : 'Đã lưu bản nháp sản phẩm',
+        content: `Sản phẩm "${formData.name.trim()}" đã được lưu ở trạng thái bản nháp (Draft).`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
       })
-    } else {
-      saveSellerProduct({
-        name: formData.name.trim(),
-        description: formData.description || '',
-        categoryId: formData.category_id,
-        sellerId: getActiveSellerId(),
-        currency: 'VND',
-        sku: formData.variants?.[0]?.sku || `NX-DRAFT-${Date.now().toString().slice(-4)}`,
-        category: categoryName,
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 0),
-        lowStockThreshold: 5,
-        status: 'DRAFT',
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        currentBid: formData.is_auction_enabled ? price : null,
-        bidCount: 0,
-        thumbnail: primaryImg,
-        salesCount: 0,
-        createdAt: new Date().toISOString(),
-        rating: 5.0,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
-      }).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to save product draft via backend API:', err)
-        showToast(`Lỗi lưu bản nháp: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
-      })
+      setTimeout(() => {
+        navigate('/seller/products')
+      }, 1000)
+    } catch (err) {
+      console.error('Failed to save product draft via backend API:', err)
+      showToast(`Lưu bản nháp thất bại: ${err?.message || 'Không thể lưu vào cơ sở dữ liệu'}`)
+    } finally {
+      setIsSubmitting(false)
     }
-
-    showToast(
-      isRealEstate
-        ? 'Real estate draft saved successfully! Redirecting to products list...'
-        : isJob
-        ? 'Job draft saved successfully! Redirecting to products list...'
-        : 'Draft saved successfully! Redirecting to products list...'
-    )
   }
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!validateForm()) return
 
     if (!formData.category_id) {
-      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng của bạn trước khi đăng bán!')
+      showToast('Vui lòng chọn hoặc tạo Danh mục Cửa hàng trước khi đăng bán!')
+      return
+    }
+
+    const hasBlobDraft =
+      (formData.images || []).some(
+        (img) => String(img.image_url || img.imageUrl || img.url || '').startsWith('blob:') || img.is_local_fallback
+      ) ||
+      (formData.variants || []).some(
+        (v) =>
+          (v.images || []).some((url) => String(url || '').startsWith('blob:')) ||
+          String(v.image_url || '').startsWith('blob:')
+      )
+    if (hasBlobDraft) {
+      showToast('Ảnh sản phẩm chưa được tải lên máy chủ MinIO/S3 (đang là URL blob tạm thời). Vui lòng kiểm tra dịch vụ lưu trữ và tải lại ảnh!')
       return
     }
 
     setIsSubmitting(true)
     const price = parseFloat(formData.display_price) || 0
     const primaryImg =
-      formData.images?.find((i) => i.is_primary)?.image_url ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.image_url ||
+      formData.images?.find((i) => Boolean(i.is_primary ?? i.isPrimary))?.imageUrl ||
       formData.images?.[0]?.image_url ||
+      formData.images?.[0]?.imageUrl ||
       formData.variants?.[0]?.image_url ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80'
+      ''
 
-    let categoryName = formData.category_name || 'Store Category'
-    if (isRealEstate) {
-      categoryName = 'Real Estate & Properties'
-    } else if (isJob) {
-      categoryName = 'Jobs & Recruitment'
-    }
+    const matchedStoreCat = (() => {
+      try {
+        const storeCats = getStoredSellerCategories() || []
+        return storeCats.find((c) => String(c.id || c.storeCategoryId) === String(formData.category_id))
+      } catch {
+        return null
+      }
+    })()
+    const categoryName =
+      (formData.category_name && formData.category_name !== 'Store Category' ? formData.category_name : null) ||
+      matchedStoreCat?.name ||
+      ''
 
-    let navTimer = setTimeout(() => {
-      navigate('/seller/products')
-    }, 1200)
+    const totalVariantStock =
+      Array.isArray(formData.variants) && formData.variants.length > 0
+        ? formData.variants.reduce((sum, v) => {
+            const s = v?.stock ?? v?.initialStock
+            return sum + (s !== undefined && s !== null && s !== '' ? Math.max(0, parseInt(s, 10) || 0) : 0)
+          }, 0)
+        : 15
 
-    if (isEditMode) {
-      const updates = {
-        name: formData.name.trim(),
-        description: formData.description || '',
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 15),
-        status: 'ACTIVE',
-        categoryId: formData.category_id,
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        thumbnail: primaryImg,
-        category: categoryName,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
+    const weightGrams = Math.max(50, parseInt(formData.weight_grams, 10) || 500)
+    const lengthCm = Math.max(1, parseInt(formData.length_cm, 10) || 20)
+    const widthCm = Math.max(1, parseInt(formData.width_cm, 10) || 15)
+    const heightCm = Math.max(1, parseInt(formData.height_cm, 10) || 10)
+
+    try {
+      if (isEditMode) {
+        const updates = {
+          name: formData.name.trim(),
+          description: formData.description || '',
+          condition: normalizeCondition(formData.condition || 'NEW'),
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
+          stock: totalVariantStock,
+          status: formData.status || 'ACTIVE',
+          ...(formData.category_id ? { categoryId: formData.category_id, category_id: formData.category_id } : {}),
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          ...(categoryName ? { category: categoryName, categoryName } : {}),
+          attributes: formData.attributes || [],
+          variants: formData.variants || [],
+        }
+
+        saveProductPricingCache(editId, updates)
+        if (Array.isArray(formData.variants)) {
+          saveVariantImagesCache(editId, formData.variants)
+          saveVariantAttributesCache(editId, formData.variants)
+        }
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
+          } catch {
+            // ignore
+          }
+        }
+
+        await updateStoredSellerProduct(editId, updates)
+      } else {
+        await saveSellerProduct({
+          name: formData.name.trim(),
+          description: formData.description || '',
+          categoryId: formData.category_id,
+          sellerId: getActiveSellerId(),
+          currency: 'VND',
+          sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
+          category: categoryName,
+          condition: normalizeCondition(formData.condition || 'NEW'),
+          displayPrice: price,
+          display_price: price,
+          compareAtPrice: parseFloat(formData.compare_at_price) || null,
+          compare_at_price: parseFloat(formData.compare_at_price) || null,
+          costPerItem: parseFloat(formData.cost_per_item) || null,
+          cost_per_item: parseFloat(formData.cost_per_item) || null,
+          weightGrams,
+          weight_grams: weightGrams,
+          lengthCm,
+          length_cm: lengthCm,
+          widthCm,
+          width_cm: widthCm,
+          heightCm,
+          height_cm: heightCm,
+          stock: totalVariantStock,
+          lowStockThreshold: 5,
+          status: formData.status || 'ACTIVE',
+          isAuctionEnabled: Boolean(formData.is_auction_enabled),
+          currentBid: formData.is_auction_enabled ? price : null,
+          bidCount: 0,
+          thumbnail: primaryImg,
+          images: formData.images || [],
+          attributes: formData.attributes || [],
+          variants: formData.variants || [],
+          salesCount: 0,
+          createdAt: new Date().toISOString(),
+          rating: 5.0,
+        })
       }
 
-      updateStoredSellerProduct(editId, updates).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to update product via backend API:', err)
-        showToast(`Lỗi đăng bán: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
+      showToast(
+        isEditMode
+          ? 'Đã lưu thay đổi sản phẩm thành công! Đang chuyển hướng...'
+          : 'Đã lưu và đăng bán sản phẩm thành công! Đang chuyển hướng...'
+      )
+      addNotification?.({
+        type: isEditMode ? 'PRODUCT_UPDATED' : 'PRODUCT_CREATED',
+        category: 'SYSTEM',
+        title: isEditMode ? 'Đã cập nhật sản phẩm thành công' : 'Đã đăng bán sản phẩm mới',
+        content: isEditMode
+          ? `Thông tin sản phẩm "${formData.name.trim()}" đã được cập nhật lên gian hàng.`
+          : `Sản phẩm "${formData.name.trim()}" đã được tạo và hiển thị trên sàn.`,
+        targetUrl: '/seller/products',
+        targetLabel: 'Quản lý sản phẩm →',
       })
-    } else {
-      saveSellerProduct({
-        name: formData.name.trim(),
-        description: formData.description || '',
-        categoryId: formData.category_id,
-        sellerId: getActiveSellerId(),
-        currency: 'VND',
-        sku: formData.variants?.[0]?.sku || `NX-PROD-${Date.now().toString().slice(-4)}`,
-        category: categoryName,
-        condition: formData.condition || 'NEW',
-        displayPrice: price,
-        display_price: price,
-        compareAtPrice: parseFloat(formData.compare_at_price) || null,
-        stock: Number(formData.variants?.[0]?.stock || 15),
-        lowStockThreshold: 5,
-        status: 'ACTIVE',
-        isAuctionEnabled: Boolean(formData.is_auction_enabled),
-        currentBid: formData.is_auction_enabled ? price : null,
-        bidCount: 0,
-        thumbnail: primaryImg,
-        salesCount: 0,
-        createdAt: new Date().toISOString(),
-        rating: 5.0,
-        property_details: formData.property_details || null,
-        job_details: formData.job_details || null,
-      }).catch((err) => {
-        clearTimeout(navTimer)
-        console.error('Failed to publish product via backend API:', err)
-        showToast(`Lỗi đăng bán: ${err?.message || 'Could not save to database'}`)
-        setIsSubmitting(false)
-      })
+      setTimeout(() => {
+        navigate('/seller/products')
+      }, 1000)
+    } catch (err) {
+      console.error('Failed to publish product via backend API:', err)
+      showToast(`Đăng bán thất bại: ${err?.message || 'Không thể lưu vào cơ sở dữ liệu'}`)
+    } finally {
+      setIsSubmitting(false)
     }
-
-    showToast(
-      isRealEstate
-        ? 'Real estate listing published successfully! Redirecting...'
-        : isJob
-        ? 'Job posting published successfully! Redirecting...'
-        : 'Product saved and published successfully! Redirecting...'
-    )
   }
 
   const pageTitle = isEditMode
-    ? `Edit Product: ${formData.name || 'Product'}`
-    : isRealEstate
-    ? 'Create Real Estate Listing'
-    : isJob
-    ? 'Create Job & Recruitment Listing'
-    : 'Create New Product'
+    ? `Chỉnh sửa sản phẩm: ${formData.name || 'Sản phẩm'}`
+    : 'Tạo sản phẩm mới'
 
   const pageSubtitle = isEditMode
-    ? 'Update product details, specifications, pricing, inventory stock, and auction parameters'
-    : isRealEstate
-    ? 'Configure property specifications, floor plans, pricing, and contact information'
-    : isJob
-    ? 'Configure job vacancy details, compensation package, candidate requirements, and recruiter contact'
-    : 'Configure product details, variants, pricing, and auction parameters'
+    ? 'Cập nhật thông tin chi tiết, biến thể, giá bán, tồn kho và kích thước đóng gói vận chuyển'
+    : 'Thiết lập thông tin chi tiết, biến thể, giá bán, tồn kho và kích thước đóng gói vận chuyển'
 
-  const breadcrumbCurrent = isEditMode
-    ? 'Edit Product'
-    : isRealEstate
-    ? 'Real Estate Listing'
-    : isJob
-    ? 'Job Posting'
-    : 'Create Product'
+  const breadcrumbCurrent = isEditMode ? 'Chỉnh sửa sản phẩm' : 'Tạo sản phẩm mới'
+  const publishButtonLabel = isEditMode ? 'Lưu thay đổi' : 'Lưu & Đăng bán sản phẩm'
+  const draftButtonLabel = 'Lưu bản nháp'
 
-  const publishButtonLabel = isEditMode
-    ? 'Save Changes'
-    : isRealEstate
-    ? 'Publish Listing'
-    : isJob
-    ? 'Publish Job Opening'
-    : 'Save & Publish Product'
-
-  const draftButtonLabel = isRealEstate
-    ? 'Save Draft'
-    : isJob
-    ? 'Save Draft'
-    : 'Save as Draft'
+  if (isLoadingProduct) {
+    return (
+      <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">
+        <SellerHeader
+          activeTab={activeTab}
+          onTabChange={(tabId) => {
+            setActiveTab(tabId)
+            if (tabId === 'auctions') navigate('/seller/auctions')
+            if (tabId === 'categories') navigate('/seller/categories')
+            if (tabId === 'products') navigate('/seller/products')
+            if (tabId === 'inventory') navigate('/seller/inventory')
+          }}
+        />
+        <div className="flex-1 flex flex-col items-center justify-center p-12">
+          <div className="w-10 h-10 border-4 border-[#E46E2E] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm font-semibold text-[#444444]">Đang tải thông tin sản phẩm...</p>
+        </div>
+        <SellerFooter />
+      </div>
+    )
+  }
 
   return (
     <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">
@@ -815,7 +1290,7 @@ function SellerCreateProductPage() {
                   className="hover:text-[#222222] transition-colors flex items-center gap-1 cursor-pointer font-medium"
                 >
                   <Icon name="arrow_back" className="size-3.5" />
-                  Back to Products
+                  Quay lại danh sách
                 </button>
                 <span className="text-[#E5E2DA]">/</span>
                 <button
@@ -823,7 +1298,7 @@ function SellerCreateProductPage() {
                   onClick={() => navigate('/seller/products')}
                   className="hover:text-[#222222] transition-colors cursor-pointer"
                 >
-                  Products
+                  Sản phẩm
                 </button>
                 <span className="text-[#E5E2DA]">/</span>
                 <span className="text-[#222222] font-semibold">{breadcrumbCurrent}</span>
@@ -838,72 +1313,12 @@ function SellerCreateProductPage() {
             <div className="flex items-center gap-3 shrink-0">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                Status: {formData.status === 'ACTIVE' ? 'Active' : 'Draft'}
+                Trạng thái: {formData.status === 'ACTIVE' ? 'Đang bán' : formData.status === 'INACTIVE' ? 'Ngừng bán' : 'Bản nháp'}
               </div>
               <div className="flex items-center gap-1 text-xs text-[#434343] font-medium bg-white px-3 py-1.5 rounded border border-[#E5E2DA] shadow-xs">
                 <Icon name="cloud_done" className="size-4 text-emerald-600" />
-                <span>Ready to publish</span>
+                <span>Sẵn sàng đăng bán</span>
               </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Listing Type Switcher (Adaptive Multi-Category Form) */}
-        <div className="w-full bg-[#FAF9F5] border-b border-[#E5E2DA] px-6 sm:px-8 py-3.5">
-          <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#434343]">
-              <Icon name="tune" className="size-4 text-[#E46E2E]" />
-              <span>LISTING TYPE:</span>
-              <span className="text-[11px] font-normal text-[#777777] hidden sm:inline">
-                (Select category to adapt form layout)
-              </span>
-            </div>
-
-            <div className="inline-flex p-1 bg-white rounded-xl border border-[#E5E2DA] shadow-xs gap-1">
-              {[
-                {
-                  id: 'PRODUCT',
-                  catId: '22222222-2222-4222-8222-222222222222',
-                  label: 'Products & Auctions',
-                  icon: 'inventory_2',
-                  activeStyle: 'bg-amber-50 text-amber-900 border-amber-300 shadow-xs',
-                },
-                {
-                  id: 'REAL_ESTATE',
-                  catId: 'cat_real_estate',
-                  label: 'Real Estate & Properties',
-                  icon: 'apartment',
-                  activeStyle: 'bg-orange-50 text-[#E46E2E] border-orange-300 shadow-xs',
-                },
-                {
-                  id: 'JOB',
-                  catId: 'cat_jobs',
-                  label: 'Jobs & Careers',
-                  icon: 'work',
-                  activeStyle: 'bg-blue-50 text-blue-800 border-blue-300 shadow-xs',
-                },
-              ].map((tab) => {
-                const isActive =
-                  (tab.id === 'REAL_ESTATE' && isRealEstate) ||
-                  (tab.id === 'JOB' && isJob) ||
-                  (tab.id === 'PRODUCT' && !isRealEstate && !isJob)
-
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectListingType(tab.id, tab.catId)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      isActive
-                        ? `${tab.activeStyle} border scale-[1.02]`
-                        : 'text-[#666666] hover:text-[#222222] hover:bg-stone-50 border border-transparent'
-                    }`}
-                  >
-                    <Icon name={tab.icon} className="size-4" />
-                    <span>{tab.label}</span>
-                  </button>
-                )
-              })}
             </div>
           </div>
         </div>
@@ -916,52 +1331,23 @@ function SellerCreateProductPage() {
               {/* 1. Basic Info */}
               <BasicInfoCard formData={formData} onChange={handleChange} />
 
-              {/* Specialized Real Estate Form Card */}
-              {isRealEstate && (
-                <RealEstateFormCard formData={formData} onChange={handleChange} />
-              )}
+              {/* 2. Variants (SKU, price, stock, options) */}
+              <InventoryCard formData={formData} onChange={handleChange} />
 
-              {/* Specialized Job Form Card */}
-              {isJob && <JobFormCard formData={formData} onChange={handleChange} />}
-
-              {/* 2. Variants (SKU, price, color attributes - only for standard products) */}
-              {!isRealEstate && !isJob && (
-                <InventoryCard formData={formData} onChange={handleChange} />
-              )}
-
-              {/* 3. Pricing & Auction (Hidden for Jobs, specialized for Real Estate) */}
-              {!isJob && (
-                <PricingCard
-                  formData={formData}
-                  onChange={handleChange}
-                  isRealEstate={isRealEstate}
-                />
-              )}
+              {/* 3. Pricing & Auction */}
+              <PricingCard formData={formData} onChange={handleChange} />
             </div>
 
             {/* RIGHT COLUMN ~30% */}
             <div className="lg:col-span-4 flex flex-col gap-6">
               {/* 4. Status */}
-              <ProductStatusCard
-                formData={formData}
-                onChange={handleChange}
-                isRealEstate={isRealEstate}
-                isJob={isJob}
-              />
+              <ProductStatusCard formData={formData} onChange={handleChange} />
+
               {/* 5. Category & Attributes */}
-              <OrganizationCard
-                formData={formData}
-                onChange={handleChange}
-                isRealEstate={isRealEstate}
-                isJob={isJob}
-              />
+              <OrganizationCard formData={formData} onChange={handleChange} />
+
               {/* 6. Images */}
-              <ProductMediaCard
-                formData={formData}
-                onChange={handleChange}
-                isRealEstate={isRealEstate}
-                isJob={isJob}
-              />
+              <ProductMediaCard formData={formData} onChange={handleChange} />
             </div>
           </div>
         </div>
@@ -974,10 +1360,10 @@ function SellerCreateProductPage() {
           <div className="flex items-center gap-2 text-xs text-[#434343]">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
             <span className="font-medium text-[#222222] truncate max-w-[200px] sm:max-w-xs">
-              {formData.name ? formData.name : 'Untitled Listing'}
+              {formData.name ? formData.name : 'Sản phẩm chưa đặt tên'}
             </span>
             <span className="text-[#E5E2DA] hidden sm:inline">•</span>
-            <span className="hidden sm:inline">Review information before publishing</span>
+            <span className="hidden sm:inline">Kiểm tra kỹ thông tin trước khi đăng bán</span>
           </div>
 
           {/* Right: Actions */}
@@ -987,7 +1373,7 @@ function SellerCreateProductPage() {
               onClick={handleCancel}
               className="px-4 py-2 text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-stone-100 rounded transition-colors cursor-pointer"
             >
-              Cancel
+              Hủy
             </button>
             <button
               type="button"
