@@ -12,7 +12,7 @@ import {
   isAuctionClosed,
   placeBid,
 } from '../../api/auction';
-import { getAccessToken } from '../../api/client';
+import { getAccessToken, getRefreshToken } from '../../api/client';
 import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
 import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
@@ -319,20 +319,21 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     if (isPreviewMock) return undefined;
 
     let active = true;
-    setSettlementLoading(true);
-    getAuctionSettlement(auctionId)
-      .then((res) => {
+    const fetchSettlement = async () => {
+      setSettlementLoading(true);
+      try {
+        const res = await getAuctionSettlement(auctionId);
         if (active && res?.success && res?.data) {
           setSettlement(res.data);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         console.error('Không thể tải thông tin chốt phiên:', err);
-      })
-      .finally(() => {
+      } finally {
         if (active) setSettlementLoading(false);
-      });
+      }
+    };
 
+    fetchSettlement();
     return () => {
       active = false;
     };
@@ -364,7 +365,14 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     async (nextTab) => {
       setBidHistoryTab(nextTab);
       if (nextTab === 'MY_BIDS') {
-        if (!getAccessToken()) {
+        const hasSession = Boolean(
+          getAccessToken() ||
+            getRefreshToken() ||
+            (typeof window !== 'undefined' &&
+              (window.sessionStorage?.getItem('nexus_user') ||
+                window.localStorage?.getItem('nexus_user')))
+        );
+        if (!hasSession) {
           setMyBids([]);
           setMyBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
           return;
@@ -373,20 +381,26 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         setIsLoadingMyBids(true);
         setMyBidsError(null);
         try {
-          const data = await getMyBids({ page: 0, size: 20 });
-          setMyBids(Array.isArray(data?.items) ? data.items : []);
+          const data = await getMyBids({ page: 0, size: 100 });
+          const allMyBids = Array.isArray(data?.items) ? data.items : [];
+          const currentAuctionBids = auctionId
+            ? allMyBids.filter((bid) => String(bid.auctionId) === String(auctionId))
+            : allMyBids;
+          setMyBids(currentAuctionBids);
         } catch (err) {
           const msg =
-            err?.status === 403
-              ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
-              : err?.message || 'Không thể tải lịch sử đặt giá của bạn.';
+            err?.status === 401
+              ? 'Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.'
+              : err?.status === 403
+                ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+                : err?.message || 'Không thể tải lịch sử đặt giá của bạn.';
           setMyBidsError(msg);
         } finally {
           setIsLoadingMyBids(false);
         }
       }
     },
-    []
+    [auctionId]
   );
 
   // Realtime: polling GET /auctions/{id} + /auctions/{id}/bids mỗi 3 giây
@@ -822,7 +836,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                       </div>
                     ) : myBids.length === 0 ? (
                       <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15">
-                        Bạn chưa có lượt đặt giá nào được ghi nhận.
+                        Bạn chưa có lượt đặt giá nào cho sản phẩm này.
                       </div>
                     ) : (
                       <div className="divide-y divide-on-surface/15 border-y border-on-surface/15 bg-transparent">

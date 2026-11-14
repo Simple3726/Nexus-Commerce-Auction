@@ -142,7 +142,7 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
       detail({ status: 'SETTLED', currentHighestBid: 35000000 })
     );
-    const bidsSpy = vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
       {
         id: 'b-10',
         bidderName: 'Ng***an (Bạn)',
@@ -176,10 +176,18 @@ describe('LiveAuctionRoomPage realtime updates', () => {
           status: 'WON',
           placedAt: '2026-11-11T09:55:00Z',
         },
+        {
+          id: 'my-bid-other',
+          auctionId: 'auc-other',
+          productName: 'Sản phẩm khác không thuộc phiên này',
+          amount: 12000000,
+          status: 'OUTBID',
+          placedAt: '2026-11-11T09:40:00Z',
+        },
       ],
       page: 0,
-      size: 20,
-      totalElements: 1,
+      size: 100,
+      totalElements: 2,
       totalPages: 1,
     });
 
@@ -196,8 +204,9 @@ describe('LiveAuctionRoomPage realtime updates', () => {
       myBidsTabBtn.click();
     });
 
-    expect(myBidsSpy).toHaveBeenCalledWith({ page: 0, size: 20 });
+    expect(myBidsSpy).toHaveBeenCalledWith({ page: 0, size: 100 });
     expect(await screen.findByText('Đã thắng')).toBeInTheDocument();
+    expect(screen.queryByText('Sản phẩm khác không thuộc phiên này')).not.toBeInTheDocument();
   });
 });
 

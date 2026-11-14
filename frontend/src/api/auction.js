@@ -11,27 +11,54 @@ export const MOCK_AUCTIONS_DISCOVERY = [];
  */
 export async function getAuctionDiscoveryList(params = {}) {
   try {
-    const query = new URLSearchParams();
-    if (params.status && params.status !== 'ALL') query.set('status', params.status);
-    if (
-      params.category &&
-      params.category !== 'All Categories' &&
-      params.category !== 'Tất cả danh mục'
-    ) {
-      query.set('category', params.category);
-    }
-    if (params.search) query.set('q', params.search);
+    const pageSize = params.size ?? 100;
+    const buildQuery = (pageIndex) => {
+      const query = new URLSearchParams();
+      if (params.status && params.status !== 'ALL') query.set('status', params.status);
+      if (
+        params.category &&
+        params.category !== 'All Categories' &&
+        params.category !== 'Tất cả danh mục'
+      ) {
+        query.set('category', params.category);
+      }
+      if (params.search) query.set('q', params.search);
+      query.set('page', String(pageIndex));
+      query.set('size', String(pageSize));
+      return query;
+    };
 
-    const res = await request(`/auctions?${query.toString()}`, {
-      method: 'GET',
-    });
-
-    const items =
+    const extractItems = (res) =>
       res?.items ||
       res?.data?.items ||
       (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
 
-    return Array.isArray(items) ? items : [];
+    const firstRes = await request(`/auctions?${buildQuery(params.page ?? 0).toString()}`, {
+      method: 'GET',
+    });
+
+    const firstItems = extractItems(firstRes);
+    if (!Array.isArray(firstItems)) return [];
+
+    // Fetch remaining pages automatically when caller requests all sessions (no explicit page)
+    const totalPages = Number(firstRes?.total_pages ?? firstRes?.data?.total_pages ?? 1);
+    if (params.page === undefined && totalPages > 1) {
+      const restPromises = [];
+      for (let p = 1; p < totalPages; p += 1) {
+        restPromises.push(
+          request(`/auctions?${buildQuery(p).toString()}`, { method: 'GET' })
+            .then(extractItems)
+            .catch(() => []),
+        );
+      }
+      const restPages = await Promise.all(restPromises);
+      return [
+        ...firstItems,
+        ...restPages.flatMap((pageItems) => (Array.isArray(pageItems) ? pageItems : [])),
+      ];
+    }
+
+    return firstItems;
   } catch (err) {
     console.info('Không thể kết nối máy chủ đấu giá trực tuyến:', err?.message || err);
     return [];

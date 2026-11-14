@@ -131,22 +131,21 @@ export const OrdersBidsHistoryPage = () => {
   useEffect(() => {
     if (viewMode !== 'BIDS') return undefined;
     let active = true;
-    setBidsLoading(true);
-    setBidsError(null);
 
-    getMyBids({
-      status: bidStatusTab === 'ALL' ? undefined : bidStatusTab,
-      page: bidPage,
-      size: 10,
-    })
-      .then((data) => {
+    const fetchMyBids = async () => {
+      setBidsLoading(true);
+      setBidsError(null);
+      try {
+        const data = await getMyBids({
+          status: bidStatusTab === 'ALL' ? undefined : bidStatusTab,
+          page: bidPage,
+          size: 10,
+        });
         if (active) {
           setMyBids(Array.isArray(data?.items) ? data.items : []);
           setBidTotalPages(Math.max(1, data?.totalPages ?? 1));
-          setBidsLoading(false);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) {
           console.error('Error fetching my bids:', err);
           const msg =
@@ -154,10 +153,15 @@ export const OrdersBidsHistoryPage = () => {
               ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
               : err?.message || 'Không thể tải lịch sử đặt giá cá nhân.';
           setBidsError(msg);
+        }
+      } finally {
+        if (active) {
           setBidsLoading(false);
         }
-      });
+      }
+    };
 
+    fetchMyBids();
     return () => {
       active = false;
     };
