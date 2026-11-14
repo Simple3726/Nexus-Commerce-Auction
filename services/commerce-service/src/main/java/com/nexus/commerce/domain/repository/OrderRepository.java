@@ -50,4 +50,8 @@ public interface OrderRepository {
     default List<Order> findAllOrdersByStatus(OrderStatus status) {
         return List.of();
     }
+
+    default List<Order> findRecentOrders(int limit) {
+        return List.of();
+    }
 }

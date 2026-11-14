@@ -1002,6 +1002,7 @@ export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
   )
 
   return {
+    timeframe: data.timeframe || range,
     range: data.range || data.period || range,
     totalRevenue,
     directRevenue,
@@ -1011,6 +1012,7 @@ export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
     totalOrders,
     pendingOrders,
     completedOrders,
+    completionRate: toFiniteNumber(data.completionRate ?? data.completion_rate ?? 0),
     averageOrderValue: toFiniteNumber(
       data.averageOrderValue ?? data.average_order_value ?? 0
     ),
@@ -1018,14 +1020,25 @@ export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
   }
 }
 
+const RANGE_TO_TIMEFRAME = {
+  '7d': '7D',
+  '30d': '30D',
+  '3m': '90D',
+  '90d': '90D',
+  '12m': '1Y',
+  '1y': '1Y',
+}
+
 /**
  * Fetch seller order analytics from BE 3 commerce-service.
- * Endpoints: GET /api/v1/seller/orders/analytics
+ * Endpoints: GET /api/v1/seller/orders/analytics?timeframe=7D|30D|90D|1Y
  */
 export async function fetchSellerOrderAnalytics(params = {}) {
-  const { range = '30d' } = params
+  const { timeframe, range = '30d' } = params
+  const resolvedTimeframe =
+    timeframe || RANGE_TO_TIMEFRAME[String(range || '').toLowerCase()] || '7D'
   const searchParams = new URLSearchParams()
-  if (range) searchParams.append('range', range)
+  searchParams.append('timeframe', resolvedTimeframe)
   const queryString = searchParams.toString()
   const path = `/seller/orders/analytics${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
@@ -1078,6 +1091,51 @@ export async function fetchAdminOrders(params = {}) {
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
   return enrichOrderListWithCatalog(normalized)
+}
+
+export function normalizeAdminOrderAnalytics(raw = {}) {
+  const data = raw?.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : raw || {}
+  const recentOrders = Array.isArray(data.recentOrders)
+    ? data.recentOrders.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
+    : []
+  const topSellers = Array.isArray(data.topSellers)
+    ? data.topSellers.map((s) => ({
+        sellerId: s.sellerId || '',
+        revenue: toFiniteNumber(s.revenue ?? 0),
+        orders: toFiniteNumber(s.orders ?? 0),
+      }))
+    : []
+  const revenueByCategory = Array.isArray(data.revenueByCategory)
+    ? data.revenueByCategory.map((c) => ({
+        categoryId: c.categoryId || null,
+        name: c.name || 'Khác',
+        revenue: toFiniteNumber(c.revenue ?? 0),
+        percentage: toFiniteNumber(c.percentage ?? 0),
+      }))
+    : []
+
+  return {
+    totalGmv: toFiniteNumber(data.totalGmv ?? 0),
+    directSalesGmv: toFiniteNumber(data.directSalesGmv ?? 0),
+    auctionGmv: toFiniteNumber(data.auctionGmv ?? 0),
+    escrowLocked: toFiniteNumber(data.escrowLocked ?? 0),
+    totalOrders: toFiniteNumber(data.totalOrders ?? 0),
+    completedOrders: toFiniteNumber(data.completedOrders ?? 0),
+    completionRate: toFiniteNumber(data.completionRate ?? 0),
+    averageOrderValue: toFiniteNumber(data.averageOrderValue ?? 0),
+    recentOrders,
+    topSellers,
+    revenueByCategory,
+  }
+}
+
+/**
+ * Fetch platform order & GMV analytics for administrator.
+ * Endpoints: GET /api/v1/admin/orders/analytics
+ */
+export async function fetchAdminOrderAnalytics() {
+  const res = await request('/admin/orders/analytics', { method: 'GET' })
+  return normalizeAdminOrderAnalytics(res)
 }
 
 /**

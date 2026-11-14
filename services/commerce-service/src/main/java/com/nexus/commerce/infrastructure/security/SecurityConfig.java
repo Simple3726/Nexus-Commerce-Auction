@@ -29,7 +29,9 @@ public class SecurityConfig {
                         ).authenticated()
                         .requestMatchers(
                                 "/api/v1/admin/promotions",
-                                "/api/v1/admin/promotions/**"
+                                "/api/v1/admin/promotions/**",
+                                "/api/v1/admin/orders/analytics",
+                                "/api/v1/admin/orders/analytics/**"
                         ).hasRole("ADMIN")
                         .requestMatchers(
                                 "/api/v1/seller/promotions",
