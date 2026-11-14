@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CatalogHeader } from './CatalogHeader';
 import * as recentStorage from '../../utils/recentSearchHistory';
 import * as catalogApi from '../../api/catalog';
+import { saveCartItems, addToCart, updateCartQuantity, removeCartItem } from '../../utils/cart';
 
 describe('CatalogHeader Search & Autocomplete', () => {
   beforeEach(() => {
@@ -238,6 +239,37 @@ describe('CatalogHeader Category Mega-Menu', () => {
       expect(screen.getByRole('menu', { name: /Danh Mục Sản Phẩm/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Trang Sức/i })).toHaveAttribute('aria-pressed', 'true');
       expect(getTreeSpy).toHaveBeenCalledWith('cat-hover-1');
+    });
+  });
+
+  it('displays distinct product count (not total quantity) in cart badge across add, quantity change, and remove', async () => {
+    saveCartItems([
+      { id: 'prod-1', name: 'Sản phẩm A', price: 100000, quantity: 3 },
+      { id: 'prod-2', name: 'Sản phẩm B', price: 200000, quantity: 2 },
+    ]);
+
+    render(<CatalogHeader />);
+
+    // 2 distinct products despite 5 total units
+    expect(screen.getByText('2')).toBeInTheDocument();
+
+    // Increasing quantity of existing product keeps badge at 2
+    updateCartQuantity('prod-1', 7);
+    await waitFor(() => {
+      expect(screen.getByText('2')).toBeInTheDocument();
+      expect(screen.queryByText('9')).not.toBeInTheDocument();
+    });
+
+    // Adding a 3rd distinct product increments badge to 3
+    addToCart({ id: 'prod-3', name: 'Sản phẩm C', price: 300000 }, 4);
+    await waitFor(() => {
+      expect(screen.getByText('3')).toBeInTheDocument();
+    });
+
+    // Removing one product decrements badge back to 2
+    removeCartItem('prod-2');
+    await waitFor(() => {
+      expect(screen.getByText('2')).toBeInTheDocument();
     });
   });
 });

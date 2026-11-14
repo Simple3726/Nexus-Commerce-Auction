@@ -7,6 +7,9 @@ import { OutOfStockWatermark } from '../catalog/OutOfStockWatermark';
 export const CartItemsList = ({
   items = [],
   stockByItemKey = {},
+  selectedKeys = null,
+  onToggleSelect,
+  onToggleSelectAll,
   onUpdateQuantity,
   onRemoveItem,
   onRemoveSelected,
@@ -14,6 +17,16 @@ export const CartItemsList = ({
 }) => {
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
+
+  const resolvedPurchaseSelectedKeys = Array.isArray(selectedKeys)
+    ? selectedKeys
+    : items.map((i) => getCartItemKey(i) || i.cartItemId || i.id);
+  const allPurchaseSelected =
+    items.length > 0 &&
+    items.every((i) => {
+      const k = getCartItemKey(i) || i.cartItemId || i.id;
+      return resolvedPurchaseSelectedKeys.includes(k);
+    });
 
   const handleToggleSelect = (itemKey) => {
     setSelectedIds((prev) =>
@@ -72,19 +85,33 @@ export const CartItemsList = ({
 
         {/* Clear Cart / Selection Mode Actions */}
         {items.length > 0 && (
-          <div>
+          <div className="flex items-center gap-3 flex-wrap">
             {!isSelectMode ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSelectMode(true);
-                  setSelectedIds([]);
-                }}
-                className="text-xs font-semibold text-[#71717A] hover:text-rose-600 transition-colors flex items-center gap-1.5 cursor-pointer py-1.5 px-3 rounded-lg hover:bg-rose-50 border border-transparent hover:border-rose-200"
-              >
-                <span className="material-symbols-outlined text-[16px]">delete_sweep</span>
-                <span>Xóa giỏ hàng</span>
-              </button>
+              <>
+                {onToggleSelectAll && (
+                  <label className="text-xs font-semibold text-[#222222] flex items-center gap-2 cursor-pointer py-1.5 px-2.5 rounded-lg hover:bg-neutral-100 select-none">
+                    <input
+                      type="checkbox"
+                      checked={allPurchaseSelected}
+                      onChange={onToggleSelectAll}
+                      aria-label="Chọn tất cả sản phẩm để thanh toán"
+                      className="w-4 h-4 rounded border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
+                    />
+                    <span>Chọn tất cả ({resolvedPurchaseSelectedKeys.length}/{items.length})</span>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSelectMode(true);
+                    setSelectedIds([]);
+                  }}
+                  className="text-xs font-semibold text-[#71717A] hover:text-rose-600 transition-colors flex items-center gap-1.5 cursor-pointer py-1.5 px-3 rounded-lg hover:bg-rose-50 border border-transparent hover:border-rose-200"
+                >
+                  <span className="material-symbols-outlined text-[16px]">delete_sweep</span>
+                  <span>Xóa giỏ hàng</span>
+                </button>
+              </>
             ) : (
               <div className="flex items-center gap-2 animate-fadeIn flex-wrap">
                 <button
@@ -132,7 +159,9 @@ export const CartItemsList = ({
       <div className="divide-y divide-[#E5E5E0]">
         {items.map((item) => {
           const itemKey = getCartItemKey(item) || item.cartItemId || item.id;
-          const isSelected = selectedIds.includes(itemKey);
+          const isSelected = isSelectMode
+            ? selectedIds.includes(itemKey)
+            : resolvedPurchaseSelectedKeys.includes(itemKey);
           const inv = stockByItemKey[itemKey];
           const invQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
           const itemQty = item.quantity_available ?? item.available_quantity ?? item.stock;
@@ -151,22 +180,26 @@ export const CartItemsList = ({
                 isSelected ? 'bg-[#FFF8F5]/60 border border-[#E46E2E]/20' : ''
               }`}
             >
-              {/* Left: Checkbox (in selection mode) + Media & Meta */}
+              {/* Left: Checkbox (always visible: delete mode or checkout selection) + Media & Meta */}
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 {/* Selection Tick Box */}
-                {isSelectMode && (
-                  <div className="flex items-center shrink-0 animate-fadeIn">
-                    <label className="relative flex items-center cursor-pointer p-0.5">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => handleToggleSelect(itemKey)}
-                        aria-label={`Chọn ${item.name}`}
-                        className="w-5 h-5 rounded-md border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
-                      />
-                    </label>
-                  </div>
-                )}
+                <div className="flex items-center shrink-0">
+                  <label className="relative flex items-center cursor-pointer p-0.5">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => {
+                        if (isSelectMode) {
+                          handleToggleSelect(itemKey);
+                        } else if (onToggleSelect) {
+                          onToggleSelect(itemKey);
+                        }
+                      }}
+                      aria-label={`Chọn ${item.name}`}
+                      className="w-5 h-5 rounded-md border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
+                    />
+                  </label>
+                </div>
 
                 <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] overflow-hidden shrink-0 relative">
                   <img

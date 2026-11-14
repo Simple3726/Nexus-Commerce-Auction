@@ -13,11 +13,15 @@ import {
 import { getProductById } from '../api/catalog';
 
 const CART_STORAGE_KEY = 'nexus_cart_items';
+const CART_UNSELECTED_KEY = 'nexus_cart_unselected';
+const CHECKOUT_SELECTION_KEY = 'nexus_checkout_selection';
+const PENDING_PURCHASED_KEY = 'nexus_pending_purchased_items';
+const PAYMENT_CLEANUP_DONE_KEY = 'nexus_payment_cleanup_done';
 export const DEFAULT_CART_FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
 
-export function getCartStorageKey() {
-  if (typeof window === 'undefined') return CART_STORAGE_KEY;
+function getCurrentUserScopeSuffix() {
+  if (typeof window === 'undefined') return '';
   try {
     const userRaw =
       window.sessionStorage?.getItem('nexus_user') ||
@@ -25,12 +29,34 @@ export function getCartStorageKey() {
     if (userRaw) {
       const u = JSON.parse(userRaw);
       const uid = u.id || u.userId || u.sub;
-      if (uid) return `nexus_cart_items_${uid}`;
+      if (uid) return `_${uid}`;
     }
   } catch {
     // fallback
   }
-  return CART_STORAGE_KEY;
+  return '';
+}
+
+export function getCartStorageKey() {
+  if (typeof window === 'undefined') return CART_STORAGE_KEY;
+  const suffix = getCurrentUserScopeSuffix();
+  return suffix ? `${CART_STORAGE_KEY}${suffix}` : CART_STORAGE_KEY;
+}
+
+export function getCartUnselectedStorageKey() {
+  const suffix = getCurrentUserScopeSuffix();
+  return suffix ? `${CART_UNSELECTED_KEY}${suffix}` : CART_UNSELECTED_KEY;
+}
+
+export function getCheckoutSelectionStorageKey() {
+  const suffix = getCurrentUserScopeSuffix();
+  return suffix ? `${CHECKOUT_SELECTION_KEY}${suffix}` : CHECKOUT_SELECTION_KEY;
+}
+
+export function getPendingPurchasedStorageKey(orderId = '') {
+  const suffix = getCurrentUserScopeSuffix();
+  const base = suffix ? `${PENDING_PURCHASED_KEY}${suffix}` : PENDING_PURCHASED_KEY;
+  return orderId ? `${base}_${String(orderId).trim()}` : base;
 }
 
 /**
@@ -292,6 +318,29 @@ export async function buyNowSingleProduct(product, quantity = 1, options = {}) {
   clearCachedCheckoutIdempotencyKey();
   const updatedItems = addToCart(product, quantity, options);
 
+  const targetId = String(product.id || product.productId || '').trim().toLowerCase();
+  const targetVariant = options?.variantId || options?.sku || '';
+  const matchedItem =
+    updatedItems.find((item) => {
+      const sameProduct = String(item.id || item.productId || '').trim().toLowerCase() === targetId;
+      if (!sameProduct) return false;
+      if (!targetVariant) return true;
+      return item.variantId === targetVariant || item.sku === targetVariant;
+    }) || updatedItems.find((item) => String(item.id || item.productId || '').trim().toLowerCase() === targetId);
+
+  if (matchedItem) {
+    const itemKey = getCartItemKey(matchedItem);
+    const serverCartItemId =
+      matchedItem.serverCartItemId ||
+      (isValidUuid(matchedItem.cartItemId) ? matchedItem.cartItemId : null);
+    saveCheckoutSelection({
+      mode: 'BUY_NOW',
+      selectedKeys: itemKey ? [itemKey] : [],
+      selectedCartItemIds: serverCartItemId ? [serverCartItemId] : [],
+      items: [matchedItem],
+    });
+  }
+
   if (getAccessToken()) {
     try {
       await Promise.race([
@@ -486,9 +535,261 @@ export function clearCart() {
  * Calculates total count of items in the cart
  * @returns {number}
  */
+export function getCartProductId(item) {
+  if (!item) return '';
+  const pid = item.productId || item.id;
+  if (pid !== undefined && pid !== null && String(pid).trim() !== '') {
+    return String(pid).trim().toLowerCase();
+  }
+  return getCartItemKey(item);
+}
+
+/**
+ * Counts distinct products currently in the provided cart items list.
+ * (Cart icon badge reflects number of distinct products, not total unit quantity.)
+ */
+export function getCartProductCount(items = []) {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  const distinctProductIds = new Set();
+  items.forEach((item) => {
+    const productKey = getCartProductId(item);
+    if (productKey) {
+      distinctProductIds.add(productKey);
+    }
+  });
+  return distinctProductIds.size;
+}
+
 export function getCartCount() {
-  const items = getCartItems();
-  return items.reduce((total, item) => total + (Number(item.quantity) || 1), 0);
+  return getCartProductCount(getCartItems());
+}
+
+export function getUnselectedCartKeys() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw =
+      localStorage.getItem(getCartUnselectedStorageKey()) ||
+      localStorage.getItem(CART_UNSELECTED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((k) => typeof k === 'string' && k.length > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveUnselectedCartKeys(keys = []) {
+  if (typeof window === 'undefined') return [];
+  const normalized = Array.from(
+    new Set((Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && k.length > 0))
+  );
+  try {
+    const scopedKey = getCartUnselectedStorageKey();
+    localStorage.setItem(scopedKey, JSON.stringify(normalized));
+    if (scopedKey !== CART_UNSELECTED_KEY) {
+      localStorage.setItem(CART_UNSELECTED_KEY, JSON.stringify(normalized));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+  return normalized;
+}
+
+export function saveCheckoutSelection(selection = null) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const scopedKey = getCheckoutSelectionStorageKey();
+    if (!selection) {
+      sessionStorage.removeItem(scopedKey);
+      sessionStorage.removeItem(CHECKOUT_SELECTION_KEY);
+      return null;
+    }
+    const serialized = JSON.stringify(selection);
+    sessionStorage.setItem(scopedKey, serialized);
+    if (scopedKey !== CHECKOUT_SELECTION_KEY) {
+      sessionStorage.setItem(CHECKOUT_SELECTION_KEY, serialized);
+    }
+    return selection;
+  } catch {
+    return null;
+  }
+}
+
+export function getCheckoutSelection() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw =
+      sessionStorage.getItem(getCheckoutSelectionStorageKey()) ||
+      sessionStorage.getItem(CHECKOUT_SELECTION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearCheckoutSelection() {
+  return saveCheckoutSelection(null);
+}
+
+export function savePendingPurchasedItems(orderId, items = []) {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload = JSON.stringify(Array.isArray(items) ? items : []);
+    if (orderId) {
+      sessionStorage.setItem(getPendingPurchasedStorageKey(orderId), payload);
+    }
+    sessionStorage.setItem(getPendingPurchasedStorageKey(), payload);
+  } catch {
+    // ignore
+  }
+}
+
+export function getPendingPurchasedItems(orderId = '') {
+  if (typeof window === 'undefined') return [];
+  try {
+    const normalizedOrderId = orderId ? String(orderId).trim() : '';
+    const storageKey = normalizedOrderId
+      ? getPendingPurchasedStorageKey(normalizedOrderId)
+      : getPendingPurchasedStorageKey();
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function clearPendingPurchasedItems(orderId = '') {
+  if (typeof window === 'undefined') return;
+  try {
+    if (orderId) {
+      sessionStorage.removeItem(getPendingPurchasedStorageKey(orderId));
+    }
+    sessionStorage.removeItem(getPendingPurchasedStorageKey());
+  } catch {
+    // ignore
+  }
+}
+
+function getPaymentCleanupDoneKey(orderId = '') {
+  const suffix = getCurrentUserScopeSuffix();
+  const base = suffix ? `${PAYMENT_CLEANUP_DONE_KEY}${suffix}` : PAYMENT_CLEANUP_DONE_KEY;
+  return orderId ? `${base}_${String(orderId).trim()}` : base;
+}
+
+export function hasProcessedOrderCleanup(orderId = '') {
+  if (typeof window === 'undefined' || !orderId) return false;
+  try {
+    return sessionStorage.getItem(getPaymentCleanupDoneKey(orderId)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markOrderCleanupProcessed(orderId = '') {
+  if (typeof window === 'undefined' || !orderId) return;
+  try {
+    sessionStorage.setItem(getPaymentCleanupDoneKey(orderId), 'true');
+  } catch {
+    // ignore
+  }
+}
+
+function doesCartItemMatchPurchased(cartItem, purchasedItem) {
+  if (!cartItem || !purchasedItem) return false;
+  const cartIds = [cartItem.serverCartItemId, cartItem.cartItemId]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+  const purchasedCartIds = [purchasedItem.serverCartItemId, purchasedItem.cartItemId]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+  if (cartIds.length > 0 && purchasedCartIds.length > 0) {
+    // Explicit cartItemId identities on both sides guarantee we never delete a newly re-added item row
+    return purchasedCartIds.some((id) => cartIds.includes(id));
+  }
+  const checkoutId = purchasedItem.checkoutItemId
+    ? String(purchasedItem.checkoutItemId).trim().toLowerCase()
+    : '';
+  if (checkoutId && cartIds.includes(checkoutId)) {
+    return true;
+  }
+
+  const cartPid = String(cartItem.id || cartItem.productId || '').trim().toLowerCase();
+  const purchasedPid = String(purchasedItem.productId || purchasedItem.id || '').trim().toLowerCase();
+  if (!cartPid || !purchasedPid || cartPid !== purchasedPid) {
+    return false;
+  }
+
+  const cartSkuId = String(cartItem.skuId || '').trim().toLowerCase();
+  const purchasedSkuId = String(purchasedItem.skuId || '').trim().toLowerCase();
+  if (cartSkuId && purchasedSkuId) {
+    return cartSkuId === purchasedSkuId;
+  }
+
+  const cartVariantTokens = [cartItem.sku, cartItem.variantId]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+  const purchasedVariantTokens = [purchasedItem.skuCode, purchasedItem.sku, purchasedItem.variantId]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+
+  if (cartVariantTokens.length > 0 && purchasedVariantTokens.length > 0) {
+    if (cartVariantTokens.some((token) => purchasedVariantTokens.includes(token))) {
+      return true;
+    }
+    // If cart item had variantId and purchased item only has product-level match without variant match, keep mismatch
+    if (cartItem.variantId || purchasedItem.variantId || purchasedItem.skuCode) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Removes only purchased items from local cart storage without calling DELETE on backend
+ * (used after OrderApplicationService has already removed purchased items from DB cart).
+ */
+export function removePurchasedItemsLocally(purchasedItems = []) {
+  const currentItems = getCartItems();
+  const purchasedList = Array.isArray(purchasedItems) ? purchasedItems : [];
+  if (purchasedList.length === 0) {
+    return currentItems;
+  }
+
+  const purchasedKeys = new Set(
+    purchasedList
+      .map((item) => getCartItemKey(item))
+      .filter(Boolean)
+  );
+
+  const removedKeys = new Set();
+  const remaining = currentItems.filter((cartItem) => {
+    const itemKey = getCartItemKey(cartItem);
+    const hasDistinctCartItemIds =
+      Boolean(cartItem.serverCartItemId || cartItem.cartItemId) &&
+      purchasedList.every((p) => Boolean(p?.serverCartItemId || p?.cartItemId));
+    const matched =
+      (!hasDistinctCartItemIds && itemKey && purchasedKeys.has(itemKey)) ||
+      purchasedList.some((p) => doesCartItemMatchPurchased(cartItem, p));
+    if (matched) {
+      if (itemKey) removedKeys.add(itemKey);
+      return false;
+    }
+    return true;
+  });
+
+  if (removedKeys.size > 0) {
+    const nextUnselected = getUnselectedCartKeys().filter((k) => !removedKeys.has(k));
+    saveUnselectedCartKeys(nextUnselected);
+  }
+
+  clearCheckoutSelection();
+  clearCachedCheckoutIdempotencyKey();
+  saveCartItems(remaining);
+  return remaining;
 }
 
 /**
@@ -563,12 +864,29 @@ export async function loadCartFromServer() {
   const items = await Promise.all(
     rawServerItems.map(async (serverItem) => {
       const key = String(serverItem.productId || '').toLowerCase();
-      const localMatch = localByProduct.get(key)?.shift();
+      const candidates = localByProduct.get(key) || [];
+      let localMatch = null;
+      if (candidates.length > 0) {
+        const sSkuId = serverItem.skuId ? String(serverItem.skuId).toLowerCase() : '';
+        const sSku = serverItem.sku ? String(serverItem.sku).toLowerCase() : '';
+        const exactIdx = candidates.findIndex((c) => {
+          const cSkuId = c.skuId ? String(c.skuId).toLowerCase() : '';
+          const cSku = String(c.sku || c.variantId || '').toLowerCase();
+          return (sSkuId && cSkuId && sSkuId === cSkuId) || (sSku && cSku && sSku === cSku);
+        });
+        if (exactIdx >= 0) {
+          localMatch = candidates.splice(exactIdx, 1)[0];
+        } else {
+          localMatch = candidates.shift();
+        }
+      }
       if (!localMatch) return buildCartItemFromServerLine(serverItem);
 
       return {
         ...localMatch,
         serverCartItemId: serverItem.cartItemId,
+        ...(serverItem.skuId ? { skuId: serverItem.skuId } : {}),
+        ...(serverItem.sku ? { sku: serverItem.sku } : {}),
         quantity: serverItem.quantity,
         price: Number(serverItem.price) > 0 ? Number(serverItem.price) : localMatch.price,
       };

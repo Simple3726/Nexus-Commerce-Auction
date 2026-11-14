@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
-import { getCartCount, loadCartFromServer } from '../../utils/cart';
+import { getCartCount, getCartProductCount, loadCartFromServer } from '../../utils/cart';
 import { NotificationBell } from '../notifications/NotificationBell';
 import {
   getGlobalCategoriesByParent,
@@ -390,7 +390,7 @@ export const CatalogHeader = ({
       if (typeof e?.detail === 'number') {
         setLiveCartCount(e.detail);
       } else if (Array.isArray(e?.detail)) {
-        setLiveCartCount(e.detail.reduce((t, i) => t + (Number(i.quantity) || 1), 0));
+        setLiveCartCount(getCartProductCount(e.detail));
       } else {
         setLiveCartCount(getCartCount());
       }
@@ -415,7 +415,7 @@ export const CatalogHeader = ({
       loadCartFromServer()
         .then((cartItems) => {
           if (Array.isArray(cartItems)) {
-            setLiveCartCount(cartItems.reduce((t, i) => t + (Number(i.quantity) || 1), 0));
+            setLiveCartCount(getCartProductCount(cartItems));
           }
         })
         .catch(() => {});
