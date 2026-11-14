@@ -44,7 +44,7 @@ export default function OrderToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search order ID (#NX-...), buyer, seller, tracking number, or SKU..."
+            placeholder="Tìm mã đơn (#ORD-...), người mua, người bán, mã vận đơn hoặc SKU..."
             className="w-full pl-10 pr-16 py-2.5 text-xs text-[#1b1c1a] bg-[#faf9f5] border border-[#e3e2df] rounded-xl focus:outline-none focus:border-[#E46E2E] focus:bg-white transition-colors placeholder:text-[#999]"
           />
           <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none">
@@ -63,12 +63,15 @@ export default function OrderToolbar({
               onChange={(e) => onStatusFilterChange(e.target.value)}
               className="appearance-none pl-3 pr-8 py-2 text-xs font-medium text-[#1b1c1a] bg-[#faf9f5] border border-[#e3e2df] rounded-xl focus:outline-none focus:border-[#E46E2E] cursor-pointer"
             >
-              <option value="all">All Order Statuses</option>
-              <option value="ESCROW_HELD">Escrow Secured</option>
-              <option value="READY_TO_SHIP">Ready To Ship</option>
-              <option value="IN_TRANSIT">In Transit</option>
-              <option value="DELIVERED">Delivered &amp; Settled</option>
-              <option value="DISPUTED">Disputed / Frozen</option>
+              <option value="all">Tất cả trạng thái</option>
+              <option value="PENDING_PAYMENT">Chờ thanh toán</option>
+              <option value="PAID">Đã thanh toán</option>
+              <option value="CONFIRMED">Đã xác nhận</option>
+              <option value="PROCESSING">Đang chuẩn bị hàng</option>
+              <option value="SHIPPED">Đang giao hàng</option>
+              <option value="DELIVERED">Đã giao thành công</option>
+              <option value="CANCELLED">Đã hủy</option>
+              <option value="REFUNDED">Đã hoàn tiền</option>
             </select>
             <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#574239] pointer-events-none">
               expand_more
@@ -82,9 +85,9 @@ export default function OrderToolbar({
               onChange={(e) => onTypeFilterChange(e.target.value)}
               className="appearance-none pl-3 pr-8 py-2 text-xs font-medium text-[#1b1c1a] bg-[#faf9f5] border border-[#e3e2df] rounded-xl focus:outline-none focus:border-[#E46E2E] cursor-pointer"
             >
-              <option value="all">All Order Types</option>
-              <option value="AUCTION_WIN">Auction Win</option>
-              <option value="RETAIL_BUY">Retail Buy Now</option>
+              <option value="all">Tất cả hình thức</option>
+              <option value="auction">Đấu giá thắng</option>
+              <option value="retail">Mua trực tiếp</option>
             </select>
             <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#574239] pointer-events-none">
               expand_more
@@ -99,7 +102,7 @@ export default function OrderToolbar({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100/70 rounded-xl transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">clear_all</span>
-              <span>Reset</span>
+              <span>Đặt lại</span>
             </button>
           )}
         </div>
@@ -109,11 +112,11 @@ export default function OrderToolbar({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#f4f4f0] text-xs text-[#574239]">
         <div className="flex items-center gap-2">
           <span>
-            Showing <strong className="text-[#1b1c1a]">{totalFiltered}</strong> matching orders
+            Hiển thị <strong className="text-[#1b1c1a]">{totalFiltered}</strong> đơn hàng phù hợp
           </span>
           {selectedCount > 0 && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#1b1c1a] text-white font-medium text-[11px]">
-              {selectedCount} selected
+              {selectedCount} đã chọn
             </span>
           )}
         </div>
@@ -126,7 +129,7 @@ export default function OrderToolbar({
               className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold text-xs transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[15px]">verified</span>
-              <span>Batch Release Escrow</span>
+              <span>Giải ngân hàng loạt</span>
             </button>
 
             <button
@@ -135,7 +138,7 @@ export default function OrderToolbar({
               className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold text-xs transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[15px]">ac_unit</span>
-              <span>Freeze Funds</span>
+              <span>Đóng băng ký quỹ</span>
             </button>
           </div>
         )}

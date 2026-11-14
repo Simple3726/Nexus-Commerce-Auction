@@ -1,5 +1,7 @@
 export default function AdminProductTable({
   products = [],
+  totalCount,
+  isLoading = false,
   selectedIds = [],
   onToggleSelectAll,
   onToggleSelectOne,
@@ -10,18 +12,23 @@ export default function AdminProductTable({
   onDeleteProduct,
   currentPage = 1,
   rowsPerPage = 10,
+  onPageChange,
   onRowsPerPageChange,
 }) {
+  const totalItems = totalCount ?? products.length
+  const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage))
+  const startItem = totalItems === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1
+  const endItem = Math.min(currentPage * rowsPerPage, totalItems)
   const isAllSelected =
-    products.length > 0 && selectedIds.length === products.length
+    products.length > 0 && products.every((p) => selectedIds.includes(p.id))
 
   return (
     <div className="w-full bg-white rounded-2xl border border-[#E5E5E0] overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0]">
-              <th className="py-3.5 pl-4 pr-2 w-10">
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0] text-[11px] font-bold text-[#434343] uppercase tracking-wider">
+              <th className="py-4 pl-4 pr-2 w-10">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
@@ -30,32 +37,50 @@ export default function AdminProductTable({
                   className="w-4 h-4 rounded border-[#cfc4c5] accent-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
+              <th className="py-4 px-3 whitespace-nowrap">
                 Thông Tin Sản Phẩm
               </th>
-              <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
+              <th className="py-4 px-3 whitespace-nowrap">
                 Người Bán
               </th>
-              <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
+              <th className="py-4 px-3 whitespace-nowrap">
                 Danh Mục
               </th>
-              <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider">
+              <th className="py-4 px-3 whitespace-nowrap">
                 Giá &amp; Tồn Kho
               </th>
-              <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-center">
+              <th className="py-4 px-3 text-center whitespace-nowrap">
                 Trạng Thái
               </th>
-              <th className="py-3.5 px-3 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-center">
+              <th className="py-4 px-3 text-center whitespace-nowrap">
                 Hình Thức
               </th>
-              <th className="py-3.5 pl-3 pr-4 text-[12px] font-semibold text-[#434343] uppercase tracking-wider text-right">
+              <th className="py-4 pl-3 pr-4 text-right whitespace-nowrap">
                 Thao Tác
               </th>
             </tr>
           </thead>
 
           <tbody className="divide-y divide-[#E5E5E0] text-[13px] leading-5">
-            {products.length === 0 ? (
+            {isLoading && products.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-[#434343]">
+                  <div className="flex flex-col items-center justify-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                      <span className="material-symbols-outlined text-[22px] animate-spin">
+                        sync
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-[#1b1c1a]">
+                      Đang tải danh sách sản phẩm...
+                    </p>
+                    <p className="text-xs text-[#737373]">
+                      Hệ thống đang đồng bộ sản phẩm toàn sàn, vui lòng chờ giây lát.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : products.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-12 text-center text-[#434343]">
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -113,26 +138,26 @@ export default function AdminProductTable({
                             className="w-full h-full object-cover transition-transform group-hover:scale-105"
                           />
                         </div>
-                        <div className="flex flex-col min-w-0 max-w-[240px]">
+                        <div className="flex flex-col min-w-0 max-w-[230px]">
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => onViewDetails(product)}
-                              className="font-medium text-[#222222] hover:text-[#E46E2E] transition-colors truncate text-left cursor-pointer"
+                              className="text-sm font-semibold text-[#1b1c1a] hover:text-[#E46E2E] transition-colors truncate text-left cursor-pointer"
                               title={product.title}
                             >
                               {product.title}
                             </button>
                             {product.statusNotice && (
                               <span
-                                className="material-symbols-outlined text-[15px] text-[#ba1a1a] shrink-0"
+                                className="material-symbols-outlined text-[16px] text-[#ba1a1a] shrink-0"
                                 title={product.statusNotice}
                               >
                                 warning
                               </span>
                             )}
                           </div>
-                          <span className="font-mono text-[11px] text-[#434343]">
+                          <span className="text-xs text-[#666666] tabular-nums whitespace-nowrap mt-0.5">
                             {product.sku}
                           </span>
                         </div>
@@ -140,15 +165,15 @@ export default function AdminProductTable({
                     </td>
 
                     {/* Seller Info Column */}
-                    <td className="py-3.5 px-3">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <div className="flex flex-col">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-[#222222]">
+                          <span className="text-sm font-semibold text-[#1b1c1a]">
                             {product.seller?.name}
                           </span>
                           {product.seller?.tier && (
                             <span
-                              className={`inline-flex items-center text-[10px] px-1.5 py-0.2 rounded font-medium ${
+                              className={`inline-flex items-center text-[11px] px-2 py-0.5 rounded-md font-medium whitespace-nowrap ${
                                 product.seller.tier === 'Escrow Bonded'
                                   ? 'bg-[#e7f7ed] text-[#15803d]'
                                   : product.seller.tier === 'KYC Review'
@@ -160,7 +185,7 @@ export default function AdminProductTable({
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-[#434343]">
+                        <span className="text-xs text-[#666666] tabular-nums mt-0.5">
                           {product.seller?.handle}
                           {product.seller?.sub && ` • ${product.seller.sub}`}
                         </span>
@@ -168,22 +193,22 @@ export default function AdminProductTable({
                     </td>
 
                     {/* Category Column */}
-                    <td className="py-3.5 px-3">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[12px] bg-[#efeeea] text-[#434343] font-medium whitespace-nowrap">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs bg-[#efeeea] text-[#434343] font-medium whitespace-nowrap">
                         {product.category}
                       </span>
                     </td>
 
                     {/* Price & Stock Column */}
-                    <td className="py-3.5 px-3">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <div className="flex flex-col">
-                        <div className="flex items-center gap-1">
-                          <span className="font-semibold text-[#222222]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[15px] font-bold text-[#1b1c1a] tabular-nums">
                             {product.priceFormatted}
                           </span>
                           {product.lotLabel && (
                             <span
-                              className={`text-[11px] font-medium ${
+                              className={`text-xs font-medium whitespace-nowrap ${
                                 product.lotLabel.includes('Reserve Met')
                                   ? 'text-[#15803d] font-semibold'
                                   : 'text-[#E46E2E]'
@@ -194,12 +219,12 @@ export default function AdminProductTable({
                           )}
                         </div>
                         <span
-                          className={`text-[11px] ${
+                          className={`text-xs mt-0.5 ${
                             product.priceSubText.includes('Restocking')
                               ? 'text-[#ba1a1a] font-medium'
                               : product.priceSubText.includes('in stock')
                               ? 'text-[#15803d] font-medium'
-                              : 'text-[#434343]'
+                              : 'text-[#666666]'
                           }`}
                         >
                           {product.priceSubText}
@@ -208,9 +233,9 @@ export default function AdminProductTable({
                     </td>
 
                     {/* Status Column */}
-                    <td className="py-3.5 px-3 text-center">
+                    <td className="py-3.5 px-3 text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
                           product.status === 'active'
                             ? 'bg-[#e7f7ed] text-[#15803d]'
                             : isDraft
@@ -220,7 +245,7 @@ export default function AdminProductTable({
                         title={product.statusNotice || undefined}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                             product.status === 'active'
                               ? 'bg-[#16a34a]'
                               : isDraft
@@ -233,15 +258,15 @@ export default function AdminProductTable({
                     </td>
 
                     {/* Type Column */}
-                    <td className="py-3.5 px-3 text-center">
+                    <td className="py-3.5 px-3 text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium border ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border whitespace-nowrap ${
                           isAuction
                             ? 'bg-[#fff3ec] text-[#c25419] border-[#fbd3bf]'
                             : 'bg-[#f4f4f0] text-[#434343] border-[#E5E5E0]'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[13px]">
+                        <span className="material-symbols-outlined text-[14px]">
                           {isAuction ? 'gavel' : 'sell'}
                         </span>
                         {product.typeLabel}
@@ -331,10 +356,12 @@ export default function AdminProductTable({
           <span>
             Hiển thị{' '}
             <strong className="text-[#222222] font-semibold">
-              {products.length > 0 ? 1 : 0} đến {products.length}
+              {startItem} đến {endItem}
             </strong>{' '}
             trong tổng số{' '}
-            <strong className="text-[#222222] font-semibold">48,290</strong>{' '}
+            <strong className="text-[#222222] font-semibold">
+              {totalItems.toLocaleString('vi-VN')}
+            </strong>{' '}
             sản phẩm
           </span>
           <span className="text-[#cfc4c5]">•</span>
@@ -368,7 +395,8 @@ export default function AdminProductTable({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            disabled={currentPage === 1}
+            disabled={currentPage <= 1}
+            onClick={() => onPageChange && onPageChange(currentPage - 1)}
             className="px-2.5 py-1 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer flex items-center gap-0.5"
           >
             <span className="material-symbols-outlined text-[16px]">
@@ -376,40 +404,45 @@ export default function AdminProductTable({
             </span>
             <span>Trước</span>
           </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(
+              (page) =>
+                page === 1 ||
+                page === totalPages ||
+                Math.abs(page - currentPage) <= 1
+            )
+            .reduce((acc, page, idx, arr) => {
+              if (idx > 0 && page - arr[idx - 1] > 1) {
+                acc.push(`ellipsis-${page}`)
+              }
+              acc.push(page)
+              return acc
+            }, [])
+            .map((item) =>
+              typeof item === 'string' ? (
+                <span key={item} className="px-1 text-[#434343]">
+                  ...
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => onPageChange && onPageChange(item)}
+                  className={`w-8 h-8 rounded-md font-medium flex items-center justify-center transition-colors cursor-pointer ${
+                    item === currentPage
+                      ? 'bg-[#E46E2E] text-white shadow-xs'
+                      : 'text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0]'
+                  }`}
+                >
+                  {item}
+                </button>
+              )
+            )}
           <button
             type="button"
-            className="w-8 h-8 rounded-md bg-[#E46E2E] text-white font-medium flex items-center justify-center shadow-xs cursor-pointer"
-          >
-            1
-          </button>
-          <button
-            type="button"
-            className="w-8 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            2
-          </button>
-          <button
-            type="button"
-            className="w-8 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            3
-          </button>
-          <button
-            type="button"
-            className="w-8 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            4
-          </button>
-          <span className="px-1 text-[#434343]">...</span>
-          <button
-            type="button"
-            className="w-9 h-8 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            4,829
-          </button>
-          <button
-            type="button"
-            className="px-2.5 py-1 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] transition-colors cursor-pointer flex items-center gap-0.5"
+            disabled={currentPage >= totalPages}
+            onClick={() => onPageChange && onPageChange(currentPage + 1)}
+            className="px-2.5 py-1 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border border-[#E5E5E0] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer flex items-center gap-0.5"
           >
             <span>Sau</span>
             <span className="material-symbols-outlined text-[16px]">

@@ -111,6 +111,7 @@ function normalizeSellerOrder(raw) {
       : (raw.placedAt || 'Vừa xong'),
     type: raw.source === 'AUCTION' ? 'AUCTION_WIN' : 'RETAIL_BUY',
     typeLabel: raw.source === 'AUCTION' ? 'Đấu giá thắng' : 'Mua trực tiếp',
+    paymentMethod: String(raw.paymentMethod || raw.payment_method || 'COD').toUpperCase(),
     status: sellerStatus,
     statusLabel: raw.statusLabel || ORDER_STATUS_LABELS_VI[sellerStatus] || sellerStatus,
     statusColor: sellerStatus === 'PAID' ? 'sky' : sellerStatus === 'CONFIRMED' ? 'blue' : sellerStatus === 'PROCESSING' ? 'purple' : sellerStatus === 'SHIPPED' ? 'amber' : sellerStatus === 'DELIVERED' ? 'emerald' : 'rose',
@@ -153,19 +154,29 @@ function normalizeSellerOrder(raw) {
 
 export function SellerOrdersPage({ initialOrders } = {}) {
   const [orders, setOrders] = useState(() => (Array.isArray(initialOrders) ? initialOrders : []));
+  const [isLoading, setIsLoading] = useState(() => !Array.isArray(initialOrders));
   const [stats, setStats] = useState(() =>
     calculateSellerOrderStats(Array.isArray(initialOrders) ? initialOrders : [])
   );
 
   const loadOrders = useCallback(async () => {
+    setIsLoading(true);
     try {
       const data = await fetchSellerOrders();
       const list = Array.isArray(data) ? data : [];
       const normalized = list.map(normalizeSellerOrder).filter(Boolean);
       setOrders(normalized);
       setStats(calculateSellerOrderStats(normalized));
+
+      // Cập nhật lại drawerOrder nếu đang mở drawer để tránh hiển thị thông tin cũ
+      setDrawerOrder((prev) => {
+        if (!prev) return null;
+        return normalized.find((o) => o.id === prev.id) || prev;
+      });
     } catch (err) {
       console.warn('Cannot fetch seller orders:', err?.message);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -377,6 +388,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         {/* 3. Orders Master Table & Action Pipeline */}
         <OrdersTable
           orders={filteredOrders}
+          isLoading={isLoading}
           selectedOrderIds={selectedOrderIds}
           onSelectOrder={handleSelectOrder}
           onSelectAll={handleSelectAll}

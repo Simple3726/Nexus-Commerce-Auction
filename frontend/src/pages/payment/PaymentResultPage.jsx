@@ -154,7 +154,7 @@ export const PaymentResultPage = () => {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-on-surface">
               {isSuccess ? 'Thanh toán thành công qua VNPAY' : 'Thanh toán không thành công'}
             </h1>
-            <p className="mt-2 text-sm sm:text-base text-secondary max-w-lg mx-auto">
+            <p className="mt-2 text-sm sm:text-base text-secondary max-w-2xl mx-auto">
               {displayMessage}
             </p>
 
@@ -180,7 +180,7 @@ export const PaymentResultPage = () => {
                   <span className="text-xs text-secondary block">Cổng thanh toán</span>
                   <span className="font-semibold text-on-surface flex items-center gap-1.5 mt-0.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-blue-600"></span>
-                    Cổng thanh toán VNPAY Sandbox (v2.1.0)
+                    Cổng thanh toán VNPAY Sandbox
                   </span>
                 </div>
 

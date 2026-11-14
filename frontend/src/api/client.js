@@ -195,6 +195,18 @@ function isAuthBypassEndpoint(endpoint) {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+const GET_CACHE_TTL_MS = 15000
+const inFlightGetRequests = new Map()
+const getResponseCache = new Map()
+
+export function clearApiCache() {
+  getResponseCache.clear()
+}
+
+function isRuntimeCacheEnabled() {
+  return typeof window !== 'undefined' && import.meta.env?.MODE !== 'test'
+}
+
 function resolveActiveUserId(token) {
   if (typeof window === 'undefined') return null
   if (token) {
@@ -235,7 +247,8 @@ export async function request(endpoint, options = {}) {
       ? endpoint
       : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`
 
-  const { params, headers: customHeaders, skipAuthRedirect, ...fetchOptions } = options
+  const { params, headers: customHeaders, skipAuthRedirect, noCache, ...fetchOptions } = options
+  const method = String(fetchOptions.method || 'GET').toUpperCase()
 
   // Append query parameters if provided
   if (params && typeof params === 'object') {
@@ -256,6 +269,23 @@ export async function request(endpoint, options = {}) {
   const token = isAuthBypass ? null : getAccessToken()
   const activeUserId = isAuthBypass ? null : resolveActiveUserId(token)
 
+  if (method !== 'GET' && method !== 'HEAD') {
+    getResponseCache.clear()
+  }
+
+  const cacheKey = `${activeUserId || 'anon'}:${url}`
+  const canUseGetCache = method === 'GET' && !noCache && !options._retry && !isAuthBypass && isRuntimeCacheEnabled()
+
+  if (canUseGetCache) {
+    const cached = getResponseCache.get(cacheKey)
+    if (cached && Date.now() - cached.timestamp < GET_CACHE_TTL_MS) {
+      return cached.data
+    }
+    if (inFlightGetRequests.has(cacheKey)) {
+      return inFlightGetRequests.get(cacheKey)
+    }
+  }
+
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
 
   const headers = {
@@ -265,7 +295,8 @@ export async function request(endpoint, options = {}) {
     ...customHeaders,
   }
 
-  try {
+  const runFetch = async () => {
+    try {
     const response = await fetch(url, {
       credentials: options.credentials || 'omit', // Default to 'omit' to prevent sending bloated localhost cookies that cause HTTP 431
       ...fetchOptions,
@@ -360,7 +391,11 @@ export async function request(endpoint, options = {}) {
     }
 
     // Backend format: { success: true, data: ..., message: ... }
-    return data?.data !== undefined ? data.data : data
+    const result = data?.data !== undefined ? data.data : data
+    if (canUseGetCache) {
+      getResponseCache.set(cacheKey, { data: result, timestamp: Date.now() })
+    }
+    return result
   } catch (error) {
     if (error.code && error.status) {
       throw error
@@ -371,4 +406,15 @@ export async function request(endpoint, options = {}) {
       message: error.message || 'Unable to connect to the server.',
     }
   }
+  }
+
+  if (canUseGetCache) {
+    const promise = runFetch().finally(() => {
+      inFlightGetRequests.delete(cacheKey)
+    })
+    inFlightGetRequests.set(cacheKey, promise)
+    return promise
+  }
+
+  return runFetch()
 }

@@ -189,7 +189,7 @@ export function getAuthUser() {
 export function getDefaultRouteForRole(role) {
   switch ((role || '').toUpperCase()) {
     case ROLES.ADMIN:
-      return '/admin/users'
+      return '/admin/dashboard'
     case ROLES.SELLER:
       return '/seller/dashboard'
     case ROLES.BUYER:

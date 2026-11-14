@@ -1231,14 +1231,14 @@ export const CatalogHeader = ({
                   </a>
                   {currentUser?.role === 'ADMIN' && (
                     <a
-                      href="/admin/users"
+                      href="/admin/dashboard"
                       onClick={(e) => {
                         e.preventDefault();
                         setIsDropdownOpen(false);
                         if (window.nexusNavigate) {
-                          window.nexusNavigate('/admin/users');
+                          window.nexusNavigate('/admin/dashboard');
                         } else {
-                          window.location.assign('/admin/users');
+                          window.location.assign('/admin/dashboard');
                         }
                       }}
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer whitespace-nowrap"

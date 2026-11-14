@@ -34,22 +34,39 @@ export function OrderDetailDrawer({
   const [copiedTracking, setCopiedTracking] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !order?.id) return;
+    if (!isOpen || !order?.id) {
+      setRemoteShipment(null);
+      setActionError('');
+      setActionSuccess('');
+      return;
+    }
+
     let active = true;
+
+    // Reset sạch state của đơn hàng trước đó khi chuyển sang xem đơn mới
+    setRemoteShipment(null);
+    setActionError('');
+    setActionSuccess('');
 
     Promise.resolve().then(() => {
       if (active) setLoadingShipment(true);
     });
+
     getSellerShipment(order.id)
       .then((res) => {
         if (!active) return;
         const data = res?.data || res;
         if (data && (data.trackingNumber || data.shipmentId)) {
           setRemoteShipment(data);
+        } else {
+          setRemoteShipment(null);
         }
       })
       .catch(() => {
-        // Order might not have a shipment created yet on fulfillment service
+        // Đơn hàng chưa tạo vận đơn trên fulfillment-service (404 là bình thường)
+        if (active) {
+          setRemoteShipment(null);
+        }
       })
       .finally(() => {
         if (active) setLoadingShipment(false);
@@ -479,26 +496,19 @@ export function OrderDetailDrawer({
                   )}
                 </div>
               ) : (() => {
-                // Cho phép tạo vận đơn khi đơn ở trạng thái sẵn sàng (kể cả COD)
-                const canCreate = ['PAID', 'CONFIRMED', 'PROCESSING'].includes(order.status);
-                const isCod = order.paymentMethod === 'COD' || order.payment?.method === 'COD';
+                // Cho phép tạo vận đơn khi đơn đã sẵn sàng hoặc là đơn COD
+                const isCod =
+                  (order.paymentMethod || order.payment?.method || '').toUpperCase() === 'COD' ||
+                  String(order.paymentMethod || '').includes('COD');
                 const isPendingPayment = order.status === 'PENDING_PAYMENT';
+                const canCreate =
+                  ['PAID', 'CONFIRMED', 'PROCESSING'].includes(order.status) ||
+                  (isCod && isPendingPayment);
                 return (
                   <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
                     <p className="text-[#666666] text-xs">
                       Đơn hàng chưa có mã vận đơn giao nhận GHN.
                     </p>
-
-                    {/* Thông báo khi đơn COD chưa được xác nhận thanh toán */}
-                    {isCod && isPendingPayment && (
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-[11px] text-left">
-                        <Icon name="info" className="size-3.5 shrink-0 text-amber-600" />
-                        <span>
-                          Đơn COD cần được xác nhận thanh toán trước khi tạo vận đơn GHN.
-                          Vui lòng bấm <strong>"Xác nhận đơn"</strong> ở dưới.
-                        </span>
-                      </div>
-                    )}
 
                     <button
                       type="button"
@@ -522,10 +532,10 @@ export function OrderDetailDrawer({
                     </button>
 
                     <p className="text-[10px] text-[#888888]">
-                      {canCreate
+                      {isCod && isPendingPayment
+                        ? 'Đơn COD: GHN sẽ thu hộ tiền hàng và phí ship khi giao hàng.'
+                        : canCreate
                         ? 'Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.'
-                        : isCod
-                        ? 'COD: Vận đơn sẽ được tạo sau khi đơn được xác nhận thanh toán.'
                         : 'Vui lòng chờ đơn hàng được thanh toán xong.'}
                     </p>
                   </div>

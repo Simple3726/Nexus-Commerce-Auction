@@ -17,10 +17,12 @@ import { useNotifications } from '../../context/NotificationContext'
 export default function AdminPromotionManagementPage() {
   const { addNotification } = useNotifications()
   const [promotions, setPromotions] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
 
   // Load promotions on mount
   useEffect(() => {
     let isMounted = true
+    setIsLoading(true)
     fetchAdminPromotions()
       .then((data) => {
         if (isMounted && Array.isArray(data)) {
@@ -29,6 +31,9 @@ export default function AdminPromotionManagementPage() {
       })
       .catch((err) => {
         console.warn('Failed to fetch promotions:', err)
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false)
       })
 
     return () => {
@@ -594,6 +599,7 @@ export default function AdminPromotionManagementPage() {
           {/* Promotion Data Table */}
           <PromotionTable
             promotions={filteredPromotions}
+            isLoading={isLoading}
             selectedPromoIds={selectedPromoIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectOne={handleToggleSelectOne}
