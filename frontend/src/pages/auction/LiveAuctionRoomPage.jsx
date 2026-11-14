@@ -1,20 +1,115 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { AuctionTopStatusBar } from '../../components/auction/AuctionTopStatusBar';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
-import { AuctionCertificateCard } from '../../components/auction/AuctionCertificateCard';
 import { AuctionSellerCard } from '../../components/auction/AuctionSellerCard';
-import { AuctionSpecsAndProvenance } from '../../components/auction/AuctionSpecsAndProvenance';
+import { FloatingAuctionChat } from '../../components/auction/FloatingAuctionChat';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
+import { Button } from '../../components/ui';
 import { getAuctionDetail, placeBid } from '../../api/auction';
 import { getAccessToken } from '../../api/client';
 import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
+import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
+
+const buildAuctionSpecs = (auction) => {
+  if (Array.isArray(auction?.specifications) && auction.specifications.length > 0) {
+    return auction.specifications.map((item, idx) => ({
+      label: item.label || item.name || `Thông số ${idx + 1}`,
+      value: item.value ?? '—',
+      icon: item.icon || 'tune',
+    }));
+  }
+  if (auction?.specifications && typeof auction.specifications === 'object') {
+    return Object.entries(auction.specifications).map(([label, value]) => ({
+      label,
+      value: value ?? '—',
+      icon: 'tune',
+    }));
+  }
+  return [
+    { label: 'Danh mục', value: auction?.category || 'Vật phẩm sưu tầm', icon: 'category' },
+    { label: 'Mã lô', value: auction?.lotCode || 'LÔ ĐẤU GIÁ', icon: 'qr_code_2' },
+    {
+      label: 'Giá khởi điểm',
+      value: formatVND(auction?.startingPrice ?? auction?.startingBid ?? 0),
+      icon: 'payments',
+    },
+    {
+      label: 'Bước giá',
+      value: formatVND(auction?.bidIncrement ?? auction?.bidStep ?? 250000),
+      icon: 'trending_up',
+    },
+    {
+      label: 'Tình trạng',
+      value: auction?.condition || 'Nguyên bản tuyển chọn',
+      icon: 'verified',
+    },
+    {
+      label: 'Bảo chứng',
+      value: 'Ký quỹ NEXUS 100%',
+      icon: 'shield',
+    },
+  ];
+};
+
+const formatBidTimestamp = (bid) => {
+  if (bid?.timeFormatted) return bid.timeFormatted;
+  const raw = bid?.timestamp || bid?.createdAt;
+  if (!raw) return 'Vừa xong';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+};
 
 /** Bỏ các khóa undefined để snapshot realtime không ghi đè dữ liệu tĩnh đã có. */
 function definedOnly(obj) {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+}
+
+function ScrollRevealSection({ children, scrollRootRef, className = '' }) {
+  const sectionRef = useRef(null);
+  const [isVisible, setIsVisible] = useState(
+    () => typeof window === 'undefined' || typeof IntersectionObserver === 'undefined'
+  );
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setIsVisible(entry.isIntersecting);
+        }
+      },
+      {
+        root: scrollRootRef?.current || null,
+        threshold: 0.05,
+        rootMargin: '0px 0px 40px 0px',
+      }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scrollRootRef]);
+
+  return (
+    <div
+      ref={sectionRef}
+      className={`transition-[opacity,transform,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform,filter] ${
+        isVisible
+          ? 'opacity-100 translate-y-0 blur-0'
+          : 'opacity-0 translate-y-4 blur-[3px]'
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 export const LiveAuctionRoomPage = ({ auctionId }) => {
@@ -23,6 +118,111 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [isPlacingBid, setIsPlacingBid] = useState(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
+  const mainContentRef = useRef(null);
+  const specsSectionRef = useRef(null);
+  const scrollAnimRafRef = useRef(null);
+  const isAnimatingScrollRef = useRef(false);
+
+  const animateScrollTo = useCallback((targetTop, duration = 350) => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl) return;
+
+    if (scrollAnimRafRef.current) {
+      cancelAnimationFrame(scrollAnimRafRef.current);
+      scrollAnimRafRef.current = null;
+      isAnimatingScrollRef.current = false;
+    }
+
+    const startTop = mainEl.scrollTop;
+    const distance = targetTop - startTop;
+    if (Math.abs(distance) < 2) {
+      mainEl.scrollTop = targetTop;
+      return;
+    }
+
+    isAnimatingScrollRef.current = true;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      mainEl.scrollTop = startTop + distance * easeInOutCubic(progress);
+
+      if (progress < 1) {
+        scrollAnimRafRef.current = requestAnimationFrame(step);
+      } else {
+        mainEl.scrollTop = targetTop;
+        scrollAnimRafRef.current = null;
+        setTimeout(() => {
+          isAnimatingScrollRef.current = false;
+        }, 20);
+      }
+    };
+
+    scrollAnimRafRef.current = requestAnimationFrame(step);
+  }, []);
+
+  const scrollToSpecs = useCallback(() => {
+    const targetEl = specsSectionRef.current;
+    if (!targetEl) return;
+    animateScrollTo(Math.max(0, targetEl.offsetTop), 350);
+  }, [animateScrollTo]);
+
+  const hasAuction = Boolean(auction);
+
+  useEffect(() => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl || !hasAuction) return undefined;
+
+    const handleWheel = (e) => {
+      if (Math.abs(e.deltaY) < 4 || e.ctrlKey) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+
+      const sections = Array.from(mainEl.querySelectorAll(':scope > section'));
+      if (sections.length === 0) return;
+
+      if (isAnimatingScrollRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      const scrollTop = mainEl.scrollTop;
+      const viewHeight = mainEl.clientHeight;
+      const direction = e.deltaY > 0 ? 1 : -1;
+
+      // Find the section currently occupying the top of the viewport
+      let currentIdx = 0;
+      for (let i = 0; i < sections.length; i += 1) {
+        if (sections[i].offsetTop <= scrollTop + 12) {
+          currentIdx = i;
+        }
+      }
+
+      const currentSection = sections[currentIdx];
+      const sectionTop = currentSection.offsetTop;
+      const sectionBottom = sectionTop + currentSection.offsetHeight;
+
+      // Allow natural scrolling inside a section taller than the viewport until its edge
+      if (direction > 0 && scrollTop + viewHeight < sectionBottom - 8) return;
+      if (direction < 0 && scrollTop > sectionTop + 8) return;
+
+      const nextIdx = Math.max(0, Math.min(sections.length - 1, currentIdx + direction));
+      if (nextIdx === currentIdx) return;
+
+      e.preventDefault();
+      animateScrollTo(sections[nextIdx].offsetTop, 350);
+    };
+
+    mainEl.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      mainEl.removeEventListener('wheel', handleWheel);
+      if (scrollAnimRafRef.current) {
+        cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = null;
+      }
+      isAnimatingScrollRef.current = false;
+    };
+  }, [animateScrollTo, isLoading, hasAuction]);
 
   const handleNavigate = (path) => {
     if (window.nexusNavigate) {
@@ -37,6 +237,19 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     let isMounted = true;
     const fetchDetail = async () => {
       setIsLoading(true);
+      const isPreviewMock =
+        auctionId === 'preview' ||
+        (typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('mock') === '1');
+
+      if (isPreviewMock) {
+        if (isMounted) {
+          setAuction(AUCTION_ROOM_PREVIEW_MOCK);
+          setIsLoading(false);
+        }
+        return;
+      }
+
       try {
         const res = await getAuctionDetail(auctionId);
         if (isMounted) {
@@ -168,193 +381,343 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     );
   }
 
+  const specsList = buildAuctionSpecs(auction);
+  const firstRowSpecs = specsList.slice(0, 4);
+  const fifthSpec = specsList[4];
+  const heroBgImage =
+    auction.images?.[0]?.url ||
+    (typeof auction.images?.[0] === 'string' ? auction.images[0] : null) ||
+    auction.thumbnail ||
+    'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1000&q=80';
+  const secondBgImage =
+    auction.images?.[1]?.url ||
+    (typeof auction.images?.[1] === 'string' ? auction.images[1] : null) ||
+    heroBgImage;
+  const bidHistory = Array.isArray(auction.bids)
+    ? auction.bids
+    : Array.isArray(auction.recentBids)
+      ? auction.recentBids
+      : [];
+  const baseStartingPrice = auction.startingPrice ?? auction.startingBid ?? 0;
+  const currentHighestPrice =
+    auction.currentHighestBid ?? auction.currentBid ?? baseStartingPrice;
+  const uniqueBiddersFromHistory = new Set(
+    bidHistory.map((b) => b.bidderId || b.bidderName).filter(Boolean)
+  ).size;
+  const bidderCount =
+    auction.bidderCount ??
+    auction.uniqueBidderCount ??
+    (uniqueBiddersFromHistory > 0
+      ? uniqueBiddersFromHistory
+      : auction.bidCount ?? bidHistory.length ?? 0);
+  const viewerCount =
+    auction.viewCount ??
+    auction.viewsCount ??
+    auction.viewerCount ??
+    auction.watchersCount ??
+    auction.watcherCount ??
+    0;
+
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans selection:bg-primary-fixed selection:text-on-primary-fixed">
+    <div
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+      className="bg-surface text-on-surface h-screen overflow-hidden flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed"
+    >
       {/* 1. Top Navigation Bar */}
       <CatalogHeader cartCount={2} />
 
-      {/* 2. Top Status Bar */}
-      <AuctionTopStatusBar auction={auction} />
-
-      {/* 3. Main Live Auction Room Canvas */}
-      <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-6 flex-grow">
+      {/* 2. Main Live Auction Room Scrollable Canvas (animated smooth section glide below header) */}
+      <main
+        ref={mainContentRef}
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain w-full"
+      >
         {connection === 'reconnecting' && (
-          <div
-            role="status"
-            className="mb-4 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2"
-          >
-            <span className="material-symbols-outlined text-[18px] text-amber-600 animate-spin">
-              sync_problem
-            </span>
-            <span>Mất kết nối máy chủ đấu giá, đang thử đồng bộ lại. Giá hiển thị có thể chưa mới nhất.</span>
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <div
+              role="status"
+              className="mt-4 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px] text-amber-600 animate-spin">
+                sync_problem
+              </span>
+              <span>Mất kết nối máy chủ đấu giá, đang thử đồng bộ lại. Giá hiển thị có thể chưa mới nhất.</span>
+            </div>
           </div>
         )}
-        {/* Breadcrumb Navigation */}
-        <nav
-          aria-label="Điều hướng phân cấp"
-          className="flex items-center space-x-2 text-xs sm:text-sm text-secondary mb-4 flex-wrap"
+
+        {/* PHẦN (1): Ảnh sản phẩm + Title & Description đè lên khung + Giá animation góc dưới phải */}
+        <section
+          aria-label="Hình ảnh sản phẩm đấu giá"
+          className="w-full min-h-full flex flex-col justify-center py-4 sm:py-6"
         >
-          <a href="/" className="hover:text-on-surface transition-colors">
-            Trang chủ
-          </a>
-          <span className="text-secondary/50">/</span>
-          <a href="/auctions" className="hover:text-on-surface transition-colors">
-            Đấu giá trực tuyến
-          </a>
-          <span className="text-secondary/50">/</span>
-          <span className="text-secondary">{auction.category || 'Vật phẩm sưu tầm'}</span>
-          <span className="text-secondary/50">/</span>
-          <span className="text-on-surface font-semibold truncate max-w-xs md:max-w-none">
-            {auction.title}
-          </span>
-        </nav>
-
-        {/* Hero Lot Header: Title, Subtitle, Lot Code & Estimate Range */}
-        <div className="mb-6 pb-6 border-b border-surface-container-high flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1.5 max-w-3xl">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded bg-surface-container-high font-mono text-xs font-bold text-on-surface">
-                {auction.lotCode || 'LÔ ĐẤU GIÁ'}
-              </span>
-              <span className="text-xs uppercase tracking-wider font-semibold text-secondary">
-                {auction.category || 'Vật phẩm sưu tầm'}
-              </span>
-              {auction.inspectionCertificate && (
-                <>
-                  <span className="text-secondary/50 hidden sm:inline">•</span>
-                  <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-semibold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
-                    <span>Đã có chứng chỉ kiểm định</span>
-                  </span>
-                </>
-              )}
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-on-surface tracking-tight">
-              {auction.title}
-            </h1>
-
-            {auction.subtitle && (
-              <p className="text-sm sm:text-base text-secondary">
-                {auction.subtitle}
-              </p>
-            )}
-          </div>
-
-          <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-3.5 sm:p-4 text-left md:text-right shrink-0 shadow-2xs self-start md:self-auto">
-            <span className="text-xs font-medium text-secondary block">
-              Ước tính giá trị
-            </span>
-            <div className="text-base sm:text-lg font-bold text-on-surface tabular-nums">
-              {formatVND(auction.estimateMin || auction.startingPrice || 0)} – {formatVND(auction.estimateMax || auction.currentHighestBid || 0)}
-            </div>
-            <span className="text-[11px] text-secondary/80 block mt-0.5">
-              Giá khởi điểm:{' '}
-              <strong className="text-on-surface font-semibold">
-                {formatVND(auction.startingPrice || 0)}
-              </strong>
-            </span>
-          </div>
-        </div>
-
-        {/* Two-Column Split Architecture (7 Cols : 5 Cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT COLUMN: Asset Overview, Gallery, Certificate & Specs (7 Cols) */}
-          <div className="lg:col-span-7 space-y-6">
-            <AuctionMediaViewer images={auction.images} />
-
-            <AuctionCertificateCard certificate={auction.inspectionCertificate} />
-
-            <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
-
-            <AuctionSpecsAndProvenance
-              description={auction.description}
-              specifications={auction.specifications}
-              provenance={auction.provenance}
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <AuctionMediaViewer
+              images={auction.images}
+              title={auction.title}
+              description={
+                auction.description ||
+                'Vật phẩm tuyển chọn đã qua kiểm định nguồn gốc độc lập và được bảo vệ ký quỹ NEXUS.'
+              }
+              startingPrice={baseStartingPrice}
+              currentPrice={currentHighestPrice}
+              viewerCount={viewerCount}
+              bidderCount={bidderCount}
             />
           </div>
+        </section>
 
-          {/* RIGHT COLUMN: Live Bidding Cockpit & Ledger (5 Cols) */}
-          <div className="lg:col-span-5 sticky top-36 space-y-6">
-            <LiveBiddingCockpit
-              auction={auction}
-              onPlaceBid={handlePlaceBid}
-              isPlacingBid={isPlacingBid}
-              error={bidError}
-              successFeedback={successFeedback}
-            />
-          </div>
-        </div>
+        {/* PHẦN (2): Trái dùng ảnh thứ 2 làm background + tối đa 5 thông số (tối đa 4/dòng, không cắt chữ) | Phải trong suốt không viền */}
+        <section
+          aria-label="Thông số nổi bật và đặt giá"
+          className="w-full min-h-full flex items-center py-6 sm:py-8"
+        >
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <ScrollRevealSection scrollRootRef={mainContentRef} className="w-full">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                {/* Left: 2nd product image background + max 5 specs overlaid (max 4 per row, full wrap) */}
+                <div className="lg:col-span-6 relative rounded-2xl overflow-hidden min-h-[380px] flex flex-col justify-end p-5 sm:p-6">
+                  <img
+                    src={secondBgImage}
+                    alt={auction.title}
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/30"
+                  />
 
-        {/* 4. Upcoming Lots in This Auction Session */}
-        {auction.upcomingLots && auction.upcomingLots.length > 0 && (
-          <section className="mt-14 pt-8 border-t border-surface-container-high">
-            <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-              <div>
-                <h3 className="text-lg sm:text-xl font-bold text-on-surface">
-                  Các lô sắp đấu giá trong phiên này
-                </h3>
-                <p className="text-xs sm:text-sm text-secondary mt-0.5">
-                  Các vật phẩm tuyển chọn sẽ lên sàn ngay sau khi lô đấu giá này khép lại
-                </p>
-              </div>
-              <a
-                href="/products"
-                className="text-xs sm:text-sm font-semibold text-brand hover:text-brand-dark flex items-center gap-1"
-              >
-                <span>Xem toàn bộ danh mục</span>
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </a>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-              {auction.upcomingLots.map((lot) => (
-                <div
-                  key={lot.id}
-                  className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden hover:shadow-md transition-shadow flex flex-col justify-between"
-                >
-                  <div className="relative aspect-4/3 bg-surface-container-low overflow-hidden">
-                    <img
-                      src={lot.thumbnail}
-                      alt={lot.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur text-[11px] font-mono font-bold text-on-surface border border-surface-container-high">
-                      {lot.lotCode}
-                    </span>
-                    <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-medium">
-                      {lot.startsIn}
-                    </span>
-                  </div>
-
-                  <div className="p-4 space-y-2">
-                    <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
-                      {lot.category}
-                    </span>
-                    <h4 className="text-sm font-semibold text-on-surface line-clamp-1" title={lot.title}>
-                      {lot.title}
-                    </h4>
-                    <div className="flex justify-between items-baseline pt-2 border-t border-surface-container-high">
-                      <span className="text-[11px] text-secondary">Giá khởi điểm:</span>
-                      <span className="text-sm font-bold text-on-surface font-sans">
-                        {formatVND(lot.currentBid)}
+                  <div className="relative z-10 space-y-3 text-white">
+                    <div>
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-white/75 block">
+                        {auction.lotCode || 'LÔ ĐẤU GIÁ'} • {auction.category || 'Vật phẩm sưu tầm'}
                       </span>
+                      <h2 className="text-lg sm:text-xl font-bold leading-snug mt-0.5 break-words">
+                        {auction.title}
+                      </h2>
                     </div>
+
+                    {/* Row 1: tối đa 4 thuộc tính, xuống dòng đầy đủ không cắt chữ */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {firstRowSpecs.map((spec) => (
+                        <div
+                          key={spec.label}
+                          className="rounded-xl bg-black/35 backdrop-blur-xs p-2.5 space-y-1"
+                        >
+                          <div className="flex items-start gap-1.5 text-[11px] text-white/75">
+                            <span className="material-symbols-outlined text-[14px] text-brand shrink-0 mt-0.5">
+                              {spec.icon}
+                            </span>
+                            <span className="break-words whitespace-normal leading-snug">
+                              {spec.label}
+                            </span>
+                          </div>
+                          <div className="text-xs sm:text-sm font-semibold text-white break-words whitespace-normal leading-snug">
+                            {spec.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Row 2: thuộc tính thứ 5 + nút xem thêm bảng chi tiết */}
+                    {(fifthSpec || specsList.length > 5) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-stretch">
+                        {fifthSpec && (
+                          <div className="sm:col-span-3 rounded-xl bg-black/35 backdrop-blur-xs p-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-xs text-white/80">
+                              <span className="material-symbols-outlined text-[15px] text-brand shrink-0">
+                                {fifthSpec.icon}
+                              </span>
+                              <span className="break-words whitespace-normal">{fifthSpec.label}:</span>
+                            </div>
+                            <span className="text-xs sm:text-sm font-semibold text-white break-words whitespace-normal">
+                              {fifthSpec.value}
+                            </span>
+                          </div>
+                        )}
+
+                        {specsList.length > 5 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            aria-label="Xem thêm thông số sản phẩm"
+                            onClick={scrollToSpecs}
+                            className="h-auto min-h-[42px] rounded-xl bg-black/35 hover:bg-black/55 text-white border-0 flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[20px] text-brand">more_horiz</span>
+                            <span className="text-xs font-medium text-white/90">Xem thêm</span>
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
 
-        {/* 5. Escrow Trust Standards Module */}
-        <section className="mt-12 bg-surface-container-low/60 border border-surface-container-high rounded-2xl p-6 sm:p-8">
-          <h3 className="text-base sm:text-lg font-bold text-on-surface mb-4 text-center sm:text-left">
+                {/* Right: Transparent Live Bidding Cockpit (không viền, nền trong suốt) */}
+                <div className="lg:col-span-6">
+                  <LiveBiddingCockpit
+                    auction={auction}
+                    onPlaceBid={handlePlaceBid}
+                    isPlacingBid={isPlacingBid}
+                    error={bidError}
+                    successFeedback={successFeedback}
+                    transparent
+                  />
+                </div>
+              </div>
+            </ScrollRevealSection>
+          </div>
+        </section>
+
+        {/* PHẦN (3): Toàn bộ phần Thông số chi tiết + Lịch sử đặt giá dùng ảnh nền trải full width & height thiết bị */}
+        <section
+          ref={specsSectionRef}
+          id="auction-specs-table"
+          aria-label="Bảng thông số kỹ thuật chi tiết"
+          className="relative w-full min-h-full overflow-hidden flex flex-col justify-center py-8 sm:py-10"
+        >
+          <img
+            src={heroBgImage}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover blur-lg opacity-30 scale-105 pointer-events-none select-none"
+          />
+
+          <div className="relative z-10 w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 space-y-8">
+            <ScrollRevealSection scrollRootRef={mainContentRef}>
+                <div className="bg-transparent space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h2 className="text-lg sm:text-xl font-bold text-on-surface">
+                      Thông số kỹ thuật chi tiết
+                    </h2>
+                    <span className="text-xs text-secondary font-medium">
+                      {specsList.length} hạng mục thông số
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-on-surface/10 bg-transparent">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm bg-transparent">
+                      <thead>
+                        <tr className="border-b border-on-surface/15 text-secondary">
+                          <th className="py-3 px-4 font-semibold w-1/3">Thông số</th>
+                          <th className="py-3 px-4 font-semibold">Giá trị chi tiết</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-on-surface/10">
+                        {specsList.map((spec) => (
+                          <tr key={spec.label} className="hover:bg-on-surface/5 transition-colors">
+                            <td className="py-3 px-4 font-medium text-secondary flex items-center gap-2">
+                              <span className="material-symbols-outlined text-[16px] text-brand shrink-0">
+                                {spec.icon}
+                              </span>
+                              <span className="break-words whitespace-normal">{spec.label}</span>
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-on-surface break-words whitespace-normal">
+                              {spec.value}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </ScrollRevealSection>
+
+              {/* Transparent Bid History with Horizontal Dividers & Price Difference */}
+              <ScrollRevealSection scrollRootRef={mainContentRef} className="relative z-10">
+                <div aria-label="Lịch sử đặt giá" className="bg-transparent space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h2 className="text-lg sm:text-xl font-bold text-on-surface">
+                      Lịch sử đặt giá
+                    </h2>
+                    <span className="text-xs sm:text-sm text-secondary tabular-nums">
+                      {bidHistory.length} lượt đặt giá được ghi nhận
+                    </span>
+                  </div>
+
+                  {bidHistory.length === 0 ? (
+                    <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15 bg-transparent">
+                      Chưa có lượt đặt giá nào. Hãy là người đầu tiên mở giá cho phiên đấu giá này.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-on-surface/15 border-y border-on-surface/15 bg-transparent">
+                      {bidHistory.map((bid, idx) => {
+                        const prevAmount =
+                          idx < bidHistory.length - 1
+                            ? bidHistory[idx + 1]?.amount ?? baseStartingPrice
+                            : baseStartingPrice;
+                        const diffAmount = Math.max(0, (bid.amount ?? 0) - prevAmount);
+                        const isHighest = idx === 0;
+
+                        return (
+                          <div
+                            key={bid.id || `${bid.bidderName}-${bid.amount}-${idx}`}
+                            className="py-3.5 px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-transparent"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                                  isHighest
+                                    ? 'bg-brand text-white'
+                                    : 'bg-on-surface/10 text-secondary'
+                                }`}
+                              >
+                                #{bidHistory.length - idx}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-semibold text-on-surface truncate">
+                                    {bid.bidderName || 'Nhà sưu tầm ẩn danh'}
+                                  </span>
+                                  {isHighest && (
+                                    <span className="text-[11px] font-semibold text-brand">
+                                      • Dẫn đầu
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-xs text-secondary tabular-nums">
+                                  {formatBidTimestamp(bid)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-baseline sm:flex-col sm:items-end justify-between gap-1 pl-10 sm:pl-0">
+                              <span className="text-sm sm:text-base font-bold text-on-surface tabular-nums">
+                                {formatVND(bid.amount ?? 0)}
+                              </span>
+                              <span className="text-xs font-medium text-emerald-700 tabular-nums">
+                                {diffAmount > 0 ? `+${formatVND(diffAmount)} so với lượt trước` : 'Giá khởi điểm'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </ScrollRevealSection>
+          </div>
+        </section>
+
+        {/* PHẦN CUỐI (4): Liquid Glass Seller + Tiêu chuẩn ký quỹ bảo chứng NEXUS (nền trong suốt) + Footer */}
+        <section
+          aria-label="Người bán và tiêu chuẩn NEXUS"
+          className="w-full min-h-full flex flex-col justify-between pt-6 sm:pt-8 space-y-8"
+        >
+          <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
+            <ScrollRevealSection scrollRootRef={mainContentRef} className="space-y-8">
+              <div aria-label="Thông tin người bán">
+                <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
+              </div>
+
+              <div className="bg-transparent py-4 space-y-5">
+          <h3 className="text-base sm:text-lg font-bold text-on-surface text-center sm:text-left">
             Tiêu chuẩn ký quỹ bảo chứng &amp; Đấu giá NEXUS
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-surface-container-lowest border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm shadow-2xs">
+              <div className="w-10 h-10 rounded-full border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm">
                 1
               </div>
               <div>
@@ -366,7 +729,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
             </div>
 
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-surface-container-lowest border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm shadow-2xs">
+              <div className="w-10 h-10 rounded-full border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm">
                 2
               </div>
               <div>
@@ -378,7 +741,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
             </div>
 
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-surface-container-lowest border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm shadow-2xs">
+              <div className="w-10 h-10 rounded-full border border-surface-container-high flex items-center justify-center text-brand shrink-0 font-bold text-sm">
                 3
               </div>
               <div>
@@ -388,12 +751,18 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                 </p>
               </div>
             </div>
+              </div>
+              </div>
+            </ScrollRevealSection>
           </div>
+
+          {/* Shared Master Footer */}
+          <CatalogFooter />
         </section>
       </main>
 
-      {/* 6. Shared Master Footer */}
-      <CatalogFooter />
+      {/* Floating Messaging Widget at Bottom-Right Corner */}
+      <FloatingAuctionChat seller={auction.seller} auctionId={auction.id} />
     </div>
   );
 };

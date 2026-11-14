@@ -40,8 +40,70 @@ public record BuyerAuctionDetailResponse(
         boolean isParticipating,
         String maskedHighestBidder,
         List<BidHistoryItemResponse> recentBids,
-        Instant createdAt
+        Instant createdAt,
+        @JsonProperty("inspection_certificate")
+        InspectionCertificateDto inspectionCertificate
 ) {
+    /**
+     * Constructor 25 tham số tương thích ngược với các test hiện hữu.
+     */
+    public BuyerAuctionDetailResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            long endsInSeconds,
+            long startsInSeconds,
+            boolean isLeading,
+            boolean isParticipating,
+            String maskedHighestBidder,
+            List<BidHistoryItemResponse> recentBids,
+            Instant createdAt
+    ) {
+        this(
+                id,
+                productId,
+                skuId,
+                sellerId,
+                productName,
+                imageUrl,
+                startingPrice,
+                bidIncrement,
+                currentPrice,
+                minimumNextBid,
+                bidCount,
+                status,
+                visibility,
+                startTime,
+                endTime,
+                originalEndTime,
+                extensionCount,
+                maxExtensions,
+                endsInSeconds,
+                startsInSeconds,
+                isLeading,
+                isParticipating,
+                maskedHighestBidder,
+                recentBids,
+                createdAt,
+                null
+        );
+    }
+
     public static BuyerAuctionDetailResponse fromDomain(
             Auction a,
             UUID viewerId,
@@ -84,7 +146,8 @@ public record BuyerAuctionDetailResponse(
                 isParticipating,
                 maskedBidder,
                 bids,
-                a.getCreatedAt()
+                a.getCreatedAt(),
+                InspectionCertificateDto.fromDomain(a.getCertificate())
         );
     }
 
@@ -114,4 +177,3 @@ public record BuyerAuctionDetailResponse(
         return bidIncrement;
     }
 }
-

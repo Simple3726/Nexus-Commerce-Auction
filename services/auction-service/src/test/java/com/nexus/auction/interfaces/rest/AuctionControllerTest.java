@@ -157,6 +157,43 @@ class AuctionControllerTest {
     }
 
     @Test
+    @DisplayName("API 2 - GET chi tiết phiên có đầy đủ 6 trường chứng chỉ kiểm định")
+    void getAuctionDetail_withCertificate_returnsAllSixCertificateFields() throws Exception {
+        var certDto = new com.nexus.auction.application.dto.InspectionCertificateDto(
+                "NX-CERT-6FIELDS",
+                "Chuyên gia Thẩm Định",
+                java.time.LocalDate.of(2026, 11, 10),
+                "AUTHENTIC_EXCELLENT",
+                "Đồng hồ chính hãng nguyên bản",
+                List.of(new com.nexus.auction.application.dto.InspectionCertificateDto.FindingItemDto("Mặt số", "Hoàn hảo"))
+        );
+
+        BuyerAuctionDetailResponse detail = new BuyerAuctionDetailResponse(
+                auctionId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Rolex Submariner", "http://image.png", new BigDecimal("10000000"), new BigDecimal("500000"),
+                new BigDecimal("10000000"), new BigDecimal("10500000"), 0,
+                AuctionStatus.ACTIVE, VisibilityType.PUBLIC, now, now.plusSeconds(3600), now.plusSeconds(3600),
+                0, 2, 3600L, 0L, false, false, null, List.of(), now,
+                certDto
+        );
+
+        when(buyerAuctionUseCase.getAuctionDetail(eq(auctionId), any(), eq(false)))
+                .thenReturn(detail);
+
+        mockMvc.perform(get("/api/v1/auctions/{id}", auctionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.inspection_certificate.certificate_code").value("NX-CERT-6FIELDS"))
+                .andExpect(jsonPath("$.data.inspection_certificate.inspector").value("Chuyên gia Thẩm Định"))
+                .andExpect(jsonPath("$.data.inspection_certificate.inspection_date").value("2026-11-10"))
+                .andExpect(jsonPath("$.data.inspection_certificate.status_badge").value("AUTHENTIC_EXCELLENT"))
+                .andExpect(jsonPath("$.data.inspection_certificate.summary").value("Đồng hồ chính hãng nguyên bản"))
+                .andExpect(jsonPath("$.data.inspection_certificate.findings[0].label").value("Mặt số"))
+                .andExpect(jsonPath("$.data.inspection_certificate.findings[0].value").value("Hoàn hảo"))
+                .andExpect(jsonPath("$.data.inspectionCertificate").doesNotExist());
+    }
+
+    @Test
     @DisplayName("API 2 - Fail-closed: Guest hoặc Buyer ngoài danh sách xem phiên RESTRICTED trả về 404 Not Found")
     void getAuctionDetail_restrictedUnauthorized_returns404() throws Exception {
         when(buyerAuctionUseCase.getAuctionDetail(eq(auctionId), any(), eq(false)))

@@ -12,5 +12,20 @@ public record UpdateSellerAuctionCommand(
         Instant startTime,
         Instant endTime,
         VisibilityType visibility,
-        Collection<UUID> allowedBidderIds
-) {}
+        Collection<UUID> allowedBidderIds,
+        InspectionCertificateDto inspectionCertificate
+) {
+    /**
+     * Constructor 6 tham số tương thích ngược với các test hiện hữu.
+     */
+    public UpdateSellerAuctionCommand(
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            Instant startTime,
+            Instant endTime,
+            VisibilityType visibility,
+            Collection<UUID> allowedBidderIds
+    ) {
+        this(startingPrice, bidIncrement, startTime, endTime, visibility, allowedBidderIds, null);
+    }
+}

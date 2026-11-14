@@ -143,6 +143,7 @@ export const ProductConfigPanel = ({
   selectedSecondaryId,
   onSelectSecondary,
   onSelectVariant,
+  onStockStatusChange,
 }) => {
   const [internalFinishId, setInternalFinishId] = useState(null);
   const [internalSecondaryId, setInternalSecondaryId] = useState(null);
@@ -377,6 +378,10 @@ export const ProductConfigPanel = ({
   const displayStock = inventory.quantity_available ?? effectiveStock;
   const isOutOfStock = displayStock !== null && displayStock === 0;
   const clampedQuantity = (displayStock !== null && displayStock > 0) ? Math.min(quantity, displayStock) : quantity;
+
+  useEffect(() => {
+    onStockStatusChange?.(isOutOfStock);
+  }, [isOutOfStock, onStockStatusChange]);
 
   useEffect(() => {
     let isMounted = true;
@@ -849,9 +854,13 @@ export const ProductConfigPanel = ({
               <span className="text-xs font-semibold text-secondary block mt-0.5">Đang kiểm tra...</span>
             ) : isOutOfStock ? (
               <span className="text-xs sm:text-sm font-bold text-rose-600 block mt-0.5">Hết hàng</span>
-            ) : (
+            ) : displayStock !== null ? (
               <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
-                {displayStock !== null ? `${displayStock} sản phẩm có sẵn` : 'Còn hàng'}
+                {`${displayStock} sản phẩm có sẵn`}
+              </span>
+            ) : (
+              <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
+                Đang bán
               </span>
             )}
           </div>
@@ -1115,12 +1124,7 @@ export const ProductConfigPanel = ({
                   Chỉ còn {displayStock} sản phẩm trong kho
                 </span>
               </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                <span>Còn hàng</span>
-              </div>
-            )}
+            ) : null}
           </div>
         )}
 

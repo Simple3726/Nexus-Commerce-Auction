@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { formatVND } from '../../utils/currency';
 import { toProductPath } from '../../utils/productSlug';
+import { OutOfStockWatermark } from '../catalog/OutOfStockWatermark';
 
 export const CartItemsList = ({
   items = [],
+  stockByItemKey = {},
   onUpdateQuantity,
   onRemoveItem,
   onRemoveSelected,
@@ -130,6 +132,16 @@ export const CartItemsList = ({
         {items.map((item) => {
           const itemKey = item.cartItemId || item.id;
           const isSelected = selectedIds.includes(itemKey);
+          const inv = stockByItemKey[itemKey];
+          const invQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
+          const itemQty = item.quantity_available ?? item.available_quantity ?? item.stock;
+          const isItemOutOfStock = Boolean(
+            item.isOutOfStock ||
+            item.status === 'OUT_OF_STOCK' ||
+            (typeof itemQty === 'number' && itemQty <= 0) ||
+            inv?.status === 'OUT_OF_STOCK' ||
+            (typeof invQty === 'number' && invQty <= 0)
+          );
 
           return (
             <div
@@ -168,7 +180,7 @@ export const CartItemsList = ({
                     }}
                   />
                   <span
-                    className={`absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                    className={`absolute top-1.5 left-1.5 z-20 text-[9px] font-bold px-1.5 py-0.5 rounded ${
                       item.isAuction
                         ? 'bg-[#E46E2E] text-white'
                         : 'bg-[#222222] text-white'
@@ -176,6 +188,7 @@ export const CartItemsList = ({
                   >
                     {item.badge || (item.isAuction ? 'THẮNG ĐẤU GIÁ' : 'MUA NGAY')}
                   </span>
+                  {isItemOutOfStock && <OutOfStockWatermark size="sm" />}
                 </div>
 
                 <div className="space-y-1 min-w-0 flex-1">
@@ -200,6 +213,11 @@ export const CartItemsList = ({
                           Kết thúc đấu giá: {item.hammerDate || '14/11'}
                         </span>
                       </>
+                    ) : isItemOutOfStock ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
+                        Hết hàng
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
@@ -231,8 +249,9 @@ export const CartItemsList = ({
                     </span>
                     <button
                       type="button"
+                      disabled={isItemOutOfStock}
                       onClick={() => onUpdateQuantity?.(itemKey, item.quantity + 1)}
-                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
+                      className="w-8 h-8 flex items-center justify-center text-[#71717A] hover:text-[#222222] font-semibold hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                     >
                       +
                     </button>
