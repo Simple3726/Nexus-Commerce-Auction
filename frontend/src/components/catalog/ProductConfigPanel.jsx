@@ -383,7 +383,15 @@ export const ProductConfigPanel = ({
 
   useEffect(() => {
     if (displayStock !== null && displayStock > 0) {
-      setQuantity((current) => Math.min(Math.max(1, current), displayStock));
+      let active = true;
+      Promise.resolve().then(() => {
+        if (active) {
+          setQuantity((current) => Math.min(Math.max(1, current), displayStock));
+        }
+      });
+      return () => {
+        active = false;
+      };
     }
   }, [displayStock]);
 

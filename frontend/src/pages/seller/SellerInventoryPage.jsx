@@ -85,7 +85,13 @@ export function SellerInventoryPage() {
 
   // Chỉ gọi loadInventory một lần khi component mount — tránh double-fetch
   useEffect(() => {
-    loadInventory()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadInventory()
+    })
+    return () => {
+      active = false
+    }
   }, [loadInventory])
 
   useEffect(() => {
