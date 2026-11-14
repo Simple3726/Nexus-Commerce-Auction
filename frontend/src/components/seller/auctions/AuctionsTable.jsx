@@ -132,6 +132,23 @@ export function AuctionsTable({
                         <span className="text-xs text-[#737373] tabular-nums block mt-0.5 whitespace-nowrap">
                           SKU: {lot.sku}
                         </span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          {lot.buyNowPrice > 0 && (
+                            <span className="text-[10px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">
+                              Mua ngay
+                            </span>
+                          )}
+                          {lot.depositRequired && (
+                            <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                              Cần cọc
+                            </span>
+                          )}
+                          {lot.endedByBuyNow && (
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
+                              Chốt Mua ngay
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </td>
