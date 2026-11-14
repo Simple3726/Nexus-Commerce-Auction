@@ -327,7 +327,7 @@ describe('CheckoutPage Integration Tests', () => {
         totalAmount: 89950000,
         items: [],
       })
-      .mockResolvedValueOnce({
+      .mockResolvedValue({
         checkoutId: freshCheckoutId,
         status: 'OPEN',
         subtotal: 89950000,
@@ -341,7 +341,7 @@ describe('CheckoutPage Integration Tests', () => {
         code: 'COMMERCE_CHECKOUT_EXPIRED',
         message: 'Phiên thanh toán đã hết hạn',
       })
-      .mockResolvedValueOnce([
+      .mockResolvedValue([
         {
           id: 'ghn_standard',
           quoteId: `QUOTE-GHN-${freshCheckoutId}`,
