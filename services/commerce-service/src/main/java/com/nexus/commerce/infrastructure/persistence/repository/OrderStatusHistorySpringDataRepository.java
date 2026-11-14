@@ -4,6 +4,7 @@ import com.nexus.commerce.infrastructure.persistence.entity.OrderStatusHistoryJp
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,4 +12,6 @@ import java.util.UUID;
 public interface OrderStatusHistorySpringDataRepository extends JpaRepository<OrderStatusHistoryJpaEntity, UUID> {
 
     List<OrderStatusHistoryJpaEntity> findByOrderIdOrderByChangedAtAsc(UUID orderId);
+
+    List<OrderStatusHistoryJpaEntity> findByOrderIdInOrderByChangedAtAsc(Collection<UUID> orderIds);
 }

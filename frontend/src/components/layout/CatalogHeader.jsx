@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
-import { getCartCount } from '../../utils/cart';
+import { getCartCount, getCartProductCount, loadCartFromServer } from '../../utils/cart';
 import { NotificationBell } from '../notifications/NotificationBell';
 import {
   getGlobalCategoriesByParent,
@@ -390,7 +390,7 @@ export const CatalogHeader = ({
       if (typeof e?.detail === 'number') {
         setLiveCartCount(e.detail);
       } else if (Array.isArray(e?.detail)) {
-        setLiveCartCount(e.detail.reduce((t, i) => t + (Number(i.quantity) || 1), 0));
+        setLiveCartCount(getCartProductCount(e.detail));
       } else {
         setLiveCartCount(getCartCount());
       }
@@ -408,10 +408,17 @@ export const CatalogHeader = ({
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
 
-    // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
+    // If logged in, fetch profile and server cart in the background to ensure consistency
     const token = getAccessToken();
     if (token && !hasFetchedProfileRef.current) {
       hasFetchedProfileRef.current = true;
+      loadCartFromServer()
+        .then((cartItems) => {
+          if (Array.isArray(cartItems)) {
+            setLiveCartCount(getCartProductCount(cartItems));
+          }
+        })
+        .catch(() => {});
       getUserProfile()
         .then((res) => {
           if (res?.success && res.data) {
@@ -1231,14 +1238,14 @@ export const CatalogHeader = ({
                   </a>
                   {currentUser?.role === 'ADMIN' && (
                     <a
-                      href="/admin/users"
+                      href="/admin/dashboard"
                       onClick={(e) => {
                         e.preventDefault();
                         setIsDropdownOpen(false);
                         if (window.nexusNavigate) {
-                          window.nexusNavigate('/admin/users');
+                          window.nexusNavigate('/admin/dashboard');
                         } else {
-                          window.location.assign('/admin/users');
+                          window.location.assign('/admin/dashboard');
                         }
                       }}
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer whitespace-nowrap"

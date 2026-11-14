@@ -65,8 +65,8 @@ describe('RBAC Route Authorization Engine', () => {
   })
 
   describe('getDefaultRouteForRole', () => {
-    it('returns /admin/users for ADMIN', () => {
-      expect(getDefaultRouteForRole(ROLES.ADMIN)).toBe('/admin/users')
+    it('returns /admin/dashboard for ADMIN', () => {
+      expect(getDefaultRouteForRole(ROLES.ADMIN)).toBe('/admin/dashboard')
     })
 
     it('returns /seller/dashboard for SELLER', () => {
@@ -94,7 +94,7 @@ describe('RBAC Route Authorization Engine', () => {
         const res = checkRouteAccess(path, adminUser)
         expect(res.allowed).toBe(false)
         expect(res.reason).toBe('ADMIN_PORTAL_ONLY')
-        expect(res.redirectTo).toBe('/admin/users')
+        expect(res.redirectTo).toBe('/admin/dashboard')
       }
     })
 
@@ -171,7 +171,7 @@ describe('RBAC Route Authorization Engine', () => {
       const resAdmin = checkRouteAccess('/login', adminUser)
       expect(resAdmin.allowed).toBe(false)
       expect(resAdmin.reason).toBe('ALREADY_AUTHENTICATED')
-      expect(resAdmin.redirectTo).toBe('/admin/users')
+      expect(resAdmin.redirectTo).toBe('/admin/dashboard')
 
       const resSeller = checkRouteAccess('/login', sellerUser)
       expect(resSeller.allowed).toBe(false)

@@ -6,7 +6,7 @@ import { AuctionSellerCard } from '../../components/auction/AuctionSellerCard';
 import { FloatingAuctionChat } from '../../components/auction/FloatingAuctionChat';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
 import { Button } from '../../components/ui';
-import { getAuctionDetail, placeBid } from '../../api/auction';
+import { getAuctionDetail, placeBid, depositAuction } from '../../api/auction';
 import { getAccessToken } from '../../api/client';
 import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
@@ -118,6 +118,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [isPlacingBid, setIsPlacingBid] = useState(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
+  const [isDepositing, setIsDepositing] = useState(false);
+  const [depositError, setDepositError] = useState(null);
   const mainContentRef = useRef(null);
   const specsSectionRef = useRef(null);
   const scrollAnimRafRef = useRef(null);
@@ -334,6 +336,43 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       // Đồng bộ ngay giá/sổ cái/thời gian gia hạn từ server thay vì tự dựng dữ liệu cục bộ
       refresh();
     }
+  };
+
+  const handleDeposit = async () => {
+    if (!auction) return;
+    const token = getAccessToken();
+    if (!token) {
+      const redirectPath = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      if (window.nexusNavigate) {
+        window.nexusNavigate(redirectPath);
+      } else {
+        window.location.assign(redirectPath);
+      }
+      return;
+    }
+    setIsDepositing(true);
+    setDepositError(null);
+    try {
+      await depositAuction(auction.id);
+      setAuction((prev) => (prev ? { ...prev, myDepositStatus: 'HELD' } : prev));
+      setSuccessFeedback('Ký quỹ đặt cọc thành công! Bạn đã đủ điều kiện tham gia đấu giá.');
+      setTimeout(() => setSuccessFeedback(null), 5000);
+      refresh();
+    } catch (err) {
+      const msg = err.message || '';
+      if (msg.includes('insufficient') || msg.includes('số dư') || msg.includes('DEPOSIT_FAILED')) {
+        setDepositError('Số dư ví của bạn không đủ để đặt cọc. Vui lòng nạp thêm tiền vào ví.');
+      } else {
+        setDepositError(msg || 'Không thể đặt cọc. Vui lòng kiểm tra lại ví cá nhân.');
+      }
+    } finally {
+      setIsDepositing(false);
+    }
+  };
+
+  const handleBuyNow = async (price) => {
+    if (!auction) return;
+    return handlePlaceBid(price || auction.buyNowPrice);
   };
 
   if (isLoading) {
@@ -559,7 +598,11 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                   <LiveBiddingCockpit
                     auction={auction}
                     onPlaceBid={handlePlaceBid}
+                    onBuyNow={handleBuyNow}
+                    onDeposit={handleDeposit}
                     isPlacingBid={isPlacingBid}
+                    isDepositing={isDepositing}
+                    depositError={depositError}
                     error={bidError}
                     successFeedback={successFeedback}
                     transparent

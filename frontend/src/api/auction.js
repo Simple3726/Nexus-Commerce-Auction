@@ -150,6 +150,13 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
     endsInSeconds,
     endsAtMs: endsInSeconds !== undefined ? receivedAtMs + endsInSeconds * 1000 : undefined,
     isLeading: Boolean(raw.isLeading ?? raw.is_leading),
+    buyNowPrice: toNumber(raw.buyNowPrice ?? raw.buy_now_price),
+    reservePrice: toNumber(raw.reservePrice ?? raw.reserve_price),
+    reserveMet: Boolean(raw.reserveMet ?? raw.reserve_met),
+    depositRequired: Boolean(raw.depositRequired ?? raw.deposit_required),
+    depositAmount: toNumber(raw.depositAmount ?? raw.deposit_amount),
+    endedByBuyNow: Boolean(raw.endedByBuyNow ?? raw.ended_by_buy_now),
+    myDepositStatus: raw.myDepositStatus ?? raw.my_deposit_status ?? 'NONE',
     bids: normalizeBidList(recentBids),
     inspectionCertificate: normalizeInspectionCertificate(certificateRaw),
   };
@@ -252,4 +259,37 @@ export async function placeBid({ auctionId, amount, idempotencyKey }) {
     message: 'Đặt giá thành công',
     data: res?.data || res,
   };
+}
+
+/**
+ * Mua ngay phiên đấu giá với giá buy_now_price.
+ * @param {string} auctionId
+ * @param {number} buyNowPrice
+ */
+export async function buyNowAuction(auctionId, buyNowPrice) {
+  return placeBid({ auctionId, amount: buyNowPrice });
+}
+
+/**
+ * Đặt cọc tham gia đấu giá (khóa số dư trong ví Escrow).
+ * Tương ứng Backend: POST /api/v1/auctions/{auctionId}/deposits
+ * @param {string} auctionId
+ */
+export async function depositAuction(auctionId) {
+  if (!auctionId) throw new Error('Thiếu mã phiên đấu giá.');
+  return request(`/auctions/${auctionId}/deposits`, {
+    method: 'POST',
+  });
+}
+
+/**
+ * Lấy trạng thái đặt cọc của người dùng hiện tại đối với phiên đấu giá.
+ * Tương ứng Backend: GET /api/v1/auctions/{auctionId}/deposits/me
+ * @param {string} auctionId
+ */
+export async function getMyAuctionDeposit(auctionId) {
+  if (!auctionId) return null;
+  return request(`/auctions/${auctionId}/deposits/me`, {
+    method: 'GET',
+  });
 }

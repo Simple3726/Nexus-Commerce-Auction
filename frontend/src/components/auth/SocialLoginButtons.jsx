@@ -206,7 +206,7 @@ function SocialLoginButtons({ onError = null }) {
 
       let targetPath = '/marketplace'
       if (userRole === 'ADMIN') {
-        targetPath = '/admin/users'
+        targetPath = '/admin/dashboard'
       } else if (userRole === 'SELLER') {
         targetPath = '/products'
       }

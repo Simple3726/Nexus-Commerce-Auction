@@ -1,5 +1,6 @@
 package com.nexus.auction.interfaces.rest;
 
+import com.nexus.auction.application.dto.AuctionDepositResponse;
 import com.nexus.auction.application.dto.AuctionSettlementResponse;
 import com.nexus.auction.application.dto.BidHistoryItemResponse;
 import com.nexus.auction.application.dto.BidResult;
@@ -7,6 +8,7 @@ import com.nexus.auction.application.dto.BuyerAuctionDetailResponse;
 import com.nexus.auction.application.dto.BuyerAuctionSummaryResponse;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.dto.PlaceBidCommand;
+import com.nexus.auction.application.port.in.AuctionDepositUseCase;
 import com.nexus.auction.application.port.in.BuyerAuctionUseCase;
 import com.nexus.auction.application.port.in.BuyerBidUseCase;
 import com.nexus.auction.application.port.in.PlaceBidUseCase;
@@ -38,20 +40,31 @@ public class AuctionController {
     private final PlaceBidUseCase placeBid;
     private final BuyerAuctionUseCase buyerAuctionUseCase;
     private final BuyerBidUseCase buyerBidUseCase;
+    private final AuctionDepositUseCase depositUseCase;
 
     public AuctionController(PlaceBidUseCase placeBid) {
-        this(placeBid, null, null);
+        this(placeBid, null, null, null);
+    }
+
+    public AuctionController(
+            PlaceBidUseCase placeBid,
+            BuyerAuctionUseCase buyerAuctionUseCase,
+            BuyerBidUseCase buyerBidUseCase
+    ) {
+        this(placeBid, buyerAuctionUseCase, buyerBidUseCase, null);
     }
 
     @Autowired
     public AuctionController(
             PlaceBidUseCase placeBid,
             BuyerAuctionUseCase buyerAuctionUseCase,
-            BuyerBidUseCase buyerBidUseCase
+            BuyerBidUseCase buyerBidUseCase,
+            @Autowired(required = false) AuctionDepositUseCase depositUseCase
     ) {
         this.placeBid = placeBid;
         this.buyerAuctionUseCase = buyerAuctionUseCase;
         this.buyerBidUseCase = buyerBidUseCase;
+        this.depositUseCase = depositUseCase;
     }
 
     @GetMapping
@@ -138,6 +151,27 @@ public class AuctionController {
 
         AuctionSettlementResponse response = buyerAuctionUseCase.getAuctionSettlement(id, viewerId, isAdmin);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/{id}/deposits")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<AuctionDepositResponse> placeDeposit(
+            @PathVariable UUID id,
+            Authentication auth
+    ) {
+        UUID bidderId = CurrentUser.id(auth);
+        AuctionDepositResponse response = depositUseCase.placeDeposit(bidderId, id);
+        return ApiResponse.ok("Đặt cọc thành công", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/{id}/deposits/me")
+    public ApiResponse<AuctionDepositResponse> getMyDeposit(
+            @PathVariable UUID id,
+            Authentication auth
+    ) {
+        UUID bidderId = CurrentUser.id(auth);
+        AuctionDepositResponse response = depositUseCase.getMyDeposit(bidderId, id);
+        return ApiResponse.ok("Lấy trạng thái đặt cọc thành công", response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     private UUID extractViewerId(Authentication auth) {

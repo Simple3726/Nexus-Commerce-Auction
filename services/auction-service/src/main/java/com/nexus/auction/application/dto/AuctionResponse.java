@@ -45,6 +45,12 @@ public record AuctionResponse(
         Set<UUID> allowedBidderIds,
         Instant createdAt,
         Instant updatedAt,
+        BigDecimal buyNowPrice,
+        BigDecimal reservePrice,
+        boolean depositRequired,
+        BigDecimal depositAmount,
+        boolean endedByBuyNow,
+        String failReason,
         @JsonProperty("inspection_certificate")
         InspectionCertificateDto inspectionCertificate
 ) {
@@ -85,38 +91,59 @@ public record AuctionResponse(
             Instant updatedAt
     ) {
         this(
-                id,
-                productId,
-                skuId,
-                sellerId,
-                productName,
-                imageUrl,
-                startingPrice,
-                bidIncrement,
-                visibility,
-                currentPrice,
-                highestBidderId,
-                bidCount,
-                startTime,
-                endTime,
-                originalEndTime,
-                extensionCount,
-                maxExtensions,
-                status,
-                cancelledAt,
-                cancelledBy,
-                cancelReason,
-                cancelledByAdmin,
-                winnerId,
-                finalPrice,
-                settledAt,
-                paymentDeadlineAt,
-                paymentStatus,
-                reservationId,
-                allowedBidderIds,
-                createdAt,
-                updatedAt,
-                null
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, visibility, currentPrice, highestBidderId, bidCount,
+                startTime, endTime, originalEndTime, extensionCount, maxExtensions, status,
+                cancelledAt, cancelledBy, cancelReason, cancelledByAdmin, winnerId, finalPrice,
+                settledAt, paymentDeadlineAt, paymentStatus, reservationId, allowedBidderIds,
+                createdAt, updatedAt, null, null, false, null, false, null, null
+        );
+    }
+
+    /**
+     * Constructor 32 tham số tương thích ngược với các test chứng chỉ kiểm định.
+     */
+    public AuctionResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            BigDecimal currentPrice,
+            UUID highestBidderId,
+            int bidCount,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            AuctionStatus status,
+            Instant cancelledAt,
+            UUID cancelledBy,
+            String cancelReason,
+            Boolean cancelledByAdmin,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant settledAt,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus,
+            String reservationId,
+            Set<UUID> allowedBidderIds,
+            Instant createdAt,
+            Instant updatedAt,
+            InspectionCertificateDto inspectionCertificate
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, visibility, currentPrice, highestBidderId, bidCount,
+                startTime, endTime, originalEndTime, extensionCount, maxExtensions, status,
+                cancelledAt, cancelledBy, cancelReason, cancelledByAdmin, winnerId, finalPrice,
+                settledAt, paymentDeadlineAt, paymentStatus, reservationId, allowedBidderIds,
+                createdAt, updatedAt, null, null, false, null, false, null, inspectionCertificate
         );
     }
 
@@ -156,6 +183,12 @@ public record AuctionResponse(
                 a.getAllowedBidderIds(),
                 a.getCreatedAt(),
                 a.getUpdatedAt(),
+                a.getBuyNowPrice(),
+                a.getReservePrice(),
+                a.isDepositRequired(),
+                a.getDepositAmount(),
+                a.isEndedByBuyNow(),
+                a.getFailReason(),
                 InspectionCertificateDto.fromDomain(a.getCertificate())
         );
     }

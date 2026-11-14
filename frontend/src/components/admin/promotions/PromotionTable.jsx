@@ -2,6 +2,7 @@ import { Badge } from '../../ui/badge'
 
 export default function PromotionTable({
   promotions = [],
+  isLoading = false,
   selectedPromoIds = [],
   onToggleSelectAll,
   onToggleSelectOne,
@@ -22,30 +23,30 @@ export default function PromotionTable({
     switch (status) {
       case 'ACTIVE':
         return (
-          <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+          <Badge variant="outline" className="gap-1.5 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span>
             <span>Đang chạy</span>
           </Badge>
         )
       case 'SCHEDULED':
         return (
-          <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-semibold bg-sky-50 text-sky-700 border-sky-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
+          <Badge variant="outline" className="gap-1.5 px-2.5 py-1 text-xs font-semibold bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-600 shrink-0"></span>
             <span>Đã lên lịch</span>
           </Badge>
         )
       case 'PAUSED':
         return (
-          <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-semibold bg-amber-50 text-amber-700 border-amber-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+          <Badge variant="outline" className="gap-1.5 px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-700 border-amber-200 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 shrink-0"></span>
             <span>Tạm dừng</span>
           </Badge>
         )
       case 'EXPIRED':
       default:
         return (
-          <Badge variant="outline" className="gap-1.5 px-2.5 py-0.5 text-[13px] font-medium bg-neutral-100 text-neutral-600 border-neutral-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-neutral-400"></span>
+          <Badge variant="outline" className="gap-1.5 px-2.5 py-1 text-xs font-medium bg-neutral-100 text-neutral-600 border-neutral-200 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 shrink-0"></span>
             <span>Hết hạn</span>
           </Badge>
         )
@@ -56,7 +57,7 @@ export default function PromotionTable({
     const scope = (promo.scope || '').toUpperCase()
     if (scope === 'SHIPPING' || (promo.scopeBadge || '').toLowerCase().includes('ship')) {
       return (
-        <Badge variant="outline" className="gap-1 px-2.5 py-0.5 text-xs font-semibold bg-cyan-50 text-cyan-800 border-cyan-200">
+        <Badge variant="outline" className="gap-1 px-2.5 py-1 text-xs font-semibold bg-cyan-50 text-cyan-800 border-cyan-200 whitespace-nowrap">
           <span className="material-symbols-outlined text-[15px] text-cyan-600">local_shipping</span>
           <span>Vận chuyển</span>
         </Badge>
@@ -68,7 +69,7 @@ export default function PromotionTable({
       return (
         <Badge
           variant="outline"
-          className="gap-1 px-2.5 py-0.5 text-xs font-semibold bg-purple-50 text-purple-800 border-purple-200"
+          className="gap-1 px-2.5 py-1 text-xs font-semibold bg-purple-50 text-purple-800 border-purple-200 whitespace-nowrap"
           title={promo.categoryTargets?.categoryNames?.join(', ') || catName}
         >
           <span className="material-symbols-outlined text-[15px] text-purple-600">category</span>
@@ -77,7 +78,7 @@ export default function PromotionTable({
       )
     }
     return (
-      <Badge variant="outline" className="gap-1 px-2.5 py-0.5 text-xs font-medium bg-neutral-100 text-[#434343] border border-[#E5E5E0]">
+      <Badge variant="outline" className="gap-1 px-2.5 py-1 text-xs font-medium bg-neutral-100 text-[#434343] border border-[#E5E5E0] whitespace-nowrap">
         <span className="material-symbols-outlined text-[15px] text-gray-500">public</span>
         <span>Toàn sàn</span>
       </Badge>
@@ -107,18 +108,36 @@ export default function PromotionTable({
                   className="rounded border-[#E5E5E0] text-[#222222] focus:ring-0 cursor-pointer accent-[#E46E2E]"
                 />
               </th>
-              <th className="py-3 px-3.5 min-w-[280px]">Chiến dịch &amp; Mã khuyến mãi</th>
-              <th className="py-3 px-3.5 min-w-[150px]">Phạm vi</th>
-              <th className="py-3 px-3.5 min-w-[160px]">Mức ưu đãi</th>
-              <th className="py-3 px-3.5 min-w-[200px]">Hạn mức &amp; Tiến độ</th>
-              <th className="py-3 px-3.5 min-w-[170px]">Thời hạn hiệu lực</th>
-              <th className="py-3 px-3.5 min-w-[110px]">Trạng thái</th>
-              <th className="py-3 pl-3.5 pr-4 text-right min-w-[130px]">Thao tác</th>
+              <th className="py-4 px-3.5 min-w-[280px] whitespace-nowrap">Chiến dịch &amp; Mã khuyến mãi</th>
+              <th className="py-4 px-3.5 min-w-[150px] whitespace-nowrap">Phạm vi</th>
+              <th className="py-4 px-3.5 min-w-[160px] whitespace-nowrap">Mức ưu đãi</th>
+              <th className="py-4 px-3.5 min-w-[200px] whitespace-nowrap">Hạn mức &amp; Tiến độ</th>
+              <th className="py-4 px-3.5 min-w-[170px] whitespace-nowrap">Thời hạn hiệu lực</th>
+              <th className="py-4 px-3.5 min-w-[135px] whitespace-nowrap">Trạng thái</th>
+              <th className="py-4 pl-3.5 pr-4 text-right min-w-[130px] whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
 
           <tbody className="divide-y divide-[#E5E5E0] text-sm text-[#434343]">
-            {promotions.length === 0 ? (
+            {isLoading && promotions.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-[#434343]">
+                  <div className="flex flex-col items-center justify-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                      <span className="material-symbols-outlined text-[22px] animate-spin">
+                        sync
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-[#1b1c1a]">
+                      Đang tải danh sách khuyến mãi...
+                    </p>
+                    <p className="text-xs text-[#737373]">
+                      Hệ thống đang đồng bộ các chiến dịch khuyến mãi, vui lòng chờ giây lát.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : promotions.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-12 text-center text-[#434343]">
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -153,18 +172,19 @@ export default function PromotionTable({
                     </td>
 
                     {/* Campaign & Promo Code */}
-                    <td className="py-3.5 px-3.5">
-                      <div className="flex flex-col gap-1">
+                    <td className="py-4 px-3.5">
+                      <div className="flex flex-col gap-1.5 min-w-0 max-w-[290px]">
                         <div className="flex items-center gap-2">
                           <span
                             onClick={() => onViewDetails(promo)}
-                            className="font-semibold text-base text-[#222222] hover:text-[#E46E2E] cursor-pointer transition-colors"
+                            className="font-semibold text-sm text-[#1b1c1a] hover:text-[#E46E2E] cursor-pointer transition-colors line-clamp-1"
+                            title={promo.name}
                           >
                             {promo.name}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[13px] font-semibold px-2 py-0.5 rounded bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] tracking-wide select-all">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <span className="tabular-nums text-[13px] font-semibold px-2 py-0.5 rounded bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] select-all">
                             {promo.code}
                           </span>
                           <button
@@ -178,32 +198,32 @@ export default function PromotionTable({
                             </span>
                           </button>
                         </div>
-                        <p className="text-[13px] text-[#434343] line-clamp-1">{promo.description}</p>
+                        <p className="text-[13px] text-[#555555] line-clamp-1">{promo.description}</p>
                       </div>
                     </td>
 
                     {/* Scope Badge */}
-                    <td className="py-3.5 px-3.5">
+                    <td className="py-4 px-3.5 whitespace-nowrap">
                       {getScopeBadge(promo)}
                     </td>
 
                     {/* Discount Value */}
-                    <td className="py-3.5 px-3.5">
-                      <div className="flex flex-col">
-                        <span className="font-bold text-base text-[#222222]">
+                    <td className="py-4 px-3.5 whitespace-nowrap">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-bold text-[15px] text-[#1b1c1a] tabular-nums">
                           {promo.discountLabel}
                         </span>
-                        <span className="text-[13px] text-[#434343]">{promo.maxCap}</span>
-                        <span className="text-xs text-[#434343] mt-0.5 bg-[#FAF9F5] w-fit px-1.5 py-0.5 rounded border border-[#E5E5E0]">
+                        <span className="text-[13px] text-[#555555] tabular-nums">{promo.maxCap}</span>
+                        <span className="text-xs text-[#555555] mt-0.5 bg-[#FAF9F5] w-fit px-2 py-0.5 rounded border border-[#E5E5E0] tabular-nums">
                           {promo.minSpend}
                         </span>
                       </div>
                     </td>
 
                     {/* Usage Limit & Velocity */}
-                    <td className="py-3.5 px-3.5">
+                    <td className="py-4 px-3.5">
                       <div className="flex flex-col gap-1 max-w-[200px]">
-                        <div className="flex items-center justify-between text-[13px]">
+                        <div className="flex items-center justify-between text-[13px] tabular-nums whitespace-nowrap">
                           <span className="font-semibold text-[#222222]">
                             {promo.used.toLocaleString()} / {promo.limit.toLocaleString()}
                           </span>
@@ -218,20 +238,20 @@ export default function PromotionTable({
                             style={{ width: `${Math.min(promo.usagePct, 100)}%` }}
                           ></div>
                         </div>
-                        <span className="text-xs text-[#434343] truncate">
+                        <span className="text-xs text-[#555555] truncate">
                           {promo.usageRule || '1 lần/tài khoản • Xác thực thiết bị'}
                         </span>
                       </div>
                     </td>
 
                     {/* Validity Period */}
-                    <td className="py-3.5 px-3.5">
-                      <div className="flex flex-col gap-0.5 text-[13px]">
-                        <div className="flex items-center gap-1 text-[#222222] font-medium">
+                    <td className="py-4 px-3.5 whitespace-nowrap">
+                      <div className="flex flex-col gap-0.5 text-[13px] tabular-nums">
+                        <div className="flex items-center gap-1.5 text-[#222222] font-medium">
                           <span className="material-symbols-outlined text-[15px] text-[#434343]">
                             calendar_today
                           </span>
-                          <span className="truncate">{promo.dateRange}</span>
+                          <span>{promo.dateRange}</span>
                         </div>
                         <span className={`text-xs ${promo.timeColor || 'text-emerald-700 font-medium'}`}>
                           {promo.timeStatus || 'Đang hoạt động'}
@@ -240,7 +260,7 @@ export default function PromotionTable({
                     </td>
 
                     {/* Status */}
-                    <td className="py-3.5 px-3.5">{getStatusBadge(promo.status)}</td>
+                    <td className="py-4 px-3.5 whitespace-nowrap">{getStatusBadge(promo.status)}</td>
 
                     {/* Actions */}
                     <td className="py-3.5 pl-3.5 pr-4 text-right">

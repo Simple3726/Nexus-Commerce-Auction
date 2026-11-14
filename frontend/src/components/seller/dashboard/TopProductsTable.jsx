@@ -43,7 +43,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#E5E2DA]">
           <div>
             <h2 className="text-base font-bold text-[#222222]">Sản phẩm hàng đầu</h2>
-            <p className="text-xs text-[#737373] mt-0.5">Các mặt hàng có hiệu quả doanh thu nổi bật</p>
+            <p className="text-[13px] text-[#737373] mt-0.5">Các mặt hàng có hiệu quả doanh thu nổi bật</p>
           </div>
           <div className="flex items-center gap-2">
             <select
@@ -80,16 +80,16 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
 
         {/* Table Container */}
         <div className="overflow-x-auto mt-4 border border-[#E5E2DA] rounded-xl">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-[13px]">
             <thead>
-              <tr className="text-[11px] font-semibold text-[#737373] uppercase tracking-wider border-b border-[#E5E2DA] bg-[#FAF9F5]/70">
-                <th className="py-2.5 px-3">Sản phẩm</th>
-                <th className="py-2.5 px-2">Mã SKU</th>
-                <th className="py-2.5 px-2 text-center">Đã bán</th>
-                <th className="py-2.5 px-2 text-right">Giá bán</th>
-                <th className="py-2.5 px-2 text-center">Đánh giá</th>
-                <th className="py-2.5 px-2">Tồn kho</th>
-                <th className="py-2.5 px-2 text-center">Thao tác</th>
+              <tr className="text-[11px] font-bold text-[#574239] uppercase tracking-wider border-b border-[#E5E2DA] bg-[#FAF9F5]">
+                <th className="py-3 px-3 whitespace-nowrap">Sản phẩm</th>
+                <th className="py-3 px-2.5 whitespace-nowrap">Mã SKU</th>
+                <th className="py-3 px-2.5 text-center whitespace-nowrap">Đã bán</th>
+                <th className="py-3 px-2.5 text-right whitespace-nowrap">Giá bán</th>
+                <th className="py-3 px-2.5 text-center whitespace-nowrap">Đánh giá</th>
+                <th className="py-3 px-2.5 text-center whitespace-nowrap">Tồn kho</th>
+                <th className="py-3 px-2.5 text-center whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E2DA]/60">
@@ -130,32 +130,32 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                               📦
                             </div>
                           )}
-                          <span className="font-semibold text-xs leading-tight line-clamp-1">
+                          <span className="font-semibold text-[13px] text-[#1b1c1a] leading-snug truncate max-w-[190px]" title={product.name}>
                             {product.name}
                           </span>
                         </div>
                       </td>
-                      <td className="py-3 px-2 font-mono text-[11px] text-[#737373]">
+                      <td className="py-3 px-2.5 text-xs text-[#666666] tabular-nums whitespace-nowrap">
                         {product.sku || 'Chưa có'}
                       </td>
-                      <td className="py-3 px-2 text-center font-semibold text-[#222222]">
+                      <td className="py-3 px-2.5 text-center text-sm font-semibold text-[#1b1c1a] tabular-nums whitespace-nowrap">
                         {product.soldCount ?? 0}
                       </td>
-                      <td className="py-3 px-2 text-right font-semibold text-[#222222]">
+                      <td className="py-3 px-2.5 text-right text-sm font-bold text-[#1b1c1a] tabular-nums whitespace-nowrap">
                         {formattedRev}
                       </td>
-                      <td className="py-3 px-2 text-center">
-                        <span className="inline-flex items-center text-amber-500 font-semibold">
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                        <span className="inline-flex items-center text-[13px] text-amber-500 font-semibold tabular-nums">
                           5.0 ★
                         </span>
                       </td>
-                      <td className="py-3 px-2">
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
                         {isLow ? (
-                          <span className="px-2.5 py-0.5 text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 rounded-full whitespace-nowrap shadow-2xs">
+                          <span className="px-2.5 py-0.5 text-xs font-semibold bg-red-50 text-red-700 border border-red-200 rounded-full whitespace-nowrap tabular-nums shadow-2xs">
                             {stock}
                           </span>
                         ) : (
-                          <span className="px-2.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full whitespace-nowrap shadow-2xs">
+                          <span className="px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full whitespace-nowrap tabular-nums shadow-2xs">
                             {stock}
                           </span>
                         )}

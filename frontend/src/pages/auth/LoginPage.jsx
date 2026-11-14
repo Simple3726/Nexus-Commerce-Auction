@@ -100,7 +100,7 @@ function LoginPage() {
       // Hướng 1: Mặc định vào Marketplace mua sắm (/products), chuyển đổi qua Header mượt mà
       let targetPath = '/'
       if (userRole === 'ADMIN') {
-        targetPath = '/admin/users'
+        targetPath = '/admin/dashboard'
       } else if (userRole === 'SELLER') {
         targetPath = '/products'
       }

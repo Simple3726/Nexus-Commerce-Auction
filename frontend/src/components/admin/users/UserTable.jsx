@@ -99,6 +99,7 @@ export const UserActionMenu = UserRowActions
 
 export default function UserTable({
   users,
+  isLoading = false,
   selectedUserIds,
   onToggleSelectAll,
   onToggleSelectUser,
@@ -161,7 +162,14 @@ export default function UserTable({
           </span>
         </div>
 
-        {users.length === 0 ? (
+        {isLoading && users.length === 0 ? (
+          <div className="py-12 text-center text-[#434343] px-4">
+            <div className="w-9 h-9 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] mx-auto mb-2">
+              <span className="material-symbols-outlined text-[20px] animate-spin">sync</span>
+            </div>
+            <p className="text-sm font-semibold text-[#1b1c1a]">Đang tải danh sách người dùng...</p>
+          </div>
+        ) : users.length === 0 ? (
           <div className="py-12 text-center text-[#434343] px-4">
             <span className="material-symbols-outlined text-[36px] text-gray-400">
               person_search
@@ -397,7 +405,28 @@ export default function UserTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5E5E0]/60">
-            {users.length === 0 ? (
+            {isLoading && users.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={8}
+                  className="py-12 text-center text-[#434343] bg-white"
+                >
+                  <div className="flex flex-col items-center justify-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                      <span className="material-symbols-outlined text-[22px] animate-spin">
+                        sync
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-[#1b1c1a]">
+                      Đang tải danh sách người dùng...
+                    </p>
+                    <p className="text-xs text-[#737373]">
+                      Hệ thống đang đồng bộ hồ sơ người dùng, vui lòng chờ giây lát.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : users.length === 0 ? (
               <tr>
                 <td
                   colSpan={8}
