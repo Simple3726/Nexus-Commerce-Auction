@@ -10,7 +10,7 @@ import { StoreOutOfStockSection } from '../../components/store/StoreOutOfStockSe
 import { StoreAllProductsSection } from '../../components/store/StoreAllProductsSection';
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
-import { searchProducts, getCategories } from '../../api/catalog';
+import { searchProducts, getCategories, getProductSellerInfo } from '../../api/catalog';
 import { fetchStorePromotions, DEFAULT_SELLER_UUID } from '../../api/sellerPromotions';
 import {
   buildStoreCategoryHierarchy,
@@ -155,26 +155,35 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           (c) => c && !c.parentId && !c.parent_id && !isInvalidCategoryName(c.name)
         );
 
+        const firstProductId = items[0]?.id || null;
+
         let childCats = [];
-        if (rootsToExpand.length > 0) {
-          try {
-            const childResults = await Promise.allSettled(
-              rootsToExpand.map((r) =>
-                getCategories({ scope: r.scope || 'GLOBAL', parentId: r.id, limit: 100 }).catch(() => null)
-              )
-            );
-            childResults.forEach((cr) => {
-              if (cr.status === 'fulfilled' && cr.value) {
-                const childItems = cr.value?.data || cr.value?.items || [];
-                if (Array.isArray(childItems)) {
-                  childCats.push(...childItems);
-                }
-              }
-            });
-          } catch {
-            // graceful fallback
+        let sellerInfoRes = null;
+        try {
+          const [sellerInfoResult, ...childResults] = await Promise.allSettled([
+            firstProductId
+              ? getProductSellerInfo(firstProductId).catch(() => null)
+              : Promise.resolve(null),
+            ...rootsToExpand.map((r) =>
+              getCategories({ scope: r.scope || 'GLOBAL', parentId: r.id, limit: 100 }).catch(() => null)
+            ),
+          ]);
+          if (sellerInfoResult?.status === 'fulfilled') {
+            sellerInfoRes = sellerInfoResult.value;
           }
+          childResults.forEach((cr) => {
+            if (cr.status === 'fulfilled' && cr.value) {
+              const childItems = cr.value?.data || cr.value?.items || [];
+              if (Array.isArray(childItems)) {
+                childCats.push(...childItems);
+              }
+            }
+          });
+        } catch {
+          // graceful fallback
         }
+
+        if (isCancelled) return;
 
         const hierarchy = buildStoreCategoryHierarchy(
           items,
@@ -182,6 +191,15 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           [...globalCats, ...childCats]
         );
         setCategories(hierarchy);
+
+        const authoritativelyCountedProducts =
+          sellerInfoRes?.store?.totalProducts ??
+          sellerInfoRes?.store?.total_products ??
+          sellerInfoRes?.data?.store?.totalProducts ??
+          sellerInfoRes?.data?.store?.total_products ??
+          productsRes?.data?.pagination?.total_items ??
+          productsRes?.data?.pagination?.totalElements ??
+          items.length;
 
         // 3. Process Store Profile & Metrics
         const rawStoreName =
@@ -211,7 +229,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           statusText: profileRes?.is_online ? 'Đang hoạt động' : 'Online gần đây',
           isFavorite: true,
           metrics: {
-            productsCount: items.length,
+            productsCount: authoritativelyCountedProducts,
             followingCount: profileRes?.following_count ?? 0,
             responseRate: profileRes?.response_rate || '100% (Trong Vài Giờ)',
             address:
