@@ -13,20 +13,16 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedMedia, setSelectedMedia] = useState(null);
   const hasPreloaded = preloadedReviews !== undefined || preloadedSummary !== undefined;
-  const [apiReviews, setApiReviews] = useState(() => (Array.isArray(preloadedReviews) ? preloadedReviews : []));
-  const [apiSummary, setApiSummary] = useState(() => preloadedSummary || null);
-  const [loadingReviews, setLoadingReviews] = useState(false);
+  const [fetchedReviews, setFetchedReviews] = useState([]);
+  const [fetchedSummary, setFetchedSummary] = useState(null);
+
+  const apiReviews = useMemo(
+    () => (Array.isArray(preloadedReviews) ? preloadedReviews : fetchedReviews),
+    [preloadedReviews, fetchedReviews]
+  );
+  const apiSummary = preloadedSummary !== undefined ? preloadedSummary : fetchedSummary;
 
   const PAGE_SIZE = 5;
-
-  useEffect(() => {
-    if (Array.isArray(preloadedReviews)) {
-      setApiReviews(preloadedReviews);
-    }
-    if (preloadedSummary !== undefined) {
-      setApiSummary(preloadedSummary);
-    }
-  }, [preloadedReviews, preloadedSummary]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -34,18 +30,17 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
     if (isTestEnv && (typeof window === 'undefined' || !window.__TEST_ENABLE_REVIEWS_EFFECT__)) return;
 
     const loadReviews = async () => {
-      setLoadingReviews(true);
       try {
         const [reviewsRes, summaryRes] = await Promise.all([
           getProductReviews(product.id, { page: 1, limit: 50 }),
           getProductReviewSummary(product.id),
         ]);
         if (!isCancelled) {
-          setApiReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : []);
-          if (summaryRes) setApiSummary(summaryRes);
+          setFetchedReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : []);
+          if (summaryRes) setFetchedSummary(summaryRes);
         }
-      } finally {
-        if (!isCancelled) setLoadingReviews(false);
+      } catch {
+        // ignore and keep fallback
       }
     };
 

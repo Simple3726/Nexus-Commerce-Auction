@@ -39,7 +39,7 @@ export function ProductReviewsDetailModal({
   })
   const [selectedStar, setSelectedStar] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
-  const [loading, setLoading] = useState(false)
+  const [loadedKey, setLoadedKey] = useState(null)
   const [error, setError] = useState(null)
   const [previewImage, setPreviewImage] = useState(null)
   const [replyingReviewId, setReplyingReviewId] = useState(null)
@@ -47,8 +47,10 @@ export function ProductReviewsDetailModal({
   const [submittingReply, setSubmittingReply] = useState(false)
   const [replyError, setReplyError] = useState(null)
 
-  useEffect(() => {
-    if (!isOpen) return
+  const modalKey = isOpen ? (product?.id || 'open') : 'closed'
+  const [prevModalKey, setPrevModalKey] = useState(modalKey)
+  if (modalKey !== prevModalKey) {
+    setPrevModalKey(modalKey)
     setSelectedStar('all')
     setCurrentPage(1)
     setPreviewImage(null)
@@ -56,7 +58,17 @@ export function ProductReviewsDetailModal({
     setReplyDraft('')
     setReplyError(null)
     setSummary(initialSummary || null)
-  }, [isOpen, product?.id, initialSummary])
+    setReviews([])
+    setPagination({ page: 1, limit: 10, total: 0, totalPages: 1 })
+    setLoadedKey(null)
+    setError(null)
+  }
+
+  const activeFetchKey =
+    isOpen && product?.id && isUuid(product.id)
+      ? `${product.id}:${selectedStar}:${currentPage}`
+      : null
+  const loading = Boolean(activeFetchKey && loadedKey !== activeFetchKey)
 
   const handleOpenReplyForm = (rev) => {
     const reviewId = rev.id || rev.reviewId
@@ -102,19 +114,9 @@ export function ProductReviewsDetailModal({
   }
 
   useEffect(() => {
-    if (!isOpen || !product?.id) return
-    if (!isUuid(product.id)) {
-      setReviews([])
-      setPagination({ page: 1, limit: 10, total: 0, totalPages: 1 })
-      setLoading(false)
-      setError(null)
-      return
-    }
+    if (!activeFetchKey || !product?.id) return
 
     let cancelled = false
-    setLoading(true)
-    setError(null)
-
     const ratingParam = selectedStar === 'all' ? undefined : Number(selectedStar)
 
     Promise.all([
@@ -127,6 +129,7 @@ export function ProductReviewsDetailModal({
     ])
       .then(([summaryRes, reviewsRes]) => {
         if (cancelled) return
+        setError(null)
         if (summaryRes) {
           setSummary(summaryRes)
         }
@@ -147,14 +150,14 @@ export function ProductReviewsDetailModal({
       })
       .finally(() => {
         if (!cancelled) {
-          setLoading(false)
+          setLoadedKey(activeFetchKey)
         }
       })
 
     return () => {
       cancelled = true
     }
-  }, [isOpen, product?.id, selectedStar, currentPage])
+  }, [activeFetchKey, product?.id, selectedStar, currentPage])
 
   if (!isOpen || !product) return null
 

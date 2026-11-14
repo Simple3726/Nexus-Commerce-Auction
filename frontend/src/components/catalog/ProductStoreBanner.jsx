@@ -251,7 +251,6 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
     if (!activeSellerId || !isUuid(String(activeSellerId))) return;
 
     if (storeReviewStatsCache.has(activeSellerId)) {
-      setStoreReviewStats(storeReviewStatsCache.get(activeSellerId));
       return;
     }
 
@@ -282,16 +281,18 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
   }
 
   const seller = resolvedLiveSeller || baseSeller;
+  const effectiveStoreReviewStats =
+    storeReviewStats || (activeSellerId ? storeReviewStatsCache.get(activeSellerId) : null);
   const effectiveReviewCount =
-    storeReviewStats && storeReviewStats.totalReviews > 0
-      ? Number(storeReviewStats.totalReviews)
+    effectiveStoreReviewStats && effectiveStoreReviewStats.totalReviews > 0
+      ? Number(effectiveStoreReviewStats.totalReviews)
       : Math.max(
           Number(seller.reviewCountFormatted || 0),
           Number(preloadedReviewSummary?.totalReviews || 0)
         );
   const rawAverageRating =
-    storeReviewStats && storeReviewStats.averageRating > 0
-      ? storeReviewStats.averageRating
+    effectiveStoreReviewStats && effectiveStoreReviewStats.averageRating > 0
+      ? effectiveStoreReviewStats.averageRating
       : Number(seller.rating || 0) > 0
       ? seller.rating
       : preloadedReviewSummary?.averageRating || 0;
