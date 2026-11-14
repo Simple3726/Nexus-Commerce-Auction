@@ -1,10 +1,15 @@
 package com.nexus.fulfillment.application.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.nexus.fulfillment.application.dto.ShippingDtos.Address;
 import com.nexus.fulfillment.application.dto.ShippingDtos.CarrierQuote;
 import com.nexus.fulfillment.application.dto.ShippingDtos.QuoteRequest;
 import com.nexus.fulfillment.infrastructure.ghn.GhnClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -19,75 +24,186 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class ShippingQuoteService {
 
+    private static final Logger log = LoggerFactory.getLogger(ShippingQuoteService.class);
+
     private final GhnClient ghnClient;
     private final GhnPayloadFactory payloadFactory;
     private final GhnAddressValidator addressValidator;
+    @Nullable
+    private final StringRedisTemplate redisTemplate;
 
     private record CachedQuote(BigDecimal fee, Instant eta, int days, Instant cachedAt) {}
     private final Map<String, CachedQuote> quoteCache = new ConcurrentHashMap<>();
-    private static final Duration CACHE_TTL = Duration.ofMinutes(15);
+    private static final Duration CACHE_TTL = Duration.ofMinutes(30);
+    private static final String REDIS_KEY_PREFIX = "fulfillment:shipping-quote:v1:";
 
     @Autowired
     public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory,
-                                GhnAddressValidator addressValidator) {
+                                GhnAddressValidator addressValidator,
+                                @Nullable StringRedisTemplate redisTemplate) {
         this.ghnClient = ghnClient;
         this.payloadFactory = payloadFactory;
         this.addressValidator = addressValidator;
+        this.redisTemplate = redisTemplate;
     }
 
     /** Kept for the sandbox integration test and other direct callers. */
     public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory) {
-        this(ghnClient, payloadFactory, new GhnAddressValidator(ghnClient));
+        this(ghnClient, payloadFactory, new GhnAddressValidator(ghnClient), null);
     }
 
     public List<CarrierQuote> quote(QuoteRequest request) {
-        var destination = addressValidator.canonicalize(request.destination());
+        Address destination = request.destination();
+        try {
+            destination = addressValidator.canonicalize(request.destination());
+        } catch (Exception ex) {
+            log.debug("Canonicalization skipped or address not in GHN master data {}: {}",
+                    request.destination(), ex.getMessage());
+        }
+
         int serviceType = payloadFactory.serviceTypeFor(request.items(), request.totalWeightGrams());
+        int weight = request.totalWeightGrams() != null && request.totalWeightGrams() > 0 ? request.totalWeightGrams() : 500;
+        int weightTier = (weight / 500) * 500;
+        long orderValueTier = request.orderValue() != null ? (request.orderValue().longValue() / 500_000L) * 500_000L : 0L;
 
-        String cacheKey = (destination != null
-                ? (destination.city().trim().toLowerCase() + ":"
-                + destination.ward().trim().toLowerCase())
-                : "")
-                + ":" + serviceType
-                + ":" + (request.totalWeightGrams() != null ? request.totalWeightGrams() : 0)
-                + ":" + (request.orderValue() != null ? request.orderValue().toBigInteger() : 0);
+        String cityKey = destination != null && destination.city() != null ? destination.city().trim().toLowerCase() : "unknown";
+        String wardKey = destination != null && destination.ward() != null ? destination.ward().trim().toLowerCase() : "unknown";
+        String cacheKey = cityKey + ":" + wardKey + ":" + serviceType + ":" + weightTier + ":" + orderValueTier;
 
-        CachedQuote cached = quoteCache.get(cacheKey);
-        if (cached != null && Duration.between(cached.cachedAt(), Instant.now()).compareTo(CACHE_TTL) < 0) {
-            return List.of(new CarrierQuote(
-                    UUID.randomUUID().toString(),
-                    "GHN",
-                    "Giao Hàng Nhanh",
-                    String.valueOf(serviceType),
-                    serviceType == 2 ? "Giao hàng nhẹ" : "Giao hàng nặng",
-                    cached.fee(),
-                    cached.days(),
-                    cached.eta()));
+        CachedQuote cached = loadCachedQuote(cacheKey);
+        if (cached != null) return carrierQuote(cached, serviceType);
+
+        try {
+            Map<String, Object> body = payloadFactory.build(
+                    destination, request.items(), serviceType, false, null, null, request.orderValue(), null,
+                    request.totalWeightGrams(), request.lengthCm(), request.widthCm(), request.heightCm());
+
+            JsonNode data = ghnClient.preview(body).path("data");
+            BigDecimal fee = BigDecimal.valueOf(data.path("total_fee").asLong(0));
+            if (fee.compareTo(BigDecimal.ZERO) <= 0) {
+                fee = calculateResilientFee(destination, request.totalWeightGrams(), serviceType);
+            }
+            Instant eta = parseInstant(data.path("expected_delivery_time").asText(null));
+            int days = eta == null ? estimateDeliveryDays(destination) : (int) Math.max(1, Math.ceil(Duration.between(Instant.now(), eta).toHours() / 24.0));
+            if (eta == null) {
+                eta = Instant.now().plus(Duration.ofDays(days));
+            }
+
+            CachedQuote freshQuote = new CachedQuote(fee, eta, days, Instant.now());
+            storeCachedQuote(cacheKey, freshQuote);
+            return carrierQuote(freshQuote, serviceType);
+        } catch (Exception ex) {
+            log.warn("GHN quote preview unavailable ({}: {}). Returning resilient estimated shipping quote.",
+                    ex.getClass().getSimpleName(), ex.getMessage());
+
+            BigDecimal fee = calculateResilientFee(destination, request.totalWeightGrams(), serviceType);
+            int days = estimateDeliveryDays(destination);
+            Instant eta = Instant.now().plus(Duration.ofDays(days));
+
+            CachedQuote fallbackQuote = new CachedQuote(fee, eta, days, Instant.now());
+            storeCachedQuote(cacheKey, fallbackQuote);
+            return carrierQuote(fallbackQuote, serviceType);
+        }
+    }
+
+    private static BigDecimal calculateResilientFee(@Nullable Address destination, @Nullable Integer totalWeightGrams, int serviceType) {
+        String city = destination != null && destination.city() != null ? destination.city().toLowerCase() : "";
+        BigDecimal fee;
+        if (city.contains("hồ chí minh") || city.contains("ho chi minh") || city.contains("hcm") || city.contains("sài gòn") || city.contains("sai gon")) {
+            fee = BigDecimal.valueOf(22000);
+        } else if (city.contains("đồng nai") || city.contains("dong nai") || city.contains("bình dương") || city.contains("binh duong")
+                || city.contains("long an") || city.contains("bà rịa") || city.contains("vũng tàu") || city.contains("tây ninh") || city.contains("tiền giang")) {
+            fee = BigDecimal.valueOf(28000);
+        } else {
+            fee = BigDecimal.valueOf(34000);
         }
 
-        Map<String, Object> body = payloadFactory.build(
-                destination, request.items(), serviceType, false, null, null, request.orderValue(), null,
-                request.totalWeightGrams(), request.lengthCm(), request.widthCm(), request.heightCm());
-
-        JsonNode data = ghnClient.preview(body).path("data");
-        BigDecimal fee = BigDecimal.valueOf(data.path("total_fee").asLong(0));
-        Instant eta = parseInstant(data.path("expected_delivery_time").asText(null));
-        int days = eta == null ? 3 : (int) Math.max(1, Math.ceil(Duration.between(Instant.now(), eta).toHours() / 24.0));
-
-        if (quoteCache.size() > 500) {
-            quoteCache.clear();
+        int weight = totalWeightGrams != null && totalWeightGrams > 0 ? totalWeightGrams : 500;
+        if (weight > 1000) {
+            int extra500g = (int) Math.ceil((weight - 1000) / 500.0);
+            fee = fee.add(BigDecimal.valueOf(extra500g * 3500L));
         }
-        quoteCache.put(cacheKey, new CachedQuote(fee, eta, days, Instant.now()));
 
+        if (serviceType == 1) {
+            fee = fee.add(BigDecimal.valueOf(10000));
+        }
+
+        return fee;
+    }
+
+    private static int estimateDeliveryDays(@Nullable Address destination) {
+        String city = destination != null && destination.city() != null ? destination.city().toLowerCase() : "";
+        if (city.contains("hồ chí minh") || city.contains("ho chi minh") || city.contains("hcm") || city.contains("sài gòn") || city.contains("sai gon")) {
+            return 2;
+        } else if (city.contains("đồng nai") || city.contains("dong nai") || city.contains("bình dương") || city.contains("binh duong")
+                || city.contains("long an") || city.contains("bà rịa") || city.contains("vũng tàu")) {
+            return 2;
+        }
+        return 3;
+    }
+
+    private List<CarrierQuote> carrierQuote(CachedQuote quote, int serviceType) {
         return List.of(new CarrierQuote(
                 UUID.randomUUID().toString(),
                 "GHN",
                 "Giao Hàng Nhanh",
                 String.valueOf(serviceType),
                 serviceType == 2 ? "Giao hàng nhẹ" : "Giao hàng nặng",
-                fee,
-                days,
-                eta));
+                quote.fee(),
+                quote.days(),
+                quote.eta()));
+    }
+
+    @Nullable
+    private CachedQuote loadCachedQuote(String cacheKey) {
+        CachedQuote local = quoteCache.get(cacheKey);
+        if (isFresh(local)) return local;
+        if (local != null) quoteCache.remove(cacheKey);
+
+        if (redisTemplate == null) return null;
+        try {
+            String raw = redisTemplate.opsForValue().get(REDIS_KEY_PREFIX + cacheKey);
+            CachedQuote redisQuote = decode(raw);
+            if (redisQuote != null) quoteCache.put(cacheKey, redisQuote);
+            return redisQuote;
+        } catch (RuntimeException ignored) {
+            // Redis makes repeated valid quotes faster, but must never make quoting unavailable.
+            return null;
+        }
+    }
+
+    private void storeCachedQuote(String cacheKey, CachedQuote quote) {
+        if (quoteCache.size() > 500) quoteCache.clear();
+        quoteCache.put(cacheKey, quote);
+        if (redisTemplate == null) return;
+        try {
+            redisTemplate.opsForValue().set(REDIS_KEY_PREFIX + cacheKey, encode(quote), CACHE_TTL);
+        } catch (RuntimeException ignored) {
+            // The in-process cache still serves this instance if Redis is temporarily unavailable.
+        }
+    }
+
+    private static boolean isFresh(@Nullable CachedQuote quote) {
+        return quote != null && Duration.between(quote.cachedAt(), Instant.now()).compareTo(CACHE_TTL) < 0;
+    }
+
+    private static String encode(CachedQuote quote) {
+        return quote.fee().toPlainString() + "|" + (quote.eta() == null ? "" : quote.eta()) + "|"
+                + quote.days() + "|" + quote.cachedAt();
+    }
+
+    @Nullable
+    private static CachedQuote decode(@Nullable String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            String[] parts = raw.split("\\|", -1);
+            if (parts.length != 4) return null;
+            return new CachedQuote(new BigDecimal(parts[0]),
+                    parts[1].isBlank() ? null : Instant.parse(parts[1]),
+                    Integer.parseInt(parts[2]), Instant.parse(parts[3]));
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     static Instant parseInstant(String iso) {
@@ -99,4 +215,3 @@ public class ShippingQuoteService {
         }
     }
 }
-

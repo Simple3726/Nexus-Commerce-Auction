@@ -7,7 +7,7 @@ import {
   getShippingWards,
   CENTRAL_WAREHOUSE,
 } from '../../api/shipping';
-import { getAllActiveVouchers } from '../../utils/vouchers';
+import { getAllActiveVouchers, PRODUCT_VOUCHERS } from '../../utils/vouchers';
 
 /**
  * Format estimated delivery date (2-3 business days ahead)
@@ -594,46 +594,20 @@ export const ProductShippingAndPromotions = () => {
 
   // Saved Vouchers State
   const availableVouchers = useMemo(() => {
-    const active = getAllActiveVouchers();
-    if (active.length > 0) return active;
+    const active = typeof getAllActiveVouchers === 'function' ? getAllActiveVouchers() : [];
+    if (Array.isArray(active) && active.length > 0) return active;
+    if (Array.isArray(PRODUCT_VOUCHERS) && PRODUCT_VOUCHERS.length > 0) return PRODUCT_VOUCHERS;
     return [
       {
-        id: 'v-30k',
         code: 'NOV2026NEW06',
-        brand: 'NEXUS',
-        brandBadge: 'NEXUS',
-        tag: 'Khách hàng mới',
         title: 'GIẢM 30K',
-        subtitle: 'Cho đơn từ 699K',
-        expiry: '31/12/26',
-        discountAmount: 30000,
-        amount: 30000,
-        minOrder: 699000,
-        type: 'fixed',
-        description: 'Giảm 30.000 đ cho đơn hàng từ 699K',
+        description: 'Giảm 30.000đ cho đơn hàng từ 300.000đ',
+        minSpend: '300.000đ',
+        expiry: '31/12/2026',
+        badge: 'Toàn sàn',
         conditions: [
-          'Giảm 30K cho đơn hàng từ 699.000 đ.',
-          'Áp dụng cho mọi đơn hàng hợp lệ trên sàn Nexus.',
-          'Mỗi tài khoản được sử dụng mã một lần.',
-        ],
-      },
-      {
-        id: 'v-25k',
-        code: 'SAIGIO25K',
-        brand: 'SAIGIO',
-        brandBadge: 'SAIGIO',
-        tag: 'Gian hàng',
-        title: 'GIẢM 25K',
-        subtitle: 'Cho đơn từ 800K',
-        expiry: '31/12/26',
-        discountAmount: 25000,
-        amount: 25000,
-        minOrder: 800000,
-        type: 'fixed',
-        description: 'Giảm 25.000 đ cho đơn từ 800K',
-        conditions: [
-          'Giảm 25K cho đơn hàng từ 800.000 đ.',
-          'Áp dụng cho sản phẩm gian hàng Saigio.',
+          'Áp dụng cho đơn hàng từ 300.000đ.',
+          'Không áp dụng đồng thời với các mã giảm giá khác.',
         ],
       },
     ];
@@ -641,12 +615,31 @@ export const ProductShippingAndPromotions = () => {
 
   const [savedVoucherIds, setSavedVoucherIds] = useState(() => {
     try {
-      const saved = sessionStorage.getItem('nexus_saved_vouchers');
-      return saved ? JSON.parse(saved) : [];
+      const raw = localStorage.getItem('nexus_saved_vouchers');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   });
+
+  useEffect(() => {
+    const syncSavedVouchers = () => {
+      try {
+        const raw = localStorage.getItem('nexus_saved_vouchers');
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) setSavedVoucherIds(parsed);
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('nexus_vouchers_updated', syncSavedVouchers);
+    window.addEventListener('storage', syncSavedVouchers);
+    return () => {
+      window.removeEventListener('nexus_vouchers_updated', syncSavedVouchers);
+      window.removeEventListener('storage', syncSavedVouchers);
+    };
+  }, []);
 
   // Copied code feedback state
   const [copiedCode, setCopiedCode] = useState(null);
@@ -748,18 +741,16 @@ export const ProductShippingAndPromotions = () => {
   }, [isAddressDropdownOpen, isFreeshipDropdownOpen]);
 
   // Save Voucher Handler
-  const handleToggleSaveVoucher = (voucherId) => {
+  const handleToggleSaveVoucher = (voucherCode) => {
     setSavedVoucherIds((prev) => {
-      let updated;
-      if (prev.includes(voucherId)) {
-        updated = prev.filter((id) => id !== voucherId);
-      } else {
-        updated = [...prev, voucherId];
-      }
+      const normalized = String(voucherCode || '').trim().toUpperCase();
+      const updated = prev.includes(normalized)
+        ? prev.filter((id) => id !== normalized)
+        : [...prev, normalized];
       try {
-        sessionStorage.setItem('nexus_saved_vouchers', JSON.stringify(updated));
+        localStorage.setItem('nexus_saved_vouchers', JSON.stringify(updated));
       } catch {
-        // Ignore storage write error
+        // ignore
       }
       return updated;
     });
@@ -891,16 +882,21 @@ export const ProductShippingAndPromotions = () => {
         <h4 className="text-sm font-bold text-ink">Ưu đãi đặc biệt</h4>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-xs text-secondary font-medium">
-            10 mã giảm giá có sẵn
+            {availableVouchers.length} mã giảm giá có sẵn
           </span>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              GIẢM 30K
-            </span>
-            <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              GIẢM 25K
-            </span>
+            {availableVouchers.slice(0, 2).map((voucher) => (
+              <span
+                key={voucher.code}
+                className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors"
+              >
+                {voucher.title || voucher.code}
+              </span>
+            ))}
+            {availableVouchers.length === 0 && (
+              <span className="text-xs text-secondary">Chưa có ưu đãi</span>
+            )}
             <span className="material-symbols-outlined text-[18px] text-secondary group-hover:text-[#E46E2E] transition-colors">
               chevron_right
             </span>
@@ -942,7 +938,7 @@ export const ProductShippingAndPromotions = () => {
             {/* Modal Scrollable Body */}
             <div className="overflow-y-auto p-4 sm:p-5 space-y-3.5 divide-y divide-transparent">
               {availableVouchers.map((voucher) => {
-                const isSaved = savedVoucherIds.includes(voucher.id);
+                const isSaved = savedVoucherIds.includes(String(voucher.code || '').trim().toUpperCase());
                 return (
                   <div
                     key={voucher.id}
@@ -1021,7 +1017,7 @@ export const ProductShippingAndPromotions = () => {
 
                         <button
                           type="button"
-                          onClick={() => handleToggleSaveVoucher(voucher.id)}
+                          onClick={() => handleToggleSaveVoucher(voucher.code)}
                           className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             isSaved
                               ? 'bg-neutral-100 text-neutral-500 border border-neutral-200 hover:bg-neutral-200'

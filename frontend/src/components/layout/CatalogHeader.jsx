@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
-import { getCartCount } from '../../utils/cart';
+import { getCartCount, loadCartFromServer } from '../../utils/cart';
 import { NotificationBell } from '../notifications/NotificationBell';
 import {
   getGlobalCategoriesByParent,
@@ -408,10 +408,17 @@ export const CatalogHeader = ({
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
 
-    // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
+    // If logged in, fetch profile and server cart in the background to ensure consistency
     const token = getAccessToken();
     if (token && !hasFetchedProfileRef.current) {
       hasFetchedProfileRef.current = true;
+      loadCartFromServer()
+        .then((cartItems) => {
+          if (Array.isArray(cartItems)) {
+            setLiveCartCount(cartItems.reduce((t, i) => t + (Number(i.quantity) || 1), 0));
+          }
+        })
+        .catch(() => {});
       getUserProfile()
         .then((res) => {
           if (res?.success && res.data) {
