@@ -9,6 +9,7 @@ import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailV
 import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
 import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { getProductReviews, getProductReviewSummary } from '../../api/reviews';
 import { getProductVariants } from '../../api/seller/products';
 import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
@@ -48,6 +49,8 @@ export const ProductDetailContent = ({
   preloadedSimilar,
   preloadedCompatible,
   preloadedRelated,
+  preloadedReviews,
+  preloadedReviewSummary,
 }) => {
   const [isSeller, setIsSeller] = useState(() => isSellerWorkspace());
 
@@ -271,6 +274,7 @@ export const ProductDetailContent = ({
               onSelectSecondary={(sec) => setSelectedSecondaryId(sec.id)}
               onSelectVariant={handleSelectVariant}
               onStockStatusChange={setIsOutOfStock}
+              preloadedReviewSummary={preloadedReviewSummary}
             />
           </div>
         </div>
@@ -280,10 +284,15 @@ export const ProductDetailContent = ({
           product={product}
           productId={product?.id}
           initialSellerData={initialSellerData}
+          preloadedReviewSummary={preloadedReviewSummary}
         />
 
         {/* Tabbed Specifications, Description & Reviews */}
-        <ProductTabs product={product} />
+        <ProductTabs
+          product={product}
+          preloadedReviews={preloadedReviews}
+          preloadedSummary={preloadedReviewSummary}
+        />
 
         {/* Related Products Section with Skeleton Loading */}
         <RelatedProductsSection
@@ -476,6 +485,8 @@ export const ProductDetailPage = ({ productId }) => {
   const [preloadedSimilar, setPreloadedSimilar] = useState(undefined);
   const [preloadedCompatible, setPreloadedCompatible] = useState(undefined);
   const [preloadedRelated, setPreloadedRelated] = useState(undefined);
+  const [preloadedReviews, setPreloadedReviews] = useState(undefined);
+  const [preloadedReviewSummary, setPreloadedReviewSummary] = useState(undefined);
   const [loading, setLoading] = useState(!initialProduct && Boolean(effectiveProductId));
   const [error, setError] = useState(null);
 
@@ -494,6 +505,8 @@ export const ProductDetailPage = ({ productId }) => {
         setPreloadedSimilar(undefined);
         setPreloadedCompatible(undefined);
         setPreloadedRelated(undefined);
+        setPreloadedReviews(undefined);
+        setPreloadedReviewSummary(undefined);
 
         let targetId = effectiveProductId;
 
@@ -548,14 +561,23 @@ export const ProductDetailPage = ({ productId }) => {
           }
 
           // Preload all page sections in parallel so the page only renders once everything is ready
-          const [variantsRes, sellerInfoRes, similarRes, compatibleRes, relatedRes] =
-            await Promise.allSettled([
-              getProductVariants(data.id, { productImages: data.images }),
-              isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
-              getSimilarProducts(data.id, 4),
-              getCompatibleProducts(data.id, 4),
-              fetchRelatedProductsFor(data),
-            ]);
+          const [
+            variantsRes,
+            sellerInfoRes,
+            similarRes,
+            compatibleRes,
+            relatedRes,
+            reviewsRes,
+            reviewSummaryRes,
+          ] = await Promise.allSettled([
+            getProductVariants(data.id, { productImages: data.images }),
+            isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
+            getSimilarProducts(data.id, 4),
+            getCompatibleProducts(data.id, 4),
+            fetchRelatedProductsFor(data),
+            isUuid(data.id) ? getProductReviews(data.id, { page: 1, limit: 50 }) : Promise.resolve(null),
+            isUuid(data.id) ? getProductReviewSummary(data.id) : Promise.resolve(null),
+          ]);
 
           if (isCancelled) return;
 
@@ -590,6 +612,14 @@ export const ProductDetailPage = ({ productId }) => {
             relatedRes.status === 'fulfilled' && Array.isArray(relatedRes.value)
               ? relatedRes.value
               : []
+          );
+          setPreloadedReviews(
+            reviewsRes.status === 'fulfilled' && Array.isArray(reviewsRes.value?.items)
+              ? reviewsRes.value.items
+              : []
+          );
+          setPreloadedReviewSummary(
+            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null
           );
           setProduct(data);
         } else {
@@ -693,6 +723,8 @@ export const ProductDetailPage = ({ productId }) => {
       preloadedSimilar={preloadedSimilar}
       preloadedCompatible={preloadedCompatible}
       preloadedRelated={preloadedRelated}
+      preloadedReviews={preloadedReviews}
+      preloadedReviewSummary={preloadedReviewSummary}
     />
   );
 };

@@ -1,11 +1,20 @@
 import { useState, useMemo } from 'react';
 import { ProductBuyerReviews } from './ProductBuyerReviews';
 
-export const ProductTabs = ({ product }) => {
+export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'desc' | 'reviews'
 
   const reviewCount = useMemo(() => {
-    let count = Number(product?.review_count ?? (Array.isArray(product?.reviews) ? product.reviews.length : 0));
+    const apiTotal = preloadedSummary?.totalReviews;
+    const embeddedCount = Number(
+      product?.review_count ??
+        (Array.isArray(preloadedReviews)
+          ? preloadedReviews.length
+          : Array.isArray(product?.reviews)
+          ? product.reviews.length
+          : 0)
+    );
+    let count = Math.max(Number(apiTotal || 0), embeddedCount);
     if (typeof window !== 'undefined' && product?.id) {
       try {
         const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
@@ -16,7 +25,7 @@ export const ProductTabs = ({ product }) => {
       }
     }
     return count;
-  }, [product?.review_count, product?.reviews, product?.id]);
+  }, [preloadedSummary?.totalReviews, preloadedReviews, product?.review_count, product?.reviews, product?.id]);
 
   const productAddress =
     product?.address ||
@@ -216,7 +225,11 @@ export const ProductTabs = ({ product }) => {
 
       {/* Tab 3: Reviews */}
       {activeTab === 'reviews' && (
-        <ProductBuyerReviews product={product} />
+        <ProductBuyerReviews
+          product={product}
+          preloadedReviews={preloadedReviews}
+          preloadedSummary={preloadedSummary}
+        />
       )}
     </section>
   );

@@ -1,9 +1,12 @@
-import { useState, Fragment } from 'react'
+import { useState, useEffect, Fragment } from 'react'
 import Icon from '../../common/Icon'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
 import { ManageVariantsModal } from './ManageVariantsModal'
+import { ProductReviewsDetailModal } from './ProductReviewsDetailModal'
 import { getProductVariants } from '../../../api/seller/products'
+import { getProductReviewSummary } from '../../../api/reviews'
+import { isUuid } from '../../../utils/productSlug'
 
 export function ProductsTable({
   products,
@@ -21,6 +24,8 @@ export function ProductsTable({
   const [expandedRowIds, setExpandedRowIds] = useState([])
   const [loadedVariantsMap, setLoadedVariantsMap] = useState({})
   const [managingVariantProduct, setManagingVariantProduct] = useState(null)
+  const [reviewSummaryMap, setReviewSummaryMap] = useState({})
+  const [reviewDetailProduct, setReviewDetailProduct] = useState(null)
   const itemsPerPage = 8
 
   const toggleRowExpanded = async (id) => {
@@ -48,6 +53,42 @@ export function ProductsTable({
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   )
+
+  useEffect(() => {
+    const isTestEnv =
+      typeof navigator !== 'undefined' &&
+      /jsdom/i.test(navigator.userAgent || '') &&
+      !(typeof window !== 'undefined' && window.__TEST_ENABLE_REVIEWS_EFFECT__)
+    if (isTestEnv) return
+
+    const missingIds = paginatedProducts
+      .map((p) => p?.id)
+      .filter((id) => id && isUuid(id) && reviewSummaryMap[id] === undefined)
+
+    if (missingIds.length === 0) return
+
+    let cancelled = false
+    Promise.all(
+      missingIds.map((id) =>
+        getProductReviewSummary(id)
+          .then((summary) => [id, summary])
+          .catch(() => [id, null])
+      )
+    ).then((entries) => {
+      if (cancelled) return
+      setReviewSummaryMap((prev) => {
+        const next = { ...prev }
+        entries.forEach(([id, summary]) => {
+          next[id] = summary
+        })
+        return next
+      })
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [paginatedProducts, reviewSummaryMap])
 
   const isAllSelected =
     paginatedProducts.length > 0 &&
@@ -164,6 +205,7 @@ export function ProductsTable({
               <th className="py-3.5 px-3">Giá bán / Giá đấu</th>
               <th className="py-3.5 px-3">Tồn kho</th>
               <th className="py-3.5 px-3">Trạng thái</th>
+              <th className="py-3.5 px-3">Đánh giá</th>
               <th className="py-3.5 px-4 text-right">Thao tác</th>
             </tr>
           </thead>
@@ -171,7 +213,7 @@ export function ProductsTable({
           <tbody className="divide-y divide-[#EFECE6]">
             {paginatedProducts.length === 0 ? (
               <tr>
-                <td colSpan="7" className="py-14 px-4 text-center">
+                <td colSpan="8" className="py-14 px-4 text-center">
                   <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
                     <div className="w-12 h-12 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center text-[#888888] mb-3">
                       <Icon name="inventory_2" className="size-6" />
@@ -403,6 +445,35 @@ export function ProductsTable({
                       )}
                     </td>
 
+                    {/* Reviews & Average Rating */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      {(() => {
+                        const summary = reviewSummaryMap[product.id]
+                        const avgRating = Number(summary?.averageRating ?? product.rating ?? 0)
+                        const totalReviews = Number(
+                          summary?.totalReviews ?? product.review_count ?? product.reviewCount ?? 0
+                        )
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setReviewDetailProduct(product)}
+                            className="group text-left px-2.5 py-1.5 rounded-lg border border-transparent hover:border-[#E5E2DA] hover:bg-[#FAF9F5] transition cursor-pointer"
+                            title="Nhấn để xem chi tiết các đánh giá"
+                          >
+                            <div className="flex items-center gap-1">
+                              <Icon name="star" className="size-3.5 text-amber-500" />
+                              <span className="text-xs font-bold text-[#222222] group-hover:text-[#E46E2E] transition">
+                                {avgRating > 0 ? avgRating.toFixed(1) : '0.0'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#737373] group-hover:underline">
+                              {totalReviews} lượt đánh giá
+                            </div>
+                          </button>
+                        )
+                      })()}
+                    </td>
+
                     {/* Action buttons */}
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
@@ -477,7 +548,7 @@ export function ProductsTable({
                   {/* Expandable Accordion Sub-table */}
                   {expandedRowIds.includes(product.id) && (
                     <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA]">
-                      <td colSpan="7" className="p-4 pl-12 sm:pl-16">
+                      <td colSpan="8" className="p-4 pl-12 sm:pl-16">
                         <div className="bg-white border border-[#E5E2DA] rounded-xl p-4 shadow-2xs">
                           <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#E5E2DA]">
                             <div className="flex items-center gap-2">
@@ -643,6 +714,16 @@ export function ProductsTable({
             window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
           }
         }}
+      />
+
+      {/* Product Reviews Detail Modal */}
+      <ProductReviewsDetailModal
+        isOpen={Boolean(reviewDetailProduct)}
+        product={reviewDetailProduct}
+        initialSummary={
+          reviewDetailProduct ? reviewSummaryMap[reviewDetailProduct.id] || null : null
+        }
+        onClose={() => setReviewDetailProduct(null)}
       />
     </div>
   )

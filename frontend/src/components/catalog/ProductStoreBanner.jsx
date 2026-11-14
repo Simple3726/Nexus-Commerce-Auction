@@ -122,7 +122,7 @@ export const ProductStoreBannerSkeleton = () => (
  * - Middle: 2x2 Clear key-value metrics grid (Ratings, Products, Response Rate, Response Time)
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
-export const ProductStoreBanner = ({ product, productId: propProductId, initialSellerData }) => {
+export const ProductStoreBanner = ({ product, productId: propProductId, initialSellerData, preloadedReviewSummary }) => {
   const baseSeller = useMemo(() => resolveSellerInfo(product), [product]);
   const effectiveId = propProductId || product?.id || product?.productId;
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
@@ -242,6 +242,10 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
   }
 
   const seller = resolvedLiveSeller || baseSeller;
+  const effectiveReviewCount = Math.max(
+    Number(seller.reviewCountFormatted || 0),
+    Number(preloadedReviewSummary?.totalReviews || 0)
+  );
 
   const handleChatClick = () => {
     setChatToast(`Đang kết nối trò chuyện với ${seller.name}...`);
@@ -318,7 +322,7 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
             <div className="flex items-center justify-between gap-3">
               <span className="text-secondary whitespace-nowrap">Đánh giá</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
-                {seller.reviewCountFormatted}
+                {effectiveReviewCount}
               </span>
             </div>
 

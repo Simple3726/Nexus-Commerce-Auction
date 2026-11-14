@@ -144,6 +144,7 @@ export const ProductConfigPanel = ({
   onSelectSecondary,
   onSelectVariant,
   onStockStatusChange,
+  preloadedReviewSummary,
 }) => {
   const [internalFinishId, setInternalFinishId] = useState(null);
   const [internalSecondaryId, setInternalSecondaryId] = useState(null);
@@ -699,11 +700,15 @@ export const ProductConfigPanel = ({
   }, [product]);
 
   const reviewCount = useMemo(() => {
+    const apiTotal = Number(preloadedReviewSummary?.totalReviews ?? 0);
     const raw = Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);
-    return Math.max(raw, realReviews.length);
-  }, [product, realReviews]);
+    return Math.max(apiTotal, raw, realReviews.length);
+  }, [preloadedReviewSummary?.totalReviews, product, realReviews]);
 
   const ratingNum = useMemo(() => {
+    if (preloadedReviewSummary && Number(preloadedReviewSummary.totalReviews) > 0) {
+      return Number(preloadedReviewSummary.averageRating || 0);
+    }
     if (product?.rating !== undefined && product?.rating !== null && Number(product.rating) > 0) {
       return Number(product.rating);
     }
@@ -712,7 +717,7 @@ export const ProductConfigPanel = ({
       return sum / realReviews.length;
     }
     return 0;
-  }, [product, realReviews]);
+  }, [preloadedReviewSummary, product, realReviews]);
 
   const ratingDisplay = useMemo(() => {
     return ratingNum.toFixed(1);

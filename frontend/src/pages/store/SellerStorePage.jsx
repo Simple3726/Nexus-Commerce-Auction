@@ -11,6 +11,7 @@ import { StoreAllProductsSection } from '../../components/store/StoreAllProducts
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
 import { searchProducts, getCategories, getProductSellerInfo } from '../../api/catalog';
+import { computeStoreReviewSummary } from '../../api/reviews';
 import { fetchStorePromotions, DEFAULT_SELLER_UUID } from '../../api/sellerPromotions';
 import {
   buildStoreCategoryHierarchy,
@@ -156,20 +157,26 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         );
 
         const firstProductId = items[0]?.id || null;
+        const storeProductIds = items.map((p) => p?.id).filter(Boolean).slice(0, 20);
 
         let childCats = [];
         let sellerInfoRes = null;
+        let storeReviewSummary = { averageRating: 0, totalReviews: 0 };
         try {
-          const [sellerInfoResult, ...childResults] = await Promise.allSettled([
+          const [sellerInfoResult, storeReviewResult, ...childResults] = await Promise.allSettled([
             firstProductId
               ? getProductSellerInfo(firstProductId).catch(() => null)
               : Promise.resolve(null),
+            computeStoreReviewSummary(storeProductIds).catch(() => ({ averageRating: 0, totalReviews: 0 })),
             ...rootsToExpand.map((r) =>
               getCategories({ scope: r.scope || 'GLOBAL', parentId: r.id, limit: 100 }).catch(() => null)
             ),
           ]);
           if (sellerInfoResult?.status === 'fulfilled') {
             sellerInfoRes = sellerInfoResult.value;
+          }
+          if (storeReviewResult?.status === 'fulfilled' && storeReviewResult.value) {
+            storeReviewSummary = storeReviewResult.value;
           }
           childResults.forEach((cr) => {
             if (cr.status === 'fulfilled' && cr.value) {
@@ -213,10 +220,16 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         const rawAvatar =
           profileRes?.avatar_url || profileRes?.avatarUrl || profileRes?.avatar || null;
 
-        const totalReviews = reputationRes?.total_reviews ?? 0;
-        const trustScore = reputationRes?.trust_score
-          ? (reputationRes.trust_score / 20).toFixed(1)
-          : '5.0';
+        const totalReviews =
+          storeReviewSummary.totalReviews > 0
+            ? storeReviewSummary.totalReviews
+            : (reputationRes?.total_reviews ?? 0);
+        const trustScore =
+          storeReviewSummary.totalReviews > 0
+            ? Number(storeReviewSummary.averageRating).toFixed(1)
+            : reputationRes?.trust_score
+            ? (reputationRes.trust_score / 20).toFixed(1)
+            : '5.0';
 
         const joinYear = profileRes?.created_at
           ? new Date(profileRes.created_at).toLocaleDateString('vi-VN')
