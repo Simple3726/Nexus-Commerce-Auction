@@ -5,6 +5,7 @@ import { Button } from '../../ui/button'
 const ROLE_OPTIONS = [
   { value: 'all', label: 'Tất Cả Vai Trò' },
   { value: 'admin', label: 'Quản Trị Viên' },
+  { value: 'staff', label: 'Nhân Sự Hệ Thống' },
   { value: 'seller', label: 'Người Bán' },
   { value: 'buyer', label: 'Người Mua' },
   { value: 'support', label: 'Hỗ Trợ Viên' },

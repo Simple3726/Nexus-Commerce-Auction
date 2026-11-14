@@ -23,7 +23,11 @@ public enum AuctionErrorCode implements ErrorCode {
     PRODUCT_NOT_ELIGIBLE_FOR_AUCTION("AUC_017", HttpStatus.UNPROCESSABLE_ENTITY, "Sản phẩm/SKU không ở trạng thái ACTIVE hoặc Seller chưa đủ điều kiện mở phiên"),
     INVENTORY_RESERVATION_FAILED("AUC_018", HttpStatus.UNPROCESSABLE_ENTITY, "Không thể khóa tồn kho cho SKU này"),
     AUCTION_NOT_SETTLED("AUC_019", HttpStatus.CONFLICT, "Phiên đấu giá chưa kết thúc hoặc chưa được quyết toán"),
-    AUCTION_SETTLEMENT_UNAVAILABLE("AUC_020", HttpStatus.UNPROCESSABLE_ENTITY, "Phiên đấu giá không có kết quả người thắng (đã hủy hoặc không có lượt đặt giá)");
+    AUCTION_SETTLEMENT_UNAVAILABLE("AUC_020", HttpStatus.UNPROCESSABLE_ENTITY, "Phiên đấu giá không có kết quả người thắng (đã hủy hoặc không có lượt đặt giá)"),
+    INQUIRY_NOT_FOUND("AUC_021", HttpStatus.NOT_FOUND, "Không tìm thấy câu hỏi trong phiên đấu giá này"),
+    SELLER_CANNOT_INQUIRE("AUC_022", HttpStatus.FORBIDDEN, "Người bán không thể tự gửi câu hỏi trong phiên đấu giá của mình"),
+    AUCTION_NOT_ACCEPTING_INQUIRIES("AUC_023", HttpStatus.UNPROCESSABLE_ENTITY, "Phiên đấu giá không nhận câu hỏi mới ở trạng thái hiện tại"),
+    INVALID_INQUIRY_PAYLOAD("AUC_024", HttpStatus.BAD_REQUEST, "Nội dung câu hỏi hoặc câu trả lời không hợp lệ");
 
     private final String code;
     private final HttpStatus status;

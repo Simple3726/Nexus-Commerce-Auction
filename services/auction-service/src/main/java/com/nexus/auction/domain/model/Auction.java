@@ -60,6 +60,7 @@ public class Auction {
     private Instant createdAt;
     private Instant updatedAt;
     private final Set<UUID> allowedBidderIds = new LinkedHashSet<>();
+    private AuctionCertificate certificate;
 
     /**
      * Constructor 10 tham số tương thích ngược với các test/code hiện hữu.
@@ -168,6 +169,82 @@ public class Auction {
         if (allowedBidderIds != null) {
             this.allowedBidderIds.addAll(allowedBidderIds);
         }
+        this.certificate = null;
+    }
+
+    /**
+     * Constructor ánh xạ đầy đủ bao gồm chứng chỉ kiểm định (V6).
+     */
+    public Auction(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productNameSnapshot,
+            String imageUrlSnapshot,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            BigDecimal currentPrice,
+            UUID highestBidderId,
+            int bidCount,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            Integer maxExtensions,
+            AuctionStatus status,
+            Instant cancelledAt,
+            UUID cancelledBy,
+            String cancelReason,
+            Boolean cancelledByAdmin,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant settledAt,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus,
+            String reservationId,
+            int version,
+            Instant createdAt,
+            Instant updatedAt,
+            Collection<UUID> allowedBidderIds,
+            AuctionCertificate certificate
+    ) {
+        this(
+                id,
+                productId,
+                skuId,
+                sellerId,
+                productNameSnapshot,
+                imageUrlSnapshot,
+                startingPrice,
+                bidIncrement,
+                visibility,
+                currentPrice,
+                highestBidderId,
+                bidCount,
+                startTime,
+                endTime,
+                originalEndTime,
+                extensionCount,
+                maxExtensions,
+                status,
+                cancelledAt,
+                cancelledBy,
+                cancelReason,
+                cancelledByAdmin,
+                winnerId,
+                finalPrice,
+                settledAt,
+                paymentDeadlineAt,
+                paymentStatus,
+                reservationId,
+                version,
+                createdAt,
+                updatedAt,
+                allowedBidderIds
+        );
+        this.certificate = certificate;
     }
 
     /**
@@ -644,10 +721,12 @@ public class Auction {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Set<UUID> getAllowedBidderIds() { return Collections.unmodifiableSet(allowedBidderIds); }
+    public AuctionCertificate getCertificate() { return certificate; }
 
     public void setProductNameSnapshot(String productNameSnapshot) { this.productNameSnapshot = productNameSnapshot; }
     public void setImageUrlSnapshot(String imageUrlSnapshot) { this.imageUrlSnapshot = imageUrlSnapshot; }
     public void setReservationId(String reservationId) { this.reservationId = reservationId; }
+    public void setCertificate(AuctionCertificate certificate) { this.certificate = certificate; }
     public void setAllowedBidderIds(Collection<UUID> bidderIds) {
         this.allowedBidderIds.clear();
         if (bidderIds != null) {
