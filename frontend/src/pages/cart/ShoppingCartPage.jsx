@@ -14,12 +14,15 @@ import {
 } from '../../utils/cart';
 import { getAccessToken } from '../../api/client';
 import { syncLocalCartToBackend } from '../../api/commerce';
+import { getFulfillmentInventory } from '../../api/seller/products';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
   // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
   const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
+  const [isProceedingToCheckout, setIsProceedingToCheckout] = useState(false);
+  const [stockByItemKey, setStockByItemKey] = useState({});
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
@@ -54,6 +57,44 @@ export const ShoppingCartPage = () => {
       active = false;
     };
   }, []);
+
+  // Fetch real-time inventory for cart items to surface out-of-stock watermarks
+  useEffect(() => {
+    let active = true;
+    const targets = items
+      .filter((item) => !item?.isAuction)
+      .map((item) => ({
+        itemKey: item.cartItemId || item.id,
+        lookupKey: item.variantId || item.sku || item.id,
+      }))
+      .filter((entry) => entry.itemKey && entry.lookupKey);
+
+    if (targets.length === 0) {
+      return () => {
+        active = false;
+      };
+    }
+
+    Promise.allSettled(
+      targets.map(async ({ itemKey, lookupKey }) => {
+        const inv = await getFulfillmentInventory(lookupKey);
+        return { itemKey, inv };
+      })
+    ).then((results) => {
+      if (!active) return;
+      const nextMap = {};
+      results.forEach((res) => {
+        if (res.status === 'fulfilled' && res.value?.inv) {
+          nextMap[res.value.itemKey] = res.value.inv;
+        }
+      });
+      setStockByItemKey(nextMap);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [items]);
 
   // Voucher State
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
@@ -196,9 +237,23 @@ export const ShoppingCartPage = () => {
     }
   };
 
-  // Navigation to checkout page
-  const handleProceedToCheckout = () => {
-    if (items.length === 0) return;
+  // Navigation to checkout page (flush any pending debounced cart sync first)
+  const handleProceedToCheckout = async () => {
+    if (items.length === 0 || isProceedingToCheckout) return;
+    if (syncDebounceTimerRef.current) {
+      clearTimeout(syncDebounceTimerRef.current);
+      syncDebounceTimerRef.current = null;
+    }
+    if (getAccessToken()) {
+      setIsProceedingToCheckout(true);
+      try {
+        await syncLocalCartToBackend(items, { replaceServerCart: true });
+      } catch {
+        // CheckoutPage will retry sync on mount
+      } finally {
+        setIsProceedingToCheckout(false);
+      }
+    }
     if (window.nexusNavigate) {
       window.nexusNavigate('/checkout');
     } else {
@@ -292,6 +347,7 @@ export const ShoppingCartPage = () => {
             <div className="lg:col-span-8 space-y-6">
               <CartItemsList
                 items={items}
+                stockByItemKey={stockByItemKey}
                 onUpdateQuantity={handleUpdateQuantity}
                 onRemoveItem={handleRemoveItem}
                 onRemoveSelected={handleRemoveSelected}
@@ -384,10 +440,11 @@ export const ShoppingCartPage = () => {
                 <div>
                   <button
                     type="button"
+                    disabled={isProceedingToCheckout}
                     onClick={handleProceedToCheckout}
                     className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
                   >
-                    <span>Tiến hành thanh toán</span>
+                    <span>{isProceedingToCheckout ? 'Đang đồng bộ giỏ hàng...' : 'Tiến hành thanh toán'}</span>
                     <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
                   </button>
                 </div>

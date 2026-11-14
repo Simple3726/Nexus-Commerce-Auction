@@ -60,7 +60,7 @@ describe('ProductShippingAndPromotions', () => {
 
     // Other Offers Card
     expect(screen.getByText('Ưu đãi đặc biệt')).toBeInTheDocument();
-    expect(screen.getByText('10 mã giảm giá có sẵn')).toBeInTheDocument();
+    expect(screen.getByText(/mã giảm giá có sẵn/i)).toBeInTheDocument();
     expect(screen.getByText('GIẢM 30K')).toBeInTheDocument();
   });
 

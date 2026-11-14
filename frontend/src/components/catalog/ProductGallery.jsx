@@ -1,6 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
+import { OutOfStockWatermark } from './OutOfStockWatermark';
 
-export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
+export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOfStock = false }) => {
+  const effectiveOutOfStock = Boolean(
+    isOutOfStock ||
+      product?.stock_quantity === 0 ||
+      product?.quantity_available === 0 ||
+      product?.stock === 0 ||
+      product?.status === 'OUT_OF_STOCK'
+  );
   const rawImages = (() => {
     if (!Array.isArray(product?.images) || product.images.length === 0) return [];
     const mainOnly = product.images.filter((img) => {
@@ -159,15 +167,14 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage }) => {
       >
         {/* Top Badges Overlay */}
         <div className="absolute top-4 left-4 z-10 flex items-center gap-2 flex-wrap pointer-events-none">
-          <span className="inline-flex items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-semibold text-ink shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-            Còn hàng
-          </span>
           <span className="inline-flex items-center gap-1 bg-surface/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-medium text-muted">
             <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">verified_user</span>
             Bảo hiểm vận chuyển 100%
           </span>
         </div>
+
+        {/* Out-of-Stock Center Watermark */}
+        {effectiveOutOfStock && <OutOfStockWatermark size="lg" />}
 
         {/* Quick Action Buttons */}
         <div

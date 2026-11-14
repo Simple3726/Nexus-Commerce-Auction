@@ -16,6 +16,23 @@ const CART_STORAGE_KEY = 'nexus_cart_items';
 export const DEFAULT_CART_FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
 
+export function getCartStorageKey() {
+  if (typeof window === 'undefined') return CART_STORAGE_KEY;
+  try {
+    const userRaw =
+      window.sessionStorage?.getItem('nexus_user') ||
+      window.localStorage?.getItem('nexus_user');
+    if (userRaw) {
+      const u = JSON.parse(userRaw);
+      const uid = u.id || u.userId || u.sub;
+      if (uid) return `nexus_cart_items_${uid}`;
+    }
+  } catch {
+    // fallback
+  }
+  return CART_STORAGE_KEY;
+}
+
 /**
  * Sanitizes image URL to avoid dead blob: or empty values
  * @param {string} url
@@ -35,7 +52,18 @@ export function sanitizeCartThumbnail(url) {
 export function getCartItems() {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    const key = getCartStorageKey();
+    let raw = localStorage.getItem(key);
+    if (!raw && key !== CART_STORAGE_KEY) {
+      raw = localStorage.getItem(CART_STORAGE_KEY);
+      if (raw) {
+        try {
+          localStorage.setItem(key, raw);
+        } catch {
+          // ignore
+        }
+      }
+    }
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -54,7 +82,7 @@ export function getCartItems() {
 
     if (hasChanges) {
       try {
-        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(sanitized));
+        localStorage.setItem(key, JSON.stringify(sanitized));
       } catch {
         // ignore write error
       }
@@ -74,7 +102,11 @@ export function getCartItems() {
 export function saveCartItems(items) {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    const key = getCartStorageKey();
+    localStorage.setItem(key, JSON.stringify(items));
+    if (key !== CART_STORAGE_KEY) {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    }
     window.dispatchEvent(new CustomEvent('nexus_cart_updated', { detail: items }));
     window.dispatchEvent(new Event('storage'));
   } catch (err) {
@@ -235,6 +267,12 @@ export function addToCart(product, quantity = 1, options = {}) {
         }
         return null;
       })
+      .then((res) => {
+        if (res) {
+          // Sync server cartItemId into local cache so subsequent remove/clear operations can reach backend
+          return loadCartFromServer().catch(() => {});
+        }
+      })
       .catch(() => {
         // Ignore background sync failure; checkout sync will reconcile
       });
@@ -285,7 +323,12 @@ export function updateCartQuantity(itemId, quantity) {
   let matchedItem = null;
   const updatedItems = currentItems.map((item) => {
     const key = getCartItemKey(item);
-    const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
+    const matches =
+      key === itemId ||
+      item.cartItemId === itemId ||
+      item.serverCartItemId === itemId ||
+      String(item.id) === String(itemId) ||
+      (item.variantId && `${item.id}_${item.variantId}` === String(itemId));
     if (matches) {
       matchedItem = item;
       return { ...item, quantity: numQty };
@@ -316,7 +359,12 @@ export function removeCartItem(itemId) {
   let removedItem = null;
   const updatedItems = currentItems.filter((item) => {
     const key = getCartItemKey(item);
-    const matches = key === itemId || (!item.variantId && String(item.id) === String(itemId));
+    const matches =
+      key === itemId ||
+      item.cartItemId === itemId ||
+      item.serverCartItemId === itemId ||
+      String(item.id) === String(itemId) ||
+      (item.variantId && `${item.id}_${item.variantId}` === String(itemId));
     if (matches) removedItem = item;
     return !matches;
   });
@@ -326,8 +374,21 @@ export function removeCartItem(itemId) {
   const serverCartItemId =
     removedItem?.serverCartItemId ||
     (isValidUuid(removedItem?.cartItemId) ? removedItem.cartItemId : null);
-  if (getAccessToken() && serverCartItemId) {
-    removeCartItemApi(serverCartItemId).catch(() => {});
+  if (getAccessToken()) {
+    if (serverCartItemId) {
+      removeCartItemApi(serverCartItemId).catch(() => {});
+    } else if (removedItem?.id) {
+      getCart()
+        .then((serverCart) => {
+          const match = (serverCart?.items || []).find(
+            (si) => String(si.productId).toLowerCase() === String(removedItem.id).toLowerCase()
+          );
+          if (match?.cartItemId) {
+            removeCartItemApi(match.cartItemId).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   return updatedItems;
@@ -343,29 +404,52 @@ export function removeCartItems(itemIds = []) {
   const idSet = new Set(itemIds.map((id) => String(id)));
   const currentItems = getCartItems();
   const removedServerIds = [];
+  const removedProductIds = [];
   const updatedItems = currentItems.filter((item) => {
     const key = getCartItemKey(item);
-    const matches = idSet.has(key) || (!item.variantId && idSet.has(String(item.id)));
+    const matches =
+      idSet.has(key) ||
+      (item.cartItemId && idSet.has(item.cartItemId)) ||
+      (item.serverCartItemId && idSet.has(item.serverCartItemId)) ||
+      idSet.has(String(item.id)) ||
+      (item.variantId && idSet.has(`${item.id}_${item.variantId}`));
     if (matches) {
       const serverCartItemId =
         item?.serverCartItemId ||
         (isValidUuid(item?.cartItemId) ? item.cartItemId : null);
-      if (serverCartItemId) removedServerIds.push(serverCartItemId);
+      if (serverCartItemId) {
+        removedServerIds.push(serverCartItemId);
+      } else if (item?.id) {
+        removedProductIds.push(String(item.id).toLowerCase());
+      }
     }
     return !matches;
   });
   saveCartItems(updatedItems);
   clearCachedCheckoutIdempotencyKey();
 
-  if (getAccessToken() && removedServerIds.length > 0) {
-    removedServerIds.forEach((sid) => removeCartItemApi(sid).catch(() => {}));
+  if (getAccessToken()) {
+    if (removedServerIds.length > 0) {
+      removedServerIds.forEach((sid) => removeCartItemApi(sid).catch(() => {}));
+    }
+    if (removedProductIds.length > 0) {
+      getCart()
+        .then((serverCart) => {
+          (serverCart?.items || []).forEach((si) => {
+            if (removedProductIds.includes(String(si.productId).toLowerCase()) && si.cartItemId) {
+              removeCartItemApi(si.cartItemId).catch(() => {});
+            }
+          });
+        })
+        .catch(() => {});
+    }
   }
 
   return updatedItems;
 }
 
 /**
- * Clears all items in the cart
+ * Clears all items in the cart both locally and in backend database
  */
 export function clearCart() {
   const currentItems = getCartItems();
@@ -381,6 +465,18 @@ export function clearCart() {
         removeCartItemApi(serverCartItemId).catch(() => {});
       }
     });
+
+    getCart()
+      .then((serverCart) => {
+        if (serverCart?.items && serverCart.items.length > 0) {
+          serverCart.items.forEach((si) => {
+            if (si.cartItemId) {
+              removeCartItemApi(si.cartItemId).catch(() => {});
+            }
+          });
+        }
+      })
+      .catch(() => {});
   }
 
   return [];
@@ -436,29 +532,27 @@ async function buildCartItemFromServerLine(serverItem) {
  * Loads the authenticated buyer's cart from commerce-service (GET /api/v1/cart) and
  * mirrors it into local storage, making the database the source of truth.
  *
- * 1. Any items added while signed out are pushed to the server first.
- * 2. The server cart is then read back; local display data (name, image, variant) is reused
- *    where the product matches, otherwise resolved from catalog-service.
- * 3. Local storage is replaced with the server result so the header badge, cart page and
- *    checkout all agree.
- *
- * Falls back to the locally cached cart when signed out or when the backend is unreachable,
- * so a network failure never wipes the cart.
+ * Falls back to the locally cached cart when signed out or when the backend is unreachable.
  *
  * @returns {Promise<Array>} Cart items
  */
 export async function loadCartFromServer() {
-  const localItems = getCartItems();
-  if (!getAccessToken()) return localItems;
+  if (!getAccessToken()) return getCartItems();
 
   let serverCart;
   try {
-    await syncLocalCartToBackend(localItems);
     serverCart = await getCart();
   } catch {
-    return localItems;
+    return getCartItems();
   }
 
+  const rawServerItems = serverCart?.items || [];
+  if (rawServerItems.length === 0) {
+    saveCartItems([]);
+    return [];
+  }
+
+  const localItems = getCartItems();
   const localByProduct = new Map();
   localItems.forEach((item) => {
     const key = String(item.id || '').toLowerCase();
@@ -467,7 +561,7 @@ export async function loadCartFromServer() {
   });
 
   const items = await Promise.all(
-    serverCart.items.map(async (serverItem) => {
+    rawServerItems.map(async (serverItem) => {
       const key = String(serverItem.productId || '').toLowerCase();
       const localMatch = localByProduct.get(key)?.shift();
       if (!localMatch) return buildCartItemFromServerLine(serverItem);

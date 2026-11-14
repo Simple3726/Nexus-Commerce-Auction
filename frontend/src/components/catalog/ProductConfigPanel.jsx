@@ -143,6 +143,7 @@ export const ProductConfigPanel = ({
   selectedSecondaryId,
   onSelectSecondary,
   onSelectVariant,
+  onStockStatusChange,
 }) => {
   const [internalFinishId, setInternalFinishId] = useState(null);
   const [internalSecondaryId, setInternalSecondaryId] = useState(null);
@@ -374,9 +375,30 @@ export const ProductConfigPanel = ({
     loading: false,
   });
 
-  const displayStock = inventory.quantity_available ?? effectiveStock;
-  const isOutOfStock = displayStock !== null && displayStock === 0;
-  const clampedQuantity = (displayStock !== null && displayStock > 0) ? Math.min(quantity, displayStock) : quantity;
+  const displayStock = (inventory.quantity_available !== null && inventory.quantity_available !== undefined && inventory.quantity_available > 0)
+    ? inventory.quantity_available
+    : (effectiveStock !== null && effectiveStock !== undefined && effectiveStock > 0 ? effectiveStock : inventory.quantity_available ?? effectiveStock);
+  const isOutOfStock = displayStock !== null && displayStock === 0 && (effectiveStock === null || effectiveStock === 0);
+  const maxStock = displayStock !== null && displayStock > 0 ? displayStock : (effectiveStock !== null && effectiveStock > 0 ? effectiveStock : 99);
+  const clampedQuantity = Math.min(Math.max(1, quantity), maxStock);
+
+  useEffect(() => {
+    if (displayStock !== null && displayStock > 0) {
+      let active = true;
+      Promise.resolve().then(() => {
+        if (active) {
+          setQuantity((current) => Math.min(Math.max(1, current), displayStock));
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+  }, [displayStock]);
+
+  useEffect(() => {
+    onStockStatusChange?.(isOutOfStock);
+  }, [isOutOfStock, onStockStatusChange]);
 
   useEffect(() => {
     let isMounted = true;
@@ -849,9 +871,13 @@ export const ProductConfigPanel = ({
               <span className="text-xs font-semibold text-secondary block mt-0.5">Đang kiểm tra...</span>
             ) : isOutOfStock ? (
               <span className="text-xs sm:text-sm font-bold text-rose-600 block mt-0.5">Hết hàng</span>
-            ) : (
+            ) : displayStock !== null ? (
               <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
-                {displayStock !== null ? `${displayStock} sản phẩm có sẵn` : 'Còn hàng'}
+                {`${displayStock} sản phẩm có sẵn`}
+              </span>
+            ) : (
+              <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
+                Đang bán
               </span>
             )}
           </div>
@@ -1076,7 +1102,7 @@ export const ProductConfigPanel = ({
             <div className="flex items-center border border-[#E5E5E0] bg-white rounded-xl p-1 shadow-2xs shrink-0">
               <button
                 type="button"
-                disabled={clampedQuantity <= 1 || isOutOfStock}
+                disabled={quantity <= 1 || isOutOfStock}
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                 aria-label="Giảm số lượng"
@@ -1084,12 +1110,12 @@ export const ProductConfigPanel = ({
                 <span className="material-symbols-outlined text-[16px]">remove</span>
               </button>
               <span className="w-10 text-center text-sm font-bold text-ink tabular-nums">
-                {isOutOfStock ? 0 : quantity}
+                {isOutOfStock ? 0 : clampedQuantity}
               </span>
               <button
                 type="button"
-                disabled={isOutOfStock || (effectiveStock !== null && quantity >= effectiveStock)}
-                onClick={() => setQuantity((q) => q + 1)}
+                disabled={isOutOfStock || quantity >= maxStock}
+                onClick={() => setQuantity((q) => Math.min(q + 1, maxStock))}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                 aria-label="Tăng số lượng"
               >
@@ -1115,12 +1141,7 @@ export const ProductConfigPanel = ({
                   Chỉ còn {displayStock} sản phẩm trong kho
                 </span>
               </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                <span>Còn hàng</span>
-              </div>
-            )}
+            ) : null}
           </div>
         )}
 

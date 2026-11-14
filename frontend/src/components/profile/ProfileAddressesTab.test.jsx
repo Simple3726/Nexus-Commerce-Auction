@@ -169,6 +169,19 @@ describe('ProfileAddressesTab Component', () => {
   });
 
   it('renders Interactive Map Picker with Coordinate Preview and auto-fills address on location select', async () => {
+    vi.spyOn(userApi, 'reverseGeocode').mockResolvedValue({
+      placeId: 'geo:10.7769000,106.7009000',
+      formattedAddress: '123 Lê Lợi, Phường Bến Nghé, Thành phố Hồ Chí Minh',
+      placeName: 'Nhà hát Thành phố',
+      suggestedLabel: 'Nhà hát Thành phố',
+      streetAddress: '123 Lê Lợi',
+      ward: 'Phường Bến Nghé',
+      province: 'Thành phố Hồ Chí Minh',
+      country: 'Vietnam',
+      latitude: 10.7769,
+      longitude: 106.7009,
+      provider: 'ARCGIS',
+    });
     const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
     render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
 

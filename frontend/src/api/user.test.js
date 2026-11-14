@@ -255,4 +255,112 @@ describe('user API profile persistence', () => {
       expect(getProfileDefaultShippingAddress()).toBeNull();
     });
   });
+
+  describe('Admin User Activity Trail & Compliance Logs APIs', () => {
+    it('normalizes UserActivityLogDto correctly', async () => {
+      const { normalizeUserActivityItem } = await import('./user');
+      expect(normalizeUserActivityItem(null)).toBeNull();
+
+      const item = normalizeUserActivityItem({
+        id: 'ACT-01',
+        action: 'USER_LOGIN',
+        subText: 'Login successful via OAuth2',
+        telemetry: '14.241.112.89 • Chrome 130',
+        environment: 'Windows 11',
+        icon: 'login',
+        iconPrimary: true,
+      });
+
+      expect(item.id).toBe('ACT-01');
+      expect(item.action).toBe('USER_LOGIN');
+      expect(item.subText).toBe('Login successful via OAuth2');
+      expect(item.telemetry).toBe('14.241.112.89 • Chrome 130');
+      expect(item.icon).toBe('login');
+      expect(item.iconPrimary).toBe(true);
+    });
+
+    it('normalizes UserComplianceSummaryResponse correctly', async () => {
+      const { normalizeUserComplianceSummary } = await import('./user');
+      const empty = normalizeUserComplianceSummary(null, 'user-123');
+      expect(empty.userId).toBe('user-123');
+      expect(empty.kycDataIntegrity).toBe('Standard Tier-1 Verified');
+      expect(empty.multiAccountGraph).toBe('Negative / Clean');
+      expect(empty.fraudAiAnomaly).toBe('Very Low (02/100)');
+      expect(empty.standingBadge).toBe('No Active Sanctions • High Standing');
+      expect(empty.items).toEqual([]);
+
+      const populated = normalizeUserComplianceSummary({
+        userId: 'usr-999',
+        kycDataIntegrity: '100% Match (CCCD Verified)',
+        multiAccountGraph: 'Negative / Clean',
+        fraudAiAnomaly: 'Low (05/100)',
+        standingBadge: 'Active Good Standing',
+        trustScore: 95,
+        items: [
+          {
+            id: 'CMP-1',
+            incident: 'AML Check',
+            classification: 'TIER_1',
+            timestamp: '2026-11-12 10:00 UTC',
+            outcome: 'PASSED',
+            auditor: 'SYS',
+          },
+        ],
+      });
+
+      expect(populated.kycDataIntegrity).toBe('100% Match (CCCD Verified)');
+      expect(populated.trustScore).toBe(95);
+      expect(populated.items).toHaveLength(1);
+      expect(populated.items[0].incident).toBe('AML Check');
+    });
+
+    it('calls GET /admin/users/:id/activity-trail and returns normalized items', async () => {
+      const { getAdminUserActivityTrail } = await import('./user');
+      const client = await import('./client');
+
+      const mockTrail = [
+        {
+          id: 'act-1',
+          action: 'PASSWORD_RESET',
+          subText: 'Reset via OTP',
+          telemetry: '127.0.0.1',
+          environment: 'Web',
+          icon: 'lock_reset',
+        },
+      ];
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue(mockTrail);
+      const res = await getAdminUserActivityTrail('user-abc');
+
+      expect(requestSpy).toHaveBeenCalledWith('/admin/users/user-abc/activity-trail', {
+        method: 'GET',
+      });
+      expect(res).toHaveLength(1);
+      expect(res[0].action).toBe('PASSWORD_RESET');
+    });
+
+    it('calls GET /admin/users/:id/compliance-logs and returns normalized summary', async () => {
+      const { getAdminUserComplianceLogs } = await import('./user');
+      const client = await import('./client');
+
+      const mockCompliance = {
+        userId: 'user-abc',
+        kycDataIntegrity: '100% Match',
+        multiAccountGraph: 'Negative / Clean',
+        fraudAiAnomaly: 'Very Low (01/100)',
+        standingBadge: 'No Active Sanctions',
+        trustScore: 100,
+        items: [],
+      };
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValue({ data: mockCompliance });
+      const res = await getAdminUserComplianceLogs('user-abc');
+
+      expect(requestSpy).toHaveBeenCalledWith('/admin/users/user-abc/compliance-logs', {
+        method: 'GET',
+      });
+      expect(res.kycDataIntegrity).toBe('100% Match');
+      expect(res.fraudAiAnomaly).toBe('Very Low (01/100)');
+    });
+  });
 });

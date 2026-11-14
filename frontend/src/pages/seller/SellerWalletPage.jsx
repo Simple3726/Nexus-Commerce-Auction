@@ -528,14 +528,14 @@ export default function SellerWalletPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#FAF9F5] text-[#737373] font-semibold uppercase tracking-wider text-[11px] border-b border-[#F0ECE1]">
+                <table className="w-full text-left text-sm border-collapse">
+                  <thead className="bg-[#FAF9F5] text-[#555555] font-semibold uppercase tracking-wide text-xs border-b border-[#F0ECE1]">
                     <tr>
-                      <th className="py-3 px-4">Mã giao dịch / Thời gian</th>
-                      <th className="py-3 px-4">Phân loại</th>
-                      <th className="py-3 px-4">Mô tả / Tham chiếu</th>
-                      <th className="py-3 px-4 text-right">Biến động</th>
-                      <th className="py-3 px-4 text-right">Số dư sau GD</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Mã giao dịch / Thời gian</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Phân loại</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Mô tả / Tham chiếu</th>
+                      <th className="py-4 px-4 text-right whitespace-nowrap">Biến động</th>
+                      <th className="py-4 px-4 text-right whitespace-nowrap">Số dư sau GD</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0ECE1]">
@@ -543,17 +543,17 @@ export default function SellerWalletPage() {
                       const isPositive = tx.amount > 0
                       return (
                         <tr key={tx.id} className="hover:bg-[#FAF9F5]/70 transition-colors">
-                          <td className="py-3.5 px-4">
-                            <div className="font-mono font-medium text-[#222222]">
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <div className="tabular-nums font-semibold text-sm text-[#1A1A1A]">
                               #{tx.id ? tx.id.slice(0, 10) : '---'}
                             </div>
-                            <div className="text-[11px] text-[#737373] mt-0.5">
+                            <div className="text-xs text-[#666666] tabular-nums mt-0.5">
                               {tx.createdAt ? new Date(tx.createdAt).toLocaleString('vi-VN') : '---'}
                             </div>
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-4 px-4 whitespace-nowrap">
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
                                 tx.type === 'CREDIT' || isPositive
                                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                   : 'bg-rose-50 text-rose-700 border border-rose-200'
@@ -562,19 +562,19 @@ export default function SellerWalletPage() {
                               {tx.type === 'CREDIT' || isPositive ? '+ Thu về' : '- Chi / Rút'}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 max-w-xs">
-                            <div className="font-medium text-[#222222] truncate" title={tx.description}>
+                          <td className="py-4 px-4 max-w-xs">
+                            <div className="font-semibold text-sm text-[#1A1A1A] truncate" title={tx.description}>
                               {tx.description || tx.referenceType || 'Giao dịch ví'}
                             </div>
                             {tx.referenceId && (
-                              <div className="text-[11px] text-[#737373] font-mono mt-0.5">
+                              <div className="text-xs text-[#666666] tabular-nums mt-0.5 whitespace-nowrap">
                                 Tham chiếu: {tx.referenceId}
                               </div>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-right">
+                          <td className="py-4 px-4 text-right whitespace-nowrap">
                             <span
-                              className={`font-bold ${
+                              className={`text-[15px] font-bold tabular-nums ${
                                 isPositive ? 'text-emerald-600' : 'text-rose-600'
                               }`}
                             >
@@ -582,7 +582,7 @@ export default function SellerWalletPage() {
                               {formatVND(tx.amount)}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 text-right font-medium text-[#434343]">
+                          <td className="py-4 px-4 text-right text-[15px] font-semibold text-[#333333] tabular-nums whitespace-nowrap">
                             {tx.balanceAfter != null ? formatVND(tx.balanceAfter) : '---'}
                           </td>
                         </tr>
@@ -817,35 +817,35 @@ export default function SellerWalletPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#FAF9F5] text-[#737373] font-semibold uppercase tracking-wider text-[11px] border-b border-[#F0ECE1]">
+                <table className="w-full text-left text-sm border-collapse">
+                  <thead className="bg-[#FAF9F5] text-[#555555] font-semibold uppercase tracking-wide text-xs border-b border-[#F0ECE1]">
                     <tr>
-                      <th className="py-3 px-4">Mã yêu cầu / Ngày tạo</th>
-                      <th className="py-3 px-4">Số tiền rút</th>
-                      <th className="py-3 px-4">Thông tin thụ hưởng</th>
-                      <th className="py-3 px-4">Trạng thái</th>
-                      <th className="py-3 px-4">Ghi chú sàn</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Mã yêu cầu / Ngày tạo</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Số tiền rút</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Thông tin thụ hưởng</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Trạng thái</th>
+                      <th className="py-4 px-4 whitespace-nowrap">Ghi chú sàn</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0ECE1]">
                     {payouts.map((po) => {
                       let statusBadge = (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
                           Chờ duyệt
                         </span>
                       )
                       if (po.status === 'COMPLETED' || po.status === 'APPROVED') {
                         statusBadge = (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span className="material-symbols-outlined text-[12px]">check_circle</span>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                            <span className="material-symbols-outlined text-[13px]">check_circle</span>
                             Đã chuyển tiền
                           </span>
                         )
                       } else if (po.status === 'REJECTED') {
                         statusBadge = (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                            <span className="material-symbols-outlined text-[12px]">cancel</span>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+                            <span className="material-symbols-outlined text-[13px]">cancel</span>
                             Từ chối
                           </span>
                         )
@@ -853,27 +853,27 @@ export default function SellerWalletPage() {
 
                       return (
                         <tr key={po.id} className="hover:bg-[#FAF9F5]/70 transition-colors">
-                          <td className="py-3.5 px-4">
-                            <div className="font-mono font-medium text-[#222222]">
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <div className="tabular-nums font-semibold text-sm text-[#1A1A1A]">
                               #{po.id ? po.id.slice(0, 10) : '---'}
                             </div>
-                            <div className="text-[11px] text-[#737373] mt-0.5">
+                            <div className="text-xs text-[#666666] tabular-nums mt-0.5">
                               {po.createdAt ? new Date(po.createdAt).toLocaleString('vi-VN') : '---'}
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-sm text-[#222222]">
+                          <td className="py-4 px-4 font-bold text-[15px] text-[#1A1A1A] tabular-nums whitespace-nowrap">
                             {formatVND(po.amount)}
                           </td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-[#222222]">
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <div className="font-semibold text-sm text-[#1A1A1A] tabular-nums">
                               {po.bankCode} - {po.bankAccountNumber}
                             </div>
-                            <div className="text-[11px] text-[#737373] uppercase mt-0.5">
+                            <div className="text-xs text-[#666666] uppercase mt-0.5">
                               {po.bankAccountName || '---'}
                             </div>
                           </td>
-                          <td className="py-3.5 px-4">{statusBadge}</td>
-                          <td className="py-3.5 px-4 text-[#737373] text-[11px] max-w-xs">
+                          <td className="py-4 px-4 whitespace-nowrap">{statusBadge}</td>
+                          <td className="py-4 px-4 text-[#555555] text-[13px] max-w-xs">
                             {po.adminNote || po.rejectionReason || 'Đang xử lý theo luồng kế toán'}
                           </td>
                         </tr>

@@ -40,6 +40,7 @@ public class AuctionPaymentTimeoutJob {
     private final DomainEventPublisher eventPublisher;
     private final DatabaseTimeProvider timeProvider;
     private final TransactionTemplate transactionTemplate;
+    private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
 
     @Autowired
     public AuctionPaymentTimeoutJob(
@@ -48,7 +49,8 @@ public class AuctionPaymentTimeoutJob {
             JdbcTemplate jdbcTemplate,
             DomainEventPublisher eventPublisher,
             DatabaseTimeProvider timeProvider,
-            TransactionTemplate transactionTemplate
+            TransactionTemplate transactionTemplate,
+            @Autowired(required = false) com.nexus.auction.application.port.in.AuctionDepositUseCase depositService
     ) {
         this.auctionRepository = auctionRepository;
         this.auctionJpaRepository = auctionJpaRepository;
@@ -56,6 +58,18 @@ public class AuctionPaymentTimeoutJob {
         this.eventPublisher = eventPublisher;
         this.timeProvider = timeProvider;
         this.transactionTemplate = transactionTemplate;
+        this.depositService = depositService;
+    }
+
+    public AuctionPaymentTimeoutJob(
+            AuctionRepository auctionRepository,
+            AuctionJpaRepository auctionJpaRepository,
+            JdbcTemplate jdbcTemplate,
+            DomainEventPublisher eventPublisher,
+            DatabaseTimeProvider timeProvider,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(auctionRepository, auctionJpaRepository, jdbcTemplate, eventPublisher, timeProvider, transactionTemplate, null);
     }
 
     @Scheduled(fixedDelayString = "${nexus.worker.payment-timeout-ms:2000}")
@@ -119,6 +133,15 @@ public class AuctionPaymentTimeoutJob {
         eventPublisher.publish("AUCTION", saved.getId().toString(), AuctionPaymentTimeout.TYPE, timeoutEvent);
         log.info("Marked auction [{}] as UNPAID due to payment timeout (winner=[{}], deadline=[{}])",
                 saved.getId(), saved.getWinnerId(), saved.getPaymentDeadlineAt());
+
+        // Q3: Tịch thu cọc của người thắng quá hạn và chuyển cho seller
+        if (depositService != null && saved.isDepositRequired()) {
+            try {
+                depositService.forfeitDepositToSeller(saved.getId(), saved.getWinnerId(), saved.getSellerId(), saved.getDepositAmount());
+            } catch (Exception ex) {
+                log.error("Failed to forfeit deposit for unpaid auction {}: {}", saved.getId(), ex.getMessage());
+            }
+        }
         return true;
     }
 
