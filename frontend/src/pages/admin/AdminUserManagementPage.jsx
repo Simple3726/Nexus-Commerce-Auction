@@ -127,10 +127,12 @@ export default function AdminUserManagementPage() {
 
   // Live backend sync on mount (Supabase via user-service)
   const [loadError, setLoadError] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     let isMounted = true
     const loadUsers = async () => {
+      if (isMounted) setIsLoading(true)
       try {
         setLoadError(null)
         const res = await request('/admin/users?limit=200')
@@ -152,6 +154,8 @@ export default function AdminUserManagementPage() {
         if (isMounted) {
           setLoadError(err?.message || 'Không thể tải danh sách người dùng từ máy chủ.')
         }
+      } finally {
+        if (isMounted) setIsLoading(false)
       }
     }
 
@@ -441,6 +445,7 @@ export default function AdminUserManagementPage() {
           {/* Section 3: User Data Table */}
           <UserTable
             users={paginatedUsers}
+            isLoading={isLoading}
             selectedUserIds={selectedUserIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectUser={handleToggleSelectUser}

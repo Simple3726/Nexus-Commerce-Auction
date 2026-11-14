@@ -18,6 +18,7 @@ import com.nexus.commerce.domain.model.*;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
 import com.nexus.commerce.domain.repository.OutboxEventRepository;
+import com.nexus.commerce.domain.repository.PaymentRepository;
 import com.nexus.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,11 +34,14 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -55,6 +59,9 @@ public class OrderApplicationService {
 
     @Autowired(required = false)
     private OutboxEventRepository outboxEventRepository;
+
+    @Autowired(required = false)
+    private PaymentRepository paymentRepository;
 
     public OrderResponse placeOrder(UUID buyerId, CreateOrderRequest request) {
         return placeOrder(buyerId, request, "127.0.0.1");
@@ -211,6 +218,13 @@ public class OrderApplicationService {
                     return afterLockExisting.get();
                 }
 
+                Cart activeCart = checkout.getCartId() != null
+                        ? cartRepositoryPort.findByIdWithLock(checkout.getCartId()).orElse(null)
+                        : null;
+                if (activeCart != null) {
+                    validateCartMatchesCheckoutSnapshot(activeCart, checkout);
+                }
+
                 UUID orderId = UUID.randomUUID();
                 String orderNumber = generateOrderNumber();
                 Instant now = Instant.now();
@@ -285,12 +299,31 @@ public class OrderApplicationService {
                 checkout.markCompleted();
                 checkoutRepositoryPort.save(checkout);
 
-                if (checkout.getCartId() != null) {
-                    cartRepositoryPort.findById(checkout.getCartId()).ifPresent(cart -> {
-                        cart.markConverted();
-                        cartRepositoryPort.save(cart);
-                        log.info("Marked cart {} as CONVERTED for order {}", cart.getCartId(), saved.getOrderId());
-                    });
+                if (activeCart != null) {
+                    List<CheckoutItem> purchasedItems = checkout.getItems() != null
+                            ? checkout.getItems()
+                            : List.of();
+                    List<UUID> itemIdsToRemove = activeCart.getItems().stream()
+                            .filter(cartItem -> isPurchasedCartItem(cartItem, purchasedItems))
+                            .map(CartItem::getCartItemId)
+                            .toList();
+
+                    if (!itemIdsToRemove.isEmpty()) {
+                        activeCart.removeItemsByIds(itemIdsToRemove);
+                        for (UUID cartItemId : itemIdsToRemove) {
+                            cartRepositoryPort.deleteCartItem(cartItemId);
+                        }
+                    }
+
+                    if (activeCart.getItems().isEmpty()) {
+                        activeCart.markConverted();
+                        cartRepositoryPort.save(activeCart);
+                        log.info("Marked cart {} as CONVERTED for order {}", activeCart.getCartId(), saved.getOrderId());
+                    } else {
+                        cartRepositoryPort.save(activeCart);
+                        log.info("Removed {} purchased item(s) from cart {} for order {}; {} item(s) remain ACTIVE",
+                                itemIdsToRemove.size(), activeCart.getCartId(), saved.getOrderId(), activeCart.getItems().size());
+                    }
                 }
 
                 return saved;
@@ -367,6 +400,51 @@ public class OrderApplicationService {
         return toResponse(savedOrder, paymentUrl);
     }
 
+    private void validateCartMatchesCheckoutSnapshot(Cart cart, Checkout checkout) {
+        if (cart == null || cart.getItems() == null || cart.getItems().isEmpty()
+                || checkout == null || checkout.getItems() == null || checkout.getItems().isEmpty()) {
+            return;
+        }
+        for (CheckoutItem purchased : checkout.getItems()) {
+            CartItem matchingCartItem = cart.getItems().stream()
+                    .filter(ci -> doesCartItemMatchCheckoutItem(ci, purchased))
+                    .findFirst()
+                    .orElse(null);
+            if (matchingCartItem != null && matchingCartItem.getQuantity() != purchased.getQuantity()) {
+                log.warn("Checkout {} snapshot qty ({}) diverged from active cart qty ({}) for SKU {}. Rejecting stale checkout.",
+                        checkout.getCheckoutId(), purchased.getQuantity(), matchingCartItem.getQuantity(), purchased.getSkuId());
+                if (checkoutExpirationHelper != null) {
+                    checkoutExpirationHelper.markExpiredInSeparateTransaction(checkout.getCheckoutId());
+                }
+                throw new BusinessException(CommerceErrorCode.CHECKOUT_EXPIRED,
+                        "Cart item quantity changed after checkout was initialized. Please refresh checkout.");
+            }
+        }
+    }
+
+    private boolean isPurchasedCartItem(CartItem cartItem, List<CheckoutItem> purchasedItems) {
+        if (cartItem == null || purchasedItems == null || purchasedItems.isEmpty()) {
+            return false;
+        }
+        return purchasedItems.stream()
+                .anyMatch(purchased -> doesCartItemMatchCheckoutItem(cartItem, purchased)
+                        && cartItem.getQuantity() == purchased.getQuantity());
+    }
+
+    private boolean doesCartItemMatchCheckoutItem(CartItem cartItem, CheckoutItem purchased) {
+        if (cartItem == null || purchased == null) {
+            return false;
+        }
+        if (cartItem.getSkuId() != null && purchased.getSkuId() != null) {
+            boolean sameSku = cartItem.getSkuId().equals(purchased.getSkuId());
+            if (cartItem.getProductId() != null && purchased.getProductId() != null) {
+                return sameSku && cartItem.getProductId().equals(purchased.getProductId());
+            }
+            return sameSku;
+        }
+        return cartItem.getProductId() != null && cartItem.getProductId().equals(purchased.getProductId());
+    }
+
     private String resolvePaymentUrlForExistingOrder(Order existing, String clientIp, String paymentMethod) {
         if (!existing.isPayable()) {
             return null;
@@ -410,6 +488,33 @@ public class OrderApplicationService {
     }
 
     private OrderResponse toResponse(Order order, String paymentUrl) {
+        return toResponse(order, paymentUrl, null);
+    }
+
+    private List<OrderResponse> toResponsesBatch(List<Order> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> orderIds = orders.stream()
+                .map(Order::getOrderId)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<UUID, List<OrderStatusHistory>> historyByOrderId = Map.of();
+        if (!orderIds.isEmpty()) {
+            try {
+                historyByOrderId = orderStatusHistoryRepository.findByOrderIdIn(orderIds).stream()
+                        .collect(java.util.stream.Collectors.groupingBy(OrderStatusHistory::getOrderId));
+            } catch (Exception e) {
+                log.warn("Failed to batch-load status histories for {} orders: {}", orderIds.size(), e.getMessage());
+            }
+        }
+        final Map<UUID, List<OrderStatusHistory>> resolvedMap = historyByOrderId;
+        return orders.stream()
+                .map(o -> toResponse(o, null, resolvedMap.getOrDefault(o.getOrderId(), List.of())))
+                .toList();
+    }
+
+    private OrderResponse toResponse(Order order, String paymentUrl, List<OrderStatusHistory> preloadedHistory) {
         List<OrderItemResponse> itemResponses = order.getItems() != null
                 ? order.getItems().stream()
                 .map(item -> new OrderItemResponse(
@@ -431,7 +536,9 @@ public class OrderApplicationService {
 
         List<OrderStatusHistoryResponse> historyResponses = List.of();
         try {
-            List<OrderStatusHistory> historyList = orderStatusHistoryRepository.findByOrderId(order.getOrderId());
+            List<OrderStatusHistory> historyList = preloadedHistory != null
+                    ? preloadedHistory
+                    : orderStatusHistoryRepository.findByOrderId(order.getOrderId());
             if (historyList != null && !historyList.isEmpty()) {
                 historyResponses = historyList.stream()
                         .map(h -> {
@@ -457,6 +564,7 @@ public class OrderApplicationService {
 
         OrderReceiverDto receiver = parseReceiver(order.getShippingAddress());
         String statusLabel = order.getStatus() != null ? order.getStatus().getLabelVi() : null;
+        String paymentMethod = resolvePaymentMethod(order);
 
         return new OrderResponse(
                 order.getOrderId(),
@@ -487,8 +595,22 @@ public class OrderApplicationService {
                 order.getCompletedAt(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
-                paymentUrl
+                paymentUrl,
+                paymentMethod
         );
+    }
+
+    private String resolvePaymentMethod(Order order) {
+        if (order == null || order.getOrderId() == null || paymentRepository == null) {
+            return "COD";
+        }
+        return paymentRepository.findLatestByOrderId(order.getOrderId())
+                .map(p -> {
+                    if (p.getMethod() != null && !p.getMethod().isBlank()) return p.getMethod().trim().toUpperCase();
+                    if (p.getProvider() != null && !p.getProvider().isBlank()) return p.getProvider().trim().toUpperCase();
+                    return "COD";
+                })
+                .orElse("COD");
     }
 
     @Transactional(readOnly = true)
@@ -501,9 +623,7 @@ public class OrderApplicationService {
                 ? orderRepository.findByUserIdAndStatus(buyerId, orderStatus)
                 : orderRepository.findByUserId(buyerId);
 
-        return paginate(orders, page, limit).stream()
-                .map(o -> toResponse(o, null))
-                .toList();
+        return toResponsesBatch(paginate(orders, page, limit));
     }
 
     @Transactional(readOnly = true)
@@ -618,9 +738,7 @@ public class OrderApplicationService {
                 ? orderRepository.findBySellerIdAndStatus(sellerId, orderStatus)
                 : orderRepository.findBySellerId(sellerId);
 
-        return paginate(orders, page, limit).stream()
-                .map(o -> toResponse(o, null))
-                .toList();
+        return toResponsesBatch(paginate(orders, page, limit));
     }
 
     @Transactional

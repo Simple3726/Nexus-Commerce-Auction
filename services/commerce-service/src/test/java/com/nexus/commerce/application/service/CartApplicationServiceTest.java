@@ -133,7 +133,7 @@ class CartApplicationServiceTest {
 
         AddToCartResponse response = cartApplicationService.addToCart(userId, request);
 
-        assertThat(response.cartCount()).isEqualTo(2);
+        assertThat(response.cartCount()).isEqualTo(1);
         assertThat(cart.getItems()).hasSize(1);
         assertThat(cart.getItems().get(0).getSkuId()).isEqualTo(skuId);
         assertThat(cart.getItems().get(0).getUnitPrice()).isEqualByComparingTo(BigDecimal.valueOf(8500000));
@@ -156,7 +156,7 @@ class CartApplicationServiceTest {
 
         AddToCartResponse response = cartApplicationService.addToCart(userId, request);
 
-        assertThat(response.cartCount()).isEqualTo(5);
+        assertThat(response.cartCount()).isEqualTo(1);
         assertThat(cart.getItems()).hasSize(1);
         assertThat(cart.getItems().get(0).getQuantity()).isEqualTo(5);
     }

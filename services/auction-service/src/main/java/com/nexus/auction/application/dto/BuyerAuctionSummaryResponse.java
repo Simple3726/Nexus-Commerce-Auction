@@ -33,8 +33,41 @@ public record BuyerAuctionSummaryResponse(
         long startsInSeconds,
         boolean isLeading,
         String maskedHighestBidder,
-        Instant createdAt
+        Instant createdAt,
+        BigDecimal buyNowPrice,
+        boolean depositRequired,
+        BigDecimal depositAmount
 ) {
+    public BuyerAuctionSummaryResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            long endsInSeconds,
+            long startsInSeconds,
+            boolean isLeading,
+            String maskedHighestBidder,
+            Instant createdAt
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
+                status, visibility, startTime, endTime, endsInSeconds, startsInSeconds,
+                isLeading, maskedHighestBidder, createdAt, null, false, null
+        );
+    }
+
     public static BuyerAuctionSummaryResponse fromDomain(Auction a, UUID viewerId, Instant now) {
         if (a == null) {
             return null;
@@ -65,11 +98,19 @@ public record BuyerAuctionSummaryResponse(
                 startsInSec,
                 leading,
                 maskedBidder,
-                a.getCreatedAt()
+                a.getCreatedAt(),
+                a.getBuyNowPrice(),
+                a.isDepositRequired(),
+                a.getDepositAmount()
         );
     }
 
     // Frontend compatibility aliases
+    @JsonProperty("currentBid")
+    public BigDecimal currentBid() {
+        return currentPrice;
+    }
+
     @JsonProperty("title")
     public String title() {
         return productName;
@@ -80,9 +121,18 @@ public record BuyerAuctionSummaryResponse(
         return imageUrl;
     }
 
-    @JsonProperty("currentBid")
-    public BigDecimal currentBid() {
-        return currentPrice;
+    @JsonProperty("min_next_bid")
+    public BigDecimal minNextBid() {
+        return minimumNextBid;
+    }
+
+    @JsonProperty("ends_in_ms")
+    public long endsInMs() {
+        return endsInSeconds * 1000L;
+    }
+
+    @JsonProperty("is_winning")
+    public boolean isWinning() {
+        return isLeading;
     }
 }
-

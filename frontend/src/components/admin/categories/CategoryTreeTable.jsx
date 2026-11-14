@@ -140,7 +140,7 @@ export default function CategoryTreeTable({
                       ? 'text-[#222222] text-sm'
                       : isLevel2
                       ? 'text-[#222222] text-sm font-medium'
-                      : 'text-[#222222] text-xs font-normal'
+                      : 'text-[#222222] text-[13px] font-normal'
                   }`}
                   onClick={() => onEditCategory(cat)}
                 >
@@ -149,7 +149,7 @@ export default function CategoryTreeTable({
 
                 {/* Level badge */}
                 <span
-                  className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                  className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                     isLevel1
                       ? 'bg-surface-container text-[#434343]'
                       : isLevel2
@@ -160,15 +160,15 @@ export default function CategoryTreeTable({
                   {isLevel1 ? 'Danh mục gốc' : isLevel2 ? 'Nhóm danh mục' : 'Nhánh chi tiết'}
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-[#434343] truncate">{cat.slug}</span>
+              <span className="tabular-nums text-xs text-[#666666] truncate">{cat.slug}</span>
             </div>
           </div>
         </td>
 
         {/* Depth Badge */}
-        <td className="py-3 px-4">
+        <td className="py-3 px-4 whitespace-nowrap">
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+            className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold ${
               isLevel1
                 ? 'bg-surface-container text-[#222222]'
                 : isLevel2
@@ -181,26 +181,26 @@ export default function CategoryTreeTable({
         </td>
 
         {/* Assigned SKUs */}
-        <td className="py-3 px-4 text-right">
+        <td className="py-3 px-4 text-right whitespace-nowrap">
           <span
-            className={`font-mono font-semibold ${
-              cat.skus > 0 ? 'text-[#222222]' : 'text-surface-tint'
+            className={`tabular-nums text-sm font-bold ${
+              cat.skus > 0 ? 'text-[#222222]' : 'text-[#555555]'
             }`}
           >
             {typeof cat.skus === 'number'
-              ? cat.skus.toLocaleString()
+              ? cat.skus.toLocaleString('vi-VN')
               : cat.skusFormatted || cat.skus || 0}
           </span>
-          <span className="text-xs text-[#434343] block">
+          <span className="text-xs text-[#666666] ml-1">
             {cat.skus > 0 ? 'sản phẩm' : 'trống'}
           </span>
         </td>
 
         {/* Governance & Deletion Rule */}
-        <td className="py-3 px-4">
+        <td className="py-3.5 px-4 whitespace-nowrap">
           {cat.locked ? (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-surface-container text-[#434343]">
-              <span className="material-symbols-outlined text-[14px] text-[#434343]">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap bg-surface-container text-[#434343]">
+              <span className="material-symbols-outlined text-[15px] text-[#434343]">
                 lock
               </span>
               <span>
@@ -212,8 +212,8 @@ export default function CategoryTreeTable({
               </span>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <span className="material-symbols-outlined text-[14px] text-emerald-700">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <span className="material-symbols-outlined text-[15px] text-emerald-700">
                 lock_open
               </span>
               <span>Trống • Có thể xóa</span>
@@ -222,8 +222,8 @@ export default function CategoryTreeTable({
         </td>
 
         {/* Order */}
-        <td className="py-3 px-4 text-center">
-          <span className="font-mono text-xs text-[#434343]">{cat.order}</span>
+        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+          <span className="tabular-nums text-sm font-semibold text-[#434343]">{cat.order}</span>
         </td>
 
         {/* Actions */}
@@ -318,12 +318,12 @@ export default function CategoryTreeTable({
                   className="w-4 h-4 rounded text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3 px-4 min-w-[340px]">Tên Danh Mục &amp; Đường Dẫn</th>
-              <th className="py-3 px-4 w-28">Cấp Độ</th>
-              <th className="py-3 px-4 w-36 text-right">Sản Phẩm (SKU)</th>
-              <th className="py-3 px-4 w-60">Trạng Thái &amp; Quy Tắc Xóa</th>
-              <th className="py-3 px-4 w-20 text-center">Thứ Tự</th>
-              <th className="py-3 px-4 w-32 text-right">Thao Tác</th>
+              <th className="py-4 px-4 min-w-[340px] whitespace-nowrap">Tên Danh Mục &amp; Đường Dẫn</th>
+              <th className="py-4 px-4 min-w-[110px] whitespace-nowrap">Cấp Độ</th>
+              <th className="py-4 px-4 min-w-[150px] text-right whitespace-nowrap">Sản Phẩm (SKU)</th>
+              <th className="py-4 px-4 min-w-[230px] whitespace-nowrap">Trạng Thái &amp; Quy Tắc Xóa</th>
+              <th className="py-4 px-4 min-w-[90px] text-center whitespace-nowrap">Thứ Tự</th>
+              <th className="py-4 px-4 min-w-[130px] text-right whitespace-nowrap">Thao Tác</th>
             </tr>
           </thead>
 

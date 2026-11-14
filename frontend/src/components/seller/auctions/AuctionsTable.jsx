@@ -84,16 +84,16 @@ export function AuctionsTable({
         >
           <thead>
             <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] sm:text-xs font-semibold text-[#52525B] uppercase tracking-wider">
-              <th scope="col" className="py-3.5 px-4 font-semibold">Lô &amp; Sản phẩm</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Giá đặt hiện tại / Mức giá</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Hoạt động trả giá</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Thời gian còn lại</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Trạng thái</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold">Người dẫn đầu</th>
-              <th scope="col" className="py-3.5 px-4 font-semibold text-right">Thao tác</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Lô &amp; Sản phẩm</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Giá đặt hiện tại / Mức giá</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Hoạt động trả giá</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Thời gian còn lại</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Trạng thái</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold whitespace-nowrap">Người dẫn đầu</th>
+              <th scope="col" className="py-3.5 px-4 font-semibold text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E5E2DA] text-xs sm:text-sm">
+          <tbody className="divide-y divide-[#E5E2DA] text-sm">
             {auctions.map((lot) => {
               const adjustedSeconds = Math.max(0, (lot.timeRemainingSeconds || 0) - ticker)
               const isEndingSoon = lot.status === 'LIVE' && adjustedSeconds < 3600
@@ -144,12 +144,29 @@ export function AuctionsTable({
                         <span className="text-[11px] text-[#52525B] font-mono block">
                           SKU: {lot.sku}
                         </span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          {lot.buyNowPrice > 0 && (
+                            <span className="text-[10px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">
+                              Mua ngay
+                            </span>
+                          )}
+                          {lot.depositRequired && (
+                            <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                              Cần cọc
+                            </span>
+                          )}
+                          {lot.endedByBuyNow && (
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
+                              Chốt Mua ngay
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </td>
 
                   {/* Pricing Details */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'UPCOMING' ? (
                       <div>
                         <span className="text-[11px] text-[#52525B] block">Giá khởi điểm</span>
@@ -208,7 +225,7 @@ export function AuctionsTable({
                   </td>
 
                   {/* Time Remaining */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'LIVE' ? (
                       <div className="space-y-0.5">
                         <div
@@ -250,7 +267,7 @@ export function AuctionsTable({
                   </td>
 
                   {/* Status Badge */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'LIVE' ? (
                       <Badge variant="success" className="gap-1.5 font-semibold">
                         <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />

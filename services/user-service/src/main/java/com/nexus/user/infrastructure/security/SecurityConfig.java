@@ -80,9 +80,21 @@ public class SecurityConfig {
     @Bean
     public KeyPair rsaKeyPair() {
         try {
+            java.io.File keyFile = new java.io.File(System.getProperty("java.io.tmpdir"), "nexus-dev-rsa.key");
+            if (keyFile.exists()) {
+                try (java.io.ObjectInputStream ois = new java.io.ObjectInputStream(new java.io.FileInputStream(keyFile))) {
+                    return (KeyPair) ois.readObject();
+                } catch (Exception ex) {
+                    // fall through and regenerate
+                }
+            }
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);         // 2048-bit là minimum an toàn
-            return generator.generateKeyPair();
+            KeyPair pair = generator.generateKeyPair();
+            try (java.io.ObjectOutputStream oos = new java.io.ObjectOutputStream(new java.io.FileOutputStream(keyFile))) {
+                oos.writeObject(pair);
+            } catch (Exception ignored) {}
+            return pair;
         } catch (Exception e) {
             throw new IllegalStateException("Failed to generate RSA KeyPair", e);
         }

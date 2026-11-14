@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,7 +46,7 @@ class CartDomainTest {
         assertThat(item.getUnitPrice()).isEqualByComparingTo(BigDecimal.valueOf(100000));
         assertThat(item.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(200000));
         assertThat(cart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(200000));
-        assertThat(cart.getCartCount()).isEqualTo(2);
+        assertThat(cart.getCartCount()).isEqualTo(1);
     }
 
     @Test
@@ -64,7 +65,7 @@ class CartDomainTest {
         assertThat(item.getQuantity()).isEqualTo(5);
         assertThat(item.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(750000));
         assertThat(cart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(750000));
-        assertThat(cart.getCartCount()).isEqualTo(5);
+        assertThat(cart.getCartCount()).isEqualTo(1);
     }
 
     @Test
@@ -95,7 +96,7 @@ class CartDomainTest {
         assertThat(item.getQuantity()).isEqualTo(4);
         assertThat(item.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(1000000));
         assertThat(cart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(1000000));
-        assertThat(cart.getCartCount()).isEqualTo(4);
+        assertThat(cart.getCartCount()).isEqualTo(1);
     }
 
     @Test
@@ -115,7 +116,7 @@ class CartDomainTest {
         CartItem item1 = cart.addItem(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2, BigDecimal.valueOf(100000));
         CartItem item2 = cart.addItem(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, BigDecimal.valueOf(50000));
 
-        assertThat(cart.getCartCount()).isEqualTo(3);
+        assertThat(cart.getCartCount()).isEqualTo(2);
         assertThat(cart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(250000));
 
         cart.removeItem(item1.getCartItemId());
@@ -162,5 +163,43 @@ class CartDomainTest {
         assertThatThrownBy(cart::markConverted)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Cannot convert cart in status: EXPIRED");
+    }
+
+    @Test
+    @DisplayName("getCartCount counts distinct productIds even with multiple SKUs and quantities")
+    void getCartCount_multiSkuSameProduct_countsDistinctProducts() {
+        Cart cart = Cart.createNewActive(UUID.randomUUID());
+        UUID productA = UUID.randomUUID();
+        UUID productB = UUID.randomUUID();
+
+        CartItem aSku1 = cart.addItem(productA, UUID.randomUUID(), UUID.randomUUID(), 2, BigDecimal.valueOf(100000));
+        CartItem aSku2 = cart.addItem(productA, UUID.randomUUID(), UUID.randomUUID(), 5, BigDecimal.valueOf(120000));
+        cart.addItem(productB, UUID.randomUUID(), UUID.randomUUID(), 3, BigDecimal.valueOf(200000));
+
+        assertThat(cart.getItems()).hasSize(3);
+        assertThat(cart.getCartCount()).isEqualTo(2);
+
+        cart.removeItem(aSku1.getCartItemId());
+        assertThat(cart.getCartCount()).isEqualTo(2);
+
+        cart.removeItem(aSku2.getCartItemId());
+        assertThat(cart.getCartCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("removeItemsByIds removes only purchased items and keeps remaining items and totals accurate")
+    void removeItemsByIds_removesOnlyTargetedItems() {
+        Cart cart = Cart.createNewActive(UUID.randomUUID());
+        CartItem itemA = cart.addItem(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 2, BigDecimal.valueOf(100000));
+        CartItem itemB = cart.addItem(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 3, BigDecimal.valueOf(150000));
+
+        boolean removed = cart.removeItemsByIds(List.of(itemA.getCartItemId()));
+
+        assertThat(removed).isTrue();
+        assertThat(cart.getItems()).hasSize(1);
+        assertThat(cart.getItems().get(0).getCartItemId()).isEqualTo(itemB.getCartItemId());
+        assertThat(cart.getItems().get(0).getQuantity()).isEqualTo(3);
+        assertThat(cart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(450000));
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.ACTIVE);
     }
 }

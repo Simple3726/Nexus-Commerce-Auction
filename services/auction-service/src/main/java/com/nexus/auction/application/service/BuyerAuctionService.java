@@ -50,12 +50,23 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
     private final AuctionRepository auctions;
     private final BidRepository bids;
     private final Clock clock;
+    private final com.nexus.auction.application.port.out.AuctionDepositRepository depositRepository;
 
     @Autowired
-    public BuyerAuctionService(AuctionRepository auctions, BidRepository bids, Clock clock) {
+    public BuyerAuctionService(
+            AuctionRepository auctions,
+            BidRepository bids,
+            Clock clock,
+            @Autowired(required = false) com.nexus.auction.application.port.out.AuctionDepositRepository depositRepository
+    ) {
         this.auctions = auctions;
         this.bids = bids;
         this.clock = clock;
+        this.depositRepository = depositRepository;
+    }
+
+    public BuyerAuctionService(AuctionRepository auctions, BidRepository bids, Clock clock) {
+        this(auctions, bids, clock, null);
     }
 
     @Override
@@ -116,7 +127,14 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
         boolean isParticipating = viewerId != null && bids.existsByAuctionIdAndBidderId(auctionId, viewerId);
         Instant now = clock.instant();
 
-        return BuyerAuctionDetailResponse.fromDomain(auction, viewerId, isParticipating, recentBids, now);
+        String depositStatus = "NONE";
+        if (auction.isDepositRequired() && viewerId != null && depositRepository != null) {
+            depositStatus = depositRepository.findByAuctionIdAndBidderId(auctionId, viewerId)
+                    .map(d -> d.getStatus().name())
+                    .orElse("NONE");
+        }
+
+        return BuyerAuctionDetailResponse.fromDomain(auction, viewerId, isParticipating, recentBids, depositStatus, now);
     }
 
     @Override

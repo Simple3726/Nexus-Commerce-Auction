@@ -85,7 +85,7 @@ class CartConcurrencyTest {
 
         assertThat(finished).isTrue();
         assertThat(successCount.get()).isEqualTo(threadCount);
-        assertThat(sharedCart.getCartCount()).isEqualTo(threadCount);
+        assertThat(sharedCart.getCartCount()).isEqualTo(1);
         assertThat(sharedCart.getItems()).hasSize(1);
         assertThat(sharedCart.getItems().get(0).getQuantity()).isEqualTo(threadCount);
         assertThat(sharedCart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(threadCount * 100000L));

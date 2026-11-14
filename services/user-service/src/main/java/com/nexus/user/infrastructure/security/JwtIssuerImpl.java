@@ -37,6 +37,9 @@ public class JwtIssuerImpl implements JwtIssuer {
     // TTL mặc định của Refresh Token: 7 ngày (đồng bộ với Use Case Spec)
     private static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(7);
 
+    // In-memory fallback for local dev when Redis is not running
+    private static final java.util.Map<String, String> localRefreshTokenStore = new java.util.concurrent.ConcurrentHashMap<>();
+
     // Dependencies
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JwtIssuerImpl.class);
     private final JwtEncoder          jwtEncoder;         // Nimbus – ký JWT bằng RSA Private Key
@@ -146,6 +149,10 @@ public class JwtIssuerImpl implements JwtIssuer {
         }
 
         if (storedValue == null) {
+            storedValue = localRefreshTokenStore.get(refreshToken);
+        }
+
+        if (storedValue == null) {
             // Token không tìm thấy trong Redis = đã hết hạn hoặc đã bị thu hồi
             throw new BusinessException(UserErrorCode.USR_INVALID_REFRESH_TOKEN);
         }
@@ -188,6 +195,7 @@ public class JwtIssuerImpl implements JwtIssuer {
      */
     @Override
     public void revoke(String refreshToken) {
+        localRefreshTokenStore.remove(refreshToken);
         // Xóa key khỏi Redis. Nếu token không tồn tại (đã hết hạn) → không làm gì thêm.
         try {
             redisTemplate.delete(RT_PREFIX + refreshToken);
@@ -215,6 +223,7 @@ public class JwtIssuerImpl implements JwtIssuer {
         String redisKey     = RT_PREFIX + refreshToken;
         String redisValue   = userId.toString() + ":" + role;
 
+        localRefreshTokenStore.put(refreshToken, redisValue);
         try {
             redisTemplate.opsForValue().set(redisKey, redisValue, REFRESH_TOKEN_TTL);
         } catch (Exception e) {
