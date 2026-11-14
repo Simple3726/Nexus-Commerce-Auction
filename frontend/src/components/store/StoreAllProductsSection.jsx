@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { ProductCard } from '../catalog/ProductCard';
 import { Card } from '../ui/card';
 import { Button } from '../ui/button';
@@ -27,6 +27,14 @@ export const StoreAllProductsSection = ({
   const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'newest' | 'bestseller' | 'price_asc' | 'price_desc'
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 16; // 4 rows of 4 columns
+  const productsTopRef = useRef(null);
+
+  const handlePageChange = (nextPage) => {
+    setCurrentPage((prev) =>
+      typeof nextPage === 'function' ? nextPage(prev) : nextPage
+    );
+    productsTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
 
   // Reset pagination directly during render when category selection changes
   if (activeCategory !== prevActiveCategory) {
@@ -196,7 +204,7 @@ export const StoreAllProductsSection = ({
       </Card>
 
       {/* Right Column: Toolbar + Product Grid + Pagination (9 columns on lg) */}
-      <main className="lg:col-span-9 space-y-4">
+      <main ref={productsTopRef} className="lg:col-span-9 space-y-4 scroll-mt-24">
         {/* Toolbar: Sắp xếp theo */}
         <div className="bg-surface-container-low p-3 rounded-xl border border-surface-container-high flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 flex-wrap">
@@ -357,7 +365,7 @@ export const StoreAllProductsSection = ({
               variant="outline"
               size="icon"
               disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onClick={() => handlePageChange((p) => Math.max(1, p - 1))}
               className="w-8 h-8 rounded-lg border-surface-container-high bg-surface-container-lowest text-secondary hover:bg-surface-container disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">chevron_left</span>
@@ -369,7 +377,7 @@ export const StoreAllProductsSection = ({
                 type="button"
                 variant={currentPage === pageNumber ? 'default' : 'outline'}
                 size="sm"
-                onClick={() => setCurrentPage(pageNumber)}
+                onClick={() => handlePageChange(pageNumber)}
                 className={`w-8 h-8 p-0 rounded-lg font-medium cursor-pointer transition-colors ${
                   currentPage === pageNumber
                     ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
@@ -385,7 +393,7 @@ export const StoreAllProductsSection = ({
               variant="outline"
               size="icon"
               disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => handlePageChange((p) => Math.min(totalPages, p + 1))}
               className="w-8 h-8 rounded-lg border-surface-container-high bg-surface-container-lowest text-secondary hover:bg-surface-container disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">chevron_right</span>
