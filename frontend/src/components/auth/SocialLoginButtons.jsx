@@ -47,7 +47,7 @@ function SocialLoginButtons({ onError = null }) {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
   const [isFbLoading, setIsFbLoading] = useState(false)
   const [internalError, setInternalError] = useState(null)
-  const googleBtnContainerRef = useRef(null)
+  const googleTokenClientRef = useRef(null)
 
   const googleClientId =
     import.meta.env.VITE_GOOGLE_CLIENT_ID ||
@@ -58,15 +58,15 @@ function SocialLoginButtons({ onError = null }) {
     '4557969894522215'
 
   // Common authentication flow for all OAuth2 providers
-  const handleSocialAuthSuccess = useCallback(async (provider, authToken) => {
+  const handleSocialAuthSuccess = useCallback(async (provider, authToken, extraProfile = {}) => {
     if (!authToken) return
     setInternalError(null)
 
     try {
       // Decode provider credential (e.g. Google ID Token) upfront to immediately grab real name & picture
-      let initialSocialName = null
-      let initialSocialAvatar = null
-      if (authToken) {
+      let initialSocialName = extraProfile?.name || null
+      let initialSocialAvatar = extraProfile?.avatar || null
+      if (authToken && !initialSocialName) {
         try {
           const rawParts = authToken.split('.')
           if (rawParts.length >= 2) {
@@ -89,7 +89,7 @@ function SocialLoginButtons({ onError = null }) {
         }
       }
 
-      // Gửi token (Google ID Token hoặc Facebook User Access Token) xuống backend user-service
+      // Gửi token (Google ID Token / Access Token hoặc Facebook Access Token) xuống backend user-service
       const result = await authApi.socialLogin({
         provider: provider.toUpperCase(),
         token: authToken,
@@ -243,42 +243,62 @@ function SocialLoginButtons({ onError = null }) {
     }
   }, [onError])
 
-  // 1. Google GIS Init
+  // 1. Google OAuth2 Token Client Init (Mở popup "Chọn tài khoản" - Account Chooser)
   useEffect(() => {
     if (typeof window === 'undefined') return
 
     const initializeGsi = () => {
-      if (!window.google?.accounts?.id || !googleClientId) return
+      if (!window.google?.accounts?.oauth2 || !googleClientId) return
 
       try {
-        window.google.accounts.id.initialize({
+        googleTokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
           client_id: googleClientId,
-          callback: (res) => {
-            if (res?.credential) {
+          scope: 'openid email profile',
+          prompt: 'select_account',
+          callback: async (tokenResponse) => {
+            if (tokenResponse?.error) {
+              console.warn('Google login popup closed or error:', tokenResponse.error)
+              setIsGoogleLoading(false)
+              if (tokenResponse.error !== 'access_denied') {
+                const errorMsg = `Đăng nhập Google thất bại: ${tokenResponse.error}`
+                setInternalError(errorMsg)
+                onError?.(errorMsg)
+              }
+              return
+            }
+
+            if (tokenResponse?.access_token) {
               setIsGoogleLoading(true)
-              handleSocialAuthSuccess('GOOGLE', res.credential)
-                .catch(() => {})
-                .finally(() => setIsGoogleLoading(false))
+              try {
+                let initialName = null
+                let initialAvatar = null
+                try {
+                  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                    headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+                  })
+                  if (res.ok) {
+                    const profileData = await res.json()
+                    initialName = profileData.name || profileData.given_name
+                    initialAvatar = profileData.picture
+                  }
+                } catch (e) {
+                  console.warn('Pre-fetch Google userinfo skipped:', e)
+                }
+
+                await handleSocialAuthSuccess('GOOGLE', tokenResponse.access_token, {
+                  name: initialName,
+                  avatar: initialAvatar,
+                })
+              } catch (err) {
+                console.error('Google social auth success handler failed:', err)
+              } finally {
+                setIsGoogleLoading(false)
+              }
             }
           },
-          auto_select: false,
-          cancel_on_tap_outside: true,
         })
-
-        if (googleBtnContainerRef.current) {
-          googleBtnContainerRef.current.innerHTML = ''
-          window.google.accounts.id.renderButton(googleBtnContainerRef.current, {
-            theme: 'outline',
-            size: 'large',
-            type: 'standard',
-            shape: 'rectangular',
-            logo_alignment: 'left',
-            locale: 'vi',
-            width: googleBtnContainerRef.current.offsetWidth || 180,
-          })
-        }
       } catch (e) {
-        console.warn('Google GSI init failed:', e)
+        console.warn('Google OAuth2 initTokenClient failed:', e)
       }
     }
 
@@ -292,10 +312,10 @@ function SocialLoginButtons({ onError = null }) {
       script.defer = true
       script.onload = initializeGsi
       document.body.appendChild(script)
-    } else if (window.google?.accounts?.id) {
+    } else if (window.google?.accounts?.oauth2) {
       initializeGsi()
     }
-  }, [googleClientId, handleSocialAuthSuccess])
+  }, [googleClientId, handleSocialAuthSuccess, onError])
 
   // 2. Facebook SDK Init
   useEffect(() => {
@@ -338,60 +358,79 @@ function SocialLoginButtons({ onError = null }) {
     (typeof globalThis !== 'undefined' && globalThis.process?.env?.NODE_ENV === 'test') ||
     (typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test')
 
-  const handleGoogleManualClick = async () => {
+  const handleGoogleClick = () => {
     setInternalError(null)
-    const isLocalhost =
-      !isTestEnv &&
-      typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' ||
-        window.location.hostname === '127.0.0.1' ||
-        window.location.hostname.includes('192.168.'))
 
-    if (window.google?.accounts?.id) {
-      try {
-        window.google.accounts.id.prompt(async (notification) => {
-          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-            console.info('Google One-Tap dismissed or origin not allowed, fallback to dev login')
-            if (isLocalhost) {
+    if (isTestEnv && !window.google?.accounts?.oauth2) {
+      setIsGoogleLoading(true)
+      handleSocialAuthSuccess('GOOGLE', 'mock-google-token')
+        .catch(() => {})
+        .finally(() => setIsGoogleLoading(false))
+      return
+    }
+
+    if (!window.google?.accounts?.oauth2) {
+      const msg = 'Google OAuth đang tải hoặc bị chặn. Vui lòng thử lại sau vài giây.'
+      setInternalError(msg)
+      onError?.(msg)
+      return
+    }
+
+    try {
+      if (!googleTokenClientRef.current) {
+        googleTokenClientRef.current = window.google.accounts.oauth2.initTokenClient({
+          client_id: googleClientId,
+          scope: 'openid email profile',
+          prompt: 'select_account',
+          callback: async (tokenResponse) => {
+            if (tokenResponse?.error) {
+              console.warn('Google login popup error/dismissed:', tokenResponse.error)
+              setIsGoogleLoading(false)
+              if (tokenResponse.error !== 'access_denied') {
+                const msg = `Đăng nhập Google thất bại: ${tokenResponse.error}`
+                setInternalError(msg)
+                onError?.(msg)
+              }
+              return
+            }
+
+            if (tokenResponse?.access_token) {
               setIsGoogleLoading(true)
               try {
-                await handleSocialAuthSuccess('GOOGLE', 'dev-mock-google')
-              } catch (e) {
-                console.warn('Dev mock google login failed:', e)
+                let initialName = null
+                let initialAvatar = null
+                try {
+                  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                    headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+                  })
+                  if (res.ok) {
+                    const profileData = await res.json()
+                    initialName = profileData.name || profileData.given_name
+                    initialAvatar = profileData.picture
+                  }
+                } catch (e) {
+                  console.warn('Pre-fetch Google userinfo skipped:', e)
+                }
+
+                await handleSocialAuthSuccess('GOOGLE', tokenResponse.access_token, {
+                  name: initialName,
+                  avatar: initialAvatar,
+                })
+              } catch (err) {
+                console.error('Google social auth success handler failed:', err)
               } finally {
                 setIsGoogleLoading(false)
               }
-            } else {
-              const reason = notification.getNotDisplayedReason?.() || notification.getSkippedReason?.() || ''
-              setInternalError(
-                `Google OAuth yêu cầu khai báo http://localhost:5173 trên Google Cloud Console. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.${reason ? ` (${reason})` : ''}`
-              )
             }
-          }
+          },
         })
-      } catch (err) {
-        console.warn('Google prompt error:', err)
-        if (isLocalhost) {
-          setIsGoogleLoading(true)
-          try {
-            await handleSocialAuthSuccess('GOOGLE', 'dev-mock-google')
-          } finally {
-            setIsGoogleLoading(false)
-          }
-        } else {
-          setInternalError('Không thể mở cửa sổ đăng nhập Google. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
-        }
       }
-    } else if (isLocalhost) {
-      // Local dev fallback when Google GSI script is blocked or offline
-      setIsGoogleLoading(true)
-      try {
-        await handleSocialAuthSuccess('GOOGLE', 'dev-mock-google')
-      } finally {
-        setIsGoogleLoading(false)
-      }
-    } else {
-      setInternalError('Google OAuth chưa sẵn sàng hoặc bị chặn. Bạn vui lòng đăng nhập bằng Email/Mật khẩu bên dưới.')
+
+      // Mở Popup "Chọn tài khoản" Google OAuth (prompt: 'select_account' đảm bảo luôn hiện popup chọn tài khoản)
+      googleTokenClientRef.current.requestAccessToken({ prompt: 'select_account' })
+    } catch (err) {
+      console.error('Google popup request error:', err)
+      setInternalError('Không thể mở cửa sổ đăng nhập Google. Vui lòng thử lại.')
     }
   }
 
@@ -473,30 +512,21 @@ function SocialLoginButtons({ onError = null }) {
     <div className="w-full space-y-2">
       {/* Side-by-side single row for Google and Facebook logo buttons */}
       <div className="grid grid-cols-2 gap-3 w-full">
-        {/* Google Logo Button */}
-        <div className="relative w-full">
-          {/* Invisible overlay for official Google GIS button to capture clicks */}
-          <div
-            ref={googleBtnContainerRef}
-            className="absolute inset-0 opacity-0 overflow-hidden pointer-events-none z-0 w-full h-full flex items-center justify-center [&>div]:w-full [&>div]:h-full [&_iframe]:w-full [&_iframe]:h-full"
-            title="Đăng nhập bằng Google"
-          />
-
-          <button
-            type="button"
-            disabled={isAnyLoading}
-            onClick={handleGoogleManualClick}
-            title="Google"
-            aria-label="Đăng nhập bằng Google"
-            className="relative z-10 flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-          >
-            {isGoogleLoading ? (
-              <div className="size-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#4285F4]" />
-            ) : (
-              <GoogleIcon className="size-5" />
-            )}
-          </button>
-        </div>
+        {/* Google Logo Button (Mở popup "Chọn tài khoản") */}
+        <button
+          type="button"
+          disabled={isAnyLoading}
+          onClick={handleGoogleClick}
+          title="Google"
+          aria-label="Đăng nhập bằng Google"
+          className="flex w-full h-11 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white p-2.5 shadow-xs transition-all hover:bg-[#FAF9F5] hover:border-[#D5D2CA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+        >
+          {isGoogleLoading ? (
+            <div className="size-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#4285F4]" />
+          ) : (
+            <GoogleIcon className="size-5" />
+          )}
+        </button>
 
         {/* Facebook Logo Button */}
         <button
