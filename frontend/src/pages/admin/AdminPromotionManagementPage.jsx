@@ -22,7 +22,6 @@ export default function AdminPromotionManagementPage() {
   // Load promotions on mount
   useEffect(() => {
     let isMounted = true
-    setIsLoading(true)
     fetchAdminPromotions()
       .then((data) => {
         if (isMounted && Array.isArray(data)) {

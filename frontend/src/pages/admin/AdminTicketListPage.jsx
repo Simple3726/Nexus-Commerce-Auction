@@ -21,7 +21,6 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
 
   useEffect(() => {
     let isCancelled = false
-    setIsLoading(true)
     fetchAdminTickets()
       .then((data) => {
         if (!isCancelled && Array.isArray(data) && data.length > 0) {

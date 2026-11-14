@@ -159,6 +159,12 @@ export function SellerOrdersPage({ initialOrders } = {}) {
     calculateSellerOrderStats(Array.isArray(initialOrders) ? initialOrders : [])
   );
 
+  // Modals & Drawer state
+  const [drawerOrder, setDrawerOrder] = useState(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [labelOrder, setLabelOrder] = useState(null);
+  const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
+
   const loadOrders = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -198,12 +204,6 @@ export function SellerOrdersPage({ initialOrders } = {}) {
 
   // Multi-select state
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
-
-  // Modals & Drawer state
-  const [drawerOrder, setDrawerOrder] = useState(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [labelOrder, setLabelOrder] = useState(null);
-  const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
 
   // Toast notification state
   const [toastMessage, setToastMessage] = useState(null);

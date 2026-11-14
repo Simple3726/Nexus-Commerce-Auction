@@ -231,7 +231,13 @@ export default function AdminProductManagementPage() {
   }, [filteredProducts, safeCurrentPage, rowsPerPage])
 
   useEffect(() => {
-    setCurrentPage(1)
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) setCurrentPage(1)
+    })
+    return () => {
+      active = false
+    }
   }, [searchQuery, categoryFilter, statusFilter, typeFilter, rowsPerPage])
 
   const handleToggleSelectAll = () => {

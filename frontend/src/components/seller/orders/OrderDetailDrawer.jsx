@@ -34,22 +34,27 @@ export function OrderDetailDrawer({
   const [copiedTracking, setCopiedTracking] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
     if (!isOpen || !order?.id) {
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setRemoteShipment(null);
+        setActionError('');
+        setActionSuccess('');
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    // Reset sạch state của đơn hàng trước đó khi chuyển sang xem đơn mới
+    Promise.resolve().then(() => {
+      if (!active) return;
       setRemoteShipment(null);
       setActionError('');
       setActionSuccess('');
-      return;
-    }
-
-    let active = true;
-
-    // Reset sạch state của đơn hàng trước đó khi chuyển sang xem đơn mới
-    setRemoteShipment(null);
-    setActionError('');
-    setActionSuccess('');
-
-    Promise.resolve().then(() => {
-      if (active) setLoadingShipment(true);
+      setLoadingShipment(true);
     });
 
     getSellerShipment(order.id)
