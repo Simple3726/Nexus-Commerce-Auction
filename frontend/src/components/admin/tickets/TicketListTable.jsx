@@ -1,5 +1,6 @@
 export default function TicketListTable({
   tickets = [],
+  isLoading = false,
   selectedIds = [],
   onToggleSelectAll,
   onToggleSelectRow,
@@ -55,7 +56,25 @@ export default function TicketListTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#efeeea] text-xs">
-            {tickets.length === 0 ? (
+            {isLoading && tickets.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-[#434343]">
+                  <div className="flex flex-col items-center justify-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                      <span className="material-symbols-outlined text-[22px] animate-spin">
+                        sync
+                      </span>
+                    </div>
+                    <span className="font-semibold text-sm text-[#1b1c1a]">
+                      Đang tải danh sách phiếu hỗ trợ...
+                    </span>
+                    <span className="text-xs text-[#737373]">
+                      Hệ thống đang đồng bộ dữ liệu ticket, vui lòng chờ giây lát.
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ) : tickets.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-12 text-center text-[#434343]">
                   <div className="flex flex-col items-center justify-center gap-2">

@@ -102,6 +102,7 @@ function normalizeAdminOrder(raw) {
 
 export default function AdminOrderManagementPage() {
   const [orders, setOrders] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
   const [selectedOrderForDetail, setSelectedOrderForDetail] = useState(null)
   const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false)
   const [selectedOrderForEscrow, setSelectedOrderForEscrow] = useState(null)
@@ -109,6 +110,7 @@ export default function AdminOrderManagementPage() {
   const [toastMessage, setToastMessage] = useState(null)
 
   const loadOrders = useCallback(async () => {
+    setIsLoading(true)
     try {
       const data = await fetchAdminOrders()
       const list = Array.isArray(data) ? data : []
@@ -120,6 +122,8 @@ export default function AdminOrderManagementPage() {
       })
     } catch (err) {
       console.warn('Cannot load admin orders:', err?.message)
+    } finally {
+      setIsLoading(false)
     }
   }, [])
 
@@ -133,31 +137,41 @@ export default function AdminOrderManagementPage() {
 
   const metrics = useMemo(() => {
     const totalCount = orders.length
-    const gmv = orders.reduce((sum, o) => sum + (o.totalAmount || o.price || 0), 0)
-    const formattedGmv = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(gmv)
-    const inTransit = orders.filter((o) => o.status === 'in_transit' || o.status === 'shipping').length
-    const escrowOrders = orders.filter((o) => o.type === 'auction' || o.status === 'escrow_hold').length
+    const gmv = orders.reduce(
+      (sum, o) => sum + Number(o.financials?.totalAmount || o.financials?.escrowTotal || o.totalAmount || 0),
+      0
+    )
+    const formatVnd = (amount) => new Intl.NumberFormat('vi-VN').format(Math.round(amount)) + ' đ'
+    const formattedGmv = formatVnd(gmv)
+
+    const inTransit = orders.filter((o) =>
+      ['PROCESSING', 'SHIPPED', 'IN_TRANSIT', 'SHIPPING'].includes(String(o.status || '').toUpperCase())
+    ).length
+
+    const escrowActiveOrders = orders.filter(
+      (o) => !['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(String(o.status || '').toUpperCase())
+    )
+    const escrowAmount = escrowActiveOrders.reduce(
+      (sum, o) => sum + Number(o.financials?.escrowTotal || o.financials?.totalAmount || 0),
+      0
+    )
 
     return {
       totalOrders: {
-        count: totalCount.toLocaleString(),
-        growth: '+0.0%',
-        subText: 'Total orders recorded',
+        count: totalCount.toLocaleString('vi-VN'),
+        subText: 'Tổng đơn hàng trên hệ thống',
       },
       totalGmv: {
         value: formattedGmv,
-        growth: '+0.0%',
-        subText: 'Volume gross merchandise',
+        subText: 'Tổng doanh số gộp toàn sàn',
       },
       escrowSecured: {
-        badge: 'Escrow Bonded',
-        value: formattedGmv,
-        lockedCount: `${escrowOrders} transactions in vault custody`,
+        value: formatVnd(escrowAmount),
+        lockedCount: `${escrowActiveOrders.length} đơn đang giữ ký quỹ`,
       },
       pendingSettlement: {
-        count: inTransit.toString(),
-        slaWarning: inTransit > 0 ? 'Active delivery' : 'All Clear',
-        subText: 'Awaiting courier signoff',
+        count: inTransit.toLocaleString('vi-VN'),
+        subText: 'Đơn đang xử lý & giao hàng',
       },
     }
   }, [orders])
@@ -242,7 +256,7 @@ export default function AdminOrderManagementPage() {
     setStatusFilter('all')
     setTypeFilter('all')
     setSelectedOrderIds([])
-    showToast('Filters reset to default view')
+    showToast('Đã đặt lại bộ lọc về mặc định')
   }
 
   // Inspect Handlers
@@ -260,7 +274,7 @@ export default function AdminOrderManagementPage() {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(tracking)
     }
-    showToast(`Tracking ${tracking} copied to clipboard!`, 'content_copy')
+    showToast(`Đã sao chép mã vận đơn ${tracking}!`, 'content_copy')
   }
 
   // Escrow Ruling Settlement Handler
@@ -272,35 +286,35 @@ export default function AdminOrderManagementPage() {
             return {
               ...ord,
               status: 'DELIVERED',
-              statusLabel: 'Delivered & Settled',
+              statusLabel: 'Đã giao & Tất toán',
               statusColor: 'emerald',
               financials: {
                 ...ord.financials,
                 escrowLocked: 0.0,
-                payoutStatus: 'Settled & Transferred to Seller',
+                payoutStatus: 'Đã tất toán & chuyển cho người bán',
               },
             }
           } else if (actionType === 'refund') {
             return {
               ...ord,
               status: 'REFUNDED',
-              statusLabel: 'Refunded to Buyer',
+              statusLabel: 'Đã hoàn tiền cho người mua',
               statusColor: 'neutral',
               financials: {
                 ...ord.financials,
                 escrowLocked: 0.0,
-                payoutStatus: '100% Refunded to Buyer Wallet',
+                payoutStatus: 'Đã hoàn 100% về ví người mua',
               },
             }
           } else if (actionType === 'freeze') {
             return {
               ...ord,
               status: 'DISPUTED',
-              statusLabel: 'Disputed / Frozen',
+              statusLabel: 'Tranh chấp / Đóng băng',
               statusColor: 'rose',
               financials: {
                 ...ord.financials,
-                payoutStatus: 'Escrow Frozen (Under Investigation)',
+                payoutStatus: 'Đang đóng băng ký quỹ (Đang điều tra)',
               },
             }
           }
@@ -310,11 +324,11 @@ export default function AdminOrderManagementPage() {
     )
 
     if (actionType === 'release') {
-      showToast(`Escrow released for ${orderId}. Funds dispatched to seller.`, 'verified')
+      showToast(`Đã giải ngân ký quỹ cho đơn ${orderId}. Tiền đã chuyển cho người bán.`, 'verified')
     } else if (actionType === 'refund') {
-      showToast(`Order ${orderId} refunded to buyer successfully.`, 'undo')
+      showToast(`Đã hoàn tiền đơn ${orderId} cho người mua thành công.`, 'undo')
     } else {
-      showToast(`Order ${orderId} frozen. Escalated to Dispute Center.`, 'security')
+      showToast(`Đã đóng băng đơn ${orderId}. Chuyển lên Trung tâm Tranh chấp.`, 'security')
     }
   }
 
@@ -327,14 +341,14 @@ export default function AdminOrderManagementPage() {
             return {
               ...ord,
               status: 'DELIVERED',
-              statusLabel: 'Delivered & Settled',
+              statusLabel: 'Đã giao & Tất toán',
               financials: { ...ord.financials, escrowLocked: 0.0 },
             }
           }
           return ord
         })
       )
-      showToast(`Batch released escrow for ${selectedOrderIds.length} orders.`, 'verified')
+      showToast(`Đã giải ngân hàng loạt ký quỹ cho ${selectedOrderIds.length} đơn hàng.`, 'verified')
       setSelectedOrderIds([])
     } else if (type === 'freeze') {
       setOrders((prev) =>
@@ -343,13 +357,13 @@ export default function AdminOrderManagementPage() {
             return {
               ...ord,
               status: 'DISPUTED',
-              statusLabel: 'Disputed / Frozen',
+              statusLabel: 'Tranh chấp / Đóng băng',
             }
           }
           return ord
         })
       )
-      showToast(`Batch frozen funds for ${selectedOrderIds.length} orders.`, 'ac_unit')
+      showToast(`Đã đóng băng hàng loạt ký quỹ cho ${selectedOrderIds.length} đơn hàng.`, 'ac_unit')
       setSelectedOrderIds([])
     }
   }
@@ -357,19 +371,19 @@ export default function AdminOrderManagementPage() {
   // Export CSV
   const handleExportCsv = () => {
     const headers = [
-      'Order ID',
-      'Created Time',
-      'Type',
-      'Status',
-      'Item Title',
+      'Mã đơn hàng',
+      'Thời gian tạo',
+      'Loại đơn',
+      'Trạng thái',
+      'Tên sản phẩm',
       'SKU',
-      'Buyer Name',
-      'Buyer Email',
-      'Seller Name',
-      'Total Amount ($)',
-      'Escrow Locked ($)',
-      'Carrier',
-      'Tracking Number',
+      'Người mua',
+      'Email người mua',
+      'Người bán',
+      'Tổng thanh toán (VNĐ)',
+      'Đang ký quỹ (VNĐ)',
+      'Đơn vị vận chuyển',
+      'Mã vận đơn',
     ]
 
     const rows = filteredOrders.map((o) => [
@@ -400,11 +414,12 @@ export default function AdminOrderManagementPage() {
     link.click()
     document.body.removeChild(link)
 
-    showToast('Orders report CSV exported successfully!', 'download_done')
+    showToast('Đã xuất báo cáo đơn hàng CSV thành công!', 'download_done')
   }
 
   const handleRefresh = () => {
-    showToast('Order telemetry & carrier tracking synchronized.', 'sync')
+    loadOrders()
+    showToast('Đã đồng bộ dữ liệu đơn hàng và hành trình vận chuyển.', 'sync')
   }
 
   return (
@@ -451,6 +466,7 @@ export default function AdminOrderManagementPage() {
           {/* Orders Table */}
           <OrderTable
             orders={filteredOrders}
+            isLoading={isLoading}
             selectedOrderIds={selectedOrderIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectOrder={handleToggleSelectOrder}

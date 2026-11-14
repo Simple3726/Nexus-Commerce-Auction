@@ -60,6 +60,30 @@ const SELLER_TAB_ROUTES = {
   wallet: '/seller/wallet',
 }
 
+const SELLER_TAB_PREFETCHERS = {
+  dashboard: () => import('../../pages/seller/SellerDashboardPage'),
+  products: () => import('../../pages/seller/SellerProductsPage'),
+  inventory: () => import('../../pages/seller/SellerInventoryPage'),
+  categories: () => import('../../pages/seller/SellerCategoriesPage'),
+  orders: () => import('../../pages/seller/SellerOrdersPage'),
+  auctions: () => import('../../pages/seller/SellerAuctionsPage'),
+  promotions: () => import('../../pages/seller/SellerPromotionManagementPage'),
+  wallet: () => import('../../pages/seller/SellerWalletPage'),
+}
+
+const prefetchedSellerTabs = new Set()
+
+function prefetchSellerTab(tabId) {
+  if (import.meta.env?.MODE === 'test') return
+  if (!tabId || prefetchedSellerTabs.has(tabId)) return
+  const loader = SELLER_TAB_PREFETCHERS[tabId]
+  if (!loader) return
+  prefetchedSellerTabs.add(tabId)
+  loader().catch(() => {
+    prefetchedSellerTabs.delete(tabId)
+  })
+}
+
 function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const [currentTab, setCurrentTab] = useState(activeTab)
   const [searchQuery, setSearchQuery] = useState('')
@@ -145,6 +169,28 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     window.addEventListener('resize', updateGlider)
     return () => {
       window.removeEventListener('resize', updateGlider)
+    }
+  }, [resolvedTab])
+
+  // Prefetch sibling seller tab chunks during browser idle time so first tab switch is instant
+  useEffect(() => {
+    if (typeof window === 'undefined' || import.meta.env?.MODE === 'test') return undefined
+    let cancelled = false
+    const schedule = window.requestIdleCallback || ((cb) => window.setTimeout(cb, 800))
+    const cancelSchedule = window.cancelIdleCallback || window.clearTimeout
+    const handle = schedule(() => {
+      if (cancelled) return
+      NAVIGATION_TABS.forEach((tab, index) => {
+        if (tab.id !== resolvedTab) {
+          window.setTimeout(() => {
+            if (!cancelled) prefetchSellerTab(tab.id)
+          }, index * 120)
+        }
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelSchedule(handle)
     }
   }, [resolvedTab])
 
@@ -397,6 +443,8 @@ const handleLogout = async () => {
                   key={item.id}
                   ref={(el) => (tabsRef.current[item.id] = el)}
                   onClick={(e) => handleTabClick(item.id, e)}
+                  onMouseEnter={() => prefetchSellerTab(item.id)}
+                  onFocus={() => prefetchSellerTab(item.id)}
                   type="button"
                   className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
                     isActive
