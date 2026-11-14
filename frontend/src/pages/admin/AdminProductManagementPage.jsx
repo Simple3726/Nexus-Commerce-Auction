@@ -103,7 +103,8 @@ export default function AdminProductManagementPage() {
     let isMounted = true
     const loadProducts = async () => {
       try {
-        const res = await request('/products?limit=100')
+        // Giới hạn 50 sản phẩm mỗi trang để giảm thời gian tải
+        const res = await request('/products?limit=50&page=0')
         const items =
           res?.data?.items ||
           res?.items ||

@@ -6,7 +6,86 @@
 import { formatVND, parseVNDAmount } from './currency';
 import { formatToDDMMYYYY } from './date';
 
+export const DEFAULT_STORE_VOUCHERS = [
+  {
+    id: 'v-30k',
+    code: 'NOV2026NEW06',
+    name: 'Khách hàng mới',
+    title: 'GIẢM 30K',
+    subtitle: 'Cho đơn từ 699K',
+    brand: 'NEXUS',
+    brandBadge: 'SÀN',
+    tag: 'Khách hàng mới',
+    expiry: '31/12/2026',
+    discountAmount: 30000,
+    amount: 30000,
+    minOrder: 699000,
+    type: 'fixed',
+    discountType: 'FIXED',
+    description: 'Giảm 30.000 đ cho đơn hàng từ 699K',
+    conditions: [
+      'Giảm 30K cho đơn hàng từ 699.000 đ.',
+      'Áp dụng cho mọi đơn hàng hợp lệ trên sàn Nexus.',
+      'Mỗi tài khoản được sử dụng mã một lần.',
+    ],
+  },
+  {
+    id: 'v-25k',
+    code: 'SAIGIO25K',
+    name: 'Gian hàng đối tác',
+    title: 'GIẢM 25K',
+    subtitle: 'Cho đơn từ 800K',
+    brand: 'SAIGIO',
+    brandBadge: 'SHOP',
+    tag: 'Gian hàng',
+    expiry: '31/12/2026',
+    discountAmount: 25000,
+    amount: 25000,
+    minOrder: 800000,
+    type: 'fixed',
+    discountType: 'FIXED',
+    description: 'Giảm 25.000 đ cho đơn từ 800K',
+    conditions: [
+      'Giảm 25K cho đơn hàng từ 800.000 đ.',
+      'Áp dụng cho sản phẩm gian hàng Saigio.',
+    ],
+  },
+];
+
 export const PRODUCT_VOUCHERS = [];
+const SAVED_VOUCHERS_KEY = 'nexus_saved_voucher_codes';
+
+export function getSavedVoucherCodes() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SAVED_VOUCHERS_KEY) || '[]');
+    return Array.isArray(saved)
+      ? [...new Set(saved.map((code) => String(code || '').trim().toUpperCase()).filter(Boolean))]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveVoucherCode(code) {
+  const clean = String(code || '').trim().toUpperCase();
+  const saved = clean ? [...new Set([...getSavedVoucherCodes(), clean])] : getSavedVoucherCodes();
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(SAVED_VOUCHERS_KEY, JSON.stringify(saved));
+    window.dispatchEvent(new CustomEvent('nexus_vouchers_updated', { detail: saved }));
+  }
+  return saved;
+}
+
+export function removeSavedVoucherCode(code) {
+  const clean = String(code || '').trim().toUpperCase();
+  const saved = getSavedVoucherCodes().filter((savedCode) => savedCode !== clean);
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(SAVED_VOUCHERS_KEY, JSON.stringify(saved));
+    window.dispatchEvent(new CustomEvent('nexus_vouchers_updated', { detail: saved }));
+  }
+  return saved;
+}
 
 /**
  * Tính số tiền giảm giá chính xác cho một voucher theo tổng tiền hàng tạm tính.
@@ -171,6 +250,9 @@ export function findVoucherByCode(code, extraVouchers = []) {
     }
   }
 
+  const defaultMatch = DEFAULT_STORE_VOUCHERS.find((v) => v.code === clean);
+  if (defaultMatch) return defaultMatch;
+
   return null;
 }
 
@@ -230,6 +312,16 @@ export function getAllActiveVouchers(extraVouchers = []) {
     } catch {
       // ignore
     }
+  }
+
+  if (typeof window !== 'undefined') {
+    const savedCodes = getSavedVoucherCodes();
+    DEFAULT_STORE_VOUCHERS.forEach((dv) => {
+      if (savedCodes.includes(dv.code) && !seenCodes.has(dv.code)) {
+        seenCodes.add(dv.code);
+        vouchers.push(dv);
+      }
+    });
   }
 
   return vouchers;
