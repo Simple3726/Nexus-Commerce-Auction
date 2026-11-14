@@ -3,7 +3,13 @@ import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm, isMockAddress } from '../../components/checkout/CheckoutStepForm';
 import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { getCartItems, clearCart } from '../../utils/cart';
+import {
+  getCartItems,
+  getCartItemKey,
+  getCheckoutSelection,
+  savePendingPurchasedItems,
+  removePurchasedItemsLocally,
+} from '../../utils/cart';
 import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
 import { getAccessToken, getRefreshToken } from '../../api/client';
@@ -58,6 +64,7 @@ export const CheckoutPage = () => {
 
   // Cart items cached locally; the server checkout session (database cart) takes precedence once loaded
   const [localItems, setLocalItems] = useState(() => getCartItems());
+  const [checkoutSelection] = useState(() => getCheckoutSelection());
   const [productParcelCache, setProductParcelCache] = useState({});
 
   useEffect(() => {
@@ -70,10 +77,30 @@ export const CheckoutPage = () => {
     };
   }, []);
 
+  const selectedLocalItems = useMemo(() => {
+    if (
+      checkoutSelection &&
+      Array.isArray(checkoutSelection.selectedKeys) &&
+      checkoutSelection.selectedKeys.length > 0
+    ) {
+      const keySet = new Set(checkoutSelection.selectedKeys);
+      const matched = localItems.filter((li) => keySet.has(getCartItemKey(li)));
+      if (matched.length > 0) return matched;
+      if (Array.isArray(checkoutSelection.items) && checkoutSelection.items.length > 0) {
+        return checkoutSelection.items;
+      }
+      return [];
+    }
+    if (checkoutSelection && (checkoutSelection.mode === 'CART' || checkoutSelection.mode === 'BUY_NOW')) {
+      return Array.isArray(checkoutSelection.items) ? checkoutSelection.items : [];
+    }
+    return localItems;
+  }, [localItems, checkoutSelection]);
+
   const items = useMemo(() => {
     if (checkoutSession?.items && checkoutSession.items.length > 0) {
       const localByProduct = new Map(
-        localItems.map((li) => [String(li.id || li.productId || '').toLowerCase(), li])
+        selectedLocalItems.map((li) => [String(li.id || li.productId || '').toLowerCase(), li])
       );
       return checkoutSession.items.map((ci) => {
         const pidKey = String(ci.productId || '').toLowerCase();
@@ -128,7 +155,7 @@ export const CheckoutPage = () => {
         };
       });
     }
-    return localItems.map((li) => {
+    return selectedLocalItems.map((li) => {
       const pidKey = String(li.id || li.productId || '').toLowerCase();
       const pricingCache = li.id ? getProductPricingCache(li.id) : null;
       const parcelEntry = productParcelCache[pidKey];
@@ -168,7 +195,7 @@ export const CheckoutPage = () => {
         ),
       };
     });
-  }, [checkoutSession, localItems, productParcelCache]);
+  }, [checkoutSession, selectedLocalItems, productParcelCache]);
 
   // Enrich product parcel weight & dimensions from catalog-service when not yet in productParcelCache
   useEffect(() => {
@@ -229,15 +256,95 @@ export const CheckoutPage = () => {
   const pendingAddressRef = useRef(null);
   const shippingRequestIdRef = useRef(0);
 
+  const buildCheckoutInitializeOptions = useCallback((baseOptions = {}, syncedCart = null, allLocalItems = []) => {
+    const selection = getCheckoutSelection();
+    if (!selection || (selection.mode !== 'CART' && selection.mode !== 'BUY_NOW')) {
+      return { ...baseOptions };
+    }
+
+    const serverItems = Array.isArray(syncedCart?.items) ? syncedCart.items : [];
+    const selectedKeys = new Set(Array.isArray(selection.selectedKeys) ? selection.selectedKeys : []);
+    const selectedLocal =
+      selectedKeys.size > 0
+        ? allLocalItems.filter((li) => selectedKeys.has(getCartItemKey(li)))
+        : Array.isArray(selection.items)
+          ? selection.items
+          : [];
+
+    const usedServerIds = new Set();
+    const resolvedIds = [];
+
+    const isUuid = (v) =>
+      typeof v === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+
+    selectedLocal.forEach((selected) => {
+      const directId =
+        selected.serverCartItemId ||
+        (isUuid(selected.cartItemId) ? selected.cartItemId : null);
+
+      if (serverItems.length > 0) {
+        const sPid = String(selected.id || selected.productId || '').trim().toLowerCase();
+        const sSkuId = String(selected.skuId || '').trim().toLowerCase();
+        const sSku = String(selected.sku || selected.variantId || '').trim().toLowerCase();
+
+        const serverMatch =
+          (directId &&
+            serverItems.find(
+              (si) =>
+                String(si.cartItemId || '').toLowerCase() === String(directId).toLowerCase() &&
+                !usedServerIds.has(si.cartItemId)
+            )) ||
+          serverItems.find((si) => {
+            if (!si.cartItemId || usedServerIds.has(si.cartItemId)) return false;
+            if (String(si.productId || '').trim().toLowerCase() !== sPid) return false;
+            const siSkuId = String(si.skuId || '').trim().toLowerCase();
+            const siSku = String(si.sku || '').trim().toLowerCase();
+            return (sSkuId && siSkuId && sSkuId === siSkuId) || (sSku && siSku && sSku === siSku);
+          }) ||
+          serverItems.find(
+            (si) =>
+              si.cartItemId &&
+              !usedServerIds.has(si.cartItemId) &&
+              String(si.productId || '').trim().toLowerCase() === sPid
+          );
+
+        if (serverMatch?.cartItemId) {
+          usedServerIds.add(serverMatch.cartItemId);
+          resolvedIds.push(serverMatch.cartItemId);
+          return;
+        }
+      }
+
+      if (directId && !resolvedIds.includes(directId)) {
+        resolvedIds.push(directId);
+      }
+    });
+
+    if (resolvedIds.length === 0 && Array.isArray(selection.selectedCartItemIds)) {
+      selection.selectedCartItemIds.filter(isUuid).forEach((id) => {
+        if (!resolvedIds.includes(id)) resolvedIds.push(id);
+      });
+    }
+
+    return {
+      ...baseOptions,
+      selective: true,
+      cartItemIds: resolvedIds,
+    };
+  }, []);
+
   const reinitializeActiveCheckout = useCallback(async () => {
     clearCachedCheckoutIdempotencyKey();
-    await syncLocalCartToBackend(getCartItems());
-    const freshSession = await initializeCheckout({ forceNew: true });
+    const allLocalItems = getCartItems();
+    const syncedCart = await syncLocalCartToBackend(allLocalItems);
+    const initOpts = buildCheckoutInitializeOptions({ forceNew: true }, syncedCart, allLocalItems);
+    const freshSession = await initializeCheckout(initOpts);
     if (freshSession?.checkoutId) {
       setCheckoutSession(freshSession);
     }
     return freshSession;
-  }, []);
+  }, [buildCheckoutInitializeOptions]);
 
   // Query only. Confirmation is intentionally deferred until the buyer submits the order.
   const fetchShippingOptions = useCallback(
@@ -363,8 +470,10 @@ export const CheckoutPage = () => {
       setCheckoutError('');
 
       try {
-        await syncLocalCartToBackend(getCartItems());
-        const session = await initializeCheckout(options);
+        const allLocalItems = getCartItems();
+        const syncedCart = await syncLocalCartToBackend(allLocalItems);
+        const initOpts = buildCheckoutInitializeOptions(options, syncedCart, allLocalItems);
+        const session = await initializeCheckout(initOpts);
         if (session?.checkoutId) {
           setCheckoutSession(session);
 
@@ -390,7 +499,7 @@ export const CheckoutPage = () => {
         setIsInitializingSession(false);
       }
     },
-    [fetchShippingOptions, parcelMetricsReady, selectedAddress]
+    [buildCheckoutInitializeOptions, fetchShippingOptions, parcelMetricsReady, selectedAddress]
   );
 
   useEffect(() => {
@@ -578,6 +687,23 @@ export const CheckoutPage = () => {
       setOrderId(placedOrder.orderNumber || placedOrder.orderId || '');
 
       if (orderPayload.paymentMethod === 'VNPAY') {
+        const orderItemsWithCartIdentity = Array.isArray(placedOrder.items) && placedOrder.items.length > 0
+          ? placedOrder.items.map((oi) => {
+              const matchedLocal = items.find(
+                (li) =>
+                  String(li.productId || li.id || '').toLowerCase() === String(oi.productId || '').toLowerCase() &&
+                  (!oi.skuId || !li.skuId || String(li.skuId).toLowerCase() === String(oi.skuId).toLowerCase())
+              );
+              return matchedLocal
+                ? {
+                    ...oi,
+                    cartItemId: oi.cartItemId || matchedLocal.cartItemId || matchedLocal.serverCartItemId,
+                    serverCartItemId: oi.serverCartItemId || matchedLocal.serverCartItemId || matchedLocal.cartItemId,
+                  }
+                : oi;
+            })
+          : items;
+        savePendingPurchasedItems(placedOrder.orderId, orderItemsWithCartIdentity);
         setIsRedirecting(true);
         // commerce-service already opens a VNPAY session when the order is placed
         let paymentUrl = placedOrder.paymentUrl;
@@ -598,8 +724,8 @@ export const CheckoutPage = () => {
         return;
       }
 
-      // COD: the order is confirmed server-side, the cart has been consumed
-      clearCart();
+      // COD: only remove the purchased items from local cart, leaving unchecked items intact
+      removePurchasedItemsLocally(placedOrder.items || items);
       setCurrentStep('success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {

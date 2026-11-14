@@ -76,10 +76,17 @@ public class CheckoutApplicationService {
                     .orElseThrow(() -> new BusinessException(CommerceErrorCode.CART_NOT_FOUND, "No active cart found"));
         }
 
-        // 2. Validate Cart not empty
+        // 2. Validate selective request & Cart not empty
+        if (request != null && (Boolean.TRUE.equals(request.selective()) || request.cartItemIds() != null)) {
+            if (request.cartItemIds() == null || request.cartItemIds().isEmpty()) {
+                throw new BusinessException(CommerceErrorCode.NO_ITEMS_SELECTED,
+                        "At least one cart item must be selected for checkout");
+            }
+        }
         if (cart.getItems() == null || cart.getItems().isEmpty()) {
             throw new BusinessException(CommerceErrorCode.CART_EMPTY, "Cannot checkout with an empty cart");
         }
+        List<CartItem> targetItems = resolveSelectedCartItems(cart, request);
 
         // 3. Resolve Idempotency Key
         String idempotencyKey = (request != null && request.idempotencyKey() != null && !request.idempotencyKey().isBlank())
@@ -104,8 +111,8 @@ public class CheckoutApplicationService {
                 log.info("Checkout {} found by idempotency key {} is closed (status: {}). Creating new session.",
                         existing.getCheckoutId(), idempotencyKey, existing.getStatus());
                 idempotencyKey = UUID.randomUUID().toString();
-            } else if (hasCartItemsChanged(existing, cart)) {
-                log.info("Checkout {} found by idempotency key {} is out of sync with modified cart {}. Expiring old session.",
+            } else if (hasCartItemsChanged(existing, targetItems)) {
+                log.info("Checkout {} found by idempotency key {} is out of sync with selected items for cart {}. Expiring old session.",
                         existing.getCheckoutId(), idempotencyKey, cart.getCartId());
                 existing.markExpired();
                 checkoutRepositoryPort.save(existing);
@@ -120,8 +127,8 @@ public class CheckoutApplicationService {
         Optional<Checkout> existingOpenOpt = checkoutRepositoryPort.findOpenByCartId(cart.getCartId());
         if (existingOpenOpt.isPresent()) {
             Checkout existingOpen = existingOpenOpt.get();
-            if (existingOpen.isExpired() || hasCartItemsChanged(existingOpen, cart)) {
-                log.info("Existing open checkout {} for cart {} is expired or cart items changed. Marking as EXPIRED.",
+            if (existingOpen.isExpired() || hasCartItemsChanged(existingOpen, targetItems)) {
+                log.info("Existing open checkout {} for cart {} is expired or selected items changed. Marking as EXPIRED.",
                         existingOpen.getCheckoutId(), cart.getCartId());
                 existingOpen.markExpired();
                 checkoutRepositoryPort.saveAndFlush(existingOpen);
@@ -137,7 +144,7 @@ public class CheckoutApplicationService {
         Instant expiresAt = now.plus(DEFAULT_EXPIRATION_MINUTES, ChronoUnit.MINUTES);
         Checkout checkout = Checkout.createNew(cart.getCartId(), buyerId, idempotencyKey, expiresAt);
 
-        for (CartItem cartItem : cart.getItems()) {
+        for (CartItem cartItem : targetItems) {
             Optional<CatalogVariantDetails> variantOpt = catalogClientPort.getVariantDetailsById(
                     cartItem.getProductId(), cartItem.getSkuId()
             );
@@ -588,20 +595,60 @@ public class CheckoutApplicationService {
         return toResponse(savedCheckout);
     }
 
-    private boolean hasCartItemsChanged(Checkout checkout, Cart cart) {
+    private List<CartItem> resolveSelectedCartItems(Cart cart, InitializeCheckoutRequest request) {
+        if (request == null || (!Boolean.TRUE.equals(request.selective()) && request.cartItemIds() == null)) {
+            return cart.getItems();
+        }
+
+        List<UUID> requestedIds = request.cartItemIds();
+        if (requestedIds == null || requestedIds.isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.NO_ITEMS_SELECTED,
+                    "At least one cart item must be selected for checkout");
+        }
+
+        Map<UUID, CartItem> cartItemsById = new HashMap<>();
+        for (CartItem item : cart.getItems()) {
+            if (item.getCartItemId() != null) {
+                cartItemsById.put(item.getCartItemId(), item);
+            }
+        }
+
+        List<CartItem> selectedItems = new ArrayList<>(requestedIds.size());
+        Set<UUID> seenIds = new LinkedHashSet<>();
+        for (UUID requestedId : requestedIds) {
+            if (requestedId == null) {
+                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                        "Selected cart item ID must not be null");
+            }
+            if (!seenIds.add(requestedId)) {
+                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                        "Duplicate cart item ID in checkout selection: " + requestedId);
+            }
+            CartItem matched = cartItemsById.get(requestedId);
+            if (matched == null) {
+                throw new BusinessException(CommerceErrorCode.CART_ITEM_NOT_FOUND,
+                        "Cart item not found in active cart: " + requestedId);
+            }
+            selectedItems.add(matched);
+        }
+        return selectedItems;
+    }
+
+    private boolean hasCartItemsChanged(Checkout checkout, List<CartItem> targetItems) {
         List<CheckoutItem> checkoutItems = checkout.getItems();
-        List<CartItem> cartItems = cart.getItems();
-        if (checkoutItems == null || checkoutItems.isEmpty() || cartItems == null || cartItems.isEmpty()) {
+        if (checkoutItems == null || checkoutItems.isEmpty() || targetItems == null || targetItems.isEmpty()) {
             return false;
         }
-        if (checkoutItems.size() != cartItems.size()) {
+        if (checkoutItems.size() != targetItems.size()) {
             return true;
         }
-        for (CartItem ci : cartItems) {
+        for (CartItem ci : targetItems) {
             boolean matched = checkoutItems.stream().anyMatch(chi ->
                     ci.getProductId() != null && ci.getProductId().equals(chi.getProductId())
                             && ci.getSkuId() != null && ci.getSkuId().equals(chi.getSkuId())
                             && ci.getQuantity() == chi.getQuantity()
+                            && (ci.getUnitPrice() == null || chi.getUnitPrice() == null
+                            || ci.getUnitPrice().compareTo(chi.getUnitPrice()) == 0)
             );
             if (!matched) {
                 return true;

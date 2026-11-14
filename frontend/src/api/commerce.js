@@ -72,27 +72,27 @@ export function buildShippingAddressDto(raw = {}) {
 
   const fullName = String(
     raw.fullName ||
-      raw.recipientName ||
-      raw.recipient_name ||
-      storedUser?.name ||
-      storedUser?.fullName ||
-      'Khách hàng NEXUS'
+    raw.recipientName ||
+    raw.recipient_name ||
+    storedUser?.name ||
+    storedUser?.fullName ||
+    'Khách hàng NEXUS'
   ).trim();
   const phone = String(
     raw.phone ||
-      raw.phoneNumber ||
-      raw.phone_number ||
-      storedUser?.phone ||
-      storedUser?.phoneNumber ||
-      '0901234567'
+    raw.phoneNumber ||
+    raw.phone_number ||
+    storedUser?.phone ||
+    storedUser?.phoneNumber ||
+    '0901234567'
   ).trim();
   const street = String(
     raw.street ||
-      raw.addressLine ||
-      raw.streetAddress ||
-      raw.street_address ||
-      raw.fullAddress ||
-      'Địa chỉ nhận hàng'
+    raw.addressLine ||
+    raw.streetAddress ||
+    raw.street_address ||
+    raw.fullAddress ||
+    'Địa chỉ nhận hàng'
   ).trim();
   // Never invent an administrative unit. A missing ward must be corrected by
   // the customer, otherwise it can be paired with an unrelated province.
@@ -152,6 +152,8 @@ export async function getCart() {
       quantity: Number(item.qty ?? item.quantity ?? 1),
       price: Number(item.price ?? 0),
       currency: item.currency || data.currency || 'VND',
+      ...(item.sku_id || item.skuId ? { skuId: item.sku_id || item.skuId } : {}),
+      ...(item.sku ? { sku: item.sku } : {}),
     })),
     subtotal: Number(data.subtotal ?? 0),
     currency: data.currency || 'VND',
@@ -489,16 +491,31 @@ export function clearCachedCheckoutIdempotencyKey() {
  * Initializes a checkout session from the authenticated buyer's active cart.
  * Generates a fresh idempotency key per initialization and deduplicates concurrent in-flight requests.
  */
-export async function initializeCheckout({ cartId = null, idempotencyKey = null, forceNew = false } = {}) {
+export async function initializeCheckout({
+  cartId = null,
+  cartItemIds = null,
+  selective = false,
+  idempotencyKey = null,
+  forceNew = false,
+} = {}) {
   if (inFlightInitializeCheckoutPromise && !forceNew) {
     return inFlightInitializeCheckoutPromise;
   }
 
   clearCachedCheckoutIdempotencyKey();
   const resolvedIdempKey = idempotencyKey || generateIdempotencyKey('chk');
+  const normalizedCartItemIds = Array.isArray(cartItemIds)
+    ? cartItemIds.map((id) => String(id || '').trim()).filter(Boolean)
+    : null;
 
   const payload = {};
   if (cartId) payload.cartId = cartId;
+  if (normalizedCartItemIds !== null) {
+    payload.cartItemIds = normalizedCartItemIds;
+  }
+  if (selective) {
+    payload.selective = true;
+  }
   payload.idempotencyKey = resolvedIdempKey;
 
   inFlightInitializeCheckoutPromise = (async () => {
@@ -513,6 +530,8 @@ export async function initializeCheckout({ cartId = null, idempotencyKey = null,
       if (!idempotencyKey && isCheckoutSessionInvalid(normalized)) {
         const retryPayload = {
           ...(cartId ? { cartId } : {}),
+          ...(normalizedCartItemIds !== null ? { cartItemIds: normalizedCartItemIds } : {}),
+          ...(selective ? { selective: true } : {}),
           idempotencyKey: generateIdempotencyKey('chk'),
         };
         const retryRes = await request('/checkout/initialize', {

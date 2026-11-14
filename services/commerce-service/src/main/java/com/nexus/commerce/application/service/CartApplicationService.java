@@ -73,7 +73,9 @@ public class CartApplicationService {
                     item.getProductId(),
                     item.getQuantity(),
                     currentPrice,
-                    cart.getCurrency()
+                    cart.getCurrency(),
+                    item.getSkuId(),
+                    latestVariant.get().sku()
             ));
 
             displaySubtotal = displaySubtotal.add(
