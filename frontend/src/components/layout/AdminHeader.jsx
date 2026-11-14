@@ -86,7 +86,6 @@ const NAV_GROUPS = [
         title: 'Phân Quyền RBAC',
         links: [
           { label: 'Quản Lý Vai Trò', path: '/admin/roles', id: 'roles' },
-          { label: 'Ma Trận Quyền Hạn', path: '/admin/roles', id: 'roles_matrix' },
           { label: 'Phân Bổ Quyền Quản Trị', path: '/admin/roles', id: 'roles_assign' },
         ],
       },
