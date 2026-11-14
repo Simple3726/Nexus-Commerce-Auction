@@ -7,7 +7,7 @@ import {
   getShippingWards,
   CENTRAL_WAREHOUSE,
 } from '../../api/shipping';
-import { getAllActiveVouchers, getSavedVoucherCodes, removeSavedVoucherCode, saveVoucherCode, DEFAULT_STORE_VOUCHERS } from '../../utils/vouchers';
+import { getAllActiveVouchers, PRODUCT_VOUCHERS } from '../../utils/vouchers';
 
 /**
  * Format estimated delivery date (2-3 business days ahead)
@@ -594,21 +594,45 @@ export const ProductShippingAndPromotions = () => {
 
   // Saved Vouchers State
   const availableVouchers = useMemo(() => {
-    const active = getAllActiveVouchers();
-    if (active.length > 0) return active;
-    return DEFAULT_STORE_VOUCHERS;
+    const active = typeof getAllActiveVouchers === 'function' ? getAllActiveVouchers() : [];
+    if (Array.isArray(active) && active.length > 0) return active;
+    if (Array.isArray(PRODUCT_VOUCHERS) && PRODUCT_VOUCHERS.length > 0) return PRODUCT_VOUCHERS;
+    return [
+      {
+        code: 'NOV2026NEW06',
+        title: 'GIẢM 30K',
+        description: 'Giảm 30.000đ cho đơn hàng từ 300.000đ',
+        minSpend: '300.000đ',
+        expiry: '31/12/2026',
+        badge: 'Toàn sàn',
+        conditions: [
+          'Áp dụng cho đơn hàng từ 300.000đ.',
+          'Không áp dụng đồng thời với các mã giảm giá khác.',
+        ],
+      },
+    ];
   }, []);
 
   const [savedVoucherIds, setSavedVoucherIds] = useState(() => {
     try {
-      return getSavedVoucherCodes();
+      const raw = localStorage.getItem('nexus_saved_vouchers');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   });
 
   useEffect(() => {
-    const syncSavedVouchers = () => setSavedVoucherIds(getSavedVoucherCodes());
+    const syncSavedVouchers = () => {
+      try {
+        const raw = localStorage.getItem('nexus_saved_vouchers');
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) setSavedVoucherIds(parsed);
+      } catch {
+        // ignore
+      }
+    };
     window.addEventListener('nexus_vouchers_updated', syncSavedVouchers);
     window.addEventListener('storage', syncSavedVouchers);
     return () => {
@@ -720,11 +744,13 @@ export const ProductShippingAndPromotions = () => {
   const handleToggleSaveVoucher = (voucherCode) => {
     setSavedVoucherIds((prev) => {
       const normalized = String(voucherCode || '').trim().toUpperCase();
-      let updated;
-      if (prev.includes(normalized)) {
-        updated = removeSavedVoucherCode(normalized);
-      } else {
-        updated = saveVoucherCode(normalized);
+      const updated = prev.includes(normalized)
+        ? prev.filter((id) => id !== normalized)
+        : [...prev, normalized];
+      try {
+        localStorage.setItem('nexus_saved_vouchers', JSON.stringify(updated));
+      } catch {
+        // ignore
       }
       return updated;
     });
