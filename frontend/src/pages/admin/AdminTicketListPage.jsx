@@ -15,6 +15,9 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     }
     return []
   })
+  const [isLoading, setIsLoading] = useState(
+    !(Array.isArray(initialTickets) && initialTickets.length > 0)
+  )
 
   useEffect(() => {
     let isCancelled = false
@@ -26,6 +29,9 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
       })
       .catch((err) => {
         console.warn('fetchAdminTickets failed, keeping default list:', err)
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoading(false)
       })
     return () => {
       isCancelled = true
@@ -368,6 +374,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
           {/* Section 4: Support Tickets Data Table */}
           <TicketListTable
             tickets={paginatedTickets}
+            isLoading={isLoading}
             selectedIds={selectedIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectRow={handleToggleSelectRow}

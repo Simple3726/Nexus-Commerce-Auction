@@ -7,6 +7,7 @@ import com.nexus.commerce.infrastructure.persistence.repository.OrderStatusHisto
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,6 +30,16 @@ public class OrderStatusHistoryRepositoryAdapter implements OrderStatusHistoryRe
     @Override
     public List<OrderStatusHistory> findByOrderId(UUID orderId) {
         return repository.findByOrderIdOrderByChangedAtAsc(orderId).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<OrderStatusHistory> findByOrderIdIn(Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return List.of();
+        }
+        return repository.findByOrderIdInOrderByChangedAtAsc(orderIds).stream()
                 .map(this::toDomain)
                 .toList();
     }

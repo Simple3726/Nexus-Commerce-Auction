@@ -29,9 +29,20 @@ public record UpdateAuctionRequest(
         Instant endTime,
 
         VisibilityType visibility,
-
         @JsonAlias({"allowedBidderIds", "allowed_bidder_ids"})
         List<UUID> allowedBidderIds,
+
+        @JsonAlias({"buyNowPrice", "buy_now_price"})
+        BigDecimal buyNowPrice,
+
+        @JsonAlias({"reservePrice", "reserve_price"})
+        BigDecimal reservePrice,
+
+        @JsonAlias({"depositRequired", "deposit_required"})
+        Boolean depositRequired,
+
+        @JsonAlias({"depositAmount", "deposit_amount"})
+        BigDecimal depositAmount,
 
         @Valid
         @JsonAlias({"inspectionCertificate", "inspection_certificate", "certificate"})
@@ -48,6 +59,21 @@ public record UpdateAuctionRequest(
             VisibilityType visibility,
             List<UUID> allowedBidderIds
     ) {
-        this(startingPrice, bidIncrement, startTime, endTime, visibility, allowedBidderIds, null);
+        this(startingPrice, bidIncrement, startTime, endTime, visibility, allowedBidderIds, null, null, null, null, null);
+    }
+
+    public UpdateAuctionRequest(
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            Instant startTime,
+            Instant endTime,
+            VisibilityType visibility,
+            List<UUID> allowedBidderIds,
+            BigDecimal buyNowPrice,
+            BigDecimal reservePrice,
+            Boolean depositRequired,
+            BigDecimal depositAmount
+    ) {
+        this(startingPrice, bidIncrement, startTime, endTime, visibility, allowedBidderIds, buyNowPrice, reservePrice, depositRequired, depositAmount, null);
     }
 }

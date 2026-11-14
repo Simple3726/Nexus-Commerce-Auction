@@ -43,6 +43,7 @@ public class SellerAuctionService implements SellerAuctionUseCase {
     private final InventoryReservationPort inventoryPort;
     private final DomainEventPublisher events;
     private final Clock clock;
+    private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
 
     private final long minDurationMinutes;
     private final long maxDurationHours;
@@ -57,7 +58,8 @@ public class SellerAuctionService implements SellerAuctionUseCase {
             Clock clock,
             @Value("${nexus.auction.min-duration-minutes:${AUCTION_MIN_DURATION_MINUTES:60}}") long minDurationMinutes,
             @Value("${nexus.auction.max-duration-hours:${AUCTION_MAX_DURATION_HOURS:168}}") long maxDurationHours,
-            @Value("${nexus.auction.max-active-auctions-per-seller:${MAX_ACTIVE_AUCTIONS_PER_SELLER:5}}") int maxActiveAuctions
+            @Value("${nexus.auction.max-active-auctions-per-seller:${MAX_ACTIVE_AUCTIONS_PER_SELLER:5}}") int maxActiveAuctions,
+            @Autowired(required = false) com.nexus.auction.application.port.in.AuctionDepositUseCase depositService
     ) {
         this.auctions = auctions;
         this.catalogPort = catalogPort;
@@ -67,6 +69,20 @@ public class SellerAuctionService implements SellerAuctionUseCase {
         this.minDurationMinutes = minDurationMinutes;
         this.maxDurationHours = maxDurationHours;
         this.maxActiveAuctions = maxActiveAuctions;
+        this.depositService = depositService;
+    }
+
+    public SellerAuctionService(
+            AuctionRepository auctions,
+            CatalogOwnershipPort catalogPort,
+            InventoryReservationPort inventoryPort,
+            DomainEventPublisher events,
+            Clock clock,
+            long minDurationMinutes,
+            long maxDurationHours,
+            int maxActiveAuctions
+    ) {
+        this(auctions, catalogPort, inventoryPort, events, clock, minDurationMinutes, maxDurationHours, maxActiveAuctions, null);
     }
 
     @Override
@@ -130,6 +146,10 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 minDurationMinutes,
                 maxDurationHours,
                 maxActiveAuctions,
+                cmd.buyNowPrice(),
+                cmd.reservePrice(),
+                cmd.depositRequired(),
+                cmd.depositAmount(),
                 now
         );
 
@@ -190,6 +210,10 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 cmd.endTime(),
                 cmd.visibility(),
                 cmd.allowedBidderIds(),
+                cmd.buyNowPrice(),
+                cmd.reservePrice(),
+                cmd.depositRequired(),
+                cmd.depositAmount(),
                 minDurationMinutes,
                 maxDurationHours,
                 now
@@ -261,6 +285,14 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 now
         );
         events.publish("Auction", saved.getId().toString(), AuctionCancelled.TYPE, cancelledEvent);
+
+        if (depositService != null && saved.isDepositRequired()) {
+            try {
+                depositService.releaseAllDeposits(saved.getId());
+            } catch (Exception ex) {
+                log.error("Failed to release deposits on seller cancellation for auction {}: {}", saved.getId(), ex.getMessage());
+            }
+        }
 
         return AuctionResponse.fromDomain(saved);
     }

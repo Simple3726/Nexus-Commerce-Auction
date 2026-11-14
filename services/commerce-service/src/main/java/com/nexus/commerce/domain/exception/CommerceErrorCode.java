@@ -24,6 +24,7 @@ public enum CommerceErrorCode implements ErrorCode {
     CHECKOUT_EXPIRED("COMMERCE_CHECKOUT_EXPIRED", HttpStatus.BAD_REQUEST, "Checkout session has expired"),
     CHECKOUT_ALREADY_COMPLETED("COMMERCE_CHECKOUT_ALREADY_COMPLETED", HttpStatus.BAD_REQUEST, "Checkout session has already been completed"),
     CART_EMPTY("COMMERCE_CART_EMPTY", HttpStatus.BAD_REQUEST, "Cannot checkout with an empty cart"),
+    NO_ITEMS_SELECTED("COMMERCE_NO_ITEMS_SELECTED", HttpStatus.BAD_REQUEST, "At least one cart item must be selected for checkout"),
     CHECKOUT_NOT_CONFIRMED("COMMERCE_CHECKOUT_NOT_CONFIRMED", HttpStatus.BAD_REQUEST, "Checkout session has not been confirmed"),
     INSUFFICIENT_STOCK("COMMERCE_INSUFFICIENT_STOCK", HttpStatus.BAD_REQUEST, "One or more items in the order are out of stock"),
     FULFILLMENT_SERVICE_UNAVAILABLE("COMMERCE_FULFILLMENT_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Fulfillment service is temporarily unavailable"),

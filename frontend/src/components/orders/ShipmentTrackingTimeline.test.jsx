@@ -147,5 +147,28 @@ describe('ShipmentTrackingTimeline', () => {
     expect(writeTextMock).toHaveBeenCalledWith('GHN-COPY-TEST');
     expect(screen.getByText('Đã sao chép!')).toBeInTheDocument();
   });
+
+  it('keeps Admin overridden order status instead of reverting back to CREATED from remoteShipment', async () => {
+    const mockShipment = {
+      trackingNumber: 'LYU7Q3',
+      status: 'CREATED',
+    };
+
+    vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(mockShipment);
+
+    render(
+      <ShipmentTrackingTimeline
+        orderId="order-admin-shipped"
+        order={{ status: 'SHIPPED', statusLockedByAdmin: true }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('LYU7Q3')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/Trạng thái: SHIPPED \(Đang giao hàng\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Trạng thái: CREATED/i)).not.toBeInTheDocument();
+  });
 });
 

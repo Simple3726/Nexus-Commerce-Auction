@@ -57,6 +57,7 @@ function normalizeAdminProduct(p) {
 
 export default function AdminProductManagementPage() {
   const [products, setProducts] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
 
   const metrics = useMemo(() => {
     const totalCount = products.length
@@ -101,19 +102,40 @@ export default function AdminProductManagementPage() {
 
   useEffect(() => {
     let isMounted = true
+    const extractItems = (res) =>
+      res?.data?.items ||
+      res?.items ||
+      (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+
     const loadProducts = async () => {
+      if (isMounted) setIsLoading(true)
       try {
-        const res = await request('/products?limit=100')
-        const items =
-          res?.data?.items ||
-          res?.items ||
-          (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
-        if (isMounted && Array.isArray(items)) {
-          const normalized = items.map(normalizeAdminProduct)
-          setProducts(normalized)
+        const firstRes = await request('/products?limit=100&page=1')
+        const firstItems = extractItems(firstRes)
+        const pagination = firstRes?.data?.pagination || firstRes?.pagination
+        const totalPages = Number(pagination?.total_pages || 1)
+
+        let allItems = Array.isArray(firstItems) ? [...firstItems] : []
+        if (totalPages > 1) {
+          const restPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2)
+          const restResponses = await Promise.all(
+            restPages.map((p) => request(`/products?limit=100&page=${p}`).catch(() => null))
+          )
+          for (const res of restResponses) {
+            const pageItems = extractItems(res)
+            if (Array.isArray(pageItems)) {
+              allItems = allItems.concat(pageItems)
+            }
+          }
+        }
+
+        if (isMounted) {
+          setProducts(allItems.map(normalizeAdminProduct))
         }
       } catch (err) {
         console.warn('Could not load products from backend:', err?.message || err)
+      } finally {
+        if (isMounted) setIsLoading(false)
       }
     }
 
@@ -137,6 +159,7 @@ export default function AdminProductManagementPage() {
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [typeFilter, setTypeFilter] = useState('ALL')
   const [selectedIds, setSelectedIds] = useState([])
+  const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
 
   const [selectedProductForDetail, setSelectedProductForDetail] = useState(null)
@@ -199,6 +222,23 @@ export default function AdminProductManagementPage() {
       return true
     })
   }, [products, searchQuery, categoryFilter, statusFilter, typeFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / rowsPerPage))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+  const paginatedProducts = useMemo(() => {
+    const start = (safeCurrentPage - 1) * rowsPerPage
+    return filteredProducts.slice(start, start + rowsPerPage)
+  }, [filteredProducts, safeCurrentPage, rowsPerPage])
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) setCurrentPage(1)
+    })
+    return () => {
+      active = false
+    }
+  }, [searchQuery, categoryFilter, statusFilter, typeFilter, rowsPerPage])
 
   const handleToggleSelectAll = () => {
     if (selectedIds.length === filteredProducts.length) {
@@ -640,7 +680,9 @@ export default function AdminProductManagementPage() {
           </div>
 
           <AdminProductTable
-            products={filteredProducts}
+            products={paginatedProducts}
+            totalCount={filteredProducts.length}
+            isLoading={isLoading}
             selectedIds={selectedIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectOne={handleToggleSelectOne}
@@ -649,9 +691,13 @@ export default function AdminProductManagementPage() {
             onToggleSuspend={handleToggleSuspend}
             onAuditProduct={handleAuditProduct}
             onDeleteProduct={handleDeleteProduct}
-            currentPage={1}
+            currentPage={safeCurrentPage}
             rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={setRowsPerPage}
+            onPageChange={setCurrentPage}
+            onRowsPerPageChange={(val) => {
+              setRowsPerPage(val)
+              setCurrentPage(1)
+            }}
           />
         </div>
       </main>
