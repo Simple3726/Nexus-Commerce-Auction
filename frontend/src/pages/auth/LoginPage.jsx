@@ -22,6 +22,14 @@ function LoginPage() {
         password: (password || '').trim(),
       })
 
+      // Clear stale account cache before storing the new user session
+      if (typeof window !== 'undefined') {
+        window.sessionStorage?.removeItem('nexus_user_profile')
+        window.localStorage?.removeItem('nexus_user_profile')
+        window.sessionStorage?.removeItem('nexus_user')
+        window.localStorage?.removeItem('nexus_user')
+      }
+
       // Store tokens into cookies matching backend TokenResponse DTO
       setAuthCookies(result, { remember })
 

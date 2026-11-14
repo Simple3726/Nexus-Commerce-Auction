@@ -99,6 +99,14 @@ function SocialLoginButtons({ onError = null }) {
         token: authToken,
       })
 
+      // Dọn dẹp cache tài khoản cũ (nếu có) trước khi lưu phiên mới để tránh dính avatar/profile giữa 2 tài khoản
+      if (typeof window !== 'undefined') {
+        window.sessionStorage?.removeItem('nexus_user_profile')
+        window.localStorage?.removeItem('nexus_user_profile')
+        window.sessionStorage?.removeItem('nexus_user')
+        window.localStorage?.removeItem('nexus_user')
+      }
+
       // Lưu cookie phiên đăng nhập theo DTO TokenResponse
       setAuthCookies(result, { remember: true })
 
