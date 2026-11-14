@@ -14,7 +14,10 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * JPA Entity ánh xạ đầy đủ 30 cột của bảng auctions (V1 + V2),
@@ -121,6 +124,25 @@ public class AuctionEntity {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "certificate_code", length = 100)
+    private String certificateCode;
+
+    @Column(name = "certificate_inspector", length = 255)
+    private String certificateInspector;
+
+    @Column(name = "certificate_inspection_date")
+    private LocalDate certificateInspectionDate;
+
+    @Column(name = "certificate_status_badge", length = 100)
+    private String certificateStatusBadge;
+
+    @Column(name = "certificate_summary", columnDefinition = "TEXT")
+    private String certificateSummary;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "certificate_findings", columnDefinition = "jsonb")
+    private String certificateFindings;
 
     protected AuctionEntity() {
     }
@@ -347,4 +369,22 @@ public class AuctionEntity {
 
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getCertificateCode() { return certificateCode; }
+    public void setCertificateCode(String certificateCode) { this.certificateCode = certificateCode; }
+
+    public String getCertificateInspector() { return certificateInspector; }
+    public void setCertificateInspector(String certificateInspector) { this.certificateInspector = certificateInspector; }
+
+    public LocalDate getCertificateInspectionDate() { return certificateInspectionDate; }
+    public void setCertificateInspectionDate(LocalDate certificateInspectionDate) { this.certificateInspectionDate = certificateInspectionDate; }
+
+    public String getCertificateStatusBadge() { return certificateStatusBadge; }
+    public void setCertificateStatusBadge(String certificateStatusBadge) { this.certificateStatusBadge = certificateStatusBadge; }
+
+    public String getCertificateSummary() { return certificateSummary; }
+    public void setCertificateSummary(String certificateSummary) { this.certificateSummary = certificateSummary; }
+
+    public String getCertificateFindings() { return certificateFindings; }
+    public void setCertificateFindings(String certificateFindings) { this.certificateFindings = certificateFindings; }
 }

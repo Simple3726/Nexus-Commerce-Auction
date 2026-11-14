@@ -220,4 +220,24 @@ describe('ShoppingCartPage Integration Tests', () => {
     expect(screen.getByText('4.400.000 đ')).toBeInTheDocument();
     expect(screen.queryByText('3.600.000 đ')).not.toBeInTheDocument();
   });
+
+  it('renders out-of-stock watermark and disables increment button for out-of-stock cart items', () => {
+    saveCartItems([
+      {
+        id: 'out-of-stock-item',
+        cartItemId: 'out-of-stock-item',
+        name: 'Bàn phím cơ hết hàng',
+        price: 1500000,
+        quantity: 1,
+        isAuction: false,
+        stock: 0,
+      },
+    ]);
+
+    render(<ShoppingCartPage />);
+
+    expect(screen.getByTestId('out-of-stock-watermark')).toBeInTheDocument();
+    expect(screen.getAllByText('Hết hàng').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: '+' })).toBeDisabled();
+  });
 });

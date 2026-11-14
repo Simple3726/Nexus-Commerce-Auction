@@ -18,6 +18,19 @@ export const ProductTabs = ({ product }) => {
     return count;
   }, [product?.review_count, product?.reviews, product?.id]);
 
+  const productAddress =
+    product?.address ||
+    product?.location ||
+    product?.origin ||
+    product?.warehouse_address ||
+    product?.warehouseAddress ||
+    product?.seller_address ||
+    product?.sellerAddress ||
+    product?.seller_info?.address ||
+    product?.seller_info?.location ||
+    product?.property_details?.address ||
+    (product?.warehouse && product.warehouse !== 'WH_MAIN' ? product.warehouse : null);
+
   const defaultSpecs = [
     {
       label: 'Tình trạng',
@@ -31,19 +44,8 @@ export const ProductTabs = ({ product }) => {
           : 'Đã kiểm định chính hãng',
     },
     { label: 'Danh mục', value: product?.category?.name || 'Danh mục tuyển chọn' },
-    {
-      label: 'Mã SKU',
-      value:
-        product?.sku ||
-        (product?.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
-    },
-    {
-      label: 'Hình thức niêm yết',
-      value: product?.is_auction_enabled ? 'Đấu giá trực tiếp' : 'Mua ngay (Giá cố định)',
-    },
-    { label: 'Đơn vị tiền tệ', value: product?.currency || 'VND' },
+    { label: 'Địa chỉ sản phẩm', value: productAddress || 'Chưa cập nhật' },
     { label: 'Cam kết nguồn gốc', value: '100% Chính hãng đã kiểm định' },
-    { label: 'Giao hàng & Vận chuyển', value: 'Giao hàng bảo hiểm hỏa tốc (24-48h)' },
   ];
 
   const specs = product?.specs && product.specs.length > 0 ? product.specs : defaultSpecs;
@@ -55,10 +57,10 @@ export const ProductTabs = ({ product }) => {
         <button
           type="button"
           onClick={() => setActiveTab('specs')}
-          className={`pb-3 px-1 transition-all cursor-pointer font-bold ${
+          className={`h-11 inline-flex items-center px-1 -mb-px border-b-2 font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeTab === 'specs'
-              ? 'text-ink border-b-2 border-[#E46E2E]'
-              : 'text-secondary hover:text-ink'
+              ? 'text-ink border-[#E46E2E]'
+              : 'text-secondary border-transparent hover:text-ink'
           }`}
         >
           Thông số kỹ thuật
@@ -67,10 +69,10 @@ export const ProductTabs = ({ product }) => {
         <button
           type="button"
           onClick={() => setActiveTab('desc')}
-          className={`pb-3 px-1 transition-all cursor-pointer font-medium ${
+          className={`h-11 inline-flex items-center px-1 -mb-px border-b-2 font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeTab === 'desc'
-              ? 'text-ink border-b-2 border-[#E46E2E]'
-              : 'text-secondary hover:text-ink'
+              ? 'text-ink border-[#E46E2E]'
+              : 'text-secondary border-transparent hover:text-ink'
           }`}
         >
           Mô tả & Chi tiết
@@ -79,14 +81,14 @@ export const ProductTabs = ({ product }) => {
         <button
           type="button"
           onClick={() => setActiveTab('reviews')}
-          className={`pb-3 px-1 transition-all cursor-pointer font-medium flex items-center gap-1.5 ${
+          className={`h-11 inline-flex items-center gap-1.5 px-1 -mb-px border-b-2 font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeTab === 'reviews'
-              ? 'text-ink border-b-2 border-[#E46E2E]'
-              : 'text-secondary hover:text-ink'
+              ? 'text-ink border-[#E46E2E]'
+              : 'text-secondary border-transparent hover:text-ink'
           }`}
         >
           <span>Đánh giá từ người mua</span>
-          <span className="bg-surface border border-line text-secondary text-[11px] px-2 py-0.5 rounded-full font-semibold">
+          <span className="bg-surface border border-line text-secondary text-[11px] leading-none px-2 py-0.5 rounded-full font-semibold">
             {reviewCount}
           </span>
         </button>

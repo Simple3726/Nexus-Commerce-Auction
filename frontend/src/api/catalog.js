@@ -2399,3 +2399,94 @@ export const getCompatibleProducts = async (productId, limit = 6) => {
   // In live production browser, return clean empty array without injecting fake products
   return [];
 };
+
+const normalizeNavigationCategory = (item) => ({
+  id: item?.id,
+  parentId: item?.parentId ?? item?.parent_id ?? null,
+  name: item?.name || '',
+  level: item?.level ?? null,
+  scope: item?.scope || 'GLOBAL',
+  sellerId: item?.sellerId ?? item?.seller_id ?? null,
+});
+
+const extractNavigationCategoryItems = (res) => {
+  const rawItems =
+    res?.data?.items ||
+    res?.items ||
+    (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
+  return Array.isArray(rawItems) ? rawItems.map(normalizeNavigationCategory).filter((c) => c.id) : [];
+};
+
+/**
+ * Fetches all GLOBAL categories from the backend catalog API (zero mock fallback).
+ * When parentId is null/undefined, the backend returns Level-1 root categories.
+ * When parentId is provided, returns direct child categories of that parent.
+ */
+export const getGlobalCategoriesByParent = async (parentId = null) => {
+  const items = [];
+  let page = 1;
+
+  while (page <= 10) {
+    const query = new URLSearchParams({
+      scope: 'GLOBAL',
+      page: String(page),
+      limit: '100',
+    });
+    if (parentId) {
+      query.set('parentId', String(parentId));
+    }
+
+    const res = await request(`/categories?${query.toString()}`, { method: 'GET' });
+    const pageItems = extractNavigationCategoryItems(res);
+    items.push(...pageItems);
+
+    const pagination = res?.data?.pagination || res?.pagination;
+    const totalPages = Number(pagination?.totalPages || 1);
+    if (page >= totalPages) break;
+    page += 1;
+  }
+
+  if (!parentId) {
+    return items.filter((cat) => cat.parentId == null && (cat.level == null || Number(cat.level) === 1));
+  }
+  return items;
+};
+
+/**
+ * Fetches Level-2 categories for a selected Level-1 category and their Level-3 children in parallel.
+ * Strictly backed by real API calls with zero mock data.
+ */
+export const getGlobalCategoryMegaMenuTree = async (level1Id) => {
+  if (!level1Id) return [];
+
+  const level2Categories = await getGlobalCategoriesByParent(level1Id);
+  if (level2Categories.length === 0) return [];
+
+  return Promise.all(
+    level2Categories.map(async (level2) => {
+      const level3Children = await getGlobalCategoriesByParent(level2.id);
+      return {
+        ...level2,
+        children: level3Children,
+      };
+    })
+  );
+};
+
+/**
+ * Product Seller and Store Information API
+ * GET /api/v1/products/{productId}/seller
+ * Retrieves seller identity and store metadata (including product count and rating) for a product.
+ */
+export const getProductSellerInfo = async (productId) => {
+  if (!productId) return null;
+
+  try {
+    const res = await request(`/products/${productId}/seller`, { method: 'GET' });
+    return res?.data !== undefined ? res.data : res;
+  } catch (err) {
+    console.warn(`Failed to fetch seller info for product ${productId}:`, err?.message || err);
+    return null;
+  }
+};
+
