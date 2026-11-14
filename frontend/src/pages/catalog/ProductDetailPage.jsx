@@ -3,21 +3,52 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
-import { ProductStoreBanner } from '../../components/catalog/ProductStoreBanner';
+import { ProductStoreBanner, ProductStoreBannerSkeleton } from '../../components/catalog/ProductStoreBanner';
 import { ProductTabs } from '../../components/catalog/ProductTabs';
 import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
 import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
-import { getProductById, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
 import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
 import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
+import { fetchRelatedProductsFor } from '../../utils/relatedProducts';
 import { toSlug, toProductPath, toCategoryPath, extractProductId, isUuid, getSlugMapping, saveSlugMapping } from '../../utils/productSlug';
 
-export const ProductDetailContent = ({ product }) => {
+const isRealEstateProduct = (product) => {
+  const catId = product?.category?.id?.toLowerCase() || '';
+  const catName = product?.category?.name?.toLowerCase() || '';
+  return (
+    catId === 'cat_real_estate' ||
+    catName.includes('bất động sản') ||
+    catName.includes('nhà đất') ||
+    catName.includes('real estate') ||
+    Boolean(product?.property_details)
+  );
+};
+
+const isJobProduct = (product) => {
+  const catId = product?.category?.id?.toLowerCase() || '';
+  const catName = product?.category?.name?.toLowerCase() || '';
+  return (
+    catId === 'cat_jobs' ||
+    catName.includes('việc làm') ||
+    catName.includes('tuyển dụng') ||
+    catName.includes('job') ||
+    Boolean(product?.job_details)
+  );
+};
+
+export const ProductDetailContent = ({
+  product,
+  initialSellerData,
+  preloadedSimilar,
+  preloadedCompatible,
+  preloadedRelated,
+}) => {
   const [isSeller, setIsSeller] = useState(() => isSellerWorkspace());
 
   useEffect(() => {
@@ -57,12 +88,18 @@ export const ProductDetailContent = ({ product }) => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [prevProductId, setPrevProductId] = useState(product?.id);
   const [isOutOfStock, setIsOutOfStock] = useState(false);
-  const [similarProducts, setSimilarProducts] = useState([]);
-  const [compatibleProducts, setCompatibleProducts] = useState([]);
+  const hasPreloadedRecommendations =
+    preloadedSimilar !== undefined || preloadedCompatible !== undefined;
+  const [similarProducts, setSimilarProducts] = useState(() =>
+    preloadedSimilar !== undefined ? preloadedSimilar : []
+  );
+  const [compatibleProducts, setCompatibleProducts] = useState(() =>
+    preloadedCompatible !== undefined ? preloadedCompatible : []
+  );
 
   useEffect(() => {
     let isCancelled = false;
-    if (!product?.id) return;
+    if (hasPreloadedRecommendations || !product?.id) return;
 
     const loadRecommendations = async () => {
       try {
@@ -83,7 +120,7 @@ export const ProductDetailContent = ({ product }) => {
     return () => {
       isCancelled = true;
     };
-  }, [product?.id]);
+  }, [hasPreloadedRecommendations, product?.id]);
 
   if (product?.id !== prevProductId) {
     setPrevProductId(product?.id);
@@ -239,13 +276,20 @@ export const ProductDetailContent = ({ product }) => {
         </div>
 
         {/* Seller Store Header Banner (Image 1 layout, placed right above Image 2 ProductTabs) */}
-        <ProductStoreBanner product={product} productId={product?.id} />
+        <ProductStoreBanner
+          product={product}
+          productId={product?.id}
+          initialSellerData={initialSellerData}
+        />
 
         {/* Tabbed Specifications, Description & Reviews */}
         <ProductTabs product={product} />
 
         {/* Related Products Section with Skeleton Loading */}
-        <RelatedProductsSection currentProduct={product} />
+        <RelatedProductsSection
+          currentProduct={product}
+          preloadedProducts={preloadedRelated}
+        />
 
         {/* 1. Similar Products Section (Sản phẩm thay thế phù hợp) */}
         {similarProducts.length > 0 && (
@@ -309,31 +353,100 @@ const isTestEnv =
 
 export function ProductDetailSkeleton() {
   return (
-    <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col">
+    <div
+      data-testid="product-detail-skeleton"
+      className="min-h-screen bg-background text-on-surface antialiased flex flex-col"
+    >
       <CatalogHeader />
-      <div className="w-full bg-surface border-b border-line/60 py-3.5">
+      <div className="w-full bg-surface border-b border-line/60 py-3">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="h-4 bg-surface-container-high rounded w-48 animate-pulse" />
+          <div className="h-4 bg-surface-container-high rounded w-64 animate-pulse" />
         </div>
       </div>
-      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 animate-pulse">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-7">
+        {/* Top 2-column Gallery + Config Panel Skeleton */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start animate-pulse">
           <div className="lg:col-span-6 space-y-4">
             <div className="aspect-square bg-surface-container-high rounded-2xl w-full" />
             <div className="flex gap-3">
-              <div className="w-20 h-20 bg-surface-container-high rounded-xl" />
-              <div className="w-20 h-20 bg-surface-container-high rounded-xl" />
-              <div className="w-20 h-20 bg-surface-container-high rounded-xl" />
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="w-20 h-20 bg-surface-container-high rounded-xl shrink-0" />
+              ))}
             </div>
           </div>
-          <div className="lg:col-span-6 space-y-6">
-            <div className="h-8 bg-surface-container-high rounded-lg w-3/4" />
-            <div className="h-5 bg-surface-container-high rounded w-1/3" />
-            <div className="h-10 bg-surface-container-high rounded-lg w-1/2" />
-            <div className="h-36 bg-surface-container-high rounded-2xl w-full" />
-            <div className="h-12 bg-surface-container-high rounded-xl w-full" />
+          <div className="lg:col-span-6 space-y-5">
+            <div className="h-5 bg-surface-container-high rounded-full w-32" />
+            <div className="h-8 bg-surface-container-high rounded-lg w-4/5" />
+            <div className="h-4 bg-surface-container-high rounded w-2/5" />
+            <div className="h-20 bg-surface-container-high rounded-2xl w-full" />
+            <div className="space-y-2.5">
+              <div className="h-4 bg-surface-container-high rounded w-28" />
+              <div className="flex gap-2.5">
+                {[0, 1, 2].map((idx) => (
+                  <div key={idx} className="h-10 w-24 bg-surface-container-high rounded-xl" />
+                ))}
+              </div>
+            </div>
+            <div className="h-28 bg-surface-container-high rounded-2xl w-full" />
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="h-12 bg-surface-container-high rounded-xl" />
+              <div className="h-12 bg-surface-container-high rounded-xl" />
+            </div>
           </div>
         </div>
+
+        {/* Store Banner Skeleton */}
+        <ProductStoreBannerSkeleton />
+
+        {/* Product Tabs Skeleton */}
+        <section className="mt-6 lg:mt-8 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm animate-pulse">
+          <div className="border-b border-line pb-3 flex items-center gap-8">
+            <div className="h-5 w-32 bg-neutral-200 rounded" />
+            <div className="h-5 w-28 bg-neutral-100 rounded" />
+            <div className="h-5 w-36 bg-neutral-100 rounded" />
+          </div>
+          <div className="pt-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-8 space-y-3">
+              <div className="h-5 w-64 bg-neutral-200 rounded" />
+              <div className="border border-line rounded-lg divide-y divide-line">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div key={idx} className="grid grid-cols-3 p-3.5 gap-4">
+                    <div className="h-4 bg-neutral-200 rounded w-24" />
+                    <div className="col-span-2 h-4 bg-neutral-100 rounded w-48" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="lg:col-span-4 space-y-3">
+              <div className="h-5 w-40 bg-neutral-200 rounded" />
+              <div className="h-32 bg-neutral-100 rounded-xl w-full" />
+            </div>
+          </div>
+        </section>
+
+        {/* Related Products Skeleton */}
+        <section className="mt-12 pt-4 border-t border-line/60 animate-pulse">
+          <div className="flex items-center justify-between mb-6">
+            <div className="space-y-2">
+              <div className="h-6 w-48 bg-neutral-200 rounded" />
+              <div className="h-3.5 w-72 bg-neutral-100 rounded" />
+            </div>
+            <div className="h-4 w-20 bg-neutral-200 rounded" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="bg-white border border-line rounded-xl overflow-hidden p-4 space-y-3.5 shadow-2xs"
+              >
+                <div className="bg-neutral-200/80 aspect-square rounded-lg w-full" />
+                <div className="h-3.5 bg-neutral-200/80 rounded w-1/3" />
+                <div className="h-4 bg-neutral-200/80 rounded w-4/5" />
+                <div className="h-5 bg-neutral-200/80 rounded w-1/2 mt-2" />
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
       <CatalogFooter />
     </div>
@@ -359,6 +472,10 @@ export const ProductDetailPage = ({ productId }) => {
   }, [effectiveProductId]);
 
   const [product, setProduct] = useState(initialProduct);
+  const [initialSellerData, setInitialSellerData] = useState(null);
+  const [preloadedSimilar, setPreloadedSimilar] = useState(undefined);
+  const [preloadedCompatible, setPreloadedCompatible] = useState(undefined);
+  const [preloadedRelated, setPreloadedRelated] = useState(undefined);
   const [loading, setLoading] = useState(!initialProduct && Boolean(effectiveProductId));
   const [error, setError] = useState(null);
 
@@ -373,6 +490,10 @@ export const ProductDetailPage = ({ productId }) => {
       try {
         setLoading(true);
         setError(null);
+        setInitialSellerData(null);
+        setPreloadedSimilar(undefined);
+        setPreloadedCompatible(undefined);
+        setPreloadedRelated(undefined);
 
         let targetId = effectiveProductId;
 
@@ -410,28 +531,70 @@ export const ProductDetailPage = ({ productId }) => {
 
         // Call real catalog-service API: GET /api/v1/products/{id}
         const data = await getProductById(targetId);
-        if (!isCancelled) {
-          if (data && (data.id || data.name)) {
-            // Eagerly prefetch seller profile to eliminate delay before ProductStoreBanner mounts
-            const sId = data.seller_id || data.sellerId;
-            if (sId && !isTestEnv) {
-              getPublicUserProfile(sId).catch(() => {});
-            }
+        if (isCancelled) return;
 
-            // Also fetch real dynamic variants from catalog-service
-            try {
-              const variants = await getProductVariants(data.id, { productImages: data.images });
-              if (Array.isArray(variants) && variants.length > 0) {
-                data.variants = variants;
-              }
-            } catch {
-              // ignore variant fetch errors
+        if (data && (data.id || data.name)) {
+          const sId = data.seller_id || data.sellerId;
+          const isSpecialProduct = isRealEstateProduct(data) || isJobProduct(data);
+
+          if (isSpecialProduct) {
+            if (sId && isUuid(sId)) {
+              await getPublicUserProfile(sId).catch(() => {});
             }
-            setProduct(data);
-          } else {
-            setProduct(null);
-            setError('Product not found in catalog');
+            if (!isCancelled) {
+              setProduct(data);
+            }
+            return;
           }
+
+          // Preload all page sections in parallel so the page only renders once everything is ready
+          const [variantsRes, sellerInfoRes, similarRes, compatibleRes, relatedRes] =
+            await Promise.allSettled([
+              getProductVariants(data.id, { productImages: data.images }),
+              isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
+              getSimilarProducts(data.id, 4),
+              getCompatibleProducts(data.id, 4),
+              fetchRelatedProductsFor(data),
+            ]);
+
+          if (isCancelled) return;
+
+          if (
+            variantsRes.status === 'fulfilled' &&
+            Array.isArray(variantsRes.value) &&
+            variantsRes.value.length > 0
+          ) {
+            data.variants = variantsRes.value;
+          }
+
+          const resolvedSellerData =
+            sellerInfoRes.status === 'fulfilled' ? sellerInfoRes.value : null;
+
+          if (!resolvedSellerData && sId && isUuid(sId)) {
+            await getPublicUserProfile(sId).catch(() => {});
+            if (isCancelled) return;
+          }
+
+          setInitialSellerData(resolvedSellerData);
+          setPreloadedSimilar(
+            similarRes.status === 'fulfilled' && Array.isArray(similarRes.value)
+              ? similarRes.value
+              : []
+          );
+          setPreloadedCompatible(
+            compatibleRes.status === 'fulfilled' && Array.isArray(compatibleRes.value)
+              ? compatibleRes.value
+              : []
+          );
+          setPreloadedRelated(
+            relatedRes.status === 'fulfilled' && Array.isArray(relatedRes.value)
+              ? relatedRes.value
+              : []
+          );
+          setProduct(data);
+        } else {
+          setProduct(null);
+          setError('Product not found in catalog');
         }
       } catch (err) {
         if (!isCancelled) {
@@ -473,29 +636,8 @@ export const ProductDetailPage = ({ productId }) => {
     }
   }, [product]);
 
-  const isRealEstate = useMemo(() => {
-    const catId = product?.category?.id?.toLowerCase() || '';
-    const catName = product?.category?.name?.toLowerCase() || '';
-    return (
-      catId === 'cat_real_estate' ||
-      catName.includes('bất động sản') ||
-      catName.includes('nhà đất') ||
-      catName.includes('real estate') ||
-      Boolean(product?.property_details)
-    );
-  }, [product]);
-
-  const isJob = useMemo(() => {
-    const catId = product?.category?.id?.toLowerCase() || '';
-    const catName = product?.category?.name?.toLowerCase() || '';
-    return (
-      catId === 'cat_jobs' ||
-      catName.includes('việc làm') ||
-      catName.includes('tuyển dụng') ||
-      catName.includes('job') ||
-      Boolean(product?.job_details)
-    );
-  }, [product]);
+  const isRealEstate = useMemo(() => isRealEstateProduct(product), [product]);
+  const isJob = useMemo(() => isJobProduct(product), [product]);
 
   if (loading) {
     return <ProductDetailSkeleton />;
@@ -543,5 +685,14 @@ export const ProductDetailPage = ({ productId }) => {
     return <JobDetailView key={product?.id} product={product} />;
   }
 
-  return <ProductDetailContent key={product?.id} product={product} />;
+  return (
+    <ProductDetailContent
+      key={product?.id}
+      product={product}
+      initialSellerData={initialSellerData}
+      preloadedSimilar={preloadedSimilar}
+      preloadedCompatible={preloadedCompatible}
+      preloadedRelated={preloadedRelated}
+    />
+  );
 };

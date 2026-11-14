@@ -75,6 +75,46 @@ const mapSellerApiResponse = (res, baseSeller, fallbackSellerId) => {
   };
 };
 
+export const ProductStoreBannerSkeleton = () => (
+  <section
+    aria-label="Đang tải thông tin gian hàng"
+    data-testid="product-store-banner-skeleton"
+    className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs animate-pulse"
+  >
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
+      {/* Left Section Skeleton */}
+      <div className="flex items-center gap-3.5 sm:gap-4 shrink-0">
+        <div
+          className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-neutral-200 shrink-0 border border-neutral-100"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 space-y-2">
+          <div className="h-5 w-40 sm:w-48 bg-neutral-200 rounded-md" />
+          <div className="h-3.5 w-24 bg-neutral-100 rounded-md" />
+        </div>
+      </div>
+
+      {/* Middle Section: 2x2 Metrics Skeleton */}
+      <div className="flex-1 border-t lg:border-t-0 lg:border-l border-line/70 pt-3 lg:pt-0 lg:pl-6 xl:pl-8">
+        <div className="grid grid-cols-2 gap-x-8 sm:gap-x-12 xl:gap-x-16 gap-y-2.5">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="flex items-center justify-between gap-3">
+              <div className="h-3.5 w-20 bg-neutral-100 rounded" />
+              <div className="h-3.5 w-10 bg-neutral-200 rounded" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Right Section: Action Buttons Skeleton */}
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 self-end lg:self-center pt-2 lg:pt-0 border-t lg:border-t-0 border-line/60 w-full sm:w-auto justify-end">
+        <div className="h-9 w-28 bg-neutral-200 rounded-xl" />
+        <div className="h-9 w-28 bg-neutral-200 rounded-xl" />
+      </div>
+    </div>
+  </section>
+);
+
 /**
  * ProductStoreBanner Component
  * Structured, highly legible seller profile with:
@@ -92,35 +132,46 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
     [initialSellerData, baseSeller, sellerId]
   );
 
-  const [liveSeller, setLiveSeller] = useState(null);
+  const targetProductId = isUuid(effectiveId) ? effectiveId : (isUuid(product?.id) ? product.id : null);
+  const fallbackSellerId = !targetProductId && sellerId && isUuid(sellerId) ? sellerId : null;
+  const fetchTargetKey = targetProductId || fallbackSellerId;
+  const shouldFetchSeller =
+    !preloadedSeller &&
+    Boolean(fetchTargetKey) &&
+    (!isTestEnv || (typeof window !== 'undefined' && Boolean(window.__TEST_ENABLE_STORE_BANNER_EFFECT__)));
+
+  const [sellerFetchState, setSellerFetchState] = useState({
+    key: null,
+    data: null,
+    settled: false,
+  });
   const [chatToast, setChatToast] = useState(null);
 
+  const liveSeller =
+    sellerFetchState.key === fetchTargetKey ? sellerFetchState.data : null;
+  const isFetchSettled =
+    sellerFetchState.key === fetchTargetKey && sellerFetchState.settled;
+
   const resolvedLiveSeller = liveSeller || preloadedSeller;
-  const isNameLoading =
-    !baseSeller.hasExplicitName &&
-    Boolean(sellerId || effectiveId) &&
-    !resolvedLiveSeller &&
-    !isTestEnv;
+  const isBannerLoading = shouldFetchSeller && !resolvedLiveSeller && !isFetchSettled;
 
   useEffect(() => {
     let isCancelled = false;
-    if (isTestEnv && !window.__TEST_ENABLE_STORE_BANNER_EFFECT__) return;
-    if (preloadedSeller) return;
+    if (!shouldFetchSeller || !fetchTargetKey) return;
 
     // 1. Primary path: Integrate GET /api/v1/products/{productId}/seller
-    const targetProductId = isUuid(effectiveId) ? effectiveId : (isUuid(product?.id) ? product.id : null);
-
     if (targetProductId) {
       getProductSellerInfo(targetProductId)
         .then((res) => {
-          if (isCancelled || !res) return;
-          const mapped = mapSellerApiResponse(res, baseSeller, sellerId);
-          if (mapped) {
-            setLiveSeller(mapped);
-          }
+          if (isCancelled) return;
+          const mapped = res ? mapSellerApiResponse(res, baseSeller, sellerId) : null;
+          setSellerFetchState({ key: fetchTargetKey, data: mapped, settled: true });
         })
         .catch((err) => {
           console.warn('Failed to load seller info via /products/{productId}/seller:', err);
+          if (!isCancelled) {
+            setSellerFetchState({ key: fetchTargetKey, data: null, settled: true });
+          }
         });
 
       return () => {
@@ -129,11 +180,15 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
     }
 
     // 2. Fallback path if product ID is not a UUID but sellerId is available
-    if (sellerId && isUuid(sellerId)) {
-      getPublicUserProfile(sellerId)
+    if (fallbackSellerId) {
+      getPublicUserProfile(fallbackSellerId)
         .then((profile) => {
-          if (isCancelled || !profile) return;
-          cacheSellerProfile(sellerId, profile);
+          if (isCancelled) return;
+          if (!profile) {
+            setSellerFetchState({ key: fetchTargetKey, data: null, settled: true });
+            return;
+          }
+          cacheSellerProfile(fallbackSellerId, profile);
 
           const realName =
             profile.store_name ||
@@ -152,28 +207,39 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
               .map((w) => w[0]?.toUpperCase())
               .join('') || 'NX';
 
-          setLiveSeller({
-            name: realName,
-            avatar,
-            initials,
-            sellerId,
-            rating: baseSeller.rating,
-            reviewCountFormatted: baseSeller.reviewCountFormatted || '0',
-            productsCount: baseSeller.productsCount || 1,
-            responseRate: baseSeller.responseRate || '100%',
-            responseTime: baseSeller.responseTime || 'Trong 24h',
-            hasExplicitName: true,
+          setSellerFetchState({
+            key: fetchTargetKey,
+            settled: true,
+            data: {
+              name: realName,
+              avatar,
+              initials,
+              sellerId: fallbackSellerId,
+              rating: baseSeller.rating,
+              reviewCountFormatted: baseSeller.reviewCountFormatted || '0',
+              productsCount: baseSeller.productsCount || 1,
+              responseRate: baseSeller.responseRate || '100%',
+              responseTime: baseSeller.responseTime || 'Trong 24h',
+              hasExplicitName: true,
+            },
           });
         })
         .catch((err) => {
           console.warn('Failed to load seller public profile fallback:', err);
+          if (!isCancelled) {
+            setSellerFetchState({ key: fetchTargetKey, data: null, settled: true });
+          }
         });
     }
 
     return () => {
       isCancelled = true;
     };
-  }, [effectiveId, product?.id, sellerId, preloadedSeller, baseSeller]);
+  }, [shouldFetchSeller, fetchTargetKey, targetProductId, fallbackSellerId, sellerId, baseSeller]);
+
+  if (isBannerLoading) {
+    return <ProductStoreBannerSkeleton />;
+  }
 
   const seller = resolvedLiveSeller || baseSeller;
 
@@ -207,59 +273,42 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
         {/* Left Section: Avatar + Seller Name */}
         <div className="flex items-center gap-3.5 sm:gap-4 shrink-0">
-          {isNameLoading ? (
-            <div className="flex items-center gap-3.5 sm:gap-4" aria-label="Đang tải thông tin gian hàng">
-              {/* Avatar Skeleton */}
-              <div
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-neutral-200 animate-pulse shrink-0 border border-neutral-100"
-                aria-hidden="true"
+          {/* Store Avatar Logo */}
+          <div
+            onClick={handleVisitStore}
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border border-line/70 bg-white text-white font-bold flex items-center justify-center text-sm shadow-2xs overflow-hidden shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0.5"
+            title={`Xem gian hàng ${seller.name}`}
+          >
+            {seller.avatar ? (
+              <img
+                src={seller.avatar}
+                alt={seller.name}
+                className="w-full h-full object-cover rounded-full"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                  if (e.currentTarget.nextSibling) {
+                    e.currentTarget.nextSibling.style.display = 'flex';
+                  }
+                }}
               />
-              {/* Name Skeleton */}
-              <div className="min-w-0 space-y-2">
-                <div className="h-5 w-40 sm:w-48 bg-neutral-200 rounded-md animate-pulse" />
-                <div className="h-3.5 w-24 bg-neutral-100 rounded-md animate-pulse" />
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Store Avatar Logo */}
-              <div
-                onClick={handleVisitStore}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border border-line/70 bg-white text-white font-bold flex items-center justify-center text-sm shadow-2xs overflow-hidden shrink-0 cursor-pointer hover:opacity-90 transition-opacity p-0.5"
-                title={`Xem gian hàng ${seller.name}`}
-              >
-                {seller.avatar ? (
-                  <img
-                    src={seller.avatar}
-                    alt={seller.name}
-                    className="w-full h-full object-cover rounded-full"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                      if (e.currentTarget.nextSibling) {
-                        e.currentTarget.nextSibling.style.display = 'flex';
-                      }
-                    }}
-                  />
-                ) : null}
-                <span
-                  className={`${seller.avatar ? 'hidden' : 'flex'} items-center justify-center w-full h-full rounded-full text-xs sm:text-sm tracking-wider font-extrabold uppercase bg-[#E46E2E] text-white`}
-                >
-                  {seller.initials}
-                </span>
-              </div>
+            ) : null}
+            <span
+              className={`${seller.avatar ? 'hidden' : 'flex'} items-center justify-center w-full h-full rounded-full text-xs sm:text-sm tracking-wider font-extrabold uppercase bg-[#E46E2E] text-white`}
+            >
+              {seller.initials}
+            </span>
+          </div>
 
-              {/* Seller Name */}
-              <div className="min-w-0">
-                <h3
-                  onClick={handleVisitStore}
-                  className="font-bold text-base sm:text-lg text-ink hover:text-[#0284c7] transition-colors cursor-pointer truncate max-w-xs sm:max-w-sm"
-                  title={seller.name}
-                >
-                  {seller.name}
-                </h3>
-              </div>
-            </>
-          )}
+          {/* Seller Name */}
+          <div className="min-w-0">
+            <h3
+              onClick={handleVisitStore}
+              className="font-bold text-base sm:text-lg text-ink hover:text-[#0284c7] transition-colors cursor-pointer truncate max-w-xs sm:max-w-sm"
+              title={seller.name}
+            >
+              {seller.name}
+            </h3>
+          </div>
         </div>
 
         {/* Middle Section: Clear, easy-to-read 2x2 Metrics Table/Grid */}

@@ -355,9 +355,40 @@ export const ProductConfigPanel = ({
     (product?.warehouse && product.warehouse !== 'WH_MAIN' ? product.warehouse : null);
 
   // Effective variant stock declared by seller or tracked in inventory (no fake fallback)
-  const selectedVariantStock = selectedVariant?.stock ?? selectedVariant?.initialStock ?? selectedVariant?.quantity;
-  const productStock = product?.stock;
+  const selectedVariantStock =
+    selectedVariant?.stock ??
+    selectedVariant?.initialStock ??
+    selectedVariant?.quantity ??
+    selectedVariant?.stock_quantity ??
+    selectedVariant?.stockQuantity ??
+    selectedVariant?.inventory_count ??
+    selectedVariant?.inventoryCount;
+  const productStock =
+    product?.stock ??
+    product?.stock_quantity ??
+    product?.stockQuantity ??
+    product?.total_stock ??
+    product?.totalStock ??
+    product?.quantity ??
+    product?.inventory_count ??
+    product?.inventoryCount;
+  const hasOutOfStockFlag = Boolean(
+    product?.is_out_of_stock === true ||
+      product?.isOutOfStock === true ||
+      product?.status === 'OUT_OF_STOCK' ||
+      product?.status === 'SOLD_OUT' ||
+      product?.stock === 0 ||
+      product?.stock_quantity === 0 ||
+      product?.stockQuantity === 0 ||
+      product?.total_stock === 0 ||
+      product?.totalStock === 0 ||
+      selectedVariant?.status === 'OUT_OF_STOCK' ||
+      selectedVariant?.status === 'SOLD_OUT'
+  );
   const effectiveStock = useMemo(() => {
+    if (hasOutOfStockFlag) {
+      return 0;
+    }
     if (selectedVariantStock !== undefined && selectedVariantStock !== null && !isNaN(Number(selectedVariantStock))) {
       return Math.max(0, Number(selectedVariantStock));
     }
@@ -365,7 +396,7 @@ export const ProductConfigPanel = ({
       return Math.max(0, Number(productStock));
     }
     return null;
-  }, [selectedVariantStock, productStock]);
+  }, [hasOutOfStockFlag, selectedVariantStock, productStock]);
 
   // Real-time fulfillment inventory tracking
   const [inventory, setInventory] = useState({
@@ -376,7 +407,10 @@ export const ProductConfigPanel = ({
   });
 
   const displayStock = inventory.quantity_available ?? effectiveStock;
-  const isOutOfStock = displayStock !== null && displayStock === 0;
+  const isOutOfStock =
+    hasOutOfStockFlag ||
+    inventory.status === 'OUT_OF_STOCK' ||
+    (displayStock !== null && displayStock === 0);
   const clampedQuantity = (displayStock !== null && displayStock > 0) ? Math.min(quantity, displayStock) : quantity;
 
   useEffect(() => {
