@@ -1,4 +1,5 @@
 import { request } from './client'
+import { getPublicUserProfile } from './user'
 import { isUuid } from '../utils/productSlug'
 
 const SELLER_REPLIES_STORAGE_KEY = 'nexus_seller_review_replies'
@@ -42,7 +43,8 @@ export function mapBackendReviewToUi(review) {
       ? review.media
       : []
 
-  const buyerLabel = review.author || review.buyerName || (
+  const explicitName = review.author || review.buyerName || null
+  const buyerLabel = explicitName || (
     review.buyerId
       ? `Người mua #${String(review.buyerId).slice(0, 6).toUpperCase()}`
       : 'Người mua đã xác thực'
@@ -65,6 +67,7 @@ export function mapBackendReviewToUi(review) {
     sellerId: review.sellerId || null,
     buyerId: review.buyerId || null,
     author: buyerLabel,
+    hasExplicitAuthor: Boolean(explicitName),
     rating: Number(review.rating) || 5,
     comment: review.comment || '',
     media,
@@ -77,6 +80,57 @@ export function mapBackendReviewToUi(review) {
     sellerResponse,
     sellerRepliedAt,
   }
+}
+
+async function enrichReviewsWithBuyerProfiles(items) {
+  if (!Array.isArray(items) || items.length === 0) return items
+
+  const buyerIdsToFetch = Array.from(
+    new Set(
+      items
+        .filter((item) => !item.hasExplicitAuthor && item.buyerId && isUuid(String(item.buyerId)))
+        .map((item) => String(item.buyerId))
+    )
+  )
+
+  if (buyerIdsToFetch.length === 0) return items
+
+  const profileMap = new Map()
+  await Promise.allSettled(
+    buyerIdsToFetch.map(async (buyerId) => {
+      try {
+        const profile = await getPublicUserProfile(buyerId)
+        if (profile && typeof profile === 'object') {
+          profileMap.set(buyerId, profile)
+        }
+      } catch {
+        // ignore and keep fallback label
+      }
+    })
+  )
+
+  if (profileMap.size === 0) return items
+
+  return items.map((item) => {
+    if (item.hasExplicitAuthor || !item.buyerId) return item
+    const profile = profileMap.get(String(item.buyerId))
+    if (!profile) return item
+    const resolvedName =
+      profile.full_name ||
+      profile.fullName ||
+      profile.name ||
+      profile.alias ||
+      profile.username ||
+      profile.store_name ||
+      profile.storeName ||
+      null
+    if (!resolvedName) return item
+    return {
+      ...item,
+      author: resolvedName,
+      buyerAvatar: profile.avatar_url || profile.avatarUrl || item.buyerAvatar || null,
+    }
+  })
 }
 
 /**
@@ -103,8 +157,10 @@ export async function getProductReviews(productId, { rating, page = 1, limit = 1
     })
     const data = res?.data !== undefined ? res.data : res
     const rawItems = Array.isArray(data?.items) ? data.items : []
+    const mappedItems = rawItems.map(mapBackendReviewToUi).filter(Boolean)
+    const enrichedItems = await enrichReviewsWithBuyerProfiles(mappedItems)
     return {
-      items: rawItems.map(mapBackendReviewToUi).filter(Boolean),
+      items: enrichedItems,
       pagination: data?.pagination || {
         page,
         limit,
@@ -163,8 +219,10 @@ export async function getMyReviews({ page = 1, limit = 10 } = {}) {
     })
     const data = res?.data !== undefined ? res.data : res
     const rawItems = Array.isArray(data?.items) ? data.items : []
+    const mappedItems = rawItems.map(mapBackendReviewToUi).filter(Boolean)
+    const enrichedItems = await enrichReviewsWithBuyerProfiles(mappedItems)
     return {
-      items: rawItems.map(mapBackendReviewToUi).filter(Boolean),
+      items: enrichedItems,
       pagination: data?.pagination || {
         page,
         limit,
@@ -176,6 +234,17 @@ export async function getMyReviews({ page = 1, limit = 10 } = {}) {
     console.warn('Failed to fetch my reviews:', err?.message || err)
     return { items: [], pagination: { page, limit, total: 0, totalPages: 0 } }
   }
+}
+
+/**
+ * Format a numeric rating without rounding (truncates to the first decimal place).
+ * Example: 4.666 -> "4.6", 4.99 -> "4.9", 4 -> "4.0".
+ */
+export function formatRatingNoRound(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num <= 0) return '0.0'
+  const truncated = Math.floor(num * 10 + 1e-9) / 10
+  return truncated.toFixed(1)
 }
 
 /**
@@ -208,7 +277,7 @@ export async function computeStoreReviewSummary(productIds = []) {
   })
 
   return {
-    averageRating: totalReviews > 0 ? Number((weightedSum / totalReviews).toFixed(1)) : 0,
+    averageRating: totalReviews > 0 ? weightedSum / totalReviews : 0,
     totalReviews,
   }
 }

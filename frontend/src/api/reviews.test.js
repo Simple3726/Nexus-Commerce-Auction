@@ -5,8 +5,10 @@ import {
   getMyReviews,
   computeStoreReviewSummary,
   mapBackendReviewToUi,
+  formatRatingNoRound,
 } from './reviews'
 import * as client from './client'
+import * as userApi from './user'
 
 describe('Reviews API (commerce-service integration)', () => {
   beforeEach(() => {
@@ -129,9 +131,47 @@ describe('Reviews API (commerce-service integration)', () => {
 
     const storeSummary = await computeStoreReviewSummary([id1, id2])
 
-    // (5.0 * 3 + 4.0 * 1) / 4 = 19 / 4 = 4.75 -> 4.8
+    // (5.0 * 3 + 4.0 * 1) / 4 = 19 / 4 = 4.75 (no rounding)
     expect(storeSummary.totalReviews).toBe(4)
-    expect(storeSummary.averageRating).toBe(4.8)
+    expect(storeSummary.averageRating).toBe(4.75)
+  })
+
+  it('enriches review author with real buyer name via getPublicUserProfile when buyerId is UUID', async () => {
+    const prodId = '11111111-1111-4111-8111-111111111111'
+    const buyerId = 'db683200-1111-4111-8111-111111111111'
+
+    vi.spyOn(client, 'request').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            reviewId: 'r-buyer-name',
+            productId: prodId,
+            buyerId,
+            rating: 5,
+            comment: 'Rất hài lòng!',
+          },
+        ],
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      },
+    })
+
+    const profileSpy = vi.spyOn(userApi, 'getPublicUserProfile').mockResolvedValue({
+      id: buyerId,
+      full_name: 'Nguyễn Minh Anh',
+    })
+
+    const res = await getProductReviews(prodId)
+
+    expect(profileSpy).toHaveBeenCalledWith(buyerId)
+    expect(res.items[0].author).toBe('Nguyễn Minh Anh')
+  })
+
+  it('truncates rating to the first decimal place without rounding', () => {
+    expect(formatRatingNoRound(4.6666)).toBe('4.6')
+    expect(formatRatingNoRound(4.99)).toBe('4.9')
+    expect(formatRatingNoRound(4)).toBe('4.0')
+    expect(formatRatingNoRound(0)).toBe('0.0')
   })
 })
 

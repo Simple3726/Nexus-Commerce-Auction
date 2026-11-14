@@ -7,11 +7,15 @@ import {
   replyToProductReview,
 } from '../../../api/reviews'
 
-vi.mock('../../../api/reviews', () => ({
-  getProductReviewSummary: vi.fn(),
-  getProductReviews: vi.fn(),
-  replyToProductReview: vi.fn(),
-}))
+vi.mock('../../../api/reviews', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    getProductReviewSummary: vi.fn(),
+    getProductReviews: vi.fn(),
+    replyToProductReview: vi.fn(),
+  }
+})
 
 const SAMPLE_PRODUCT = {
   id: '11111111-1111-4111-8111-111111111111',

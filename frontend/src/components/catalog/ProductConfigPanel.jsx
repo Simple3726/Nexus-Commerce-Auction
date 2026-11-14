@@ -5,6 +5,7 @@ import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/sell
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 import { preventWidow } from '../../utils/text';
 import { toCategoryPath } from '../../utils/productSlug';
+import { formatRatingNoRound } from '../../api/reviews';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
 const DEFAULT_PRODUCT_COLORS = [
@@ -720,7 +721,7 @@ export const ProductConfigPanel = ({
   }, [preloadedReviewSummary, product, realReviews]);
 
   const ratingDisplay = useMemo(() => {
-    return ratingNum.toFixed(1);
+    return formatRatingNoRound(ratingNum);
   }, [ratingNum]);
 
   const soldCount = useMemo(() => {

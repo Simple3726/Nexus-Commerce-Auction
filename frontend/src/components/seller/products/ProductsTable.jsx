@@ -5,7 +5,7 @@ import { navigate } from '../../../utils/navigation'
 import { ManageVariantsModal } from './ManageVariantsModal'
 import { ProductReviewsDetailModal } from './ProductReviewsDetailModal'
 import { getProductVariants } from '../../../api/seller/products'
-import { getProductReviewSummary } from '../../../api/reviews'
+import { getProductReviewSummary, formatRatingNoRound } from '../../../api/reviews'
 import { isUuid } from '../../../utils/productSlug'
 
 export function ProductsTable({
@@ -463,7 +463,7 @@ export function ProductsTable({
                             <div className="flex items-center gap-1">
                               <Icon name="star" className="size-3.5 text-amber-500" />
                               <span className="text-xs font-bold text-[#222222] group-hover:text-[#E46E2E] transition">
-                                {avgRating > 0 ? avgRating.toFixed(1) : '0.0'}
+                                {formatRatingNoRound(avgRating)}
                               </span>
                             </div>
                             <div className="text-[11px] text-[#737373] group-hover:underline">

@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { getProductReviews, getProductReviewSummary } from '../../api/reviews';
+import { getProductReviews, getProductReviewSummary, formatRatingNoRound } from '../../api/reviews';
 import { isUuid } from '../../utils/productSlug';
 
 const isTestEnv =
@@ -130,11 +130,11 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
 
   const ratingScore =
     apiSummary && apiSummary.totalReviews > 0
-      ? Number(apiSummary.averageRating).toFixed(1)
+      ? formatRatingNoRound(apiSummary.averageRating)
       : product?.rating && Number(product.rating) > 0
-      ? Number(product.rating).toFixed(1)
+      ? formatRatingNoRound(product.rating)
       : rawReviews.length > 0
-      ? (rawReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / rawReviews.length).toFixed(1)
+      ? formatRatingNoRound(rawReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / rawReviews.length)
       : '5.0';
 
   const handleSelectFilter = (filterKey) => {

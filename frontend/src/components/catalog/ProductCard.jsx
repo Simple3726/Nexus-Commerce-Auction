@@ -1,5 +1,48 @@
+import { useEffect, useState } from 'react';
 import { checkIsOutOfStock } from '../../utils/productUtils';
-import { toProductPath } from '../../utils/productSlug';
+import { isUuid, toProductPath } from '../../utils/productSlug';
+import { getProductReviewSummary, formatRatingNoRound } from '../../api/reviews';
+
+const reviewSummaryCache = new Map();
+const inFlightSummaryRequests = new Map();
+
+function fetchCachedReviewSummary(productId) {
+  if (!productId || !isUuid(String(productId))) return Promise.resolve(null);
+  if (reviewSummaryCache.has(productId)) {
+    return Promise.resolve(reviewSummaryCache.get(productId));
+  }
+  if (inFlightSummaryRequests.has(productId)) {
+    return inFlightSummaryRequests.get(productId);
+  }
+  const req = getProductReviewSummary(productId)
+    .then((summary) => {
+      reviewSummaryCache.set(productId, summary || null);
+      inFlightSummaryRequests.delete(productId);
+      return summary || null;
+    })
+    .catch(() => {
+      inFlightSummaryRequests.delete(productId);
+      return null;
+    });
+  inFlightSummaryRequests.set(productId, req);
+  return req;
+}
+
+function formatSoldValue(rawSold) {
+  if (typeof rawSold === 'string' && rawSold.trim()) {
+    const numeric = Number(rawSold.replace(/[^\d.]/g, ''));
+    if (!Number.isNaN(numeric) && !rawSold.toLowerCase().includes('k')) {
+      rawSold = numeric;
+    } else {
+      return rawSold.replace(/đã bán/gi, '').trim() || '0';
+    }
+  }
+  const count = Math.max(0, Number(rawSold || 0));
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(count >= 10000 ? 0 : 1).replace(/\.0$/, '')}k+`;
+  }
+  return String(count);
+}
 
 export const ProductCard = ({ product }) => {
   const {
@@ -9,30 +52,69 @@ export const ProductCard = ({ product }) => {
     thumbnail,
     is_auction_enabled,
     category,
-    condition,
     rating,
     review_count,
   } = product;
 
-  // Real review counts and average rating from server or submitted user reviews
-  let effectiveReviewCount = review_count != null && review_count > 0 ? review_count : 0;
-  let effectiveRating = rating != null && rating > 0 ? Number(rating).toFixed(1) : null;
+  const [fetchedSummary, setFetchedSummary] = useState(() =>
+    product?.id && reviewSummaryCache.has(product.id)
+      ? reviewSummaryCache.get(product.id)
+      : null
+  );
 
-  if (typeof window !== 'undefined' && product?.id && (!review_count || !rating)) {
+  useEffect(() => {
+    const isTestEnv =
+      typeof navigator !== 'undefined' &&
+      /jsdom/i.test(navigator.userAgent || '') &&
+      !(typeof window !== 'undefined' && window.__TEST_ENABLE_REVIEWS_EFFECT__);
+    if (isTestEnv) return;
+    if (!product?.id || !isUuid(String(product.id))) return;
+    if (Number(review_count || 0) > 0 && Number(rating || 0) > 0) return;
+
+    let cancelled = false;
+    fetchCachedReviewSummary(product.id).then((summary) => {
+      if (!cancelled && summary) {
+        setFetchedSummary(summary);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [product?.id, rating, review_count]);
+
+  // Real review counts and average rating from server or submitted user reviews
+  let effectiveReviewCount = Number(
+    fetchedSummary?.totalReviews ?? review_count ?? product?.reviewCount ?? 0
+  );
+  let effectiveRatingNum = Number(
+    fetchedSummary?.averageRating ?? rating ?? 0
+  );
+
+  if (typeof window !== 'undefined' && product?.id && (!effectiveReviewCount || !effectiveRatingNum)) {
     try {
       const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
       const matched = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
       if (matched.length > 0) {
         if (!effectiveReviewCount) effectiveReviewCount = matched.length;
-        if (!effectiveRating) {
+        if (!effectiveRatingNum) {
           const sum = matched.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
-          effectiveRating = (sum / matched.length).toFixed(1);
+          effectiveRatingNum = sum / matched.length;
         }
       }
     } catch {
       // ignore
     }
   }
+
+  const effectiveRating = effectiveRatingNum > 0 ? formatRatingNoRound(effectiveRatingNum) : '0.0';
+  const rawSold =
+    product?.sold ??
+    product?.soldCount ??
+    product?.sold_count ??
+    product?.totalSold ??
+    product?.total_sold ??
+    0;
+  const formattedSold = formatSoldValue(rawSold);
   const productDetailPath = toProductPath(product?.name, product?.id);
   const handleNavigate = (e) => {
     e.preventDefault();
@@ -176,23 +258,25 @@ export const ProductCard = ({ product }) => {
             </h3>
           </a>
 
-          {effectiveRating && effectiveReviewCount > 0 ? (
-            <div className="flex items-center gap-1.5 text-xs pt-0.5">
-              <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
-              <span className="font-bold text-on-surface tabular-nums">{effectiveRating}</span>
-              <span className="text-secondary tabular-nums">
-                ({product?.sold != null
-                  ? `${typeof product.sold === 'number' && product.sold >= 1000 ? `${(product.sold / 1000).toFixed(0)}k+` : product.sold} đã bán`
-                  : product?.sold_count
-                  ? product.sold_count
-                  : `${effectiveReviewCount} ${isJob ? 'ứng viên' : 'đánh giá'}`})
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Chưa có đánh giá</span>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5 text-xs pt-0.5">
+            <span
+              className={`material-symbols-outlined fill text-[1rem] ${
+                effectiveRatingNum > 0 ? 'text-primary' : 'text-secondary/50'
+              }`}
+            >
+              star
+            </span>
+            <span className="font-bold text-on-surface tabular-nums">
+              {effectiveRating}
+            </span>
+            <span className="text-secondary tabular-nums">
+              ({effectiveReviewCount})
+            </span>
+            <span className="text-secondary/50">•</span>
+            <span className="text-secondary tabular-nums">
+              {isJob ? `${effectiveReviewCount} ứng viên` : `Đã bán ${formattedSold}`}
+            </span>
+          </div>
         </div>
       </div>
 

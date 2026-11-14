@@ -4,6 +4,7 @@ import {
   getProductReviews,
   getProductReviewSummary,
   replyToProductReview,
+  formatRatingNoRound,
 } from '../../../api/reviews'
 import { isUuid } from '../../../utils/productSlug'
 
@@ -215,7 +216,7 @@ export function ProductReviewsDetailModal({
             <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center gap-2">
               <Icon name="star" className="size-5 text-amber-500" />
               <span className="text-xl font-bold text-[#222222]">
-                {avgRating > 0 ? avgRating.toFixed(1) : '0.0'}
+                {formatRatingNoRound(avgRating)}
               </span>
               <span className="text-xs text-[#666666]">/ 5</span>
             </div>

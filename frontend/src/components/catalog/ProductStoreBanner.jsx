@@ -1,8 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
-import { getProductSellerInfo } from '../../api/catalog';
+import { getProductSellerInfo, searchProducts } from '../../api/catalog';
 import { getPublicUserProfile } from '../../api/user';
+import { computeStoreReviewSummary, formatRatingNoRound } from '../../api/reviews';
 import { isUuid } from '../../utils/productSlug';
+
+const storeReviewStatsCache = new Map();
 
 const isTestEnv =
   typeof navigator !== 'undefined' &&
@@ -145,6 +148,7 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
     data: null,
     settled: false,
   });
+  const [storeReviewStats, setStoreReviewStats] = useState(null);
   const [chatToast, setChatToast] = useState(null);
 
   const liveSeller =
@@ -237,15 +241,61 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
     };
   }, [shouldFetchSeller, fetchTargetKey, targetProductId, fallbackSellerId, sellerId, baseSeller]);
 
+  const activeSellerId = resolvedLiveSeller?.sellerId || sellerId;
+
+  useEffect(() => {
+    const canRunEffect =
+      !isTestEnv ||
+      (typeof window !== 'undefined' && Boolean(window.__TEST_ENABLE_STORE_BANNER_EFFECT__));
+    if (!canRunEffect) return;
+    if (!activeSellerId || !isUuid(String(activeSellerId))) return;
+
+    if (storeReviewStatsCache.has(activeSellerId)) {
+      setStoreReviewStats(storeReviewStatsCache.get(activeSellerId));
+      return;
+    }
+
+    let cancelled = false;
+    searchProducts({ sellerId: activeSellerId, limit: 100 })
+      .then((res) => {
+        const items = res?.data?.items || res?.items || [];
+        const productIds = items.map((p) => p?.id).filter(Boolean);
+        if (productIds.length === 0) return { averageRating: 0, totalReviews: 0 };
+        return computeStoreReviewSummary(productIds);
+      })
+      .then((stats) => {
+        if (cancelled || !stats) return;
+        storeReviewStatsCache.set(activeSellerId, stats);
+        setStoreReviewStats(stats);
+      })
+      .catch(() => {
+        // ignore and fallback to seller/preloaded stats
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSellerId]);
+
   if (isBannerLoading) {
     return <ProductStoreBannerSkeleton />;
   }
 
   const seller = resolvedLiveSeller || baseSeller;
-  const effectiveReviewCount = Math.max(
-    Number(seller.reviewCountFormatted || 0),
-    Number(preloadedReviewSummary?.totalReviews || 0)
-  );
+  const effectiveReviewCount =
+    storeReviewStats && storeReviewStats.totalReviews > 0
+      ? Number(storeReviewStats.totalReviews)
+      : Math.max(
+          Number(seller.reviewCountFormatted || 0),
+          Number(preloadedReviewSummary?.totalReviews || 0)
+        );
+  const rawAverageRating =
+    storeReviewStats && storeReviewStats.averageRating > 0
+      ? storeReviewStats.averageRating
+      : Number(seller.rating || 0) > 0
+      ? seller.rating
+      : preloadedReviewSummary?.averageRating || 0;
+  const formattedAverageRating = formatRatingNoRound(rawAverageRating);
 
   const handleChatClick = () => {
     setChatToast(`Đang kết nối trò chuyện với ${seller.name}...`);
@@ -322,7 +372,7 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
             <div className="flex items-center justify-between gap-3">
               <span className="text-secondary whitespace-nowrap">Đánh giá</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
-                {effectiveReviewCount}
+                {formattedAverageRating} ({effectiveReviewCount} đánh giá)
               </span>
             </div>
 
