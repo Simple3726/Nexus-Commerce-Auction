@@ -60,6 +60,24 @@ public class AuctionInboxEventService {
     private final AuctionRepository auctionRepository;
     private final DomainEventPublisher eventPublisher;
     private final DatabaseTimeProvider timeProvider;
+    private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AuctionInboxEventService(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            AuctionRepository auctionRepository,
+            DomainEventPublisher eventPublisher,
+            DatabaseTimeProvider timeProvider,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) com.nexus.auction.application.port.in.AuctionDepositUseCase depositService
+    ) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.objectMapper = objectMapper;
+        this.auctionRepository = auctionRepository;
+        this.eventPublisher = eventPublisher;
+        this.timeProvider = timeProvider;
+        this.depositService = depositService;
+    }
 
     public AuctionInboxEventService(
             JdbcTemplate jdbcTemplate,
@@ -68,11 +86,7 @@ public class AuctionInboxEventService {
             DomainEventPublisher eventPublisher,
             DatabaseTimeProvider timeProvider
     ) {
-        this.jdbcTemplate = jdbcTemplate;
-        this.objectMapper = objectMapper;
-        this.auctionRepository = auctionRepository;
-        this.eventPublisher = eventPublisher;
-        this.timeProvider = timeProvider;
+        this(jdbcTemplate, objectMapper, auctionRepository, eventPublisher, timeProvider, null);
     }
 
     @Transactional
@@ -182,6 +196,14 @@ public class AuctionInboxEventService {
                 )
         );
         log.info("Auction [{}] marked COMPLETED upon receiving order.paid.v1 (orderId={})", auctionId, orderId);
+
+        if (depositService != null && saved.isDepositRequired()) {
+            try {
+                depositService.releaseWinnerDepositOnPayment(saved.getId(), saved.getWinnerId());
+            } catch (Exception ex) {
+                log.error("Failed to release winner deposit on order.paid for auction {}: {}", auctionId, ex.getMessage());
+            }
+        }
     }
 
     private void handleOrderCancelled(Map<String, Object> payload, Instant now) {
@@ -241,6 +263,14 @@ public class AuctionInboxEventService {
                             now
                     )
             );
+
+            if (depositService != null && saved.isDepositRequired() && saved.getWinnerId() != null) {
+                try {
+                    depositService.forfeitDepositToSeller(saved.getId(), saved.getWinnerId(), saved.getSellerId(), saved.getDepositAmount());
+                } catch (Exception ex) {
+                    log.error("Failed to forfeit winner deposit on order cancel for auction {}: {}", saved.getId(), ex.getMessage());
+                }
+            }
             log.info("Auction [{}] marked UNPAID (buyer default) upon receiving order.cancelled.v1 (reason={})", auctionId, reason);
         } else {
             // Hủy do Seller / Admin / Hệ thống -> chuyển sang CANCELLED và phát sinh AuctionCancelled (nhả kho, KHÔNG phạt Buyer)
@@ -276,6 +306,13 @@ public class AuctionInboxEventService {
                             now
                     )
             );
+            if (depositService != null && saved.isDepositRequired()) {
+                try {
+                    depositService.releaseAllDeposits(saved.getId());
+                } catch (Exception ex) {
+                    log.error("Failed to refund deposit on non-buyer order cancel for auction {}: {}", saved.getId(), ex.getMessage());
+                }
+            }
             log.info("Auction [{}] marked CANCELLED (non-buyer fault) upon receiving order.cancelled.v1 (reason={})", auctionId, reason);
         }
     }
@@ -410,6 +447,14 @@ public class AuctionInboxEventService {
                     )
             );
             log.info("Force-cancelled open auction [{}] due to catalog event [{}]", saved.getId(), eventType);
+
+            if (depositService != null && saved.isDepositRequired()) {
+                try {
+                    depositService.releaseAllDeposits(saved.getId());
+                } catch (Exception ex) {
+                    log.error("Failed to release deposits for cancelled auction {}: {}", saved.getId(), ex.getMessage());
+                }
+            }
         }
     }
 

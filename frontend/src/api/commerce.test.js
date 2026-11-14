@@ -240,5 +240,34 @@ describe('Commerce API Client (frontend/src/api/commerce.js)', () => {
       expect(latestRes.orderId).toBe('ord-1');
     });
   });
+
+  describe('Selective Checkout API payload', () => {
+    it('forwards cartItemIds and selective flag to /checkout/initialize', async () => {
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValueOnce({
+        data: {
+          checkoutId: 'chk-sel-1',
+          status: 'OPEN',
+          subtotal: 500000,
+          totalAmount: 500000,
+          items: [{ productId: 'prod-1', quantity: 1, unitPrice: 500000 }],
+        },
+      });
+
+      const res = await initializeCheckout({
+        cartItemIds: ['item-uuid-1'],
+        selective: true,
+        idempotencyKey: 'chk-key-sel',
+        forceNew: true,
+      });
+
+      expect(res.checkoutId).toBe('chk-sel-1');
+      const [, options] = requestSpy.mock.calls[0];
+      expect(JSON.parse(options.body)).toEqual({
+        cartItemIds: ['item-uuid-1'],
+        selective: true,
+        idempotencyKey: 'chk-key-sel',
+      });
+    });
+  });
 });
 

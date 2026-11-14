@@ -61,6 +61,10 @@ public class SellerAuctionController {
                 body.productName(),
                 body.imageUrl(),
                 body.allowedBidderIds(),
+                body.buyNowPrice(),
+                body.reservePrice(),
+                body.depositRequired(),
+                body.depositAmount(),
                 body.inspectionCertificate()
         );
         AuctionResponse response = sellerService.createAuction(sellerId, cmd);
@@ -84,6 +88,10 @@ public class SellerAuctionController {
                 body.endTime(),
                 body.visibility(),
                 body.allowedBidderIds(),
+                body.buyNowPrice(),
+                body.reservePrice(),
+                body.depositRequired(),
+                body.depositAmount(),
                 body.inspectionCertificate()
         );
         AuctionResponse response = sellerService.updateAuction(sellerId, id, cmd);

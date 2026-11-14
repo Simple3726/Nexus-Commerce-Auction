@@ -129,7 +129,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "user.updated.v1" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
             case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
-            case "auction.settled.v1", "auction.ended.v1", "auction.won.v1", "auction.settled" -> handleAuctionSettled(request, payload);
+            case "auction.settled.v1", "auction.ended.v1", "auction.won.v1", "auction.settled", "auction.bought_now.v1" -> handleAuctionSettled(request, payload);
             case "auction.cancelled.v1", "auction.cancelled", "auction.payment.timeout.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1" -> handleOrderCreated(request, payload);
             case "order.paid.v1" -> handleOrderPaid(request, payload);

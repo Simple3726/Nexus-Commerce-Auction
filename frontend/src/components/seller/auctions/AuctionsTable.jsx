@@ -72,19 +72,19 @@ export function AuctionsTable({
   return (
     <div className="bg-white border border-[#E5E2DA] rounded-2xl overflow-hidden shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        <table className="w-full text-left border-collapse text-sm">
           <thead>
-            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
-              <th className="py-3.5 px-4 font-semibold">Lô &amp; Sản phẩm</th>
-              <th className="py-3.5 px-4 font-semibold">Giá đặt hiện tại / Mức giá</th>
-              <th className="py-3.5 px-4 font-semibold">Hoạt động trả giá</th>
-              <th className="py-3.5 px-4 font-semibold">Thời gian còn lại</th>
-              <th className="py-3.5 px-4 font-semibold">Trạng thái</th>
-              <th className="py-3.5 px-4 font-semibold">Người dẫn đầu</th>
-              <th className="py-3.5 px-4 font-semibold text-right">Thao tác</th>
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-xs font-semibold text-[#555555] uppercase tracking-wide">
+              <th className="py-4 px-4 font-semibold min-w-[260px] whitespace-nowrap">Lô &amp; Sản phẩm</th>
+              <th className="py-4 px-4 font-semibold min-w-[190px] whitespace-nowrap">Giá đặt hiện tại / Mức giá</th>
+              <th className="py-4 px-4 font-semibold min-w-[150px] whitespace-nowrap">Hoạt động trả giá</th>
+              <th className="py-4 px-4 font-semibold min-w-[165px] whitespace-nowrap">Thời gian còn lại</th>
+              <th className="py-4 px-4 font-semibold min-w-[140px] whitespace-nowrap">Trạng thái</th>
+              <th className="py-4 px-4 font-semibold min-w-[150px] whitespace-nowrap">Người dẫn đầu</th>
+              <th className="py-4 px-4 font-semibold text-right min-w-[120px] whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E5E2DA] text-xs sm:text-sm">
+          <tbody className="divide-y divide-[#E5E2DA] text-sm">
             {auctions.map((lot) => {
               const adjustedSeconds = Math.max(0, (lot.timeRemainingSeconds || 0) - ticker)
               const isEndingSoon = lot.status === 'LIVE' && adjustedSeconds < 3600
@@ -119,32 +119,49 @@ export function AuctionsTable({
                       />
                       <div className="min-w-0 max-w-xs sm:max-w-sm">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold text-[#E46E2E] bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">
+                          <span className="tabular-nums text-xs font-bold text-[#E46E2E] bg-orange-50 border border-orange-200 px-2 py-0.5 rounded whitespace-nowrap">
                             {lot.lotNumber}
                           </span>
-                          <span className="text-[11px] text-[#737373] font-medium">
+                          <span className="text-xs text-[#666666] font-medium whitespace-nowrap">
                             {formatAuctionCategoryVi(lot.category)}
                           </span>
                         </div>
-                        <h4 className="text-xs sm:text-sm font-semibold text-[#1A1A1A] line-clamp-1 mt-0.5 group-hover:text-[#E46E2E] transition-colors">
+                        <h4 className="text-sm font-semibold text-[#1A1A1A] line-clamp-1 mt-1 group-hover:text-[#E46E2E] transition-colors">
                           {lot.title}
                         </h4>
-                        <span className="text-[11px] text-[#888888] font-mono block">
+                        <span className="text-xs text-[#737373] tabular-nums block mt-0.5 whitespace-nowrap">
                           SKU: {lot.sku}
                         </span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          {lot.buyNowPrice > 0 && (
+                            <span className="text-[10px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">
+                              Mua ngay
+                            </span>
+                          )}
+                          {lot.depositRequired && (
+                            <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
+                              Cần cọc
+                            </span>
+                          )}
+                          {lot.endedByBuyNow && (
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
+                              Chốt Mua ngay
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </td>
 
                   {/* Pricing Details */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'UPCOMING' ? (
                       <div>
-                        <span className="text-[11px] text-[#737373] block">Giá khởi điểm</span>
-                        <span className="font-bold text-xs sm:text-sm text-[#1A1A1A]">
+                        <span className="text-xs text-[#666666] block">Giá khởi điểm</span>
+                        <span className="font-bold text-[15px] text-[#1A1A1A] tabular-nums">
                           {formatVND(lot.startingPrice)}
                         </span>
-                        <span className="text-[11px] text-[#888888] block">
+                        <span className="text-xs text-[#737373] tabular-nums block mt-0.5">
                           {lot.reservePrice > 0
                             ? `Giá sàn: ${formatVND(lot.reservePrice)}`
                             : `Bước giá: +${formatVND(lot.bidIncrement)}`}
@@ -153,21 +170,21 @@ export function AuctionsTable({
                     ) : (
                       <div>
                         <div className="flex items-baseline gap-1">
-                          <span className="font-bold text-sm text-[#1A1A1A]">
+                          <span className="font-bold text-[15px] text-[#1A1A1A] tabular-nums">
                             {formatVND(lot.currentBid || lot.startingPrice)}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5">
+                        <div className="flex items-center gap-1.5 mt-1">
                           {lot.isReserveMet ? (
-                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full whitespace-nowrap">
                               Đã đạt giá sàn
                             </span>
                           ) : (
-                            <span className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                            <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full whitespace-nowrap">
                               Chưa đạt giá sàn
                             </span>
                           )}
-                          <span className="text-[11px] text-[#737373]">
+                          <span className="text-xs text-[#666666] tabular-nums whitespace-nowrap">
                             +{formatVND(lot.bidIncrement)} bước giá
                           </span>
                         </div>
@@ -196,11 +213,11 @@ export function AuctionsTable({
                   </td>
 
                   {/* Time Remaining */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'LIVE' ? (
                       <div className="space-y-0.5">
                         <div
-                          className={`font-mono text-xs font-bold inline-flex items-center gap-1.5 px-2 py-0.5 rounded ${
+                          className={`tabular-nums text-[13px] font-bold inline-flex items-center gap-1.5 px-2.5 py-1 rounded ${
                             isEndingSoon
                               ? 'bg-rose-50 text-rose-700 border border-rose-200 animate-pulse'
                               : 'bg-neutral-100 text-[#222222]'
@@ -213,25 +230,25 @@ export function AuctionsTable({
                           <span>{formatSecondsCountdown(adjustedSeconds)}</span>
                         </div>
                         {isEndingSoon && (
-                          <span className="text-[11px] text-rose-600 font-semibold block">
+                          <span className="text-xs text-rose-600 font-semibold block">
                             🔥 Sắp kết thúc!
                           </span>
                         )}
                       </div>
                     ) : lot.status === 'UPCOMING' ? (
                       <div className="space-y-0.5">
-                        <span className="text-xs text-sky-700 font-medium flex items-center gap-1">
+                        <span className="text-[13px] text-sky-700 font-medium flex items-center gap-1">
                           <Icon name="event" className="size-3.5 text-sky-500" />
                           Bắt đầu sau {formatSecondsCountdown(lot.timeRemainingSeconds)}
                         </span>
                       </div>
                     ) : isCancelled ? (
-                      <span className="text-xs text-rose-700 font-medium flex items-center gap-1">
+                      <span className="text-[13px] text-rose-700 font-medium flex items-center gap-1">
                         <Icon name="cancel" className="size-3.5 text-rose-600" />
                         Đã hủy phiên
                       </span>
                     ) : (
-                      <span className="text-xs text-[#737373] font-medium flex items-center gap-1">
+                      <span className="text-[13px] text-[#666666] font-medium flex items-center gap-1">
                         <Icon name="check_circle" className="size-3.5 text-emerald-600" />
                         Đã kết thúc
                       </span>
@@ -239,23 +256,23 @@ export function AuctionsTable({
                   </td>
 
                   {/* Status Badge */}
-                  <td className="py-3.5 px-4">
+                  <td className="py-4 px-4 whitespace-nowrap">
                     {lot.status === 'LIVE' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                         ĐANG DIỄN RA
                       </span>
                     ) : lot.status === 'UPCOMING' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0"></span>
                         SẮP DIỄN RA
                       </span>
                     ) : isCancelled ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">
                         ĐÃ HỦY
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-800 border border-neutral-200">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-800 border border-neutral-200">
                         ĐÃ KẾT THÚC
                       </span>
                     )}

@@ -131,7 +131,23 @@ public class Cart {
     }
 
     public int getCartCount() {
-        return this.items.stream().mapToInt(CartItem::getQuantity).sum();
+        return (int) this.items.stream()
+                .map(item -> item.getProductId() != null ? item.getProductId() : item.getCartItemId())
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .count();
+    }
+
+    /** Removes only the purchased/checked-out items and recalculates cart totals. */
+    public boolean removeItemsByIds(java.util.Collection<UUID> cartItemIds) {
+        if (cartItemIds == null || cartItemIds.isEmpty()) {
+            return false;
+        }
+        boolean removed = this.items.removeIf(item -> cartItemIds.contains(item.getCartItemId()));
+        if (removed) {
+            recalculateTotals();
+        }
+        return removed;
     }
 
     public void markConverted() {

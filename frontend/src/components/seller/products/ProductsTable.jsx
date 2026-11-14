@@ -16,6 +16,7 @@ export function ProductsTable({
   onBulkDelete,
   onBulkUpdateStatus,
   onClearFilters,
+  isLoading = false,
 }) {
   const [currentPage, setCurrentPage] = useState(1)
   const [expandedRowIds, setExpandedRowIds] = useState([])
@@ -70,23 +71,23 @@ export function ProductsTable({
   const getStockBadge = (stock, threshold) => {
     if (stock === 0) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">
-          <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />
           Hết hàng (0)
         </span>
       )
     }
     if (stock <= threshold) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
           Sắp hết ({stock})
         </span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
         Còn {stock} sp
       </span>
     )
@@ -147,10 +148,10 @@ export function ProductsTable({
 
       {/* Main Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs sm:text-sm border-collapse">
+        <table className="w-full text-left text-sm border-collapse">
           <thead>
-            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
-              <th className="py-3.5 px-4 w-10 text-center">
+            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-xs font-semibold text-[#555555] uppercase tracking-wide">
+              <th className="py-4 px-4 w-10 text-center">
                 <input
                   type="checkbox"
                   aria-label="Chọn tất cả sản phẩm trên trang"
@@ -159,17 +160,33 @@ export function ProductsTable({
                   className="rounded border-[#CCCCCC] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
                 />
               </th>
-              <th className="py-3.5 px-3 min-w-[280px]">Sản phẩm</th>
-              <th className="py-3.5 px-3">Hình thức</th>
-              <th className="py-3.5 px-3">Giá bán / Giá đấu</th>
-              <th className="py-3.5 px-3">Tồn kho</th>
-              <th className="py-3.5 px-3">Trạng thái</th>
-              <th className="py-3.5 px-4 text-right">Thao tác</th>
+              <th className="py-4 px-3 min-w-[300px] whitespace-nowrap">Sản phẩm</th>
+              <th className="py-4 px-3 whitespace-nowrap">Hình thức</th>
+              <th className="py-4 px-3 whitespace-nowrap">Giá bán / Giá đấu</th>
+              <th className="py-4 px-3 whitespace-nowrap">Tồn kho</th>
+              <th className="py-4 px-3 whitespace-nowrap">Trạng thái</th>
+              <th className="py-4 px-4 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
 
           <tbody className="divide-y divide-[#EFECE6]">
-            {paginatedProducts.length === 0 ? (
+            {isLoading && paginatedProducts.length === 0 ? (
+              <tr>
+                <td colSpan="7" className="py-14 px-4 text-center">
+                  <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+                    <div className="w-12 h-12 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] mb-3">
+                      <Icon name="sync" className="size-6 animate-spin" />
+                    </div>
+                    <h3 className="text-base font-bold text-[#222222]">
+                      Đang tải danh sách sản phẩm...
+                    </h3>
+                    <p className="text-xs text-[#777777] mt-1">
+                      Hệ thống đang đồng bộ dữ liệu sản phẩm của shop, vui lòng chờ giây lát.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : paginatedProducts.length === 0 ? (
               <tr>
                 <td colSpan="7" className="py-14 px-4 text-center">
                   <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
@@ -246,55 +263,55 @@ export function ProductsTable({
                         <div className="flex flex-col min-w-0">
                           <span
                             onClick={() => navigate(`/seller/products/${product.id}`)}
-                            className="font-semibold text-[#1A1A1A] hover:text-[#E46E2E] line-clamp-1 cursor-pointer transition-colors"
+                            className="text-sm font-semibold text-[#1A1A1A] hover:text-[#E46E2E] line-clamp-1 cursor-pointer transition-colors"
                             title={product.name}
                           >
                             {product.name}
                           </span>
-                          <div className="flex items-center gap-2 mt-1 text-[11px] text-[#737373] flex-wrap">
-                            <span className="font-mono bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
+                          <div className="flex items-center gap-2 mt-1.5 text-xs text-[#666666] flex-wrap">
+                            <span className="tabular-nums font-medium text-[#555555] bg-[#FAF9F5] px-2 py-0.5 rounded border border-[#E5E2DA] whitespace-nowrap">
                               {product.sku}
                             </span>
                             <span>•</span>
-                            <span>{product.category}</span>
+                            <span className="whitespace-nowrap">{product.category}</span>
                             <span>•</span>
 {(() => {
                               const cond = String(product.condition || 'NEW').toUpperCase().trim()
                               if (cond === 'NEW') {
                                 return (
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs tracking-wider">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs tracking-wide whitespace-nowrap">
                                     MỚI
                                   </span>
                                 )
                               }
                               if (cond === 'LIKE_NEW' || cond === 'REFURBISHED') {
                                 return (
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-100 text-blue-800 border border-blue-300 shadow-2xs tracking-wider">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-300 shadow-2xs tracking-wide whitespace-nowrap">
                                     TÂN TRANG
                                   </span>
                                 )
                               }
                               if (cond === 'USED') {
                                 return (
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs tracking-wider">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs tracking-wide whitespace-nowrap">
                                     ĐÃ SỬ DỤNG
                                   </span>
                                 )
                               }
                               return (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 border border-gray-300">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-300 whitespace-nowrap">
                                   {product.condition}
                                 </span>
                               )
                             })()}
                             <span>•</span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
                               {(() => { const count = product.variantCount || (product.variants?.length > 0 ? product.variants.length : 1); return `${count} biến thể`; })()}
                             </span>
                             <button
                               type="button"
                               onClick={() => toggleRowExpanded(product.id)}
-                              className="text-[11px] font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-0.5 cursor-pointer ml-1"
+                              className="text-xs font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-0.5 cursor-pointer ml-1 whitespace-nowrap"
                             >
                               <Icon
                                 name={expandedRowIds.includes(product.id) ? 'expand_less' : 'expand_more'}
@@ -310,14 +327,14 @@ export function ProductsTable({
                     </td>
 
                     {/* Type Badge */}
-                    <td className="py-3.5 px-3 whitespace-nowrap">
+                    <td className="py-4 px-3 whitespace-nowrap">
                       {product.isAuctionEnabled ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-orange-100 text-[#C85A1B] border border-orange-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-orange-100 text-[#C85A1B] border border-orange-200">
                           <Icon name="gavel" className="size-3.5" />
                           Đấu giá trực tiếp
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#F0EDE6] text-[#444444]">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#F0EDE6] text-[#444444]">
                           <Icon name="storefront" className="size-3.5" />
                           Giá cố định
                         </span>
@@ -325,23 +342,23 @@ export function ProductsTable({
                     </td>
 
                     {/* Price / Bidding */}
-                    <td className="py-3.5 px-3 whitespace-nowrap">
+                    <td className="py-4 px-3 whitespace-nowrap">
                       {product.isAuctionEnabled ? (
                         <div className="flex flex-col">
-                          <span className="font-bold text-[#E46E2E]">
+                          <span className="text-[15px] font-bold text-[#E46E2E] tabular-nums">
                             {formatVND(product.currentBid || product.displayPrice)}
                           </span>
-                          <span className="text-[11px] text-[#888888]">
+                          <span className="text-xs text-[#666666] tabular-nums">
                             Khởi điểm: {formatVND(product.displayPrice)} ({product.bidCount || 0} lượt trả giá)
                           </span>
                         </div>
                       ) : (
                         <div className="flex flex-col">
-                          <span className="font-bold text-[#1A1A1A]">
+                          <span className="text-[15px] font-bold text-[#1A1A1A] tabular-nums">
                             {formatVND(product.displayPrice)}
                           </span>
                           {product.compareAtPrice && (
-                            <span className="text-[11px] text-[#999999] line-through">
+                            <span className="text-xs text-[#999999] line-through tabular-nums">
                               {formatVND(product.compareAtPrice)}
                             </span>
                           )}

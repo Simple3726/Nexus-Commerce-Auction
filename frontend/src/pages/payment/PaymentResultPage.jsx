@@ -4,7 +4,16 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { formatVND } from '../../utils/currency';
 import { navigate } from '../../utils/navigation';
 import { getLatestPaymentByOrderId, isPaymentSuccess } from '../../api/payments';
-import { clearCart } from '../../utils/cart';
+import { getAccessToken } from '../../api/client';
+import {
+  clearPendingPurchasedItems,
+  getCheckoutSelection,
+  getPendingPurchasedItems,
+  hasProcessedOrderCleanup,
+  loadCartFromServer,
+  markOrderCleanupProcessed,
+  removePurchasedItemsLocally,
+} from '../../utils/cart';
 import { Card, Button } from '../../components/ui';
 
 const VNPAY_CODE_MESSAGES = {
@@ -23,10 +32,9 @@ const VNPAY_CODE_MESSAGES = {
   '99': 'Giao dịch không thành công hoặc phát sinh lỗi xử lý.',
 };
 
-export const PaymentResultPage = () => {
-  const [paymentData, setPaymentData] = useState(null);
-  const [loading, setLoading] = useState(true);
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export const PaymentResultPage = () => {
   // Parse query parameters from URL (supports both backend redirect and direct VNPAY return)
   const queryParams = useMemo(() => {
     if (typeof window === 'undefined') return {};
@@ -67,26 +75,26 @@ export const PaymentResultPage = () => {
     };
   }, []);
 
+  const isUuidOrderId = UUID_REGEX.test(queryParams.orderId || '');
+  const [paymentData, setPaymentData] = useState(null);
+  const [loading, setLoading] = useState(() => isUuidOrderId);
+
   useEffect(() => {
     let active = true;
 
     async function loadServerPayment() {
-      if (!queryParams.orderId) {
+      if (!queryParams.orderId || !isUuidOrderId) {
         setLoading(false);
         return;
       }
 
-      // If valid UUID format, query commerce-service for latest verified status
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(queryParams.orderId);
-      if (isUuid) {
-        try {
-          const detail = await getLatestPaymentByOrderId(queryParams.orderId);
-          if (active && detail) {
-            setPaymentData(detail);
-          }
-        } catch (err) {
-          console.warn('Unable to fetch latest payment from server:', err);
+      try {
+        const detail = await getLatestPaymentByOrderId(queryParams.orderId);
+        if (active && detail) {
+          setPaymentData(detail);
         }
+      } catch (err) {
+        console.warn('Unable to fetch latest payment from server:', err);
       }
       if (active) setLoading(false);
     }
@@ -95,21 +103,53 @@ export const PaymentResultPage = () => {
     return () => {
       active = false;
     };
-  }, [queryParams.orderId]);
+  }, [queryParams.orderId, isUuidOrderId]);
 
   const isSuccess = useMemo(() => {
     if (paymentData) {
       return isPaymentSuccess(paymentData);
     }
-    return queryParams.success === true || queryParams.code === '00';
-  }, [paymentData, queryParams]);
-
-  // Clear cart upon successful payment
-  useEffect(() => {
-    if (isSuccess) {
-      clearCart();
+    if (isUuidOrderId) {
+      return false;
     }
-  }, [isSuccess]);
+    return queryParams.success === true || queryParams.code === '00';
+  }, [paymentData, isUuidOrderId, queryParams]);
+
+  // Prioritize backend cart state after order placement; fall back to local purchased-item cleanup only when unauthenticated
+  useEffect(() => {
+    if (loading || !isSuccess) return;
+
+    const orderKey = queryParams.orderId || queryParams.providerRef || '';
+    if (!orderKey) return;
+
+    const alreadyProcessed = hasProcessedOrderCleanup(orderKey);
+
+    if (getAccessToken()) {
+      loadCartFromServer()
+        .then(() => {
+          if (!alreadyProcessed) {
+            clearPendingPurchasedItems(queryParams.orderId);
+            markOrderCleanupProcessed(orderKey);
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (!alreadyProcessed) {
+      const pendingItems = getPendingPurchasedItems(queryParams.orderId);
+      if (pendingItems.length > 0) {
+        removePurchasedItemsLocally(pendingItems);
+        clearPendingPurchasedItems(queryParams.orderId);
+      } else {
+        const selection = getCheckoutSelection();
+        if (selection?.orderId && selection.orderId === queryParams.orderId && Array.isArray(selection.items) && selection.items.length > 0) {
+          removePurchasedItemsLocally(selection.items);
+        }
+      }
+      markOrderCleanupProcessed(orderKey);
+    }
+  }, [loading, isSuccess, queryParams.orderId, queryParams.providerRef]);
 
   const displayOrderRef =
     (queryParams.orderNumber && !queryParams.orderNumber.startsWith('#') ? `#${queryParams.orderNumber}` : queryParams.orderNumber) ||
@@ -125,7 +165,7 @@ export const PaymentResultPage = () => {
 
   return (
     <div className="min-h-screen bg-background flex flex-col font-sans text-on-surface antialiased selection:bg-brand/20 selection:text-brand">
-      <CatalogHeader cartCount={0} />
+      <CatalogHeader />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
         {loading ? (
@@ -154,7 +194,7 @@ export const PaymentResultPage = () => {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-on-surface">
               {isSuccess ? 'Thanh toán thành công qua VNPAY' : 'Thanh toán không thành công'}
             </h1>
-            <p className="mt-2 text-sm sm:text-base text-secondary max-w-lg mx-auto">
+            <p className="mt-2 text-sm sm:text-base text-secondary max-w-2xl mx-auto">
               {displayMessage}
             </p>
 
@@ -180,7 +220,7 @@ export const PaymentResultPage = () => {
                   <span className="text-xs text-secondary block">Cổng thanh toán</span>
                   <span className="font-semibold text-on-surface flex items-center gap-1.5 mt-0.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-blue-600"></span>
-                    Cổng thanh toán VNPAY Sandbox (v2.1.0)
+                    Cổng thanh toán VNPAY Sandbox
                   </span>
                 </div>
 

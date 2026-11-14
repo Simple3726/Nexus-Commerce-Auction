@@ -34,22 +34,44 @@ export function OrderDetailDrawer({
   const [copiedTracking, setCopiedTracking] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !order?.id) return;
     let active = true;
 
+    if (!isOpen || !order?.id) {
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setRemoteShipment(null);
+        setActionError('');
+        setActionSuccess('');
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    // Reset sạch state của đơn hàng trước đó khi chuyển sang xem đơn mới
     Promise.resolve().then(() => {
-      if (active) setLoadingShipment(true);
+      if (!active) return;
+      setRemoteShipment(null);
+      setActionError('');
+      setActionSuccess('');
+      setLoadingShipment(true);
     });
+
     getSellerShipment(order.id)
       .then((res) => {
         if (!active) return;
         const data = res?.data || res;
         if (data && (data.trackingNumber || data.shipmentId)) {
           setRemoteShipment(data);
+        } else {
+          setRemoteShipment(null);
         }
       })
       .catch(() => {
-        // Order might not have a shipment created yet on fulfillment service
+        // Đơn hàng chưa tạo vận đơn trên fulfillment-service (404 là bình thường)
+        if (active) {
+          setRemoteShipment(null);
+        }
       })
       .finally(() => {
         if (active) setLoadingShipment(false);
@@ -478,25 +500,52 @@ export function OrderDetailDrawer({
                     </div>
                   )}
                 </div>
-              ) : (
-                <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
-                  <p className="text-[#666666] text-xs">
-                    Đơn hàng chưa có mã vận đơn giao nhận GHN.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleCreateShipment}
-                    disabled={actionLoading}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                  >
-                    <Icon name="local_shipping" className="size-4" />
-                    <span>{actionLoading ? 'Đang tạo vận đơn...' : 'Tạo vận đơn GHN ngay'}</span>
-                  </button>
-                  <p className="text-[10px] text-[#888888]">
-                    Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.
-                  </p>
-                </div>
-              )}
+              ) : (() => {
+                // Cho phép tạo vận đơn khi đơn đã sẵn sàng hoặc là đơn COD
+                const isCod =
+                  (order.paymentMethod || order.payment?.method || '').toUpperCase() === 'COD' ||
+                  String(order.paymentMethod || '').includes('COD');
+                const isPendingPayment = order.status === 'PENDING_PAYMENT';
+                const canCreate =
+                  ['PAID', 'CONFIRMED', 'PROCESSING'].includes(order.status) ||
+                  (isCod && isPendingPayment);
+                return (
+                  <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
+                    <p className="text-[#666666] text-xs">
+                      Đơn hàng chưa có mã vận đơn giao nhận GHN.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={handleCreateShipment}
+                      disabled={actionLoading || !canCreate}
+                      title={
+                        !canCreate
+                          ? isPendingPayment
+                            ? 'Đơn hàng chưa thanh toán — không thể tạo vận đơn'
+                            : 'Trạng thái đơn không hợp lệ để tạo vận đơn'
+                          : 'Tạo mã vận đơn GHN cho đơn này'
+                      }
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors shadow-2xs ${
+                        canCreate
+                          ? 'bg-[#E46E2E] hover:bg-[#D05C1E] text-white cursor-pointer disabled:opacity-50'
+                          : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <Icon name="local_shipping" className="size-4" />
+                      <span>{actionLoading ? 'Đang tạo vận đơn...' : 'Tạo vận đơn GHN ngay'}</span>
+                    </button>
+
+                    <p className="text-[10px] text-[#888888]">
+                      {isCod && isPendingPayment
+                        ? 'Đơn COD: GHN sẽ thu hộ tiền hàng và phí ship khi giao hàng.'
+                        : canCreate
+                        ? 'Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.'
+                        : 'Vui lòng chờ đơn hàng được thanh toán xong.'}
+                    </p>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Financial Summary */}

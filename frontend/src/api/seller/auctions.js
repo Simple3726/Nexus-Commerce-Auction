@@ -106,6 +106,11 @@ export function normalizeSellerAuction(raw, nowMs = Date.now()) {
   const startingPrice = toNumber(raw.startingPrice ?? raw.starting_price, 0)
   const currentBid = toNumber(raw.currentBid ?? raw.currentPrice ?? raw.current_price, 0)
   const reservePrice = toNumber(raw.reservePrice ?? raw.reserve_price, 0)
+  const buyNowPrice = toNumber(raw.buyNowPrice ?? raw.buy_now_price, null)
+  const depositRequired = Boolean(raw.depositRequired ?? raw.deposit_required)
+  const depositAmount = toNumber(raw.depositAmount ?? raw.deposit_amount, null)
+  const endedByBuyNow = Boolean(raw.endedByBuyNow ?? raw.ended_by_buy_now)
+  const failReason = raw.failReason ?? raw.fail_reason ?? null
   const bidIncrement = toNumber(raw.bidIncrement ?? raw.bid_increment, 0)
 
   let timeRemainingSeconds = raw.timeRemainingSeconds ?? raw.time_remaining_seconds
@@ -149,8 +154,15 @@ export function normalizeSellerAuction(raw, nowMs = Date.now()) {
     startingPrice,
     currentBid,
     reservePrice,
+    buyNowPrice,
+    depositRequired,
+    depositAmount,
+    endedByBuyNow,
+    failReason,
     isReserveMet:
-      raw.isReserveMet !== undefined
+      raw.reserveMet !== undefined || raw.reserve_met !== undefined
+        ? Boolean(raw.reserveMet ?? raw.reserve_met)
+        : raw.isReserveMet !== undefined
         ? Boolean(raw.isReserveMet)
         : reservePrice > 0
         ? currentBid >= reservePrice
@@ -278,6 +290,15 @@ export async function createSellerAuction(input = {}) {
   if (input.reservePrice !== undefined && input.reservePrice !== null && input.reservePrice !== '') {
     payload.reserve_price = Number(input.reservePrice)
   }
+  if (input.buyNowPrice !== undefined && input.buyNowPrice !== null && input.buyNowPrice !== '') {
+    payload.buy_now_price = Number(input.buyNowPrice)
+  }
+  if (input.depositRequired !== undefined && input.depositRequired !== null) {
+    payload.deposit_required = Boolean(input.depositRequired)
+  }
+  if (input.depositAmount !== undefined && input.depositAmount !== null && input.depositAmount !== '') {
+    payload.deposit_amount = Number(input.depositAmount)
+  }
   if (input.inspectionCertificate && typeof input.inspectionCertificate === 'object') {
     payload.inspection_certificate = input.inspectionCertificate
   }
@@ -315,6 +336,15 @@ export async function updateSellerAuction(auctionId, input = {}) {
 
   if (input.reservePrice !== undefined && input.reservePrice !== null && input.reservePrice !== '') {
     payload.reserve_price = Number(input.reservePrice)
+  }
+  if (input.buyNowPrice !== undefined && input.buyNowPrice !== null && input.buyNowPrice !== '') {
+    payload.buy_now_price = Number(input.buyNowPrice)
+  }
+  if (input.depositRequired !== undefined && input.depositRequired !== null) {
+    payload.deposit_required = Boolean(input.depositRequired)
+  }
+  if (input.depositAmount !== undefined && input.depositAmount !== null && input.depositAmount !== '') {
+    payload.deposit_amount = Number(input.depositAmount)
   }
   if (input.inspectionCertificate && typeof input.inspectionCertificate === 'object') {
     payload.inspection_certificate = input.inspectionCertificate

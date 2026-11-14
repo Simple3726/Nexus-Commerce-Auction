@@ -108,14 +108,14 @@ export default function AdminCategoryManagementPage() {
       initMappings()
     }
     window.addEventListener('nexus_seller_categories_updated', handleSync)
-    window.addEventListener('storage', handleSync)
+    // Bỏ 'storage' listener — không cần thiết và gây re-fetch khi localStorage thay đổi
 
     return () => {
       isMounted = false
       window.removeEventListener('nexus_seller_categories_updated', handleSync)
-      window.removeEventListener('storage', handleSync)
     }
-  }, [activeTab])
+  // Dùng [] thay vì [activeTab] — tránh fetch lại mỗi khi chuyển tab
+  }, [])
 
   const pendingMappingCount = useMemo(() => {
     return mappingRequests.filter(
@@ -190,7 +190,8 @@ export default function AdminCategoryManagementPage() {
         setIsLoadingApi(true)
         const [catRes, prodRes] = await Promise.allSettled([
           fetchAdminCategories(),
-          request('/products?limit=100'),
+          // Giới hạn 50 sản phẩm thay vì 100 để giảm tải lần đầu
+          request('/products?limit=50&page=0'),
         ])
 
         if (isMounted && catRes.status === 'fulfilled') {

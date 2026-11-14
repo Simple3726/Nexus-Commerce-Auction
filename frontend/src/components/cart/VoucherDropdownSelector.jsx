@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import { getAllActiveVouchers, calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
+import { useState, useRef, useEffect, useMemo } from 'react';
+import { getAllActiveVouchers, getSavedVoucherCodes, calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
 import { formatVND } from '../../utils/currency';
 
 export const VoucherDropdownSelector = ({
@@ -16,12 +16,32 @@ export const VoucherDropdownSelector = ({
   const [voucherError, setVoucherError] = useState('');
   const [selectedTermsVoucher, setSelectedTermsVoucher] = useState(null);
   const [copiedCode, setCopiedCode] = useState(null);
+  const [savedVoucherCodes, setSavedVoucherCodes] = useState(getSavedVoucherCodes);
 
   const containerRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Dynamic active vouchers (admin and seller created vouchers)
-  const availableVouchers = getAllActiveVouchers();
+  // Dynamic active vouchers (admin, seller and saved promotions)
+  const allActiveVouchers = getAllActiveVouchers();
+  const availableVouchers = useMemo(() => {
+    return [...allActiveVouchers].sort((a, b) => {
+      const aSaved = savedVoucherCodes.includes(a.code);
+      const bSaved = savedVoucherCodes.includes(b.code);
+      if (aSaved && !bSaved) return -1;
+      if (!aSaved && bSaved) return 1;
+      return 0;
+    });
+  }, [allActiveVouchers, savedVoucherCodes]);
+
+  useEffect(() => {
+    const syncSavedVouchers = () => setSavedVoucherCodes(getSavedVoucherCodes());
+    window.addEventListener('nexus_vouchers_updated', syncSavedVouchers);
+    window.addEventListener('storage', syncSavedVouchers);
+    return () => {
+      window.removeEventListener('nexus_vouchers_updated', syncSavedVouchers);
+      window.removeEventListener('storage', syncSavedVouchers);
+    };
+  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -260,6 +280,12 @@ export const VoucherDropdownSelector = ({
                             {voucher.tag && (
                               <span className="inline-block text-[10px] font-bold text-[#E46E2E] bg-[#FFF8F5] border border-[#E46E2E]/20 px-1.5 py-0.5 rounded">
                                 {voucher.tag}
+                              </span>
+                            )}
+
+                            {savedVoucherCodes.includes(voucher.code) && (
+                              <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                Đã lưu
                               </span>
                             )}
                           </div>

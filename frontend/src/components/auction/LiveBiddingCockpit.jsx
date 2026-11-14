@@ -43,6 +43,10 @@ const parseTimeRemaining = (endTimestampMs, nowMs) => {
 export const LiveBiddingCockpit = ({
   auction,
   onPlaceBid,
+  onBuyNow,
+  onDeposit,
+  isDepositing = false,
+  depositError = null,
   isSubmitting: isSubmittingProp = false,
   isPlacingBid = false,
   bidError: bidErrorProp = null,
@@ -51,6 +55,7 @@ export const LiveBiddingCockpit = ({
   successFeedback = null,
   transparent = false,
 }) => {
+  const [showBuyNowConfirm, setShowBuyNowConfirm] = useState(false);
   const endTimestampMs = resolveEndTimestampMs(auction);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const timeLeft = parseTimeRemaining(endTimestampMs, nowMs);
@@ -58,6 +63,13 @@ export const LiveBiddingCockpit = ({
   const isSubmitting = isSubmittingProp || isPlacingBid;
   const bidError = bidErrorProp ?? error;
   const bidSuccess = bidSuccessProp ?? successFeedback;
+
+  const isDepositRequired = Boolean(auction?.depositRequired);
+  const hasDeposited = auction?.myDepositStatus === 'HELD';
+  const depositAmount = auction?.depositAmount || 0;
+  const requiresDeposit = isDepositRequired && !hasDeposited;
+  const hasBuyNow = Boolean(auction?.buyNowPrice);
+  const buyNowPrice = auction?.buyNowPrice || 0;
 
   const currentBid = auction?.currentBid ?? auction?.currentHighestBid ?? 0;
   const startingBid = auction?.startingBid ?? auction?.startingPrice ?? 0;
@@ -246,6 +258,47 @@ export const LiveBiddingCockpit = ({
 
         {/* PART 3: Giá muốn trả & Button đặt giá mới */}
         <form onSubmit={handleSubmit} className="space-y-3">
+          {requiresDeposit && !isEnded && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 space-y-2">
+              <div className="flex items-center gap-2 font-bold text-xs text-[#E46E2E]">
+                <span className="material-symbols-outlined text-[18px]">lock</span>
+                <span>Yêu cầu ký quỹ đặt cọc để tham gia</span>
+              </div>
+              <p className="text-xs text-amber-950 leading-relaxed">
+                Phiên này yêu cầu đặt cọc <strong className="font-semibold">{formatVND(depositAmount)}</strong> để tham gia trả giá hoặc mua ngay. Tiền cọc giữ trong ví Escrow và hoàn lại nếu không thắng.
+              </p>
+              {depositError && (
+                <div className="p-2 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                  {depositError}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onDeposit}
+                disabled={isDepositing}
+                className="w-full py-2.5 bg-[#E46E2E] hover:bg-[#D05C1E] text-white font-bold rounded-lg text-xs tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isDepositing ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    <span>Đang xử lý đặt cọc ví...</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-[16px]">account_balance_wallet</span>
+                    <span>Đặt cọc tham gia • {formatVND(depositAmount)}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {isDepositRequired && hasDeposited && (
+            <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-1.5 font-medium">
+              <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
+              <span>Bạn đã đặt cọc {formatVND(depositAmount)} thành công • Đủ điều kiện tham gia trả giá.</span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs text-secondary">
             <span>
               Giá đặt tối thiểu tiếp theo:{' '}
@@ -321,16 +374,41 @@ export const LiveBiddingCockpit = ({
 
             <Button
               type="submit"
-              disabled={isEnded || isSubmitting}
-              className="h-11 px-5 rounded-xl bg-brand hover:bg-brand-hover text-white font-semibold text-sm shadow-xs shrink-0 cursor-pointer"
+              disabled={isEnded || isSubmitting || requiresDeposit}
+              className="h-11 px-5 rounded-xl bg-brand hover:bg-brand-hover text-white font-semibold text-sm shadow-xs shrink-0 cursor-pointer disabled:opacity-50"
             >
               {isEnded
                 ? 'Phiên đấu giá đã khép lại'
-                : isSubmitting
-                  ? 'Đang đặt giá...'
-                  : `Đặt giá thầu • ${formatVND(bidAmount)}`}
+                : requiresDeposit
+                  ? 'Vui lòng đặt cọc để đặt giá'
+                  : isSubmitting
+                    ? 'Đang đặt giá...'
+                    : `Đặt giá thầu • ${formatVND(bidAmount)}`}
             </Button>
           </div>
+
+          {hasBuyNow && !isEnded && (
+            <div className="pt-2 border-t border-surface-container-high/60">
+              <button
+                type="button"
+                onClick={() => {
+                  if (requiresDeposit) {
+                    onDeposit?.();
+                  } else {
+                    setShowBuyNowConfirm(true);
+                  }
+                }}
+                disabled={isSubmitting}
+                className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-[#E46E2E] hover:from-amber-600 hover:to-[#D05C1E] text-white font-bold rounded-xl text-sm tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+                <span>Mua ngay • {formatVND(buyNowPrice)}</span>
+              </button>
+              <p className="text-[10px] text-center text-secondary mt-1">
+                Chốt phiên thắng cuộc ngay lập tức theo mức giá do Người bán niêm yết
+              </p>
+            </div>
+          )}
 
           {bidError && (
             <div
@@ -352,6 +430,50 @@ export const LiveBiddingCockpit = ({
             </div>
           )}
         </form>
+
+        {showBuyNowConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4 animate-in zoom-in-95">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[22px]">shopping_bag</span>
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-on-surface">Xác nhận Mua ngay</h3>
+                  <p className="text-xs text-secondary">Chốt phiên lập tức</p>
+                </div>
+              </div>
+              <p className="text-xs text-secondary leading-relaxed">
+                Bạn có chắc chắn muốn chốt mua ngay lô đấu giá này với mức giá{' '}
+                <strong className="text-[#E46E2E] font-bold font-sans text-sm">{formatVND(buyNowPrice)}</strong>?
+                Sau khi xác nhận, phiên sẽ dừng lại ngay và bạn sẽ là người thắng cuộc.
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBuyNowConfirm(false)}
+                  className="px-4 py-2 text-xs font-semibold text-secondary hover:bg-neutral-100 rounded-lg transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBuyNowConfirm(false);
+                    if (onBuyNow) {
+                      onBuyNow(buyNowPrice);
+                    } else {
+                      onPlaceBid?.(buyNowPrice);
+                    }
+                  }}
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition shadow-xs cursor-pointer"
+                >
+                  Xác nhận mua ngay
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

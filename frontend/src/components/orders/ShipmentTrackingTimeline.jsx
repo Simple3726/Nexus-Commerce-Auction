@@ -22,8 +22,8 @@ function resolveStepIndex(status) {
   const s = String(status).toUpperCase();
 
   if (s === 'DELIVERED' || s === 'FINISH' || s === 'COMPLETED') return 4;
-  if (s === 'OUT_FOR_DELIVERY' || s === 'DELIVERING' || s === 'DELIVERY') return 3;
-  if (s === 'IN_TRANSIT' || s === 'TRANSPORTING' || s === 'STORING' || s === 'SORTING' || s === 'SHIPPED') return 2;
+  if (s === 'OUT_FOR_DELIVERY' || s === 'DELIVERING' || s === 'DELIVERY' || s === 'SHIPPED') return 3;
+  if (s === 'IN_TRANSIT' || s === 'TRANSPORTING' || s === 'STORING' || s === 'SORTING') return 2;
   if (s === 'PICKING' || s === 'READY_TO_PICK' || s === 'PICKED' || s === 'READY_TO_SHIP' || s === 'PROCESSING') return 1;
   return 0; // CREATED, PAID, CONFIRMED, PENDING
 }
@@ -43,6 +43,25 @@ function formatDate(isoStr) {
   } catch {
     return isoStr;
   }
+}
+
+function formatTrackingEventDescription(desc) {
+  if (!desc) return '';
+  const trimmed = String(desc).trim();
+
+  // Dịch các thông báo tạo vận đơn GHN sang tiếng Việt chuẩn cho người mua
+  if (/^GHN waybill created\b/i.test(trimmed)) {
+    return 'Đã khởi tạo vận đơn GHN thành công';
+  }
+  const waybillMatch = trimmed.match(/^GHN waybill\s+([A-Za-z0-9_-]+)\s+created/i);
+  if (waybillMatch) {
+    return `Đã khởi tạo vận đơn GHN (${waybillMatch[1]}) thành công`;
+  }
+  if (/^GHN waybill\b/i.test(trimmed)) {
+    return trimmed.replace(/^GHN waybill\b/i, 'Vận đơn GHN');
+  }
+
+  return trimmed;
 }
 
 function isRealTrackingCode(code) {
@@ -114,7 +133,23 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
     (isRealTrackingCode(remoteShipment?.shipmentId) && remoteShipment.shipmentId) ||
     null;
 
-  const currentStatus = remoteShipment?.status || order?.status || 'CREATED';
+  // Nếu Admin đã khóa trạng thái (Arbitration Override) thì luôn ưu tiên trạng thái đơn hàng từ commerce-service.
+  // Ngoài ra, nếu trạng thái đơn hàng tiến xa hơn trạng thái thô từ GHN (VD: Admin chuyển SHIPPED/DELIVERED
+  // trong khi GHN sandbox vẫn ở CREATED), không để remoteShipment.status kéo lùi timeline về bước trước đó.
+  const orderStatus = order?.status ? String(order.status).toUpperCase() : null;
+  const shipmentStatus = remoteShipment?.status ? String(remoteShipment.status).toUpperCase() : null;
+  const isLockedByAdmin = Boolean(order?.statusLockedByAdmin);
+
+  let currentStatus = shipmentStatus || orderStatus || 'CREATED';
+  if (isLockedByAdmin && orderStatus) {
+    currentStatus = orderStatus;
+  } else if (orderStatus && shipmentStatus) {
+    if (resolveStepIndex(orderStatus) > resolveStepIndex(shipmentStatus)) {
+      currentStatus = orderStatus;
+    } else {
+      currentStatus = shipmentStatus;
+    }
+  }
   const statusVi =
     GHN_STATUS_LABELS_VI[currentStatus] ||
     GHN_STATUS_LABELS_VI[String(currentStatus).toLowerCase()] ||
@@ -391,7 +426,7 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-semibold text-[#1A1A1A]">
-                            {evt.description || extLabelVi || rawExt}
+                            {formatTrackingEventDescription(evt.description) || extLabelVi || rawExt}
                           </p>
                           {extLabelVi && evt.description && (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-orange-50 text-[#E46E2E] border border-orange-200">

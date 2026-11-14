@@ -247,7 +247,13 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 a.getReservationId(),
                 a.getVersion(),
                 a.getCreatedAt(),
-                a.getUpdatedAt()
+                a.getUpdatedAt(),
+                a.getBuyNowPrice(),
+                a.getReservePrice(),
+                a.isDepositRequired(),
+                a.getDepositAmount(),
+                a.isEndedByBuyNow(),
+                a.getFailReason()
         );
         AuctionCertificate cert = a.getCertificate();
         if (cert != null && !cert.isEmpty()) {
@@ -325,6 +331,12 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 e.getCreatedAt(),
                 e.getUpdatedAt(),
                 allowedIds,
+                e.getBuyNowPrice(),
+                e.getReservePrice(),
+                e.isDepositRequired(),
+                e.getDepositAmount(),
+                e.isEndedByBuyNow(),
+                e.getFailReason(),
                 cert
         );
     }
