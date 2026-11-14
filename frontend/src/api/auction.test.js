@@ -7,6 +7,8 @@ import {
   normalizeAuctionDetail,
   getAuctionDetail,
   getAuctionBids,
+  getMyBids,
+  getAuctionSettlement,
   submitAuctionInquiry,
 } from './auction'
 
@@ -156,6 +158,66 @@ describe('auction API client', () => {
     await expect(submitAuctionInquiry('auc-1', '   ')).rejects.toThrow()
     await expect(submitAuctionInquiry('', 'xin chào')).rejects.toThrow()
     expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('getMyBids fetches personal bid history and normalizes snake_case fields', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'bid-1',
+            auction_id: 'auc-1',
+            amount: 32000000,
+            status: 'WINNING',
+            is_winning: true,
+            placed_at: '2026-11-11T10:00:00Z',
+            product_name: 'Aether Chrono-01',
+            current_price: 32000000,
+          },
+        ],
+        page: 0,
+        size: 10,
+        total_elements: 1,
+        total_pages: 1,
+      },
+    })
+
+    const res = await getMyBids({ status: 'WINNING', page: 0, size: 10 })
+
+    expect(spy).toHaveBeenCalledWith('/users/me/bids?page=0&size=10&status=WINNING', {
+      method: 'GET',
+    })
+    expect(res.items).toHaveLength(1)
+    expect(res.items[0].auctionId).toBe('auc-1')
+    expect(res.items[0].productName).toBe('Aether Chrono-01')
+    expect(res.items[0].isWinning).toBe(true)
+    expect(res.totalElements).toBe(1)
+  })
+
+  it('getAuctionSettlement fetches and normalizes settlement response', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      success: true,
+      data: {
+        auction_id: 'auc-1',
+        status: 'SETTLED',
+        final_price: 35000000,
+        masked_winner_name: 'Ng***an',
+        is_winner: true,
+        bid_count: 12,
+        payment_status: 'PENDING',
+        payment_deadline_at: '2026-11-12T10:00:00Z',
+      },
+    })
+
+    const res = await getAuctionSettlement('auc-1')
+
+    expect(spy).toHaveBeenCalledWith('/auctions/auc-1/settlement', { method: 'GET' })
+    expect(res.success).toBe(true)
+    expect(res.data.finalPrice).toBe(35000000)
+    expect(res.data.isWinner).toBe(true)
+    expect(res.data.maskedWinnerName).toBe('Ng***an')
+    expect(res.data.paymentStatus).toBe('PENDING')
   })
 })
 

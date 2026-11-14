@@ -1,18 +1,31 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { Suspense, lazy, useState, useMemo, useEffect, useCallback } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import { AuctionsSummaryHero } from '../../components/seller/auctions/AuctionsSummaryHero'
 import { AuctionsFilterToolbar } from '../../components/seller/auctions/AuctionsFilterToolbar'
 import { AuctionsTable } from '../../components/seller/auctions/AuctionsTable'
-import { AuctionBidHistoryDrawer } from '../../components/seller/auctions/AuctionBidHistoryDrawer'
-import { CreateAuctionModal } from '../../components/seller/auctions/CreateAuctionModal'
-import { CancelAuctionModal } from '../../components/seller/auctions/CancelAuctionModal'
 import {
   getAuctionKPIs,
   getSellerAuctions,
   cancelSellerAuction,
 } from '../../api/seller/auctions'
 import { navigate } from '../../utils/navigation'
+
+const AuctionBidHistoryDrawer = lazy(() =>
+  import('../../components/seller/auctions/AuctionBidHistoryDrawer').then((m) => ({
+    default: m.AuctionBidHistoryDrawer,
+  }))
+)
+const CreateAuctionModal = lazy(() =>
+  import('../../components/seller/auctions/CreateAuctionModal').then((m) => ({
+    default: m.CreateAuctionModal,
+  }))
+)
+const CancelAuctionModal = lazy(() =>
+  import('../../components/seller/auctions/CancelAuctionModal').then((m) => ({
+    default: m.CancelAuctionModal,
+  }))
+)
 
 const PAGE_SIZE = 10
 
@@ -237,11 +250,18 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+      className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col antialiased"
+    >
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1A1A1A] text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs flex items-center gap-2 border border-neutral-700 animate-bounce">
-          <span className="w-2 h-2 rounded-full bg-[#E46E2E]" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1A1A1A] text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs flex items-center gap-2 border border-neutral-700 animate-bounce"
+        >
+          <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#E46E2E]" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -260,7 +280,11 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
       />
 
       {/* Main Content Workspace Canvas */}
-      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      <main
+        id="main-content"
+        aria-label="Quản lý phiên đấu giá"
+        className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5"
+      >
         {/* 1. Auctions KPI & Action Hero */}
         <AuctionsSummaryHero
           kpis={kpis}
@@ -309,36 +333,44 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
       </main>
 
       {/* Slide-out Bid History Drawer */}
-      <AuctionBidHistoryDrawer
-        lot={selectedLotForBidHistory}
-        isOpen={Boolean(selectedLotForBidHistory)}
-        onClose={() => setSelectedLotForBidHistory(null)}
-      />
+      {selectedLotForBidHistory && (
+        <Suspense fallback={null}>
+          <AuctionBidHistoryDrawer
+            lot={selectedLotForBidHistory}
+            isOpen={Boolean(selectedLotForBidHistory)}
+            onClose={() => setSelectedLotForBidHistory(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Create / Edit Auction Modal */}
       {isCreateModalOpen && (
-        <CreateAuctionModal
-          key={editingAuction?.id || 'create-auction'}
-          isOpen={isCreateModalOpen}
-          editingAuction={editingAuction}
-          onClose={() => {
-            setIsCreateModalOpen(false)
-            setEditingAuction(null)
-          }}
-          onCreateAuction={handleCreateAuction}
-          onAuctionSaved={handleAuctionSaved}
-        />
+        <Suspense fallback={null}>
+          <CreateAuctionModal
+            key={editingAuction?.id || 'create-auction'}
+            isOpen={isCreateModalOpen}
+            editingAuction={editingAuction}
+            onClose={() => {
+              setIsCreateModalOpen(false)
+              setEditingAuction(null)
+            }}
+            onCreateAuction={handleCreateAuction}
+            onAuctionSaved={handleAuctionSaved}
+          />
+        </Suspense>
       )}
 
       {/* Cancel Auction Modal */}
       {cancelTargetAuction && (
-        <CancelAuctionModal
-          key={cancelTargetAuction.id}
-          isOpen={Boolean(cancelTargetAuction)}
-          auction={cancelTargetAuction}
-          onClose={() => setCancelTargetAuction(null)}
-          onConfirmCancel={handleConfirmCancel}
-        />
+        <Suspense fallback={null}>
+          <CancelAuctionModal
+            key={cancelTargetAuction.id}
+            isOpen={Boolean(cancelTargetAuction)}
+            auction={cancelTargetAuction}
+            onClose={() => setCancelTargetAuction(null)}
+            onConfirmCancel={handleConfirmCancel}
+          />
+        </Suspense>
       )}
 
       {/* Footer */}

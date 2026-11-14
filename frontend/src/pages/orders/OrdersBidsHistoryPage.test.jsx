@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OrdersBidsHistoryPage } from './OrdersBidsHistoryPage';
 import * as ordersApi from '../../api/orders';
+import * as auctionApi from '../../api/auction';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
   CatalogHeader: () => <header data-testid="catalog-header">Header</header>,
@@ -208,6 +209,39 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
         'Tôi muốn thay đổi thông tin nhận hàng'
       );
     });
+  });
+
+  it('switches to personal bid history tab, calls getMyBids, and navigates to auction room', async () => {
+    const getMyBidsSpy = vi.spyOn(auctionApi, 'getMyBids').mockResolvedValue({
+      items: [
+        {
+          id: 'my-bid-1',
+          auctionId: 'auc-99',
+          amount: 45000000,
+          currentPrice: 45000000,
+          status: 'WINNING',
+          isWinning: true,
+          placedAt: '2026-11-11T09:00:00Z',
+          productName: 'Rolex Submariner Vintage',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+    });
+
+    render(<OrdersBidsHistoryPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lịch sử đặt giá' }));
+
+    await waitFor(() => {
+      expect(getMyBidsSpy).toHaveBeenCalledWith({ status: undefined, page: 0, size: 10 });
+      expect(screen.getByText('Rolex Submariner Vintage')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Vào phòng đấu giá/i }));
+    expect(window.nexusNavigate).toHaveBeenCalledWith('/auctions/auc-99');
   });
 });
 
