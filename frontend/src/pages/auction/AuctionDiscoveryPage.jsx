@@ -1,14 +1,4 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Search,
-  Clock,
-  Gavel,
-  Sparkles,
-  ArrowUpRight,
-  SlidersHorizontal,
-  History,
-  LogIn,
-} from 'lucide-react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { getAuctionDiscoveryList, getMyBids } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
@@ -466,14 +456,14 @@ export function AuctionDiscoveryPage() {
                   value="MY_BIDS"
                   className="rounded-xl px-4 py-2 text-sm font-bold transition-all data-[state=active]:bg-[#E46E2E] data-[state=active]:text-white data-[state=inactive]:text-[#52525B] gap-2"
                 >
-                  <History className="w-4 h-4" aria-hidden="true" />
+                  <span className="material-symbols-outlined text-[16px] leading-none" aria-hidden="true">history</span>
                   Lịch sử đặt giá cá nhân
                 </TabsTrigger>
               </TabsList>
             </Tabs>
 
             <div className="flex items-center gap-2 text-xs font-semibold text-[#52525B]">
-              <Sparkles className="w-4 h-4 text-[#C2410C]" aria-hidden="true" />
+              <span className="material-symbols-outlined text-[16px] leading-none text-[#C2410C]" aria-hidden="true">auto_awesome</span>
               {activeTab === 'MY_BIDS' ? (
                 <span>Theo dõi các lượt đặt giá bạn đã tham gia</span>
               ) : (
@@ -489,7 +479,7 @@ export function AuctionDiscoveryPage() {
                 <Card className="rounded-3xl border-[#1b1c1a]/10 bg-white">
                   <CardContent className="p-10 text-center space-y-4">
                     <div className="w-12 h-12 mx-auto rounded-full bg-[#FAF9F5] border border-[#1b1c1a]/10 flex items-center justify-center text-[#52525B]">
-                      <LogIn className="w-5 h-5" aria-hidden="true" />
+                      <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">login</span>
                     </div>
                     <h2 className="text-xl font-bold text-[#1b1c1a]">
                       Đăng nhập để xem lịch sử đặt giá cá nhân
@@ -537,10 +527,12 @@ export function AuctionDiscoveryPage() {
                   <label htmlFor="auction-search-input" className="sr-only">
                     Tìm theo tên phiên đấu giá
                   </label>
-                  <Search
-                    className="w-4 h-4 text-[#52525B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  <span
+                    className="material-symbols-outlined text-[16px] leading-none text-[#52525B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
-                  />
+                  >
+                    search
+                  </span>
                   <Input
                     id="auction-search-input"
                     type="search"
@@ -553,7 +545,7 @@ export function AuctionDiscoveryPage() {
 
                 <div className="flex flex-wrap items-center gap-2.5">
                   <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] px-1">
-                    <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">tune</span>
                     <span className="sr-only">Bộ lọc</span>
                   </div>
 
@@ -611,7 +603,7 @@ export function AuctionDiscoveryPage() {
                   <Card className="rounded-3xl border-[#1b1c1a]/10 bg-white text-center">
                     <CardContent className="p-14">
                       <div className="w-16 h-16 mx-auto rounded-full bg-[#FAF9F5] border border-[#1b1c1a]/10 flex items-center justify-center text-[#52525B] mb-4">
-                        <Gavel className="w-7 h-7" aria-hidden="true" />
+                        <span className="material-symbols-outlined text-[28px] leading-none" aria-hidden="true">gavel</span>
                       </div>
                       <h2 className="text-xl font-bold text-[#1b1c1a]">
                         Không tìm thấy phiên đấu giá nào
@@ -685,7 +677,7 @@ export function AuctionDiscoveryPage() {
 
                             {/* Countdown Pill */}
                             <div className="absolute bottom-3.5 right-3.5 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md text-[#1b1c1a] text-xs font-bold shadow-sm border border-[#1b1c1a]/10">
-                              <Clock className="w-3.5 h-3.5 text-[#C2410C]" aria-hidden="true" />
+                              <span className="material-symbols-outlined text-[14px] leading-none text-[#C2410C]" aria-hidden="true">schedule</span>
                               <span>{getCountdownLabel(item, status)}</span>
                             </div>
                           </div>
@@ -729,7 +721,7 @@ export function AuctionDiscoveryPage() {
                                 }`}
                               >
                                 {isLive ? 'Vào phòng đấu giá' : 'Xem chi tiết'}
-                                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span className="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">arrow_outward</span>
                               </Button>
                             </div>
                           </CardContent>
