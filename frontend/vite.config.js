@@ -581,8 +581,8 @@ const categoryMappingSyncPlugin = () => ({
         pathname.startsWith('/api/v1/seller/auctions/') ||
         pathname === '/api/v1/admin/auctions' ||
         pathname.startsWith('/api/v1/admin/auctions/') ||
-        pathname === '/api/v1/user/bids' ||
-        pathname.startsWith('/api/v1/user/bids/')
+        pathname === '/api/v1/users/me/bids' ||
+        pathname.startsWith('/api/v1/users/me/bids/')
 
       if (isAuctionPath) {
         const AUCTION_TARGET = process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084'
@@ -612,7 +612,8 @@ const categoryMappingSyncPlugin = () => ({
             if (
               pathname === '/api/v1/auctions' ||
               pathname === '/api/v1/seller/auctions' ||
-              pathname === '/api/v1/admin/auctions'
+              pathname === '/api/v1/admin/auctions' ||
+              pathname === '/api/v1/users/me/bids'
             ) {
               return sendJson(res, 200, {
                 success: true,
@@ -1185,7 +1186,7 @@ export default defineConfig({
         target: process.env.VITE_NOTIFICATION_SERVICE_URL || 'http://localhost:8085',
         changeOrigin: true,
       },
-      '/api/v1/user/bids': {
+      '/api/v1/users/me/bids': {
         target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
         changeOrigin: true,
       },
