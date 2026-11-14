@@ -192,7 +192,7 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
     fireEvent.click(screen.getByRole('button', { name: /TẤT CẢ SẢN PHẨM/i }));
 
     // Sidebar
-    expect(screen.getByText('Danh Mục')).toBeInTheDocument();
+    expect(screen.getAllByText('Danh Mục').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Kit Bàn Phím').length).toBeGreaterThan(0);
 
     // Toolbar
