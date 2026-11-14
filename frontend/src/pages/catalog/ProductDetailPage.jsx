@@ -15,7 +15,6 @@ import { isSellerWorkspace } from '../../utils/auth';
 import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
-import { fetchRelatedProductsFor } from '../../utils/relatedProducts';
 import { toSlug, toProductPath, toCategoryPath, extractProductId, isUuid, getSlugMapping, saveSlugMapping } from '../../utils/productSlug';
 
 const isRealEstateProduct = (product) => {

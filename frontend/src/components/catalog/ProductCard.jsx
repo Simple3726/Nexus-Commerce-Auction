@@ -9,7 +9,6 @@ export const ProductCard = ({ product }) => {
     thumbnail,
     is_auction_enabled,
     category,
-    condition,
     rating,
     review_count,
   } = product;
