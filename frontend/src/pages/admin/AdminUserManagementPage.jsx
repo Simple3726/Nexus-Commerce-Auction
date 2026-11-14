@@ -46,6 +46,17 @@ function normalizeAdminUser(u) {
   }
 }
 
+function getInitialFiltersFromUrl() {
+  if (typeof window === 'undefined') {
+    return { role: 'all', status: 'all' }
+  }
+  const params = new URLSearchParams(window.location.search)
+  return {
+    role: (params.get('role') || 'all').toLowerCase(),
+    status: (params.get('status') || 'all').toLowerCase(),
+  }
+}
+
 export default function AdminUserManagementPage() {
   const [users, setUsers] = useState(() => {
     try {
@@ -114,12 +125,15 @@ export default function AdminUserManagementPage() {
     }
   }, [users])
 
-  // Live backend sync on mount
+  // Live backend sync on mount (Supabase via user-service)
+  const [loadError, setLoadError] = useState(null)
+
   useEffect(() => {
     let isMounted = true
     const loadUsers = async () => {
       try {
-        const res = await request('/admin/users?limit=50')
+        setLoadError(null)
+        const res = await request('/admin/users?limit=200')
         const items =
           res?.data?.items ||
           res?.items ||
@@ -135,6 +149,9 @@ export default function AdminUserManagementPage() {
         }
       } catch (err) {
         console.warn('Could not load users from backend:', err?.message || err)
+        if (isMounted) {
+          setLoadError(err?.message || 'Không thể tải danh sách người dùng từ máy chủ.')
+        }
       }
     }
 
@@ -144,16 +161,28 @@ export default function AdminUserManagementPage() {
     }
   }, [])
 
-  // Filters State
+  // Filters State (initialized and synced with URL query params ?role=...&status=...)
+  const initialUrlFilters = getInitialFiltersFromUrl()
   const [searchQuery, setSearchQuery] = useState('')
-  const [roleFilter, setRoleFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [roleFilter, setRoleFilter] = useState(initialUrlFilters.role)
+  const [statusFilter, setStatusFilter] = useState(initialUrlFilters.status)
   const [genderFilter, setGenderFilter] = useState('all')
 
   // Selection & Pagination State
   const [selectedUserIds, setSelectedUserIds] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = getInitialFiltersFromUrl()
+      setRoleFilter(next.role)
+      setStatusFilter(next.status)
+      setCurrentPage(1)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   // Modal & Drawer State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
@@ -185,14 +214,26 @@ export default function AdminUserManagementPage() {
 
       // Role Filter
       if (roleFilter !== 'all') {
-        if (user.role.toLowerCase() !== roleFilter.toLowerCase()) {
+        const userRole = user.role.toLowerCase()
+        const targetRole = roleFilter.toLowerCase()
+        if (targetRole === 'staff') {
+          if (!['admin', 'staff', 'support'].includes(userRole)) {
+            return false
+          }
+        } else if (userRole !== targetRole) {
           return false
         }
       }
 
       // Status Filter
       if (statusFilter !== 'all') {
-        if (user.status.toLowerCase() !== statusFilter.toLowerCase()) {
+        const userStatus = user.status.toLowerCase()
+        const targetStatus = statusFilter.toLowerCase()
+        if (targetStatus === 'pending') {
+          if (userStatus !== 'pending' && userStatus !== 'pending_kyc') {
+            return false
+          }
+        } else if (userStatus !== targetStatus) {
           return false
         }
       }
@@ -374,6 +415,13 @@ export default function AdminUserManagementPage() {
         <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-8">
           {/* Section 1: Page Header & Quick Overview Metric Pills */}
           <UserMetricsOverview metrics={metrics} />
+
+          {loadError && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-amber-600">warning</span>
+              <span>{loadError} (Đảm bảo `user-service` đang chạy để đồng bộ dữ liệu Supabase.)</span>
+            </div>
+          )}
 
           {/* Section 2: Toolbar & Comprehensive Search/Filter Controls */}
           <UserToolbar

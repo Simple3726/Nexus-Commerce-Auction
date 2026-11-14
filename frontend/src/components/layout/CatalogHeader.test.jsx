@@ -80,3 +80,164 @@ describe('CatalogHeader Search & Autocomplete', () => {
     expect(danhMucButton.className).toContain('text-secondary');
   });
 });
+
+describe('CatalogHeader Category Mega-Menu', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.clearAllMocks();
+    delete window.nexusNavigate;
+  });
+
+  it('fetches real Level-1 categories without mock data when opening Danh Mục', async () => {
+    const getRootsSpy = vi
+      .spyOn(catalogApi, 'getGlobalCategoriesByParent')
+      .mockResolvedValue([
+        { id: 'cat-l1-tech', name: 'Công Nghệ Thật', level: 1, parentId: null },
+        { id: 'cat-l1-art', name: 'Nghệ Thuật Sưu Tầm', level: 1, parentId: null },
+      ]);
+    vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockResolvedValue([]);
+
+    render(<CatalogHeader />);
+    fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
+
+    await waitFor(() => {
+      expect(getRootsSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /Công Nghệ Thật/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Nghệ Thuật Sưu Tầm/i })).toBeInTheDocument();
+      // First category is automatically selected
+      expect(screen.getByRole('button', { name: /Công Nghệ Thật/i })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // Zero hardcoded mock categories
+    expect(screen.queryByText(/Laptop & Máy Tính/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đồng Hồ & Haute Horology/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chọn một ngành hàng bên trái/i)).not.toBeInTheDocument();
+  });
+
+  it('automatically selects first Level-1 category on open and selects on hover or click', async () => {
+    vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
+      { id: 'l1-1', name: 'Điện Tử', level: 1, parentId: null },
+      { id: 'l1-2', name: 'Thời Trang', level: 1, parentId: null },
+    ]);
+    const getTreeSpy = vi
+      .spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree')
+      .mockResolvedValue([
+        {
+          id: 'l2-1',
+          name: 'Máy Ảnh',
+          level: 2,
+          parentId: 'l1-1',
+          children: [
+            { id: 'l3-1', name: 'Mirrorless', level: 3, parentId: 'l2-1' },
+          ],
+        },
+        {
+          id: 'l2-2',
+          name: 'Ống Kính',
+          level: 2,
+          parentId: 'l1-1',
+          children: [{ id: 'l3-2', name: 'Prime Lens', level: 3, parentId: 'l2-2' }],
+        },
+        {
+          id: 'l2-3',
+          name: 'Phụ Kiện Studio',
+          level: 2,
+          parentId: 'l1-1',
+          children: [{ id: 'l3-3', name: 'Chân Máy', level: 3, parentId: 'l2-3' }],
+        },
+        {
+          id: 'l2-4',
+          name: 'Flycam',
+          level: 2,
+          parentId: 'l1-1',
+          children: [{ id: 'l3-4', name: 'Drone Mini', level: 3, parentId: 'l2-4' }],
+        },
+      ]);
+
+    render(<CatalogHeader />);
+    fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
+
+    const l1Btn = await screen.findByRole('button', { name: /Điện Tử/i });
+    // First category is automatically selected on open
+    await waitFor(() => {
+      expect(l1Btn).toHaveAttribute('aria-pressed', 'true');
+      expect(getTreeSpy).toHaveBeenCalledWith('l1-1');
+    });
+
+    // Hover on second category switches active category
+    const l2Btn = screen.getByRole('button', { name: /Thời Trang/i });
+    fireEvent.mouseEnter(l2Btn);
+
+    await waitFor(() => {
+      expect(l2Btn).toHaveAttribute('aria-pressed', 'true');
+      expect(getTreeSpy).toHaveBeenCalledWith('l1-2');
+    });
+
+    const grid = await screen.findByTestId('mega-menu-l2-grid');
+    expect(grid.className).toContain('lg:grid-cols-4');
+
+    const card1 = screen.getByTestId('mega-menu-l2-card-l2-1');
+    const card1Anchors = Array.from(card1.querySelectorAll('a'));
+    const linksInCard1 = card1Anchors.map((a) => a.textContent?.trim());
+    expect(linksInCard1[0]).toContain('Máy Ảnh');
+    expect(linksInCard1[1]).toBe('Mirrorless');
+
+    // Ensure full text is displayed without truncate/overflow-hidden clipping
+    expect(l1Btn.querySelector('span')?.className).not.toContain('truncate');
+    expect(card1Anchors[0].querySelector('span')?.className).not.toContain('truncate');
+    expect(card1Anchors[1].className).not.toContain('truncate');
+
+    expect(screen.getByText('Ống Kính')).toBeInTheDocument();
+    expect(screen.getByText('Prime Lens')).toBeInTheDocument();
+    expect(screen.getByText('Phụ Kiện Studio')).toBeInTheDocument();
+    expect(screen.getByText('Flycam')).toBeInTheDocument();
+  });
+
+  it('navigates to category URL and closes menu when clicking Level-2 or Level-3 links', async () => {
+    const navigateMock = vi.fn();
+    window.nexusNavigate = navigateMock;
+
+    vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
+      { id: 'l1-watch', name: 'Đồng Hồ Thật', level: 1, parentId: null },
+    ]);
+    vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockResolvedValue([
+      {
+        id: 'l2-mech',
+        name: 'Đồng Hồ Cơ',
+        level: 2,
+        parentId: 'l1-watch',
+        children: [{ id: 'l3-auto', name: 'Automatic Thụy Sĩ', level: 3, parentId: 'l2-mech' }],
+      },
+    ]);
+
+    render(<CatalogHeader />);
+    fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
+
+    const l1Btn = await screen.findByRole('button', { name: /Đồng Hồ Thật/i });
+    fireEvent.click(l1Btn);
+
+    const l3Link = await screen.findByRole('link', { name: /Automatic Thụy Sĩ/i });
+    expect(l3Link).toHaveAttribute('href', '/products?category=l3-auto');
+
+    fireEvent.click(l3Link);
+    expect(navigateMock).toHaveBeenCalledWith('/products?category=l3-auto');
+    expect(screen.queryByRole('menu', { name: /Danh Mục Sản Phẩm/i })).not.toBeInTheDocument();
+  });
+
+  it('opens category mega-menu and auto-selects first category when hovering on Danh Mục navbar button', async () => {
+    vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
+      { id: 'cat-hover-1', name: 'Trang Sức', level: 1, parentId: null },
+    ]);
+    const getTreeSpy = vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockResolvedValue([]);
+
+    render(<CatalogHeader />);
+    const danhMucBtn = screen.getByRole('button', { name: /Danh Mục/i });
+    fireEvent.mouseEnter(danhMucBtn.parentElement);
+
+    await waitFor(() => {
+      expect(screen.getByRole('menu', { name: /Danh Mục Sản Phẩm/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Trang Sức/i })).toHaveAttribute('aria-pressed', 'true');
+      expect(getTreeSpy).toHaveBeenCalledWith('cat-hover-1');
+    });
+  });
+});
