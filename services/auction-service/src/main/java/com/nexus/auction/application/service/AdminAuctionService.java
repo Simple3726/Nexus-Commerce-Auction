@@ -33,18 +33,30 @@ public class AdminAuctionService implements AdminAuctionUseCase {
     private final InventoryReservationPort inventoryPort;
     private final DomainEventPublisher events;
     private final Clock clock;
+    private final AuctionDepositService depositService;
 
     @Autowired
     public AdminAuctionService(
             AuctionRepository auctions,
             InventoryReservationPort inventoryPort,
             DomainEventPublisher events,
-            Clock clock
+            Clock clock,
+            @Autowired(required = false) AuctionDepositService depositService
     ) {
         this.auctions = auctions;
         this.inventoryPort = inventoryPort;
         this.events = events;
         this.clock = clock;
+        this.depositService = depositService;
+    }
+
+    public AdminAuctionService(
+            AuctionRepository auctions,
+            InventoryReservationPort inventoryPort,
+            DomainEventPublisher events,
+            Clock clock
+    ) {
+        this(auctions, inventoryPort, events, clock, null);
     }
 
     @Override
@@ -100,6 +112,14 @@ public class AdminAuctionService implements AdminAuctionUseCase {
                 now
         );
         events.publish("Auction", saved.getId().toString(), AuctionCancelled.TYPE, cancelledEvent);
+
+        if (depositService != null && saved.isDepositRequired()) {
+            try {
+                depositService.releaseAllDeposits(saved.getId());
+            } catch (Exception ex) {
+                log.error("Failed to release deposits on admin force cancel for auction {}: {}", saved.getId(), ex.getMessage());
+            }
+        }
 
         log.info("Admin {} force-cancelled auction {} (prev status: {}) with reason: {}",
                 adminId, auctionId, prevStatus, reason);

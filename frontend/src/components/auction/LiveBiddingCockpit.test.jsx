@@ -142,4 +142,66 @@ describe('LiveBiddingCockpit component', () => {
 
     expect(screen.getByRole('button', { name: /Phiên đấu giá đã khép lại/i })).toBeDisabled();
   });
+
+  it('renders "Chưa đạt giá sàn" when server indicates reserve is not met', () => {
+    render(
+      <LiveBiddingCockpit
+        auction={{ ...testAuction, reserveMet: false }}
+      />
+    );
+    expect(screen.getByText('Chưa đạt giá sàn')).toBeInTheDocument();
+  });
+
+  it('renders Buy Now button and triggers callback upon confirmation', async () => {
+    const handleBuyNow = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{ ...testAuction, buyNowPrice: 60000000 }}
+        onBuyNow={handleBuyNow}
+      />
+    );
+
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay • 60\.000\.000/ });
+    expect(buyNowBtn).toBeInTheDocument();
+
+    await user.click(buyNowBtn);
+
+    // Modal confirmation opens
+    expect(screen.getByText('Xác nhận Mua ngay')).toBeInTheDocument();
+    const confirmBtn = screen.getByRole('button', { name: 'Xác nhận mua ngay' });
+    await user.click(confirmBtn);
+
+    expect(handleBuyNow).toHaveBeenCalledTimes(1);
+    expect(handleBuyNow).toHaveBeenCalledWith(60000000);
+  });
+
+  it('requires deposit before bidding when depositRequired is true and user has not deposited', async () => {
+    const handleDeposit = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          depositRequired: true,
+          depositAmount: 5000000,
+          myDepositStatus: 'NONE',
+        }}
+        onDeposit={handleDeposit}
+      />
+    );
+
+    expect(screen.getByText(/Yêu cầu ký quỹ đặt cọc để tham gia/i)).toBeInTheDocument();
+    const depositBtn = screen.getByRole('button', { name: /Đặt cọc tham gia • 5\.000\.000/ });
+    expect(depositBtn).toBeInTheDocument();
+
+    // Place bid button should be disabled with warning text
+    const placeBidBtn = screen.getByRole('button', { name: /Vui lòng đặt cọc để đặt giá/i });
+    expect(placeBidBtn).toBeDisabled();
+
+    await user.click(depositBtn);
+    expect(handleDeposit).toHaveBeenCalledTimes(1);
+  });
 });

@@ -613,6 +613,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     orderNumber,
     source,
     type: orderType,
+    paymentMethod: String(data.paymentMethod || data.payment_method || data.payment?.method || 'COD').toUpperCase(),
     orderType,
     orderTypeLabel,
     status,

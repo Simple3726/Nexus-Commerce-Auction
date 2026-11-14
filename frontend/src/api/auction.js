@@ -11,27 +11,54 @@ export const MOCK_AUCTIONS_DISCOVERY = [];
  */
 export async function getAuctionDiscoveryList(params = {}) {
   try {
-    const query = new URLSearchParams();
-    if (params.status && params.status !== 'ALL') query.set('status', params.status);
-    if (
-      params.category &&
-      params.category !== 'All Categories' &&
-      params.category !== 'Tất cả danh mục'
-    ) {
-      query.set('category', params.category);
-    }
-    if (params.search) query.set('q', params.search);
+    const pageSize = params.size ?? 100;
+    const buildQuery = (pageIndex) => {
+      const query = new URLSearchParams();
+      if (params.status && params.status !== 'ALL') query.set('status', params.status);
+      if (
+        params.category &&
+        params.category !== 'All Categories' &&
+        params.category !== 'Tất cả danh mục'
+      ) {
+        query.set('category', params.category);
+      }
+      if (params.search) query.set('q', params.search);
+      query.set('page', String(pageIndex));
+      query.set('size', String(pageSize));
+      return query;
+    };
 
-    const res = await request(`/auctions?${query.toString()}`, {
-      method: 'GET',
-    });
-
-    const items =
+    const extractItems = (res) =>
       res?.items ||
       res?.data?.items ||
       (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
 
-    return Array.isArray(items) ? items : [];
+    const firstRes = await request(`/auctions?${buildQuery(params.page ?? 0).toString()}`, {
+      method: 'GET',
+    });
+
+    const firstItems = extractItems(firstRes);
+    if (!Array.isArray(firstItems)) return [];
+
+    // Fetch remaining pages automatically when caller requests all sessions (no explicit page)
+    const totalPages = Number(firstRes?.total_pages ?? firstRes?.data?.total_pages ?? 1);
+    if (params.page === undefined && totalPages > 1) {
+      const restPromises = [];
+      for (let p = 1; p < totalPages; p += 1) {
+        restPromises.push(
+          request(`/auctions?${buildQuery(p).toString()}`, { method: 'GET' })
+            .then(extractItems)
+            .catch(() => []),
+        );
+      }
+      const restPages = await Promise.all(restPromises);
+      return [
+        ...firstItems,
+        ...restPages.flatMap((pageItems) => (Array.isArray(pageItems) ? pageItems : [])),
+      ];
+    }
+
+    return firstItems;
   } catch (err) {
     console.info('Không thể kết nối máy chủ đấu giá trực tuyến:', err?.message || err);
     return [];
@@ -150,6 +177,13 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
     endsInSeconds,
     endsAtMs: endsInSeconds !== undefined ? receivedAtMs + endsInSeconds * 1000 : undefined,
     isLeading: Boolean(raw.isLeading ?? raw.is_leading),
+    buyNowPrice: toNumber(raw.buyNowPrice ?? raw.buy_now_price),
+    reservePrice: toNumber(raw.reservePrice ?? raw.reserve_price),
+    reserveMet: Boolean(raw.reserveMet ?? raw.reserve_met),
+    depositRequired: Boolean(raw.depositRequired ?? raw.deposit_required),
+    depositAmount: toNumber(raw.depositAmount ?? raw.deposit_amount),
+    endedByBuyNow: Boolean(raw.endedByBuyNow ?? raw.ended_by_buy_now),
+    myDepositStatus: raw.myDepositStatus ?? raw.my_deposit_status ?? 'NONE',
     bids: normalizeBidList(recentBids),
     inspectionCertificate: normalizeInspectionCertificate(certificateRaw),
   };
@@ -182,24 +216,144 @@ export async function getAuctionDetail(auctionId) {
 }
 
 /**
+ * Chuẩn hóa một lượt đặt giá cá nhân từ backend (UserBidItemResponse, snake_case).
+ */
+export function normalizeUserBid(raw, index = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const status = String(raw.status ?? '').toUpperCase();
+  const isWinning = Boolean(
+    raw.isWinning ?? raw.is_winning ?? (status === 'WINNING' || status === 'WON')
+  );
+
+  return {
+    ...raw,
+    id: raw.id ?? `user-bid-${index}`,
+    auctionId: raw.auctionId ?? raw.auction_id ?? null,
+    amount: toNumber(raw.amount) ?? 0,
+    status,
+    isWinning,
+    isMine: raw.isMine ?? raw.is_mine ?? true,
+    placedAt: raw.placedAt ?? raw.placed_at ?? null,
+    productName: raw.productName ?? raw.product_name ?? 'Phiên đấu giá',
+    imageUrl: raw.imageUrl ?? raw.image_url ?? null,
+    auctionStatus: raw.auctionStatus ?? raw.auction_status ?? null,
+    currentPrice: toNumber(raw.currentPrice ?? raw.current_price) ?? 0,
+    endTime: raw.endTime ?? raw.end_time ?? null,
+    winnerId: raw.winnerId ?? raw.winner_id ?? null,
+    finalPrice: toNumber(raw.finalPrice ?? raw.final_price),
+    paymentDeadlineAt: raw.paymentDeadlineAt ?? raw.payment_deadline_at ?? null,
+    paymentStatus: raw.paymentStatus ?? raw.payment_status ?? null,
+  };
+}
+
+/**
+ * Chuẩn hóa kết quả chốt phiên (AuctionSettlementResponse, snake_case).
+ */
+export function normalizeAuctionSettlement(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  return {
+    ...raw,
+    auctionId: raw.auctionId ?? raw.auction_id ?? null,
+    productId: raw.productId ?? raw.product_id ?? null,
+    skuId: raw.skuId ?? raw.sku_id ?? null,
+    sellerId: raw.sellerId ?? raw.seller_id ?? null,
+    productName: raw.productName ?? raw.product_name ?? null,
+    imageUrl: raw.imageUrl ?? raw.image_url ?? null,
+    status: raw.status ?? null,
+    visibility: raw.visibility ?? null,
+    finalPrice: toNumber(raw.finalPrice ?? raw.final_price),
+    winnerId: raw.winnerId ?? raw.winner_id ?? null,
+    maskedWinnerName: raw.maskedWinnerName ?? raw.masked_winner_name ?? null,
+    isWinner: Boolean(raw.isWinner ?? raw.is_winner),
+    bidCount: toNumber(raw.bidCount ?? raw.bid_count) ?? 0,
+    settledAt: raw.settledAt ?? raw.settled_at ?? null,
+    paymentDeadlineAt: raw.paymentDeadlineAt ?? raw.payment_deadline_at ?? null,
+    paymentStatus: raw.paymentStatus ?? raw.payment_status ?? null,
+  };
+}
+
+/**
  * Lấy danh sách lượt đặt giá của phiên (mới nhất trước).
  * Tương ứng Backend: GET /api/v1/auctions/{id}/bids
  * @param {string} auctionId
  * @param {Object} [options]
  * @param {'TIME_DESC'|'AMOUNT_DESC'} [options.sort='TIME_DESC']
+ * @param {number} [options.page]
  * @param {number} [options.size=20]
  * @returns {Promise<Array>} danh sách đã chuẩn hóa
  */
-export async function getAuctionBids(auctionId, { sort = 'TIME_DESC', size = 20 } = {}) {
+export async function getAuctionBids(auctionId, { sort = 'TIME_DESC', page, size = 20 } = {}) {
   if (!auctionId) return [];
 
   const query = new URLSearchParams({ sort, size: String(size) });
+  if (page !== undefined && page !== null) {
+    query.set('page', String(page));
+  }
   const res = await request(`/auctions/${auctionId}/bids?${query.toString()}`, {
     method: 'GET',
   });
 
   const items = res?.data?.items ?? res?.items ?? (Array.isArray(res?.data) ? res.data : []);
   return normalizeBidList(items);
+}
+
+/**
+ * Lấy lịch sử đặt giá cá nhân của người dùng hiện tại.
+ * Tương ứng Backend: GET /api/v1/users/me/bids
+ * @param {Object} [options]
+ * @param {'WINNING'|'OUTBID'|'WON'|'LOST'} [options.status]
+ * @param {number} [options.page=0]
+ * @param {number} [options.size=10]
+ */
+export async function getMyBids({ status, page = 0, size = 10 } = {}) {
+  const query = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status && status !== 'ALL') {
+    query.set('status', status);
+  }
+
+  const res = await request(`/users/me/bids?${query.toString()}`, {
+    method: 'GET',
+  });
+
+  const payload = res?.data ?? res ?? {};
+  const rawItems = payload?.items ?? (Array.isArray(payload) ? payload : []);
+  const items = rawItems.map((item, idx) => normalizeUserBid(item, idx)).filter(Boolean);
+
+  return {
+    items,
+    page: toNumber(payload?.page) ?? page,
+    size: toNumber(payload?.size) ?? size,
+    totalElements: toNumber(payload?.totalElements ?? payload?.total_elements) ?? items.length,
+    totalPages: toNumber(payload?.totalPages ?? payload?.total_pages) ?? 1,
+  };
+}
+
+/**
+ * Lấy thông tin chốt phiên / kết quả sau khi phiên đấu giá kết thúc.
+ * Tương ứng Backend: GET /api/v1/auctions/{id}/settlement
+ * @param {string} auctionId
+ */
+export async function getAuctionSettlement(auctionId) {
+  if (!auctionId) {
+    return { success: false, data: null };
+  }
+
+  const res = await request(`/auctions/${auctionId}/settlement`, {
+    method: 'GET',
+  });
+
+  const payload = res?.data ?? res ?? null;
+  const normalized = normalizeAuctionSettlement(payload);
+
+  if (res && typeof res === 'object' && 'success' in res) {
+    return { ...res, data: normalized };
+  }
+
+  return {
+    success: Boolean(normalized),
+    data: normalized,
+  };
 }
 
 /**
@@ -252,4 +406,37 @@ export async function placeBid({ auctionId, amount, idempotencyKey }) {
     message: 'Đặt giá thành công',
     data: res?.data || res,
   };
+}
+
+/**
+ * Mua ngay phiên đấu giá với giá buy_now_price.
+ * @param {string} auctionId
+ * @param {number} buyNowPrice
+ */
+export async function buyNowAuction(auctionId, buyNowPrice) {
+  return placeBid({ auctionId, amount: buyNowPrice });
+}
+
+/**
+ * Đặt cọc tham gia đấu giá (khóa số dư trong ví Escrow).
+ * Tương ứng Backend: POST /api/v1/auctions/{auctionId}/deposits
+ * @param {string} auctionId
+ */
+export async function depositAuction(auctionId) {
+  if (!auctionId) throw new Error('Thiếu mã phiên đấu giá.');
+  return request(`/auctions/${auctionId}/deposits`, {
+    method: 'POST',
+  });
+}
+
+/**
+ * Lấy trạng thái đặt cọc của người dùng hiện tại đối với phiên đấu giá.
+ * Tương ứng Backend: GET /api/v1/auctions/{auctionId}/deposits/me
+ * @param {string} auctionId
+ */
+export async function getMyAuctionDeposit(auctionId) {
+  if (!auctionId) return null;
+  return request(`/auctions/${auctionId}/deposits/me`, {
+    method: 'GET',
+  });
 }

@@ -27,7 +27,13 @@ public enum AuctionErrorCode implements ErrorCode {
     INQUIRY_NOT_FOUND("AUC_021", HttpStatus.NOT_FOUND, "Không tìm thấy câu hỏi trong phiên đấu giá này"),
     SELLER_CANNOT_INQUIRE("AUC_022", HttpStatus.FORBIDDEN, "Người bán không thể tự gửi câu hỏi trong phiên đấu giá của mình"),
     AUCTION_NOT_ACCEPTING_INQUIRIES("AUC_023", HttpStatus.UNPROCESSABLE_ENTITY, "Phiên đấu giá không nhận câu hỏi mới ở trạng thái hiện tại"),
-    INVALID_INQUIRY_PAYLOAD("AUC_024", HttpStatus.BAD_REQUEST, "Nội dung câu hỏi hoặc câu trả lời không hợp lệ");
+    INVALID_INQUIRY_PAYLOAD("AUC_024", HttpStatus.BAD_REQUEST, "Nội dung câu hỏi hoặc câu trả lời không hợp lệ"),
+    DEPOSIT_REQUIRED("AUC_025", HttpStatus.FORBIDDEN, "Phiên đấu giá yêu cầu đặt cọc trước khi tham gia đặt giá"),
+    INVALID_BUY_NOW_PRICE("AUC_026", HttpStatus.BAD_REQUEST, "Giá mua ngay phải lớn hơn giá khởi điểm và không nhỏ hơn giá sàn"),
+    INVALID_DEPOSIT_CONFIG("AUC_027", HttpStatus.BAD_REQUEST, "Tiền cọc cố định phải lớn hơn 0 và nhỏ hơn 50% giá trị khởi điểm"),
+    DEPOSIT_ALREADY_EXISTS("AUC_028", HttpStatus.CONFLICT, "Bạn đã đặt cọc cho phiên đấu giá này rồi"),
+    DEPOSIT_FAILED("AUC_029", HttpStatus.UNPROCESSABLE_ENTITY, "Đặt cọc không thành công, vui lòng kiểm tra số dư ví"),
+    WALLET_ESCROW_ERROR("AUC_030", HttpStatus.UNPROCESSABLE_ENTITY, "Lỗi xử lý giao dịch ký quỹ ví");
 
     private final String code;
     private final HttpStatus status;

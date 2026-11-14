@@ -24,6 +24,42 @@ function formatHistoryTime(ts) {
   }
 }
 
+function formatBuyerFriendlyNote(note) {
+  if (!note) return '';
+  const trimmed = String(note).trim();
+
+  if (/^Order created from checkout\b/i.test(trimmed)) {
+    return 'Đơn hàng được khởi tạo từ phiên thanh toán của bạn.';
+  }
+
+  if (/^Auction order created asynchronously from auction\.settled\.v1\b/i.test(trimmed)) {
+    return 'Đơn hàng được tạo tự động sau khi bạn thắng phiên đấu giá.';
+  }
+
+  const vnpayIpnMatch = trimmed.match(/^Payment confirmed via VNPAY IPN\s*\(TxnNo:\s*([^)]+)\)/i);
+  if (vnpayIpnMatch) {
+    const txnNo = vnpayIpnMatch[1]?.trim();
+    return txnNo && txnNo.toLowerCase() !== 'null'
+      ? `Đã xác nhận thanh toán qua VNPAY (Mã GD: ${txnNo}).`
+      : 'Đã xác nhận thanh toán qua VNPAY.';
+  }
+
+  const vnpayTxnMatch = trimmed.match(/^Payment confirmed via VNPay txn\s+(.+)$/i);
+  if (vnpayTxnMatch) {
+    const txnNo = vnpayTxnMatch[1]?.trim();
+    return txnNo && txnNo.toLowerCase() !== 'null'
+      ? `Đã xác nhận thanh toán qua VNPAY (Mã GD: ${txnNo}).`
+      : 'Đã xác nhận thanh toán qua VNPAY.';
+  }
+
+  const ghnMatch = trimmed.match(/^GHN waybill\s+(.+)$/i);
+  if (ghnMatch) {
+    return `Đã khởi tạo vận đơn GHN (${ghnMatch[1]}).`;
+  }
+
+  return trimmed;
+}
+
 const ROLE_BADGE_CLASSES = {
   ADMIN: 'bg-purple-50 text-purple-900 border-purple-200',
   SELLER: 'bg-sky-50 text-sky-900 border-sky-200',
@@ -98,7 +134,7 @@ export const OrderStatusHistoryCard = ({ statusHistory = [], statusLockedByAdmin
 
                   {item.note && (
                     <p className="text-[11px] text-secondary leading-relaxed bg-surface-container-lowest px-2.5 py-1.5 rounded-lg border border-line/80">
-                      Ghi chú: {item.note}
+                      Ghi chú: {formatBuyerFriendlyNote(item.note)}
                     </p>
                   )}
 

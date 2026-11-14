@@ -223,6 +223,18 @@ export const authApi = {
       headers: token ? { 'X-Refresh-Token': token } : {},
     }).finally(() => {
       clearAuthCookies()
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage?.removeItem('nexus_user')
+          window.sessionStorage?.removeItem('nexus_access_token')
+          window.sessionStorage?.removeItem('nexus_refresh_token')
+          window.localStorage?.removeItem('nexus_access_token')
+          window.localStorage?.removeItem('nexus_refresh_token')
+          window.dispatchEvent(new CustomEvent('nexus_cart_updated', { detail: [] }))
+        } catch {
+          // ignore
+        }
+      }
     })
   },
 

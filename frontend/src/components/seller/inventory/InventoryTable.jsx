@@ -41,23 +41,23 @@ export function InventoryTable({
   const renderStockBadge = (onHand, threshold) => {
     if (onHand === 0) {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
-          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
           Hết hàng
         </span>
       )
     }
     if (onHand <= threshold) {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
           Cảnh báo sắp hết
         </span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
         Ổn định ({onHand})
       </span>
     )
@@ -67,26 +67,26 @@ export function InventoryTable({
     <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden">
       {/* Table Container */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[880px] text-xs sm:text-sm">
+        <table className="w-full text-left border-collapse min-w-[960px] text-sm">
           <thead>
-            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
-              <th className="py-3.5 pl-4 pr-2 w-10">
+            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-xs font-semibold text-[#555555] uppercase tracking-wide">
+              <th className="py-4 pl-4 pr-2 w-10">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={handleSelectAllOnPage}
                   aria-label="Chọn tất cả sản phẩm trên trang"
-                  className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
+                  className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
                 />
               </th>
-              <th className="py-3.5 px-3">Sản phẩm / Mã SKU</th>
-              <th className="py-3.5 px-3">Đơn giá</th>
-              <th className="py-3.5 px-3">Trạng thái kho</th>
-              <th className="py-3.5 px-3 text-center">Tồn thực tế</th>
-              <th className="py-3.5 px-3 text-center">Đang giữ</th>
-              <th className="py-3.5 px-3 text-center">Ngưỡng cảnh báo</th>
-              <th className="py-3.5 px-3 text-right">Giá trị tồn kho</th>
-              <th className="py-3.5 pr-4 pl-3 text-right">Thao tác</th>
+              <th className="py-4 px-3 min-w-[260px] whitespace-nowrap">Sản phẩm / Mã SKU</th>
+              <th className="py-4 px-3 whitespace-nowrap">Đơn giá</th>
+              <th className="py-4 px-3 whitespace-nowrap">Trạng thái kho</th>
+              <th className="py-4 px-3 text-center whitespace-nowrap">Tồn thực tế</th>
+              <th className="py-4 px-3 text-center whitespace-nowrap">Đang giữ</th>
+              <th className="py-4 px-3 text-center whitespace-nowrap">Ngưỡng cảnh báo</th>
+              <th className="py-4 px-3 text-right whitespace-nowrap">Giá trị tồn kho</th>
+              <th className="py-4 pr-4 pl-3 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
 
@@ -170,7 +170,7 @@ export function InventoryTable({
                     </td>
 
                     {/* Product & SKU */}
-                    <td className="py-3 px-3">
+                    <td className="py-4 px-3">
                       <div className="flex items-center gap-3">
                         <img
                           src={
@@ -181,26 +181,26 @@ export function InventoryTable({
                           alt={product.name}
                           loading="lazy"
                           decoding="async"
-                          className="w-10 h-10 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-[#FAF9F5]"
+                          className="w-12 h-12 object-cover rounded-lg border border-[#E5E2DA] shrink-0 bg-[#FAF9F5]"
                         />
-                        <div className="min-w-0 max-w-[240px]">
+                        <div className="min-w-0 max-w-[260px]">
                           <div
-                            className="font-semibold text-[#1A1A1A] hover:text-[#E46E2E] cursor-pointer truncate transition-colors"
+                            className="text-sm font-semibold text-[#1A1A1A] hover:text-[#E46E2E] cursor-pointer truncate transition-colors"
                             onClick={() => navigate(`/seller/product/edit/${editTargetId}`)}
                             title={product.name}
                           >
                             {product.name}
                           </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                            <span className="font-mono text-[11px] text-[#737373] bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-[#E5E2DA]">
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            <span className="tabular-nums text-xs font-medium text-[#555555] bg-[#FAF9F5] px-2 py-0.5 rounded border border-[#E5E2DA] whitespace-nowrap">
                               {product.sku || 'CHƯA-CÓ-SKU'}
                             </span>
                             {product.variantName && (
-                              <span className="text-[11px] text-[#666666] truncate">
+                              <span className="text-xs text-[#666666] truncate">
                                 • {product.variantName}
                               </span>
                             )}
-                            <span className="text-[11px] text-[#888888] truncate">
+                            <span className="text-xs text-[#737373] truncate">
                               • {product.category || 'Chung'}
                             </span>
                           </div>
@@ -209,12 +209,12 @@ export function InventoryTable({
                     </td>
 
                     {/* Unit Price */}
-                    <td className="py-3 px-3 font-medium text-[#1A1A1A] tabular-nums">
+                    <td className="py-4 px-3 text-[15px] font-bold text-[#1A1A1A] tabular-nums whitespace-nowrap">
                       {formatVND(price)}
                     </td>
 
                     {/* Stock Status Badge */}
-                    <td className="py-3 px-3">{renderStockBadge(onHand, threshold)}</td>
+                    <td className="py-4 px-3 whitespace-nowrap">{renderStockBadge(onHand, threshold)}</td>
 
                     {/* Quantity On Hand Inline Stepper */}
                     <td className="py-3 px-3 text-center">
@@ -279,17 +279,17 @@ export function InventoryTable({
                     </td>
 
                     {/* Inventory Value */}
-                    <td className="py-3 px-3 text-right font-medium text-[#1A1A1A] tabular-nums">
+                    <td className="py-4 px-3 text-right text-[15px] font-bold text-[#1A1A1A] tabular-nums whitespace-nowrap">
                       {formatVND(valuation)}
                     </td>
 
                     {/* Action Buttons */}
-                    <td className="py-3 pr-4 pl-3 text-right">
+                    <td className="py-4 pr-4 pl-3 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => onOpenAdjustModal(product)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#E46E2E] bg-orange-50 hover:bg-orange-100 rounded-lg transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-[13px] font-semibold text-[#E46E2E] bg-orange-50 hover:bg-orange-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                           title="Điều chỉnh tồn kho kèm lý do kiểm kê"
                         >
                           <Icon name="tune" className="size-3.5" />

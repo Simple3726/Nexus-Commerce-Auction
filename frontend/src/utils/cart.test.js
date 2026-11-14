@@ -3,16 +3,23 @@ import {
   getCartItems,
   saveCartItems,
   addToCart,
+  buyNowSingleProduct,
   updateCartQuantity,
   removeCartItem,
   removeCartItems,
+  removePurchasedItemsLocally,
   clearCart,
   getCartCount,
+  getCartProductCount,
+  getCheckoutSelection,
+  getUnselectedCartKeys,
+  saveUnselectedCartKeys,
 } from './cart';
 
 describe('Cart Persistence & Management Utility', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -118,7 +125,8 @@ describe('Cart Persistence & Management Utility', () => {
         price: 32000000,
       });
       expect(step3).toHaveLength(3);
-      expect(getCartCount()).toBe(4); // 1 + 2 + 1 = 4 total units
+      expect(getCartCount()).toBe(1); // 3 variants of same productId count as 1 distinct product
+      expect(step3.reduce((sum, i) => sum + i.quantity, 0)).toBe(4); // actual quantities preserved (1 + 2 + 1)
 
       // 4. Add variant 1 AGAIN -> should increment ONLY variant 1 quantity
       const step4 = addToCart(product, 3, {
@@ -227,13 +235,75 @@ describe('Cart Persistence & Management Utility', () => {
     });
   });
 
-  describe('getCartCount', () => {
-    it('sums the quantities of all items', () => {
+  describe('getCartCount & getCartProductCount', () => {
+    it('counts distinct productIds regardless of item quantity', () => {
       expect(getCartCount()).toBe(0);
-      addToCart({ id: 'prod-1', name: 'Item 1', price: 10 }, 2);
+      // Adding first SKU of prod-1 and second product prod-2 -> 2 distinct products
+      addToCart({ id: 'prod-1', name: 'Item 1', price: 10 }, 2, { variantId: 'SKU-RED' });
       addToCart({ id: 'prod-2', name: 'Item 2', price: 20 }, 3);
 
-      expect(getCartCount()).toBe(5);
+      expect(getCartCount()).toBe(2);
+
+      // Increasing or decreasing quantity of an existing item keeps distinct product count unchanged
+      updateCartQuantity('prod-1_SKU-RED', 5);
+      expect(getCartCount()).toBe(2);
+      expect(getCartItems().find((i) => i.id === 'prod-1')?.quantity).toBe(5);
+
+      updateCartQuantity('prod-2', 1);
+      expect(getCartCount()).toBe(2);
+
+      // Multi-SKU of same product counts as 1 distinct product until all lines are removed
+      addToCart({ id: 'prod-1', name: 'Item 1', price: 10 }, 2, { variantId: 'SKU-BLUE' });
+      expect(getCartCount()).toBe(2);
+
+      removeCartItem('prod-1_SKU-RED');
+      expect(getCartCount()).toBe(2); // prod-1_SKU-BLUE still remains
+
+      removeCartItem('prod-1_SKU-BLUE');
+      expect(getCartCount()).toBe(1); // only prod-2 left
+    });
+
+    it('getCartProductCount computes distinct productId from arbitrary array', () => {
+      expect(
+        getCartProductCount([
+          { id: 'A', variantId: '1', quantity: 4 },
+          { id: 'A', variantId: '2', quantity: 2 },
+          { productId: 'B', quantity: 3 },
+        ])
+      ).toBe(2);
+    });
+  });
+
+  describe('removePurchasedItemsLocally & buyNowSingleProduct', () => {
+    it('removes only purchased items from local cart and preserves unselected items with quantities', () => {
+      addToCart({ id: 'prod-a', name: 'Product A', price: 100000 }, 2, { variantId: 'sku-a' });
+      addToCart({ id: 'prod-b', name: 'Product B', price: 200000 }, 3, { variantId: 'sku-b' });
+      saveUnselectedCartKeys(['prod-b_sku-b']);
+
+      const remaining = removePurchasedItemsLocally([
+        { productId: 'prod-a', sku: 'sku-a', quantity: 2 },
+      ]);
+
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].id).toBe('prod-b');
+      expect(remaining[0].quantity).toBe(3);
+      expect(getCartCount()).toBe(1);
+      expect(getUnselectedCartKeys()).toContain('prod-b_sku-b');
+    });
+
+    it('buyNowSingleProduct creates a BUY_NOW checkout selection without wiping other cart items', async () => {
+      addToCart({ id: 'prod-other', name: 'Other Item', price: 50000 }, 2);
+      const updated = await buyNowSingleProduct(
+        { id: 'prod-now', name: 'Buy Now Item', price: 300000 },
+        1,
+        { variantId: 'SKU-NOW' }
+      );
+
+      expect(updated).toHaveLength(2);
+      const selection = getCheckoutSelection();
+      expect(selection).not.toBeNull();
+      expect(selection.mode).toBe('BUY_NOW');
+      expect(selection.selectedKeys).toEqual(['prod-now_SKU-NOW']);
     });
   });
 });

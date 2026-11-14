@@ -208,7 +208,7 @@ describe('SellerAuctionsPage', () => {
     expect(screen.queryByText('LÔ #4412')).not.toBeInTheDocument()
   })
 
-  it('opens and closes the slide-over bid history drawer', () => {
+  it('opens and closes the slide-over bid history drawer', async () => {
     render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
 
     const viewBidsButtons = screen.getAllByRole('button', {
@@ -216,7 +216,7 @@ describe('SellerAuctionsPage', () => {
     })
     fireEvent.click(viewBidsButtons[0])
 
-    expect(screen.getByText(/Dòng thời gian đặt giá/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Dòng thời gian đặt giá/i)).toBeInTheDocument()
     fireEvent.click(screen.getByTitle('Đóng ngăn chi tiết'))
     expect(screen.queryByText(/Dòng thời gian đặt giá/i)).not.toBeInTheDocument()
   })
@@ -234,7 +234,7 @@ describe('SellerAuctionsPage', () => {
     render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
 
     fireEvent.click(screen.getByRole('button', { name: /\+ Tạo phiên đấu giá/i }))
-    const dialog = screen.getByRole('dialog', { name: /Tạo phiên đấu giá mới/i })
+    const dialog = await screen.findByRole('dialog', { name: /Tạo phiên đấu giá mới/i })
 
     await waitFor(() => {
       expect(within(dialog).getByLabelText(/Chọn sản phẩm có sẵn từ kho/i)).toBeInTheDocument()
@@ -280,7 +280,7 @@ describe('SellerAuctionsPage', () => {
     render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa' }))
-    const dialog = screen.getByRole('dialog', { name: /Chỉnh sửa phiên đấu giá/i })
+    const dialog = await screen.findByRole('dialog', { name: /Chỉnh sửa phiên đấu giá/i })
 
     const priceInput = within(dialog).getByLabelText(/Giá khởi điểm/i)
     fireEvent.change(priceInput, { target: { value: '1900000000' } })
@@ -308,7 +308,7 @@ describe('SellerAuctionsPage', () => {
     render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Hủy phiên' }))
-    const dialog = screen.getByRole('dialog', { name: /Hủy phiên đấu giá/i })
+    const dialog = await screen.findByRole('dialog', { name: /Hủy phiên đấu giá/i })
 
     fireEvent.change(within(dialog).getByLabelText(/Lý do hủy phiên đấu giá/i), {
       target: { value: 'Sai thông tin kiểm định' },
