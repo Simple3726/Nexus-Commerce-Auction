@@ -20,7 +20,7 @@ describe('AdminAuditLogsPage Component', () => {
   const mockLogs = [
     {
       id: 'AUD-001',
-      timestamp: '2026-11-12T08:00:00Z',
+      timestamp: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
       relativeTime: 'Vừa ghi sổ',
       action: 'ADMIN_USER_BAN',
       service: 'user-service',
@@ -39,7 +39,7 @@ describe('AdminAuditLogsPage Component', () => {
     },
     {
       id: 'AUD-002',
-      timestamp: '2026-11-12T07:45:00Z',
+      timestamp: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
       relativeTime: '15 phút trước',
       action: 'ESCROW_RELEASE',
       service: 'commerce-service',

@@ -73,4 +73,16 @@ describe('ProductGallery Component', () => {
     fireEvent.click(zoomBtn);
     expect(screen.getByTitle('Thu nhỏ / Chế độ thường')).toBeInTheDocument();
   });
+
+  it('does not render "Còn hàng" badge when in stock and shows circular gray "Hết hàng" watermark when out of stock', () => {
+    const { rerender } = render(<ProductGallery product={mockProduct} isOutOfStock={false} />);
+    expect(screen.queryByText('Còn hàng')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('out-of-stock-watermark')).not.toBeInTheDocument();
+
+    rerender(<ProductGallery product={mockProduct} isOutOfStock={true} />);
+    const watermark = screen.getByTestId('out-of-stock-watermark');
+    expect(watermark).toBeInTheDocument();
+    expect(screen.getByText('Hết hàng')).toBeInTheDocument();
+    expect(screen.queryByText('Còn hàng')).not.toBeInTheDocument();
+  });
 });

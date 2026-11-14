@@ -1,32 +1,19 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProductStoreBanner } from './ProductStoreBanner';
-import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles, inMemorySellerMetrics, METRICS_TTL_MS } from '../../utils/seller';
-import { getUserReputation } from '../../api/user';
-import { searchProducts } from '../../api/catalog';
-
-vi.mock('../../api/user', () => ({
-  getPublicUserProfile: vi.fn().mockResolvedValue({
-    store_name: 'Tech World Official',
-    avatar_url: 'https://example.com/avatar.jpg',
-  }),
-  getUserReputation: vi.fn().mockResolvedValue({
-    trust_score: 96,
-    total_reviews: 45,
-  }),
-}));
-
-vi.mock('../../api/catalog', () => ({
-  searchProducts: vi.fn().mockResolvedValue({
-    pagination: { total: 28 },
-  }),
-}));
+import { resolveSellerInfo, cacheSellerProfile, inMemorySellerProfiles } from '../../utils/seller';
+import * as catalogApi from '../../api/catalog';
 
 describe('ProductStoreBanner Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     window.sessionStorage.clear();
+    delete window.__TEST_ENABLE_STORE_BANNER_EFFECT__;
+  });
+
+  afterEach(() => {
+    delete window.__TEST_ENABLE_STORE_BANNER_EFFECT__;
   });
 
   it('resolves explicit seller name from product', () => {
@@ -185,60 +172,45 @@ describe('ProductStoreBanner Component', () => {
     expect(resolved.avatar).toBe('https://example.com/kb.jpg');
   });
 
-  it('anti-loop: only invokes getUserReputation and searchProducts once across re-renders for the same seller', async () => {
-    inMemorySellerMetrics.clear();
-    const mockReputation = vi.mocked(getUserReputation);
-    const mockSearch = vi.mocked(searchProducts);
-    mockReputation.mockClear();
-    mockSearch.mockClear();
+  it('integrates GET /api/v1/products/{productId}/seller to render store name, metrics, and avatar', async () => {
+    window.__TEST_ENABLE_STORE_BANNER_EFFECT__ = true;
+    const productId = '18f6fc85-5060-4e71-bfec-7754443e1922';
 
-    const product = {
-      id: 'prod-001',
-      seller_id: 'seller-dedup-99',
-      seller_name: 'Tech World Official',
-    };
-
-    const { rerender } = render(<ProductStoreBanner product={product} enableFetchInTest={true} />);
-
-    await screen.findByText('Tech World Official');
-
-    expect(mockReputation).toHaveBeenCalledTimes(1);
-    expect(mockSearch).toHaveBeenCalledTimes(1);
-
-    // Trigger consecutive re-renders with new object references
-    rerender(<ProductStoreBanner product={{ ...product, price: 999000 }} enableFetchInTest={true} />);
-    rerender(<ProductStoreBanner product={{ ...product, selectedVariant: 'blue' }} enableFetchInTest={true} />);
-
-    // Calls must strictly remain 1 (no re-fetching loop)
-    expect(mockReputation).toHaveBeenCalledTimes(1);
-    expect(mockSearch).toHaveBeenCalledTimes(1);
-  });
-
-  it('respects 5-minute TTL on inMemorySellerMetrics and re-fetches after expiry', async () => {
-    inMemorySellerMetrics.clear();
-    const mockReputation = vi.mocked(getUserReputation);
-    const mockSearch = vi.mocked(searchProducts);
-    mockReputation.mockClear();
-    mockSearch.mockClear();
-
-    const product = {
-      id: 'prod-ttl-001',
-      seller_id: 'seller-ttl-100',
-      seller_name: 'TTL Store',
-    };
-
-    // Pre-populate with expired timestamp (6 minutes ago)
-    inMemorySellerMetrics.set('seller-ttl-100', {
-      metrics: { rating: '4.0', reviewCountFormatted: '5', productsCount: 2 },
-      cachedAt: Date.now() - (METRICS_TTL_MS + 60000),
+    const getSellerInfoSpy = vi.spyOn(catalogApi, 'getProductSellerInfo').mockResolvedValue({
+      seller: {
+        id: '18f6fc85-5060-4e71-bfec-7754443e1922',
+        name: 'Mai Văn Khánh',
+        avatar: null,
+      },
+      store: {
+        id: 'store-18f6fc85',
+        name: 'Mai Văn Khánh Official Store',
+        totalProducts: 1,
+        rating: {
+          averageRating: 0.0,
+          totalReviews: 0,
+        },
+        responseRate: 100,
+        responseTime: 'Trong 24h',
+      },
     });
 
-    render(<ProductStoreBanner product={product} enableFetchInTest={true} />);
+    const product = {
+      id: productId,
+      name: 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm',
+    };
 
-    await screen.findByText('TTL Store');
+    render(<ProductStoreBanner product={product} productId={productId} />);
 
-    // Because cache was older than 5 minutes, it re-fetched
-    expect(mockReputation).toHaveBeenCalledTimes(1);
-    expect(mockSearch).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.getByText('Mai Văn Khánh Official Store')).toBeInTheDocument();
+    });
+
+    expect(getSellerInfoSpy).toHaveBeenCalledWith(productId);
+    expect(screen.getByText('MV')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('Trong 24h')).toBeInTheDocument();
   });
 });

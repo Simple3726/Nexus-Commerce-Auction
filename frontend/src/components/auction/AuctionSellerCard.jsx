@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { submitAuctionInquiry } from '../../api/auction';
+import { Button, Badge } from '../ui';
 
 function describeInquiryError(err) {
   if (err?.status === 401 || err?.code === 'UNAUTHORIZED') {
@@ -52,10 +53,15 @@ export const AuctionSellerCard = ({ seller, auctionId }) => {
 
   return (
     <>
-      <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-5 sm:p-6 shadow-2xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-surface-container-high gap-4">
-          {/* Seller Info */}
-          <div className="flex items-center space-x-3.5 sm:space-x-4">
+      <div className="relative overflow-hidden rounded-2xl backdrop-blur-xl bg-white/55 border border-white/70 shadow-[0_8px_32px_rgba(34,34,34,0.08)] ring-1 ring-black/5 p-6 sm:p-7">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/60 via-white/20 to-brand/5"
+        />
+
+        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
+          {/* Seller Info: Avatar, Name, Address, Completed Auctions */}
+          <div className="flex items-start sm:items-center gap-4">
             <div className="relative shrink-0">
               <img
                 src={
@@ -63,7 +69,7 @@ export const AuctionSellerCard = ({ seller, auctionId }) => {
                   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80'
                 }
                 alt={seller?.name || 'Nhà cung cấp'}
-                className="w-13 h-13 sm:w-14 sm:h-14 rounded-full object-cover border border-surface-container-high"
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-white/80 shadow-sm"
               />
               <span
                 className="absolute bottom-0 right-0 w-4 h-4 bg-emerald-600 border-2 border-white rounded-full flex items-center justify-center text-white text-[9px] font-bold"
@@ -73,68 +79,50 @@ export const AuctionSellerCard = ({ seller, auctionId }) => {
               </span>
             </div>
 
-            <div>
+            <div className="space-y-1.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-base sm:text-lg font-bold text-on-surface">
                   {seller?.name || 'Đối tác đấu giá NEXUS'}
                 </h3>
-                <span className="bg-surface-container-high text-on-surface text-[11px] font-semibold px-2 py-0.5 rounded border border-surface-container-highest">
-                  {seller?.badge || 'Nhà chế tác độc lập đã xác thực'}
-                </span>
+                <Badge
+                  variant="outline"
+                  className="bg-white/60 border-white/80 text-on-surface text-[11px] font-medium"
+                >
+                  {seller?.badge || 'Nhà bán uy tín đã xác thực'}
+                </Badge>
               </div>
-              <div className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm text-secondary mt-1 flex-wrap">
-                <span className="flex items-center gap-1 text-on-surface font-medium">
-                  <span className="material-symbols-outlined text-[16px] text-amber-500 fill">star</span>
-                  <span className="font-bold">{seller?.rating || '5.0'}</span>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-secondary">
+                <span className="inline-flex items-center gap-1 text-on-surface font-medium">
+                  <span className="material-symbols-outlined text-[16px] text-amber-500">star</span>
+                  <span>{seller?.rating || '5.0'}</span>
                   <span className="text-secondary">({seller?.reviewCount || 0} đánh giá)</span>
                 </span>
-                <span>•</span>
-                <span>{seller?.location || 'TP. Hồ Chí Minh, Việt Nam'}</span>
+
+                <span className="inline-flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[16px] text-brand">location_on</span>
+                  <span>{seller?.location || seller?.address || 'TP. Hồ Chí Minh, Việt Nam'}</span>
+                </span>
+
+                <span className="inline-flex items-center gap-1 text-on-surface font-medium">
+                  <span className="material-symbols-outlined text-[16px] text-brand">gavel</span>
+                  <span>{seller?.completedAuctions ?? 0} phiên đấu giá đã hoàn tất</span>
+                </span>
               </div>
             </div>
           </div>
 
           {/* Action Button */}
-          <div>
-            <button
+          <div className="shrink-0">
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setShowInquiryModal(true)}
-              className="self-start sm:self-center px-4 py-2 border border-surface-container-high hover:bg-surface-container-low text-on-surface rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 cursor-pointer group"
+              className="bg-white/70 hover:bg-white border-white/80 text-on-surface rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-2 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[18px] text-brand group-hover:scale-110 transition-transform">chat</span>
+              <span className="material-symbols-outlined text-[18px] text-brand">chat</span>
               <span>Hỏi chuyên gia về lô này</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Trust Metrics Subgrid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 text-xs sm:text-sm">
-          <div className="flex items-start gap-2.5">
-            <span className="material-symbols-outlined text-brand text-[20px] shrink-0 mt-0.5">
-              inventory_2
-            </span>
-            <div>
-              <strong className="text-on-surface block font-semibold">
-                {seller?.completedAuctions || 0} phiên đấu giá hoàn tất
-              </strong>
-              <span className="text-secondary text-xs">
-                Tỷ lệ tranh chấp: {seller?.disputeRate || '0,0%'} • 100% tất toán an toàn
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2.5">
-            <span className="material-symbols-outlined text-brand text-[20px] shrink-0 mt-0.5">
-              local_shipping
-            </span>
-            <div>
-              <strong className="text-on-surface block font-semibold">
-                Thời gian bàn giao: Trong vòng {seller?.avgShippingHours || 24} giờ
-              </strong>
-              <span className="text-secondary text-xs">
-                {seller?.shippingMethod || 'Vận chuyển hỏa tốc có bảo hiểm qua đối tác chuyên biệt'}
-              </span>
-            </div>
+            </Button>
           </div>
         </div>
       </div>

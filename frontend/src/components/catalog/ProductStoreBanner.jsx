@@ -1,12 +1,79 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
-import { resolveSellerInfo, cacheSellerProfile, inMemorySellerMetrics, METRICS_TTL_MS } from '../../utils/seller';
-import { getPublicUserProfile, getUserReputation } from '../../api/user';
-import { searchProducts } from '../../api/catalog';
+import { useState, useEffect, useMemo } from 'react';
+import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
+import { getProductSellerInfo } from '../../api/catalog';
+import { getPublicUserProfile } from '../../api/user';
+import { isUuid } from '../../utils/productSlug';
 
 const isTestEnv =
   typeof navigator !== 'undefined' &&
   navigator.userAgent &&
   navigator.userAgent.includes('jsdom');
+
+const mapSellerApiResponse = (res, baseSeller, fallbackSellerId) => {
+  if (!res) return null;
+  const storeInfo = res.store || res.data?.store;
+  const sellerInfo = res.seller || res.data?.seller;
+  if (!storeInfo && !sellerInfo) return null;
+
+  const realName = storeInfo?.name || sellerInfo?.name || baseSeller.name;
+  const avatar = sellerInfo?.avatar || storeInfo?.avatar || baseSeller.avatar;
+  const initials =
+    realName
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join('') || 'NX';
+
+  const totalReviews =
+    storeInfo?.rating?.totalReviews ??
+    storeInfo?.rating?.total_reviews ??
+    0;
+
+  const totalProducts =
+    storeInfo?.totalProducts ??
+    storeInfo?.total_products ??
+    baseSeller.productsCount ??
+    1;
+
+  const ratingVal =
+    storeInfo?.rating?.averageRating ??
+    storeInfo?.rating?.average_rating ??
+    baseSeller.rating;
+
+  const responseRate =
+    storeInfo?.responseRate != null
+      ? `${storeInfo.responseRate}%`
+      : baseSeller.responseRate || '100%';
+
+  const responseTime =
+    storeInfo?.responseTime ||
+    baseSeller.responseTime ||
+    'Trong 24h';
+
+  const resolvedSellerId = sellerInfo?.id || storeInfo?.id || fallbackSellerId;
+
+  if (resolvedSellerId) {
+    cacheSellerProfile(resolvedSellerId, {
+      store_name: storeInfo?.name,
+      full_name: sellerInfo?.name,
+      avatar_url: avatar,
+    });
+  }
+
+  return {
+    name: realName,
+    avatar,
+    initials,
+    sellerId: resolvedSellerId,
+    rating: ratingVal,
+    reviewCountFormatted: String(totalReviews),
+    productsCount: totalProducts,
+    responseRate,
+    responseTime,
+    hasExplicitName: true,
+  };
+};
 
 /**
  * ProductStoreBanner Component
@@ -15,111 +82,100 @@ const isTestEnv =
  * - Middle: 2x2 Clear key-value metrics grid (Ratings, Products, Response Rate, Response Time)
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
-export const ProductStoreBanner = ({ product, enableFetchInTest = false }) => {
+export const ProductStoreBanner = ({ product, productId: propProductId, initialSellerData }) => {
   const baseSeller = useMemo(() => resolveSellerInfo(product), [product]);
+  const effectiveId = propProductId || product?.id || product?.productId;
+  const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
+
+  const preloadedSeller = useMemo(
+    () => mapSellerApiResponse(initialSellerData, baseSeller, sellerId),
+    [initialSellerData, baseSeller, sellerId]
+  );
+
   const [liveSeller, setLiveSeller] = useState(null);
   const [chatToast, setChatToast] = useState(null);
 
-  const shouldSkipEffect = isTestEnv && !enableFetchInTest;
-  const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
-  const isNameLoading = !baseSeller.hasExplicitName && Boolean(sellerId) && !liveSeller && !shouldSkipEffect;
-  const baseSellerRef = useRef(baseSeller);
-
-  useEffect(() => {
-    baseSellerRef.current = baseSeller;
-  }, [baseSeller]);
+  const resolvedLiveSeller = liveSeller || preloadedSeller;
+  const isNameLoading =
+    !baseSeller.hasExplicitName &&
+    Boolean(sellerId || effectiveId) &&
+    !resolvedLiveSeller &&
+    !isTestEnv;
 
   useEffect(() => {
     let isCancelled = false;
-    if (!sellerId || shouldSkipEffect) return;
+    if (isTestEnv && !window.__TEST_ENABLE_STORE_BANNER_EFFECT__) return;
+    if (preloadedSeller) return;
 
-    // 1. Fetch public profile immediately to update store name & avatar ASAP (eliminates 2s delay)
-    getPublicUserProfile(sellerId)
-      .then((profile) => {
-        if (isCancelled || !profile) return;
-        cacheSellerProfile(sellerId, profile);
+    // 1. Primary path: Integrate GET /api/v1/products/{productId}/seller
+    const targetProductId = isUuid(effectiveId) ? effectiveId : (isUuid(product?.id) ? product.id : null);
 
-        const realName =
-          profile.store_name ||
-          profile.storeName ||
-          profile.alias ||
-          profile.full_name ||
-          profile.fullName ||
-          baseSellerRef.current.name;
-
-        const avatar = profile.avatar_url || profile.avatarUrl || baseSellerRef.current.avatar;
-        const initials =
-          realName
-            .split(' ')
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((w) => w[0]?.toUpperCase())
-            .join('') || 'NX';
-
-        setLiveSeller((prev) => ({
-          ...(prev || baseSellerRef.current),
-          name: realName,
-          avatar,
-          initials,
-          sellerId,
-          hasExplicitName: true,
-        }));
-      })
-      .catch((err) => {
-        console.warn('Failed to load seller public profile:', err);
-      });
-
-    // 2. Fetch reputation and product count concurrently in the background for stats grid with TTL
-    const cachedEntry = inMemorySellerMetrics.get(sellerId);
-    const isCacheValid = cachedEntry && (Date.now() - cachedEntry.cachedAt < METRICS_TTL_MS);
-
-    if (isCacheValid) {
-      const metrics = cachedEntry.metrics || cachedEntry;
-      setLiveSeller((prev) => ({
-        ...(prev || baseSellerRef.current),
-        ...metrics,
-      }));
-    } else {
-      Promise.all([
-        getUserReputation(sellerId).catch(() => null),
-        searchProducts({ sellerId, limit: 1 }).catch(() => null),
-      ])
-        .then(([reputation, productResults]) => {
-          if (isCancelled) return;
-          const totalReviews = reputation?.total_reviews ?? 0;
-          const totalProducts =
-            productResults?.pagination?.total ??
-            productResults?.total ??
-            baseSellerRef.current.productsCount;
-
-          const metrics = {
-            rating: reputation?.trust_score
-              ? (reputation.trust_score / 20).toFixed(1)
-              : baseSellerRef.current.rating,
-            reviewCountFormatted: totalReviews > 0 ? String(totalReviews) : '0',
-            productsCount: totalProducts,
-          };
-          inMemorySellerMetrics.set(sellerId, {
-            metrics,
-            cachedAt: Date.now(),
-          });
-
-          setLiveSeller((prev) => ({
-            ...(prev || baseSellerRef.current),
-            ...metrics,
-          }));
+    if (targetProductId) {
+      getProductSellerInfo(targetProductId)
+        .then((res) => {
+          if (isCancelled || !res) return;
+          const mapped = mapSellerApiResponse(res, baseSeller, sellerId);
+          if (mapped) {
+            setLiveSeller(mapped);
+          }
         })
         .catch((err) => {
-          console.warn('Failed to load seller background metrics:', err);
+          console.warn('Failed to load seller info via /products/{productId}/seller:', err);
+        });
+
+      return () => {
+        isCancelled = true;
+      };
+    }
+
+    // 2. Fallback path if product ID is not a UUID but sellerId is available
+    if (sellerId && isUuid(sellerId)) {
+      getPublicUserProfile(sellerId)
+        .then((profile) => {
+          if (isCancelled || !profile) return;
+          cacheSellerProfile(sellerId, profile);
+
+          const realName =
+            profile.store_name ||
+            profile.storeName ||
+            profile.alias ||
+            profile.full_name ||
+            profile.fullName ||
+            baseSeller.name;
+
+          const avatar = profile.avatar_url || profile.avatarUrl || baseSeller.avatar;
+          const initials =
+            realName
+              .split(' ')
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0]?.toUpperCase())
+              .join('') || 'NX';
+
+          setLiveSeller({
+            name: realName,
+            avatar,
+            initials,
+            sellerId,
+            rating: baseSeller.rating,
+            reviewCountFormatted: baseSeller.reviewCountFormatted || '0',
+            productsCount: baseSeller.productsCount || 1,
+            responseRate: baseSeller.responseRate || '100%',
+            responseTime: baseSeller.responseTime || 'Trong 24h',
+            hasExplicitName: true,
+          });
+        })
+        .catch((err) => {
+          console.warn('Failed to load seller public profile fallback:', err);
         });
     }
 
     return () => {
       isCancelled = true;
     };
-  }, [sellerId, shouldSkipEffect]);
+  }, [effectiveId, product?.id, sellerId, preloadedSeller, baseSeller]);
 
-  const seller = liveSeller || baseSeller;
+  const seller = resolvedLiveSeller || baseSeller;
 
   const handleChatClick = () => {
     setChatToast(`Đang kết nối trò chuyện với ${seller.name}...`);
