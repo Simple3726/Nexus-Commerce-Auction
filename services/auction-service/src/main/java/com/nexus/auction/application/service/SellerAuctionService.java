@@ -153,6 +153,10 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 now
         );
 
+        if (cmd.inspectionCertificate() != null && !cmd.inspectionCertificate().isEmpty()) {
+            auction.setCertificate(cmd.inspectionCertificate().toDomain());
+        }
+
         Auction saved;
         try {
             saved = auctions.save(auction);
@@ -214,6 +218,14 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 maxDurationHours,
                 now
         );
+
+        if (cmd.inspectionCertificate() != null) {
+            if (auction.getCertificate() != null) {
+                auction.setCertificate(auction.getCertificate().merge(cmd.inspectionCertificate().toDomain()));
+            } else if (!cmd.inspectionCertificate().isEmpty()) {
+                auction.setCertificate(cmd.inspectionCertificate().toDomain());
+            }
+        }
 
         Auction saved = auctions.save(auction);
 

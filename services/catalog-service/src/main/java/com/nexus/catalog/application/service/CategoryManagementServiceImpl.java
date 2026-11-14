@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -169,6 +170,23 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         .requestedAt(now)
                         .requestReason(reason)
                         .build());
+
+        outboxPublisher.publish(
+                "CATEGORY_MAPPING",
+                "catalog.category_mapping_requested.v1",
+                category.getId(),
+                Map.of(
+                        "requestId", request.getId(),
+                        "storeCategoryId", category.getId(),
+                        "storeCategoryName", category.getName(),
+                        "globalCategoryId", targetGlobalId,
+                        "sellerId", sellerId,
+                        "requestedBy", actor.userId(),
+                        "requestedAt", now.toString(),
+                        "requestReason", reason != null ? reason : "",
+                        "requestedReason", reason != null ? reason : ""
+                )
+        );
 
         return toCategoryResponse(category, toMappingResponse(mapping));
     }
@@ -419,6 +437,23 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         mapping.setReviewedBy(null);
         mapping.setReviewedAt(null);
         mapping.setReviewReason(null);
+
+        outboxPublisher.publish(
+                "CATEGORY_MAPPING",
+                "catalog.category_mapping_requested.v1",
+                storeCategoryId,
+                Map.of(
+                        "requestId", newRequest.getId(),
+                        "storeCategoryId", storeCategoryId,
+                        "storeCategoryName", storeCategory.getName(),
+                        "globalCategoryId", newGlobalId,
+                        "sellerId", mappingSource.getSellerId(),
+                        "requestedBy", actor.userId(),
+                        "requestedAt", now.toString(),
+                        "requestReason", reason,
+                        "requestedReason", reason
+                )
+        );
 
         return toMappingResponse(mappingRepository.save(mapping));
     }

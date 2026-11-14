@@ -1757,32 +1757,33 @@ export function normalizeCondition(condition) {
  * Fulfillment API: Retrieve real-time available inventory for a specific SKU/Variant.
  * Returns quantity_available.
  */
-export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = 10) {
+export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = null) {
   if (!variantIdOrSku) {
     return { quantity_available: 0, status: 'OUT_OF_STOCK' }
   }
 
-  const safeStock =
-    fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock))
-      ? Number(fallbackStock)
-      : 10;
+  const hasNumericFallback =
+    fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock));
+  const safeStock = hasNumericFallback ? Number(fallbackStock) : null;
 
   try {
     const res = await request(`/fulfillment/inventory/${variantIdOrSku}`, {
       method: 'GET',
+      skipAuthRedirect: true,
     })
     const data = res?.data || res
-    const available = data?.quantity_available ?? data?.quantityAvailable ?? data?.stock ?? safeStock
+    const rawAvailable = data?.quantity_available ?? data?.quantityAvailable ?? data?.stock
+    const available = rawAvailable !== undefined && rawAvailable !== null ? Number(rawAvailable) : safeStock
     return {
-      quantity_available: Number(available),
+      quantity_available: available,
       warehouse: data?.warehouse || 'WH_MAIN',
-      status: Number(available) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+      status: available === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK',
     }
   } catch {
     return {
       quantity_available: safeStock,
       warehouse: 'WH_MAIN',
-      status: safeStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+      status: safeStock === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK',
     }
   }
 }

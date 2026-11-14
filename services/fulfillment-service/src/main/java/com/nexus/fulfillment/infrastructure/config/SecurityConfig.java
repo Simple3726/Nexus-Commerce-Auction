@@ -30,7 +30,8 @@ public class SecurityConfig {
                                 "/api/v1/shipping/master-data/**",
                                 "/api/v1/fulfillment/master-data/**",
                                 "/api/v1/public/shipping/**",
-                                "/api/v1/seller/inventory/**"
+                                "/api/v1/seller/inventory/**",
+                                "/api/v1/fulfillment/inventory/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

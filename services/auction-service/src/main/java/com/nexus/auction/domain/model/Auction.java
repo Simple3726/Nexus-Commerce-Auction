@@ -66,6 +66,7 @@ public class Auction {
     private BigDecimal depositAmount;
     private boolean endedByBuyNow;
     private String failReason;
+    private AuctionCertificate certificate;
 
     /**
      * Constructor 10 tham số tương thích ngược với các test/code hiện hữu.
@@ -263,6 +264,137 @@ public class Auction {
         this.depositAmount = depositAmount;
         this.endedByBuyNow = endedByBuyNow;
         this.failReason = failReason;
+        this.certificate = null;
+    }
+
+    /**
+     * Constructor ánh xạ đầy đủ bao gồm chứng chỉ kiểm định (V6) và các thiết lập nâng cao (V5).
+     */
+    public Auction(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productNameSnapshot,
+            String imageUrlSnapshot,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            BigDecimal currentPrice,
+            UUID highestBidderId,
+            int bidCount,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            Integer maxExtensions,
+            AuctionStatus status,
+            Instant cancelledAt,
+            UUID cancelledBy,
+            String cancelReason,
+            Boolean cancelledByAdmin,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant settledAt,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus,
+            String reservationId,
+            int version,
+            Instant createdAt,
+            Instant updatedAt,
+            Collection<UUID> allowedBidderIds,
+            BigDecimal buyNowPrice,
+            BigDecimal reservePrice,
+            boolean depositRequired,
+            BigDecimal depositAmount,
+            boolean endedByBuyNow,
+            String failReason,
+            AuctionCertificate certificate
+    ) {
+        this(
+                id, productId, skuId, sellerId, productNameSnapshot, imageUrlSnapshot,
+                startingPrice, bidIncrement, visibility, currentPrice, highestBidderId, bidCount,
+                startTime, endTime, originalEndTime, extensionCount, maxExtensions, status,
+                cancelledAt, cancelledBy, cancelReason, cancelledByAdmin, winnerId, finalPrice,
+                settledAt, paymentDeadlineAt, paymentStatus, reservationId, version, createdAt, updatedAt,
+                allowedBidderIds, buyNowPrice, reservePrice, depositRequired, depositAmount, endedByBuyNow, failReason
+        );
+        this.certificate = certificate;
+    }
+
+    /**
+     * Constructor ánh xạ đầy đủ bao gồm chứng chỉ kiểm định (V6).
+     */
+    public Auction(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productNameSnapshot,
+            String imageUrlSnapshot,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            BigDecimal currentPrice,
+            UUID highestBidderId,
+            int bidCount,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            Integer maxExtensions,
+            AuctionStatus status,
+            Instant cancelledAt,
+            UUID cancelledBy,
+            String cancelReason,
+            Boolean cancelledByAdmin,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant settledAt,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus,
+            String reservationId,
+            int version,
+            Instant createdAt,
+            Instant updatedAt,
+            Collection<UUID> allowedBidderIds,
+            AuctionCertificate certificate
+    ) {
+        this(
+                id,
+                productId,
+                skuId,
+                sellerId,
+                productNameSnapshot,
+                imageUrlSnapshot,
+                startingPrice,
+                bidIncrement,
+                visibility,
+                currentPrice,
+                highestBidderId,
+                bidCount,
+                startTime,
+                endTime,
+                originalEndTime,
+                extensionCount,
+                maxExtensions,
+                status,
+                cancelledAt,
+                cancelledBy,
+                cancelReason,
+                cancelledByAdmin,
+                winnerId,
+                finalPrice,
+                settledAt,
+                paymentDeadlineAt,
+                paymentStatus,
+                reservationId,
+                version,
+                createdAt,
+                updatedAt,
+                allowedBidderIds
+        );
+        this.certificate = certificate;
     }
 
     /**
@@ -921,10 +1053,12 @@ public class Auction {
     public void setDepositAmount(BigDecimal depositAmount) { this.depositAmount = depositAmount; }
     public void setEndedByBuyNow(boolean endedByBuyNow) { this.endedByBuyNow = endedByBuyNow; }
     public void setFailReason(String failReason) { this.failReason = failReason; }
+    public AuctionCertificate getCertificate() { return certificate; }
 
     public void setProductNameSnapshot(String productNameSnapshot) { this.productNameSnapshot = productNameSnapshot; }
     public void setImageUrlSnapshot(String imageUrlSnapshot) { this.imageUrlSnapshot = imageUrlSnapshot; }
     public void setReservationId(String reservationId) { this.reservationId = reservationId; }
+    public void setCertificate(AuctionCertificate certificate) { this.certificate = certificate; }
     public void setAllowedBidderIds(Collection<UUID> bidderIds) {
         this.allowedBidderIds.clear();
         if (bidderIds != null) {

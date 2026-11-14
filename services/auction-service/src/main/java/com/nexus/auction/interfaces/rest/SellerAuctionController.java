@@ -64,7 +64,8 @@ public class SellerAuctionController {
                 body.buyNowPrice(),
                 body.reservePrice(),
                 body.depositRequired(),
-                body.depositAmount()
+                body.depositAmount(),
+                body.inspectionCertificate()
         );
         AuctionResponse response = sellerService.createAuction(sellerId, cmd);
         return ApiResponse.ok("Tạo phiên đấu giá thành công", response, MDC.get(TraceIdFilter.MDC_KEY));
@@ -90,7 +91,8 @@ public class SellerAuctionController {
                 body.buyNowPrice(),
                 body.reservePrice(),
                 body.depositRequired(),
-                body.depositAmount()
+                body.depositAmount(),
+                body.inspectionCertificate()
         );
         AuctionResponse response = sellerService.updateAuction(sellerId, id, cmd);
         return ApiResponse.ok("Cập nhật phiên đấu giá thành công", response, MDC.get(TraceIdFilter.MDC_KEY));

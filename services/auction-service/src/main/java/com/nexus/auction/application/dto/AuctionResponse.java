@@ -1,5 +1,6 @@
 package com.nexus.auction.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import com.nexus.auction.domain.model.Auction;
@@ -49,8 +50,13 @@ public record AuctionResponse(
         boolean depositRequired,
         BigDecimal depositAmount,
         boolean endedByBuyNow,
-        String failReason
+        String failReason,
+        @JsonProperty("inspection_certificate")
+        InspectionCertificateDto inspectionCertificate
 ) {
+    /**
+     * Constructor 31 tham số tương thích ngược với các test hiện hữu.
+     */
     public AuctionResponse(
             UUID id,
             UUID productId,
@@ -90,7 +96,54 @@ public record AuctionResponse(
                 startTime, endTime, originalEndTime, extensionCount, maxExtensions, status,
                 cancelledAt, cancelledBy, cancelReason, cancelledByAdmin, winnerId, finalPrice,
                 settledAt, paymentDeadlineAt, paymentStatus, reservationId, allowedBidderIds,
-                createdAt, updatedAt, null, null, false, null, false, null
+                createdAt, updatedAt, null, null, false, null, false, null, null
+        );
+    }
+
+    /**
+     * Constructor 32 tham số tương thích ngược với các test chứng chỉ kiểm định.
+     */
+    public AuctionResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            BigDecimal currentPrice,
+            UUID highestBidderId,
+            int bidCount,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            AuctionStatus status,
+            Instant cancelledAt,
+            UUID cancelledBy,
+            String cancelReason,
+            Boolean cancelledByAdmin,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant settledAt,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus,
+            String reservationId,
+            Set<UUID> allowedBidderIds,
+            Instant createdAt,
+            Instant updatedAt,
+            InspectionCertificateDto inspectionCertificate
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, visibility, currentPrice, highestBidderId, bidCount,
+                startTime, endTime, originalEndTime, extensionCount, maxExtensions, status,
+                cancelledAt, cancelledBy, cancelReason, cancelledByAdmin, winnerId, finalPrice,
+                settledAt, paymentDeadlineAt, paymentStatus, reservationId, allowedBidderIds,
+                createdAt, updatedAt, null, null, false, null, false, null, inspectionCertificate
         );
     }
 
@@ -135,7 +188,8 @@ public record AuctionResponse(
                 a.isDepositRequired(),
                 a.getDepositAmount(),
                 a.isEndedByBuyNow(),
-                a.getFailReason()
+                a.getFailReason(),
+                InspectionCertificateDto.fromDomain(a.getCertificate())
         );
     }
 }

@@ -46,6 +46,11 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public Optional<User> findByIdNotDeletedWithLock(UUID id) {
+        return jpaRepository.findByIdAndDeletedAtIsNullWithLock(id).map(this::toDomain);
+    }
+
+    @Override
     public Optional<User> findByEmailOrPhone(String identifier) {
         return jpaRepository.findByEmailOrPhone(identifier, identifier).map(this::toDomain);
     }
@@ -65,6 +70,12 @@ public class UserRepositoryAdapter implements UserRepository {
     @Override
     public long countActiveAdmins() {
         return jpaRepository.countByRoleAndActiveTrueAndDeletedAtIsNull("ADMIN");
+    }
+
+    @Override
+    public Optional<User> findFirstActiveAdmin() {
+        return jpaRepository.findFirstByRoleAndActiveTrueAndDeletedAtIsNull("ADMIN")
+                .map(this::toDomain);
     }
 
     private User toDomain(UserJpaEntity entity) {
@@ -103,9 +114,9 @@ public class UserRepositoryAdapter implements UserRepository {
                 .phone(domain.getPhone())
                 .passwordHash(domain.getPasswordHash())
                 .role(domain.getRole())
-                .reputationScore(domain.getReputationScore())
-                .auctionsWon(domain.getAuctionsWon())
-                .totalTx(domain.getTotalTx())
+                .reputationScore(domain.getReputationScore() != null ? domain.getReputationScore() : 100)
+                .auctionsWon(domain.getAuctionsWon() != null ? domain.getAuctionsWon() : 0)
+                .totalTx(domain.getTotalTx() != null ? domain.getTotalTx() : 0)
                 .gender(domain.getGender())
                 .identificationNumber(domain.getIdentificationNumber())
                 .address(domain.getAddress())

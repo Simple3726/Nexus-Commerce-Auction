@@ -69,21 +69,47 @@ describe('CheckoutPage Integration Tests', () => {
         },
       ],
     });
-    vi.spyOn(commerceApi, 'getShippingOptions').mockResolvedValue([]);
+    vi.spyOn(commerceApi, 'getShippingOptions').mockResolvedValue([
+      {
+        id: 'ghn_standard',
+        quoteId: 'QUOTE-GHN-mock-checkout-id-123',
+        price: 25000,
+        carrierCode: 'GHN',
+        carrierName: 'Giao Hàng Nhanh',
+        serviceTypeCode: 'STANDARD',
+        serviceTypeName: 'Tiêu chuẩn',
+        estimate: '2-3 ngày',
+        isDefault: true,
+      },
+    ]);
     vi.spyOn(commerceApi, 'confirmShipping').mockResolvedValue({
       checkoutId: 'mock-checkout-id-123',
       status: 'CONFIRMED',
       subtotal: 89950000,
-      totalAmount: 89950000,
-      shippingFee: 0,
+      totalAmount: 89975000,
+      shippingFee: 25000,
       items: [],
     });
-    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([]);
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([
+      {
+        id: 'addr-test-1',
+        label: 'Nhà riêng',
+        recipientName: 'Khánh Vân',
+        phone: '0369164705',
+        street: '123 Lê Lợi',
+        addressLine: '123 Lê Lợi',
+        ward: 'Phường Bến Nghé',
+        district: 'Quận 1',
+        city: 'Thành phố Hồ Chí Minh',
+        country: 'Vietnam',
+        isDefault: true,
+      },
+    ]);
     vi.spyOn(shippingApi, 'getShippingProvinces').mockResolvedValue(shippingApi.FALLBACK_GHN_PROVINCES);
     vi.spyOn(shippingApi, 'getShippingWards').mockResolvedValue(shippingApi.FALLBACK_GHN_WARDS[201]);
   });
 
-  it('renders Step 1 with TopNav, shipping info, delivery options, payment methods, and order summary', () => {
+  it('renders Step 1 with TopNav, shipping info, delivery options, payment methods, and order summary', async () => {
     render(<CheckoutPage />);
 
     // TopNav
@@ -103,29 +129,45 @@ describe('CheckoutPage Integration Tests', () => {
     // Order Summary
     expect(screen.getByText('Tóm tắt đơn hàng')).toBeInTheDocument();
     expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+    });
   });
 
-  it('switches payment method to Cash on Delivery (COD) and updates action button', () => {
+  it('switches payment method to Cash on Delivery (COD) and updates action button', async () => {
     render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+    });
 
     const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    expect(screen.getByRole('button', { name: /Đặt hàng •/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Đặt hàng •/i })).toBeInTheDocument();
+    });
   });
 
-  it('switches back to VNPAY Gateway and updates action button', () => {
+  it('switches back to VNPAY Gateway and updates action button', async () => {
     render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+    });
 
     const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
-    expect(screen.getByRole('button', { name: /Đặt hàng •/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Đặt hàng •/i })).toBeInTheDocument();
+    });
 
     const vnpayOption = screen.getByText(/Cổng thanh toán VNPAY \(ATM/i);
     fireEvent.click(vnpayOption);
 
-    expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+    });
   });
 
   it('calls initiatePayment when VNPAY payment method is submitted', async () => {
@@ -143,6 +185,7 @@ describe('CheckoutPage Integration Tests', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });
 
     const submitBtn = screen.getByRole('button', { name: /Thanh toán qua VNPAY/i });
@@ -153,8 +196,12 @@ describe('CheckoutPage Integration Tests', () => {
     });
   });
 
-  it('applies and removes promo vouchers cleanly', () => {
+  it('applies and removes promo vouchers cleanly', async () => {
     render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Nhập mã giảm giá/i)).toBeInTheDocument();
+    });
 
     const voucherInput = screen.getByPlaceholderText(/Nhập mã giảm giá/i);
     const applyBtn = screen.getAllByRole('button', { name: 'Áp dụng' })[0];
@@ -192,12 +239,13 @@ describe('CheckoutPage Integration Tests', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });
 
     const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
     fireEvent.submit(placeOrderBtn.closest('form'));
 
     await waitFor(() => {
@@ -241,10 +289,30 @@ describe('CheckoutPage Integration Tests', () => {
       expect(
         screen.getByText(/Đang chờ API tính phí vận chuyển từ Fulfillment Service/i)
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Chưa thể lấy cước vận chuyển/i })
+      ).toBeDisabled();
+      expect(screen.getByText(/Chưa lấy được cước/i)).toBeInTheDocument();
+      expect(screen.getByText(/Chưa có cước phí/i)).toBeInTheDocument();
     });
 
     // Guard against regression: getAddresses must strictly be called once, never in an infinite loop
     expect(userApi.getAddresses).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables submit button and prevents order placement when shipping options are empty (no 25k fallback)', async () => {
+    vi.spyOn(commerceApi, 'getShippingOptions').mockResolvedValue([]);
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
+      const submitBtn = screen.getByRole('button', { name: /Chưa thể lấy cước vận chuyển/i });
+      expect(submitBtn).toBeInTheDocument();
+      expect(submitBtn).toBeDisabled();
+      expect(screen.getByText(/Chưa lấy được cước/i)).toBeInTheDocument();
+      expect(screen.getByText(/Chưa có cước phí/i)).toBeInTheDocument();
+    });
   });
 
   it('automatically recovers from an expired checkout session (400 Bad Request) on submit and places order cleanly', async () => {
@@ -309,12 +377,13 @@ describe('CheckoutPage Integration Tests', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });
 
     const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
     fireEvent.submit(placeOrderBtn.closest('form'));
 
     await waitFor(() => {
@@ -343,12 +412,13 @@ describe('CheckoutPage Integration Tests', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });
 
     const codOption = screen.getByText('Thanh toán khi nhận hàng (COD)');
     fireEvent.click(codOption);
 
-    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
     fireEvent.submit(placeOrderBtn.closest('form'));
 
     await waitFor(() => {
@@ -373,10 +443,11 @@ describe('CheckoutPage Integration Tests', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/Kho Trung Tâm Nexus/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText('0.5 kg')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByText('Thanh toán khi nhận hàng (COD)'));
-    const placeOrderBtn = screen.getByRole('button', { name: /Đặt hàng •/i });
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
     fireEvent.submit(placeOrderBtn.closest('form'));
 
     await waitFor(() => {

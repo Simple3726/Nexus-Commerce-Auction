@@ -37,8 +37,10 @@ public class CatalogOutboxPublisher {
                     eventId, aggregateType, eventType, aggregateId);
         } catch (JsonProcessingException e) {
             log.error("Failed to serialize outbox payload for aggregateType={}, eventType={}", aggregateType, eventType, e);
+            throw new IllegalStateException("Could not serialize event payload", e);
         } catch (Exception e) {
             log.warn("Failed to publish outbox event: {}", e.getMessage());
+            throw new IllegalStateException("Failed to publish outbox event", e);
         }
     }
 }

@@ -45,8 +45,13 @@ public record BuyerAuctionDetailResponse(
         boolean depositRequired,
         BigDecimal depositAmount,
         Boolean reserveMet,
-        String myDepositStatus
+        String myDepositStatus,
+        @JsonProperty("inspection_certificate")
+        InspectionCertificateDto inspectionCertificate
 ) {
+    /**
+     * Constructor 25 tham số tương thích ngược với các test hiện hữu.
+     */
     public BuyerAuctionDetailResponse(
             UUID id,
             UUID productId,
@@ -79,7 +84,47 @@ public record BuyerAuctionDetailResponse(
                 startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
                 status, visibility, startTime, endTime, originalEndTime, extensionCount,
                 maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
-                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE"
+                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", null
+        );
+    }
+
+    /**
+     * Constructor 26 tham số tương thích ngược với các test chứng chỉ kiểm định.
+     */
+    public BuyerAuctionDetailResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            long endsInSeconds,
+            long startsInSeconds,
+            boolean isLeading,
+            boolean isParticipating,
+            String maskedHighestBidder,
+            List<BidHistoryItemResponse> recentBids,
+            Instant createdAt,
+            InspectionCertificateDto inspectionCertificate
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
+                status, visibility, startTime, endTime, originalEndTime, extensionCount,
+                maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
+                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", inspectionCertificate
         );
     }
 
@@ -132,7 +177,8 @@ public record BuyerAuctionDetailResponse(
                 a.isDepositRequired(),
                 a.getDepositAmount(),
                 reserveMet,
-                myDepositStatus != null ? myDepositStatus : "NONE"
+                myDepositStatus != null ? myDepositStatus : "NONE",
+                InspectionCertificateDto.fromDomain(a.getCertificate())
         );
     }
 

@@ -1,7 +1,11 @@
 package com.nexus.auction.infrastructure.persistence.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.auction.application.port.out.AuctionRepository;
 import com.nexus.auction.domain.model.Auction;
+import com.nexus.auction.domain.model.AuctionCertificate;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.VisibilityType;
 import com.nexus.auction.infrastructure.persistence.entity.AuctionAllowedBidderEntity;
@@ -10,28 +14,35 @@ import com.nexus.auction.infrastructure.persistence.repository.AuctionAllowedBid
 import com.nexus.auction.infrastructure.persistence.repository.AuctionJpaRepository;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class AuctionRepositoryAdapter implements AuctionRepository {
+
+    private static final Logger log = LoggerFactory.getLogger(AuctionRepositoryAdapter.class);
 
     private static final List<AuctionStatus> OPEN_STATUSES =
             List.of(AuctionStatus.SCHEDULED, AuctionStatus.ACTIVE);
 
     private final AuctionJpaRepository jpa;
     private final AuctionAllowedBidderJpaRepository allowedBidderJpa;
+    private final ObjectMapper objectMapper;
 
     public AuctionRepositoryAdapter(AuctionJpaRepository jpa) {
-        this(jpa, null);
+        this(jpa, null, new ObjectMapper());
     }
 
     @Autowired
@@ -39,8 +50,17 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
             AuctionJpaRepository jpa,
             AuctionAllowedBidderJpaRepository allowedBidderJpa
     ) {
+        this(jpa, allowedBidderJpa, new ObjectMapper());
+    }
+
+    public AuctionRepositoryAdapter(
+            AuctionJpaRepository jpa,
+            AuctionAllowedBidderJpaRepository allowedBidderJpa,
+            ObjectMapper objectMapper
+    ) {
         this.jpa = jpa;
         this.allowedBidderJpa = allowedBidderJpa;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
     }
 
     @Override
@@ -49,6 +69,7 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
     }
 
     @Override
+    @Transactional
     public Auction save(Auction a) {
         AuctionEntity entity = toEntity(a);
         AuctionEntity saved = jpa.saveAndFlush(entity);
@@ -110,6 +131,7 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
     }
 
     @Override
+    @Transactional
     public void replaceAllowedBidders(UUID auctionId, Collection<UUID> userIds) {
         if (allowedBidderJpa == null || auctionId == null) {
             return;
@@ -194,7 +216,7 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
     }
 
     public AuctionEntity toEntity(Auction a) {
-        return new AuctionEntity(
+        AuctionEntity entity = new AuctionEntity(
                 a.getId(),
                 a.getProductId(),
                 a.getSkuId(),
@@ -233,6 +255,23 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 a.isEndedByBuyNow(),
                 a.getFailReason()
         );
+        AuctionCertificate cert = a.getCertificate();
+        if (cert != null && !cert.isEmpty()) {
+            entity.setCertificateCode(cert.certificateCode());
+            entity.setCertificateInspector(cert.inspector());
+            entity.setCertificateInspectionDate(cert.inspectionDate());
+            entity.setCertificateStatusBadge(cert.statusBadge());
+            entity.setCertificateSummary(cert.summary());
+            entity.setCertificateFindings(serializeFindings(cert.findings()));
+        } else {
+            entity.setCertificateCode(null);
+            entity.setCertificateInspector(null);
+            entity.setCertificateInspectionDate(null);
+            entity.setCertificateStatusBadge(null);
+            entity.setCertificateSummary(null);
+            entity.setCertificateFindings(null);
+        }
+        return entity;
     }
 
     public Auction toDomain(AuctionEntity e) {
@@ -243,6 +282,22 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
     }
 
     private Auction toDomain(AuctionEntity e, Collection<UUID> allowedIds) {
+        AuctionCertificate cert = null;
+        if (e.getCertificateCode() != null || e.getCertificateInspector() != null
+                || e.getCertificateInspectionDate() != null || e.getCertificateStatusBadge() != null
+                || e.getCertificateSummary() != null || e.getCertificateFindings() != null) {
+            cert = new AuctionCertificate(
+                    e.getCertificateCode(),
+                    e.getCertificateInspector(),
+                    e.getCertificateInspectionDate(),
+                    e.getCertificateStatusBadge(),
+                    e.getCertificateSummary(),
+                    deserializeFindings(e.getCertificateFindings())
+            );
+            if (cert.isEmpty()) {
+                cert = null;
+            }
+        }
         return new Auction(
                 e.getId(),
                 e.getProductId(),
@@ -281,7 +336,32 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 e.isDepositRequired(),
                 e.getDepositAmount(),
                 e.isEndedByBuyNow(),
-                e.getFailReason()
+                e.getFailReason(),
+                cert
         );
+    }
+
+    private String serializeFindings(List<AuctionCertificate.FindingItem> findings) {
+        if (findings == null || findings.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(findings);
+        } catch (JsonProcessingException ex) {
+            log.warn("Không thể serialize certificate findings sang JSON: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private List<AuctionCertificate.FindingItem> deserializeFindings(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<AuctionCertificate.FindingItem>>() {});
+        } catch (JsonProcessingException ex) {
+            log.warn("Không thể deserialize certificate findings từ JSON: {}", ex.getMessage());
+            return Collections.emptyList();
+        }
     }
 }
