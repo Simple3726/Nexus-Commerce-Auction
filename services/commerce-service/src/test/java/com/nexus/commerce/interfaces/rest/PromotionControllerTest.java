@@ -75,6 +75,49 @@ class PromotionControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/v1/promotions/active returns active promotions for checkout")
+    void getActivePromotions_returnsList() throws Exception {
+        PromotionResponse promo = PromotionResponse.builder()
+                .id("promo-3")
+                .code("NOV2026NEW06")
+                .name("New User Voucher 30k")
+                .discountType("FIXED")
+                .discountValue(BigDecimal.valueOf(30000))
+                .status("ACTIVE")
+                .build();
+
+        when(promotionService.getAvailablePromotions()).thenReturn(List.of(promo));
+
+        mockMvc.perform(get("/api/v1/promotions/active"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].code").value("NOV2026NEW06"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/promotions/active with sellerId returns filtered active promotions")
+    void getActivePromotions_withSellerId_returnsFilteredList() throws Exception {
+        java.util.UUID sellerId = java.util.UUID.randomUUID();
+        PromotionResponse promo = PromotionResponse.builder()
+                .id("promo-seller-active")
+                .code("SELLER30K")
+                .name("Seller 30k off")
+                .discountType("FIXED")
+                .discountValue(BigDecimal.valueOf(30000))
+                .status("ACTIVE")
+                .build();
+
+        when(promotionService.getAvailablePromotions(sellerId, "SHOP_ALL")).thenReturn(List.of(promo));
+
+        mockMvc.perform(get("/api/v1/promotions/active")
+                        .param("sellerId", sellerId.toString())
+                        .param("scope", "SHOP_ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].code").value("SELLER30K"));
+    }
+
+    @Test
     @DisplayName("GET /api/v1/promotions with sellerId and scope returns filtered promotions")
     void getPromotions_withSellerIdAndScope_returnsFilteredList() throws Exception {
         java.util.UUID sellerId = java.util.UUID.randomUUID();
