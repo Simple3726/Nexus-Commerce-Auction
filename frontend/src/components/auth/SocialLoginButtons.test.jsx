@@ -119,4 +119,83 @@ describe('SocialLoginButtons Component', () => {
     })
     expect(onErrorMock).toHaveBeenCalledWith('Đã hủy đăng nhập Facebook.')
   })
+
+  it('triggers Google popup with prompt=select_account and logs in on access_token', async () => {
+    const mockAccessToken = 'ya29.mock-google-access-token-12345'
+    const mockTokenResponse = {
+      accessToken:
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJnb29nbGUtMTIzIiwiZW1haWwiOiJnb29nbGV1c2VyQGdtYWlsLmNvbSIsInJvbGUiOiJCVVlFUiIsIm5hbWUiOiJHb29nbGUgVXNlciJ9.signature',
+      refreshToken: 'mock-refresh-token',
+      expiresIn: 1800,
+    }
+
+    const socialLoginSpy = vi
+      .spyOn(authApiModule.authApi, 'socialLogin')
+      .mockResolvedValue(mockTokenResponse)
+
+    const navigateSpy = vi
+      .spyOn(navigationModule, 'navigate')
+      .mockImplementation(() => {})
+
+    const requestAccessTokenMock = vi.fn()
+    window.google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: vi.fn(({ callback }) => {
+            return {
+              requestAccessToken: requestAccessTokenMock.mockImplementation(() => {
+                callback({ access_token: mockAccessToken })
+              }),
+            }
+          }),
+        },
+      },
+    }
+
+    render(<SocialLoginButtons />)
+
+    const googleButton = screen.getByRole('button', { name: /google/i })
+    fireEvent.click(googleButton)
+
+    expect(requestAccessTokenMock).toHaveBeenCalledWith({ prompt: 'select_account' })
+
+    await waitFor(() => {
+      expect(socialLoginSpy).toHaveBeenCalledWith({
+        provider: 'GOOGLE',
+        token: mockAccessToken,
+      })
+    })
+
+    await waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/marketplace')
+    })
+  })
+
+  it('handles Google popup cancellation without automatically logging in', async () => {
+    const onErrorMock = vi.fn()
+    const socialLoginSpy = vi.spyOn(authApiModule.authApi, 'socialLogin')
+
+    const requestAccessTokenMock = vi.fn()
+    window.google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: vi.fn(({ callback }) => {
+            return {
+              requestAccessToken: requestAccessTokenMock.mockImplementation(() => {
+                callback({ error: 'access_denied' })
+              }),
+            }
+          }),
+        },
+      },
+    }
+
+    render(<SocialLoginButtons onError={onErrorMock} />)
+
+    const googleButton = screen.getByRole('button', { name: /google/i })
+    fireEvent.click(googleButton)
+
+    expect(requestAccessTokenMock).toHaveBeenCalledWith({ prompt: 'select_account' })
+    expect(socialLoginSpy).not.toHaveBeenCalled()
+  })
 })
