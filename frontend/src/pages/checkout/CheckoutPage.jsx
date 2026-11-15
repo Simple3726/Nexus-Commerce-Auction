@@ -451,12 +451,20 @@ export const CheckoutPage = () => {
     clearCachedCheckoutIdempotencyKey();
     const allLocalItems = getCartItems();
     const selection = getCheckoutSelection();
+    const isBuyNow =
+      selection?.mode === 'BUY_NOW' && Array.isArray(selection.items) && selection.items.length > 0;
     const itemsToSync = mergeBuyNowItemsForSync(allLocalItems, selection);
-    const syncedCart = await syncLocalCartToBackend(itemsToSync);
+    const syncedCart = await syncLocalCartToBackend(
+      itemsToSync,
+      isBuyNow ? { replaceServerCart: true } : undefined
+    );
     const initOpts = buildCheckoutInitializeOptions({ forceNew: true }, syncedCart, itemsToSync);
     const freshSession = await initializeCheckout(initOpts);
     if (freshSession?.checkoutId) {
       setCheckoutSession(freshSession);
+      if (isBuyNow) {
+        syncLocalCartToBackend(allLocalItems, { replaceServerCart: true }).catch(() => {});
+      }
     }
     return freshSession;
   }, [buildCheckoutInitializeOptions]);
@@ -628,8 +636,11 @@ export const CheckoutPage = () => {
       try {
         const allLocalItems = getCartItems();
         const selection = getCheckoutSelection();
+        const isBuyNow =
+          selection?.mode === 'BUY_NOW' && Array.isArray(selection.items) && selection.items.length > 0;
         const itemsToSync = mergeBuyNowItemsForSync(allLocalItems, selection);
         const hasPreSyncedServerIds =
+          !isBuyNow &&
           !isTestEnvironment() &&
           Array.isArray(selection?.selectedCartItemIds) &&
           selection.selectedCartItemIds.length > 0 &&
@@ -638,7 +649,10 @@ export const CheckoutPage = () => {
 
         let syncedCart = null;
         if (!hasPreSyncedServerIds) {
-          syncedCart = await syncLocalCartToBackend(itemsToSync);
+          syncedCart = await syncLocalCartToBackend(
+            itemsToSync,
+            isBuyNow ? { replaceServerCart: true } : undefined
+          );
         }
         let initOpts = buildCheckoutInitializeOptions(options, syncedCart, itemsToSync);
         let session;
@@ -654,6 +668,9 @@ export const CheckoutPage = () => {
           }
         }
         if (session?.checkoutId) {
+          if (isBuyNow) {
+            syncLocalCartToBackend(allLocalItems, { replaceServerCart: true }).catch(() => {});
+          }
           setCheckoutSession(session);
 
           let savedCoupon = null;

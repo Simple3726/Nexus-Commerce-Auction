@@ -439,44 +439,13 @@ export async function buyNowSingleProduct(product, quantity = 1, options = {}) {
   clearCachedCheckoutIdempotencyKey();
   const buyNowItem = buildCartItemPayload(product, quantity, options);
   const itemKey = getCartItemKey(buyNowItem);
-  const selectionPayload = {
+
+  saveCheckoutSelection({
     mode: 'BUY_NOW',
     selectedKeys: itemKey ? [itemKey] : [],
     selectedCartItemIds: [],
     items: [buyNowItem],
-  };
-
-  saveCheckoutSelection(selectionPayload);
-
-  if (getAccessToken()) {
-    try {
-      const itemsToSync = mergeBuyNowItemsForSync(getCartItems(), selectionPayload);
-      const syncedCart = await Promise.race([
-        syncLocalCartToBackend(itemsToSync, { replaceServerCart: true }),
-        new Promise((resolve) => setTimeout(() => resolve(null), 1200)),
-      ]);
-      if (syncedCart && Array.isArray(syncedCart.items)) {
-        const targetId = String(buyNowItem.id || '').trim().toLowerCase();
-        const targetSku = String(buyNowItem.sku || buyNowItem.variantId || '').trim().toLowerCase();
-        const serverMatch =
-          syncedCart.items.find(
-            (si) =>
-              String(si.productId || '').trim().toLowerCase() === targetId &&
-              (!targetSku || String(si.sku || '').trim().toLowerCase() === targetSku)
-          ) ||
-          syncedCart.items.find((si) => String(si.productId || '').trim().toLowerCase() === targetId);
-        if (serverMatch?.cartItemId) {
-          saveCheckoutSelection({
-            ...selectionPayload,
-            selectedCartItemIds: [serverMatch.cartItemId],
-            syncedAt: Date.now(),
-          });
-        }
-      }
-    } catch {
-      // Fallback to checkout page's own sync
-    }
-  }
+  });
 
   return getCartItems();
 }
