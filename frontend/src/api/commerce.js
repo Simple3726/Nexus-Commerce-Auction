@@ -786,3 +786,29 @@ export async function getLatestPaymentByOrderId(orderId) {
   return res?.data || res;
 }
 
+// =========================================================================
+// 5. BUYER PROMOTIONS / VOUCHERS APIs (/api/v1/promotions) - Commerce Service
+// =========================================================================
+
+/**
+ * GET /api/v1/promotions
+ * Fetches all active, public, non-expired promotions for buyers.
+ */
+export async function getAvailablePromotions({ sellerId = null, scope = null } = {}) {
+  const params = new URLSearchParams();
+  if (sellerId) params.set('sellerId', String(sellerId));
+  if (scope) params.set('scope', String(scope));
+  const query = params.toString() ? `?${params.toString()}` : '';
+
+  const res = await request(`/promotions${query}`, {
+    method: 'GET',
+    skipAuthRedirect: true,
+  });
+  const list = Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res)
+      ? res
+      : res?.items || res?.data?.items || [];
+  return Array.isArray(list) ? list : [];
+}
+

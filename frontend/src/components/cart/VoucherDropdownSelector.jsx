@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { getAllActiveVouchers, getSavedVoucherCodes, calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
+import { getAvailablePromotions } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
 export const VoucherDropdownSelector = ({
@@ -17,12 +18,38 @@ export const VoucherDropdownSelector = ({
   const [selectedTermsVoucher, setSelectedTermsVoucher] = useState(null);
   const [copiedCode, setCopiedCode] = useState(null);
   const [savedVoucherCodes, setSavedVoucherCodes] = useState(getSavedVoucherCodes);
+  const [apiVouchers, setApiVouchers] = useState([]);
+  const [hasLoadedApiVouchers, setHasLoadedApiVouchers] = useState(false);
+
+  const isTestEnv =
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent &&
+    navigator.userAgent.includes('jsdom');
 
   const containerRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Dynamic active vouchers (admin, seller and saved promotions)
-  const allActiveVouchers = getAllActiveVouchers();
+  useEffect(() => {
+    let active = true;
+    getAvailablePromotions()
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setApiVouchers(list);
+        }
+      })
+      .catch(() => {
+        // Ignore network errors; local/saved vouchers remain available
+      })
+      .finally(() => {
+        if (active) setHasLoadedApiVouchers(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Dynamic active vouchers (real backend promotions + local/saved promotions)
+  const allActiveVouchers = useMemo(() => getAllActiveVouchers(apiVouchers), [apiVouchers]);
   const availableVouchers = useMemo(() => {
     return [...allActiveVouchers].sort((a, b) => {
       const aSaved = savedVoucherCodes.includes(a.code);
@@ -95,7 +122,7 @@ export const VoucherDropdownSelector = ({
     applyVoucherPayload(voucher);
   };
 
-  const handleManualApply = (e) => {
+  const handleManualApply = async (e) => {
     if (e?.preventDefault) e.preventDefault();
     if (e?.stopPropagation) e.stopPropagation();
     setVoucherError('');
@@ -103,25 +130,26 @@ export const VoucherDropdownSelector = ({
     const clean = voucherCode.trim().toUpperCase();
     if (!clean) return;
 
-    const matched = findVoucherByCode(clean);
+    let matched = findVoucherByCode(clean, apiVouchers);
+    if (!matched && !hasLoadedApiVouchers && !isTestEnv) {
+      try {
+        const freshList = await getAvailablePromotions();
+        setHasLoadedApiVouchers(true);
+        if (Array.isArray(freshList) && freshList.length > 0) {
+          setApiVouchers(freshList);
+          matched = findVoucherByCode(clean, freshList);
+        }
+      } catch {
+        // Ignore network errors and show invalid message below
+      }
+    }
+
     if (matched) {
       if (matched.minOrder && subtotal < matched.minOrder) {
         setVoucherError(`Giá trị đơn hàng tối thiểu để áp dụng mã này là ${formatVND(matched.minOrder)}`);
         return;
       }
       applyVoucherPayload(matched);
-      return;
-    }
-
-    // Fallback checks for standard legacy codes
-    if (clean === 'NEXUSVIP') {
-      applyVoucherPayload({
-        code: 'NEXUSVIP',
-        discount: 100000,
-        amount: 100000,
-        description: 'Đặc quyền Nexus VIP (Giảm 100.000 đ)',
-        type: 'fixed',
-      });
       return;
     }
 

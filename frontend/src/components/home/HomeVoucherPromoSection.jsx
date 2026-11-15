@@ -44,68 +44,68 @@ export const HomeVoucherPromoSection = () => {
 
           {/* Right Vouchers Grid */}
           <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Voucher 1: NEXUSVIP */}
+            {/* Voucher 1: NEXUSVIP100K */}
             <div className="bg-white/5 backdrop-blur-md border border-white/10 hover:border-amber-400/40 rounded-2xl p-5 space-y-4 transition-all">
               <div className="flex justify-between items-start">
                 <div>
                   <span className="text-[11px] font-bold text-amber-400 uppercase tracking-widest block">
                     Escrow Direct Buy
                   </span>
-                  <span className="text-2xl font-extrabold text-white font-mono">$100 OFF</span>
+                  <span className="text-2xl font-extrabold text-white font-mono">100K OFF</span>
                 </div>
                 <span className="px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[10px] font-bold">
                   ACTIVE
                 </span>
               </div>
               <p className="text-xs text-stone-300 leading-relaxed">
-                Applies instantly to any order above $1,000 funded via Nexus Smart Escrow.
+                Giảm ngay 100.000 đ cho đơn hàng từ 2.000.000 đ qua Nexus Smart Escrow.
               </p>
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
                 <span className="font-mono font-bold text-sm tracking-wider text-amber-300">
-                  NEXUSVIP
+                  NEXUSVIP100K
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard('NEXUSVIP')}
+                  onClick={() => copyToClipboard('NEXUSVIP100K')}
                   className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
                 >
                   <span className="material-symbols-outlined text-[14px]">
-                    {copiedCode === 'NEXUSVIP' ? 'check' : 'content_copy'}
+                    {copiedCode === 'NEXUSVIP100K' ? 'check' : 'content_copy'}
                   </span>
-                  <span>{copiedCode === 'NEXUSVIP' ? 'Copied!' : 'Copy Code'}</span>
+                  <span>{copiedCode === 'NEXUSVIP100K' ? 'Copied!' : 'Copy Code'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Voucher 2: FIRSTBID10 */}
+            {/* Voucher 2: NOV2026NEW06 */}
             <div className="bg-white/5 backdrop-blur-md border border-white/10 hover:border-emerald-400/40 rounded-2xl p-5 space-y-4 transition-all">
               <div className="flex justify-between items-start">
                 <div>
                   <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-widest block">
-                    Live Auction Room
+                    New Customers
                   </span>
-                  <span className="text-2xl font-extrabold text-white font-mono">10% WAIVER</span>
+                  <span className="text-2xl font-extrabold text-white font-mono">30K OFF</span>
                 </div>
                 <span className="px-2 py-0.5 rounded bg-emerald-400/20 text-emerald-300 text-[10px] font-bold">
-                  NEW BIDDERS
+                  ACTIVE
                 </span>
               </div>
               <p className="text-xs text-stone-300 leading-relaxed">
-                Save 10% on buyer premium settlement for your first winning auction hammer.
+                Giảm 30.000 đ cho thành viên mới với đơn hàng từ 699.000 đ.
               </p>
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
                 <span className="font-mono font-bold text-sm tracking-wider text-emerald-300">
-                  FIRSTBID10
+                  NOV2026NEW06
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard('FIRSTBID10')}
+                  onClick={() => copyToClipboard('NOV2026NEW06')}
                   className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
                 >
                   <span className="material-symbols-outlined text-[14px]">
-                    {copiedCode === 'FIRSTBID10' ? 'check' : 'content_copy'}
+                    {copiedCode === 'NOV2026NEW06' ? 'check' : 'content_copy'}
                   </span>
-                  <span>{copiedCode === 'FIRSTBID10' ? 'Copied!' : 'Copy Code'}</span>
+                  <span>{copiedCode === 'NOV2026NEW06' ? 'Copied!' : 'Copy Code'}</span>
                 </button>
               </div>
             </div>

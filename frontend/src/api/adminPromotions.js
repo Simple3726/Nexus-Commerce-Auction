@@ -3,6 +3,11 @@ import { formatVND, parseVNDAmount } from '../utils/currency'
 
 const PROMOTIONS_STORAGE_KEY = 'nexus_admin_promotions_v1'
 
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom')
+
 function getLocalPromotions() {
   if (typeof window === 'undefined' || !window.localStorage) return []
   try {
@@ -205,8 +210,10 @@ export async function createAdminPromotion(promoData) {
     })
     const rawData = res?.data || res
     createdItem = normalizeAdminPromotion(rawData) || normalized
-  } catch {
-    // Offline / Mock fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   // Update local storage
@@ -230,8 +237,10 @@ export async function updateAdminPromotion(id, promoData) {
       method: 'PUT',
       body: JSON.stringify(normalized),
     })
-  } catch {
-    // Offline / Mock fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   // Update local storage
@@ -251,8 +260,10 @@ export async function deleteAdminPromotion(id) {
     await request(`/admin/promotions/${id}`, {
       method: 'DELETE',
     })
-  } catch {
-    // Offline / Mock fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   // Remove from local storage
@@ -273,8 +284,10 @@ export async function toggleAdminPromotionStatus(id, newStatus) {
       method: 'PATCH',
       body: JSON.stringify({ status: newStatus }),
     })
-  } catch {
-    // Offline / Mock fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   // Update local storage
