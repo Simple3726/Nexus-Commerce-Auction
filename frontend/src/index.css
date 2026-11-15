@@ -159,7 +159,9 @@ input, button, select, textarea, optgroup {
 }
 
 code, kbd, samp, pre, .font-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+  font-family: 'JetBrains Mono', 'SF Pro Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-feature-settings: "liga" 0;
+  letter-spacing: -0.01em;
 }
 
 .material-symbols-outlined.fill {

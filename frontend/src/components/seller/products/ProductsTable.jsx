@@ -27,7 +27,20 @@ export function ProductsTable({
   const [managingVariantProduct, setManagingVariantProduct] = useState(null)
   const [reviewSummaryMap, setReviewSummaryMap] = useState({})
   const [reviewDetailProduct, setReviewDetailProduct] = useState(null)
+  const [copiedSku, setCopiedSku] = useState(null)
   const itemsPerPage = 8
+
+  const handleCopySku = (sku, e) => {
+    e?.stopPropagation?.()
+    if (!sku) return
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(sku).catch(() => {})
+    }
+    setCopiedSku(sku)
+    setTimeout(() => {
+      setCopiedSku((prev) => (prev === sku ? null : prev))
+    }, 2000)
+  }
 
   const toggleRowExpanded = async (id) => {
     const isExpanding = !expandedRowIds.includes(id)
@@ -311,12 +324,27 @@ export function ProductsTable({
                             {product.name}
                           </span>
                           <div className="flex items-center gap-2 mt-1.5 text-xs text-[#666666] flex-wrap">
-                            <span className="tabular-nums font-medium text-[#555555] bg-[#FAF9F5] px-2 py-0.5 rounded border border-[#E5E2DA] whitespace-nowrap">
-                              {product.sku}
+                            <span
+                              className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-stone-800 bg-[#F4F2EB] hover:bg-[#ECE8DD] px-2.5 py-0.5 rounded-md border border-[#DCD7CA] transition shadow-2xs whitespace-nowrap group/sku"
+                              title={copiedSku === product.sku ? 'Đã sao chép!' : 'Mã SKU chính (nhấn để sao chép)'}
+                            >
+                              <Icon name="tag" className="size-3 text-stone-500 shrink-0" />
+                              <span className="select-all tracking-tight">{product.sku}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => handleCopySku(product.sku, e)}
+                                className="opacity-60 group-hover/sku:opacity-100 hover:text-[#E46E2E] transition cursor-pointer p-0.5 ml-0.5"
+                                title={copiedSku === product.sku ? 'Đã sao chép!' : 'Sao chép mã SKU'}
+                              >
+                                <Icon
+                                  name={copiedSku === product.sku ? 'check' : 'content_copy'}
+                                  className={`size-3 ${copiedSku === product.sku ? 'text-emerald-600' : 'text-stone-500 hover:text-[#E46E2E]'}`}
+                                />
+                              </button>
                             </span>
-                            <span>•</span>
-                            <span className="whitespace-nowrap">{product.category}</span>
-                            <span>•</span>
+                            <span className="text-[#CCCCCC]">•</span>
+                            <span className="whitespace-nowrap font-medium text-stone-600">{product.category}</span>
+                            <span className="text-[#CCCCCC]">•</span>
 {(() => {
                               const cond = String(product.condition || 'NEW').toUpperCase().trim()
                               if (cond === 'NEW') {
@@ -565,41 +593,52 @@ export function ProductsTable({
                   {/* Expandable Accordion Sub-table */}
                   {expandedRowIds.includes(product.id) && (
                     <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA]">
-                      <td colSpan="8" className="p-4 pl-12 sm:pl-16">
-                        <div className="bg-white border border-[#E5E2DA] rounded-xl p-4 shadow-2xs">
-                          <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#E5E2DA]">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-[#222222]">
+                      <td colSpan="8" className="p-4 pl-10 sm:pl-14">
+                        <div className="bg-white border border-[#E5E2DA] rounded-xl p-4 shadow-sm">
+                          <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#E5E2DA] flex-wrap gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <div className="size-6 rounded-md bg-orange-50 text-[#E46E2E] flex items-center justify-center shrink-0 border border-orange-200/60">
+                                <Icon name="layers" className="size-3.5" />
+                              </div>
+                              <span className="text-xs sm:text-sm font-bold text-[#1A1A1A]">
                                 Biến thể của &ldquo;{product.name}&rdquo;
                               </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200">
-                                {(() => { const count = product.variants?.length || product.variantCount || 1; return `${count} biến thể`; })()}
+                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200">
+                                {(() => {
+                                  const count =
+                                    (loadedVariantsMap[product.id]?.length > 0
+                                      ? loadedVariantsMap[product.id].length
+                                      : product.variants?.length) ||
+                                    product.variantCount ||
+                                    1
+                                  return `${count} biến thể`
+                                })()}
                               </span>
                             </div>
 
                             <button
                               type="button"
                               onClick={() => setManagingVariantProduct(product)}
-                              className="text-xs font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              className="text-xs font-bold text-[#E46E2E] hover:text-[#d05d1f] hover:underline inline-flex items-center gap-1.5 cursor-pointer bg-orange-50/60 hover:bg-orange-100/60 px-3 py-1.5 rounded-lg border border-orange-200/60 transition"
                             >
                               <Icon name="tune" className="size-3.5" />
-                              <span>Quản lý biến thể (Cửa sổ)</span>
+                              <span>Quản lý biến thể</span>
                             </button>
                           </div>
 
                           {/* Sub-table */}
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
+                          <div className="border border-[#E5E2DA] rounded-lg overflow-x-auto">
+                            <table className="w-full text-left text-xs border-collapse">
                               <thead>
-                                <tr className="text-[10px] font-semibold text-[#737373] uppercase border-b border-[#E5E2DA]/60">
-                                  <th className="py-1.5 px-2">Mã SKU</th>
-                                  <th className="py-1.5 px-2">Tên biến thể</th>
-                                  <th className="py-1.5 px-2">Giá bán</th>
-                                  <th className="py-1.5 px-2">Tồn kho</th>
-                                  <th className="py-1.5 px-2">Trạng thái</th>
+                                <tr className="bg-[#F8F7F3] border-b border-[#E5E2DA] text-xs font-bold text-[#555555] uppercase tracking-wider">
+                                  <th className="py-2.5 px-4 min-w-[200px]">Mã SKU</th>
+                                  <th className="py-2.5 px-4 min-w-[220px]">Tên biến thể</th>
+                                  <th className="py-2.5 px-4 min-w-[140px]">Giá bán</th>
+                                  <th className="py-2.5 px-4 min-w-[130px]">Tồn kho</th>
+                                  <th className="py-2.5 px-4 min-w-[120px]">Trạng thái</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#EFECE6]">
+                              <tbody className="divide-y divide-[#EFECE6] bg-white">
                                 {((loadedVariantsMap[product.id]?.length > 0
                                   ? loadedVariantsMap[product.id]
                                   : product.variants && product.variants.length > 0
@@ -614,32 +653,72 @@ export function ProductsTable({
                                       },
                                     ])
                                 ).map((v, vIdx) => (
-                                  <tr key={vIdx} className="hover:bg-[#FAF9F5]/60">
-                                    <td className="py-2 px-2 font-mono text-[11px] font-semibold text-[#222222]">
-                                      {v.sku}
+                                  <tr key={v.id || v.sku || vIdx} className="hover:bg-[#FAF9F5] transition-colors">
+                                    {/* SKU */}
+                                    <td className="py-3 px-4 whitespace-nowrap">
+                                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F5F3EC] hover:bg-[#ECE8DD] border border-[#DED9CC] text-[#222222] font-mono text-xs font-bold tracking-normal shadow-2xs transition group/vsku">
+                                        <Icon name="tag" className="size-3.5 text-stone-500 shrink-0" />
+                                        <span className="select-all tracking-tight">{v.sku}</span>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => handleCopySku(v.sku, e)}
+                                          className="opacity-60 group-hover/vsku:opacity-100 hover:text-[#E46E2E] transition cursor-pointer p-0.5 ml-0.5"
+                                          title={copiedSku === v.sku ? 'Đã sao chép!' : 'Sao chép mã SKU'}
+                                        >
+                                          <Icon
+                                            name={copiedSku === v.sku ? 'check' : 'content_copy'}
+                                            className={`size-3.5 ${copiedSku === v.sku ? 'text-emerald-600' : 'text-stone-500 hover:text-[#E46E2E]'}`}
+                                          />
+                                        </button>
+                                      </div>
                                     </td>
-                                    <td className="py-2 px-2 font-medium text-[#222222]">
-                                      {v.variantName || v.variant_name || 'Tiêu chuẩn'}
+
+                                    {/* Variant Name & Attributes */}
+                                    <td className="py-3 px-4">
+                                      <div className="font-semibold text-xs text-[#1A1A1A]">
+                                        {v.variantName || v.variant_name || 'Tiêu chuẩn'}
+                                      </div>
+                                      {Array.isArray(v.attributes) && v.attributes.length > 0 && (
+                                        <div className="text-[11px] text-[#737373] mt-0.5">
+                                          {v.attributes
+                                            .map((a) => (a.name ? `${a.name}: ${a.value}` : a.value))
+                                            .filter(Boolean)
+                                            .join(' • ')}
+                                        </div>
+                                      )}
                                     </td>
-                                    <td className="py-2 px-2 font-bold text-[#222222]">
-                                      {formatVND(v.price)}
+
+                                    {/* Price */}
+                                    <td className="py-3 px-4 whitespace-nowrap">
+                                      <span className="font-bold text-xs sm:text-[13px] text-[#E46E2E] tabular-nums">
+                                        {formatVND(v.price)}
+                                      </span>
                                     </td>
-                                    <td className="py-2 px-2 font-semibold text-[#444444]">
-                                      {v.stock ?? v.initialStock ?? 10} sản phẩm
+
+                                    {/* Stock */}
+                                    <td className="py-3 px-4 whitespace-nowrap">
+                                      <div className="text-xs font-semibold text-[#222222]">
+                                        <span className="font-bold text-[#1A1A1A]">
+                                          {v.stock ?? v.initialStock ?? 10}
+                                        </span>{' '}
+                                        <span className="text-[#666666]">sản phẩm</span>
+                                      </div>
                                     </td>
-                                    <td className="py-2 px-2">
+
+                                    {/* Status */}
+                                    <td className="py-3 px-4 whitespace-nowrap">
                                       <span
-                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                                           v.status === 'ACTIVE'
                                             ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                            : 'bg-gray-100 text-gray-700 border border-gray-300'
+                                            : 'bg-stone-100 text-stone-700 border border-stone-300'
                                         }`}
                                       >
                                         <span
-                                          className={`w-1 h-1 rounded-full ${
+                                          className={`w-1.5 h-1.5 rounded-full ${
                                             v.status === 'ACTIVE'
-                                              ? 'bg-emerald-500'
-                                              : 'bg-gray-400'
+                                              ? 'bg-emerald-600'
+                                              : 'bg-stone-400'
                                           }`}
                                         />
                                         {v.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}

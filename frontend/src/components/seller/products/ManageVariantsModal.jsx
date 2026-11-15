@@ -30,6 +30,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
   // Inline edit stock state
   const [editingStockId, setEditingStockId] = useState(null)
   const [editingStockVal, setEditingStockVal] = useState('')
+  const [copiedSku, setCopiedSku] = useState(null)
 
   useEffect(() => {
     if (!isOpen || !product?.id) return
@@ -266,7 +267,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="relative bg-white rounded-2xl border border-[#E5E2DA] max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in fade-in duration-200 overflow-hidden">
+      <div className="relative bg-white rounded-2xl border border-[#E5E2DA] max-w-5xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in fade-in duration-200 overflow-hidden">
         {/* Modal Header */}
         <div className="p-5 border-b border-[#E5E2DA] flex items-center justify-between bg-[#FAF9F5]">
           <div className="flex items-center gap-3 min-w-0">
@@ -278,13 +279,18 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                 <h3 className="text-base font-bold text-[#222222] truncate">
                   Quản lý biến thể sản phẩm
                 </h3>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0">
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200 shrink-0">
                   {variants.length} biến thể
                 </span>
               </div>
-              <p className="text-xs text-[#737373] truncate mt-0.5">
-                Sản phẩm: <span className="font-semibold text-[#222222]">{product.name}</span> •{' '}
-                <span className="font-mono">{product.sku}</span>
+              <p className="text-xs text-[#737373] truncate mt-1 flex items-center gap-1.5 flex-wrap">
+                <span>Sản phẩm:</span>
+                <span className="font-semibold text-[#222222]">{product.name}</span>
+                <span className="text-[#CCCCCC]">•</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-100 border border-stone-200 text-stone-700 font-mono text-[11px] font-bold">
+                  <Icon name="tag" className="size-3 text-stone-400" />
+                  {product.sku}
+                </span>
               </p>
             </div>
           </div>
@@ -448,20 +454,20 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
           )}
 
           {/* Variants Table */}
-          <div className="border border-[#E5E2DA] rounded-xl overflow-hidden">
+          <div className="border border-[#E5E2DA] rounded-xl overflow-x-auto shadow-2xs">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-[11px] font-semibold text-[#737373] uppercase tracking-wider">
-                  <th className="py-3 px-4">Mã SKU</th>
-                  <th className="py-3 px-3">Tên biến thể &amp; Thuộc tính</th>
-                  <th className="py-3 px-3">Giá bán (VNĐ)</th>
-                  <th className="py-3 px-3">Tồn kho</th>
-                  <th className="py-3 px-3">Trạng thái</th>
-                  <th className="py-3 px-4 text-right">Thao tác</th>
+                <tr className="bg-[#F8F7F3] border-b border-[#E5E2DA] text-xs font-bold text-[#555555] uppercase tracking-wider">
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[200px]">Mã SKU</th>
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[220px]">Tên biến thể &amp; Thuộc tính</th>
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[150px]">Giá bán (VNĐ)</th>
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[130px]">Tồn kho</th>
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[130px]">Trạng thái</th>
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[90px] text-right">Thao tác</th>
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-[#EFECE6]">
+              <tbody className="divide-y divide-[#EFECE6] bg-white">
                 {loading ? (
                   <tr>
                     <td colSpan="6" className="py-8 text-center text-xs text-[#737373]">
@@ -486,24 +492,45 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                     return (
                       <tr key={v.id || v.sku} className="hover:bg-[#FAF9F5]/70 transition-colors">
                         {/* SKU */}
-                        <td className="py-3 px-4 font-mono font-semibold text-[#222222]">
-                          {v.sku}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F5F3EC] hover:bg-[#ECE8DD] border border-[#DED9CC] text-[#222222] font-mono text-xs font-bold tracking-normal shadow-2xs transition group/msku">
+                            <Icon name="tag" className="size-3.5 text-stone-500 shrink-0" />
+                            <span className="select-all tracking-tight">{v.sku}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                if (navigator.clipboard?.writeText) {
+                                  navigator.clipboard.writeText(v.sku).catch(() => {})
+                                }
+                                setCopiedSku(v.sku)
+                                setTimeout(() => setCopiedSku((prev) => (prev === v.sku ? null : prev)), 2000)
+                              }}
+                              className="opacity-60 group-hover/msku:opacity-100 hover:text-[#E46E2E] transition cursor-pointer p-0.5 ml-0.5"
+                              title={copiedSku === v.sku ? 'Đã sao chép!' : 'Sao chép mã SKU'}
+                            >
+                              <Icon
+                                name={copiedSku === v.sku ? 'check' : 'content_copy'}
+                                className={`size-3.5 ${copiedSku === v.sku ? 'text-emerald-600' : 'text-stone-500 hover:text-[#E46E2E]'}`}
+                              />
+                            </button>
+                          </div>
                         </td>
 
                         {/* Name & Attributes */}
-                        <td className="py-3 px-3">
-                          <div className="font-semibold text-[#222222]">
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-semibold text-xs text-[#1A1A1A] whitespace-nowrap">
                             {v.variantName || v.variant_name || 'Biến thể'}
                           </div>
                           {attrText && (
-                            <div className="text-[11px] text-[#737373] mt-0.5">{attrText}</div>
+                            <div className="text-[11px] text-[#737373] mt-0.5 whitespace-nowrap">{attrText}</div>
                           )}
                         </td>
 
                         {/* Price & Quick Edit */}
-                        <td className="py-3 px-3">
+                        <td className="py-3 px-4 whitespace-nowrap">
                           {isEditingPrice ? (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
                               <input
                                 type="text"
                                 value={editingPriceVal}
@@ -516,7 +543,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                               <button
                                 type="button"
                                 onClick={() => handleSavePrice(v.id)}
-                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer"
+                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer whitespace-nowrap"
                                 title="Lưu giá"
                               >
                                 Lưu
@@ -531,8 +558,8 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                               </button>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1.5 group">
-                              <span className="font-bold text-[#222222]">
+                            <div className="flex items-center gap-1.5 group whitespace-nowrap">
+                              <span className="font-bold text-xs sm:text-[13px] text-[#E46E2E] tabular-nums whitespace-nowrap">
                                 {formatVND(v.price)}
                               </span>
                               <button
@@ -551,9 +578,9 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                         </td>
 
                         {/* Initial Stock */}
-                        <td className="py-3 px-3 font-semibold text-[#444444]">
+                        <td className="py-3 px-4 whitespace-nowrap font-semibold text-[#444444]">
                           {isEditingStock ? (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
                               <input
                                 type="number"
                                 min="0"
@@ -564,7 +591,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                               <button
                                 type="button"
                                 onClick={() => handleSaveStock(v.id)}
-                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer"
+                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer whitespace-nowrap"
                                 title="Lưu số lượng tồn kho"
                               >
                                 Lưu
@@ -579,8 +606,9 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                               </button>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1.5 group">
-                              <span>{v.stock ?? v.initialStock ?? 0} sản phẩm</span>
+                            <div className="flex items-center gap-1.5 group whitespace-nowrap text-xs">
+                              <span className="font-bold text-[#1A1A1A]">{v.stock ?? v.initialStock ?? 0}</span>{' '}
+                              <span className="text-[#666666]">sản phẩm</span>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -597,28 +625,28 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                         </td>
 
                         {/* Status Toggle */}
-                        <td className="py-3 px-3">
+                        <td className="py-3 px-4 whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => handleToggleStatus(v.id, v.status)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                               v.status === 'ACTIVE'
                                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-                                : 'bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200'
+                                : 'bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200'
                             }`}
                             title="Nhấn để đổi trạng thái (Đang bán / Ngừng bán)"
                           >
                             <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                v.status === 'ACTIVE' ? 'bg-emerald-600' : 'bg-gray-500'
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                v.status === 'ACTIVE' ? 'bg-emerald-600' : 'bg-stone-400'
                               }`}
                             />
-                            <span>{v.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}</span>
+                            <span className="whitespace-nowrap">{v.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}</span>
                           </button>
                         </td>
 
                         {/* Actions */}
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-4 whitespace-nowrap text-right">
                           <button
                             type="button"
                             onClick={() =>
@@ -627,7 +655,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                 v.variantName || v.variant_name || v.sku
                               )
                             }
-                            className="p-1.5 text-[#888888] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                             title="Xóa biến thể"
                           >
                             <Icon name="delete" className="size-4" />
