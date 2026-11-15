@@ -192,8 +192,9 @@ export function InventoryTable({
                             {product.name}
                           </div>
                           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                            <span className="tabular-nums text-xs font-medium text-[#555555] bg-[#FAF9F5] px-2 py-0.5 rounded border border-[#E5E2DA] whitespace-nowrap">
-                              {product.sku || 'CHƯA-CÓ-SKU'}
+                            <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-stone-800 bg-[#F4F2EB] px-2 py-0.5 rounded border border-[#DCD7CA] whitespace-nowrap shadow-2xs">
+                              <span className="text-[10px] text-stone-400 font-sans font-bold">SKU:</span>
+                              <span>{product.sku || 'CHƯA-CÓ-SKU'}</span>
                             </span>
                             {product.variantName && (
                               <span className="text-xs text-[#666666] truncate">
