@@ -81,6 +81,8 @@ public class OrderRepositoryAdapter implements OrderRepository {
                             .productId(domainItem.getProductId())
                             .skuId(domainItem.getSkuId())
                             .sellerId(domainItem.getSellerId())
+                            .categoryId(domainItem.getCategoryId())
+                            .categoryName(domainItem.getCategoryName())
                             .productName(domainItem.getProductName())
                             .skuCode(domainItem.getSkuCode())
                             .variantName(domainItem.getVariantName())
@@ -99,6 +101,8 @@ public class OrderRepositoryAdapter implements OrderRepository {
                     itemEntity.setDiscountAmount(domainItem.getDiscountAmount());
                     itemEntity.setSubtotal(domainItem.getSubtotal());
                     itemEntity.setProductName(domainItem.getProductName());
+                    itemEntity.setCategoryId(domainItem.getCategoryId());
+                    itemEntity.setCategoryName(domainItem.getCategoryName());
                     itemEntity.setSkuCode(domainItem.getSkuCode());
                     itemEntity.setVariantName(domainItem.getVariantName());
                     itemEntity.setProductImageUrl(domainItem.getProductImageUrl());
@@ -194,6 +198,16 @@ public class OrderRepositoryAdapter implements OrderRepository {
                 .toList();
     }
 
+    @Override
+    public List<Order> findRecentOrders(int limit) {
+        int safeLimit = Math.max(1, limit);
+        return repository.findAllByOrderByCreatedAtDesc(
+                        org.springframework.data.domain.PageRequest.of(0, safeLimit)
+                ).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
     private Order toDomain(OrderJpaEntity entity) {
         OrderStatus status = null;
         if (entity.getStatus() != null) {
@@ -211,6 +225,8 @@ public class OrderRepositoryAdapter implements OrderRepository {
                         .productId(i.getProductId())
                         .skuId(i.getSkuId())
                         .sellerId(i.getSellerId())
+                        .categoryId(i.getCategoryId())
+                        .categoryName(i.getCategoryName())
                         .productName(i.getProductName())
                         .skuCode(i.getSkuCode())
                         .variantName(i.getVariantName())

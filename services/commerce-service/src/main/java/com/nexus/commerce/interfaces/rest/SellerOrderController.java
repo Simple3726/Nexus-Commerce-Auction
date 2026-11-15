@@ -1,7 +1,10 @@
 package com.nexus.commerce.interfaces.rest;
 
 import com.nexus.commerce.application.dto.request.UpdateOrderStatusRequest;
+import com.nexus.commerce.application.dto.response.AnalyticsTimeframe;
 import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.dto.response.SellerOrderAnalyticsResponse;
+import com.nexus.commerce.application.service.OrderAnalyticsApplicationService;
 import com.nexus.commerce.application.service.OrderApplicationService;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.common.api.ApiResponse;
@@ -27,6 +30,21 @@ import java.util.UUID;
 public class SellerOrderController {
 
     private final OrderApplicationService orderApplicationService;
+    private final OrderAnalyticsApplicationService orderAnalyticsApplicationService;
+
+    @GetMapping("/analytics")
+    @Operation(summary = "Get seller order & revenue analytics", description = "Aggregate seller revenue, order counts, completion rate, and chart series by timeframe (7D, 30D, 90D, 1Y)")
+    public ApiResponse<SellerOrderAnalyticsResponse> getSellerOrderAnalytics(
+            @RequestParam(required = false) String timeframe,
+            @RequestParam(required = false) String range,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            Authentication auth
+    ) {
+        UUID sellerId = resolveSellerId(auth, headerUserId);
+        AnalyticsTimeframe parsedTimeframe = AnalyticsTimeframe.fromParams(timeframe, range);
+        SellerOrderAnalyticsResponse analytics = orderAnalyticsApplicationService.getSellerAnalytics(sellerId, parsedTimeframe);
+        return ApiResponse.ok(analytics, traceId());
+    }
 
     @GetMapping
     @Operation(summary = "Get seller orders", description = "Query orders that contain items belonging to authenticated seller")

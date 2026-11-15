@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import { formatVND } from '../../utils/currency'
-import { fetchAdminOrders } from '../../api/orders'
+import { fetchAdminOrders, fetchAdminOrderAnalytics } from '../../api/orders'
 import { fetchAdminAuctions } from '../../api/adminAuctions'
 
 // Initial state template
@@ -55,32 +55,58 @@ const INITIAL_STATS = [
   },
 ]
 
+const CATEGORY_COLORS = [
+  'bg-emerald-500',
+  'bg-[#E46E2E]',
+  'bg-blue-500',
+  'bg-purple-500',
+  'bg-amber-500',
+  'bg-slate-400',
+]
+
 export default function AdminDashboard() {
   const [filterPeriod, setFilterPeriod] = useState('30d')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [stats, setStats] = useState(INITIAL_STATS)
   const [recentOrders, setRecentOrders] = useState([])
   const [liveAuctions, setLiveAuctions] = useState([])
-  const [categoryRevenue] = useState([])
+  const [categoryRevenue, setCategoryRevenue] = useState([])
 
   const loadDashboardData = useCallback(async () => {
     try {
-      const [ordersRes, auctionsRes] = await Promise.allSettled([
+      const [analyticsRes, ordersRes, auctionsRes] = await Promise.allSettled([
+        fetchAdminOrderAnalytics(),
         fetchAdminOrders(),
         fetchAdminAuctions(),
       ])
 
+      const analytics = analyticsRes.status === 'fulfilled' ? analyticsRes.value : null
       const orders = ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value) ? ordersRes.value : []
       const auctions = auctionsRes.status === 'fulfilled' && Array.isArray(auctionsRes.value) ? auctionsRes.value : []
 
-      // Calculate GMV, Escrow, and Orders
-      const totalGmv = orders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
-      const totalOrdersCount = orders.length
+      // Calculate GMV, Escrow, and Orders (prefer aggregated analytics endpoint)
+      const totalGmv = analytics
+        ? analytics.totalGmv
+        : orders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+      const totalOrdersCount = analytics ? analytics.totalOrders : orders.length
       const activeAuctions = auctions.filter((a) => a.status === 'ACTIVE' || a.status === 'RUNNING')
       const escrowOrders = orders.filter((o) =>
         ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(String(o.status || '').toUpperCase())
       )
-      const escrowAmount = escrowOrders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+      const escrowAmount = analytics
+        ? analytics.escrowLocked
+        : escrowOrders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+
+      if (analytics && Array.isArray(analytics.revenueByCategory)) {
+        setCategoryRevenue(
+          analytics.revenueByCategory.map((cat, idx) => ({
+            ...cat,
+            color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+          }))
+        )
+      } else {
+        setCategoryRevenue([])
+      }
 
       setStats([
         {
@@ -132,9 +158,10 @@ export default function AdminDashboard() {
       ])
 
       // Map recent 5 orders
-      if (orders.length > 0) {
+      const recentSource = analytics?.recentOrders?.length ? analytics.recentOrders : orders
+      if (recentSource.length > 0) {
         setRecentOrders(
-          orders.slice(0, 5).map((o) => ({
+          recentSource.slice(0, 5).map((o) => ({
             id: o.orderNumber || o.id || 'ORD-000',
             date: o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : 'Gần đây',
             customer: o.shippingAddress?.fullName || o.buyerName || o.customerName || 'Khách hàng',

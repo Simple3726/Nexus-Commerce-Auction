@@ -19,14 +19,34 @@ public record CatalogProductDto(
         Boolean realEstateCategory,
         String agentName,
         String agentPhone,
-        List<String> configuredTimeSlots
+        List<String> configuredTimeSlots,
+        UUID categoryId
 ) {
+    public CatalogProductDto(
+            UUID id,
+            UUID sellerId,
+            String status,
+            String name,
+            BigDecimal displayPrice,
+            String location,
+            Integer beds,
+            Integer baths,
+            String area,
+            Boolean realEstateCategory,
+            String agentName,
+            String agentPhone,
+            List<String> configuredTimeSlots
+    ) {
+        this(id, sellerId, status, name, displayPrice, location, beds, baths, area,
+                realEstateCategory, agentName, agentPhone, configuredTimeSlots, null);
+    }
+
     public CatalogProductDto(UUID id, UUID sellerId, String status) {
-        this(id, sellerId, status, null, null, null, null, null, null, null, null, null, null);
+        this(id, sellerId, status, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public CatalogProductDto(UUID id, UUID sellerId, String status, String name) {
-        this(id, sellerId, status, name, null, null, null, null, null, null, null, null, null);
+        this(id, sellerId, status, name, null, null, null, null, null, null, null, null, null, null);
     }
 
     public CatalogProductDto(
@@ -52,6 +72,7 @@ public record CatalogProductDto(
                 baths,
                 area,
                 realEstateCategory,
+                null,
                 null,
                 null,
                 null

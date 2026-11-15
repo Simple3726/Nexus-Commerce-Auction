@@ -3,6 +3,7 @@ package com.nexus.commerce.interfaces.rest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.request.UpdateOrderStatusRequest;
 import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.service.OrderAnalyticsApplicationService;
 import com.nexus.commerce.application.service.OrderApplicationService;
 import com.nexus.commerce.domain.model.OrderStatus;
 import com.nexus.commerce.infrastructure.security.SecurityConfig;
@@ -42,6 +43,9 @@ class AdminOrderControllerTest {
 
     @MockBean
     private OrderApplicationService orderApplicationService;
+
+    @MockBean
+    private OrderAnalyticsApplicationService orderAnalyticsApplicationService;
 
     @MockBean
     private JwtDecoder jwtDecoder;
