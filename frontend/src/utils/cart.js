@@ -6,7 +6,6 @@ import {
   updateCartItem,
   removeCartItemApi,
   getCart,
-  syncLocalCartToBackend,
   resolveItemSku,
   clearCachedCheckoutIdempotencyKey,
 } from '../api/commerce';
@@ -195,6 +194,95 @@ export function getCartItemKey(item) {
   return item.cartItemId || (item.variantId ? `${item.id}_${item.variantId}` : String(item.id));
 }
 
+function buildCartItemPayload(product, quantity = 1, options = {}) {
+  const targetId = String(product.id || `item_${Date.now()}`);
+  const variantDescription =
+    options.variantDescription ||
+    options.variantName ||
+    (options.selectedFinish?.name
+      ? `${options.selectedFinish.name}${options.selectedSecondary?.name ? ` / ${options.selectedSecondary.name}` : ''}`
+      : '') ||
+    product.variant_name ||
+    product.sku ||
+    'Standard Lot';
+
+  const rawVariantId =
+    options.variantId ??
+    (options.sku && options.sku !== product.sku ? options.sku : null);
+  const variantId =
+    rawVariantId != null && String(rawVariantId).trim() !== ''
+      ? String(rawVariantId).trim()
+      : null;
+
+  const cartItemId = variantId ? `${targetId}_${variantId}` : targetId;
+  const numQuantity = Math.max(1, Number(quantity) || 1);
+  const effectivePrice = parseFloat(
+    options.price ?? product.display_price ?? product.price ?? 0
+  );
+
+  const rawThumb =
+    options.thumbnail ||
+    product.thumbnail ||
+    (Array.isArray(product.images) &&
+      (product.images[0]?.url ||
+        product.images[0]?.imageUrl ||
+        product.images[0]?.image_url ||
+        product.images[0])) ||
+    DEFAULT_CART_FALLBACK_IMAGE;
+
+  return {
+    id: targetId,
+    cartItemId,
+    variantId,
+    name: product.name || 'Nexus Product',
+    thumbnail: sanitizeCartThumbnail(rawThumb),
+    price: effectivePrice,
+    currency: product.currency || 'VND',
+    quantity: numQuantity,
+    isAuction: Boolean(product.is_auction_enabled),
+    badge: product.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
+    sku:
+      options.sku ||
+      product.sku ||
+      (product.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
+    variantDescription,
+    variantName: options.variantName || variantDescription,
+    sellerId: product.seller_id || product.sellerId || null,
+    stock:
+      options.stock ??
+      product.quantity_available ??
+      product.available_quantity ??
+      product.stock ??
+      null,
+    storeName:
+      options.storeName ||
+      product.store_name ||
+      product.storeName ||
+      product.seller_name ||
+      product.sellerName ||
+      product.seller?.store_name ||
+      product.seller?.storeName ||
+      null,
+    weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? 500),
+    lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? 20),
+    widthCm: Number(options.widthCm ?? product.widthCm ?? product.width_cm ?? 15),
+    heightCm: Number(options.heightCm ?? product.heightCm ?? product.height_cm ?? 10),
+    addedAt: new Date().toISOString(),
+  };
+}
+
+export function mergeBuyNowItemsForSync(cartItems = [], selection = null) {
+  const baseItems = Array.isArray(cartItems) ? cartItems : [];
+  if (selection?.mode !== 'BUY_NOW' || !Array.isArray(selection.items) || selection.items.length === 0) {
+    return baseItems;
+  }
+
+  const buyNowItems = selection.items;
+  const buyNowKeys = new Set(buyNowItems.map((item) => getCartItemKey(item)).filter(Boolean));
+  const remaining = baseItems.filter((item) => !buyNowKeys.has(getCartItemKey(item)));
+  return [...buyNowItems, ...remaining];
+}
+
 /**
  * Adds a product to the cart.
  * If product with same id & variant already exists, increments quantity.
@@ -268,9 +356,26 @@ export function addToCart(product, quantity = 1, options = {}) {
       if (idx === existingIndex) {
         return {
           ...item,
-          quantity: item.quantity + numQuantity,
+          quantity: options?.replaceQuantity ? numQuantity : item.quantity + numQuantity,
           variantDescription: variantDescription || item.variantDescription,
           price: !isNaN(effectivePrice) && effectivePrice > 0 ? effectivePrice : item.price,
+          stock:
+            options.stock ??
+            product.quantity_available ??
+            product.available_quantity ??
+            product.stock ??
+            item.stock ??
+            null,
+          storeName:
+            options.storeName ||
+            product.store_name ||
+            product.storeName ||
+            product.seller_name ||
+            product.sellerName ||
+            product.seller?.store_name ||
+            product.seller?.storeName ||
+            item.storeName ||
+            null,
           weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? item.weightGrams ?? 500),
           lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? item.lengthCm ?? 20),
           widthCm: Number(options.widthCm ?? product.widthCm ?? product.width_cm ?? item.widthCm ?? 15),
@@ -280,40 +385,7 @@ export function addToCart(product, quantity = 1, options = {}) {
       return item;
     });
   } else {
-    const rawThumb =
-      options.thumbnail ||
-      product.thumbnail ||
-      (Array.isArray(product.images) &&
-        (product.images[0]?.url ||
-          product.images[0]?.imageUrl ||
-          product.images[0]?.image_url ||
-          product.images[0])) ||
-      DEFAULT_CART_FALLBACK_IMAGE;
-
-    const newItem = {
-      id: targetId,
-      cartItemId,
-      variantId,
-      name: product.name || 'Nexus Product',
-      thumbnail: sanitizeCartThumbnail(rawThumb),
-      price: effectivePrice,
-      currency: product.currency || 'VND',
-      quantity: numQuantity,
-      isAuction: Boolean(product.is_auction_enabled),
-      badge: product.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
-      sku:
-        options.sku ||
-        product.sku ||
-        (product.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
-      variantDescription,
-      variantName: options.variantName || variantDescription,
-      sellerId: product.seller_id || product.sellerId || null,
-      weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? 500),
-      lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? 20),
-      widthCm: Number(options.widthCm ?? product.widthCm ?? product.width_cm ?? 15),
-      heightCm: Number(options.heightCm ?? product.heightCm ?? product.height_cm ?? 10),
-      addedAt: new Date().toISOString(),
-    };
+    const newItem = buildCartItemPayload(product, numQuantity, options);
     updatedItems = [newItem, ...currentItems];
   }
 
@@ -324,7 +396,7 @@ export function addToCart(product, quantity = 1, options = {}) {
   clearCachedCheckoutIdempotencyKey();
 
   // Non-blocking background sync to commerce-service (/api/v1/cart/items) when authenticated
-  if (getAccessToken() && isValidUuid(targetId)) {
+  if (!options?.skipBackgroundSync && getAccessToken() && isValidUuid(targetId)) {
     const itemToSync = updatedItems.find(
       (i) => String(i.id) === targetId && (!variantId || String(i.variantId) === String(variantId))
     ) || {
@@ -356,50 +428,25 @@ export function addToCart(product, quantity = 1, options = {}) {
 
 /**
  * Direct purchase helper for a single specific product:
- * Automatically adds the product to cart, syncs to backend cart (/api/v1/cart),
- * clears stale checkout idempotency keys, and resolves when ready to navigate to /checkout.
+ * Skips adding to the local cart completely, saves a standalone BUY_NOW checkout selection
+ * with the exact product-page quantity, syncs to backend checkout cart if authenticated,
+ * and clears stale checkout idempotency keys before navigating to /checkout.
  */
 export async function buyNowSingleProduct(product, quantity = 1, options = {}) {
   if (!product) return getCartItems();
 
   clearCachedCheckoutIdempotencyKey();
-  const updatedItems = addToCart(product, quantity, options);
+  const buyNowItem = buildCartItemPayload(product, quantity, options);
+  const itemKey = getCartItemKey(buyNowItem);
 
-  const targetId = String(product.id || product.productId || '').trim().toLowerCase();
-  const targetVariant = options?.variantId || options?.sku || '';
-  const matchedItem =
-    updatedItems.find((item) => {
-      const sameProduct = String(item.id || item.productId || '').trim().toLowerCase() === targetId;
-      if (!sameProduct) return false;
-      if (!targetVariant) return true;
-      return item.variantId === targetVariant || item.sku === targetVariant;
-    }) || updatedItems.find((item) => String(item.id || item.productId || '').trim().toLowerCase() === targetId);
+  saveCheckoutSelection({
+    mode: 'BUY_NOW',
+    selectedKeys: itemKey ? [itemKey] : [],
+    selectedCartItemIds: [],
+    items: [buyNowItem],
+  });
 
-  if (matchedItem) {
-    const itemKey = getCartItemKey(matchedItem);
-    const serverCartItemId =
-      matchedItem.serverCartItemId ||
-      (isValidUuid(matchedItem.cartItemId) ? matchedItem.cartItemId : null);
-    saveCheckoutSelection({
-      mode: 'BUY_NOW',
-      selectedKeys: itemKey ? [itemKey] : [],
-      selectedCartItemIds: serverCartItemId ? [serverCartItemId] : [],
-      items: [matchedItem],
-    });
-  }
-
-  if (getAccessToken()) {
-    try {
-      await Promise.race([
-        syncLocalCartToBackend(updatedItems),
-        new Promise((resolve) => setTimeout(resolve, 1200)),
-      ]);
-    } catch {
-      // Fallback to checkout page's own sync
-    }
-  }
-
-  return updatedItems;
+  return getCartItems();
 }
 
 /**
@@ -895,7 +942,8 @@ async function buildCartItemFromServerLine(serverItem) {
     id: serverItem.productId,
     cartItemId: serverItem.cartItemId,
     serverCartItemId: serverItem.cartItemId,
-    variantId: null,
+    variantId: serverItem.skuId || null,
+    ...(serverItem.skuId ? { skuId: serverItem.skuId } : {}),
     name: product?.name || 'Sản phẩm',
     thumbnail: sanitizeCartThumbnail(product?.thumbnail),
     price: unitPrice,
@@ -903,9 +951,22 @@ async function buildCartItemFromServerLine(serverItem) {
     quantity: serverItem.quantity,
     isAuction: Boolean(product?.is_auction_enabled),
     badge: product?.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
-    sku: product?.sku || '',
+    sku: serverItem.sku || product?.sku || '',
     variantDescription: product?.sku ? `SKU: ${product.sku}` : '',
     sellerId: product?.seller_id || null,
+    stock:
+      product?.quantity_available ??
+      product?.available_quantity ??
+      product?.stock ??
+      null,
+    storeName:
+      product?.store_name ||
+      product?.storeName ||
+      product?.seller_name ||
+      product?.sellerName ||
+      product?.seller?.store_name ||
+      product?.seller?.storeName ||
+      null,
   };
 }
 
@@ -919,6 +980,19 @@ let inFlightLoadCartPromise = null;
  *
  * @returns {Promise<Array>} Cart items
  */
+let pendingBuyNowSyncPromise = null;
+
+export function setPendingBuyNowSyncPromise(promise) {
+  pendingBuyNowSyncPromise = promise || null;
+  if (promise && typeof promise.finally === 'function') {
+    promise.finally(() => {
+      if (pendingBuyNowSyncPromise === promise) {
+        pendingBuyNowSyncPromise = null;
+      }
+    });
+  }
+}
+
 export async function loadCartFromServer() {
   if (!getAccessToken()) return getCartItems();
 
@@ -929,6 +1003,9 @@ export async function loadCartFromServer() {
   const runLoad = async () => {
     if (pendingDeletePromises.size > 0) {
       await Promise.allSettled([...pendingDeletePromises]);
+    }
+    if (pendingBuyNowSyncPromise) {
+      await pendingBuyNowSyncPromise.catch(() => {});
     }
 
     let serverCart;

@@ -109,8 +109,29 @@ export default function WalletTopUpResultPage() {
   const availableBalance = wallet?.availableBalance ?? queryParams.balance ?? 0
 
   return (
-    <div className="min-h-screen bg-[#FDFBF7] flex flex-col font-sans text-neutral-900 antialiased">
+    <div
+      className="min-h-screen bg-[#FDFBF7] flex flex-col text-neutral-900 antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       <CatalogHeader />
+
+      {/* Centered Circular Loading Overlay */}
+      {isLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Đang xác thực giao dịch nạp ví"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-white/75 backdrop-blur-[2px]"
+        >
+          <div className="flex flex-col items-center gap-3">
+            <div
+              aria-hidden="true"
+              className="w-11 h-11 rounded-full border-4 border-[#E46E2E]/20 border-t-[#E46E2E] animate-spin"
+            />
+            <span className="sr-only">Đang xác thực giao dịch nạp ví...</span>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
         {/* Main Result Card */}
@@ -170,7 +191,7 @@ export default function WalletTopUpResultPage() {
               {/* Transaction Ref */}
               <div>
                 <span className="text-neutral-500 block mb-0.5">Mã tham chiếu (vnp_TxnRef):</span>
-                <span className="font-mono font-semibold text-neutral-800 break-all">
+                <span className="font-semibold text-neutral-800 break-all">
                   {txnRef || '---'}
                 </span>
               </div>

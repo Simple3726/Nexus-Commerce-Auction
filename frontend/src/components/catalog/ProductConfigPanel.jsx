@@ -358,16 +358,20 @@ export const ProductConfigPanel = ({
 
   // Effective variant stock declared by seller or tracked in inventory (no fake fallback)
   const selectedVariantStock =
+    selectedVariant?.stock_quantity ??
+    selectedVariant?.quantity_available ??
+    selectedVariant?.available_quantity ??
     selectedVariant?.stock ??
     selectedVariant?.initialStock ??
     selectedVariant?.quantity ??
-    selectedVariant?.stock_quantity ??
     selectedVariant?.stockQuantity ??
     selectedVariant?.inventory_count ??
     selectedVariant?.inventoryCount;
   const productStock =
-    product?.stock ??
     product?.stock_quantity ??
+    product?.quantity_available ??
+    product?.available_quantity ??
+    product?.stock ??
     product?.stockQuantity ??
     product?.total_stock ??
     product?.totalStock ??
@@ -408,13 +412,20 @@ export const ProductConfigPanel = ({
     loading: false,
   });
 
-  const displayStock = (inventory.quantity_available !== null && inventory.quantity_available !== undefined && inventory.quantity_available > 0)
-    ? inventory.quantity_available
-    : (effectiveStock !== null && effectiveStock !== undefined && effectiveStock > 0 ? effectiveStock : inventory.quantity_available ?? effectiveStock);
-  const isOutOfStock =
+  const isCatalogOutOfStock = Boolean(
     hasOutOfStockFlag ||
+    (effectiveStock !== null && effectiveStock <= 0)
+  );
+  const displayStock = isCatalogOutOfStock
+    ? 0
+    : (inventory.quantity_available !== null && inventory.quantity_available !== undefined && inventory.quantity_available > 0)
+      ? inventory.quantity_available
+      : (effectiveStock !== null && effectiveStock !== undefined && effectiveStock > 0 ? effectiveStock : inventory.quantity_available ?? effectiveStock);
+  const isOutOfStock = Boolean(
+    isCatalogOutOfStock ||
     inventory.status === 'OUT_OF_STOCK' ||
-    (displayStock !== null && displayStock === 0 && (effectiveStock === null || effectiveStock === 0));
+    (displayStock !== null && displayStock <= 0)
+  );
   const maxStock = displayStock !== null && displayStock > 0 ? displayStock : (effectiveStock !== null && effectiveStock > 0 ? effectiveStock : 99);
   const clampedQuantity = Math.min(Math.max(1, quantity), maxStock);
 
@@ -683,15 +694,30 @@ export const ProductConfigPanel = ({
         thumbnail: variantThumbnail,
         price,
         sku: resolvedSku,
+        stock: displayStock,
       },
     };
   };
+
+  const [showAddedOverlay, setShowAddedOverlay] = useState(false);
+  const addedTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    };
+  }, []);
 
   const handleAddToCart = (e) => {
     e?.preventDefault();
     if (isSellerMode || isOutOfStock) return;
     const { productPayload, optionsPayload } = buildCartPayload();
     addToCart(productPayload, clampedQuantity, optionsPayload);
+    setShowAddedOverlay(true);
+    if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = setTimeout(() => {
+      setShowAddedOverlay(false);
+    }, 1500);
   };
 
   const handleBuyNow = async (e) => {
@@ -747,6 +773,51 @@ export const ProductConfigPanel = ({
 
   return (
     <div className="flex flex-col gap-6">
+      {showAddedOverlay && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none select-none"
+        >
+          <style>{`
+            @keyframes nexusAddedPop {
+              0% { opacity: 0; transform: scale(0.85); }
+              20% { opacity: 1; transform: scale(1.03); }
+              100% { opacity: 1; transform: scale(1); }
+            }
+            @keyframes nexusCheckDraw {
+              0% { stroke-dashoffset: 36; }
+              100% { stroke-dashoffset: 0; }
+            }
+          `}</style>
+          <div
+            className="flex flex-col items-center justify-center rounded-2xl bg-neutral-900/80 backdrop-blur-xs px-7 py-6 shadow-xl"
+            style={{ animation: 'nexusAddedPop 0.25s ease-out forwards' }}
+          >
+            <div className="w-14 h-14 rounded-full bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/30">
+              <svg
+                className="w-8 h-8 text-white"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path
+                  d="M5 13l4 4L19 7"
+                  strokeDasharray="36"
+                  strokeDashoffset="36"
+                  style={{ animation: 'nexusCheckDraw 0.35s ease-out 0.1s forwards' }}
+                />
+              </svg>
+            </div>
+            <p className="mt-3 text-sm font-semibold text-white tracking-wide">
+              Đã thêm vào giỏ hàng
+            </p>
+          </div>
+        </div>
+      )}
       {/* Category & Title Block */}
       <div>
         {product?.category?.name && (

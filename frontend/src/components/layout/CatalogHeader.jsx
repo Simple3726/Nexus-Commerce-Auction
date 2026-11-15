@@ -88,7 +88,6 @@ export const CatalogHeader = ({
   onSearchSubmit,
   cartCount: propCartCount,
   user = null,
-  disableCartAnimation = false,
 }) => {
   const dispatch = useDispatch();
   const reduxStore = useStore();
@@ -114,7 +113,6 @@ export const CatalogHeader = ({
   );
   const [loadingTreeParentId, setLoadingTreeParentId] = useState(null);
   const [treeErrorByParent, setTreeErrorByParent] = useState({});
-  const [isCartBouncing, setIsCartBouncing] = useState(false);
   const [localSearch, setLocalSearch] = useState(searchTerm || '');
   const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
   const dropdownRef = useRef(null);
@@ -346,10 +344,6 @@ export const CatalogHeader = ({
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
-  const disableCartAnimationRef = useRef(disableCartAnimation);
-  useEffect(() => {
-    disableCartAnimationRef.current = disableCartAnimation;
-  }, [disableCartAnimation]);
 
   const displayCartCount = propCartCount !== undefined ? propCartCount : liveCartCount;
 
@@ -416,7 +410,6 @@ export const CatalogHeader = ({
       }
     };
 
-    let bounceTimer = null;
     const handleCartUpdate = (e) => {
       const detail = e?.detail;
       const items = detail && typeof detail === 'object' && Array.isArray(detail.items)
@@ -424,9 +417,6 @@ export const CatalogHeader = ({
         : Array.isArray(detail)
           ? detail
           : null;
-      const action = detail && typeof detail === 'object' && !Array.isArray(detail)
-        ? detail.action
-        : null;
 
       if (typeof detail === 'number') {
         setLiveCartCount(detail);
@@ -435,19 +425,10 @@ export const CatalogHeader = ({
       } else {
         setLiveCartCount(getCartCount());
       }
-
-      const isCartPage = disableCartAnimationRef.current || (typeof window !== 'undefined' && (window.location.pathname === '/cart' || window.location.pathname.startsWith('/cart')));
-      // Chỉ nhảy/viền xanh khi người dùng thực sự thêm sản phẩm vào giỏ hàng (action === 'add')
-      if (!isCartPage && e?.type === 'nexus_cart_updated' && action === 'add') {
-        if (bounceTimer) clearTimeout(bounceTimer);
-        setIsCartBouncing(true);
-        bounceTimer = setTimeout(() => setIsCartBouncing(false), 900);
-      }
     };
 
     window.addEventListener('nexus_user_updated', handleUserUpdate);
     window.addEventListener('nexus_cart_updated', handleCartUpdate);
-    window.addEventListener('storage', handleUserUpdate);
     window.addEventListener('storage', handleCartUpdate);
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
@@ -535,15 +516,13 @@ export const CatalogHeader = ({
     }
 
     return () => {
-      if (bounceTimer) clearTimeout(bounceTimer);
       window.removeEventListener('nexus_user_updated', handleUserUpdate);
       window.removeEventListener('nexus_cart_updated', handleCartUpdate);
-      window.removeEventListener('storage', handleUserUpdate);
       window.removeEventListener('storage', handleCartUpdate);
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [dispatch, reduxStore, disableCartAnimation]);
+  }, [dispatch, reduxStore]);
 
   const handleNavigateCart = (e) => {
     e.preventDefault();
@@ -1183,20 +1162,14 @@ export const CatalogHeader = ({
           <button
             type="button"
             onClick={handleNavigateCart}
-            className={`w-10 h-10 flex items-center justify-center rounded-lg transition-all duration-300 relative cursor-pointer ${
-              isCartBouncing
-                ? 'scale-125 ring-2 ring-emerald-500 bg-emerald-50 text-emerald-700'
-                : 'text-secondary hover:bg-surface-container-low'
-            }`}
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors relative cursor-pointer"
             title="Giỏ hàng"
           >
-            <span className={`material-symbols-outlined text-[1.35rem] ${isCartBouncing ? 'text-emerald-600' : ''}`}>
+            <span className="material-symbols-outlined text-[1.35rem]">
               shopping_bag
             </span>
             {displayCartCount > 0 && (
-              <span className={`absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums transition-transform ${
-                isCartBouncing ? 'scale-125 bg-emerald-600 animate-pulse' : ''
-              }`}>
+              <span className="absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums">
                 {displayCartCount}
               </span>
             )}
