@@ -34,6 +34,9 @@ $Root = $PSScriptRoot
 if (-not $env:JAVA_HOME -or -not (Test-Path $env:JAVA_HOME)) {
     $jdkCandidates = @(
         "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot",
+        "C:\Program Files\Java\jdk-21.0.12",
+        "C:\Program Files\Java\latest",
+        "C:\Users\yen09\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64",
         "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
     )
     foreach ($cand in $jdkCandidates) {
@@ -48,7 +51,6 @@ $activeJdk21 = if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { $env:JAVA_H
 if (-not $env:MAVEN_OPTS) {
     $env:MAVEN_OPTS = "-Xms128m -Xmx384m"
 }
-
 $ServiceDefs = @(
     @{ Name = "user-service";         Port = 8081; Dir = "user-service";         Color = "Cyan";    Short = "user" }
     @{ Name = "catalog-service";      Port = 8082; Dir = "catalog-service";      Color = "Green";   Short = "catalog" }

@@ -49,7 +49,7 @@ export const CheckoutPage = () => {
   useEffect(() => {
     selectedAddressRef.current = selectedAddress;
   }, [selectedAddress]);
-  const [deliveryMethod, setDeliveryMethod] = useState('standard');
+  const [deliveryMethod, setDeliveryMethod] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('VNPAY');
   const [orderNote, setOrderNote] = useState('');
 

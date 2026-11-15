@@ -5,6 +5,7 @@ import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/sell
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 import { preventWidow } from '../../utils/text';
 import { toCategoryPath } from '../../utils/productSlug';
+import { formatRatingNoRound } from '../../api/reviews';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
 const DEFAULT_PRODUCT_COLORS = [
@@ -144,6 +145,7 @@ export const ProductConfigPanel = ({
   onSelectSecondary,
   onSelectVariant,
   onStockStatusChange,
+  preloadedReviewSummary,
 }) => {
   const [internalFinishId, setInternalFinishId] = useState(null);
   const [internalSecondaryId, setInternalSecondaryId] = useState(null);
@@ -355,9 +357,40 @@ export const ProductConfigPanel = ({
     (product?.warehouse && product.warehouse !== 'WH_MAIN' ? product.warehouse : null);
 
   // Effective variant stock declared by seller or tracked in inventory (no fake fallback)
-  const selectedVariantStock = selectedVariant?.stock ?? selectedVariant?.initialStock ?? selectedVariant?.quantity;
-  const productStock = product?.stock;
+  const selectedVariantStock =
+    selectedVariant?.stock ??
+    selectedVariant?.initialStock ??
+    selectedVariant?.quantity ??
+    selectedVariant?.stock_quantity ??
+    selectedVariant?.stockQuantity ??
+    selectedVariant?.inventory_count ??
+    selectedVariant?.inventoryCount;
+  const productStock =
+    product?.stock ??
+    product?.stock_quantity ??
+    product?.stockQuantity ??
+    product?.total_stock ??
+    product?.totalStock ??
+    product?.quantity ??
+    product?.inventory_count ??
+    product?.inventoryCount;
+  const hasOutOfStockFlag = Boolean(
+    product?.is_out_of_stock === true ||
+      product?.isOutOfStock === true ||
+      product?.status === 'OUT_OF_STOCK' ||
+      product?.status === 'SOLD_OUT' ||
+      product?.stock === 0 ||
+      product?.stock_quantity === 0 ||
+      product?.stockQuantity === 0 ||
+      product?.total_stock === 0 ||
+      product?.totalStock === 0 ||
+      selectedVariant?.status === 'OUT_OF_STOCK' ||
+      selectedVariant?.status === 'SOLD_OUT'
+  );
   const effectiveStock = useMemo(() => {
+    if (hasOutOfStockFlag) {
+      return 0;
+    }
     if (selectedVariantStock !== undefined && selectedVariantStock !== null && !isNaN(Number(selectedVariantStock))) {
       return Math.max(0, Number(selectedVariantStock));
     }
@@ -365,7 +398,7 @@ export const ProductConfigPanel = ({
       return Math.max(0, Number(productStock));
     }
     return null;
-  }, [selectedVariantStock, productStock]);
+  }, [hasOutOfStockFlag, selectedVariantStock, productStock]);
 
   // Real-time fulfillment inventory tracking
   const [inventory, setInventory] = useState({
@@ -378,7 +411,10 @@ export const ProductConfigPanel = ({
   const displayStock = (inventory.quantity_available !== null && inventory.quantity_available !== undefined && inventory.quantity_available > 0)
     ? inventory.quantity_available
     : (effectiveStock !== null && effectiveStock !== undefined && effectiveStock > 0 ? effectiveStock : inventory.quantity_available ?? effectiveStock);
-  const isOutOfStock = displayStock !== null && displayStock === 0 && (effectiveStock === null || effectiveStock === 0);
+  const isOutOfStock =
+    hasOutOfStockFlag ||
+    inventory.status === 'OUT_OF_STOCK' ||
+    (displayStock !== null && displayStock === 0 && (effectiveStock === null || effectiveStock === 0));
   const maxStock = displayStock !== null && displayStock > 0 ? displayStock : (effectiveStock !== null && effectiveStock > 0 ? effectiveStock : 99);
   const clampedQuantity = Math.min(Math.max(1, quantity), maxStock);
 
@@ -682,11 +718,15 @@ export const ProductConfigPanel = ({
   }, [product]);
 
   const reviewCount = useMemo(() => {
+    const apiTotal = Number(preloadedReviewSummary?.totalReviews ?? 0);
     const raw = Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);
-    return Math.max(raw, realReviews.length);
-  }, [product, realReviews]);
+    return Math.max(apiTotal, raw, realReviews.length);
+  }, [preloadedReviewSummary?.totalReviews, product, realReviews]);
 
   const ratingNum = useMemo(() => {
+    if (preloadedReviewSummary && Number(preloadedReviewSummary.totalReviews) > 0) {
+      return Number(preloadedReviewSummary.averageRating || 0);
+    }
     if (product?.rating !== undefined && product?.rating !== null && Number(product.rating) > 0) {
       return Number(product.rating);
     }
@@ -695,10 +735,10 @@ export const ProductConfigPanel = ({
       return sum / realReviews.length;
     }
     return 0;
-  }, [product, realReviews]);
+  }, [preloadedReviewSummary, product, realReviews]);
 
   const ratingDisplay = useMemo(() => {
-    return ratingNum.toFixed(1);
+    return formatRatingNoRound(ratingNum);
   }, [ratingNum]);
 
   const soldCount = useMemo(() => {

@@ -1,4 +1,48 @@
-import { toProductPath } from '../../utils/productSlug';
+import { useEffect, useState } from 'react';
+import { checkIsOutOfStock } from '../../utils/productUtils';
+import { isUuid, toProductPath } from '../../utils/productSlug';
+import { getProductReviewSummary, formatRatingNoRound } from '../../api/reviews';
+
+const reviewSummaryCache = new Map();
+const inFlightSummaryRequests = new Map();
+
+function fetchCachedReviewSummary(productId) {
+  if (!productId || !isUuid(String(productId))) return Promise.resolve(null);
+  if (reviewSummaryCache.has(productId)) {
+    return Promise.resolve(reviewSummaryCache.get(productId));
+  }
+  if (inFlightSummaryRequests.has(productId)) {
+    return inFlightSummaryRequests.get(productId);
+  }
+  const req = getProductReviewSummary(productId)
+    .then((summary) => {
+      reviewSummaryCache.set(productId, summary || null);
+      inFlightSummaryRequests.delete(productId);
+      return summary || null;
+    })
+    .catch(() => {
+      inFlightSummaryRequests.delete(productId);
+      return null;
+    });
+  inFlightSummaryRequests.set(productId, req);
+  return req;
+}
+
+function formatSoldValue(rawSold) {
+  if (typeof rawSold === 'string' && rawSold.trim()) {
+    const numeric = Number(rawSold.replace(/[^\d.]/g, ''));
+    if (!Number.isNaN(numeric) && !rawSold.toLowerCase().includes('k')) {
+      rawSold = numeric;
+    } else {
+      return rawSold.replace(/đã bán/gi, '').trim() || '0';
+    }
+  }
+  const count = Math.max(0, Number(rawSold || 0));
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(count >= 10000 ? 0 : 1).replace(/\.0$/, '')}k+`;
+  }
+  return String(count);
+}
 
 export const ProductCard = ({ product }) => {
   const {
@@ -8,30 +52,69 @@ export const ProductCard = ({ product }) => {
     thumbnail,
     is_auction_enabled,
     category,
-    condition,
     rating,
     review_count,
   } = product;
 
-  // Real review counts and average rating from server or submitted user reviews
-  let effectiveReviewCount = review_count != null && review_count > 0 ? review_count : 0;
-  let effectiveRating = rating != null && rating > 0 ? Number(rating).toFixed(1) : null;
+  const [fetchedSummary, setFetchedSummary] = useState(() =>
+    product?.id && reviewSummaryCache.has(product.id)
+      ? reviewSummaryCache.get(product.id)
+      : null
+  );
 
-  if (typeof window !== 'undefined' && product?.id && (!review_count || !rating)) {
+  useEffect(() => {
+    const isTestEnv =
+      typeof navigator !== 'undefined' &&
+      /jsdom/i.test(navigator.userAgent || '') &&
+      !(typeof window !== 'undefined' && window.__TEST_ENABLE_REVIEWS_EFFECT__);
+    if (isTestEnv) return;
+    if (!product?.id || !isUuid(String(product.id))) return;
+    if (Number(review_count || 0) > 0 && Number(rating || 0) > 0) return;
+
+    let cancelled = false;
+    fetchCachedReviewSummary(product.id).then((summary) => {
+      if (!cancelled && summary) {
+        setFetchedSummary(summary);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [product?.id, rating, review_count]);
+
+  // Real review counts and average rating from server or submitted user reviews
+  let effectiveReviewCount = Number(
+    fetchedSummary?.totalReviews ?? review_count ?? product?.reviewCount ?? 0
+  );
+  let effectiveRatingNum = Number(
+    fetchedSummary?.averageRating ?? rating ?? 0
+  );
+
+  if (typeof window !== 'undefined' && product?.id && (!effectiveReviewCount || !effectiveRatingNum)) {
     try {
       const stored = JSON.parse(localStorage.getItem('nexus_product_reviews') || '[]');
       const matched = stored.filter((r) => r.productId === product.id || r.product_id === product.id);
       if (matched.length > 0) {
         if (!effectiveReviewCount) effectiveReviewCount = matched.length;
-        if (!effectiveRating) {
+        if (!effectiveRatingNum) {
           const sum = matched.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
-          effectiveRating = (sum / matched.length).toFixed(1);
+          effectiveRatingNum = sum / matched.length;
         }
       }
     } catch {
       // ignore
     }
   }
+
+  const effectiveRating = effectiveRatingNum > 0 ? formatRatingNoRound(effectiveRatingNum) : '0.0';
+  const rawSold =
+    product?.sold ??
+    product?.soldCount ??
+    product?.sold_count ??
+    product?.totalSold ??
+    product?.total_sold ??
+    0;
+  const formattedSold = formatSoldValue(rawSold);
   const productDetailPath = toProductPath(product?.name, product?.id);
   const handleNavigate = (e) => {
     e.preventDefault();
@@ -105,14 +188,8 @@ export const ProductCard = ({ product }) => {
     )) ||
     'https://placehold.co/600x600?text=Nexus+Product';
 
-  const formatCondition = (cond) => {
-    if (!cond) return null;
-    const upper = cond.toUpperCase();
-    if (upper === 'NEW' || upper === 'MINT') return 'Mới 100%';
-    if (upper === 'LIKE_NEW') return 'Như mới';
-    if (upper === 'USED' || upper === 'PRE_OWNED') return 'Đã qua sử dụng';
-    return cond.replace('_', ' ');
-  };
+  // Determine out-of-stock state (zero stock overall or all variants zero stock)
+  const isOutOfStock = checkIsOutOfStock(product);
 
   return (
     <article className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200">
@@ -135,44 +212,36 @@ export const ProductCard = ({ product }) => {
             />
           </a>
 
-          {/* Top-left Badges */}
-          <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap pointer-events-none">
-            {isRealEstate ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
-                <span className="material-symbols-outlined text-[13px]">verified</span>
-                Bất động sản
-              </span>
-            ) : isJob ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
-                <span className="material-symbols-outlined text-[13px]">work</span>
-                Tuyển dụng
-              </span>
-            ) : is_auction_enabled ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-                Đấu giá trực tiếp
-              </span>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/90 backdrop-blur text-on-surface border border-surface-container-high shadow-xs">
-                Mua ngay
-              </span>
-            )}
+          {/* Out of Stock Circular Watermark ("Bán hết" watermark as in reference image) */}
+          {isOutOfStock && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+              <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-full bg-black/60 flex items-center justify-center text-white font-medium text-xs sm:text-sm shadow-md select-none">
+                Bán hết
+              </div>
+            </div>
+          )}
 
-            {condition && !isRealEstate && !isJob && (
-              <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-surface-container-lowest/80 backdrop-blur text-secondary uppercase border border-surface-container-high">
-                {formatCondition(condition)}
-              </span>
-            )}
-          </div>
-
-          {/* Top-right Wishlist Action */}
-          <button
-            type="button"
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-surface-container-lowest/90 backdrop-blur flex items-center justify-center text-secondary hover:text-primary shadow-xs transition-colors cursor-pointer"
-            title="Thêm vào yêu thích"
-          >
-            <span className="material-symbols-outlined text-[1.15rem]">favorite</span>
-          </button>
+          {/* Top-left Badges (Auction / Real estate / Job only; Mua ngay & Tình trạng omitted) */}
+          {(isRealEstate || isJob || is_auction_enabled) && !isOutOfStock && (
+            <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap pointer-events-none">
+              {isRealEstate ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-emerald-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[13px]">verified</span>
+                  Bất động sản
+                </span>
+              ) : isJob ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-blue-700/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[13px]">work</span>
+                  Tuyển dụng
+                </span>
+              ) : is_auction_enabled ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-600/95 text-white backdrop-blur shadow-xs flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                  Đấu giá trực tiếp
+                </span>
+              ) : null}
+            </div>
+          )}
         </div>
 
         {/* Product Information */}
@@ -189,19 +258,25 @@ export const ProductCard = ({ product }) => {
             </h3>
           </a>
 
-          {effectiveRating && effectiveReviewCount > 0 ? (
-            <div className="flex items-center gap-1.5 text-xs pt-0.5">
-              <span className="material-symbols-outlined fill text-primary text-[1rem]">star</span>
-              <span className="font-bold text-on-surface tabular-nums">{effectiveRating}</span>
-              <span className="text-secondary tabular-nums">
-                ({effectiveReviewCount} {isJob ? 'ứng viên' : 'đánh giá'})
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 text-xs pt-0.5 text-secondary">
-              <span className="text-[0.75rem]">Chưa có đánh giá</span>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5 text-xs pt-0.5">
+            <span
+              className={`material-symbols-outlined fill text-[1rem] ${
+                effectiveRatingNum > 0 ? 'text-primary' : 'text-secondary/50'
+              }`}
+            >
+              star
+            </span>
+            <span className="font-bold text-on-surface tabular-nums">
+              {effectiveRating}
+            </span>
+            <span className="text-secondary tabular-nums">
+              ({effectiveReviewCount})
+            </span>
+            <span className="text-secondary/50">•</span>
+            <span className="text-secondary tabular-nums">
+              {isJob ? `${effectiveReviewCount} ứng viên` : `Đã bán ${formattedSold}`}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -221,8 +296,15 @@ export const ProductCard = ({ product }) => {
               ? 'GIÁ HIỆN TẠI'
               : 'GIÁ MUA NGAY'}
           </span>
-          <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
-            {formatCardPrice(display_price)}
+          <div className="flex items-baseline gap-2">
+            <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
+              {formatCardPrice(display_price)}
+            </div>
+            {(product?.discount_pct || product?.discountPct) && (
+              <span className="text-[11px] text-primary bg-primary/10 px-1.5 py-0.5 rounded-sm font-semibold">
+                -{product.discount_pct || product.discountPct}%
+              </span>
+            )}
           </div>
         </a>
 

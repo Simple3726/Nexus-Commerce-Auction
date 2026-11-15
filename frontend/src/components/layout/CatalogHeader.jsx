@@ -386,18 +386,32 @@ export const CatalogHeader = ({
       }
     };
 
+    let bounceTimer = null;
     const handleCartUpdate = (e) => {
-      if (typeof e?.detail === 'number') {
-        setLiveCartCount(e.detail);
-      } else if (Array.isArray(e?.detail)) {
-        setLiveCartCount(getCartProductCount(e.detail));
+      const detail = e?.detail;
+      const items = detail && typeof detail === 'object' && Array.isArray(detail.items)
+        ? detail.items
+        : Array.isArray(detail)
+          ? detail
+          : null;
+      const action = detail && typeof detail === 'object' && !Array.isArray(detail)
+        ? detail.action
+        : null;
+
+      if (typeof detail === 'number') {
+        setLiveCartCount(detail);
+      } else if (items) {
+        setLiveCartCount(getCartProductCount(items));
       } else {
         setLiveCartCount(getCartCount());
       }
+
       const isCartPage = disableCartAnimationRef.current || (typeof window !== 'undefined' && (window.location.pathname === '/cart' || window.location.pathname.startsWith('/cart')));
-      if (!isCartPage) {
+      // Chỉ nhảy/viền xanh khi người dùng thực sự thêm sản phẩm vào giỏ hàng (action === 'add')
+      if (!isCartPage && e?.type === 'nexus_cart_updated' && action === 'add') {
+        if (bounceTimer) clearTimeout(bounceTimer);
         setIsCartBouncing(true);
-        setTimeout(() => setIsCartBouncing(false), 900);
+        bounceTimer = setTimeout(() => setIsCartBouncing(false), 900);
       }
     };
 
@@ -479,6 +493,7 @@ export const CatalogHeader = ({
     }
 
     return () => {
+      if (bounceTimer) clearTimeout(bounceTimer);
       window.removeEventListener('nexus_user_updated', handleUserUpdate);
       window.removeEventListener('nexus_cart_updated', handleCartUpdate);
       window.removeEventListener('storage', handleCartUpdate);

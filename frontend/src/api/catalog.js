@@ -1751,6 +1751,17 @@ export function normalizeProductCardItem(item) {
             name: typeof item.category === 'string' ? item.category : 'General',
           },
     seller_id: item.seller_id || item.sellerId,
+    variants: Array.isArray(item.variants) ? item.variants : [],
+    total_stock:
+      item.total_stock ??
+      item.totalStock ??
+      item.stock ??
+      item.quantity ??
+      (Array.isArray(item.variants) && item.variants.length > 0
+        ? item.variants.reduce((acc, v) => acc + Number(v.stock ?? v.quantity ?? 0), 0)
+        : null),
+    sold: item.sold ?? item.sold_count ?? item.orderCount ?? 0,
+    created_at: item.created_at || item.createdAt || null,
     variant_count:
       item.variant_count ??
       item.variantCount ??
@@ -1792,6 +1803,9 @@ export const searchProducts = async (params = {}) => {
     }
     if (params.isAuction !== undefined && params.isAuction !== null) {
       queryParams.append('isAuction', params.isAuction);
+    }
+    if (params.sellerId || params.seller_id) {
+      queryParams.append('sellerId', params.sellerId || params.seller_id);
     }
     if (params.brand) {
       queryParams.append('brand', params.brand.trim());
@@ -1882,6 +1896,7 @@ export const getProducts = async (params = {}) => {
     if (params.page) queryParams.append('page', params.page);
     if (params.limit) queryParams.append('limit', params.limit || 20);
     if (params.sort) queryParams.append('sort', params.sort);
+    if (params.sellerId || params.seller_id) queryParams.append('sellerId', params.sellerId || params.seller_id);
 
     const qs = queryParams.toString();
     const res = await request(`/products${qs ? `?${qs}` : ''}`, { method: 'GET' });
