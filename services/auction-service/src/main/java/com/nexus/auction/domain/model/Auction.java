@@ -23,7 +23,7 @@ public class Auction {
     public static final long DEFAULT_MIN_DURATION_MINUTES = 60L;
     public static final long DEFAULT_MAX_DURATION_HOURS = 168L;
     public static final int DEFAULT_MAX_ACTIVE_AUCTIONS_PER_SELLER = 5;
-    public static final Duration ANTI_SNIPING_WINDOW = Duration.ofMinutes(5);
+    public static final Duration ANTI_SNIPING_WINDOW = Duration.ofSeconds(30);
     public static final Duration ANTI_SNIPING_EXTENSION = Duration.ofMinutes(5);
     public static final int DEFAULT_MAX_EXTENSIONS = 2;
     public static final Duration DEFAULT_PAYMENT_DEADLINE = Duration.ofHours(24);
@@ -786,7 +786,7 @@ public class Auction {
 
     /**
      * BR-09 & BR-10: Luật đặt giá (SRS 3.5.2) kèm cơ chế Anti-Sniping nguyên tử.
-     * Khi antiSnipingEnabled = true, đặt giá trong 5 phút cuối và extensionCount < maxExtensions (mặc định 2)
+     * Khi antiSnipingEnabled = true, đặt giá trong 30 giây cuối và extensionCount < maxExtensions (mặc định 2)
      * sẽ cộng thêm 5 phút vào endTime.
      */
     public BidPlaced placeBid(UUID bidderId, BigDecimal amount, Instant now, boolean antiSnipingEnabled) {

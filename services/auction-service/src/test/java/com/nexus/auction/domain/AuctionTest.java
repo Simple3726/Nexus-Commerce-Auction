@@ -319,9 +319,9 @@ class AuctionTest {
     // =========================================================================
 
     @Test
-    void br10_antiSniping_bidInLast5Minutes_extendsEndTimeUpToTwoTimesMaximum() {
+    void br10_antiSniping_bidInLast30Seconds_extendsEndTimeUpToTwoTimesMaximum() {
         Instant startTime = now.minus(Duration.ofHours(1));
-        Instant initialEndTime = now.plus(Duration.ofMinutes(4)); // Within last 5 minutes!
+        Instant initialEndTime = now.plus(Duration.ofSeconds(20)); // Within last 30 seconds!
         Auction auction = new Auction(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -335,22 +335,22 @@ class AuctionTest {
                 0
         );
 
-        // 1st bid in last 5 minutes -> extends by +5m (extensionCount = 1)
+        // 1st bid in last 30 seconds -> extends by +5m (extensionCount = 1)
         BidPlaced first = auction.placeBid(UUID.randomUUID(), new BigDecimal("100"), now, true);
         assertTrue(first.antiSnipingExtended());
         assertEquals(1, auction.getExtensionCount());
         assertEquals(initialEndTime.plus(Duration.ofMinutes(5)), auction.getEndTime());
         assertEquals(initialEndTime, auction.getOriginalEndTime());
 
-        // Move time to 4 minutes before the new endTime -> 2nd extension (+5m, extensionCount = 2)
-        Instant secondBidTime = auction.getEndTime().minus(Duration.ofMinutes(4));
+        // Move time to 20 seconds before the new endTime -> 2nd extension (+5m, extensionCount = 2)
+        Instant secondBidTime = auction.getEndTime().minus(Duration.ofSeconds(20));
         BidPlaced second = auction.placeBid(UUID.randomUUID(), new BigDecimal("110"), secondBidTime, true);
         assertTrue(second.antiSnipingExtended());
         assertEquals(2, auction.getExtensionCount());
         assertEquals(initialEndTime.plus(Duration.ofMinutes(10)), auction.getEndTime());
 
-        // 3rd bid in last 5 minutes -> max_extensions (2) reached, NO further extension!
-        Instant thirdBidTime = auction.getEndTime().minus(Duration.ofMinutes(2));
+        // 3rd bid in last 30 seconds -> max_extensions (2) reached, NO further extension!
+        Instant thirdBidTime = auction.getEndTime().minus(Duration.ofSeconds(10));
         BidPlaced third = auction.placeBid(UUID.randomUUID(), new BigDecimal("120"), thirdBidTime, true);
         assertFalse(third.antiSnipingExtended());
         assertEquals(2, auction.getExtensionCount());

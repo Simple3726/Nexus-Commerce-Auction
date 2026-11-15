@@ -57,19 +57,25 @@ function formatVND(amount) {
 function getCountdownLabel(auction, status) {
   if (status === 'ENDED' || status === 'SETTLED') return 'Đã kết thúc';
 
-  const secondsLeft =
-    status === 'UPCOMING' ? auction?.startsInSeconds : auction?.endsInSeconds;
-  if (typeof secondsLeft === 'number' && !Number.isNaN(secondsLeft)) {
+  const rawSeconds =
+    status === 'UPCOMING'
+      ? (auction?.startsInSeconds ?? auction?.starts_in_seconds)
+      : (auction?.endsInSeconds ?? auction?.ends_in_seconds);
+  const secondsLeft = rawSeconds !== undefined && rawSeconds !== null ? Number(rawSeconds) : NaN;
+  if (!Number.isNaN(secondsLeft)) {
     if (secondsLeft <= 0) return status === 'UPCOMING' ? 'Sắp mở' : 'Đã kết thúc';
     const days = Math.floor(secondsLeft / 86400);
     const hours = Math.floor((secondsLeft % 86400) / 3600);
     const mins = Math.floor((secondsLeft % 3600) / 60);
     if (days > 0) return `${days}d ${hours}h`;
     if (hours > 0) return `${hours}h ${mins}m`;
-    return `${mins}m`;
+    return `${Math.max(1, mins)}m`;
   }
 
-  const endTimeStr = auction?.endTime || auction?.startTime;
+  const endTimeStr =
+    status === 'UPCOMING'
+      ? (auction?.startTime ?? auction?.start_time ?? auction?.endTime ?? auction?.end_time)
+      : (auction?.endTime ?? auction?.end_time ?? auction?.startTime ?? auction?.start_time);
   if (!endTimeStr) return 'Đang cập nhật';
   const target = new Date(endTimeStr).getTime();
   if (Number.isNaN(target)) return 'Đang cập nhật';
@@ -83,26 +89,70 @@ function getCountdownLabel(auction, status) {
 
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
+  return `${Math.max(1, mins)}m`;
 }
 
 function getNormalizedStatus(auction) {
   const raw = (auction?.status || '').toUpperCase();
-  if (raw === 'SCHEDULED' || raw === 'UPCOMING') return 'UPCOMING';
-  if (raw === 'ENDED' || raw === 'SETTLED' || raw === 'CANCELLED') return 'ENDED';
+  if (
+    raw === 'ENDED' ||
+    raw === 'SETTLED' ||
+    raw === 'COMPLETED' ||
+    raw === 'UNPAID' ||
+    raw === 'FAILED' ||
+    raw === 'CANCELLED'
+  ) {
+    return 'ENDED';
+  }
+
+  const now = Date.now();
+  const endStr = auction?.endTime ?? auction?.end_time;
+  const endTs = endStr ? new Date(endStr).getTime() : NaN;
+  const rawEndsIn = auction?.endsInSeconds ?? auction?.ends_in_seconds;
+  const endsInSec = rawEndsIn !== undefined && rawEndsIn !== null ? Number(rawEndsIn) : NaN;
+  if (
+    (!Number.isNaN(endsInSec) && endsInSec <= 0) ||
+    (!Number.isNaN(endTs) && endTs <= now)
+  ) {
+    return 'ENDED';
+  }
+
+  if (raw === 'SCHEDULED' || raw === 'UPCOMING') {
+    const startStr = auction?.startTime ?? auction?.start_time;
+    const startTs = startStr ? new Date(startStr).getTime() : NaN;
+    const rawStartsIn = auction?.startsInSeconds ?? auction?.starts_in_seconds;
+    const startsInSec = rawStartsIn !== undefined && rawStartsIn !== null ? Number(rawStartsIn) : NaN;
+    if (
+      (!Number.isNaN(startsInSec) && startsInSec <= 0) ||
+      (!Number.isNaN(startTs) && startTs <= now)
+    ) {
+      return 'LIVE';
+    }
+    return 'UPCOMING';
+  }
+
   return 'LIVE';
 }
 
 function getPrimaryImage(auction) {
   if (auction?.image) return auction.image;
   if (auction?.imageUrl) return auction.imageUrl;
+  if (auction?.image_url) return auction.image_url;
   if (auction?.thumbnailUrl) return auction.thumbnailUrl;
+  if (auction?.thumbnail_url) return auction.thumbnail_url;
   if (Array.isArray(auction?.images) && auction.images.length > 0) return auction.images[0];
   return 'https://images.unsplash.com/photo-1523170335258-f5ed11844a49?auto=format&fit=crop&w=800&q=80';
 }
 
 function getAuctionPrice(auction) {
-  return Number(auction?.currentBid ?? auction?.currentPrice ?? auction?.startingPrice ?? 0);
+  return Number(
+    auction?.currentBid ??
+      auction?.currentPrice ??
+      auction?.current_price ??
+      auction?.startingPrice ??
+      auction?.starting_price ??
+      0
+  );
 }
 
 function DiscoveryLoadingGrid() {
@@ -202,18 +252,11 @@ export function AuctionDiscoveryPage() {
     let active = true;
     const state = reduxStore?.getState()?.auction;
     const cachedIds = state?.discoveryList?.ids || [];
-    const cachedLoadedAt = state?.discoveryList?.loadedAt || 0;
     const byId = state?.auctionsById || {};
     const cachedItems = cachedIds.map((id) => byId[id]).filter(Boolean);
 
-    if (cachedItems.length > 0 && isCacheFresh(cachedLoadedAt, AUCTION_TTL_MS)) {
-      return () => {
-        active = false;
-      };
-    }
-
-    async function loadAuctions() {
-      if (cachedItems.length === 0) {
+    async function loadAuctions(showSpinner = false) {
+      if (showSpinner) {
         setIsLoading(true);
       }
       const data = await getAuctionDiscoveryList();
@@ -224,9 +267,35 @@ export function AuctionDiscoveryPage() {
         dispatch(setAuctionDiscoveryCache(list));
       }
     }
-    loadAuctions();
+
+    // Stale-while-revalidate: always fetch latest statuses & bids on mount
+    loadAuctions(cachedItems.length === 0);
+
+    if (isTestEnvironment()) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const intervalId = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadAuctions(false);
+      }
+    }, 10000);
+
+    const handleRefreshOnFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadAuctions(false);
+      }
+    };
+    window.addEventListener('focus', handleRefreshOnFocus);
+    document.addEventListener('visibilitychange', handleRefreshOnFocus);
+
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleRefreshOnFocus);
+      document.removeEventListener('visibilitychange', handleRefreshOnFocus);
     };
   }, [dispatch, reduxStore]);
 
@@ -719,29 +788,23 @@ export function AuctionDiscoveryPage() {
                             {/* Status Badge */}
                             <div className="absolute top-4 left-4">
                               {isLive && (
-                                <Badge className="gap-1.5 px-3 py-1 bg-[#1b1c1a]/90 backdrop-blur-md text-white border-0 text-[11px] font-bold uppercase tracking-wider">
+                                <span className="inline-flex items-center rounded-full gap-1.5 px-3 py-1 bg-[#1b1c1a]/90 backdrop-blur-md text-white text-[11px] font-bold uppercase tracking-wider shadow-sm">
                                   <span
                                     aria-hidden="true"
                                     className="w-1.5 h-1.5 rounded-full bg-[#F97316] animate-pulse"
                                   />
                                   Đang diễn ra
-                                </Badge>
+                                </span>
                               )}
                               {isUpcoming && (
-                                <Badge
-                                  variant="secondary"
-                                  className="px-3 py-1 bg-white/95 backdrop-blur-md text-[#1b1c1a] text-[11px] font-bold uppercase tracking-wider shadow-sm border border-[#1b1c1a]/10"
-                                >
+                                <span className="inline-flex items-center rounded-full px-3 py-1 bg-white/95 backdrop-blur-md text-[#1b1c1a] text-[11px] font-bold uppercase tracking-wider shadow-sm border border-[#1b1c1a]/10">
                                   Sắp mở
-                                </Badge>
+                                </span>
                               )}
                               {status === 'ENDED' && (
-                                <Badge
-                                  variant="outline"
-                                  className="px-3 py-1 bg-[#1b1c1a]/80 backdrop-blur-md text-white/95 border-0 text-[11px] font-bold uppercase tracking-wider"
-                                >
+                                <span className="inline-flex items-center rounded-full px-3 py-1 bg-[#1b1c1a]/85 backdrop-blur-md text-white text-[11px] font-bold uppercase tracking-wider shadow-sm">
                                   Đã kết thúc
-                                </Badge>
+                                </span>
                               )}
                             </div>
 
@@ -757,7 +820,7 @@ export function AuctionDiscoveryPage() {
                             <div>
                               <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#52525B]">
                                 <span>{item.category || 'Đấu giá tuyển chọn'}</span>
-                                <span className="tabular-nums">{item.bidCount || 0} lượt đặt</span>
+                                <span className="tabular-nums">{item.bidCount ?? item.bid_count ?? 0} lượt đặt</span>
                               </div>
                               <h2 className="mt-2 text-lg font-extrabold text-[#1b1c1a] leading-snug line-clamp-2 group-hover:text-[#C2410C] transition-colors">
                                 {title}

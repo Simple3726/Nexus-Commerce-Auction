@@ -130,9 +130,9 @@ class AuctionCertificateTest {
         assertThat(auction.getCertificate()).isNotNull();
         assertThat(auction.getCertificate().certificateCode()).isEqualTo("NX-CERT-LIFECYCLE");
 
-        // 1. Đặt giá kèm anti-sniping trong window 5 phút
+        // 1. Đặt giá kèm anti-sniping trong window 30 giây cuối
         UUID bidder1 = UUID.randomUUID();
-        var bidPlaced = auction.placeBid(bidder1, new BigDecimal("11000000"), endTime.minusSeconds(120), true);
+        var bidPlaced = auction.placeBid(bidder1, new BigDecimal("11000000"), endTime.minusSeconds(20), true);
         assertThat(bidPlaced.antiSnipingExtended()).isTrue();
         assertThat(auction.getCertificate()).isNotNull();
         assertThat(auction.getCertificate().certificateCode()).isEqualTo("NX-CERT-LIFECYCLE");
