@@ -272,12 +272,7 @@ describe('CheckoutPage Integration Tests', () => {
     fireEvent.click(applyBtn);
 
     expect(screen.getAllByText('NEXUS10').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Giảm giá voucher')).toBeInTheDocument();
-
-    // Remove voucher
-    const removeBtn = screen.getByRole('button', { name: 'Xóa mã giảm giá' });
-    fireEvent.click(removeBtn);
-    expect(screen.queryByText('Giảm giá voucher')).not.toBeInTheDocument();
+    expect(screen.getByText(/-8\.995\.000 đ/)).toBeInTheDocument();
   });
 
   it('places order directly with COD and transitions to Step 3 with COD badge', async () => {
@@ -498,7 +493,7 @@ describe('CheckoutPage Integration Tests', () => {
 
     await waitFor(() => {
       expect(screen.queryByText(/Xuất kho:/i)).not.toBeInTheDocument();
-      expect(screen.getByText('0.5 kg')).toBeInTheDocument();
+      expect(screen.queryByText('0.5 kg')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });
 

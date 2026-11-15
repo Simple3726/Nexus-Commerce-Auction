@@ -13,6 +13,8 @@ import { getAccessToken, getRefreshToken } from '../../api/client';
 import { calculateParcelMetrics } from '../../api/shipping';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
+import { calculateVoucherDiscount } from '../../utils/vouchers';
+import { resolveSellerInfo } from '../../utils/seller';
 import { navigate } from '../../utils/navigation';
 import { Button } from '../ui';
 
@@ -333,6 +335,16 @@ export const CheckoutStepForm = ({
     }
   });
 
+  const [appliedVouchersByStore] = useState(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_store_vouchers');
+      return saved ? JSON.parse(saved) || {} : {};
+    } catch {
+      return {};
+    }
+  });
+
   // Active delivery options: use real carrier quotes from commerce-service
   const availableDeliveryOptions = useMemo(() => {
     if (Array.isArray(shippingOptions) && shippingOptions.length > 0) {
@@ -375,14 +387,43 @@ export const CheckoutStepForm = ({
       ? Number(checkoutSession.shippingFee)
       : Number(activeDelivery?.price ?? 0);
 
-  const localDiscountAmount = useMemo(() => {
-    if (!appliedVoucher) return 0;
+  const globalDiscountAmount = useMemo(() => {
+    if (!appliedVoucher || subtotal <= 0) return 0;
     if (appliedVoucher.type === 'percentage') {
       const raw = subtotal * (appliedVoucher.rate || 0);
       return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
     }
     return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
   }, [appliedVoucher, subtotal]);
+
+  const storeVoucherDiscount = useMemo(() => {
+    if (!appliedVouchersByStore || !Array.isArray(items) || items.length === 0 || subtotal <= 0) return 0;
+    const subtotalByStore = new Map();
+    items.forEach((item) => {
+      const sellerId = String(item?.sellerId || item?.seller_id || '').trim();
+      const explicitStoreName = String(item?.storeName || item?.store_name || item?.sellerName || '').trim();
+      const resolved = resolveSellerInfo({
+        seller_id: sellerId || undefined,
+        storeName: explicitStoreName || undefined,
+      });
+      const storeName = explicitStoreName || resolved?.name || 'Cửa hàng Nexus';
+      const storeKey = sellerId || `store:${storeName.toLowerCase()}`;
+      const lineTotal = (Number(item?.price) || 0) * (Number(item?.quantity) || 1);
+      subtotalByStore.set(storeKey, (subtotalByStore.get(storeKey) || 0) + lineTotal);
+    });
+
+    let totalStoreDiscount = 0;
+    subtotalByStore.forEach((storeSubtotal, storeKey) => {
+      const voucher = appliedVouchersByStore[storeKey];
+      if (!voucher || storeSubtotal <= 0) return;
+      totalStoreDiscount += Math.min(calculateVoucherDiscount(voucher, storeSubtotal), storeSubtotal);
+    });
+    return Math.min(totalStoreDiscount, subtotal);
+  }, [appliedVouchersByStore, items, subtotal]);
+
+  const localDiscountAmount = useMemo(() => {
+    return Math.min(globalDiscountAmount + storeVoucherDiscount, subtotal);
+  }, [globalDiscountAmount, storeVoucherDiscount, subtotal]);
 
   const discountAmount =
     checkoutSession?.status === 'CONFIRMED' && Number(checkoutSession?.discountAmount) > 0
@@ -393,12 +434,13 @@ export const CheckoutStepForm = ({
     if (
       checkoutSession?.status === 'CONFIRMED' &&
       Number(checkoutSession?.totalAmount) > 0 &&
-      !appliedVoucher
+      !appliedVoucher &&
+      storeVoucherDiscount === 0
     ) {
       return Number(checkoutSession.totalAmount);
     }
     return Math.max(0, subtotal + shippingFee - discountAmount);
-  }, [checkoutSession, subtotal, shippingFee, discountAmount, appliedVoucher]);
+  }, [checkoutSession, subtotal, shippingFee, discountAmount, appliedVoucher, storeVoucherDiscount]);
 
   const isShippingCalculating =
     shippingQuoteStatus === 'loading' || isInitializingSession;
@@ -642,21 +684,12 @@ export const CheckoutStepForm = ({
                     type="button"
                     onClick={() => onRefreshShippingOptions(addressForm)}
                     disabled={shippingQuoteStatus === 'loading'}
-                    className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="text-xs font-semibold text-[#E46E2E] no-underline hover:opacity-80 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   >
                     <span className="material-symbols-outlined text-[16px]">refresh</span>
                     <span>{shippingQuoteStatus === 'loading' ? 'Đang tính phí...' : 'Cập nhật phí vận chuyển'}</span>
                   </button>
                 )}
-              </div>
-
-              {/* Parcel Metrics Strip */}
-              <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-2.5 flex flex-wrap items-center justify-end gap-2 text-[11px] text-neutral-600">
-                <div className="flex items-center gap-2 font-mono text-[11px] text-neutral-700">
-                  <span>{resolvedParcelMetrics.weightKgText}</span>
-                  <span className="text-neutral-300">•</span>
-                  <span>{resolvedParcelMetrics.dimensionsText}</span>
-                </div>
               </div>
 
               {shippingQuoteStatus === 'loading' && (
@@ -1018,28 +1051,46 @@ export const CheckoutStepForm = ({
                 ))}
               </div>
 
-              {/* Voucher Promo Code Dropdown Selector */}
-              <div className="pt-3 border-t border-[#E5E5E0]">
-                <VoucherDropdownSelector
-                  subtotal={subtotal}
-                  appliedVoucher={appliedVoucher}
-                  onApplyVoucher={handleApplyVoucher}
-                  onRemoveVoucher={handleRemoveVoucher}
-                  showAppliedPill={true}
-                />
-              </div>
-
-              {/* Cost Breakdown */}
-              <div className="space-y-2.5 pt-4 border-t border-[#E5E5E0] text-xs">
-                <div className="flex justify-between text-[#71717A]">
+              {/* Cost Breakdown (matches ShoppingCartPage summary) */}
+              <div className="space-y-3 pt-4 border-t border-[#E5E5E0] text-xs mb-5">
+                <div className="flex items-center justify-between text-[#71717A]">
                   <span>Tạm tính</span>
-                  <span className="font-medium text-[#222222]">
+                  <span className="font-bold text-[#222222] tabular-nums text-sm">
                     {formatVND(subtotal)}
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-[#71717A]">Phí vận chuyển bảo hiểm</span>
+                {appliedVoucher && (
+                  <div className="flex items-center justify-between text-[#71717A]">
+                    <span>
+                      Mã giảm giá <span>{appliedVoucher.code}</span>
+                    </span>
+                    <span className="font-semibold tabular-nums text-rose-600">
+                      -{formatVND(globalDiscountAmount)}
+                    </span>
+                  </div>
+                )}
+
+                {storeVoucherDiscount > 0 && (
+                  <div className="flex items-center justify-between text-[#71717A]">
+                    <span>Voucher cửa hàng</span>
+                    <span className="font-semibold tabular-nums text-rose-600">
+                      -{formatVND(storeVoucherDiscount)}
+                    </span>
+                  </div>
+                )}
+
+                {!appliedVoucher && storeVoucherDiscount === 0 && discountAmount > 0 && (
+                  <div className="flex items-center justify-between text-[#71717A]">
+                    <span>Giảm giá voucher</span>
+                    <span className="font-semibold tabular-nums text-rose-600">
+                      -{formatVND(discountAmount)}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[#71717A]">
+                  <span>Phí vận chuyển bảo hiểm</span>
                   {isShippingCalculating ? (
                     <span className="text-amber-600 font-medium flex items-center gap-1 text-[11px]">
                       <span className="material-symbols-outlined text-[13px] animate-spin">progress_activity</span>
@@ -1053,37 +1104,44 @@ export const CheckoutStepForm = ({
                       Chưa lấy được cước
                     </span>
                   ) : shippingFee > 0 ? (
-                    <span className="font-semibold text-emerald-600">
+                    <span className="font-semibold text-emerald-600 tabular-nums">
                       {formatVND(shippingFee)}
                     </span>
                   ) : (
                     <span className="font-semibold text-emerald-600">0 đ (Miễn phí)</span>
                   )}
                 </div>
+              </div>
 
-                {discountAmount > 0 && (
-                  <div className="flex justify-between text-rose-600 font-semibold">
-                    <span>Giảm giá voucher</span>
-                    <span className="font-semibold text-rose-600">-{formatVND(discountAmount)}</span>
-                  </div>
-                )}
+              {/* Voucher Promo Code Dropdown Selector */}
+              <div className="pt-4 border-t border-[#E5E5E0] mb-5">
+                <VoucherDropdownSelector
+                  subtotal={subtotal}
+                  appliedVoucher={appliedVoucher}
+                  onApplyVoucher={handleApplyVoucher}
+                  onRemoveVoucher={handleRemoveVoucher}
+                  showAppliedPill={false}
+                />
+              </div>
 
-                <div className="pt-3 border-t border-[#E5E5E0] flex justify-between items-baseline">
-                  <div>
-                    <span className="text-sm font-bold text-[#222222] block">Tổng thanh toán</span>
-                    <span className="text-[10px] text-neutral-400 font-normal">Đã bao gồm thuế & bảo vệ ký quỹ</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xl sm:text-2xl font-extrabold text-[#E46E2E]">
-                      {isShippingCalculating ? (
-                        <span className="text-sm font-medium text-amber-600 animate-pulse">Đang tính tổng...</span>
-                      ) : !hasRealShippingQuote ? (
-                        <span className="text-sm font-medium text-neutral-400">Chưa có cước phí</span>
-                      ) : (
-                        formatVND(totalAmount)
-                      )}
-                    </span>
-                  </div>
+              {/* Total Payment Due */}
+              <div className="pt-4 border-t border-[#E5E5E0] flex justify-between items-baseline">
+                <div>
+                  <span className="text-xs uppercase font-bold text-[#71717A] tracking-wider block">
+                    Tổng thanh toán
+                  </span>
+                  <span className="text-[11px] text-[#71717A]">Đã bao gồm thuế & bảo vệ ký quỹ</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
+                    {isShippingCalculating ? (
+                      <span className="text-sm font-medium text-amber-600 animate-pulse">Đang tính tổng...</span>
+                    ) : !hasRealShippingQuote ? (
+                      <span className="text-sm font-medium text-neutral-400">Chưa có cước phí</span>
+                    ) : (
+                      formatVND(totalAmount)
+                    )}
+                  </span>
                 </div>
               </div>
 
