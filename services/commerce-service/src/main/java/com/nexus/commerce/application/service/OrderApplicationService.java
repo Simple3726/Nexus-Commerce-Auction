@@ -85,6 +85,7 @@ public class OrderApplicationService {
     public void setDisputeRepository(DisputeJpaRepository disputeRepository) {
         this.disputeRepository = disputeRepository;
     }
+
     public OrderResponse placeOrder(UUID buyerId, CreateOrderRequest request) {
         return placeOrder(buyerId, request, "127.0.0.1");
     }
@@ -106,10 +107,7 @@ public class OrderApplicationService {
                 ? request.paymentMethod().trim().toUpperCase()
                 : "COD";
 
-        if (!"COD".equals(paymentMethod)
-                && !"VNPAY".equals(paymentMethod)
-                && !"QR_PAY".equals(paymentMethod)
-                && !"WALLET".equals(paymentMethod)) {
+        if (!"COD".equals(paymentMethod) && !"VNPAY".equals(paymentMethod) && !"QR_PAY".equals(paymentMethod) && !"WALLET".equals(paymentMethod)) {
             throw new BusinessException(CommerceErrorCode.INVALID_PAYMENT_METHOD,
                     "Unsupported payment method: " + request.paymentMethod());
         }
@@ -416,56 +414,7 @@ public class OrderApplicationService {
 
         // 9. Post-Commit Payment Initiation (OUTSIDE DB Transaction & Lock)
         String paymentUrl = null;
-        if ("WALLET".equals(paymentMethod)) {
-            if (userWalletClientPort == null) {
-                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
-                        "Dịch vụ Ví NEXUS tạm thời không khả dụng.");
-            }
-            UserWalletClientPort.WalletDebitResult debit = userWalletClientPort.debitBuyerWallet(
-                    buyerId,
-                    savedOrder.getTotalAmount(),
-                    savedOrder.getOrderId(),
-                    savedOrder.getOrderNumber()
-            );
-            Instant paidAt = Instant.now();
-            final Order orderToPay = savedOrder;
-            savedOrder = transactionTemplate.execute(status -> {
-                orderToPay.setStatus(OrderStatus.PAID);
-                orderToPay.setPaidAt(paidAt);
-                orderToPay.setUpdatedAt(paidAt);
-                Order updated = orderRepository.save(orderToPay);
-
-                orderStatusHistoryRepository.save(OrderStatusHistory.builder()
-                        .historyId(UUID.randomUUID())
-                        .orderId(updated.getOrderId())
-                        .oldStatus(OrderStatus.PENDING_PAYMENT.name())
-                        .newStatus(OrderStatus.PAID.name())
-                        .changedBy(buyerId)
-                        .changedAt(paidAt)
-                        .note("Thanh toán thành công qua Ví NEXUS (Mã GD: " + debit.transactionId() + ")")
-                        .build());
-
-                if (paymentRepository != null) {
-                    paymentRepository.save(Payment.builder()
-                            .paymentId(UUID.randomUUID())
-                            .orderId(updated.getOrderId())
-                            .provider("WALLET")
-                            .method("WALLET")
-                            .attemptNo(1)
-                            .status(PaymentStatus.SUCCEEDED)
-                            .amount(updated.getTotalAmount())
-                            .currency(updated.getCurrency() != null ? updated.getCurrency() : "VND")
-                            .providerRef(debit.transactionId())
-                            .idempotencyKey("wallet-" + updated.getOrderId())
-                            .paidAt(paidAt)
-                            .createdAt(paidAt)
-                            .updatedAt(paidAt)
-                            .build());
-                }
-
-                return updated;
-            });
-        } else if ("VNPAY".equals(paymentMethod) || "QR_PAY".equals(paymentMethod)) {
+        if ("VNPAY".equals(paymentMethod) || "QR_PAY".equals(paymentMethod)) {
             try {
                 PaymentSessionResult paymentSession = paymentApplicationService.initiatePayment(
                         savedOrder, clientIp, paymentMethod

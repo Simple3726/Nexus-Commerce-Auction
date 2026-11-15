@@ -10,12 +10,4 @@ public interface UserWalletClientPort {
     WalletEscrowResult creditSeller(UUID sellerId, BigDecimal amount, String referenceId, String description);
 
     WalletEscrowResult refundBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description);
-
-    WalletDebitResult debitBuyerWallet(UUID buyerId, BigDecimal amount, UUID orderId, String orderNumber);
-
-    record WalletDebitResult(
-            String transactionId,
-            BigDecimal availableBalance,
-            String status
-    ) {}
 }

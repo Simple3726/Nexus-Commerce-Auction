@@ -192,15 +192,4 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
                 Instant.now()
         );
     }
-
-    @Override
-    public WalletDebitResult debitBuyerWallet(UUID buyerId, BigDecimal amount, UUID orderId, String orderNumber) {
-        String description = "Thanh toán đơn hàng #" + (orderNumber != null ? orderNumber : orderId) + " qua Ví NEXUS";
-        WalletEscrowResult result = debitBuyer(buyerId, amount, orderId != null ? orderId.toString() : null, description);
-        return new WalletDebitResult(
-                result != null && result.transactionId() != null ? result.transactionId().toString() : null,
-                result != null && result.availableBalance() != null ? result.availableBalance() : BigDecimal.ZERO,
-                result != null && result.status() != null ? result.status() : "COMPLETED"
-        );
-    }
 }
