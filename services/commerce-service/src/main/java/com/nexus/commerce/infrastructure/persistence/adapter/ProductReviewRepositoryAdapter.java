@@ -124,6 +124,8 @@ public class ProductReviewRepositoryAdapter implements ProductReviewRepository {
                 .comment(domain.getComment())
                 .imageUrls(domain.getImageUrls() != null ? new ArrayList<>(domain.getImageUrls()) : new ArrayList<>())
                 .createdAt(domain.getCreatedAt())
+                .sellerReply(domain.getSellerReply())
+                .sellerRepliedAt(domain.getSellerRepliedAt())
                 .build();
     }
 
@@ -140,6 +142,8 @@ public class ProductReviewRepositoryAdapter implements ProductReviewRepository {
                 .comment(entity.getComment())
                 .imageUrls(entity.getImageUrls() != null ? new ArrayList<>(entity.getImageUrls()) : new ArrayList<>())
                 .createdAt(entity.getCreatedAt())
+                .sellerReply(entity.getSellerReply())
+                .sellerRepliedAt(entity.getSellerRepliedAt())
                 .build();
     }
 }

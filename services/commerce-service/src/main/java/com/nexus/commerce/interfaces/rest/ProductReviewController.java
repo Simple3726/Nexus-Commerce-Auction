@@ -1,6 +1,7 @@
 package com.nexus.commerce.interfaces.rest;
 
 import com.nexus.commerce.application.dto.request.CreateReviewRequest;
+import com.nexus.commerce.application.dto.request.ReplyReviewRequest;
 import com.nexus.commerce.application.dto.response.ProductReviewListResponse;
 import com.nexus.commerce.application.dto.response.ProductReviewResponse;
 import com.nexus.commerce.application.dto.response.ProductReviewSummaryResponse;
@@ -80,6 +81,21 @@ public class ProductReviewController {
         return ApiResponse.ok(response, traceId());
     }
 
+    @PostMapping("/api/v1/reviews/{reviewId}/reply")
+    @Operation(summary = "Reply to product review", description = "Seller replies to a buyer's review for their product")
+    public ApiResponse<ProductReviewResponse> replyToReview(
+            @PathVariable UUID reviewId,
+            @Valid @RequestBody ReplyReviewRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole,
+            Authentication auth
+    ) {
+        requireSeller(auth, headerRole);
+        UUID sellerId = resolveSellerId(auth, headerUserId);
+        ProductReviewResponse response = reviewApplicationService.replyToReview(sellerId, reviewId, request);
+        return ApiResponse.ok("Phản hồi đánh giá thành công", response, traceId());
+    }
+
     private void requireBuyer(Authentication auth, String headerRole) {
         if (auth != null && auth.getPrincipal() instanceof Jwt) {
             if (!CurrentUser.isBuyer(auth)) {
@@ -109,6 +125,37 @@ public class ProductReviewController {
         }
         throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY,
                 "Authentication required for review operations");
+    }
+
+    private void requireSeller(Authentication auth, String headerRole) {
+        if (auth != null && auth.getPrincipal() instanceof Jwt) {
+            if (!CurrentUser.isSeller(auth)) {
+                throw new BusinessException(CommerceErrorCode.FORBIDDEN_SELLER_ONLY,
+                        "Only SELLER role is authorized for review replies");
+            }
+            return;
+        }
+        if (headerRole != null && !headerRole.isBlank() && !"SELLER".equalsIgnoreCase(headerRole.trim())) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_SELLER_ONLY,
+                    "Only SELLER role is authorized for review replies");
+        }
+    }
+
+    private UUID resolveSellerId(Authentication auth, String headerUserId) {
+        if (auth != null && auth.getPrincipal() instanceof Jwt) {
+            return CurrentUser.id(auth);
+        }
+        if (headerUserId != null && !headerUserId.isBlank()) {
+            try {
+                return UUID.fromString(headerUserId.trim());
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        if (auth != null && CurrentUser.isSeller(auth)) {
+            return CurrentUser.id(auth);
+        }
+        throw new BusinessException(CommerceErrorCode.FORBIDDEN_SELLER_ONLY,
+                "Authentication required for seller review reply operations");
     }
 
     private String traceId() {
