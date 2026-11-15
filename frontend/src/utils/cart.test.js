@@ -291,7 +291,7 @@ describe('Cart Persistence & Management Utility', () => {
       expect(getUnselectedCartKeys()).toContain('prod-b_sku-b');
     });
 
-    it('buyNowSingleProduct creates a BUY_NOW checkout selection without wiping other cart items', async () => {
+    it('buyNowSingleProduct creates a BUY_NOW checkout selection without adding to local cart', async () => {
       addToCart({ id: 'prod-other', name: 'Other Item', price: 50000 }, 2);
       const updated = await buyNowSingleProduct(
         { id: 'prod-now', name: 'Buy Now Item', price: 300000 },
@@ -299,11 +299,29 @@ describe('Cart Persistence & Management Utility', () => {
         { variantId: 'SKU-NOW' }
       );
 
-      expect(updated).toHaveLength(2);
+      expect(updated).toHaveLength(1);
+      expect(updated[0].id).toBe('prod-other');
       const selection = getCheckoutSelection();
       expect(selection).not.toBeNull();
       expect(selection.mode).toBe('BUY_NOW');
       expect(selection.selectedKeys).toEqual(['prod-now_SKU-NOW']);
+      expect(selection.items[0].quantity).toBe(1);
+    });
+
+    it('buyNowSingleProduct uses exact selected quantity from product page instead of adding to existing cart quantity', async () => {
+      addToCart({ id: 'prod-dup', name: 'Existing Cart Item', price: 250000 }, 2, { variantId: 'SKU-DUP' });
+      const updated = await buyNowSingleProduct(
+        { id: 'prod-dup', name: 'Existing Cart Item', price: 250000 },
+        1,
+        { variantId: 'SKU-DUP' }
+      );
+
+      expect(updated).toHaveLength(1);
+      expect(updated[0].quantity).toBe(2);
+      const selection = getCheckoutSelection();
+      expect(selection.mode).toBe('BUY_NOW');
+      expect(selection.items).toHaveLength(1);
+      expect(selection.items[0].quantity).toBe(1);
     });
   });
 });

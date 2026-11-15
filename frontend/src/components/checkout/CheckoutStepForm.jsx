@@ -1069,13 +1069,18 @@ export const CheckoutStepForm = ({
                           </p>
                         )}
                         <p className="text-[11px] text-[#71717A]">
-                          SL: {item.quantity} • {formatVND(Number(item.price) || 0)}
+                          Số lượng: {item.quantity}
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-[#222222] whitespace-nowrap">
-                      {formatVND((Number(item.price) || 0) * (Number(item.quantity) || 1))}
-                    </span>
+                    <div className="text-right shrink-0">
+                      <p className="text-[11px] text-[#71717A] whitespace-nowrap tabular-nums">
+                        {formatVND(Number(item.price) || 0)}
+                      </p>
+                      <p className="text-xs font-bold text-[#222222] whitespace-nowrap tabular-nums mt-0.5">
+                        {formatVND((Number(item.price) || 0) * (Number(item.quantity) || 1))}
+                      </p>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1119,7 +1124,7 @@ export const CheckoutStepForm = ({
                 )}
 
                 <div className="flex items-center justify-between text-[#71717A]">
-                  <span>Phí vận chuyển bảo hiểm</span>
+                  <span>Phí vận chuyển</span>
                   {isShippingCalculating ? (
                     <span className="text-amber-600 font-medium flex items-center gap-1 text-[11px]">
                       <span className="material-symbols-outlined text-[13px] animate-spin">progress_activity</span>
@@ -1133,7 +1138,7 @@ export const CheckoutStepForm = ({
                       Chưa lấy được cước
                     </span>
                   ) : shippingFee > 0 ? (
-                    <span className="font-semibold text-emerald-600 tabular-nums">
+                    <span className="font-semibold text-[#222222] tabular-nums">
                       {formatVND(shippingFee)}
                     </span>
                   ) : (

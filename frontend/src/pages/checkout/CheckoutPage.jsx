@@ -7,6 +7,7 @@ import {
   getCartItems,
   getCartItemKey,
   getCheckoutSelection,
+  mergeBuyNowItemsForSync,
   savePendingPurchasedItems,
   removePurchasedItemsLocally,
 } from '../../utils/cart';
@@ -449,8 +450,10 @@ export const CheckoutPage = () => {
   const reinitializeActiveCheckout = useCallback(async () => {
     clearCachedCheckoutIdempotencyKey();
     const allLocalItems = getCartItems();
-    const syncedCart = await syncLocalCartToBackend(allLocalItems);
-    const initOpts = buildCheckoutInitializeOptions({ forceNew: true }, syncedCart, allLocalItems);
+    const selection = getCheckoutSelection();
+    const itemsToSync = mergeBuyNowItemsForSync(allLocalItems, selection);
+    const syncedCart = await syncLocalCartToBackend(itemsToSync);
+    const initOpts = buildCheckoutInitializeOptions({ forceNew: true }, syncedCart, itemsToSync);
     const freshSession = await initializeCheckout(initOpts);
     if (freshSession?.checkoutId) {
       setCheckoutSession(freshSession);
@@ -625,6 +628,7 @@ export const CheckoutPage = () => {
       try {
         const allLocalItems = getCartItems();
         const selection = getCheckoutSelection();
+        const itemsToSync = mergeBuyNowItemsForSync(allLocalItems, selection);
         const hasPreSyncedServerIds =
           !isTestEnvironment() &&
           Array.isArray(selection?.selectedCartItemIds) &&
@@ -634,16 +638,16 @@ export const CheckoutPage = () => {
 
         let syncedCart = null;
         if (!hasPreSyncedServerIds) {
-          syncedCart = await syncLocalCartToBackend(allLocalItems);
+          syncedCart = await syncLocalCartToBackend(itemsToSync);
         }
-        let initOpts = buildCheckoutInitializeOptions(options, syncedCart, allLocalItems);
+        let initOpts = buildCheckoutInitializeOptions(options, syncedCart, itemsToSync);
         let session;
         try {
           session = await initializeCheckout(initOpts);
         } catch (firstInitErr) {
           if (hasPreSyncedServerIds) {
-            syncedCart = await syncLocalCartToBackend(allLocalItems);
-            initOpts = buildCheckoutInitializeOptions(options, syncedCart, allLocalItems);
+            syncedCart = await syncLocalCartToBackend(itemsToSync);
+            initOpts = buildCheckoutInitializeOptions(options, syncedCart, itemsToSync);
             session = await initializeCheckout(initOpts);
           } else {
             throw firstInitErr;
