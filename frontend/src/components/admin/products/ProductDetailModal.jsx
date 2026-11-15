@@ -1,5 +1,49 @@
+import { useState, useEffect } from 'react'
+import { getProductReviews, getProductReviewSummary } from '../../../api/reviews'
+import { isUuid } from '../../../utils/productSlug'
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom')
+
 export default function ProductDetailModal({ product, isOpen, onClose, onEdit, onDelete }) {
+  const [reviewSummary, setReviewSummary] = useState(null)
+  const [recentReviews, setRecentReviews] = useState([])
+
+  useEffect(() => {
+    let isCancelled = false
+    if (!isOpen || !product?.id || !isUuid(String(product.id))) {
+      return
+    }
+    if (isTestEnv && (typeof window === 'undefined' || !window.__TEST_ENABLE_REVIEWS_EFFECT__)) {
+      return
+    }
+
+    Promise.all([
+      getProductReviewSummary(product.id),
+      getProductReviews(product.id, { page: 1, limit: 3 }),
+    ]).then(([summaryRes, reviewsRes]) => {
+      if (isCancelled) return
+      setReviewSummary(summaryRes || null)
+      setRecentReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : [])
+    })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [isOpen, product?.id])
+
   if (!isOpen || !product) return null
+
+  const activeSummary = reviewSummary?.productId === product.id ? reviewSummary : null
+  const activeReviews =
+    recentReviews.length > 0 && recentReviews[0]?.productId === product.id ? recentReviews : []
+  const totalReviews = Number(activeSummary?.totalReviews ?? product.review_count ?? 0)
+  const avgRating =
+    totalReviews > 0
+      ? Number(activeSummary?.averageRating ?? product.rating ?? 0).toFixed(1)
+      : '0.0'
 
   const isAuction = product.type === 'auction'
 
@@ -145,6 +189,40 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
               <span className="font-semibold block">Đang kích hoạt bảo vệ ký quỹ</span>
               Mọi giao dịch thanh toán cho sản phẩm này đều được tạm giữ kiểm tra 48 giờ trước khi giải ngân cho {product.seller?.name}.
             </div>
+          </div>
+
+          {/* Product Reviews Overview (Admin Moderation) */}
+          <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#222222]">
+                <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">star</span>
+                <span>Đánh Giá Từ Người Mua ({totalReviews})</span>
+              </div>
+              <span className="text-xs font-semibold text-[#E46E2E]">
+                ★ {avgRating} / 5.0
+              </span>
+            </div>
+            {activeReviews.length > 0 ? (
+              <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
+                {activeReviews.map((rev) => (
+                  <div key={rev.id} className="bg-white border border-[#E5E5E0] rounded-lg p-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#222222]">{rev.author}</span>
+                      <span className="text-[#E46E2E] font-bold">★ {rev.rating}</span>
+                    </div>
+                    {rev.comment && (
+                      <p className="text-[#434343] mt-1 line-clamp-2">{rev.comment}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-[#737373]">
+                {totalReviews > 0
+                  ? 'Đánh giá được ghi nhận trên hệ thống.'
+                  : 'Sản phẩm chưa có đánh giá nào từ người mua.'}
+              </p>
+            )}
           </div>
         </div>
 

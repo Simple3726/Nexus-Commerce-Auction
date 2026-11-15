@@ -129,7 +129,7 @@ describe('ProductStoreBanner Component', () => {
     expect(pushStateSpy).toHaveBeenCalledWith(
       {},
       '',
-      expect.stringContaining('/products?sellerId=usr-1234')
+      expect.stringContaining('/stores/usr-1234')
     );
   });
 
@@ -208,9 +208,104 @@ describe('ProductStoreBanner Component', () => {
 
     expect(getSellerInfoSpy).toHaveBeenCalledWith(productId);
     expect(screen.getByText('MV')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('0.0 (0 đánh giá)')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
     expect(screen.getByText('Trong 24h')).toBeInTheDocument();
+  });
+
+  it('renders average rating and total reviews without star icon', () => {
+    render(
+      <ProductStoreBanner
+        product={{ id: 'prod-1', name: 'Test Product' }}
+        initialSellerData={{
+          store: {
+            id: 'store-1',
+            name: 'Mai Văn Khánh Official Store',
+            totalProducts: 70,
+            rating: { averageRating: 4.9, totalReviews: 145 },
+          },
+          seller: { id: 'seller-1', name: 'Mai Văn Khánh' },
+        }}
+      />
+    );
+
+    expect(screen.getByText('4.9 (145 đánh giá)')).toBeInTheDocument();
+    expect(screen.queryByText(/\bsao\b/i)).not.toBeInTheDocument();
+    expect(screen.getByText('70')).toBeInTheDocument();
+  });
+
+  it('shows full banner skeleton while fetching seller info instead of flashing fallback count 1 before 70', async () => {
+    window.__TEST_ENABLE_STORE_BANNER_EFFECT__ = true;
+    const productId = '18f6fc85-5060-4e71-bfec-7754443e1922';
+
+    let resolveSellerInfo;
+    const pendingPromise = new Promise((resolve) => {
+      resolveSellerInfo = resolve;
+    });
+    vi.spyOn(catalogApi, 'getProductSellerInfo').mockReturnValue(pendingPromise);
+
+    const product = {
+      id: productId,
+      name: 'Bàn phím cơ Keychron Q1 Pro',
+      seller_name: 'Mai Văn Khánh Official Store',
+    };
+
+    render(<ProductStoreBanner product={product} productId={productId} />);
+
+    // While loading, skeleton is shown and fallback "1" is NOT rendered
+    expect(screen.getByTestId('product-store-banner-skeleton')).toBeInTheDocument();
+    expect(screen.queryByText('1')).not.toBeInTheDocument();
+
+    resolveSellerInfo({
+      seller: {
+        id: 'seller-mvk',
+        name: 'Mai Văn Khánh',
+        avatar: null,
+      },
+      store: {
+        id: 'store-mvk',
+        name: 'Mai Văn Khánh Official Store',
+        totalProducts: 70,
+        rating: { averageRating: 0, totalReviews: 0 },
+        responseRate: 100,
+        responseTime: 'Trong 24h',
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('70')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('product-store-banner-skeleton')).not.toBeInTheDocument();
+    expect(screen.queryByText('1')).not.toBeInTheDocument();
+  });
+
+  it('renders immediately without skeleton or fetch when initialSellerData is provided', () => {
+    window.__TEST_ENABLE_STORE_BANNER_EFFECT__ = true;
+    const productId = '18f6fc85-5060-4e71-bfec-7754443e1922';
+    const getSellerInfoSpy = vi.spyOn(catalogApi, 'getProductSellerInfo');
+
+    render(
+      <ProductStoreBanner
+        product={{ id: productId, name: 'Keychron Q1 Pro' }}
+        productId={productId}
+        initialSellerData={{
+          seller: { id: 'seller-mvk', name: 'Mai Văn Khánh', avatar: null },
+          store: {
+            id: 'store-mvk',
+            name: 'Mai Văn Khánh Official Store',
+            totalProducts: 70,
+            rating: { averageRating: 0, totalReviews: 0 },
+            responseRate: 100,
+            responseTime: 'Trong 24h',
+          },
+        }}
+      />
+    );
+
+    expect(screen.queryByTestId('product-store-banner-skeleton')).not.toBeInTheDocument();
+    expect(screen.getByText('Mai Văn Khánh Official Store')).toBeInTheDocument();
+    expect(screen.getByText('70')).toBeInTheDocument();
+    expect(getSellerInfoSpy).not.toHaveBeenCalled();
   });
 });

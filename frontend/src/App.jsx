@@ -21,6 +21,7 @@ const AccessDeniedPage = lazy(() => import('./pages/auth/AccessDeniedPage'))
 // Catalog & Shopping (Lazy loaded)
 const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'), 'ProductListPage')
 const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
+const SellerStorePage = lazyNamed(() => import('./pages/store/SellerStorePage'), 'SellerStorePage')
 const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
 const CheckoutPage = lazyNamed(() => import('./pages/checkout/CheckoutPage'), 'CheckoutPage')
 const PaymentResultPage = lazyNamed(() => import('./pages/payment/PaymentResultPage'), 'PaymentResultPage')
@@ -608,6 +609,19 @@ function App() {
     currentPath === '/order-detail'
   ) {
     return <OrderDetailPage />
+  }
+
+  // Seller Store Front Route
+  if (
+    currentPath.startsWith('/stores/') ||
+    currentPath.startsWith('/store/') ||
+    currentPath.startsWith('/shop/') ||
+    currentPath === '/stores' ||
+    currentPath === '/store' ||
+    currentPath === '/shop'
+  ) {
+    const storeId = currentPath.replace(/^\/(?:stores|store|shop)\/?/, '')
+    return <SellerStorePage sellerId={storeId} />
   }
 
   // Product Detail Route

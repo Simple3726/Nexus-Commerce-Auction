@@ -338,6 +338,20 @@ export const CheckoutStepForm = ({
     return [];
   }, [shippingOptions]);
 
+  // Synchronize delivery selection when live backend options are fetched
+  useEffect(() => {
+    if (availableDeliveryOptions.length > 0) {
+      const match = availableDeliveryOptions.find(
+        (d) => d.id === deliveryMethod || d.quoteId === deliveryMethod
+      );
+      if (!match && setDeliveryMethod) {
+        const defaultOpt =
+          availableDeliveryOptions.find((o) => o.isDefault) || availableDeliveryOptions[0];
+        setDeliveryMethod(defaultOpt.id || defaultOpt.quoteId);
+      }
+    }
+  }, [availableDeliveryOptions, deliveryMethod, setDeliveryMethod]);
+
   // Calculations (prefer server checkout session totals when confirmed, fallback to client calculation)
   const localSubtotal = useMemo(() => {
     return items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
@@ -350,7 +364,8 @@ export const CheckoutStepForm = ({
 
   const activeDelivery =
     availableDeliveryOptions.find((d) => d.id === deliveryMethod || d.quoteId === deliveryMethod) ||
-    availableDeliveryOptions[0];
+    availableDeliveryOptions[0] ||
+    null;
 
   const shippingFee =
     checkoutSession?.status === 'CONFIRMED' && checkoutSession?.shippingFee != null
@@ -607,7 +622,7 @@ export const CheckoutStepForm = ({
                   </span>
                   <div>
                     <h2 className="text-base font-bold text-[#222222]">Phương thức vận chuyển</h2>
-                    <p className="text-xs text-[#71717A]">Tất cả kiện hàng đều được niêm phong và bảo hiểm vận chuyển.</p>
+                    <p className="text-xs text-[#71717A]">Biểu phí thời gian thực từ các đơn vị vận chuyển đối tác.</p>
                   </div>
                 </div>
 
@@ -660,7 +675,28 @@ export const CheckoutStepForm = ({
                 </div>
               )}
 
-              {availableDeliveryOptions.length === 0 && shippingQuoteStatus !== 'loading' ? (
+              {shippingQuoteStatus === 'loading' ? (
+                <div className="space-y-2.5 py-2">
+                  <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 bg-neutral-200 rounded w-1/3"></div>
+                      <div className="h-3 bg-neutral-200 rounded w-1/2"></div>
+                    </div>
+                    <div className="h-4 bg-neutral-200 rounded w-16"></div>
+                  </div>
+                  <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 bg-neutral-200 rounded w-1/4"></div>
+                      <div className="h-3 bg-neutral-200 rounded w-2/5"></div>
+                    </div>
+                    <div className="h-4 bg-neutral-200 rounded w-16"></div>
+                  </div>
+                  <p className="text-xs text-neutral-500 text-center flex items-center justify-center gap-1.5 pt-1">
+                    <span className="material-symbols-outlined text-[16px] animate-spin text-[#E46E2E]">progress_activity</span>
+                    <span>Đang tính phí vận chuyển từ máy chủ...</span>
+                  </p>
+                </div>
+              ) : availableDeliveryOptions.length === 0 ? (
                 <div className="p-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-center space-y-2.5">
                   <span className="material-symbols-outlined text-neutral-400 text-2xl">local_shipping</span>
                   <p className="text-xs font-semibold text-neutral-800">Chưa có bảng giá vận chuyển</p>
@@ -695,7 +731,7 @@ export const CheckoutStepForm = ({
                           <input
                             type="radio"
                             name="deliveryMethod"
-                            value={opt.id}
+                            value={opt.id || opt.quoteId}
                             checked={isSelected}
                             onChange={() => handleDeliveryOptionChange(opt)}
                             className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
@@ -709,6 +745,9 @@ export const CheckoutStepForm = ({
                                 </span>
                               )}
                             </div>
+                            {opt.description && (
+                              <p className="text-xs text-[#71717A] mt-1">{opt.description}</p>
+                            )}
                             <p className="text-[11px] text-[#71717A] mt-1 font-medium">
                               Đơn vị vận chuyển: {opt.carrier || opt.carrierName || 'GHN'}
                             </p>
