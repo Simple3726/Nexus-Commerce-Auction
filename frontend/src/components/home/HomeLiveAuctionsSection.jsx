@@ -1,5 +1,13 @@
 import { useState, useEffect } from 'react';
 import { getProducts } from '../../api/catalog';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  setHomeLiveAuctionsCache,
+  CATALOG_TTL_MS,
+} from '../../store';
 
 function formatCountdown(totalSeconds) {
   if (!totalSeconds || totalSeconds <= 0) return 'Đã kết thúc';
@@ -10,15 +18,36 @@ function formatCountdown(totalSeconds) {
 }
 
 export const HomeLiveAuctionsSection = () => {
-  const [auctions, setAuctions] = useState([]);
-  const [secondsLeft, setSecondsLeft] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const cachedAuctions = !isTestEnvironment()
+    ? reduxStore?.getState()?.catalog?.homeLiveAuctions
+    : null;
+  const hasCached = Array.isArray(cachedAuctions);
+
+  const [auctions, setAuctions] = useState(() => (hasCached ? cachedAuctions : []));
+  const [secondsLeft, setSecondsLeft] = useState(() =>
+    hasCached ? cachedAuctions.map((a) => a.endsInSeconds) : []
+  );
+  const [isLoading, setIsLoading] = useState(() => !hasCached);
 
   useEffect(() => {
     let isCancelled = false;
+    const catState = reduxStore?.getState()?.catalog;
+    const isFresh =
+      !isTestEnvironment() &&
+      Array.isArray(catState?.homeLiveAuctions) &&
+      isCacheFresh(catState?.homeLiveAuctionsFetchedAt, CATALOG_TTL_MS);
+
+    if (isFresh) {
+      return () => {
+        isCancelled = true;
+      };
+    }
+
     const fetchLiveAuctions = async () => {
       try {
-        setIsLoading(true);
+        if (!hasCached) setIsLoading(true);
         const res = await getProducts({ isAuction: true, limit: 4 });
         if (!isCancelled && res?.success && Array.isArray(res.data?.items) && res.data.items.length > 0) {
           const mapped = res.data.items.map((item) => ({
@@ -39,6 +68,7 @@ export const HomeLiveAuctionsSection = () => {
           }));
           setAuctions(mapped);
           setSecondsLeft(mapped.map((a) => a.endsInSeconds));
+          dispatch(setHomeLiveAuctionsCache({ mapped, rawItems: res.data.items }));
         } else if (!isCancelled) {
           setAuctions([]);
           setSecondsLeft([]);
@@ -46,8 +76,10 @@ export const HomeLiveAuctionsSection = () => {
       } catch (err) {
         if (!isCancelled) {
           console.warn('Could not load live auctions from catalog-service:', err?.message || err);
-          setAuctions([]);
-          setSecondsLeft([]);
+          if (!hasCached) {
+            setAuctions([]);
+            setSecondsLeft([]);
+          }
         }
       } finally {
         if (!isCancelled) {
@@ -60,7 +92,7 @@ export const HomeLiveAuctionsSection = () => {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [dispatch, reduxStore, hasCached]);
 
   useEffect(() => {
     const timer = setInterval(() => {

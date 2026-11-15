@@ -8,6 +8,19 @@ import {
   CENTRAL_WAREHOUSE,
 } from '../../api/shipping';
 import { getAllActiveVouchers, PRODUCT_VOUCHERS } from '../../utils/vouchers';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  USER_PROFILE_TTL_MS,
+  selectUserProfile,
+  setUserProfile,
+  SHIPPING_GEO_TTL_MS,
+  selectCachedProvinces,
+  selectCachedWardsByProvince,
+  setProvincesCache,
+  setWardsForProvinceCache,
+} from '../../store';
 
 /**
  * Format estimated delivery date (2-3 business days ahead)
@@ -300,42 +313,86 @@ export const ShippingAddressDropdown = ({
   onClose,
   onSelectAddress,
 }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   const [addressChoice, setAddressChoice] = useState('saved'); // 'saved' | 'custom'
 
-  const [provincesList, setProvincesList] = useState(FALLBACK_GHN_PROVINCES);
+  const cachedProvincesEntry = selectCachedProvinces(reduxStore?.getState());
+  const cachedDefaultWardsEntry = selectCachedWardsByProvince(reduxStore?.getState(), 201);
+
+  const [provincesList, setProvincesList] = useState(() =>
+    Array.isArray(cachedProvincesEntry?.items) && cachedProvincesEntry.items.length > 0
+      ? cachedProvincesEntry.items
+      : FALLBACK_GHN_PROVINCES
+  );
   const [province, setProvince] = useState('Hồ Chí Minh');
-  const [wardsList, setWardsList] = useState(() => FALLBACK_GHN_WARDS[201] || []);
+  const [wardsList, setWardsList] = useState(() =>
+    Array.isArray(cachedDefaultWardsEntry?.items) && cachedDefaultWardsEntry.items.length > 0
+      ? cachedDefaultWardsEntry.items
+      : FALLBACK_GHN_WARDS[201] || []
+  );
   const [ward, setWard] = useState('Phường Sài Gòn');
 
   useEffect(() => {
     let active = true;
-    getShippingProvinces()
-      .then((list) => {
-        if (active && Array.isArray(list) && list.length > 0) {
-          setProvincesList(list);
-        }
-      })
-      .catch(() => {});
+    const provCache = selectCachedProvinces(reduxStore?.getState());
+    if (
+      !(
+        Array.isArray(provCache?.items) &&
+        provCache.items.length > 0 &&
+        isCacheFresh(provCache.loadedAt, SHIPPING_GEO_TTL_MS)
+      )
+    ) {
+      getShippingProvinces()
+        .then((list) => {
+          if (active && Array.isArray(list) && list.length > 0) {
+            setProvincesList(list);
+            dispatch(setProvincesCache(list));
+          }
+        })
+        .catch(() => {});
+    }
 
-    getShippingWards(201)
-      .then((wards) => {
-        if (active && Array.isArray(wards) && wards.length > 0) {
-          setWardsList(wards);
-          setWard((prev) => (wards.some((w) => w.name === prev) ? prev : wards[0]?.name || ''));
-        }
-      })
-      .catch(() => {});
+    const wardCache = selectCachedWardsByProvince(reduxStore?.getState(), 201);
+    if (
+      !(
+        Array.isArray(wardCache?.items) &&
+        wardCache.items.length > 0 &&
+        isCacheFresh(wardCache.loadedAt, SHIPPING_GEO_TTL_MS)
+      )
+    ) {
+      getShippingWards(201)
+        .then((wards) => {
+          if (active && Array.isArray(wards) && wards.length > 0) {
+            setWardsList(wards);
+            setWard((prev) => (wards.some((w) => w.name === prev) ? prev : wards[0]?.name || ''));
+            dispatch(setWardsForProvinceCache({ provinceId: 201, items: wards }));
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   const handleProvinceChange = (newProv) => {
     setProvince(newProv);
     const matchedProv =
       provincesList.find((p) => p.name === newProv) || FALLBACK_GHN_PROVINCES[0];
     const provId = matchedProv?.id || 201;
+    const wardCache = selectCachedWardsByProvince(reduxStore?.getState(), provId);
+    if (
+      Array.isArray(wardCache?.items) &&
+      wardCache.items.length > 0 &&
+      isCacheFresh(wardCache.loadedAt, SHIPPING_GEO_TTL_MS)
+    ) {
+      setWardsList(wardCache.items);
+      setWard(wardCache.items[0]?.name || '');
+      return;
+    }
+
     const syncFallback = FALLBACK_GHN_WARDS[provId] || [
       { id: `${provId}01`, name: 'Phường Trung Tâm' },
     ];
@@ -347,6 +404,7 @@ export const ShippingAddressDropdown = ({
         if (Array.isArray(wards) && wards.length > 0) {
           setWardsList(wards);
           setWard(wards[0]?.name || '');
+          dispatch(setWardsForProvinceCache({ provinceId: provId, items: wards }));
         }
       })
       .catch(() => {});
@@ -571,12 +629,17 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
  * Main Shipping & Promotions Section Component
  */
 export const ProductShippingAndPromotions = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   // Destination Address State
   const [shippingAddress, setShippingAddress] = useState(getInitialUserAddress);
 
   // User DB Default Address State
   const [userDbAddress, setUserDbAddress] = useState(() =>
-    resolveUserDbDefaultAddress(null, getStoredAuthUser())
+    resolveUserDbDefaultAddress(
+      selectUserProfile(reduxStore?.getState()),
+      getStoredAuthUser()
+    )
   );
 
   // Dropdown States for Shipping Info Section (No full-screen popup modals!)
@@ -646,13 +709,23 @@ export const ProductShippingAndPromotions = () => {
 
   const deliveryEst = useMemo(() => getEstimatedDelivery(), []);
 
-  // Fetch real user profile from DB/API on mount
+  // Fetch real user profile from DB/API on mount (or reuse Redux profile cache)
   useEffect(() => {
     let isMounted = true;
+    const userState = reduxStore?.getState()?.user;
+    if (userState?.profile && isCacheFresh(userState.profileLoadedAt, USER_PROFILE_TTL_MS)) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
     getUserProfile()
       .then((res) => {
         if (!isMounted) return;
         const profile = res?.data;
+        if (profile) {
+          dispatch(setUserProfile(profile));
+        }
         const authUser = getStoredAuthUser();
         const resolved = resolveUserDbDefaultAddress(profile, authUser);
         setUserDbAddress(resolved);
@@ -668,7 +741,7 @@ export const ProductShippingAndPromotions = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   // Toggle Address Dropdown with auto-flip
   const handleToggleAddressDropdown = () => {

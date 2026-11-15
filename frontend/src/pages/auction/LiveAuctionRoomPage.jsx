@@ -17,6 +17,12 @@ import { getAccessToken, getRefreshToken } from '../../api/client';
 import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
 import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
+import {
+  useDispatch,
+  useStore,
+  selectAuctionById,
+  upsertAuctionDetail,
+} from '../../store';
 
 const AuctionSellerCard = lazy(() =>
   import('../../components/auction/AuctionSellerCard').then((m) => ({
@@ -135,8 +141,14 @@ function easeInOutCubic(t) {
 }
 
 export const LiveAuctionRoomPage = ({ auctionId }) => {
-  const [auction, setAuction] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const [auction, setAuction] = useState(() =>
+    selectAuctionById(reduxStore?.getState(), auctionId)
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => !selectAuctionById(reduxStore?.getState(), auctionId)
+  );
   const [isPlacingBid, setIsPlacingBid] = useState(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
@@ -269,8 +281,17 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   // Fetch auction details (lần tải đầu tiên)
   useEffect(() => {
     let isMounted = true;
+    const cachedAuction = selectAuctionById(reduxStore?.getState(), auctionId);
+
     const fetchDetail = async () => {
-      setIsLoading(true);
+      if (cachedAuction) {
+        await Promise.resolve();
+        if (!isMounted) return;
+        setAuction((prev) => prev || cachedAuction);
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+      }
       const isPreviewMock =
         auctionId === 'preview' ||
         (typeof window !== 'undefined' &&
@@ -289,13 +310,14 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         if (isMounted) {
           if (res?.success && res?.data) {
             setAuction(res.data);
-          } else {
+            dispatch(upsertAuctionDetail(res.data));
+          } else if (!cachedAuction) {
             setAuction(null);
           }
         }
       } catch (err) {
         console.error('Không thể tải chi tiết phiên đấu giá:', err);
-        if (isMounted) {
+        if (isMounted && !cachedAuction) {
           setAuction(null);
         }
       } finally {
@@ -309,7 +331,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     return () => {
       isMounted = false;
     };
-  }, [auctionId]);
+  }, [auctionId, dispatch, reduxStore]);
 
   // Fetch settlement summary khi phiên đấu giá đã kết thúc
   const auctionClosed = isAuctionClosed(auction?.status);

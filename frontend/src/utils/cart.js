@@ -909,6 +909,8 @@ async function buildCartItemFromServerLine(serverItem) {
   };
 }
 
+let inFlightLoadCartPromise = null;
+
 /**
  * Loads the authenticated buyer's cart from commerce-service (GET /api/v1/cart) and
  * mirrors it into local storage, making the database the source of truth.
@@ -920,63 +922,75 @@ async function buildCartItemFromServerLine(serverItem) {
 export async function loadCartFromServer() {
   if (!getAccessToken()) return getCartItems();
 
-  if (pendingDeletePromises.size > 0) {
-    await Promise.allSettled([...pendingDeletePromises]);
+  if (inFlightLoadCartPromise) {
+    return inFlightLoadCartPromise;
   }
 
-  let serverCart;
-  try {
-    serverCart = await getCart();
-  } catch {
-    return getCartItems();
-  }
+  const runLoad = async () => {
+    if (pendingDeletePromises.size > 0) {
+      await Promise.allSettled([...pendingDeletePromises]);
+    }
 
-  const rawServerItems = (serverCart?.items || []).filter((si) => !isRecentlyDeleted(si));
-  if (rawServerItems.length === 0) {
-    saveCartItems([], { action: 'sync' });
-    return [];
-  }
+    let serverCart;
+    try {
+      serverCart = await getCart();
+    } catch {
+      return getCartItems();
+    }
 
-  const localItems = getCartItems();
-  const localByProduct = new Map();
-  localItems.forEach((item) => {
-    const key = String(item.id || '').toLowerCase();
-    if (!localByProduct.has(key)) localByProduct.set(key, []);
-    localByProduct.get(key).push(item);
+    const rawServerItems = (serverCart?.items || []).filter((si) => !isRecentlyDeleted(si));
+    if (rawServerItems.length === 0) {
+      saveCartItems([], { action: 'sync' });
+      return [];
+    }
+
+    const localItems = getCartItems();
+    const localByProduct = new Map();
+    localItems.forEach((item) => {
+      const key = String(item.id || '').toLowerCase();
+      if (!localByProduct.has(key)) localByProduct.set(key, []);
+      localByProduct.get(key).push(item);
+    });
+
+    const items = await Promise.all(
+      rawServerItems.map(async (serverItem) => {
+        const key = String(serverItem.productId || '').toLowerCase();
+        const candidates = localByProduct.get(key) || [];
+        let localMatch = null;
+        if (candidates.length > 0) {
+          const sSkuId = serverItem.skuId ? String(serverItem.skuId).toLowerCase() : '';
+          const sSku = serverItem.sku ? String(serverItem.sku).toLowerCase() : '';
+          const exactIdx = candidates.findIndex((c) => {
+            const cSkuId = c.skuId ? String(c.skuId).toLowerCase() : '';
+            const cSku = String(c.sku || c.variantId || '').toLowerCase();
+            return (sSkuId && cSkuId && sSkuId === cSkuId) || (sSku && cSku && sSku === cSku);
+          });
+          if (exactIdx >= 0) {
+            localMatch = candidates.splice(exactIdx, 1)[0];
+          } else {
+            localMatch = candidates.shift();
+          }
+        }
+        if (!localMatch) return buildCartItemFromServerLine(serverItem);
+
+        return {
+          ...localMatch,
+          serverCartItemId: serverItem.cartItemId,
+          ...(serverItem.skuId ? { skuId: serverItem.skuId } : {}),
+          ...(serverItem.sku ? { sku: serverItem.sku } : {}),
+          quantity: serverItem.quantity,
+          price: Number(serverItem.price) > 0 ? Number(serverItem.price) : localMatch.price,
+        };
+      })
+    );
+
+    saveCartItems(items);
+    return items;
+  };
+
+  inFlightLoadCartPromise = runLoad().finally(() => {
+    inFlightLoadCartPromise = null;
   });
 
-  const items = await Promise.all(
-    rawServerItems.map(async (serverItem) => {
-      const key = String(serverItem.productId || '').toLowerCase();
-      const candidates = localByProduct.get(key) || [];
-      let localMatch = null;
-      if (candidates.length > 0) {
-        const sSkuId = serverItem.skuId ? String(serverItem.skuId).toLowerCase() : '';
-        const sSku = serverItem.sku ? String(serverItem.sku).toLowerCase() : '';
-        const exactIdx = candidates.findIndex((c) => {
-          const cSkuId = c.skuId ? String(c.skuId).toLowerCase() : '';
-          const cSku = String(c.sku || c.variantId || '').toLowerCase();
-          return (sSkuId && cSkuId && sSkuId === cSkuId) || (sSku && cSku && sSku === cSku);
-        });
-        if (exactIdx >= 0) {
-          localMatch = candidates.splice(exactIdx, 1)[0];
-        } else {
-          localMatch = candidates.shift();
-        }
-      }
-      if (!localMatch) return buildCartItemFromServerLine(serverItem);
-
-      return {
-        ...localMatch,
-        serverCartItemId: serverItem.cartItemId,
-        ...(serverItem.skuId ? { skuId: serverItem.skuId } : {}),
-        ...(serverItem.sku ? { sku: serverItem.sku } : {}),
-        quantity: serverItem.quantity,
-        price: Number(serverItem.price) > 0 ? Number(serverItem.price) : localMatch.price,
-      };
-    })
-  );
-
-  saveCartItems(items);
-  return items;
+  return inFlightLoadCartPromise;
 }

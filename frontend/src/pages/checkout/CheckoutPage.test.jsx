@@ -752,4 +752,42 @@ describe('CheckoutPage Integration Tests', () => {
     expect(remaining[0].id).toBe(existingCartItem.id);
     expect(remaining[0].quantity).toBe(2);
   });
+
+  it('shows shipping loading state inside Phương thức vận chuyển and disables payment button while waiting for shipping calculation', async () => {
+    let resolveShipping;
+    vi.spyOn(commerceApi, 'getShippingOptions').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveShipping = resolve;
+        })
+    );
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(typeof resolveShipping).toBe('function');
+      expect(screen.getByText(/Đang tính phí vận chuyển GHN\.\.\./i)).toBeInTheDocument();
+      const loadingSubmitBtn = screen.getByRole('button', { name: /Đang tính phí vận chuyển\.\.\./i });
+      expect(loadingSubmitBtn).toBeDisabled();
+    });
+    expect(screen.queryByText('Chưa có bảng giá vận chuyển')).not.toBeInTheDocument();
+
+    resolveShipping([
+      {
+        id: 'ghn_standard',
+        quoteId: 'QUOTE-GHN-101',
+        carrierCode: 'GHN',
+        carrierName: 'Giao Hàng Nhanh',
+        serviceTypeCode: 'STANDARD',
+        serviceTypeName: 'Tiêu chuẩn',
+        price: 25000,
+        isDefault: true,
+      },
+    ]);
+
+    await waitFor(() => {
+      const enabledBtn = screen.getByRole('button', { name: /Thanh toán qua VNPAY/i });
+      expect(enabledBtn).not.toBeDisabled();
+    });
+  });
 });
