@@ -8,6 +8,7 @@ import {
   getCartItemKey,
   getCheckoutSelection,
   mergeBuyNowItemsForSync,
+  setPendingBuyNowSyncPromise,
   savePendingPurchasedItems,
   removePurchasedItemsLocally,
 } from '../../utils/cart';
@@ -454,19 +455,26 @@ export const CheckoutPage = () => {
     const isBuyNow =
       selection?.mode === 'BUY_NOW' && Array.isArray(selection.items) && selection.items.length > 0;
     const itemsToSync = mergeBuyNowItemsForSync(allLocalItems, selection);
-    const syncedCart = await syncLocalCartToBackend(
-      itemsToSync,
-      isBuyNow ? { replaceServerCart: true } : undefined
-    );
-    const initOpts = buildCheckoutInitializeOptions({ forceNew: true }, syncedCart, itemsToSync);
-    const freshSession = await initializeCheckout(initOpts);
-    if (freshSession?.checkoutId) {
-      setCheckoutSession(freshSession);
-      if (isBuyNow) {
-        syncLocalCartToBackend(allLocalItems, { replaceServerCart: true }).catch(() => {});
+    const run = (async () => {
+      try {
+        const syncedCart = await syncLocalCartToBackend(
+          itemsToSync,
+          isBuyNow ? { replaceServerCart: true } : undefined
+        );
+        const initOpts = buildCheckoutInitializeOptions({ forceNew: true }, syncedCart, itemsToSync);
+        const freshSession = await initializeCheckout(initOpts);
+        if (freshSession?.checkoutId) {
+          setCheckoutSession(freshSession);
+        }
+        return freshSession;
+      } finally {
+        if (isBuyNow) {
+          await syncLocalCartToBackend(allLocalItems, { replaceServerCart: true }).catch(() => {});
+        }
       }
-    }
-    return freshSession;
+    })();
+    if (isBuyNow) setPendingBuyNowSyncPromise(run);
+    return run;
   }, [buildCheckoutInitializeOptions]);
 
   // Query only. Confirmation is intentionally deferred until the buyer submits the order.
@@ -633,67 +641,75 @@ export const CheckoutPage = () => {
       setIsInitializingSession(true);
       setCheckoutError('');
 
-      try {
-        const allLocalItems = getCartItems();
-        const selection = getCheckoutSelection();
-        const isBuyNow =
-          selection?.mode === 'BUY_NOW' && Array.isArray(selection.items) && selection.items.length > 0;
-        const itemsToSync = mergeBuyNowItemsForSync(allLocalItems, selection);
-        const hasPreSyncedServerIds =
-          !isBuyNow &&
-          !isTestEnvironment() &&
-          Array.isArray(selection?.selectedCartItemIds) &&
-          selection.selectedCartItemIds.length > 0 &&
-          selection?.syncedAt &&
-          Date.now() - selection.syncedAt < 30000;
+      const allLocalItems = getCartItems();
+      const selection = getCheckoutSelection();
+      const isBuyNow =
+        selection?.mode === 'BUY_NOW' && Array.isArray(selection.items) && selection.items.length > 0;
 
-        let syncedCart = null;
-        if (!hasPreSyncedServerIds) {
-          syncedCart = await syncLocalCartToBackend(
-            itemsToSync,
-            isBuyNow ? { replaceServerCart: true } : undefined
-          );
-        }
-        let initOpts = buildCheckoutInitializeOptions(options, syncedCart, itemsToSync);
-        let session;
+      const runInit = (async () => {
         try {
-          session = await initializeCheckout(initOpts);
-        } catch (firstInitErr) {
-          if (hasPreSyncedServerIds) {
-            syncedCart = await syncLocalCartToBackend(itemsToSync);
-            initOpts = buildCheckoutInitializeOptions(options, syncedCart, itemsToSync);
-            session = await initializeCheckout(initOpts);
-          } else {
-            throw firstInitErr;
-          }
-        }
-        if (session?.checkoutId) {
-          if (isBuyNow) {
-            syncLocalCartToBackend(allLocalItems, { replaceServerCart: true }).catch(() => {});
-          }
-          setCheckoutSession(session);
+          const itemsToSync = mergeBuyNowItemsForSync(allLocalItems, selection);
+          const hasPreSyncedServerIds =
+            !isBuyNow &&
+            !isTestEnvironment() &&
+            Array.isArray(selection?.selectedCartItemIds) &&
+            selection.selectedCartItemIds.length > 0 &&
+            selection?.syncedAt &&
+            Date.now() - selection.syncedAt < 30000;
 
-          let savedCoupon = null;
+          let syncedCart = null;
+          if (!hasPreSyncedServerIds) {
+            syncedCart = await syncLocalCartToBackend(
+              itemsToSync,
+              isBuyNow ? { replaceServerCart: true } : undefined
+            );
+          }
+          let initOpts = buildCheckoutInitializeOptions(options, syncedCart, itemsToSync);
+          let session;
           try {
-            const rawVoucher = sessionStorage.getItem('nexus_applied_voucher');
-            if (rawVoucher) savedCoupon = JSON.parse(rawVoucher)?.code || null;
-          } catch {
-            // ignore
+            session = await initializeCheckout(initOpts);
+          } catch (firstInitErr) {
+            if (hasPreSyncedServerIds) {
+              syncedCart = await syncLocalCartToBackend(itemsToSync);
+              initOpts = buildCheckoutInitializeOptions(options, syncedCart, itemsToSync);
+              session = await initializeCheckout(initOpts);
+            } else {
+              throw firstInitErr;
+            }
           }
+          if (session?.checkoutId) {
+            if (isBuyNow) {
+              await syncLocalCartToBackend(allLocalItems, { replaceServerCart: true }).catch(() => {});
+            }
+            setCheckoutSession(session);
 
-          const activeAddr = pendingAddressRef.current || selectedAddressRef.current || selectedAddress;
-          if (parcelMetricsReady && activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward)) {
-            await fetchShippingOptions(session.checkoutId, activeAddr, savedCoupon);
+            let savedCoupon = null;
+            try {
+              const rawVoucher = sessionStorage.getItem('nexus_applied_voucher');
+              if (rawVoucher) savedCoupon = JSON.parse(rawVoucher)?.code || null;
+            } catch {
+              // ignore
+            }
+
+            const activeAddr = pendingAddressRef.current || selectedAddressRef.current || selectedAddress;
+            if (parcelMetricsReady && activeAddr && (activeAddr.street || activeAddr.addressLine || activeAddr.city || activeAddr.ward)) {
+              await fetchShippingOptions(session.checkoutId, activeAddr, savedCoupon);
+            }
+          } else {
+            throw new Error('Không nhận được mã phiên thanh toán từ máy chủ.');
           }
-        } else {
-          throw new Error('Không nhận được mã phiên thanh toán từ máy chủ.');
+        } catch (err) {
+          if (isBuyNow) {
+            await syncLocalCartToBackend(allLocalItems, { replaceServerCart: true }).catch(() => {});
+          }
+          console.warn('Backend checkout initialize notice:', err);
+          setCheckoutError(err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng làm mới trang hoặc thử lại.');
+        } finally {
+          setIsInitializingSession(false);
         }
-      } catch (err) {
-        console.warn('Backend checkout initialize notice:', err);
-        setCheckoutError(err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng làm mới trang hoặc thử lại.');
-      } finally {
-        setIsInitializingSession(false);
-      }
+      })();
+      if (isBuyNow) setPendingBuyNowSyncPromise(runInit);
+      await runInit;
     },
     [buildCheckoutInitializeOptions, fetchShippingOptions, parcelMetricsReady, selectedAddress]
   );

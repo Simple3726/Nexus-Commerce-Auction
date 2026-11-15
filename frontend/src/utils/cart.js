@@ -980,6 +980,19 @@ let inFlightLoadCartPromise = null;
  *
  * @returns {Promise<Array>} Cart items
  */
+let pendingBuyNowSyncPromise = null;
+
+export function setPendingBuyNowSyncPromise(promise) {
+  pendingBuyNowSyncPromise = promise || null;
+  if (promise && typeof promise.finally === 'function') {
+    promise.finally(() => {
+      if (pendingBuyNowSyncPromise === promise) {
+        pendingBuyNowSyncPromise = null;
+      }
+    });
+  }
+}
+
 export async function loadCartFromServer() {
   if (!getAccessToken()) return getCartItems();
 
@@ -990,6 +1003,9 @@ export async function loadCartFromServer() {
   const runLoad = async () => {
     if (pendingDeletePromises.size > 0) {
       await Promise.allSettled([...pendingDeletePromises]);
+    }
+    if (pendingBuyNowSyncPromise) {
+      await pendingBuyNowSyncPromise.catch(() => {});
     }
 
     let serverCart;
