@@ -3,18 +3,45 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { PrivateConciergeModal } from '../../components/privatesales/PrivateConciergeModal';
 import { getProducts } from '../../api/catalog';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  setPrivateSaleLotsCache,
+  CATALOG_TTL_MS,
+} from '../../store';
 
 export const PrivateSalesPage = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const cachedLots = !isTestEnvironment()
+    ? reduxStore?.getState()?.catalog?.privateSaleLots
+    : null;
+  const hasCached = Array.isArray(cachedLots);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeLot, setActiveLot] = useState(null);
-  const [lots, setLots] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [lots, setLots] = useState(() => (hasCached ? cachedLots : []));
+  const [isLoading, setIsLoading] = useState(() => !hasCached);
 
   useEffect(() => {
     let isCancelled = false;
+    const catState = reduxStore?.getState()?.catalog;
+    const isFresh =
+      !isTestEnvironment() &&
+      Array.isArray(catState?.privateSaleLots) &&
+      isCacheFresh(catState?.privateSaleLotsFetchedAt, CATALOG_TTL_MS);
+
+    if (isFresh) {
+      return () => {
+        isCancelled = true;
+      };
+    }
+
     const fetchLots = async () => {
       try {
-        setIsLoading(true);
+        if (!hasCached) setIsLoading(true);
         const res = await getProducts({ limit: 6 });
         if (!isCancelled && res?.success && Array.isArray(res.data?.items) && res.data.items.length > 0) {
           const mapped = res.data.items.map((item) => {
@@ -41,11 +68,12 @@ export const PrivateSalesPage = () => {
             };
           });
           setLots(mapped);
+          dispatch(setPrivateSaleLotsCache({ mapped, rawItems: res.data.items }));
         } else if (!isCancelled) {
           setLots([]);
         }
       } catch {
-        if (!isCancelled) {
+        if (!isCancelled && !hasCached) {
           setLots([]);
         }
       } finally {
@@ -59,7 +87,7 @@ export const PrivateSalesPage = () => {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [dispatch, reduxStore, hasCached]);
 
   const handleOpenGeneralInquiry = () => {
     setActiveLot(null);

@@ -14,6 +14,12 @@ import { calculateParcelMetrics, CENTRAL_WAREHOUSE } from '../../api/shipping';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 import { Button } from '../ui';
+import {
+  useDispatch,
+  useStore,
+  selectCachedSavedAddresses,
+  setSavedAddressesCache,
+} from '../../store';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const isMockAddress = (addr) => {
@@ -54,13 +60,22 @@ export const CheckoutStepForm = ({
   parcelMetrics = null,
   isInitializingSession = false,
 }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+
   const resolvedParcelMetrics = useMemo(
     () => parcelMetrics || calculateParcelMetrics(items),
     [parcelMetrics, items]
   );
 
   const user = getAuthUser();
-  const profileAddresses = useMemo(() => getProfileShippingAddresses(), []);
+  const profileAddresses = useMemo(() => {
+    const cachedRedux = selectCachedSavedAddresses(reduxStore?.getState())?.items;
+    if (Array.isArray(cachedRedux) && cachedRedux.length > 0) {
+      return cachedRedux;
+    }
+    return getProfileShippingAddresses();
+  }, [reduxStore]);
   const initialDefaultAddr =
     selectedAddress || profileAddresses.find((a) => a.isDefault) || profileAddresses[0] || null;
 
@@ -197,6 +212,7 @@ export const CheckoutStepForm = ({
         ? [mappedAddr, ...prev.map((a) => ({ ...a, isDefault: false }))]
         : [mappedAddr, ...prev];
       persistAddressesToLocalProfile(next, mappedAddr.isDefault ? mappedAddr.fullAddress : null);
+      dispatch(setSavedAddressesCache(next));
       return next;
     });
     handleSelectAddress(mappedAddr);
@@ -227,6 +243,7 @@ export const CheckoutStepForm = ({
             : a
       );
       persistAddressesToLocalProfile(next, mappedAddr.isDefault ? mappedAddr.fullAddress : null);
+      dispatch(setSavedAddressesCache(next));
       return next;
     });
     if (selectedAddress?.id === mappedAddr.id || !selectedAddress || mappedAddr.isDefault) {
@@ -252,14 +269,19 @@ export const CheckoutStepForm = ({
     if (hasLoadedAddressesRef.current) return () => { active = false; };
     hasLoadedAddressesRef.current = true;
 
-    Promise.allSettled([getAddresses(true), getUserProfile()])
-      .then(([addrRes]) => {
+    (async () => {
+      try {
+        const addrResult = await getAddresses(false);
         if (!active) return;
-        const remoteList = addrRes.status === 'fulfilled' && Array.isArray(addrRes.value) ? addrRes.value : [];
-        let listToUse = remoteList;
+        let listToUse = Array.isArray(addrResult) ? addrResult : [];
 
         if (listToUse.length === 0) {
-          const freshProfileAddresses = getProfileShippingAddresses();
+          let freshProfileAddresses = getProfileShippingAddresses();
+          if (freshProfileAddresses.length === 0) {
+            await getUserProfile().catch(() => null);
+            if (!active) return;
+            freshProfileAddresses = getProfileShippingAddresses();
+          }
           if (freshProfileAddresses.length > 0) {
             listToUse = freshProfileAddresses;
           }
@@ -286,28 +308,30 @@ export const CheckoutStepForm = ({
 
         const validMapped = mapped.filter((a) => !isMockAddress(a));
         setSavedAddressesList(validMapped);
+        dispatch(setSavedAddressesCache(validMapped));
         const primary = validMapped.find((a) => a.isDefault) || validMapped[0];
         if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current) || selectedAddressRef.current.id === 'addr-primary')) {
           handleSelectAddressRef.current?.(primary);
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) {
           const fallback = getProfileShippingAddresses().filter((a) => !isMockAddress(a));
           if (fallback.length > 0) {
             setSavedAddressesList(fallback);
+            dispatch(setSavedAddressesCache(fallback));
             const primary = fallback.find((a) => a.isDefault) || fallback[0];
             if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current))) {
               handleSelectAddressRef.current?.(primary);
             }
           }
         }
-      });
+      }
+    })();
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch]);
 
   // Also auto-select default address on mount if savedAddressesList already populated from profile cache
   useEffect(() => {
@@ -397,14 +421,19 @@ export const CheckoutStepForm = ({
     return Math.max(0, subtotal + shippingFee - discountAmount);
   }, [checkoutSession, subtotal, shippingFee, discountAmount, appliedVoucher]);
 
-  const isShippingCalculating =
-    shippingQuoteStatus === 'loading' || isInitializingSession;
-
   const hasValidAddress = Boolean(
     addressForm.street &&
     (addressForm.ward || addressForm.district || addressForm.city) &&
     !isMockAddress(addressForm)
   );
+
+  const isShippingCalculating =
+    shippingQuoteStatus === 'loading' ||
+    isInitializingSession ||
+    (hasValidAddress &&
+      shippingQuoteStatus === 'idle' &&
+      !shippingQuoteError &&
+      availableDeliveryOptions.length === 0);
 
   const hasRealShippingQuote =
     Boolean(
@@ -630,11 +659,13 @@ export const CheckoutStepForm = ({
                   <button
                     type="button"
                     onClick={() => onRefreshShippingOptions(addressForm)}
-                    disabled={shippingQuoteStatus === 'loading'}
-                    className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    disabled={isShippingCalculating}
+                    className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <span className="material-symbols-outlined text-[16px]">refresh</span>
-                    <span>{shippingQuoteStatus === 'loading' ? 'Đang tính phí...' : 'Cập nhật phí vận chuyển'}</span>
+                    <span className={`material-symbols-outlined text-[16px] ${isShippingCalculating ? 'animate-spin' : ''}`}>
+                      {isShippingCalculating ? 'progress_activity' : 'refresh'}
+                    </span>
+                    <span>{isShippingCalculating ? 'Đang tính phí...' : 'Cập nhật phí vận chuyển'}</span>
                   </button>
                 )}
               </div>
@@ -654,15 +685,7 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
 
-              {shippingQuoteStatus === 'loading' && (
-                <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50 p-5 flex flex-col items-center justify-center gap-2 text-center">
-                  <span className="material-symbols-outlined text-[#E46E2E] animate-spin text-2xl">progress_activity</span>
-                  <p className="text-xs font-semibold text-neutral-800">Đang tính phí vận chuyển GHN...</p>
-                  <p className="text-[11px] text-neutral-500">Đang gửi trọng lượng ({resolvedParcelMetrics.weightKgText}) và kích thước ({resolvedParcelMetrics.dimensionsText}) tới GHN</p>
-                </div>
-              )}
-
-              {shippingQuoteStatus === 'fulfillment_pending' && (
+              {!isShippingCalculating && shippingQuoteStatus === 'fulfillment_pending' && (
                 <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800 flex items-start gap-2">
                   <span className="material-symbols-outlined text-[16px] text-amber-600 mt-0.5">schedule</span>
                   <div>
@@ -675,8 +698,21 @@ export const CheckoutStepForm = ({
                 </div>
               )}
 
-              {shippingQuoteStatus === 'loading' ? (
-                <div className="space-y-2.5 py-2">
+              {isShippingCalculating ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="space-y-3"
+                >
+                  <div className="rounded-xl border border-[#E46E2E]/25 bg-[#FFF8F5]/70 p-4 flex items-center gap-3">
+                    <span className="material-symbols-outlined text-[#E46E2E] animate-spin text-xl shrink-0">progress_activity</span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#222222]">Đang tính phí vận chuyển GHN...</p>
+                      <p className="text-[11px] text-[#71717A] mt-0.5">
+                        Đang kiểm tra tuyến giao hàng với trọng lượng {resolvedParcelMetrics.weightKgText} ({resolvedParcelMetrics.dimensionsText})
+                      </p>
+                    </div>
+                  </div>
                   <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
                     <div className="space-y-2 flex-1">
                       <div className="h-4 bg-neutral-200 rounded w-1/3"></div>
@@ -684,17 +720,6 @@ export const CheckoutStepForm = ({
                     </div>
                     <div className="h-4 bg-neutral-200 rounded w-16"></div>
                   </div>
-                  <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
-                    <div className="space-y-2 flex-1">
-                      <div className="h-4 bg-neutral-200 rounded w-1/4"></div>
-                      <div className="h-3 bg-neutral-200 rounded w-2/5"></div>
-                    </div>
-                    <div className="h-4 bg-neutral-200 rounded w-16"></div>
-                  </div>
-                  <p className="text-xs text-neutral-500 text-center flex items-center justify-center gap-1.5 pt-1">
-                    <span className="material-symbols-outlined text-[16px] animate-spin text-[#E46E2E]">progress_activity</span>
-                    <span>Đang tính phí vận chuyển từ máy chủ...</span>
-                  </p>
                 </div>
               ) : availableDeliveryOptions.length === 0 ? (
                 <div className="p-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-center space-y-2.5">
@@ -851,7 +876,7 @@ export const CheckoutStepForm = ({
                 <Button
                   type="submit"
                   disabled={!canSubmit}
-                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:bg-neutral-200 disabled:text-neutral-500 disabled:border-neutral-200 disabled:shadow-none disabled:opacity-100 disabled:cursor-not-allowed"
                 >
                   {isRedirecting ? (
                     <>

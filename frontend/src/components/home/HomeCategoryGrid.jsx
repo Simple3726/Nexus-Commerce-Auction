@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../api/catalog';
 import { toCategoryPath } from '../../utils/productSlug';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  setHomeCategoryDepartmentsCache,
+  CATEGORY_TTL_MS,
+} from '../../store';
 
 const DEFAULT_DEPARTMENTS = [
   {
@@ -54,10 +62,31 @@ const DEFAULT_DEPARTMENTS = [
 ];
 
 export const HomeCategoryGrid = () => {
-  const [categories, setCategories] = useState(DEFAULT_DEPARTMENTS);
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const cachedDepts = !isTestEnvironment()
+    ? reduxStore?.getState()?.catalog?.homeCategoryDepartments
+    : null;
+
+  const [categories, setCategories] = useState(() =>
+    Array.isArray(cachedDepts) && cachedDepts.length > 0 ? cachedDepts : DEFAULT_DEPARTMENTS
+  );
 
   useEffect(() => {
     let isCancelled = false;
+    const catState = reduxStore?.getState()?.catalog;
+    const isFresh =
+      !isTestEnvironment() &&
+      Array.isArray(catState?.homeCategoryDepartments) &&
+      catState.homeCategoryDepartments.length > 0 &&
+      isCacheFresh(catState?.homeCategoriesFetchedAt, CATEGORY_TTL_MS);
+
+    if (isFresh) {
+      return () => {
+        isCancelled = true;
+      };
+    }
+
     const fetchCategories = async () => {
       try {
         const res = await getCategories({ scope: 'GLOBAL' });
@@ -76,6 +105,7 @@ export const HomeCategoryGrid = () => {
               };
             });
             setCategories(mapped);
+            dispatch(setHomeCategoryDepartmentsCache(mapped));
           }
         }
       } catch (err) {
@@ -87,7 +117,7 @@ export const HomeCategoryGrid = () => {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   const navigate = (path) => {
     if (window.nexusNavigate) {

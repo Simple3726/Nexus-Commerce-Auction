@@ -17,6 +17,14 @@ import {
   buildStoreCategoryHierarchy,
   isInvalidCategoryName,
 } from '../../utils/storeCategoryHierarchy';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  selectSellerStorefrontById,
+  setSellerStorefrontCache,
+  CATALOG_TTL_MS,
+} from '../../store';
 
 /**
  * Skeleton Loader for Seller Store Page
@@ -70,6 +78,9 @@ const StoreSkeletonLoader = () => (
  *   4. Category hierarchy with live counts
  */
 export const SellerStorePage = ({ sellerId: propSellerId }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+
   // Resolve sellerId from prop or URL path /stores/:sellerId
   const pathSellerId =
     typeof window !== 'undefined'
@@ -77,20 +88,35 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
       : '';
   const initialSellerId = propSellerId || pathSellerId || null;
 
-  const [loading, setLoading] = useState(true);
+  const cachedStorefront = selectSellerStorefrontById(
+    reduxStore?.getState(),
+    initialSellerId
+  );
+
+  const [loading, setLoading] = useState(() => !cachedStorefront);
   const [activeTab, setActiveTab] = useState('home'); // 'home' | 'all'
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
 
-  const [storeInfo, setStoreInfo] = useState(null);
-  const [vouchers, setVouchers] = useState([]);
-  const [allProducts, setAllProducts] = useState([]);
-  const [bestSellers, setBestSellers] = useState([]);
-  const [newArrivals, setNewArrivals] = useState([]);
-  const [outOfStock, setOutOfStock] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [storeInfo, setStoreInfo] = useState(() => cachedStorefront?.storeInfo || null);
+  const [vouchers, setVouchers] = useState(() => cachedStorefront?.vouchers || []);
+  const [allProducts, setAllProducts] = useState(() => cachedStorefront?.allProducts || []);
+  const [bestSellers, setBestSellers] = useState(() => cachedStorefront?.bestSellers || []);
+  const [newArrivals, setNewArrivals] = useState(() => cachedStorefront?.newArrivals || []);
+  const [outOfStock, setOutOfStock] = useState(() => cachedStorefront?.outOfStock || []);
+  const [categories, setCategories] = useState(() => cachedStorefront?.categories || []);
 
   useEffect(() => {
     let isCancelled = false;
+
+    const currentCached = selectSellerStorefrontById(
+      reduxStore?.getState(),
+      initialSellerId
+    );
+    if (currentCached && isCacheFresh(currentCached._fetchedAt, CATALOG_TTL_MS)) {
+      return () => {
+        isCancelled = true;
+      };
+    }
 
     const loadStoreFromApi = async () => {
       try {
@@ -235,7 +261,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           ? new Date(profileRes.created_at).toLocaleDateString('vi-VN')
           : 'Mới tham gia';
 
-        setStoreInfo({
+        const nextStoreInfo = {
           sellerId: targetSellerId,
           name: rawStoreName,
           avatar: rawAvatar,
@@ -260,12 +286,14 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
             joinedTime: joinYear,
             businessType: profileRes?.business_type || profileRes?.tax_code ? 'Công Ty/HKD' : 'Cửa hàng xác thực',
           },
-        });
+        };
+        setStoreInfo(nextStoreInfo);
 
         // 4. Process Vouchers directly from Real API (100% Real API, zero mock data)
         const promoList = Array.isArray(promosRes) ? promosRes : [];
+        let nextVouchers = [];
         if (promoList.length > 0) {
-          const mappedVouchers = promoList
+          nextVouchers = promoList
             .filter((p) => p && (!p.sellerId || p.sellerId === targetSellerId || p.sellerId === DEFAULT_SELLER_UUID))
             .map((p) => ({
               id: p.id || p.couponId,
@@ -292,10 +320,25 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
                 : '',
             }));
 
-          setVouchers(mappedVouchers);
+          setVouchers(nextVouchers);
         } else {
           setVouchers([]);
         }
+
+        dispatch(
+          setSellerStorefrontCache({
+            sellerId: targetSellerId,
+            data: {
+              storeInfo: nextStoreInfo,
+              vouchers: nextVouchers,
+              allProducts: items,
+              bestSellers: bsList,
+              newArrivals: naList,
+              outOfStock: oosList,
+              categories: hierarchy,
+            },
+          })
+        );
       } catch (err) {
         console.warn('Lỗi khi tải dữ liệu cửa hàng từ API:', err);
       } finally {
@@ -310,7 +353,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [initialSellerId]);
+  }, [dispatch, reduxStore, initialSellerId]);
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);

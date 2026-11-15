@@ -18,6 +18,15 @@ import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
 import { fetchRelatedProductsFor } from '../../utils/relatedProducts';
 import { toSlug, toProductPath, toCategoryPath, extractProductId, isUuid, getSlugMapping, saveSlugMapping } from '../../utils/productSlug';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  selectProductByIdOrSlug,
+  selectProductExtrasById,
+  upsertSingleProduct,
+  CATALOG_TTL_MS,
+} from '../../store';
 
 const isRealEstateProduct = (product) => {
   const catId = product?.category?.id?.toLowerCase() || '';
@@ -463,7 +472,20 @@ export function ProductDetailSkeleton() {
 }
 
 export const ProductDetailPage = ({ productId }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   const effectiveProductId = useMemo(() => extractProductId(productId), [productId]);
+
+  const cachedReduxProduct = useMemo(() => {
+    if (!effectiveProductId || isTestEnv) return null;
+    return selectProductByIdOrSlug(reduxStore?.getState(), effectiveProductId);
+  }, [effectiveProductId, reduxStore]);
+
+  const cachedReduxExtras = useMemo(() => {
+    if (!effectiveProductId || isTestEnv) return null;
+    const resolvedId = cachedReduxProduct?.id || effectiveProductId;
+    return selectProductExtrasById(reduxStore?.getState(), resolvedId);
+  }, [effectiveProductId, cachedReduxProduct?.id, reduxStore]);
 
   // In headless Vitest test environment only, provide fixture fallback so test runner doesn't block on network
   const initialProduct = useMemo(() => {
@@ -477,16 +499,28 @@ export const ProductDetailPage = ({ productId }) => {
         ) || null
       );
     }
-    return null;
-  }, [effectiveProductId]);
+    return cachedReduxProduct || null;
+  }, [effectiveProductId, cachedReduxProduct]);
 
   const [product, setProduct] = useState(initialProduct);
-  const [initialSellerData, setInitialSellerData] = useState(null);
-  const [preloadedSimilar, setPreloadedSimilar] = useState(undefined);
-  const [preloadedCompatible, setPreloadedCompatible] = useState(undefined);
-  const [preloadedRelated, setPreloadedRelated] = useState(undefined);
-  const [preloadedReviews, setPreloadedReviews] = useState(undefined);
-  const [preloadedReviewSummary, setPreloadedReviewSummary] = useState(undefined);
+  const [initialSellerData, setInitialSellerData] = useState(
+    () => cachedReduxExtras?.sellerInfo || null
+  );
+  const [preloadedSimilar, setPreloadedSimilar] = useState(
+    () => cachedReduxExtras?.similar
+  );
+  const [preloadedCompatible, setPreloadedCompatible] = useState(
+    () => cachedReduxExtras?.compatible
+  );
+  const [preloadedRelated, setPreloadedRelated] = useState(
+    () => cachedReduxExtras?.related
+  );
+  const [preloadedReviews, setPreloadedReviews] = useState(
+    () => cachedReduxExtras?.reviews
+  );
+  const [preloadedReviewSummary, setPreloadedReviewSummary] = useState(
+    () => cachedReduxExtras?.reviewSummary
+  );
   const [loading, setLoading] = useState(!initialProduct && Boolean(effectiveProductId));
   const [error, setError] = useState(null);
 
@@ -497,18 +531,49 @@ export const ProductDetailPage = ({ productId }) => {
       return;
     }
 
-    const fetchProduct = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        setInitialSellerData(null);
-        setPreloadedSimilar(undefined);
-        setPreloadedCompatible(undefined);
-        setPreloadedRelated(undefined);
-        setPreloadedReviews(undefined);
-        setPreloadedReviewSummary(undefined);
+    const currentCachedProduct = selectProductByIdOrSlug(reduxStore?.getState(), effectiveProductId);
+    const currentCachedExtras = selectProductExtrasById(
+      reduxStore?.getState(),
+      currentCachedProduct?.id || effectiveProductId
+    );
 
-        let targetId = effectiveProductId;
+    const fetchProduct = async () => {
+      if (
+        !isTestEnv &&
+        currentCachedProduct?._hasFullDetail &&
+        isCacheFresh(currentCachedProduct._updatedAt, CATALOG_TTL_MS) &&
+        currentCachedExtras &&
+        isCacheFresh(currentCachedExtras._fetchedAt, CATALOG_TTL_MS)
+      ) {
+        await Promise.resolve();
+        if (isCancelled) return;
+        setProduct(currentCachedProduct);
+        setInitialSellerData(currentCachedExtras.sellerInfo || null);
+        setPreloadedSimilar(currentCachedExtras.similar || []);
+        setPreloadedCompatible(currentCachedExtras.compatible || []);
+        setPreloadedRelated(currentCachedExtras.related || []);
+        setPreloadedReviews(currentCachedExtras.reviews || []);
+        setPreloadedReviewSummary(currentCachedExtras.reviewSummary || null);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        if (!currentCachedProduct) {
+          setLoading(true);
+          setInitialSellerData(null);
+          setPreloadedSimilar(undefined);
+          setPreloadedCompatible(undefined);
+          setPreloadedRelated(undefined);
+          setPreloadedReviews(undefined);
+          setPreloadedReviewSummary(undefined);
+        } else {
+          setProduct(currentCachedProduct);
+          setLoading(false);
+        }
+        setError(null);
+
+        let targetId = currentCachedProduct?.id || effectiveProductId;
 
         // Dynamic slug resolution if effectiveProductId is a pure slug
         if (
@@ -556,11 +621,18 @@ export const ProductDetailPage = ({ productId }) => {
             }
             if (!isCancelled) {
               setProduct(data);
+              dispatch(upsertSingleProduct({ product: data, isFullDetail: true }));
             }
             return;
           }
 
-          // Preload all page sections in parallel so the page only renders once everything is ready
+          // Render primary product immediately while secondary sections finish loading
+          if (!isCancelled) {
+            setProduct((prev) => prev || data);
+            setLoading(false);
+          }
+
+          // Preload all page sections in parallel
           const [
             variantsRes,
             sellerInfoRes,
@@ -597,37 +669,53 @@ export const ProductDetailPage = ({ productId }) => {
             if (isCancelled) return;
           }
 
-          setInitialSellerData(resolvedSellerData);
-          setPreloadedSimilar(
+          const similarList =
             similarRes.status === 'fulfilled' && Array.isArray(similarRes.value)
               ? similarRes.value
-              : []
-          );
-          setPreloadedCompatible(
+              : [];
+          const compatibleList =
             compatibleRes.status === 'fulfilled' && Array.isArray(compatibleRes.value)
               ? compatibleRes.value
-              : []
-          );
-          setPreloadedRelated(
+              : [];
+          const relatedList =
             relatedRes.status === 'fulfilled' && Array.isArray(relatedRes.value)
               ? relatedRes.value
-              : []
-          );
-          setPreloadedReviews(
+              : [];
+          const reviewsList =
             reviewsRes.status === 'fulfilled' && Array.isArray(reviewsRes.value?.items)
               ? reviewsRes.value.items
-              : []
+              : [];
+          const reviewSummaryObj =
+            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null;
+
+          setInitialSellerData(resolvedSellerData);
+          setPreloadedSimilar(similarList);
+          setPreloadedCompatible(compatibleList);
+          setPreloadedRelated(relatedList);
+          setPreloadedReviews(reviewsList);
+          setPreloadedReviewSummary(reviewSummaryObj);
+          setProduct({ ...data });
+
+          dispatch(
+            upsertSingleProduct({
+              product: data,
+              isFullDetail: true,
+              extras: {
+                sellerInfo: resolvedSellerData,
+                similar: similarList,
+                compatible: compatibleList,
+                related: relatedList,
+                reviews: reviewsList,
+                reviewSummary: reviewSummaryObj,
+              },
+            })
           );
-          setPreloadedReviewSummary(
-            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null
-          );
-          setProduct(data);
-        } else {
+        } else if (!currentCachedProduct) {
           setProduct(null);
           setError('Product not found in catalog');
         }
       } catch (err) {
-        if (!isCancelled) {
+        if (!isCancelled && !currentCachedProduct) {
           console.warn('Failed to load product by ID from catalog-service:', err);
           setProduct(null);
           setError(err?.message || 'Could not load product details');
@@ -644,7 +732,7 @@ export const ProductDetailPage = ({ productId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [effectiveProductId, initialProduct]);
+  }, [dispatch, reduxStore, effectiveProductId, initialProduct]);
 
   useEffect(() => {
     if (product?.name && typeof document !== 'undefined') {

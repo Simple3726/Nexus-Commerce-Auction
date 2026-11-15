@@ -17,22 +17,50 @@ import {
   clearCart,
 } from '../../utils/cart';
 import { getAccessToken } from '../../api/client';
-import { syncLocalCartToBackend, getCart } from '../../api/commerce';
+import { syncLocalCartToBackend, isValidUuid } from '../../api/commerce';
+import { getAddresses } from '../../api/user';
+import { getShippingProvinces } from '../../api/shipping';
 import { getFulfillmentInventory } from '../../api/seller/products';
 import { formatVND } from '../../utils/currency';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  selectCartStockMap,
+  syncCartFromStorage,
+  mergeCartStockMap,
+  SHIPPING_ADDRESSES_TTL_MS,
+  SHIPPING_GEO_TTL_MS,
+  selectCachedSavedAddresses,
+  setSavedAddressesCache,
+  selectCachedProvinces,
+  setProvincesCache,
+} from '../../store';
 
 export const ShoppingCartPage = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+
   // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
   const [unselectedKeys, setUnselectedKeys] = useState(() => getUnselectedCartKeys());
-  const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
+  const [isLoadingCart, setIsLoadingCart] = useState(
+    () =>
+      Boolean(getAccessToken()) &&
+      !isCacheFresh(reduxStore?.getState()?.cart?.serverLoadedAt, 120000)
+  );
   const [isProceedingToCheckout, setIsProceedingToCheckout] = useState(false);
-  const [stockByItemKey, setStockByItemKey] = useState({});
+  const [stockByItemKey, setStockByItemKey] = useState(
+    () => selectCartStockMap(reduxStore?.getState()) || {}
+  );
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
     const handleCartSync = () => {
-      setItems(getCartItems());
+      const next = getCartItems();
+      setItems(next);
+      dispatch(syncCartFromStorage(next));
     };
     window.addEventListener('nexus_cart_updated', handleCartSync);
     window.addEventListener('storage', handleCartSync);
@@ -40,7 +68,7 @@ export const ShoppingCartPage = () => {
       window.removeEventListener('nexus_cart_updated', handleCartSync);
       window.removeEventListener('storage', handleCartSync);
     };
-  }, []);
+  }, [dispatch]);
 
   // Load the buyer's cart from commerce-service (GET /api/v1/cart) when authenticated
   useEffect(() => {
@@ -49,7 +77,10 @@ export const ShoppingCartPage = () => {
 
     loadCartFromServer()
       .then((serverItems) => {
-        if (active) setItems(serverItems);
+        if (active) {
+          setItems(serverItems);
+          dispatch(syncCartFromStorage(serverItems));
+        }
       })
       .catch(() => {
         // Keep the locally cached cart if the backend cannot be reached
@@ -61,9 +92,39 @@ export const ShoppingCartPage = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch]);
 
-  // Fetch real-time inventory for cart items to surface out-of-stock watermarks
+  // Warm up shipping addresses and GHN master data in the background while viewing the cart
+  useEffect(() => {
+    if (isTestEnvironment() || !getAccessToken()) return;
+    let active = true;
+    const state = reduxStore?.getState();
+    const cachedAddrEntry = selectCachedSavedAddresses(state);
+    if (!cachedAddrEntry || !isCacheFresh(cachedAddrEntry.loadedAt, SHIPPING_ADDRESSES_TTL_MS)) {
+      getAddresses(false)
+        .then((list) => {
+          if (active && Array.isArray(list) && list.length > 0) {
+            dispatch(setSavedAddressesCache(list));
+          }
+        })
+        .catch(() => {});
+    }
+    const cachedProvEntry = selectCachedProvinces(state);
+    if (!cachedProvEntry || !isCacheFresh(cachedProvEntry.loadedAt, SHIPPING_GEO_TTL_MS)) {
+      getShippingProvinces()
+        .then((provs) => {
+          if (active && Array.isArray(provs) && provs.length > 0) {
+            dispatch(setProvincesCache(provs));
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [dispatch, reduxStore]);
+
+  // Fetch real-time inventory only for cart items not yet cached in stockByItemKey
   useEffect(() => {
     let active = true;
     const targets = items
@@ -72,7 +133,7 @@ export const ShoppingCartPage = () => {
         itemKey: item.cartItemId || item.id,
         lookupKey: item.variantId || item.sku || item.id,
       }))
-      .filter((entry) => entry.itemKey && entry.lookupKey);
+      .filter((entry) => entry.itemKey && entry.lookupKey && !stockByItemKey[entry.itemKey]);
 
     if (targets.length === 0) {
       return () => {
@@ -93,13 +154,16 @@ export const ShoppingCartPage = () => {
           nextMap[res.value.itemKey] = res.value.inv;
         }
       });
-      setStockByItemKey(nextMap);
+      if (Object.keys(nextMap).length > 0) {
+        setStockByItemKey((prev) => ({ ...prev, ...nextMap }));
+        dispatch(mergeCartStockMap(nextMap));
+      }
     });
 
     return () => {
       active = false;
     };
-  }, [items]);
+  }, [dispatch, items, stockByItemKey]);
 
   // Voucher State
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
@@ -202,6 +266,7 @@ export const ShoppingCartPage = () => {
 
   // Debounced synchronization to backend when quantity is incremented/decremented rapidly
   const syncDebounceTimerRef = useRef(null);
+  const inFlightSyncPromiseRef = useRef(null);
 
   const debouncedSyncCart = useCallback((cartSnapshot) => {
     if (!getAccessToken()) return;
@@ -209,7 +274,15 @@ export const ShoppingCartPage = () => {
       clearTimeout(syncDebounceTimerRef.current);
     }
     syncDebounceTimerRef.current = setTimeout(() => {
-      syncLocalCartToBackend(cartSnapshot).catch(() => {});
+      syncDebounceTimerRef.current = null;
+      const p = syncLocalCartToBackend(cartSnapshot)
+        .catch(() => null)
+        .finally(() => {
+          if (inFlightSyncPromiseRef.current === p) {
+            inFlightSyncPromiseRef.current = null;
+          }
+        });
+      inFlightSyncPromiseRef.current = p;
     }, 350);
   }, []);
 
@@ -295,6 +368,7 @@ export const ShoppingCartPage = () => {
   // Navigation to checkout page (flush any pending debounced cart sync first)
   const handleProceedToCheckout = async () => {
     if (selectedItems.length === 0 || isProceedingToCheckout) return;
+    const hadPendingQuantitySync = Boolean(syncDebounceTimerRef.current);
     if (syncDebounceTimerRef.current) {
       clearTimeout(syncDebounceTimerRef.current);
       syncDebounceTimerRef.current = null;
@@ -308,10 +382,7 @@ export const ShoppingCartPage = () => {
       selectedItems.forEach((selected) => {
         const directId =
           selected.serverCartItemId ||
-          (typeof selected.cartItemId === 'string' &&
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(selected.cartItemId)
-            ? selected.cartItemId
-            : null);
+          (isValidUuid(selected.cartItemId) ? selected.cartItemId : null);
 
         if (serverItems.length === 0) {
           if (directId) matchedIds.push(directId);
@@ -351,14 +422,36 @@ export const ShoppingCartPage = () => {
     };
 
     let selectedCartItemIds = resolveSelectedServerIds(null);
-    if (getAccessToken()) {
+    if (inFlightSyncPromiseRef.current && !hadPendingQuantitySync) {
       setIsProceedingToCheckout(true);
       try {
-        const syncedCart = await syncLocalCartToBackend(items, { replaceServerCart: true });
+        const inFlightResult = await inFlightSyncPromiseRef.current;
+        if (inFlightResult && Array.isArray(inFlightResult.items)) {
+          selectedCartItemIds = resolveSelectedServerIds(inFlightResult);
+        }
+      } catch {
+        // ignore
+      } finally {
+        setIsProceedingToCheckout(false);
+      }
+    }
+
+    const allSelectedAlreadyHaveServerIds =
+      !hadPendingQuantitySync &&
+      selectedCartItemIds.length === selectedItems.length &&
+      selectedItems.length > 0;
+
+    if (getAccessToken() && !allSelectedAlreadyHaveServerIds) {
+      setIsProceedingToCheckout(true);
+      try {
+        const syncedCart = await Promise.race([
+          syncLocalCartToBackend(items, { replaceServerCart: true }),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
         const effectiveServerCart =
           syncedCart && Array.isArray(syncedCart.items)
             ? syncedCart
-            : await getCart().catch(() => null);
+            : null;
         if (effectiveServerCart) {
           selectedCartItemIds = resolveSelectedServerIds(effectiveServerCart);
         }
@@ -374,6 +467,7 @@ export const ShoppingCartPage = () => {
       selectedKeys,
       selectedCartItemIds,
       items: selectedItems,
+      syncedAt: Date.now(),
     });
 
     if (window.nexusNavigate) {
