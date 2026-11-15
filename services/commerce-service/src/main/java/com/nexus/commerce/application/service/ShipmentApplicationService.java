@@ -52,6 +52,13 @@ public class ShipmentApplicationService {
     @Autowired(required = false)
     private PaymentRepository paymentRepository;
 
+    @Autowired(required = false)
+    private OrderApplicationService orderApplicationService;
+
+    public void setOrderApplicationService(OrderApplicationService orderApplicationService) {
+        this.orderApplicationService = orderApplicationService;
+    }
+
     public ShipmentApplicationService(OrderRepository orderRepository,
                                       OrderStatusHistoryRepository orderStatusHistoryRepository,
                                       FulfillmentClientPort fulfillmentClientPort,
@@ -246,6 +253,14 @@ public class ShipmentApplicationService {
                 .changedAt(Instant.now())
                 .note(note)
                 .build());
+
+        if (target == OrderStatus.DELIVERED && old != OrderStatus.DELIVERED && orderApplicationService != null) {
+            try {
+                orderApplicationService.disburseOrderToSeller(saved);
+            } catch (Exception ex) {
+                log.warn("Failed to automatically disburse funds to seller for delivered order {}: {}", saved.getOrderId(), ex.getMessage());
+            }
+        }
     }
 
     // ------------------------------------------------------------ helpers

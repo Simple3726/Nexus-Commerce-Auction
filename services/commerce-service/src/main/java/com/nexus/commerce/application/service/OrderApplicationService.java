@@ -6,20 +6,25 @@ import com.nexus.commerce.application.dto.InventoryReservationResult;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
+import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
 import com.nexus.commerce.application.dto.response.OrderItemResponse;
 import com.nexus.commerce.application.dto.response.OrderReceiverDto;
 import com.nexus.commerce.application.dto.response.OrderResponse;
 import com.nexus.commerce.application.dto.response.OrderStatusHistoryResponse;
+import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.application.port.out.UserWalletClientPort;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.*;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
 import com.nexus.commerce.domain.repository.OutboxEventRepository;
 import com.nexus.commerce.domain.repository.PaymentRepository;
+import com.nexus.commerce.infrastructure.persistence.DisputeJpaEntity;
+import com.nexus.commerce.infrastructure.persistence.DisputeJpaRepository;
 import com.nexus.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +72,20 @@ public class OrderApplicationService {
     @Autowired(required = false)
     private PaymentRepository paymentRepository;
 
+    @Autowired(required = false)
+    private UserWalletClientPort userWalletClientPort;
+
+    @Autowired(required = false)
+    private DisputeJpaRepository disputeRepository;
+
+    public void setUserWalletClientPort(UserWalletClientPort userWalletClientPort) {
+        this.userWalletClientPort = userWalletClientPort;
+    }
+
+    public void setDisputeRepository(DisputeJpaRepository disputeRepository) {
+        this.disputeRepository = disputeRepository;
+    }
+
     public OrderResponse placeOrder(UUID buyerId, CreateOrderRequest request) {
         return placeOrder(buyerId, request, "127.0.0.1");
     }
@@ -88,7 +107,7 @@ public class OrderApplicationService {
                 ? request.paymentMethod().trim().toUpperCase()
                 : "COD";
 
-        if (!"COD".equals(paymentMethod) && !"VNPAY".equals(paymentMethod) && !"QR_PAY".equals(paymentMethod)) {
+        if (!"COD".equals(paymentMethod) && !"VNPAY".equals(paymentMethod) && !"QR_PAY".equals(paymentMethod) && !"WALLET".equals(paymentMethod)) {
             throw new BusinessException(CommerceErrorCode.INVALID_PAYMENT_METHOD,
                     "Unsupported payment method: " + request.paymentMethod());
         }
@@ -404,6 +423,16 @@ public class OrderApplicationService {
             } catch (Exception ex) {
                 log.error("Failed to initialize payment session for order {}: {}", savedOrder.getOrderId(), ex.getMessage());
                 // Order is successfully committed at PENDING_PAYMENT, buyer can retry payment
+            }
+        } else if ("WALLET".equals(paymentMethod)) {
+            try {
+                savedOrder = executeWalletPaymentForOrder(savedOrder, buyerId);
+            } catch (BusinessException ex) {
+                log.warn("Wallet payment failed for order {}: {}", savedOrder.getOrderId(), ex.getMessage());
+                throw ex;
+            } catch (Exception ex) {
+                log.error("Failed to process wallet payment for order {}: {}", savedOrder.getOrderId(), ex.getMessage(), ex);
+                throw new BusinessException(CommerceErrorCode.WALLET_ESCROW_FAILED, "Lỗi trừ tiền ví ký quỹ: " + ex.getMessage());
             }
         }
 
@@ -861,6 +890,13 @@ public class OrderApplicationService {
             if (order.getCompletedAt() == null) {
                 order.setCompletedAt(Instant.now());
             }
+            if (oldStatus != OrderStatus.DELIVERED) {
+                disburseOrderToSeller(order);
+            }
+        } else if (targetStatus == OrderStatus.REFUNDED) {
+            if (oldStatus != OrderStatus.REFUNDED) {
+                refundOrderToBuyer(order, note.trim());
+            }
         }
 
         Order savedOrder = orderRepository.save(order);
@@ -878,6 +914,330 @@ public class OrderApplicationService {
         orderStatusHistoryRepository.save(history);
 
         return toResponse(savedOrder, null);
+    }
+
+    public Order executeWalletPaymentForOrder(Order order, UUID buyerId) {
+        if (userWalletClientPort == null) {
+            log.warn("userWalletClientPort not available, skipping wallet escrow debit for order {}", order.getOrderId());
+            return order;
+        }
+
+        log.info("Executing WALLET escrow payment for order {} buyerId {}", order.getOrderNumber(), buyerId);
+        var escrowResult = userWalletClientPort.debitBuyer(
+                buyerId,
+                order.getTotalAmount(),
+                order.getOrderNumber(),
+                "Thanh toán đơn hàng #" + order.getOrderNumber() + " qua Ví NEXUS"
+        );
+
+        Instant now = Instant.now();
+        order.setStatus(OrderStatus.PAID);
+        order.setPaidAt(now);
+        order.setUpdatedAt(now);
+        Order paidOrder = orderRepository.save(order);
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .historyId(UUID.randomUUID())
+                .orderId(paidOrder.getOrderId())
+                .oldStatus(OrderStatus.PENDING_PAYMENT.name())
+                .newStatus(OrderStatus.PAID.name())
+                .changedBy(buyerId)
+                .actorRole("BUYER")
+                .changedAt(now)
+                .note("Thanh toán thành công qua Ví NEXUS (Mã giao dịch ví: " + escrowResult.transactionId() + ")")
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        if (paymentRepository != null) {
+            Payment payment = Payment.builder()
+                    .paymentId(UUID.randomUUID())
+                    .orderId(paidOrder.getOrderId())
+                    .provider("WALLET")
+                    .method("WALLET")
+                    .amount(paidOrder.getTotalAmount())
+                    .currency(paidOrder.getCurrency() != null ? paidOrder.getCurrency() : "VND")
+                    .status(PaymentStatus.SUCCEEDED)
+                    .providerRef(escrowResult.transactionId() != null ? escrowResult.transactionId().toString() : paidOrder.getOrderNumber())
+                    .idempotencyKey("pay-" + paidOrder.getOrderId() + "-wallet")
+                    .attemptNo(1)
+                    .paidAt(now)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            paymentRepository.save(payment);
+        }
+
+        try {
+            fulfillmentClientPort.commitReservation(null, paidOrder.getOrderId(), paidOrder.getOrderNumber());
+        } catch (Exception ex) {
+            log.warn("Fulfillment commitReservation safe notice for order {}: {}", paidOrder.getOrderId(), ex.getMessage());
+        }
+
+        emitPaidOrderOutbox(paidOrder, escrowResult.transactionId() != null ? escrowResult.transactionId().toString() : paidOrder.getOrderNumber());
+        return paidOrder;
+    }
+
+    private void emitPaidOrderOutbox(Order order, String transactionRef) {
+        if (outboxEventRepository == null) return;
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("orderId", order.getOrderId());
+            payload.put("orderNumber", order.getOrderNumber());
+            payload.put("userId", order.getUserId());
+            payload.put("buyerId", order.getUserId());
+            if (order.getCheckoutId() != null) {
+                payload.put("checkoutId", order.getCheckoutId());
+            }
+            if (order.getSource() != null) {
+                payload.put("source", order.getSource());
+            }
+            payload.put("totalAmount", order.getTotalAmount());
+            payload.put("provider", "WALLET");
+            payload.put("transactionNo", transactionRef);
+            payload.put("paidAt", order.getPaidAt() != null ? order.getPaidAt().toString() : Instant.now().toString());
+
+            OutboxEvent outboxEvent = OutboxEvent.builder()
+                    .id(UUID.randomUUID())
+                    .eventType("order.paid.v1")
+                    .aggregateType("ORDER")
+                    .aggregateId(order.getOrderId())
+                    .payload(objectMapper.writeValueAsString(payload))
+                    .createdAt(Instant.now())
+                    .build();
+            outboxEventRepository.save(outboxEvent);
+        } catch (Exception e) {
+            log.warn("Failed to record order.paid.v1 outbox event for order {}: {}", order.getOrderId(), e.getMessage());
+        }
+    }
+
+    @Transactional
+    public RefundOrderResponse requestOrderRefund(UUID requestingBuyerId, String orderId, RequestOrderRefundRequest request) {
+        Order order = findOrderByIdentifier(orderId);
+
+        if (requestingBuyerId != null && !requestingBuyerId.equals(order.getUserId())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to request refund for this order");
+        }
+
+        OrderStatus status = order.getStatus();
+        if (status == OrderStatus.CANCELLED || status == OrderStatus.REFUNDED || status == OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException(CommerceErrorCode.ORDER_NOT_ELIGIBLE_FOR_REFUND,
+                    "Đơn hàng ở trạng thái " + (status != null ? status.getLabelVi() : "không hợp lệ") + " không thể yêu cầu hoàn tiền");
+        }
+
+        if (disputeRepository != null) {
+            Optional<DisputeJpaEntity> existingDispute = disputeRepository.findByOrderId(order.getOrderId());
+            if (existingDispute.isPresent()) {
+                DisputeJpaEntity d = existingDispute.get();
+                return RefundOrderResponse.builder()
+                        .ticketId(d.getDisputeCode())
+                        .orderId(order.getOrderId())
+                        .orderNumber(order.getOrderNumber())
+                        .status(d.getStatus())
+                        .reason(d.getReasonTitle())
+                        .description(d.getReasonDesc())
+                        .refundMethod(request != null && request.refundMethod() != null ? request.refundMethod() : "NEXUS_ESCROW_WALLET")
+                        .requestedAt(d.getCreatedAt())
+                        .message("Yêu cầu hoàn tiền đã tồn tại và đang được xem xét")
+                        .build();
+            }
+        }
+
+        String disputeCode = "DSP-" + (UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+
+        OrderReceiverDto receiver = parseReceiver(order.getShippingAddress());
+        String buyerName = (receiver != null && receiver.fullName() != null && !receiver.fullName().isBlank())
+                ? receiver.fullName()
+                : "Verified Buyer";
+
+        String sellerId = "SLR-UNKNOWN";
+        String itemTitle = "Đơn hàng " + order.getOrderNumber();
+        if (order.getItems() != null && !order.getItems().isEmpty()) {
+            OrderItem first = order.getItems().get(0);
+            if (first.getSellerId() != null) {
+                sellerId = first.getSellerId().toString();
+            }
+            if (first.getProductName() != null && !first.getProductName().isBlank()) {
+                itemTitle = first.getProductName();
+            }
+        }
+
+        String reasonTitle = (request != null && request.reason() != null && !request.reason().isBlank())
+                ? request.reason().trim()
+                : "Yêu cầu đổi trả / hoàn tiền trong 7 ngày";
+
+        String reasonDesc = (request != null && request.description() != null)
+                ? request.description().trim()
+                : "";
+
+        Instant now = Instant.now();
+
+        if (disputeRepository != null) {
+            DisputeJpaEntity dispute = DisputeJpaEntity.builder()
+                    .disputeCode(disputeCode)
+                    .orderId(order.getOrderId())
+                    .buyerId(order.getUserId().toString())
+                    .buyerName(buyerName)
+                    .buyerTrustScore(95)
+                    .sellerId(sellerId)
+                    .sellerName("Verified Seller")
+                    .sellerTrustScore(90)
+                    .itemTitle(itemTitle)
+                    .escrowAmount(order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO)
+                    .escrowState("locked")
+                    .priority("high")
+                    .disputeType("refund_request")
+                    .typeBadge("REFUND REQUEST")
+                    .status("OPEN")
+                    .reasonTitle(reasonTitle)
+                    .reasonDesc(reasonDesc)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            disputeRepository.save(dispute);
+        }
+
+        order.setStatusLockedByAdmin(true);
+        order.setUpdatedAt(now);
+        orderRepository.save(order);
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .historyId(UUID.randomUUID())
+                .orderId(order.getOrderId())
+                .oldStatus(order.getStatus().name())
+                .newStatus(order.getStatus().name())
+                .changedBy(requestingBuyerId)
+                .actorRole("BUYER")
+                .changedAt(now)
+                .note("Yêu cầu hoàn tiền & tạo hồ sơ tranh chấp #" + disputeCode + ": " + reasonTitle)
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        log.info("Created dispute [{}] for order [{}] by buyer [{}]", disputeCode, order.getOrderNumber(), requestingBuyerId);
+
+        return RefundOrderResponse.builder()
+                .ticketId(disputeCode)
+                .orderId(order.getOrderId())
+                .orderNumber(order.getOrderNumber())
+                .status("OPEN")
+                .reason(reasonTitle)
+                .description(reasonDesc)
+                .refundMethod(request != null && request.refundMethod() != null ? request.refundMethod() : "NEXUS_ESCROW_WALLET")
+                .requestedAt(now)
+                .message("Yêu cầu đổi trả & hoàn tiền đã được tiếp nhận thành công. Bộ phận bảo chứng NEXUS sẽ phản hồi trong 24h làm việc.")
+                .build();
+    }
+
+    public void disburseOrderToSeller(Order order) {
+        if (order == null || order.getOrderId() == null) {
+            return;
+        }
+        if (userWalletClientPort == null) {
+            log.warn("userWalletClientPort not available, skipping seller escrow disbursement for order {}", order.getOrderId());
+            return;
+        }
+
+        Map<UUID, BigDecimal> sellerAmounts = new HashMap<>();
+        if (order.getItems() != null && !order.getItems().isEmpty()) {
+            for (OrderItem item : order.getItems()) {
+                if (item.getSellerId() != null) {
+                    BigDecimal itemAmt = item.getSubtotal() != null ? item.getSubtotal() : BigDecimal.ZERO;
+                    sellerAmounts.merge(item.getSellerId(), itemAmt, BigDecimal::add);
+                }
+            }
+        }
+
+        if (sellerAmounts.size() == 1) {
+            UUID singleSellerId = sellerAmounts.keySet().iterator().next();
+            BigDecimal totalDisburse = order.getTotalAmount() != null && order.getTotalAmount().compareTo(BigDecimal.ZERO) > 0
+                    ? order.getTotalAmount()
+                    : sellerAmounts.get(singleSellerId);
+            try {
+                userWalletClientPort.creditSeller(
+                        singleSellerId,
+                        totalDisburse,
+                        order.getOrderNumber() + ":" + singleSellerId,
+                        "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber()
+                );
+                log.info("Disbursed total {} VND to seller {} for order {}", totalDisburse, singleSellerId, order.getOrderNumber());
+            } catch (Exception ex) {
+                log.error("Failed to disburse escrow to seller {} for order {}: {}", singleSellerId, order.getOrderNumber(), ex.getMessage());
+            }
+        } else if (!sellerAmounts.isEmpty()) {
+            for (Map.Entry<UUID, BigDecimal> entry : sellerAmounts.entrySet()) {
+                UUID sId = entry.getKey();
+                BigDecimal amt = entry.getValue();
+                if (amt.compareTo(BigDecimal.ZERO) > 0) {
+                    try {
+                        userWalletClientPort.creditSeller(
+                                sId,
+                                amt,
+                                order.getOrderNumber() + ":" + sId,
+                                "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber()
+                        );
+                        log.info("Disbursed {} VND to multi-item seller {} for order {}", amt, sId, order.getOrderNumber());
+                    } catch (Exception ex) {
+                        log.error("Failed to disburse escrow to seller {} for order {}: {}", sId, order.getOrderNumber(), ex.getMessage());
+                    }
+                }
+            }
+        } else {
+            log.warn("No seller found in items of order {} for escrow disbursement", order.getOrderId());
+        }
+
+        if (disputeRepository != null) {
+            disputeRepository.findByOrderId(order.getOrderId()).ifPresent(d -> {
+                if (!"RESOLVED".equalsIgnoreCase(d.getStatus())) {
+                    d.setStatus("RESOLVED");
+                    d.setEscrowState("released");
+                    d.setResolutionType("release_seller");
+                    d.setResolvedAt(Instant.now());
+                    disputeRepository.save(d);
+                    log.info("Updated dispute {} to RESOLVED/released for delivered order {}", d.getDisputeCode(), order.getOrderNumber());
+                }
+            });
+        }
+    }
+
+    public void refundOrderToBuyer(Order order, String reason) {
+        if (order == null || order.getUserId() == null) {
+            return;
+        }
+        if (userWalletClientPort == null) {
+            log.warn("userWalletClientPort not available, skipping buyer escrow refund for order {}", order.getOrderId());
+            return;
+        }
+
+        BigDecimal refundAmt = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
+        if (refundAmt.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+
+        try {
+            userWalletClientPort.refundBuyer(
+                    order.getUserId(),
+                    refundAmt,
+                    order.getOrderNumber(),
+                    reason != null && !reason.isBlank() ? reason : ("Hoàn tiền đơn hàng #" + order.getOrderNumber())
+            );
+            log.info("Refunded {} VND to buyer {} for order {}", refundAmt, order.getUserId(), order.getOrderNumber());
+        } catch (Exception ex) {
+            log.error("Failed to refund buyer {} for order {}: {}", order.getUserId(), order.getOrderNumber(), ex.getMessage());
+            throw new BusinessException(CommerceErrorCode.WALLET_ESCROW_FAILED, "Lỗi hoàn tiền vào ví người mua: " + ex.getMessage());
+        }
+
+        if (disputeRepository != null) {
+            disputeRepository.findByOrderId(order.getOrderId()).ifPresent(d -> {
+                if (!"RESOLVED".equalsIgnoreCase(d.getStatus())) {
+                    d.setStatus("RESOLVED");
+                    d.setEscrowState("refunded");
+                    d.setResolutionType("refund_buyer");
+                    d.setResolvedAt(Instant.now());
+                    disputeRepository.save(d);
+                    log.info("Updated dispute {} to RESOLVED/refunded for order {}", d.getDisputeCode(), order.getOrderNumber());
+                }
+            });
+        }
     }
 
     private Order findOrderByIdentifier(String orderId) {
