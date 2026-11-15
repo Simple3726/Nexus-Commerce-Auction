@@ -62,4 +62,10 @@ public class ProductReviewJpaEntity {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "seller_reply", columnDefinition = "TEXT")
+    private String sellerReply;
+
+    @Column(name = "seller_replied_at")
+    private Instant sellerRepliedAt;
 }
