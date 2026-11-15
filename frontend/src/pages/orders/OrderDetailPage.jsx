@@ -12,6 +12,13 @@ import { OrderRefundReturnModal } from '../../components/orders/OrderRefundRetur
 import { fetchOrderDetail, cancelOrder, canBuyerCancelOrder } from '../../api/orders';
 import { addToCart } from '../../utils/cart';
 import {
+  useDispatch,
+  useStore,
+  selectOrderById,
+  upsertOrderDetail,
+  invalidateOrdersCache,
+} from '../../store';
+import {
   Button,
   Badge,
   Card,
@@ -24,10 +31,15 @@ import {
 } from '../../components/ui';
 
 export const OrderDetailPage = ({ orderId }) => {
-  const [orderState, setOrderState] = useState({
-    order: null,
-    loading: true,
-    error: null,
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const [orderState, setOrderState] = useState(() => {
+    const cachedOrder = selectOrderById(reduxStore?.getState(), orderId);
+    return {
+      order: cachedOrder || null,
+      loading: !cachedOrder,
+      error: null,
+    };
   });
 
   const [isReviewOpen, setIsReviewOpen] = useState(false);
@@ -50,6 +62,9 @@ export const OrderDetailPage = ({ orderId }) => {
         loading: false,
         error: null,
       });
+      if (res) {
+        dispatch(upsertOrderDetail(res));
+      }
     } catch (err) {
       setOrderState((prev) => ({
         order: prev.order,
@@ -57,10 +72,18 @@ export const OrderDetailPage = ({ orderId }) => {
         error: prev.order ? null : err?.message || 'Không thể tải chi tiết đơn hàng.',
       }));
     }
-  }, [orderId]);
+  }, [orderId, dispatch]);
 
   useEffect(() => {
     let active = true;
+    const cachedOrder = selectOrderById(reduxStore?.getState(), orderId);
+    if (cachedOrder) {
+      setOrderState((prev) =>
+        prev.order?.id === cachedOrder.id && !prev.loading
+          ? prev
+          : { order: cachedOrder, loading: false, error: null }
+      );
+    }
 
     fetchOrderDetail(orderId)
       .then((res) => {
@@ -70,22 +93,25 @@ export const OrderDetailPage = ({ orderId }) => {
             loading: false,
             error: null,
           });
+          if (res) {
+            dispatch(upsertOrderDetail(res));
+          }
         }
       })
       .catch((err) => {
         if (active) {
-          setOrderState({
-            order: null,
+          setOrderState((prev) => ({
+            order: prev.order || null,
             loading: false,
-            error: err?.message || 'Không thể tải chi tiết đơn hàng.',
-          });
+            error: prev.order ? null : err?.message || 'Không thể tải chi tiết đơn hàng.',
+          }));
         }
       });
 
     return () => {
       active = false;
     };
-  }, [orderId]);
+  }, [orderId, dispatch, reduxStore]);
 
   const { order, loading, error } = orderState;
 
@@ -121,6 +147,7 @@ export const OrderDetailPage = ({ orderId }) => {
     setIsSubmittingCancel(true);
     try {
       await cancelOrder(order.id, cancelReason);
+      dispatch(invalidateOrdersCache());
       showToast(`Đã hủy thành công đơn hàng #${order.orderNumber || order.id}`);
       setIsCancelOpen(false);
       await reloadDetail();
@@ -141,7 +168,7 @@ export const OrderDetailPage = ({ orderId }) => {
   return (
     <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans selection:bg-primary-fixed selection:text-on-primary-fixed">
       {/* Top Application Bar */}
-      <CatalogHeader cartCount={0} />
+      <CatalogHeader />
 
       {/* Main Order Workspace Canvas */}
       <main className="flex-grow w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-8 space-y-8">

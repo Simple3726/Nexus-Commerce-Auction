@@ -12,17 +12,36 @@ import {
 import { VIETNAM_BANKS } from '../../api/user'
 import { formatVND, parseVNDAmount } from '../../utils/currency'
 import { getAuthUser, ROLES } from '../../utils/auth'
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  WALLET_TTL_MS,
+  selectCachedBuyerWallet,
+  selectCachedWalletTransactions,
+  selectCachedWalletPayouts,
+  setBuyerWalletCache,
+  setBuyerWalletTransactionsCache,
+  setBuyerPayoutsCache,
+  invalidateBuyerWalletCache,
+} from '../../store'
 
 const TOPUP_PRESETS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000]
 
 export default function BuyerWalletPage() {
+  const dispatch = useDispatch()
+  const reduxStore = useStore()
   const [currentUser] = useState(() => getAuthUser())
-  const [wallet, setWallet] = useState(null)
-  const [transactions, setTransactions] = useState([])
-  const [payouts, setPayouts] = useState([])
+  const initialWalletCache = selectCachedBuyerWallet(reduxStore?.getState())
+  const initialTxCache = selectCachedWalletTransactions(reduxStore?.getState())
+  const initialPayoutsCache = selectCachedWalletPayouts(reduxStore?.getState())
+
+  const [wallet, setWallet] = useState(() => initialWalletCache?.data || null)
+  const [transactions, setTransactions] = useState(() => initialTxCache?.items || [])
+  const [payouts, setPayouts] = useState(() => initialPayoutsCache?.items || [])
   const [activeTab, setActiveTab] = useState('transactions') // 'transactions' | 'topup' | 'withdraw' | 'payouts'
   const [txFilter, setTxFilter] = useState('ALL')
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(() => !initialWalletCache?.data)
   const [toast, setToast] = useState(null)
 
   // Top-up State
@@ -45,25 +64,40 @@ export default function BuyerWalletPage() {
   // 1. Load Wallet Data
   const loadWalletData = useCallback(async () => {
     try {
+      dispatch(invalidateBuyerWalletCache())
       const w = await getWalletByType('BUYER')
       setWallet(w)
+      dispatch(setBuyerWalletCache(w))
       const txData = await getWalletTransactions('BUYER', { page: 0, size: 50 })
-      setTransactions(txData.content || [])
+      const txList = txData.content || []
+      setTransactions(txList)
+      dispatch(setBuyerWalletTransactionsCache(txList))
       const poData = await getMyPayouts({ page: 0, size: 20 })
-      setPayouts(poData.content || [])
+      const poList = poData.content || []
+      setPayouts(poList)
+      dispatch(setBuyerPayoutsCache(poList))
     } catch (err) {
       console.warn('Lỗi tải thông tin ví:', err)
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [dispatch])
 
   useEffect(() => {
     let isMounted = true
+    const cachedWallet = selectCachedBuyerWallet(reduxStore?.getState())
+
+    if (cachedWallet?.data && isCacheFresh(cachedWallet.loadedAt, WALLET_TTL_MS)) {
+      return () => {
+        isMounted = false
+      }
+    }
+
     getWalletByType('BUYER')
       .then((w) => {
         if (!isMounted) return
         setWallet(w)
+        dispatch(setBuyerWalletCache(w))
         return Promise.allSettled([
           getWalletTransactions('BUYER', { page: 0, size: 50 }),
           getMyPayouts({ page: 0, size: 20 }),
@@ -72,10 +106,14 @@ export default function BuyerWalletPage() {
       .then((results) => {
         if (!isMounted || !results) return
         if (results[0].status === 'fulfilled') {
-          setTransactions(results[0].value?.content || [])
+          const txList = results[0].value?.content || []
+          setTransactions(txList)
+          dispatch(setBuyerWalletTransactionsCache(txList))
         }
         if (results[1].status === 'fulfilled') {
-          setPayouts(results[1].value?.content || [])
+          const poList = results[1].value?.content || []
+          setPayouts(poList)
+          dispatch(setBuyerPayoutsCache(poList))
         }
       })
       .catch((err) => {
@@ -88,7 +126,7 @@ export default function BuyerWalletPage() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [dispatch, reduxStore])
 
   // 2. Handle VNPay Return URL params verification if redirected back from payment gateway
   useEffect(() => {

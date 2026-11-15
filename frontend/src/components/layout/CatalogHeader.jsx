@@ -11,6 +11,17 @@ import {
   getSearchAutocomplete,
 } from '../../api/catalog';
 import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  setUserProfile,
+  syncCartFromStorage,
+  setMegaMenuRoots,
+  setMegaMenuActiveCategory,
+  setMegaMenuTreeForParent,
+} from '../../store';
+import {
   getRecentSearches,
   removeRecentSearch,
   clearRecentSearches,
@@ -79,16 +90,28 @@ export const CatalogHeader = ({
   user = null,
   disableCartAnimation = false,
 }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const initialCatalogState = (!isTestEnvironment() && reduxStore?.getState()?.catalog) || {};
+
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
-  const [activeCategoryId, setActiveCategoryId] = useState(null);
-  const [rootCategories, setRootCategories] = useState([]);
+  const [activeCategoryId, setActiveCategoryId] = useState(
+    () => initialCatalogState.megaMenuActiveCategoryId || null
+  );
+  const [rootCategories, setRootCategories] = useState(
+    () => initialCatalogState.megaMenuRootCategories || []
+  );
   const [isRootCategoriesLoading, setIsRootCategoriesLoading] = useState(false);
   const [rootCategoriesError, setRootCategoriesError] = useState('');
-  const [hasLoadedRoots, setHasLoadedRoots] = useState(false);
-  const [categoryTreeByParent, setCategoryTreeByParent] = useState({});
+  const [hasLoadedRoots, setHasLoadedRoots] = useState(
+    () => Boolean(initialCatalogState.megaMenuRootsLoaded)
+  );
+  const [categoryTreeByParent, setCategoryTreeByParent] = useState(
+    () => initialCatalogState.megaMenuTreeByParent || {}
+  );
   const [loadingTreeParentId, setLoadingTreeParentId] = useState(null);
   const [treeErrorByParent, setTreeErrorByParent] = useState({});
   const [isCartBouncing, setIsCartBouncing] = useState(false);
@@ -214,9 +237,14 @@ export const CatalogHeader = ({
       const items = await getGlobalCategoriesByParent();
       setRootCategories(items);
       setHasLoadedRoots(true);
+      dispatch(setMegaMenuRoots(items));
       if (items.length > 0) {
         const firstId = items[0].id;
-        setActiveCategoryId((prev) => prev || firstId);
+        setActiveCategoryId((prev) => {
+          const next = prev || firstId;
+          dispatch(setMegaMenuActiveCategory(next));
+          return next;
+        });
         loadCategoryTree(firstId);
       }
     } catch {
@@ -243,6 +271,7 @@ export const CatalogHeader = ({
         ...prev,
         [level1Id]: tree,
       }));
+      dispatch(setMegaMenuTreeForParent({ parentId: level1Id, tree }));
     } catch {
       setTreeErrorByParent((prev) => ({
         ...prev,
@@ -292,6 +321,7 @@ export const CatalogHeader = ({
     if (!cat?.id) return;
     if (activeCategoryId === cat.id && categoryTreeByParent[cat.id]) return;
     setActiveCategoryId(cat.id);
+    dispatch(setMegaMenuActiveCategory(cat.id));
     loadCategoryTree(cat.id);
   };
 
@@ -426,17 +456,27 @@ export const CatalogHeader = ({
     const token = getAccessToken();
     if (token && !hasFetchedProfileRef.current) {
       hasFetchedProfileRef.current = true;
-      loadCartFromServer()
-        .then((cartItems) => {
-          if (Array.isArray(cartItems)) {
-            setLiveCartCount(getCartProductCount(cartItems));
-          }
-        })
-        .catch(() => {});
-      getUserProfile()
-        .then((res) => {
-          if (res?.success && res.data) {
-            setSyncedUser((prev) => {
+      const storeState = reduxStore?.getState() || {};
+      const isCartAlreadyFresh = isCacheFresh(storeState.cart?.serverLoadedAt, 120000);
+      const isProfileAlreadyFresh = isCacheFresh(storeState.user?.profileFetchedAt, 300000);
+
+      if (!isCartAlreadyFresh) {
+        loadCartFromServer()
+          .then((cartItems) => {
+            if (Array.isArray(cartItems)) {
+              setLiveCartCount(getCartProductCount(cartItems));
+              dispatch(syncCartFromStorage(cartItems));
+            }
+          })
+          .catch(() => {});
+      }
+
+      if (!isProfileAlreadyFresh) {
+        getUserProfile()
+          .then((res) => {
+            if (res?.success && res.data) {
+              dispatch(setUserProfile(res.data));
+              setSyncedUser((prev) => {
               const fallback = getStoredUser(null) || {};
               const effectiveRole = (
                 (res.data.role && res.data.role !== 'BUYER' ? res.data.role : null) ||
@@ -491,6 +531,7 @@ export const CatalogHeader = ({
           }
         })
         .catch(() => {});
+      }
     }
 
     return () => {
@@ -502,7 +543,7 @@ export const CatalogHeader = ({
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [dispatch, reduxStore, disableCartAnimation]);
 
   const handleNavigateCart = (e) => {
     e.preventDefault();

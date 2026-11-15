@@ -519,15 +519,23 @@ public class CheckoutApplicationService {
                 throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
                         "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ")");
             }
+            if (coupon.getSellerId() != null) {
+                boolean matchesSeller = checkout.getItems() != null && checkout.getItems().stream()
+                        .anyMatch(item -> coupon.getSellerId().equals(item.getSellerId()));
+                if (!matchesSeller) {
+                    throw new BusinessException(CommerceErrorCode.COUPON_INVALID,
+                            "Mã giảm giá chỉ áp dụng cho sản phẩm của cửa hàng phát hành.");
+                }
+            }
 
             couponId = coupon.getCouponId();
             String type = coupon.getDiscountType() != null ? coupon.getDiscountType().toUpperCase() : "FIXED";
             BigDecimal value = coupon.getDiscountValue() != null ? coupon.getDiscountValue() : BigDecimal.ZERO;
 
             switch (type) {
-                case "SHIPPING" -> {
-                    BigDecimal disc = value;
-                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                case "SHIPPING", "FREE_SHIPPING" -> {
+                    BigDecimal disc = value.compareTo(BigDecimal.ZERO) > 0 ? value : baseCustomerFee;
+                    if (coupon.getMaxCap() != null && coupon.getMaxCap().compareTo(BigDecimal.ZERO) > 0 && disc.compareTo(coupon.getMaxCap()) > 0) {
                         disc = coupon.getMaxCap();
                     }
                     if (disc.compareTo(baseCustomerFee) > 0) {

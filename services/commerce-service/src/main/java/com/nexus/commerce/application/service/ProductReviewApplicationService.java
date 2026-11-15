@@ -1,6 +1,7 @@
 package com.nexus.commerce.application.service;
 
 import com.nexus.commerce.application.dto.request.CreateReviewRequest;
+import com.nexus.commerce.application.dto.request.ReplyReviewRequest;
 import com.nexus.commerce.application.dto.response.ProductReviewListResponse;
 import com.nexus.commerce.application.dto.response.ProductReviewResponse;
 import com.nexus.commerce.application.dto.response.ProductReviewSummaryResponse;
@@ -143,6 +144,27 @@ public class ProductReviewApplicationService {
                 .build();
     }
 
+    @Transactional
+    public ProductReviewResponse replyToReview(UUID sellerId, UUID reviewId, ReplyReviewRequest request) {
+        if (sellerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_SELLER_ONLY, "Authentication is required");
+        }
+
+        ProductReview review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new BusinessException(CommerceErrorCode.REVIEW_NOT_FOUND));
+
+        review.replyBySeller(sellerId, request.reply());
+
+        ProductReview saved = reviewRepository.save(review);
+        log.info("Product review replied: reviewId={}, sellerId={}", saved.getReviewId(), sellerId);
+
+        Optional<OrderItem> itemOpt = orderItemRepository.findById(saved.getOrderItemId());
+        String productName = itemOpt.map(OrderItem::getProductName).orElse(null);
+        String variantName = itemOpt.map(OrderItem::getVariantName).orElse(null);
+
+        return toResponse(saved, productName, variantName);
+    }
+
     private ProductReviewResponse toResponse(ProductReview domain, String productName, String variantName) {
         return ProductReviewResponse.builder()
                 .reviewId(domain.getReviewId())
@@ -158,6 +180,8 @@ public class ProductReviewApplicationService {
                 .createdAt(domain.getCreatedAt())
                 .productName(productName)
                 .variantName(variantName)
+                .sellerReply(domain.getSellerReply())
+                .sellerRepliedAt(domain.getSellerRepliedAt())
                 .build();
     }
 }

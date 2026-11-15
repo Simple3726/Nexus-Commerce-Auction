@@ -27,8 +27,23 @@ import {
   isCheckoutSessionInvalid,
   clearCachedCheckoutIdempotencyKey,
 } from '../../api/commerce';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  upsertProducts,
+  SHIPPING_QUOTE_TTL_MS,
+  buildShippingQuoteCacheKey,
+  selectCachedShippingQuotes,
+  setShippingQuotesCache,
+  selectCachedSavedAddresses,
+} from '../../store';
 
 export const CheckoutPage = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+
   // Step State: 'checkout' (1) | 'success' (3). VNPAY leaves the app for the gateway between them.
   const [currentStep, setCurrentStep] = useState('checkout');
 
@@ -36,6 +51,13 @@ export const CheckoutPage = () => {
   const [selectedAddress, setSelectedAddress] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
+      if (!isTestEnvironment()) {
+        const cachedList = selectCachedSavedAddresses(reduxStore?.getState())?.items;
+        if (Array.isArray(cachedList) && cachedList.length > 0) {
+          const primary = cachedList.find((a) => a.isDefault && !isMockAddress(a)) || cachedList.find((a) => !isMockAddress(a));
+          if (primary) return primary;
+        }
+      }
       const def = getProfileDefaultShippingAddress();
       if (def && !isMockAddress(def)) return def;
     } catch {
@@ -65,7 +87,69 @@ export const CheckoutPage = () => {
   // Cart items cached locally; the server checkout session (database cart) takes precedence once loaded
   const [localItems, setLocalItems] = useState(() => getCartItems());
   const [checkoutSelection] = useState(() => getCheckoutSelection());
-  const [productParcelCache, setProductParcelCache] = useState({});
+  const [productParcelCache, setProductParcelCache] = useState(() => {
+    const initialMap = {};
+    if (!isTestEnvironment()) {
+      const productsById = reduxStore?.getState()?.catalog?.productsById || {};
+      Object.entries(productsById).forEach(([pid, p]) => {
+        if (p) {
+          initialMap[String(pid).toLowerCase()] = {
+            weightGrams: Number(p.weightGrams ?? p.weight_grams ?? 500),
+            lengthCm: Number(p.lengthCm ?? p.length_cm ?? 20),
+            widthCm: Number(p.widthCm ?? p.width_cm ?? 15),
+            heightCm: Number(p.heightCm ?? p.height_cm ?? 10),
+          };
+        }
+      });
+    }
+    const seedItems = [
+      ...(Array.isArray(checkoutSelection?.items) ? checkoutSelection.items : []),
+      ...localItems,
+    ];
+    seedItems.forEach((item) => {
+      const pid = String(item?.productId || item?.id || '').toLowerCase();
+      if (!pid || initialMap[pid]) return;
+      const pricingCache = getProductPricingCache(pid);
+      const hasItemMetrics =
+        item?.weightGrams !== undefined ||
+        item?.weight_grams !== undefined ||
+        pricingCache?.weightGrams !== undefined ||
+        pricingCache?.weight_grams !== undefined;
+      if (hasItemMetrics) {
+        initialMap[pid] = {
+          weightGrams: Number(
+            pricingCache?.weight_grams ??
+              pricingCache?.weightGrams ??
+              item?.weightGrams ??
+              item?.weight_grams ??
+              500
+          ),
+          lengthCm: Number(
+            pricingCache?.length_cm ??
+              pricingCache?.lengthCm ??
+              item?.lengthCm ??
+              item?.length_cm ??
+              20
+          ),
+          widthCm: Number(
+            pricingCache?.width_cm ??
+              pricingCache?.widthCm ??
+              item?.widthCm ??
+              item?.width_cm ??
+              15
+          ),
+          heightCm: Number(
+            pricingCache?.height_cm ??
+              pricingCache?.heightCm ??
+              item?.heightCm ??
+              item?.height_cm ??
+              10
+          ),
+        };
+      }
+    });
+    return initialMap;
+  });
 
   useEffect(() => {
     const syncLocal = () => setLocalItems(getCartItems());
@@ -100,7 +184,7 @@ export const CheckoutPage = () => {
   const items = useMemo(() => {
     if (checkoutSession?.items && checkoutSession.items.length > 0) {
       const localByProduct = new Map(
-        selectedLocalItems.map((li) => [String(li.id || li.productId || '').toLowerCase(), li])
+        selectedLocalItems.map((li) => [String(li.productId || li.id || '').toLowerCase(), li])
       );
       return checkoutSession.items.map((ci) => {
         const pidKey = String(ci.productId || '').toLowerCase();
@@ -156,8 +240,9 @@ export const CheckoutPage = () => {
       });
     }
     return selectedLocalItems.map((li) => {
-      const pidKey = String(li.id || li.productId || '').toLowerCase();
-      const pricingCache = li.id ? getProductPricingCache(li.id) : null;
+      const pid = li.productId || li.id;
+      const pidKey = String(pid || '').toLowerCase();
+      const pricingCache = pid ? getProductPricingCache(pid) : null;
       const parcelEntry = productParcelCache[pidKey];
       return {
         ...li,
@@ -202,7 +287,7 @@ export const CheckoutPage = () => {
     let cancelled = false;
     const rawIds = [
       ...(checkoutSession?.items || []).map((ci) => ci.productId),
-      ...localItems.map((li) => li.id || li.productId),
+      ...selectedLocalItems.map((li) => li.productId || li.id),
     ].filter(Boolean);
     const uniqueIds = Array.from(new Set(rawIds));
     const missingIds = uniqueIds.filter((pid) => !productParcelCache[String(pid).toLowerCase()]);
@@ -211,10 +296,12 @@ export const CheckoutPage = () => {
     Promise.allSettled(missingIds.map((pid) => getProductById(pid))).then((results) => {
       if (cancelled) return;
       const updates = {};
+      const fetchedProducts = [];
       results.forEach((res, idx) => {
         const pidKey = String(missingIds[idx]).toLowerCase();
         if (res.status === 'fulfilled' && res.value) {
           const p = res.value;
+          fetchedProducts.push(p);
           updates[pidKey] = {
             weightGrams: Number(p.weightGrams ?? p.weight_grams ?? 500),
             lengthCm: Number(p.lengthCm ?? p.length_cm ?? 20),
@@ -230,6 +317,9 @@ export const CheckoutPage = () => {
           };
         }
       });
+      if (fetchedProducts.length > 0) {
+        dispatch(upsertProducts({ items: fetchedProducts, isFullDetail: true }));
+      }
       if (Object.keys(updates).length > 0) {
         setProductParcelCache((prev) => ({ ...prev, ...updates }));
       }
@@ -238,12 +328,13 @@ export const CheckoutPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [checkoutSession?.items, localItems, productParcelCache]);
+  }, [dispatch, checkoutSession?.items, selectedLocalItems, productParcelCache]);
 
   // Calculate parcel weight & dimensions for GHN shipping quotes
   const parcelMetrics = useMemo(() => calculateParcelMetrics(items), [items]);
   const parcelMetricsReady = useMemo(() => {
-    const itemIds = items.map((item) => String(item.id || item.productId || '').toLowerCase()).filter(Boolean);
+    if (items.length > 0) return true;
+    const itemIds = items.map((item) => String(item.productId || item.id || '').toLowerCase()).filter(Boolean);
     return itemIds.length === 0 || itemIds.every((id) => productParcelCache[id]);
   }, [items, productParcelCache]);
   const parcelMetricsRef = useRef(parcelMetrics);
@@ -276,7 +367,7 @@ export const CheckoutPage = () => {
 
     const isUuid = (v) =>
       typeof v === 'string' &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim());
 
     selectedLocal.forEach((selected) => {
       const directId =
@@ -284,7 +375,7 @@ export const CheckoutPage = () => {
         (isUuid(selected.cartItemId) ? selected.cartItemId : null);
 
       if (serverItems.length > 0) {
-        const sPid = String(selected.id || selected.productId || '').trim().toLowerCase();
+        const sPid = String(selected.productId || selected.id || '').trim().toLowerCase();
         const sSkuId = String(selected.skuId || '').trim().toLowerCase();
         const sSku = String(selected.sku || selected.variantId || '').trim().toLowerCase();
 
@@ -357,8 +448,6 @@ export const CheckoutPage = () => {
         setShippingQuoteStatus('fulfillment_pending');
         return;
       }
-      setShippingQuoteStatus('loading');
-      setShippingQuoteError('');
 
       // Mark this attempt key to avoid redundant debounced trigger
       const currentMetrics = parcelMetricsRef.current || {};
@@ -366,6 +455,34 @@ export const CheckoutPage = () => {
       const addrKey = `${addressInput.id || ''}_${addressInput.street || addressInput.addressLine || ''}_${addressInput.ward || ''}_${addressInput.district || ''}_${addressInput.city || addressInput.province || ''}`;
       lastQuoteAttemptKeyRef.current = `${activeCheckoutId}_${addrKey}_${weightKey}`;
       lastQuotedWeightKeyRef.current = weightKey;
+
+      const quoteCacheKey = buildShippingQuoteCacheKey(addressInput, currentMetrics);
+      const cachedQuoteEntry =
+        !isTestEnvironment() && quoteCacheKey
+          ? selectCachedShippingQuotes(reduxStore?.getState(), quoteCacheKey)
+          : null;
+      const hasFreshCache =
+        cachedQuoteEntry &&
+        Array.isArray(cachedQuoteEntry.options) &&
+        cachedQuoteEntry.options.length > 0 &&
+        isCacheFresh(cachedQuoteEntry.loadedAt, SHIPPING_QUOTE_TTL_MS);
+
+      if (hasFreshCache) {
+        setShippingOptions(cachedQuoteEntry.options);
+        setShippingQuoteStatus('ready');
+        setShippingQuoteError('');
+        const defaultCachedOpt =
+          cachedQuoteEntry.options.find((o) => o.isDefault) || cachedQuoteEntry.options[0];
+        if (defaultCachedOpt?.id) {
+          setDeliveryMethod(defaultCachedOpt.id);
+        }
+        if (cachedQuoteEntry.checkoutId === activeCheckoutId) {
+          return;
+        }
+      } else {
+        setShippingQuoteStatus('loading');
+        setShippingQuoteError('');
+      }
 
       let currentCheckoutId = activeCheckoutId;
 
@@ -403,13 +520,22 @@ export const CheckoutPage = () => {
           setShippingQuoteStatus('ready');
           const defaultOpt = options.find((o) => o.isDefault) || options[0];
           setDeliveryMethod(defaultOpt.id);
-        } else {
+          if (quoteCacheKey) {
+            dispatch(
+              setShippingQuotesCache({
+                quoteKey: quoteCacheKey,
+                options,
+                checkoutId: currentCheckoutId,
+              })
+            );
+          }
+        } else if (!hasFreshCache) {
           setShippingOptions([]);
           setShippingQuoteStatus('fulfillment_pending');
           setShippingQuoteError('Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng thử lại.');
         }
       } catch (err) {
-        if (currentReqId === shippingRequestIdRef.current) {
+        if (currentReqId === shippingRequestIdRef.current && !hasFreshCache) {
           setShippingOptions([]);
           setShippingQuoteStatus('fulfillment_pending');
           setShippingQuoteError(
@@ -418,7 +544,7 @@ export const CheckoutPage = () => {
         }
       }
     },
-    [reinitializeActiveCheckout]
+    [dispatch, reduxStore, reinitializeActiveCheckout]
   );
 
   useEffect(() => {
@@ -432,16 +558,22 @@ export const CheckoutPage = () => {
       const quoteAttemptKey = `${checkoutSession.checkoutId}_${addrKey}_${weightKey}`;
 
       if (lastQuoteAttemptKeyRef.current !== quoteAttemptKey) {
+        const isFirstQuote = !lastQuoteAttemptKeyRef.current;
         lastQuoteAttemptKeyRef.current = quoteAttemptKey;
         lastQuotedWeightKeyRef.current = weightKey;
 
         if (shippingDebounceTimerRef.current) {
           clearTimeout(shippingDebounceTimerRef.current);
-        }
-        shippingDebounceTimerRef.current = setTimeout(() => {
           shippingDebounceTimerRef.current = null;
+        }
+        if (isFirstQuote) {
           fetchShippingOptions(checkoutSession.checkoutId, activeAddr);
-        }, 150);
+        } else {
+          shippingDebounceTimerRef.current = setTimeout(() => {
+            shippingDebounceTimerRef.current = null;
+            fetchShippingOptions(checkoutSession.checkoutId, activeAddr);
+          }, 120);
+        }
       }
     } else {
       lastQuotedWeightKeyRef.current = weightKey;
@@ -471,9 +603,31 @@ export const CheckoutPage = () => {
 
       try {
         const allLocalItems = getCartItems();
-        const syncedCart = await syncLocalCartToBackend(allLocalItems);
-        const initOpts = buildCheckoutInitializeOptions(options, syncedCart, allLocalItems);
-        const session = await initializeCheckout(initOpts);
+        const selection = getCheckoutSelection();
+        const hasPreSyncedServerIds =
+          !isTestEnvironment() &&
+          Array.isArray(selection?.selectedCartItemIds) &&
+          selection.selectedCartItemIds.length > 0 &&
+          selection?.syncedAt &&
+          Date.now() - selection.syncedAt < 30000;
+
+        let syncedCart = null;
+        if (!hasPreSyncedServerIds) {
+          syncedCart = await syncLocalCartToBackend(allLocalItems);
+        }
+        let initOpts = buildCheckoutInitializeOptions(options, syncedCart, allLocalItems);
+        let session;
+        try {
+          session = await initializeCheckout(initOpts);
+        } catch (firstInitErr) {
+          if (hasPreSyncedServerIds) {
+            syncedCart = await syncLocalCartToBackend(allLocalItems);
+            initOpts = buildCheckoutInitializeOptions(options, syncedCart, allLocalItems);
+            session = await initializeCheckout(initOpts);
+          } else {
+            throw firstInitErr;
+          }
+        }
         if (session?.checkoutId) {
           setCheckoutSession(session);
 

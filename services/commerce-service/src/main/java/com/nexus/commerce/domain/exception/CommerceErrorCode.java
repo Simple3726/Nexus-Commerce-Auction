@@ -269,6 +269,26 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_REVIEW_COMMENT_TOO_LONG",
             HttpStatus.BAD_REQUEST,
             "Nội dung đánh giá không được vượt quá 2000 ký tự"
+    ),
+    FORBIDDEN_SELLER_ONLY(
+            "COMMERCE_FORBIDDEN_SELLER_ONLY",
+            HttpStatus.FORBIDDEN,
+            "Chỉ người bán mới có quyền thực hiện thao tác này"
+    ),
+    REVIEW_NOT_SELLER_OWNER(
+            "COMMERCE_REVIEW_NOT_SELLER_OWNER",
+            HttpStatus.FORBIDDEN,
+            "Bạn không có quyền phản hồi đánh giá của cửa hàng khác"
+    ),
+    REVIEW_REPLY_EMPTY(
+            "COMMERCE_REVIEW_REPLY_EMPTY",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung phản hồi không được để trống"
+    ),
+    REVIEW_REPLY_TOO_LONG(
+            "COMMERCE_REVIEW_REPLY_TOO_LONG",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung phản hồi không được vượt quá 2000 ký tự"
     );
 
     private final String code;

@@ -32,6 +32,17 @@ import {
   getValidAvatar,
 } from '../../api/user';
 import { useNotifications } from '../../context/NotificationContext';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  USER_PROFILE_TTL_MS,
+  selectUserProfile,
+  setUserProfile,
+  ORDERS_TTL_MS,
+  selectCachedOrdersForTab,
+  setOrdersForTab,
+} from '../../store';
 
 function mapOrderToProfileTransaction(order) {
   if (!order) return null;
@@ -97,9 +108,12 @@ function mapOrderToProfileTransaction(order) {
 
 export const UserProfilePage = () => {
   const { addNotification } = useNotifications();
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   const isSellerMode = isSellerWorkspace();
-  const [profile, setProfile] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCachedProfile = selectUserProfile(reduxStore?.getState());
+  const [profile, setProfile] = useState(() => initialCachedProfile || null);
+  const [isLoading, setIsLoading] = useState(() => !initialCachedProfile);
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
@@ -107,7 +121,12 @@ export const UserProfilePage = () => {
     }
     return 'personal';
   }); // personal | security | reputation | addresses | orders
-  const [buyerOrders, setBuyerOrders] = useState([]);
+  const initialOrdersCache = selectCachedOrdersForTab(reduxStore?.getState(), 'ALL');
+  const [buyerOrders, setBuyerOrders] = useState(() =>
+    initialOrdersCache?.hasCached
+      ? initialOrdersCache.items.map(mapOrderToProfileTransaction).filter(Boolean)
+      : []
+  );
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('all');
@@ -178,11 +197,19 @@ export const UserProfilePage = () => {
 
   useEffect(() => {
     let active = true;
+    const cachedOrders = selectCachedOrdersForTab(reduxStore?.getState(), 'ALL');
+    if (cachedOrders?.hasCached && isCacheFresh(cachedOrders.loadedAt, ORDERS_TTL_MS)) {
+      return () => {
+        active = false;
+      };
+    }
+
     fetchOrders()
       .then((data) => {
         if (!active) return;
         const list = Array.isArray(data) ? data : [];
         setBuyerOrders(list.map(mapOrderToProfileTransaction).filter(Boolean));
+        dispatch(setOrdersForTab({ tab: 'ALL', items: list }));
       })
       .catch(() => {
         // ignore in unit tests or offline
@@ -190,15 +217,23 @@ export const UserProfilePage = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   useEffect(() => {
+    const userState = reduxStore?.getState()?.user;
+    if (userState?.profile && isCacheFresh(userState.profileLoadedAt, USER_PROFILE_TTL_MS)) {
+      return;
+    }
+
     async function loadData() {
-      setIsLoading(true);
+      if (!userState?.profile) {
+        setIsLoading(true);
+      }
       try {
         const res = await getUserProfile();
         if (res.success && res.data) {
           setProfile(res.data);
+          dispatch(setUserProfile(res.data));
           if (typeof window !== 'undefined' && window.localStorage) {
             try {
               const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
@@ -224,7 +259,7 @@ export const UserProfilePage = () => {
       }
     }
     loadData();
-  }, []);
+  }, [dispatch, reduxStore]);
 
   const handleUpdateAvatar = (newAvatarUrl) => {
     if (!profile) return;
