@@ -3,6 +3,7 @@ import * as client from './client';
 import {
   isValidUuid,
   buildShippingAddressDto,
+  mapPaymentMethodToBackend,
   getCart,
   addCartItem,
   updateCartItem,
@@ -57,6 +58,17 @@ describe('Commerce API Client (frontend/src/api/commerce.js)', () => {
 
       expect(dto.ward).toBe('');
       expect(dto.district).toBe('');
+    });
+
+    it('maps payment methods accurately including WALLET', () => {
+      expect(mapPaymentMethodToBackend('WALLET')).toBe('WALLET');
+      expect(mapPaymentMethodToBackend('NEXUS_WALLET')).toBe('WALLET');
+      expect(mapPaymentMethodToBackend('ESCROW_WALLET')).toBe('WALLET');
+      expect(mapPaymentMethodToBackend('OTP_PAY')).toBe('VNPAY');
+      expect(mapPaymentMethodToBackend('VNPAY')).toBe('VNPAY');
+      expect(mapPaymentMethodToBackend('QR_PAY')).toBe('QR_PAY');
+      expect(mapPaymentMethodToBackend('COD')).toBe('COD');
+      expect(mapPaymentMethodToBackend(null)).toBe('COD');
     });
   });
 

@@ -643,13 +643,14 @@ export async function confirmShipping(
 // =========================================================================
 
 /**
- * Maps UI paymentMethod ('OTP_PAY' | 'QR_PAY' | 'COD' | 'VNPAY') to backend-supported value.
- * Backend OrderApplicationService supports: "COD", "VNPAY", "QR_PAY".
+ * Maps UI paymentMethod ('OTP_PAY' | 'QR_PAY' | 'COD' | 'VNPAY' | 'WALLET') to backend-supported value.
+ * Backend OrderApplicationService supports: "COD", "VNPAY", "QR_PAY", "WALLET".
  */
 export function mapPaymentMethodToBackend(uiMethod = 'COD') {
   const clean = String(uiMethod || 'COD').trim().toUpperCase();
   if (clean === 'OTP_PAY' || clean === 'VNPAY') return 'VNPAY';
   if (clean === 'QR_PAY') return 'QR_PAY';
+  if (clean === 'WALLET' || clean === 'NEXUS_WALLET' || clean === 'ESCROW_WALLET') return 'WALLET';
   return 'COD';
 }
 

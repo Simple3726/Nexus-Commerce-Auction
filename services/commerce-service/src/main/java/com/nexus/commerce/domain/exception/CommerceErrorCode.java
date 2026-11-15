@@ -66,6 +66,30 @@ public enum CommerceErrorCode implements ErrorCode {
             "Invalid request parameters"
     ),
 
+    DISPUTE_ALREADY_EXISTS(
+            "COMMERCE_DISPUTE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "An active dispute or refund request already exists for this order"
+    ),
+
+    ORDER_NOT_ELIGIBLE_FOR_REFUND(
+            "COMMERCE_ORDER_NOT_ELIGIBLE_FOR_REFUND",
+            HttpStatus.BAD_REQUEST,
+            "Order is not in an eligible status for refund request"
+    ),
+
+    WALLET_ESCROW_FAILED(
+            "COMMERCE_WALLET_ESCROW_FAILED",
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Failed to process wallet escrow transaction"
+    ),
+
+    INSUFFICIENT_WALLET_BALANCE(
+            "COMMERCE_INSUFFICIENT_WALLET_BALANCE",
+            HttpStatus.BAD_REQUEST,
+            "Insufficient available balance in buyer wallet"
+    ),
+
     // Order & Payment
     COMMERCE_ORDER_NOT_FOUND(
             "COMMERCE_ORDER_NOT_FOUND",
