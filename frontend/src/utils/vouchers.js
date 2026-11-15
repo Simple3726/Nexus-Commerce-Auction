@@ -120,7 +120,9 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
   const clean = String(match.code || '').trim().toUpperCase();
   if (!clean) return null;
 
-  const isSeller = source === 'SELLER';
+  const creatorRole = String(match.creatorRole || match.creator_role || '').toUpperCase();
+  const sellerId = match.sellerId || match.seller_id || null;
+  const isSeller = creatorRole ? creatorRole === 'SELLER' : Boolean(sellerId) || source === 'SELLER';
   const rawType = String(match.discount_type || match.discountType || match.type || 'PERCENTAGE').toUpperCase();
   const isPercent = rawType.includes('PERCENT');
 
@@ -155,9 +157,12 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
   const defaultName = isSeller ? 'Mã giảm giá Cửa hàng' : 'Mã giảm giá Toàn sàn Nexus';
 
   return {
-    id: match.id || `${isSeller ? 'seller' : 'admin'}-${clean}`,
+    id: match.id || match.couponId || `${isSeller ? 'seller' : 'admin'}-${clean}`,
     code: clean,
     name: match.name || match.description || defaultName,
+    creatorRole: isSeller ? 'SELLER' : 'ADMIN',
+    sellerId,
+    scope: match.scope || match.scopeType || match.scope_type || null,
     brand: match.brand || (isSeller ? 'CỬA HÀNG' : 'NEXUS'),
     brandBadge: match.brandBadge || (isSeller ? 'SHOP' : 'SÀN'),
     tag: match.tag || (isSeller ? 'Voucher Shop' : 'Toàn sàn'),

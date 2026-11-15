@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card } from '../ui/card';
 import { Button } from '../ui/button';
+import { getSavedVoucherCodes, saveVoucherCode } from '../../utils/vouchers';
 
 /**
  * StoreVouchersSection Component
@@ -14,7 +15,18 @@ import { Button } from '../ui/button';
  */
 export const StoreVouchersSection = ({ vouchers = [] }) => {
   const [savedVouchers, setSavedVouchers] = useState(new Set());
+  const [savedCodes, setSavedCodes] = useState(getSavedVoucherCodes);
   const [toastMessage, setToastMessage] = useState(null);
+
+  useEffect(() => {
+    const syncSaved = () => setSavedCodes(getSavedVoucherCodes());
+    window.addEventListener('nexus_vouchers_updated', syncSaved);
+    window.addEventListener('storage', syncSaved);
+    return () => {
+      window.removeEventListener('nexus_vouchers_updated', syncSaved);
+      window.removeEventListener('storage', syncSaved);
+    };
+  }, []);
 
   if (!vouchers || vouchers.length === 0) {
     return null;
@@ -22,6 +34,10 @@ export const StoreVouchersSection = ({ vouchers = [] }) => {
 
   const handleSaveVoucher = (voucherId, code) => {
     setSavedVouchers((prev) => new Set([...prev, voucherId]));
+    if (code) {
+      const updated = saveVoucherCode(code);
+      setSavedCodes(updated);
+    }
     setToastMessage(`Đã lưu mã voucher ${code || 'khuyến mãi'} vào ví của bạn!`);
     setTimeout(() => {
       setToastMessage(null);
@@ -45,7 +61,8 @@ export const StoreVouchersSection = ({ vouchers = [] }) => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {vouchers.map((voucher) => {
-          const isSaved = savedVouchers.has(voucher.id);
+          const normalizedCode = String(voucher.code || '').trim().toUpperCase();
+          const isSaved = (normalizedCode && savedCodes.includes(normalizedCode)) || savedVouchers.has(voucher.id);
           const hasProgress = voucher.usedPercent != null && voucher.usedPercent > 0;
 
           return (
