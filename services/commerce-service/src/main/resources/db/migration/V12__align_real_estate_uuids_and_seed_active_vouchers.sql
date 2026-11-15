@@ -22,15 +22,15 @@ WHERE property_id = 'prop-101';
 
 -- 2. Seed secondary sample Real Estate offer/deposit/transaction for Catalog UUID '11111111-1111-4111-8111-222222222222'
 INSERT INTO re_property_offer (
-    offer_id, property_id, property_title, property_price,
+    offer_id, property_id, property_title, listed_price,
     buyer_id, seller_id, seller_name,
-    original_offer_price, current_offer_price, counter_offer_price,
-    financing_method, note, expiration_date, status,
+    current_offered_price, last_counter_price, final_agreed_price,
+    payment_plan, contingencies, valid_until, status,
     created_at, updated_at
 ) VALUES (
     'off-302', '11111111-1111-4111-8111-222222222222', 'Biệt Thự Đơn Lập Thảo Điền', 8500000000,
     '11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333333', 'Công ty BĐS Nam Phát',
-    8200000000, 8350000000, NULL,
+    8200000000, 8350000000, 8350000000,
     'ALL_CASH', 'Giao dịch công chứng ngay trong tuần', '2026-12-31', 'ACCEPTED',
     '2026-11-05T08:00:00Z', '2026-11-06T10:00:00Z'
 ) ON CONFLICT (offer_id) DO NOTHING;

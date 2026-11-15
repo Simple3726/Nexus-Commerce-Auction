@@ -124,7 +124,7 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
     // =====================================================================
     @Test
     @Order(1)
-    @DisplayName("A1. Fresh migration applies V1, V2, V3, V4, V6 successfully without out-of-order")
+    @DisplayName("A1. Fresh migration applies V1, V2, V3, V4, V5, V6 successfully without out-of-order")
     void freshMigration_appliesAllMigrationsCleanly() {
         Flyway flyway = Flyway.configure()
                 .dataSource(getRawJdbcUrl(), getDbUser(), getDbPassword())
@@ -134,7 +134,7 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
                 .load();
 
         int applied = flyway.migrate().migrationsExecuted;
-        assertThat(applied).isGreaterThanOrEqualTo(5);
+        assertThat(applied).isGreaterThanOrEqualTo(6);
 
         MigrationInfo[] info = flyway.info().all();
         List<String> versions = new ArrayList<>();
@@ -143,7 +143,7 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
             assertThat(mi.getState().isApplied()).isTrue();
         }
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "6");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6");
     }
 
     // =====================================================================
