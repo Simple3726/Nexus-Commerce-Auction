@@ -497,7 +497,7 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Kho Trung Tâm Nexus/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.queryByText(/Xuất kho:/i)).not.toBeInTheDocument();
       expect(screen.getByText('0.5 kg')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });

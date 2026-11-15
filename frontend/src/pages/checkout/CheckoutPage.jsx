@@ -12,6 +12,7 @@ import {
 } from '../../utils/cart';
 import { navigate } from '../../utils/navigation';
 import { initiatePayment } from '../../api/payments';
+import { getWalletByType } from '../../api/wallet';
 import { getAccessToken, getRefreshToken } from '../../api/client';
 import { getAuthUser } from '../../utils/auth';
 import { getProfileDefaultShippingAddress } from '../../api/user';
@@ -61,6 +62,26 @@ export const CheckoutPage = () => {
   const [shippingQuoteError, setShippingQuoteError] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [buyerWallet, setBuyerWallet] = useState(null);
+  const [isLoadingWallet, setIsLoadingWallet] = useState(() => Boolean(getAccessToken()));
+
+  useEffect(() => {
+    if (!getAccessToken()) return;
+    let cancelled = false;
+    getWalletByType('BUYER')
+      .then((wallet) => {
+        if (!cancelled) setBuyerWallet(wallet);
+      })
+      .catch(() => {
+        // ignore wallet fetch error; backend validates balance on submit
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingWallet(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Cart items cached locally; the server checkout session (database cart) takes precedence once loaded
   const [localItems, setLocalItems] = useState(() => getCartItems());
@@ -800,6 +821,8 @@ export const CheckoutPage = () => {
                 checkoutError={checkoutError}
                 parcelMetrics={parcelMetrics}
                 isInitializingSession={isInitializingSession}
+                buyerWallet={buyerWallet}
+                isLoadingWallet={isLoadingWallet}
               />
             )}
 

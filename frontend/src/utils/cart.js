@@ -271,6 +271,23 @@ export function addToCart(product, quantity = 1, options = {}) {
           quantity: item.quantity + numQuantity,
           variantDescription: variantDescription || item.variantDescription,
           price: !isNaN(effectivePrice) && effectivePrice > 0 ? effectivePrice : item.price,
+          stock:
+            options.stock ??
+            product.quantity_available ??
+            product.available_quantity ??
+            product.stock ??
+            item.stock ??
+            null,
+          storeName:
+            options.storeName ||
+            product.store_name ||
+            product.storeName ||
+            product.seller_name ||
+            product.sellerName ||
+            product.seller?.store_name ||
+            product.seller?.storeName ||
+            item.storeName ||
+            null,
           weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? item.weightGrams ?? 500),
           lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? item.lengthCm ?? 20),
           widthCm: Number(options.widthCm ?? product.widthCm ?? product.width_cm ?? item.widthCm ?? 15),
@@ -308,6 +325,21 @@ export function addToCart(product, quantity = 1, options = {}) {
       variantDescription,
       variantName: options.variantName || variantDescription,
       sellerId: product.seller_id || product.sellerId || null,
+      stock:
+        options.stock ??
+        product.quantity_available ??
+        product.available_quantity ??
+        product.stock ??
+        null,
+      storeName:
+        options.storeName ||
+        product.store_name ||
+        product.storeName ||
+        product.seller_name ||
+        product.sellerName ||
+        product.seller?.store_name ||
+        product.seller?.storeName ||
+        null,
       weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? 500),
       lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? 20),
       widthCm: Number(options.widthCm ?? product.widthCm ?? product.width_cm ?? 15),
@@ -895,7 +927,8 @@ async function buildCartItemFromServerLine(serverItem) {
     id: serverItem.productId,
     cartItemId: serverItem.cartItemId,
     serverCartItemId: serverItem.cartItemId,
-    variantId: null,
+    variantId: serverItem.skuId || null,
+    ...(serverItem.skuId ? { skuId: serverItem.skuId } : {}),
     name: product?.name || 'Sản phẩm',
     thumbnail: sanitizeCartThumbnail(product?.thumbnail),
     price: unitPrice,
@@ -903,9 +936,22 @@ async function buildCartItemFromServerLine(serverItem) {
     quantity: serverItem.quantity,
     isAuction: Boolean(product?.is_auction_enabled),
     badge: product?.is_auction_enabled ? 'AUCTION LOT' : 'RETAIL BUY',
-    sku: product?.sku || '',
+    sku: serverItem.sku || product?.sku || '',
     variantDescription: product?.sku ? `SKU: ${product.sku}` : '',
     sellerId: product?.seller_id || null,
+    stock:
+      product?.quantity_available ??
+      product?.available_quantity ??
+      product?.stock ??
+      null,
+    storeName:
+      product?.store_name ||
+      product?.storeName ||
+      product?.seller_name ||
+      product?.sellerName ||
+      product?.seller?.store_name ||
+      product?.seller?.storeName ||
+      null,
   };
 }
 

@@ -126,12 +126,12 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       })
 
       // Check tab switching to Nạp tiền
-      const topUpTab = screen.getByRole('button', { name: /Nạp tiền qua VNPAY/i })
+      const topUpTab = screen.getByRole('tab', { name: /Nạp tiền qua VNPAY/i })
       fireEvent.click(topUpTab)
 
       expect(screen.getByText(/Nạp tiền vào Ví Người Mua qua Cổng VNPAY/i)).toBeInTheDocument()
-      expect(screen.getByText(/Thông tin thẻ TEST VNPAY Sandbox/i)).toBeInTheDocument()
-      expect(screen.getByText('9704198526191432198')).toBeInTheDocument()
+      expect(screen.queryByText(/Thông tin Thẻ Test VNPay Sandbox/i)).toBeNull()
+      expect(screen.queryByText('9704198526191432198')).toBeNull()
     })
 
     it('allows seller user to dismiss the seller wallet cross-link banner', async () => {

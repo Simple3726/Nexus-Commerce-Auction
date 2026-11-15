@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
+import { Select } from '../../components/ui'
 import {
   getSellerWallet,
   getSellerTransactions,
@@ -22,6 +23,14 @@ export default function SellerWalletPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [errorNotice, setErrorNotice] = useState(null)
   const [toast, setToast] = useState(null)
+  const tabSectionRef = useRef(null)
+
+  const handleQuickSwitchTab = useCallback((tab) => {
+    setActiveTab(tab)
+    requestAnimationFrame(() => {
+      tabSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }, [])
 
   // Withdraw State
   const [withdrawAmount, setWithdrawAmount] = useState('')
@@ -201,7 +210,27 @@ export default function SellerWalletPage() {
   }, [selectedBankCode])
 
   return (
-    <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">
+    <div
+      className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
+      {/* Centered Circular Loading Overlay */}
+      {isLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Đang tải dữ liệu ví người bán"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-white/75 backdrop-blur-[2px]"
+        >
+          <div className="flex flex-col items-center gap-3">
+            <div
+              aria-hidden="true"
+              className="w-11 h-11 rounded-full border-4 border-[#E46E2E]/20 border-t-[#E46E2E] animate-spin"
+            />
+            <span className="sr-only">Đang tải dữ liệu ví người bán...</span>
+          </div>
+        </div>
+      )}
       {/* Toast Alert */}
       {toast && (
         <div
@@ -332,7 +361,7 @@ export default function SellerWalletPage() {
               <span className="text-xs text-slate-300">Tài khoản ví: {wallet?.id ? `#${wallet.id.slice(0, 8)}` : 'SELLER'}</span>
               <button
                 type="button"
-                onClick={() => setActiveTab('withdraw')}
+                onClick={() => handleQuickSwitchTab('withdraw')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-lg shadow-sm transition-all cursor-pointer"
               >
                 <span className="material-symbols-outlined text-sm">payments</span>
@@ -414,7 +443,7 @@ export default function SellerWalletPage() {
         </div>
 
         {/* Tab Navigation Pill Bar */}
-        <div className="flex items-center gap-2 border-b border-[#E5E2DA] overflow-x-auto pb-px">
+        <div ref={tabSectionRef} className="flex items-center gap-2 border-b border-[#E5E2DA] overflow-x-auto pb-px scroll-mt-24">
           <button
             type="button"
             onClick={() => setActiveTab('transactions')}
@@ -661,20 +690,22 @@ export default function SellerWalletPage() {
 
                 {/* Bank Selector */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#222222] mb-1.5">
+                  <label htmlFor="sellerBankSelect" className="block text-xs font-semibold text-[#222222] mb-1.5">
                     Ngân hàng thụ hưởng <span className="text-rose-500">*</span>
                   </label>
-                  <select
+                  <Select
+                    id="sellerBankSelect"
                     value={selectedBankCode}
-                    onChange={(e) => setSelectedBankCode(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs font-medium rounded-xl border border-[#DDD8CE] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none bg-white transition cursor-pointer"
-                  >
-                    {VIETNAM_BANKS.map((bank) => (
-                      <option key={bank.code} value={bank.code}>
-                        {bank.name} ({bank.code})
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setSelectedBankCode}
+                    ariaLabel="Ngân hàng thụ hưởng"
+                    placeholder="Chọn ngân hàng thụ hưởng"
+                    searchable
+                    options={VIETNAM_BANKS.map((bank) => ({
+                      value: bank.code,
+                      label: `${bank.name} (${bank.code})`,
+                      badge: bank.code,
+                    }))}
+                  />
                 </div>
 
                 {/* Account Number */}
@@ -687,7 +718,7 @@ export default function SellerWalletPage() {
                     value={accountNumber}
                     onChange={(e) => setAccountNumber(e.target.value)}
                     placeholder="Nhập số tài khoản ngân hàng của bạn"
-                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#DDD8CE] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none transition font-mono"
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#DDD8CE] focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] outline-none transition"
                   />
                 </div>
 
@@ -743,7 +774,7 @@ export default function SellerWalletPage() {
                   </div>
                   <div className="flex justify-between py-1 border-b border-[#F0ECE1]">
                     <span className="text-[#737373]">Số tài khoản:</span>
-                    <span className="font-mono font-semibold text-[#222222]">
+                    <span className="font-semibold text-[#222222]">
                       {accountNumber || '---'}
                     </span>
                   </div>

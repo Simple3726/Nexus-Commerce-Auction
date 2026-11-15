@@ -10,9 +10,10 @@ import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { getAccessToken, getRefreshToken } from '../../api/client';
-import { calculateParcelMetrics, CENTRAL_WAREHOUSE } from '../../api/shipping';
+import { calculateParcelMetrics } from '../../api/shipping';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
+import { navigate } from '../../utils/navigation';
 import { Button } from '../ui';
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -53,6 +54,8 @@ export const CheckoutStepForm = ({
   checkoutError = '',
   parcelMetrics = null,
   isInitializingSession = false,
+  buyerWallet = null,
+  isLoadingWallet = false,
 }) => {
   const resolvedParcelMetrics = useMemo(
     () => parcelMetrics || calculateParcelMetrics(items),
@@ -412,10 +415,18 @@ export const CheckoutStepForm = ({
       (shippingQuoteStatus === 'ready' && availableDeliveryOptions.length > 0)
     );
 
+  const walletAvailableBalance = Number(buyerWallet?.availableBalance ?? 0);
+  const isWalletInsufficient =
+    paymentMethod === 'WALLET' &&
+    !isLoadingWallet &&
+    buyerWallet != null &&
+    walletAvailableBalance < totalAmount;
+
   const canSubmit =
     !isRedirecting &&
     !isSubmittingOrder &&
     !isShippingCalculating &&
+    !isWalletInsufficient &&
     hasValidAddress &&
     hasRealShippingQuote;
 
@@ -447,7 +458,7 @@ export const CheckoutStepForm = ({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (isShippingCalculating || isSubmittingOrder || isRedirecting) return;
+    if (isShippingCalculating || isSubmittingOrder || isRedirecting || isWalletInsufficient) return;
     if (!hasValidAddress) {
       setIsSelectModalOpen(true);
       return;
@@ -639,14 +650,8 @@ export const CheckoutStepForm = ({
                 )}
               </div>
 
-              {/* GHN Central Warehouse & Parcel Metrics Strip */}
-              <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-600">
-                <div className="flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[15px] text-[#E46E2E]">warehouse</span>
-                  <span>
-                    Xuất kho: <strong className="text-[#222222]">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.province || CENTRAL_WAREHOUSE.city})
-                  </span>
-                </div>
+              {/* Parcel Metrics Strip */}
+              <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-2.5 flex flex-wrap items-center justify-end gap-2 text-[11px] text-neutral-600">
                 <div className="flex items-center gap-2 font-mono text-[11px] text-neutral-700">
                   <span>{resolvedParcelMetrics.weightKgText}</span>
                   <span className="text-neutral-300">•</span>
@@ -771,7 +776,7 @@ export const CheckoutStepForm = ({
                 </span>
                 <div>
                   <h2 className="text-base font-bold text-[#222222]">Phương thức thanh toán</h2>
-                  <p className="text-xs text-[#71717A]">Chọn cổng thanh toán trực tuyến VNPAY hoặc thanh toán tiền mặt khi nhận hàng.</p>
+                  <p className="text-xs text-[#71717A]">Chọn cổng thanh toán trực tuyến VNPAY, Ví NEXUS hoặc thanh toán tiền mặt khi nhận hàng.</p>
                 </div>
               </div>
 
@@ -844,6 +849,66 @@ export const CheckoutStepForm = ({
                     </span>
                   </div>
                 </div>
+
+                {/* Option 3: NEXUS Buyer Wallet */}
+                <div
+                  onClick={() => setPaymentMethod('WALLET')}
+                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                    paymentMethod === 'WALLET'
+                      ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
+                      : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3.5">
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value="WALLET"
+                        checked={paymentMethod === 'WALLET'}
+                        onChange={() => setPaymentMethod('WALLET')}
+                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                      />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-[#222222]">
+                            Ví NEXUS (Ví Mua Hàng)
+                          </span>
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {isLoadingWallet
+                              ? 'Đang tải số dư...'
+                              : buyerWallet != null
+                                ? `Số dư khả dụng: ${formatVND(walletAvailableBalance)}`
+                                : 'Thanh toán nhanh qua ví'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#71717A] mt-1">
+                          Thanh toán tức thì từ số dư Ví Mua Hàng NEXUS. Tiền được bảo vệ ký quỹ cho đến khi bạn xác nhận nhận hàng.
+                        </p>
+                        {isWalletInsufficient && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-600 font-medium">
+                            <span>
+                              Số dư ví không đủ (còn thiếu {formatVND(Math.max(0, totalAmount - walletAvailableBalance))}).
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate('/wallet');
+                              }}
+                              className="underline font-bold text-[#E46E2E] hover:text-[#c95b20] cursor-pointer"
+                            >
+                              Nạp tiền vào ví
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-[#E46E2E] text-[24px] shrink-0">
+                      account_balance_wallet
+                    </span>
+                  </div>
+                </div>
               </div>
 
               {/* Payment Button directly under Payment Method */}
@@ -878,10 +943,20 @@ export const CheckoutStepForm = ({
                       <span className="material-symbols-outlined text-[20px]">error_outline</span>
                       <span>Chưa thể lấy cước vận chuyển</span>
                     </>
+                  ) : isWalletInsufficient ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+                      <span>Số dư Ví NEXUS không đủ</span>
+                    </>
                   ) : paymentMethod === 'VNPAY' ? (
                     <>
                       <span className="material-symbols-outlined text-[20px]">open_in_new</span>
                       <span>{`Thanh toán qua VNPAY • ${formatVND(totalAmount)}`}</span>
+                    </>
+                  ) : paymentMethod === 'WALLET' ? (
+                    <>
+                      <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+                      <span>{`Thanh toán bằng Ví NEXUS • ${formatVND(totalAmount)}`}</span>
                     </>
                   ) : (
                     <>

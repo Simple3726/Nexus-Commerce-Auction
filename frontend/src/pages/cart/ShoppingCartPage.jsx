@@ -19,6 +19,9 @@ import {
 import { getAccessToken } from '../../api/client';
 import { syncLocalCartToBackend, getCart } from '../../api/commerce';
 import { getFulfillmentInventory } from '../../api/seller/products';
+import { getProductById } from '../../api/catalog';
+import { getPublicUserProfile } from '../../api/user';
+import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
 import { formatVND } from '../../utils/currency';
 
 export const ShoppingCartPage = () => {
@@ -28,6 +31,7 @@ export const ShoppingCartPage = () => {
   const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
   const [isProceedingToCheckout, setIsProceedingToCheckout] = useState(false);
   const [stockByItemKey, setStockByItemKey] = useState({});
+  const [storeNameBySellerId, setStoreNameBySellerId] = useState({});
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
@@ -63,14 +67,23 @@ export const ShoppingCartPage = () => {
     };
   }, []);
 
-  // Fetch real-time inventory for cart items to surface out-of-stock watermarks
+  // Fetch real-time inventory for cart items to surface out-of-stock & low-stock badges
   useEffect(() => {
     let active = true;
     const targets = items
       .filter((item) => !item?.isAuction)
       .map((item) => ({
-        itemKey: item.cartItemId || item.id,
-        lookupKey: item.variantId || item.sku || item.id,
+        itemKey: getCartItemKey(item) || item.cartItemId || String(item.id || ''),
+        lookupKey: item.variantId || item.skuId || item.sku || item.id,
+        productId: item.id,
+        variantId: item.variantId || item.skuId || null,
+        sku: item.sku || null,
+        fallbackStock:
+          item.stock_quantity ??
+          item.quantity_available ??
+          item.available_quantity ??
+          item.stock ??
+          null,
       }))
       .filter((entry) => entry.itemKey && entry.lookupKey);
 
@@ -81,8 +94,59 @@ export const ShoppingCartPage = () => {
     }
 
     Promise.allSettled(
-      targets.map(async ({ itemKey, lookupKey }) => {
-        const inv = await getFulfillmentInventory(lookupKey);
+      targets.map(async ({ itemKey, lookupKey, productId, variantId, sku, fallbackStock }) => {
+        let inv = await getFulfillmentInventory(lookupKey, fallbackStock);
+        if (productId) {
+          try {
+            const product = await getProductById(productId);
+            if (product) {
+              const variants = Array.isArray(product?.variants) ? product.variants : [];
+              const matchedVariant = variants.find(
+                (v) =>
+                  (variantId && String(v.id) === String(variantId)) ||
+                  (sku && v.sku && String(v.sku) === String(sku))
+              );
+              const catalogStock =
+                matchedVariant?.stock_quantity ??
+                matchedVariant?.quantity_available ??
+                matchedVariant?.available_quantity ??
+                matchedVariant?.stock ??
+                matchedVariant?.initialStock ??
+                matchedVariant?.quantity ??
+                product?.stock_quantity ??
+                product?.quantity_available ??
+                product?.available_quantity ??
+                product?.stock ??
+                null;
+              const isCatalogOut =
+                product?.status === 'OUT_OF_STOCK' ||
+                matchedVariant?.status === 'OUT_OF_STOCK' ||
+                (catalogStock !== null && catalogStock !== undefined && !isNaN(Number(catalogStock)) && Number(catalogStock) <= 0);
+
+              if (isCatalogOut) {
+                inv = {
+                  ...inv,
+                  quantity_available: 0,
+                  status: 'OUT_OF_STOCK',
+                };
+              } else if (
+                (inv?.quantity_available === null || inv?.quantity_available === undefined) &&
+                catalogStock !== null &&
+                catalogStock !== undefined &&
+                !isNaN(Number(catalogStock))
+              ) {
+                const qtyNum = Math.max(0, Number(catalogStock));
+                inv = {
+                  ...inv,
+                  quantity_available: qtyNum,
+                  status: qtyNum === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK',
+                };
+              }
+            }
+          } catch {
+            // keep existing inv
+          }
+        }
         return { itemKey, inv };
       })
     ).then((results) => {
@@ -100,6 +164,60 @@ export const ShoppingCartPage = () => {
       active = false;
     };
   }, [items]);
+
+  // Resolve store names for sellerIds in cart when not explicitly stored on item
+  useEffect(() => {
+    let active = true;
+    const sellerIdsToFetch = Array.from(
+      new Set(
+        items
+          .map((item) => (item?.sellerId ? String(item.sellerId) : ''))
+          .filter((sid) => {
+            if (!sid || storeNameBySellerId[sid]) return false;
+            const resolved = resolveSellerInfo({ seller_id: sid });
+            return !resolved?.hasExplicitName;
+          })
+      )
+    );
+
+    if (sellerIdsToFetch.length === 0) return () => { active = false; };
+
+    Promise.allSettled(
+      sellerIdsToFetch.map(async (sid) => {
+        const res = await getPublicUserProfile(sid);
+        const profile = res?.data || res;
+        const name =
+          profile?.store_name ||
+          profile?.storeName ||
+          profile?.name ||
+          profile?.fullName ||
+          null;
+        if (name) {
+          cacheSellerProfile(sid, {
+            sellerId: sid,
+            name,
+            hasExplicitName: true,
+          });
+        }
+        return { sid, name };
+      })
+    ).then((results) => {
+      if (!active) return;
+      const updates = {};
+      results.forEach((r) => {
+        if (r.status === 'fulfilled' && r.value?.name) {
+          updates[r.value.sid] = r.value.name;
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        setStoreNameBySellerId((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [items, storeNameBySellerId]);
 
   // Voucher State
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
@@ -130,15 +248,48 @@ export const ShoppingCartPage = () => {
     }
   });
 
+  const [appliedVouchersByStore, setAppliedVouchersByStore] = useState(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_store_vouchers');
+      return saved ? JSON.parse(saved) || {} : {};
+    } catch {
+      return {};
+    }
+  });
+
   const getItemSelectionKey = useCallback(
     (item) => getCartItemKey(item) || item?.cartItemId || String(item?.id || ''),
     []
   );
 
+  const isCartItemOutOfStock = useCallback(
+    (item) => {
+      const itemKey = getItemSelectionKey(item);
+      const inv = stockByItemKey[itemKey];
+      const invQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
+      const itemQty =
+        item?.stock_quantity ??
+        item?.quantity_available ??
+        item?.available_quantity ??
+        item?.stock;
+      return Boolean(
+        item?.isOutOfStock ||
+        item?.status === 'OUT_OF_STOCK' ||
+        (typeof itemQty === 'number' && itemQty <= 0) ||
+        inv?.status === 'OUT_OF_STOCK' ||
+        (typeof invQty === 'number' && invQty <= 0)
+      );
+    },
+    [getItemSelectionKey, stockByItemKey]
+  );
+
   const selectedItems = useMemo(() => {
     const unselectedSet = new Set(unselectedKeys);
-    return items.filter((item) => !unselectedSet.has(getItemSelectionKey(item)));
-  }, [items, unselectedKeys, getItemSelectionKey]);
+    return items.filter(
+      (item) => !isCartItemOutOfStock(item) && !unselectedSet.has(getItemSelectionKey(item))
+    );
+  }, [items, unselectedKeys, getItemSelectionKey, isCartItemOutOfStock]);
 
   const selectedKeys = useMemo(
     () => selectedItems.map((item) => getItemSelectionKey(item)),
@@ -166,13 +317,24 @@ export const ShoppingCartPage = () => {
     });
   }, [items, getItemSelectionKey]);
 
+  const handleToggleSelectStore = useCallback((storeItemKeys = [], shouldSelect = true) => {
+    setUnselectedKeys((prev) => {
+      const storeKeySet = new Set(storeItemKeys);
+      const next = shouldSelect
+        ? prev.filter((k) => !storeKeySet.has(k))
+        : Array.from(new Set([...prev, ...storeItemKeys]));
+      saveUnselectedCartKeys(next);
+      return next;
+    });
+  }, []);
+
   // Subtotal Calculation (strictly from checked/selected items)
   const subtotal = useMemo(() => {
     return selectedItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
   }, [selectedItems]);
 
-  // Discount Calculation
-  const discountAmount = useMemo(() => {
+  // Global Discount Calculation
+  const globalDiscountAmount = useMemo(() => {
     if (!appliedVoucher || selectedItems.length === 0 || subtotal <= 0) return 0;
     const fullVoucher = findVoucherByCode(appliedVoucher.code);
     const merged = {
@@ -194,6 +356,42 @@ export const ShoppingCartPage = () => {
     const calculated = calculateVoucherDiscount(merged, subtotal);
     return Math.min(calculated, subtotal);
   }, [appliedVoucher, selectedItems.length, subtotal]);
+
+  // Store-level Voucher Discount Calculation
+  const storeVoucherDiscount = useMemo(() => {
+    if (!appliedVouchersByStore || selectedItems.length === 0 || subtotal <= 0) return 0;
+    const subtotalByStore = new Map();
+    selectedItems.forEach((item) => {
+      const sellerId = String(item?.sellerId || item?.seller_id || '').trim();
+      const explicitStoreName = String(item?.storeName || item?.store_name || item?.sellerName || '').trim();
+      const resolved = resolveSellerInfo({
+        seller_id: sellerId || undefined,
+        storeName: explicitStoreName || undefined,
+      });
+      const storeName =
+        explicitStoreName ||
+        (sellerId && storeNameBySellerId[sellerId]) ||
+        resolved?.name ||
+        'Cửa hàng Nexus';
+      const storeKey = sellerId || `store:${storeName.toLowerCase()}`;
+      const lineTotal = (Number(item?.price) || 0) * (Number(item?.quantity) || 1);
+      subtotalByStore.set(storeKey, (subtotalByStore.get(storeKey) || 0) + lineTotal);
+    });
+
+    let totalStoreDiscount = 0;
+    subtotalByStore.forEach((storeSubtotal, storeKey) => {
+      const voucher = appliedVouchersByStore[storeKey];
+      if (!voucher || storeSubtotal <= 0) return;
+      const calculated = calculateVoucherDiscount(voucher, storeSubtotal);
+      totalStoreDiscount += Math.min(calculated, storeSubtotal);
+    });
+    return totalStoreDiscount;
+  }, [appliedVouchersByStore, selectedItems, storeNameBySellerId, subtotal]);
+
+  // Combined Discount Calculation
+  const discountAmount = useMemo(() => {
+    return Math.min(globalDiscountAmount + storeVoucherDiscount, subtotal);
+  }, [globalDiscountAmount, storeVoucherDiscount, subtotal]);
 
   // Total Payment Calculation
   const totalAmount = useMemo(() => {
@@ -290,6 +488,31 @@ export const ShoppingCartPage = () => {
     } catch {
       // ignore
     }
+  };
+
+  const handleApplyStoreVoucher = (storeKey, voucher) => {
+    setAppliedVouchersByStore((prev) => {
+      const next = { ...prev, [storeKey]: voucher };
+      try {
+        sessionStorage.setItem('nexus_applied_store_vouchers', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleRemoveStoreVoucher = (storeKey) => {
+    setAppliedVouchersByStore((prev) => {
+      const next = { ...prev };
+      delete next[storeKey];
+      try {
+        sessionStorage.setItem('nexus_applied_store_vouchers', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   };
 
   // Navigation to checkout page (flush any pending debounced cart sync first)
@@ -470,13 +693,18 @@ export const ShoppingCartPage = () => {
               <CartItemsList
                 items={items}
                 stockByItemKey={stockByItemKey}
+                storeNameBySellerId={storeNameBySellerId}
                 selectedKeys={selectedKeys}
                 onToggleSelect={handleTogglePurchaseSelect}
                 onToggleSelectAll={handleTogglePurchaseSelectAll}
+                onToggleSelectStore={handleToggleSelectStore}
                 onUpdateQuantity={handleUpdateQuantity}
                 onRemoveItem={handleRemoveItem}
                 onRemoveSelected={handleRemoveSelected}
                 onClearCart={handleClearCart}
+                appliedVouchersByStore={appliedVouchersByStore}
+                onApplyStoreVoucher={handleApplyStoreVoucher}
+                onRemoveStoreVoucher={handleRemoveStoreVoucher}
               />
             </div>
 
@@ -506,24 +734,22 @@ export const ShoppingCartPage = () => {
                   </div>
 
                   {appliedVoucher && (
-                    <div className="flex items-center justify-between text-emerald-600 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
-                      <div className="flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px]">sell</span>
-                        <span className="font-bold">{appliedVoucher.code}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold tabular-nums text-rose-600">
-                          -{formatVND(discountAmount)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleRemoveVoucher}
-                          className="text-[#71717A] hover:text-rose-600 transition-colors cursor-pointer"
-                          title="Xóa mã giảm giá"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">close</span>
-                        </button>
-                      </div>
+                    <div className="flex items-center justify-between text-[#71717A]">
+                      <span>
+                        Mã giảm giá <span>{appliedVoucher.code}</span>
+                      </span>
+                      <span className="font-semibold tabular-nums text-rose-600">
+                        -{formatVND(globalDiscountAmount)}
+                      </span>
+                    </div>
+                  )}
+
+                  {storeVoucherDiscount > 0 && (
+                    <div className="flex items-center justify-between text-[#71717A]">
+                      <span>Voucher cửa hàng</span>
+                      <span className="font-semibold tabular-nums text-rose-600">
+                        -{formatVND(storeVoucherDiscount)}
+                      </span>
                     </div>
                   )}
 

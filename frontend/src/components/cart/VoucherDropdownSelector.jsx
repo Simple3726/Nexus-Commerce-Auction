@@ -146,7 +146,7 @@ export const VoucherDropdownSelector = ({
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          className="text-xs font-bold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
+          className="text-xs font-bold text-[#E46E2E] hover:text-[#C55317] no-underline flex items-center gap-1 cursor-pointer transition-colors"
         >
           <span className="material-symbols-outlined text-[15px]">sell</span>
           <span>{isOpen ? 'Đóng danh sách' : 'Chọn mã giảm giá'}</span>
