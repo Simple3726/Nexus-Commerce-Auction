@@ -454,16 +454,16 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
           )}
 
           {/* Variants Table */}
-          <div className="border border-[#E5E2DA] rounded-xl overflow-x-auto shadow-2xs">
-            <table className="w-full text-left text-xs border-collapse">
+          <div className="border border-[#E5E2DA] rounded-xl shadow-2xs overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse table-auto">
               <thead>
-                <tr className="bg-[#F8F7F3] border-b border-[#E5E2DA] text-xs font-bold text-[#555555] uppercase tracking-wider">
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[200px]">Mã SKU</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[220px]">Tên biến thể &amp; Thuộc tính</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[150px]">Giá bán (VNĐ)</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[130px]">Tồn kho</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[130px]">Trạng thái</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[90px] text-right">Thao tác</th>
+                <tr className="bg-[#F8F7F3] border-b border-[#E5E2DA] text-[11px] font-bold text-[#555555] uppercase tracking-wider">
+                  <th className="py-2.5 px-3 whitespace-nowrap w-[205px]">Mã SKU</th>
+                  <th className="py-2.5 px-3 min-w-[170px]">Tên biến thể &amp; Thuộc tính</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap w-[130px]">Giá bán (VNĐ)</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap w-[105px]">Tồn kho</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap w-[110px] text-center">Trạng thái</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap w-[60px] text-center">Thao tác</th>
                 </tr>
               </thead>
 
@@ -492,9 +492,9 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                     return (
                       <tr key={v.id || v.sku} className="hover:bg-[#FAF9F5]/70 transition-colors">
                         {/* SKU */}
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F5F3EC] hover:bg-[#ECE8DD] border border-[#DED9CC] text-[#222222] font-mono text-xs font-bold tracking-normal shadow-2xs transition group/msku">
-                            <Icon name="tag" className="size-3.5 text-stone-500 shrink-0" />
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F5F3EC] hover:bg-[#ECE8DD] border border-[#DED9CC] text-[#222222] font-mono text-[11px] font-bold shadow-2xs transition group/msku">
+                            <Icon name="tag" className="size-3 text-stone-500 shrink-0" />
                             <span className="select-all tracking-tight">{v.sku}</span>
                             <button
                               type="button"
@@ -506,31 +506,33 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                 setCopiedSku(v.sku)
                                 setTimeout(() => setCopiedSku((prev) => (prev === v.sku ? null : prev)), 2000)
                               }}
-                              className="opacity-60 group-hover/msku:opacity-100 hover:text-[#E46E2E] transition cursor-pointer p-0.5 ml-0.5"
+                              className="opacity-50 group-hover/msku:opacity-100 hover:text-[#E46E2E] transition cursor-pointer p-0.5 ml-0.5"
                               title={copiedSku === v.sku ? 'Đã sao chép!' : 'Sao chép mã SKU'}
                             >
                               <Icon
                                 name={copiedSku === v.sku ? 'check' : 'content_copy'}
-                                className={`size-3.5 ${copiedSku === v.sku ? 'text-emerald-600' : 'text-stone-500 hover:text-[#E46E2E]'}`}
+                                className={`size-3 ${copiedSku === v.sku ? 'text-emerald-600' : 'text-stone-500 hover:text-[#E46E2E]'}`}
                               />
                             </button>
                           </div>
                         </td>
 
                         {/* Name & Attributes */}
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-semibold text-xs text-[#1A1A1A] whitespace-nowrap">
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-xs text-[#1A1A1A] leading-snug break-words [text-wrap:pretty]">
                             {v.variantName || v.variant_name || 'Biến thể'}
                           </div>
                           {attrText && (
-                            <div className="text-[11px] text-[#737373] mt-0.5 whitespace-nowrap">{attrText}</div>
+                            <div className="text-[11px] text-[#737373] mt-0.5 leading-normal break-words [text-wrap:pretty]">
+                              {attrText}
+                            </div>
                           )}
                         </td>
 
                         {/* Price & Quick Edit */}
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        <td className="py-2.5 px-3 whitespace-nowrap">
                           {isEditingPrice ? (
-                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                            <div className="flex items-center gap-1 whitespace-nowrap">
                               <input
                                 type="text"
                                 value={editingPriceVal}
@@ -538,12 +540,12 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                   const { displayStr } = parsePriceTyping(e.target.value, 'VND')
                                   setEditingPriceVal(displayStr)
                                 }}
-                                className="w-28 text-xs font-semibold px-2 py-1 bg-white border border-[#E46E2E] rounded outline-none"
+                                className="w-24 text-xs font-semibold px-1.5 py-0.5 bg-white border border-[#E46E2E] rounded outline-none"
                               />
                               <button
                                 type="button"
                                 onClick={() => handleSavePrice(v.id)}
-                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer whitespace-nowrap"
+                                className="px-1.5 py-0.5 bg-[#E46E2E] text-white rounded text-[10px] font-bold hover:bg-[#d05d1f] cursor-pointer"
                                 title="Lưu giá"
                               >
                                 Lưu
@@ -551,15 +553,15 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                               <button
                                 type="button"
                                 onClick={() => setEditingPriceId(null)}
-                                className="p-1 text-[#737373] hover:text-[#222222] cursor-pointer"
+                                className="p-0.5 text-[#737373] hover:text-[#222222] cursor-pointer"
                                 title="Hủy"
                               >
-                                <Icon name="close" className="size-3.5" />
+                                <Icon name="close" className="size-3" />
                               </button>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1.5 group whitespace-nowrap">
-                              <span className="font-bold text-xs sm:text-[13px] text-[#E46E2E] tabular-nums whitespace-nowrap">
+                            <div className="flex items-center gap-1 group whitespace-nowrap">
+                              <span className="font-bold text-xs text-[#E46E2E] tabular-nums whitespace-nowrap">
                                 {formatVND(v.price)}
                               </span>
                               <button
@@ -568,7 +570,7 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                   setEditingPriceId(v.id)
                                   setEditingPriceVal(formatPriceInput(v.price, 'VND'))
                                 }}
-                                className="opacity-0 group-hover:opacity-100 p-1 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
+                                className="opacity-0 group-hover:opacity-100 p-0.5 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
                                 title="Sửa nhanh giá bán"
                               >
                                 <Icon name="edit" className="size-3" />
@@ -578,44 +580,44 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                         </td>
 
                         {/* Initial Stock */}
-                        <td className="py-3 px-4 whitespace-nowrap font-semibold text-[#444444]">
+                        <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-[#444444]">
                           {isEditingStock ? (
-                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                            <div className="flex items-center gap-1 whitespace-nowrap">
                               <input
                                 type="number"
                                 min="0"
                                 value={editingStockVal}
                                 onChange={(e) => setEditingStockVal(e.target.value)}
-                                className="w-20 text-xs font-semibold px-2 py-1 bg-white border border-[#E46E2E] rounded outline-none"
+                                className="w-16 text-xs font-semibold px-1.5 py-0.5 bg-white border border-[#E46E2E] rounded outline-none"
                               />
                               <button
                                 type="button"
                                 onClick={() => handleSaveStock(v.id)}
-                                className="px-2 py-1 bg-[#E46E2E] text-white rounded text-[11px] font-bold hover:bg-[#d05d1f] cursor-pointer whitespace-nowrap"
-                                title="Lưu số lượng tồn kho"
+                                className="px-1.5 py-0.5 bg-[#E46E2E] text-white rounded text-[10px] font-bold hover:bg-[#d05d1f] cursor-pointer"
+                                title="Lưu tồn kho"
                               >
                                 Lưu
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingStockId(null)}
-                                className="p-1 text-[#737373] hover:text-[#222222] cursor-pointer"
+                                className="p-0.5 text-[#737373] hover:text-[#222222] cursor-pointer"
                                 title="Hủy"
                               >
-                                <Icon name="close" className="size-3.5" />
+                                <Icon name="close" className="size-3" />
                               </button>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1.5 group whitespace-nowrap text-xs">
-                              <span className="font-bold text-[#1A1A1A]">{v.stock ?? v.initialStock ?? 0}</span>{' '}
-                              <span className="text-[#666666]">sản phẩm</span>
+                            <div className="flex items-center gap-1 group whitespace-nowrap text-xs">
+                              <span className="font-bold text-[#1A1A1A]">{v.stock ?? v.initialStock ?? 0}</span>
+                              <span className="text-[#777777] text-[11px]">sản phẩm</span>
                               <button
                                 type="button"
                                 onClick={() => {
                                   setEditingStockId(v.id)
                                   setEditingStockVal(String(v.stock ?? v.initialStock ?? 0))
                                 }}
-                                className="opacity-0 group-hover:opacity-100 p-1 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
+                                className="opacity-0 group-hover:opacity-100 p-0.5 text-[#737373] hover:text-[#E46E2E] transition-opacity cursor-pointer"
                                 title="Chỉnh sửa số lượng tồn kho"
                               >
                                 <Icon name="edit" className="size-3" />
@@ -625,11 +627,11 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                         </td>
 
                         {/* Status Toggle */}
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        <td className="py-2.5 px-3 whitespace-nowrap text-center">
                           <button
                             type="button"
                             onClick={() => handleToggleStatus(v.id, v.status)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
                               v.status === 'ACTIVE'
                                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
                                 : 'bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200'
@@ -641,12 +643,12 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                                 v.status === 'ACTIVE' ? 'bg-emerald-600' : 'bg-stone-400'
                               }`}
                             />
-                            <span className="whitespace-nowrap">{v.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}</span>
+                            <span>{v.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}</span>
                           </button>
                         </td>
 
                         {/* Actions */}
-                        <td className="py-3 px-4 whitespace-nowrap text-right">
+                        <td className="py-2.5 px-3 whitespace-nowrap text-center">
                           <button
                             type="button"
                             onClick={() =>
@@ -656,7 +658,8 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
                               )
                             }
                             className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                            title="Xóa biến thể"
+                            title="Xóa biến thể này"
+                            aria-label={`Xóa biến thể ${v.variantName || v.sku}`}
                           >
                             <Icon name="delete" className="size-4" />
                           </button>
