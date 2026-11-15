@@ -22,6 +22,8 @@ public class OrderItem {
     private UUID productId;
     private UUID skuId;
     private UUID sellerId;
+    private UUID categoryId;
+    private String categoryName;
     private String productName;
     private String skuCode;
     private String variantName;

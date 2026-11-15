@@ -208,10 +208,31 @@ describe('ProductStoreBanner Component', () => {
 
     expect(getSellerInfoSpy).toHaveBeenCalledWith(productId);
     expect(screen.getByText('MV')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('0.0 (0 đánh giá)')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
     expect(screen.getByText('Trong 24h')).toBeInTheDocument();
+  });
+
+  it('renders average rating and total reviews without star icon', () => {
+    render(
+      <ProductStoreBanner
+        product={{ id: 'prod-1', name: 'Test Product' }}
+        initialSellerData={{
+          store: {
+            id: 'store-1',
+            name: 'Mai Văn Khánh Official Store',
+            totalProducts: 70,
+            rating: { averageRating: 4.9, totalReviews: 145 },
+          },
+          seller: { id: 'seller-1', name: 'Mai Văn Khánh' },
+        }}
+      />
+    );
+
+    expect(screen.getByText('4.9 (145 đánh giá)')).toBeInTheDocument();
+    expect(screen.queryByText(/\bsao\b/i)).not.toBeInTheDocument();
+    expect(screen.getByText('70')).toBeInTheDocument();
   });
 
   it('shows full banner skeleton while fetching seller info instead of flashing fallback count 1 before 70', async () => {

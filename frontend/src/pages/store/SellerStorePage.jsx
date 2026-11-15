@@ -11,6 +11,7 @@ import { StoreAllProductsSection } from '../../components/store/StoreAllProducts
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
 import { searchProducts, getCategories, getProductSellerInfo } from '../../api/catalog';
+import { computeStoreReviewSummary, formatRatingNoRound } from '../../api/reviews';
 import { fetchStorePromotions, DEFAULT_SELLER_UUID } from '../../api/sellerPromotions';
 import {
   buildStoreCategoryHierarchy,
@@ -154,7 +155,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
 
         const totalReviews = reputationRes?.total_reviews ?? 0;
         const trustScore = reputationRes?.trust_score
-          ? (reputationRes.trust_score / 20).toFixed(1)
+          ? formatRatingNoRound(reputationRes.trust_score / 20)
           : '5.0';
 
         const joinYear = profileRes?.created_at
@@ -282,11 +283,25 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           productsRes?.data?.pagination?.totalElements ??
           items.length;
 
+        const storeProductIds = items.map((p) => p?.id).filter(Boolean);
+        const storeReviewSummary =
+          storeProductIds.length > 0
+            ? await computeStoreReviewSummary(storeProductIds).catch(() => ({ averageRating: 0, totalReviews: 0 }))
+            : { averageRating: 0, totalReviews: 0 };
+
+        if (isCancelled) return;
+
         setStoreInfo((prev) => ({
           ...(prev || initialStoreInfo),
           metrics: {
             ...(prev?.metrics || initialStoreInfo.metrics),
             productsCount: authoritativelyCountedProducts,
+            ...(storeReviewSummary.totalReviews > 0
+              ? {
+                  rating: formatRatingNoRound(storeReviewSummary.averageRating),
+                  ratingCount: `${storeReviewSummary.totalReviews} Đánh Giá`,
+                }
+              : {}),
           },
         }));
 

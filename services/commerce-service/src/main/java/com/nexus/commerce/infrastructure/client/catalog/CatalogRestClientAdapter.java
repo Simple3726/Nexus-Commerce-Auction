@@ -1,5 +1,6 @@
 package com.nexus.commerce.infrastructure.client.catalog;
 
+import com.nexus.commerce.application.port.out.CatalogCategorySnapshot;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CatalogPropertyDetails;
 import com.nexus.commerce.application.port.out.CatalogVariantDetails;
@@ -246,5 +247,43 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
             log.warn("Catalog service is unavailable while fetching property {}: {}", trimmedId, ex.getMessage());
             throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
         }
+    }
+
+    @Override
+    public Optional<CatalogCategorySnapshot> getProductCategory(UUID productId) {
+        if (productId == null) {
+            return Optional.empty();
+        }
+        try {
+            ApiResponse<CatalogProductDto> productResp = catalogRestClient.get()
+                    .uri("/api/v1/products/{productId}", productId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            CatalogProductDto product = productResp != null && productResp.success() ? productResp.data() : null;
+            if (product == null || product.categoryId() == null) {
+                return Optional.empty();
+            }
+            UUID categoryId = product.categoryId();
+            String categoryName = null;
+            try {
+                ApiResponse<CatalogCategoryDto> catResp = catalogRestClient.get()
+                        .uri("/api/v1/categories/{id}", categoryId)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<>() {});
+                if (catResp != null && catResp.success() && catResp.data() != null) {
+                    categoryName = catResp.data().name();
+                }
+            } catch (Exception ex) {
+                log.debug("Could not resolve category name for {}: {}", categoryId, ex.getMessage());
+            }
+            return Optional.of(new CatalogCategorySnapshot(categoryId, categoryName));
+        } catch (Exception ex) {
+            log.debug("Could not resolve category for product {}: {}", productId, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    private record CatalogCategoryDto(UUID id, String name) {
     }
 }

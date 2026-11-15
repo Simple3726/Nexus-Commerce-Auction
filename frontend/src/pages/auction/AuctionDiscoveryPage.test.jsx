@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import * as auctionApi from '../../api/auction';
+import * as clientApi from '../../api/client';
 import { AuctionDiscoveryPage } from './AuctionDiscoveryPage';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
@@ -77,7 +78,7 @@ describe('AuctionDiscoveryPage', () => {
     render(<AuctionDiscoveryPage />);
 
     expect(screen.getByTestId('catalog-header')).toBeInTheDocument();
-    expect(screen.getByTestId('catalog-footer')).toBeInTheDocument();
+    expect(await screen.findByTestId('catalog-footer')).toBeInTheDocument();
     expect(screen.getByText('Khám Phá Các Phiên Đấu Giá Trực Tuyến')).toBeInTheDocument();
 
     await waitFor(() => {
@@ -142,9 +143,7 @@ describe('AuctionDiscoveryPage', () => {
       expect(screen.getByText(/Hermès Birkin/i)).toBeInTheDocument();
     });
 
-    const selects = screen.getAllByRole('combobox');
-    const priceSelect = selects[1];
-
+    const priceSelect = screen.getByRole('combobox', { name: 'Lọc theo mức giá' });
     fireEvent.change(priceSelect, { target: { value: 'UNDER_50M' } });
 
     await waitFor(() => {
@@ -167,5 +166,43 @@ describe('AuctionDiscoveryPage', () => {
     expect(window.nexusNavigate).toHaveBeenCalledWith(
       expect.stringContaining('/auctions/')
     );
+  });
+
+  it('loads and renders personal bid history when switching to Lịch sử đặt giá cá nhân tab', async () => {
+    vi.spyOn(clientApi, 'getAccessToken').mockReturnValue('mock-buyer-token');
+    vi.spyOn(auctionApi, 'getMyBids').mockResolvedValue({
+      items: [
+        {
+          id: 'bid-1',
+          auctionId: 'lot-4092',
+          productName: 'Aether Chrono-01 Flying Tourbillon',
+          amount: 31250000,
+          currentPrice: 31250000,
+          status: 'LEADING',
+          auctionStatus: 'LIVE',
+          createdAt: '2026-11-14T10:00:00Z',
+        },
+      ],
+      totalPages: 1,
+    });
+
+    render(<AuctionDiscoveryPage />);
+
+    const myBidsTab = await screen.findByRole('button', {
+      name: /Lịch sử đặt giá cá nhân/i,
+    });
+    fireEvent.click(myBidsTab);
+
+    await waitFor(() => {
+      expect(auctionApi.getMyBids).toHaveBeenCalledWith({
+        status: undefined,
+        page: 0,
+        size: 10,
+      });
+    });
+
+    expect(
+      await screen.findByText(/Aether Chrono-01 Flying Tourbillon/i)
+    ).toBeInTheDocument();
   });
 });

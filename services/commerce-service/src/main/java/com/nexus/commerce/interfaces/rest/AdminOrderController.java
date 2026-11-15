@@ -1,7 +1,9 @@
 package com.nexus.commerce.interfaces.rest;
 
 import com.nexus.commerce.application.dto.request.UpdateOrderStatusRequest;
+import com.nexus.commerce.application.dto.response.AdminOrderAnalyticsResponse;
 import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.service.OrderAnalyticsApplicationService;
 import com.nexus.commerce.application.service.OrderApplicationService;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.common.api.ApiResponse;
@@ -27,6 +29,23 @@ import java.util.UUID;
 public class AdminOrderController {
 
     private final OrderApplicationService orderApplicationService;
+    private final OrderAnalyticsApplicationService orderAnalyticsApplicationService;
+
+    @GetMapping("/analytics")
+    @Operation(summary = "Get platform order & GMV analytics", description = "Aggregate total GMV in VND, recent orders, top sellers, and revenue by category for Admin")
+    public ApiResponse<AdminOrderAnalyticsResponse> getAdminOrderAnalytics(Authentication auth) {
+        requireAdmin(auth);
+        AdminOrderAnalyticsResponse analytics = orderAnalyticsApplicationService.getAdminAnalytics();
+        return ApiResponse.ok(analytics, traceId());
+    }
+
+    @PostMapping("/analytics/backfill-categories")
+    @Operation(summary = "Backfill missing category snapshots on order items", description = "Resolve missing categoryId/categoryName from catalog-service for historical order items")
+    public ApiResponse<Integer> backfillCategories(Authentication auth) {
+        requireAdmin(auth);
+        int updated = orderAnalyticsApplicationService.backfillMissingCategories();
+        return ApiResponse.ok("Backfilled category snapshots", updated, traceId());
+    }
 
     @GetMapping
     @Operation(summary = "Get all platform orders", description = "Query all orders across platform with optional status filter and pagination")
@@ -64,6 +83,13 @@ public class AdminOrderController {
                 adminId, orderId, request.status(), request.note(), request.resumeCarrierSync()
         );
         return ApiResponse.ok("Order status updated by admin successfully", order, traceId());
+    }
+
+    private void requireAdmin(Authentication auth) {
+        if (auth == null || !auth.isAuthenticated() || !CurrentUser.isAdmin(auth)) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "Admin role is required for platform order analytics");
+        }
     }
 
     private UUID resolveAdminId(Authentication auth, String headerUserId) {

@@ -115,5 +115,37 @@ describe('ProductCard - Layout & Action Controls', () => {
 
     expect(screen.queryByText('Bán hết')).not.toBeInTheDocument();
   });
+
+  it('always renders rating, review count and sold count even when values are 0 or missing', () => {
+    const newProduct = {
+      id: 'prod-no-stats',
+      name: 'Sản phẩm mới',
+      display_price: 500000,
+    };
+
+    render(<ProductCard product={newProduct} />);
+
+    expect(screen.queryByText('Chưa có đánh giá')).not.toBeInTheDocument();
+    expect(screen.getByText('0.0')).toBeInTheDocument();
+    expect(screen.getByText('(0)')).toBeInTheDocument();
+    expect(screen.getByText('Đã bán 0')).toBeInTheDocument();
+  });
+
+  it('renders rating, review count and formatted sold count together when provided', () => {
+    const popularProduct = {
+      id: 'prod-popular',
+      name: 'Bàn phím cơ Keychron Q1 Pro',
+      display_price: 4850000,
+      rating: 4.8,
+      review_count: 15,
+      sold: 1250,
+    };
+
+    render(<ProductCard product={popularProduct} />);
+
+    expect(screen.getByText('4.8')).toBeInTheDocument();
+    expect(screen.getByText('(15)')).toBeInTheDocument();
+    expect(screen.getByText('Đã bán 1.3k+')).toBeInTheDocument();
+  });
 });
 

@@ -11,6 +11,7 @@ import com.nexus.commerce.application.dto.response.OrderReceiverDto;
 import com.nexus.commerce.application.dto.response.OrderResponse;
 import com.nexus.commerce.application.dto.response.OrderStatusHistoryResponse;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
+import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
@@ -59,6 +60,9 @@ public class OrderApplicationService {
 
     @Autowired(required = false)
     private OutboxEventRepository outboxEventRepository;
+
+    @Autowired(required = false)
+    private CatalogClientPort catalogClientPort;
 
     @Autowired(required = false)
     private PaymentRepository paymentRepository;
@@ -278,6 +282,12 @@ public class OrderApplicationService {
                             ci.getUnitPrice(),
                             BigDecimal.ZERO
                     );
+                    if (catalogClientPort != null && ci.getProductId() != null) {
+                        catalogClientPort.getProductCategory(ci.getProductId()).ifPresent(cat -> {
+                            oi.setCategoryId(cat.categoryId());
+                            oi.setCategoryName(cat.categoryName());
+                        });
+                    }
                     order.addItem(oi);
                 }
 
@@ -485,6 +495,10 @@ public class OrderApplicationService {
         } catch (Exception ex) {
             return new OrderReceiverDto(null, null, shippingAddressJson, null, null, null, "VN");
         }
+    }
+
+    public OrderResponse toOrderResponse(Order order) {
+        return toResponse(order, null);
     }
 
     private OrderResponse toResponse(Order order, String paymentUrl) {

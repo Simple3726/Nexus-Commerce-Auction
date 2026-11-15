@@ -1,16 +1,38 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
-import { AuctionSellerCard } from '../../components/auction/AuctionSellerCard';
-import { FloatingAuctionChat } from '../../components/auction/FloatingAuctionChat';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
-import { Button } from '../../components/ui';
-import { getAuctionDetail, placeBid, depositAuction } from '../../api/auction';
-import { getAccessToken } from '../../api/client';
+import { Badge, Button, Tabs, TabsList, TabsTrigger } from '../../components/ui';
+import {
+  depositAuction,
+  getAuctionBids,
+  getAuctionDetail,
+  getAuctionSettlement,
+  getMyBids,
+  isAuctionClosed,
+  placeBid,
+} from '../../api/auction';
+import { getAccessToken, getRefreshToken } from '../../api/client';
 import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
 import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
+
+const AuctionSellerCard = lazy(() =>
+  import('../../components/auction/AuctionSellerCard').then((m) => ({
+    default: m.AuctionSellerCard,
+  }))
+);
+const FloatingAuctionChat = lazy(() =>
+  import('../../components/auction/FloatingAuctionChat').then((m) => ({
+    default: m.FloatingAuctionChat,
+  }))
+);
+const AuctionSettlementCard = lazy(() =>
+  import('../../components/auction/AuctionSettlementCard').then((m) => ({
+    default: m.AuctionSettlementCard,
+  }))
+);
 
 const buildAuctionSpecs = (auction) => {
   if (Array.isArray(auction?.specifications) && auction.specifications.length > 0) {
@@ -118,6 +140,16 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [isPlacingBid, setIsPlacingBid] = useState(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
+  const BID_PAGE_STEP = 4;
+  const [settlement, setSettlement] = useState(null);
+  const [settlementLoading, setSettlementLoading] = useState(false);
+  const [bidHistoryTab, setBidHistoryTab] = useState('LATEST');
+  const [bidSize, setBidSize] = useState(BID_PAGE_STEP);
+  const [isLoadingBids, setIsLoadingBids] = useState(false);
+  const [myBids, setMyBids] = useState([]);
+  const [myBidSize, setMyBidSize] = useState(BID_PAGE_STEP);
+  const [isLoadingMyBids, setIsLoadingMyBids] = useState(false);
+  const [myBidsError, setMyBidsError] = useState(null);
   const [isDepositing, setIsDepositing] = useState(false);
   const [depositError, setDepositError] = useState(null);
   const mainContentRef = useRef(null);
@@ -279,6 +311,101 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     };
   }, [auctionId]);
 
+  // Fetch settlement summary khi phiên đấu giá đã kết thúc
+  const auctionClosed = isAuctionClosed(auction?.status);
+  useEffect(() => {
+    if (!auctionId || !auctionClosed) return undefined;
+    const isPreviewMock =
+      auctionId === 'preview' ||
+      (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('mock') === '1');
+    if (isPreviewMock) return undefined;
+
+    let active = true;
+    const fetchSettlement = async () => {
+      setSettlementLoading(true);
+      try {
+        const res = await getAuctionSettlement(auctionId);
+        if (active && res?.success && res?.data) {
+          setSettlement(res.data);
+        }
+      } catch (err) {
+        console.error('Không thể tải thông tin chốt phiên:', err);
+      } finally {
+        if (active) setSettlementLoading(false);
+      }
+    };
+
+    fetchSettlement();
+    return () => {
+      active = false;
+    };
+  }, [auctionId, auctionClosed]);
+
+  // Tải thêm lịch sử đặt giá phòng đấu giá (Mới nhất)
+  const handleLoadMoreRoomBids = useCallback(
+    async (nextSize) => {
+      if (!auctionId) return;
+      setBidSize(nextSize);
+      setIsLoadingBids(true);
+      try {
+        const items = await getAuctionBids(auctionId, {
+          sort: 'TIME_DESC',
+          size: nextSize,
+        });
+        setAuction((prev) => (prev ? { ...prev, bids: items } : prev));
+      } catch (err) {
+        console.error('Không thể tải lịch sử đặt giá:', err);
+      } finally {
+        setIsLoadingBids(false);
+      }
+    },
+    [auctionId]
+  );
+
+  // Chuyển tab giữa Mới nhất (phòng đấu giá) và Lịch sử đặt giá (cá nhân)
+  const handleBidTabChange = useCallback(
+    async (nextTab) => {
+      setBidHistoryTab(nextTab);
+      if (nextTab === 'MY_BIDS') {
+        const hasSession = Boolean(
+          getAccessToken() ||
+            getRefreshToken() ||
+            (typeof window !== 'undefined' &&
+              (window.sessionStorage?.getItem('nexus_user') ||
+                window.localStorage?.getItem('nexus_user')))
+        );
+        if (!hasSession) {
+          setMyBids([]);
+          setMyBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
+          return;
+        }
+        setMyBidSize(BID_PAGE_STEP);
+        setIsLoadingMyBids(true);
+        setMyBidsError(null);
+        try {
+          const data = await getMyBids({ page: 0, size: 100 });
+          const allMyBids = Array.isArray(data?.items) ? data.items : [];
+          const currentAuctionBids = auctionId
+            ? allMyBids.filter((bid) => String(bid.auctionId) === String(auctionId))
+            : allMyBids;
+          setMyBids(currentAuctionBids);
+        } catch (err) {
+          const msg =
+            err?.status === 401
+              ? 'Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.'
+              : err?.status === 403
+                ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+                : err?.message || 'Không thể tải lịch sử đặt giá của bạn.';
+          setMyBidsError(msg);
+        } finally {
+          setIsLoadingMyBids(false);
+        }
+      }
+    },
+    [auctionId]
+  );
+
   // Realtime: polling GET /auctions/{id} + /auctions/{id}/bids mỗi 3 giây
   const handleSnapshot = useCallback(({ auction: fresh, bids }) => {
     setAuction((prev) => {
@@ -437,6 +564,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     : Array.isArray(auction.recentBids)
       ? auction.recentBids
       : [];
+  const visibleBidHistory = bidHistory.slice(0, bidSize);
+  const totalRecordedBids = Math.max(auction.bidCount ?? 0, bidHistory.length);
+  const visibleMyBids = myBids.slice(0, myBidSize);
   const baseStartingPrice = auction.startingPrice ?? auction.startingBid ?? 0;
   const currentHighestPrice =
     auction.currentHighestBid ?? auction.currentBid ?? baseStartingPrice;
@@ -593,8 +723,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                   </div>
                 </div>
 
-                {/* Right: Transparent Live Bidding Cockpit (không viền, nền trong suốt) */}
-                <div className="lg:col-span-6">
+                {/* Right: Transparent Live Bidding Cockpit + Settlement Card */}
+                <div className="lg:col-span-6 space-y-4">
                   <LiveBiddingCockpit
                     auction={auction}
                     onPlaceBid={handlePlaceBid}
@@ -607,6 +737,16 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                     successFeedback={successFeedback}
                     transparent
                   />
+
+                  {auctionClosed && (settlementLoading || settlement) && (
+                    <Suspense fallback={null}>
+                      <AuctionSettlementCard
+                        settlement={settlement}
+                        loading={settlementLoading}
+                        onNavigate={handleNavigate}
+                      />
+                    </Suspense>
+                  )}
                 </div>
               </div>
             </ScrollRevealSection>
@@ -666,26 +806,148 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                   </div>
                 </div>
               </ScrollRevealSection>
+          </div>
+        </section>
 
+        {/* PHẦN (4): Lịch sử đặt giá là một section riêng full width & height thiết bị */}
+        <section
+          id="auction-bid-history"
+          aria-label="Khu vực lịch sử đặt giá"
+          className="relative w-full min-h-full overflow-hidden flex flex-col justify-start pt-10 sm:pt-14 pb-10"
+        >
+          <img
+            src={secondBgImage}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover blur-lg opacity-25 scale-105 pointer-events-none select-none"
+          />
+
+          <div className="relative z-10 w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
               {/* Transparent Bid History with Horizontal Dividers & Price Difference */}
               <ScrollRevealSection scrollRootRef={mainContentRef} className="relative z-10">
                 <div aria-label="Lịch sử đặt giá" className="bg-transparent space-y-4">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <h2 className="text-lg sm:text-xl font-bold text-on-surface">
-                      Lịch sử đặt giá
-                    </h2>
-                    <span className="text-xs sm:text-sm text-secondary tabular-nums">
-                      {bidHistory.length} lượt đặt giá được ghi nhận
-                    </span>
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                      <h2 className="text-lg sm:text-xl font-bold text-on-surface">
+                        Lịch sử đặt giá
+                      </h2>
+                      <span className="text-xs sm:text-sm text-secondary tabular-nums">
+                        {bidHistoryTab === 'MY_BIDS'
+                          ? `${myBids.length} lượt đặt giá cá nhân`
+                          : `${totalRecordedBids} lượt đặt giá được ghi nhận`}
+                      </span>
+                    </div>
+
+                    <Tabs
+                      value={bidHistoryTab}
+                      onValueChange={handleBidTabChange}
+                      className="w-auto"
+                    >
+                      <TabsList className="bg-surface-container-low/95 border-line">
+                        <TabsTrigger
+                          value="LATEST"
+                          className="text-xs font-semibold"
+                        >
+                          Mới nhất
+                        </TabsTrigger>
+                        <TabsTrigger
+                          value="MY_BIDS"
+                          className="text-xs font-semibold"
+                        >
+                          Lịch sử đặt giá
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
                   </div>
 
-                  {bidHistory.length === 0 ? (
+                  {bidHistoryTab === 'MY_BIDS' ? (
+                    isLoadingMyBids ? (
+                      <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15">
+                        Đang tải lịch sử đặt giá của bạn...
+                      </div>
+                    ) : myBidsError ? (
+                      <div className="py-8 text-center space-y-2 border-y border-dashed border-on-surface/15">
+                        <p className="text-sm text-secondary">{myBidsError}</p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleNavigate('/bids')}
+                          className="text-xs font-semibold"
+                        >
+                          Xem trang lịch sử cá nhân
+                        </Button>
+                      </div>
+                    ) : myBids.length === 0 ? (
+                      <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15">
+                        Bạn chưa có lượt đặt giá nào cho sản phẩm này.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-on-surface/15 border-y border-on-surface/15 bg-transparent">
+                        {visibleMyBids.map((bid, idx) => {
+                          const statusLabel =
+                            bid.status === 'WINNING'
+                              ? 'Đang dẫn đầu'
+                              : bid.status === 'OUTBID'
+                                ? 'Bị vượt giá'
+                                : bid.status === 'WON'
+                                  ? 'Đã thắng'
+                                  : 'Không trúng';
+                          const statusVariant =
+                            bid.status === 'WINNING'
+                              ? 'success'
+                              : bid.status === 'OUTBID'
+                                ? 'warning'
+                                : bid.status === 'WON'
+                                  ? 'warm'
+                                  : 'secondary';
+                          return (
+                            <div
+                              key={bid.id || `my-bid-${idx}`}
+                              className="py-3.5 px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-transparent"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-semibold text-on-surface truncate">
+                                    {bid.productName}
+                                  </span>
+                                  <Badge variant={statusVariant}>{statusLabel}</Badge>
+                                </div>
+                                <span className="text-xs text-secondary tabular-nums block">
+                                  {bid.placedAt
+                                    ? new Date(bid.placedAt).toLocaleString('vi-VN')
+                                    : 'Vừa xong'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center sm:flex-col sm:items-end justify-between gap-1">
+                                <span className="text-sm sm:text-base font-bold text-on-surface tabular-nums">
+                                  {formatVND(bid.amount ?? 0)}
+                                </span>
+                                {bid.auctionId && bid.auctionId !== auctionId && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleNavigate(`/auctions/${bid.auctionId}`)}
+                                    className="h-auto px-2 py-0.5 text-xs font-semibold text-brand"
+                                  >
+                                    Xem phiên
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : bidHistory.length === 0 ? (
                     <div className="py-8 text-center text-sm text-secondary border-y border-dashed border-on-surface/15 bg-transparent">
                       Chưa có lượt đặt giá nào. Hãy là người đầu tiên mở giá cho phiên đấu giá này.
                     </div>
                   ) : (
                     <div className="divide-y divide-on-surface/15 border-y border-on-surface/15 bg-transparent">
-                      {bidHistory.map((bid, idx) => {
+                      {visibleBidHistory.map((bid, idx) => {
                         const prevAmount =
                           idx < bidHistory.length - 1
                             ? bidHistory[idx + 1]?.amount ?? baseStartingPrice
@@ -696,27 +958,37 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                         return (
                           <div
                             key={bid.id || `${bid.bidderName}-${bid.amount}-${idx}`}
-                            className="py-3.5 px-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-transparent"
+                            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
+                              isHighest
+                                ? 'my-1.5 px-3.5 py-4 rounded-xl bg-white border border-red-300 shadow-sm'
+                                : 'py-3.5 px-1 bg-transparent'
+                            }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <span
                                 className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                                   isHighest
-                                    ? 'bg-brand text-white'
+                                    ? 'bg-red-600 text-white ring-2 ring-red-400/50 shadow-xs'
                                     : 'bg-on-surface/10 text-secondary'
                                 }`}
                               >
-                                #{bidHistory.length - idx}
+                                #{totalRecordedBids - idx}
                               </span>
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-sm font-semibold text-on-surface truncate">
+                                  <span
+                                    className={`truncate ${
+                                      isHighest
+                                        ? 'text-sm sm:text-base font-bold text-on-surface'
+                                        : 'text-sm font-semibold text-on-surface'
+                                    }`}
+                                  >
                                     {bid.bidderName || 'Nhà sưu tầm ẩn danh'}
                                   </span>
                                   {isHighest && (
-                                    <span className="text-[11px] font-semibold text-brand">
-                                      • Dẫn đầu
-                                    </span>
+                                    <Badge variant="destructive" className="text-[10px] font-bold">
+                                      Dẫn đầu
+                                    </Badge>
                                   )}
                                 </div>
                                 <span className="text-xs text-secondary tabular-nums">
@@ -726,7 +998,13 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                             </div>
 
                             <div className="flex items-baseline sm:flex-col sm:items-end justify-between gap-1 pl-10 sm:pl-0">
-                              <span className="text-sm sm:text-base font-bold text-on-surface tabular-nums">
+                              <span
+                                className={`tabular-nums ${
+                                  isHighest
+                                    ? 'text-lg sm:text-xl font-extrabold text-red-600 tracking-tight'
+                                    : 'text-xs sm:text-sm font-medium text-neutral-500'
+                                }`}
+                              >
                                 {formatVND(bid.amount ?? 0)}
                               </span>
                               <span className="text-xs font-medium text-emerald-700 tabular-nums">
@@ -736,6 +1014,37 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {bidHistoryTab === 'LATEST' &&
+                    (bidHistory.length > visibleBidHistory.length ||
+                      totalRecordedBids > visibleBidHistory.length) && (
+                    <div className="pt-2 flex justify-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isLoadingBids}
+                        onClick={() => handleLoadMoreRoomBids(bidSize + BID_PAGE_STEP)}
+                        className="text-xs font-semibold"
+                      >
+                        {isLoadingBids ? 'Đang tải...' : 'Xem thêm lượt đặt giá'}
+                      </Button>
+                    </div>
+                  )}
+
+                  {bidHistoryTab === 'MY_BIDS' && myBids.length > visibleMyBids.length && (
+                    <div className="pt-2 flex justify-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setMyBidSize((prev) => prev + BID_PAGE_STEP)}
+                        className="text-xs font-semibold"
+                      >
+                        Xem thêm lượt đặt giá
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -751,7 +1060,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
             <ScrollRevealSection scrollRootRef={mainContentRef} className="space-y-8">
               <div aria-label="Thông tin người bán">
-                <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
+                <Suspense fallback={null}>
+                  <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
+                </Suspense>
               </div>
 
               <div className="bg-transparent py-4 space-y-5">
@@ -805,7 +1116,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       </main>
 
       {/* Floating Messaging Widget at Bottom-Right Corner */}
-      <FloatingAuctionChat seller={auction.seller} auctionId={auction.id} />
+      <Suspense fallback={null}>
+        <FloatingAuctionChat seller={auction.seller} auctionId={auction.id} />
+      </Suspense>
     </div>
   );
 };

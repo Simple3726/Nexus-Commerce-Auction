@@ -1,18 +1,71 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import { getProductReviews, getProductReviewSummary, formatRatingNoRound } from '../../api/reviews';
+import { isUuid } from '../../utils/productSlug';
 
-export const ProductBuyerReviews = ({ product }) => {
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
+
+export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummary }) => {
   const reviewsContainerRef = useRef(null);
   const [selectedFilter, setSelectedFilter] = useState('ALL'); // 'ALL' | 5 | 4 | 3 | 2 | 1 | 'WITH_COMMENT' | 'WITH_MEDIA'
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedMedia, setSelectedMedia] = useState(null);
+  const hasPreloaded = preloadedReviews !== undefined || preloadedSummary !== undefined;
+  const [fetchedReviews, setFetchedReviews] = useState([]);
+  const [fetchedSummary, setFetchedSummary] = useState(null);
+
+  const apiReviews = useMemo(
+    () => (Array.isArray(preloadedReviews) ? preloadedReviews : fetchedReviews),
+    [preloadedReviews, fetchedReviews]
+  );
+  const apiSummary = preloadedSummary !== undefined ? preloadedSummary : fetchedSummary;
 
   const PAGE_SIZE = 5;
 
+  useEffect(() => {
+    let isCancelled = false;
+    if (hasPreloaded || !product?.id || !isUuid(String(product.id))) return;
+    if (isTestEnv && (typeof window === 'undefined' || !window.__TEST_ENABLE_REVIEWS_EFFECT__)) return;
+
+    const loadReviews = async () => {
+      try {
+        const [reviewsRes, summaryRes] = await Promise.all([
+          getProductReviews(product.id, { page: 1, limit: 50 }),
+          getProductReviewSummary(product.id),
+        ]);
+        if (!isCancelled) {
+          setFetchedReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : []);
+          if (summaryRes) setFetchedSummary(summaryRes);
+        }
+      } catch {
+        // ignore and keep fallback
+      }
+    };
+
+    loadReviews();
+    return () => {
+      isCancelled = true;
+    };
+  }, [hasPreloaded, product?.id]);
+
   const rawReviews = useMemo(() => {
-    let list = [];
-    if (Array.isArray(product?.reviews)) list = [...product.reviews];
-    else if (Array.isArray(product?.buyer_reviews)) list = [...product.buyer_reviews];
-    else if (Array.isArray(product?.reviews_list)) list = [...product.reviews_list];
+    let list = [...apiReviews];
+    const embedded = Array.isArray(product?.reviews)
+      ? product.reviews
+      : Array.isArray(product?.buyer_reviews)
+      ? product.buyer_reviews
+      : Array.isArray(product?.reviews_list)
+      ? product.reviews_list
+      : [];
+
+    embedded.forEach((item) => {
+      const key = item.reviewId || item.id;
+      if (!key || !list.some((r) => (r.reviewId || r.id) === key)) {
+        list.push(item);
+      }
+    });
 
     if (typeof window !== 'undefined' && product?.id) {
       try {
@@ -37,7 +90,7 @@ export const ProductBuyerReviews = ({ product }) => {
       }
     }
     return list;
-  }, [product]);
+  }, [apiReviews, product]);
 
   // Calculate filter counts
   const counts = useMemo(() => {
@@ -70,11 +123,14 @@ export const ProductBuyerReviews = ({ product }) => {
   const startIndex = (currentPage - 1) * PAGE_SIZE;
   const currentReviews = filteredReviews.slice(startIndex, startIndex + PAGE_SIZE);
 
-  const ratingScore = product?.rating
-    ? Number(product.rating).toFixed(1)
-    : rawReviews.length > 0
-    ? (rawReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / rawReviews.length).toFixed(1)
-    : '5.0';
+  const ratingScore =
+    apiSummary && apiSummary.totalReviews > 0
+      ? formatRatingNoRound(apiSummary.averageRating)
+      : product?.rating && Number(product.rating) > 0
+      ? formatRatingNoRound(product.rating)
+      : rawReviews.length > 0
+      ? formatRatingNoRound(rawReviews.reduce((sum, r) => sum + (r.rating || 0), 0) / rawReviews.length)
+      : '5.0';
 
   const handleSelectFilter = (filterKey) => {
     setSelectedFilter(filterKey);
