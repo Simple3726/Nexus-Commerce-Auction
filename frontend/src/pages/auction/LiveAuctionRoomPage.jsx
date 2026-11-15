@@ -14,12 +14,14 @@ import {
   placeBid,
 } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
+import { getProductById } from '../../api/catalog';
 import { useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { formatVND } from '../../utils/currency';
 import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
 import {
   useDispatch,
   useStore,
+  isTestEnvironment,
   selectAuctionById,
   upsertAuctionDetail,
 } from '../../store';
@@ -146,6 +148,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [auction, setAuction] = useState(() =>
     selectAuctionById(reduxStore?.getState(), auctionId)
   );
+  const [productGalleryState, setProductGalleryState] = useState({ productId: null, images: [] });
   const [isLoading, setIsLoading] = useState(
     () => !selectAuctionById(reduxStore?.getState(), auctionId)
   );
@@ -332,6 +335,57 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       isMounted = false;
     };
   }, [auctionId, dispatch, reduxStore]);
+
+  // Fetch full product gallery images from catalog-service so all seller-uploaded images are displayed
+  const auctionProductId = auction?.productId ?? auction?.product_id ?? null;
+  const auctionTitleSnapshot = auction?.title ?? auction?.productName ?? '';
+  useEffect(() => {
+    if (!auctionProductId || isTestEnvironment()) return undefined;
+    const isPreviewMock =
+      auctionId === 'preview' ||
+      (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('mock') === '1');
+    if (isPreviewMock) return undefined;
+
+    let active = true;
+    getProductById(auctionProductId)
+      .then((product) => {
+        if (!active || !product) return;
+        const rawImgs = Array.isArray(product.images) ? product.images : [];
+        const mapped = rawImgs
+          .map((img, idx) => {
+            const url = typeof img === 'string' ? img : img?.url ?? img?.imageUrl ?? img?.image_url;
+            if (!url) return null;
+            return {
+              url,
+              title: (typeof img === 'object' && img?.title) || product.name || auctionTitleSnapshot || `Ảnh ${idx + 1}`,
+              tag: (typeof img === 'object' && img?.tag) || (idx === 0 ? 'Góc chính' : `Góc ${idx + 1}`),
+            };
+          })
+          .filter(Boolean);
+        if (mapped.length > 0) {
+          setProductGalleryState({ productId: auctionProductId, images: mapped });
+        } else if (product.thumbnail || product.primaryImageUrl || product.primary_image_url) {
+          setProductGalleryState({
+            productId: auctionProductId,
+            images: [
+              {
+                url: product.thumbnail || product.primaryImageUrl || product.primary_image_url,
+                title: product.name || auctionTitleSnapshot || 'Ảnh vật phẩm đấu giá',
+                tag: 'Góc chính',
+              },
+            ],
+          });
+        }
+      })
+      .catch(() => {
+        // Fallback to auction snapshot image
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [auctionId, auctionProductId, auctionTitleSnapshot]);
 
   // Fetch settlement summary khi phiên đấu giá đã kết thúc
   const auctionClosed = isAuctionClosed(auction?.status);
@@ -569,17 +623,43 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     );
   }
 
+  const productGalleryImages =
+    productGalleryState.productId === auctionProductId ? productGalleryState.images : [];
+
+  const effectiveImages = (() => {
+    const base = Array.isArray(auction.images) ? auction.images : [];
+    const combined = productGalleryImages.length > 0 ? [...productGalleryImages, ...base] : base;
+    const seen = new Set();
+    const deduped = [];
+    for (const img of combined) {
+      const url = typeof img === 'string' ? img : img?.url ?? img?.imageUrl ?? img?.image_url;
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      deduped.push(
+        typeof img === 'string'
+          ? { url, title: auction.title || 'Ảnh vật phẩm đấu giá', tag: deduped.length === 0 ? 'Góc chính' : `Góc ${deduped.length + 1}` }
+          : img
+      );
+    }
+    if (deduped.length === 0 && (auction.imageUrl || auction.image_url || auction.thumbnail)) {
+      deduped.push({
+        url: auction.imageUrl || auction.image_url || auction.thumbnail,
+        title: auction.title || 'Ảnh vật phẩm đấu giá',
+        tag: 'Góc chính',
+      });
+    }
+    return deduped;
+  })();
+
   const specsList = buildAuctionSpecs(auction);
   const firstRowSpecs = specsList.slice(0, 4);
   const fifthSpec = specsList[4];
   const heroBgImage =
-    auction.images?.[0]?.url ||
-    (typeof auction.images?.[0] === 'string' ? auction.images[0] : null) ||
+    effectiveImages[0]?.url ||
     auction.thumbnail ||
     'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1000&q=80';
   const secondBgImage =
-    auction.images?.[1]?.url ||
-    (typeof auction.images?.[1] === 'string' ? auction.images[1] : null) ||
+    effectiveImages[1]?.url ||
     heroBgImage;
   const bidHistory = Array.isArray(auction.bids)
     ? auction.bids
@@ -644,7 +724,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         >
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
             <AuctionMediaViewer
-              images={auction.images}
+              images={effectiveImages}
               title={auction.title}
               description={
                 auction.description ||

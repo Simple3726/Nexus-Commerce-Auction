@@ -39,7 +39,15 @@ export default function BuyerWalletPage() {
   const [wallet, setWallet] = useState(() => initialWalletCache?.data || null)
   const [transactions, setTransactions] = useState(() => initialTxCache?.items || [])
   const [payouts, setPayouts] = useState(() => initialPayoutsCache?.items || [])
-  const [activeTab, setActiveTab] = useState('transactions') // 'transactions' | 'topup' | 'withdraw' | 'payouts'
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab')
+      if (tabParam && ['transactions', 'topup', 'withdraw', 'payouts'].includes(tabParam)) {
+        return tabParam
+      }
+    }
+    return 'transactions'
+  }) // 'transactions' | 'topup' | 'withdraw' | 'payouts'
   const [txFilter, setTxFilter] = useState('ALL')
   const [isLoading, setIsLoading] = useState(() => !initialWalletCache?.data)
   const [toast, setToast] = useState(null)

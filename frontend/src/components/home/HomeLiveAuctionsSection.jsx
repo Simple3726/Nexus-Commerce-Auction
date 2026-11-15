@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getProducts } from '../../api/catalog';
+import { getAuctionDiscoveryList } from '../../api/auction';
 import {
   useDispatch,
   useStore,
@@ -48,34 +48,36 @@ export const HomeLiveAuctionsSection = () => {
     const fetchLiveAuctions = async () => {
       try {
         if (!hasCached) setIsLoading(true);
-        const res = await getProducts({ isAuction: true, limit: 4 });
-        if (!isCancelled && res?.success && Array.isArray(res.data?.items) && res.data.items.length > 0) {
-          const mapped = res.data.items.map((item) => ({
+        const items = await getAuctionDiscoveryList({ status: 'LIVE', page: 0, size: 4 });
+        if (!isCancelled && Array.isArray(items) && items.length > 0) {
+          const mapped = items.map((item) => ({
             id: item.id,
-            title: item.name,
-            category: item.category?.name || 'Vật phẩm sưu tầm',
+            title: item.product_name || item.productName || item.title || 'Phiên đấu giá trực tiếp',
+            category: item.category_name || item.category?.name || 'Đấu giá trực tiếp',
             image:
+              item.image_url ||
+              item.imageUrl ||
               item.thumbnail ||
-              item.primary_image_url ||
-              item.primaryImageUrl ||
               'https://placehold.co/600x600?text=NEXUS',
-            currentBid: Number(item.current_bid ?? item.display_price ?? item.displayPrice ?? 0),
+            currentBid: Number(
+              item.current_price ?? item.currentPrice ?? item.starting_price ?? item.startingPrice ?? 0
+            ),
             currency: item.currency || 'VND',
-            bidCount: item.bid_count ?? item.review_count ?? 0,
-            endsInSeconds: item.ends_in_seconds || 14400,
+            bidCount: Number(item.bid_count ?? item.bidCount ?? 0),
+            endsInSeconds: Math.max(0, Number(item.ends_in_seconds ?? item.endsInSeconds ?? 0)),
             verified: true,
             seller: item.seller_name || item.seller?.name || 'Đối tác đã xác thực',
           }));
           setAuctions(mapped);
           setSecondsLeft(mapped.map((a) => a.endsInSeconds));
-          dispatch(setHomeLiveAuctionsCache({ mapped, rawItems: res.data.items }));
+          dispatch(setHomeLiveAuctionsCache({ mapped, rawItems: items }));
         } else if (!isCancelled) {
           setAuctions([]);
           setSecondsLeft([]);
         }
       } catch (err) {
         if (!isCancelled) {
-          console.warn('Could not load live auctions from catalog-service:', err?.message || err);
+          console.warn('Could not load live auctions from auction-service:', err?.message || err);
           if (!hasCached) {
             setAuctions([]);
             setSecondsLeft([]);
