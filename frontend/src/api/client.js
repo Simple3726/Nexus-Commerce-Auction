@@ -269,7 +269,11 @@ export async function request(endpoint, options = {}) {
   const token = isAuthBypass ? null : getAccessToken()
   const activeUserId = isAuthBypass ? null : resolveActiveUserId(token)
 
-  if (method !== 'GET' && method !== 'HEAD') {
+  const isReadOnlyCheckoutPost =
+    method === 'POST' &&
+    (endpoint.includes('/shipping-options') || endpoint.includes('/checkout/initialize'))
+
+  if (method !== 'GET' && method !== 'HEAD' && !isReadOnlyCheckoutPost) {
     getResponseCache.clear()
   }
 

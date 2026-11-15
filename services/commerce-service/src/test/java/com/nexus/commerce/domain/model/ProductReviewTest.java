@@ -75,4 +75,76 @@ class ProductReviewTest {
                 .extracting("errorCode")
                 .isEqualTo(CommerceErrorCode.REVIEW_COMMENT_TOO_LONG);
     }
+
+    @Test
+    @DisplayName("Người bán phản hồi đánh giá thành công")
+    void replyBySeller_success() {
+        UUID sellerId = UUID.randomUUID();
+        ProductReview review = ProductReview.create(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                sellerId, UUID.randomUUID(), 5, "Sản phẩm tốt", List.of()
+        );
+
+        review.replyBySeller(sellerId, "Cảm ơn bạn đã ủng hộ shop!");
+
+        assertThat(review.getSellerReply()).isEqualTo("Cảm ơn bạn đã ủng hộ shop!");
+        assertThat(review.getSellerRepliedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Ném lỗi khi seller khác cố gắng phản hồi đánh giá")
+    void replyBySeller_wrongSeller() {
+        UUID sellerId = UUID.randomUUID();
+        UUID otherSellerId = UUID.randomUUID();
+        ProductReview review = ProductReview.create(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                sellerId, UUID.randomUUID(), 5, "Sản phẩm tốt", List.of()
+        );
+
+        assertThatThrownBy(() -> review.replyBySeller(otherSellerId, "Cảm ơn bạn"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_NOT_SELLER_OWNER);
+    }
+
+    @Test
+    @DisplayName("Ném lỗi khi nội dung phản hồi rỗng hoặc null")
+    void replyBySeller_emptyReply() {
+        UUID sellerId = UUID.randomUUID();
+        ProductReview review = ProductReview.create(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                sellerId, UUID.randomUUID(), 5, "Sản phẩm tốt", List.of()
+        );
+
+        assertThatThrownBy(() -> review.replyBySeller(sellerId, ""))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_REPLY_EMPTY);
+
+        assertThatThrownBy(() -> review.replyBySeller(sellerId, "   "))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_REPLY_EMPTY);
+
+        assertThatThrownBy(() -> review.replyBySeller(sellerId, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_REPLY_EMPTY);
+    }
+
+    @Test
+    @DisplayName("Ném lỗi khi nội dung phản hồi quá 2000 ký tự")
+    void replyBySeller_replyTooLong() {
+        UUID sellerId = UUID.randomUUID();
+        ProductReview review = ProductReview.create(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                sellerId, UUID.randomUUID(), 5, "Sản phẩm tốt", List.of()
+        );
+
+        String tooLong = "b".repeat(2001);
+        assertThatThrownBy(() -> review.replyBySeller(sellerId, tooLong))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_REPLY_TOO_LONG);
+    }
 }

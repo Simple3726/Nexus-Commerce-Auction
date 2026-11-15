@@ -672,8 +672,9 @@ export function SellerProductDetailView({ product }) {
                 <div className="divide-y divide-[#F0ECE1] text-xs">
                   <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-[#737373]">Mã SKU chính</span>
-                    <span className="font-mono font-bold text-[#222222]">
-                      {selectedVariant?.sku || product?.sku || 'N/A'}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F5F3EC] border border-[#DED9CC] text-[#222222] font-mono text-xs font-bold shadow-2xs">
+                      <Icon name="tag" className="size-3 text-stone-500 shrink-0" />
+                      <span>{selectedVariant?.sku || product?.sku || 'N/A'}</span>
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
@@ -740,7 +741,7 @@ export function SellerProductDetailView({ product }) {
                   className="text-xs font-bold text-[#E46E2E] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Icon name="tune" className="size-3.5" />
-                  <span>Quản lý biến thể (Cửa sổ)</span>
+                  <span>Quản lý biến thể</span>
                 </button>
               </div>
 
@@ -778,14 +779,17 @@ export function SellerProductDetailView({ product }) {
                               isSelected ? 'bg-[#FFF8F5]' : 'hover:bg-[#FAF9F5]'
                             }`}
                           >
-                            <td className="py-3.5 px-4 font-mono font-bold text-[#222222] whitespace-nowrap">
+                            <td className="py-3 px-4 whitespace-nowrap">
                               <div className="flex items-center gap-2">
                                 <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                     isSelected ? 'bg-[#E46E2E]' : 'bg-transparent'
                                   }`}
                                 />
-                                <span>{v.sku || `${product?.sku || 'SKU'}-${idx + 1}`}</span>
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F5F3EC] border border-[#DED9CC] text-[#222222] font-mono text-xs font-bold tracking-tight shadow-2xs">
+                                  <Icon name="tag" className="size-3 text-stone-500 shrink-0" />
+                                  <span>{v.sku || `${product?.sku || 'SKU'}-${idx + 1}`}</span>
+                                </div>
                               </div>
                             </td>
                             <td className="py-3.5 px-4">

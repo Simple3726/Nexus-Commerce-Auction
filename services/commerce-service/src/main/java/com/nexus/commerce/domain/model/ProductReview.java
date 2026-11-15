@@ -32,6 +32,22 @@ public class ProductReview {
     private List<String> imageUrls = new ArrayList<>();
 
     private Instant createdAt;
+    private String sellerReply;
+    private Instant sellerRepliedAt;
+
+    public void replyBySeller(UUID actingSellerId, String replyText) {
+        if (actingSellerId == null || !actingSellerId.equals(this.sellerId)) {
+            throw new BusinessException(CommerceErrorCode.REVIEW_NOT_SELLER_OWNER);
+        }
+        if (replyText == null || replyText.trim().isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.REVIEW_REPLY_EMPTY);
+        }
+        if (replyText.trim().length() > 2000) {
+            throw new BusinessException(CommerceErrorCode.REVIEW_REPLY_TOO_LONG);
+        }
+        this.sellerReply = replyText.trim();
+        this.sellerRepliedAt = Instant.now();
+    }
 
     public static ProductReview create(UUID orderId, UUID orderItemId, UUID productId, UUID skuId,
                                       UUID sellerId, UUID buyerId, int rating, String comment,

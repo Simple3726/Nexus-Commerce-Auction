@@ -66,6 +66,30 @@ public enum CommerceErrorCode implements ErrorCode {
             "Invalid request parameters"
     ),
 
+    DISPUTE_ALREADY_EXISTS(
+            "COMMERCE_DISPUTE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "An active dispute or refund request already exists for this order"
+    ),
+
+    ORDER_NOT_ELIGIBLE_FOR_REFUND(
+            "COMMERCE_ORDER_NOT_ELIGIBLE_FOR_REFUND",
+            HttpStatus.BAD_REQUEST,
+            "Order is not in an eligible status for refund request"
+    ),
+
+    WALLET_ESCROW_FAILED(
+            "COMMERCE_WALLET_ESCROW_FAILED",
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Failed to process wallet escrow transaction"
+    ),
+
+    INSUFFICIENT_WALLET_BALANCE(
+            "COMMERCE_INSUFFICIENT_WALLET_BALANCE",
+            HttpStatus.BAD_REQUEST,
+            "Insufficient available balance in buyer wallet"
+    ),
+
     // Order & Payment
     COMMERCE_ORDER_NOT_FOUND(
             "COMMERCE_ORDER_NOT_FOUND",
@@ -269,6 +293,26 @@ public enum CommerceErrorCode implements ErrorCode {
             "COMMERCE_REVIEW_COMMENT_TOO_LONG",
             HttpStatus.BAD_REQUEST,
             "Nội dung đánh giá không được vượt quá 2000 ký tự"
+    ),
+    FORBIDDEN_SELLER_ONLY(
+            "COMMERCE_FORBIDDEN_SELLER_ONLY",
+            HttpStatus.FORBIDDEN,
+            "Chỉ người bán mới có quyền thực hiện thao tác này"
+    ),
+    REVIEW_NOT_SELLER_OWNER(
+            "COMMERCE_REVIEW_NOT_SELLER_OWNER",
+            HttpStatus.FORBIDDEN,
+            "Bạn không có quyền phản hồi đánh giá của cửa hàng khác"
+    ),
+    REVIEW_REPLY_EMPTY(
+            "COMMERCE_REVIEW_REPLY_EMPTY",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung phản hồi không được để trống"
+    ),
+    REVIEW_REPLY_TOO_LONG(
+            "COMMERCE_REVIEW_REPLY_TOO_LONG",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung phản hồi không được vượt quá 2000 ký tự"
     );
 
     private final String code;

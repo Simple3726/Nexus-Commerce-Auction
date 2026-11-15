@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { isUuid, toProductPath } from '../../utils/productSlug';
 import { getProductReviewSummary, formatRatingNoRound } from '../../api/reviews';
+import {
+  useDispatch,
+  useStore,
+  upsertProducts,
+  cacheProductReviewSummary,
+  prefetchProductDetailRedux,
+} from '../../store';
 
 const reviewSummaryCache = new Map();
 const inFlightSummaryRequests = new Map();
@@ -45,6 +52,10 @@ function formatSoldValue(rawSold) {
 }
 
 export const ProductCard = ({ product }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const hoverTimerRef = useRef(null);
+
   const {
     name,
     display_price,
@@ -56,11 +67,20 @@ export const ProductCard = ({ product }) => {
     review_count,
   } = product;
 
-  const [fetchedSummary, setFetchedSummary] = useState(() =>
-    product?.id && reviewSummaryCache.has(product.id)
-      ? reviewSummaryCache.get(product.id)
-      : null
-  );
+  const [fetchedSummary, setFetchedSummary] = useState(() => {
+    if (!product?.id) return null;
+    const reduxCached = reduxStore?.getState()?.catalog?.reviewSummariesById?.[String(product.id)];
+    if (reduxCached) return reduxCached;
+    return reviewSummaryCache.has(product.id) ? reviewSummaryCache.get(product.id) : null;
+  });
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const isTestEnv =
@@ -75,12 +95,13 @@ export const ProductCard = ({ product }) => {
     fetchCachedReviewSummary(product.id).then((summary) => {
       if (!cancelled && summary) {
         setFetchedSummary(summary);
+        dispatch(cacheProductReviewSummary({ productId: product.id, summary }));
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [product?.id, rating, review_count]);
+  }, [dispatch, product?.id, rating, review_count]);
 
   // Real review counts and average rating from server or submitted user reviews
   let effectiveReviewCount = Number(
@@ -116,8 +137,28 @@ export const ProductCard = ({ product }) => {
     0;
   const formattedSold = formatSoldValue(rawSold);
   const productDetailPath = toProductPath(product?.name, product?.id);
+
+  const handleMouseEnterCard = () => {
+    if (!product?.id || is_auction_enabled) return;
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = setTimeout(() => {
+      dispatch(upsertProducts({ items: [product], isFullDetail: false }));
+      dispatch(prefetchProductDetailRedux(product.id));
+    }, 120);
+  };
+
+  const handleMouseLeaveCard = () => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
   const handleNavigate = (e) => {
     e.preventDefault();
+    if (product?.id) {
+      dispatch(upsertProducts({ items: [product], isFullDetail: false }));
+    }
     if (is_auction_enabled) {
       if (window.nexusNavigate) {
         window.nexusNavigate(`/auctions/${product.id}`);
@@ -192,7 +233,11 @@ export const ProductCard = ({ product }) => {
   const isOutOfStock = checkIsOutOfStock(product);
 
   return (
-    <article className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200">
+    <article
+      onMouseEnter={handleMouseEnterCard}
+      onMouseLeave={handleMouseLeaveCard}
+      className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden flex flex-col justify-between group hover:shadow-lg transition-all duration-200"
+    >
       <div>
         {/* Media Thumbnail */}
         <div className="relative bg-surface-container-low aspect-square overflow-hidden cursor-pointer">

@@ -22,5 +22,7 @@ public record ProductReviewResponse(
         List<String> imageUrls,
         Instant createdAt,
         String productName,
-        String variantName
+        String variantName,
+        String sellerReply,
+        Instant sellerRepliedAt
 ) {}

@@ -3,6 +3,16 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { getAuctionDiscoveryList, getMyBids } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
 import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  AUCTION_TTL_MS,
+  setAuctionDiscoveryCache,
+  selectMyBidsCache,
+  setMyBidsCacheEntry,
+} from '../../store';
+import {
   Badge,
   Button,
   Card,
@@ -141,6 +151,8 @@ function PersonalBidsFallback() {
 }
 
 export function AuctionDiscoveryPage() {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   const navigate = useCallback((path) => {
     if (typeof window.nexusNavigate === 'function') {
       window.nexusNavigate(path);
@@ -149,8 +161,16 @@ export function AuctionDiscoveryPage() {
     }
   }, []);
 
-  const [auctions, setAuctions] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialAuctionList = useMemo(() => {
+    if (isTestEnvironment()) return [];
+    const state = reduxStore?.getState()?.auction;
+    const ids = state?.discoveryList?.ids || [];
+    const byId = state?.auctionsById || {};
+    return ids.map((id) => byId[id]).filter(Boolean);
+  }, [reduxStore]);
+
+  const [auctions, setAuctions] = useState(() => initialAuctionList);
+  const [isLoading, setIsLoading] = useState(() => initialAuctionList.length === 0);
 
   const [activeTab, setActiveTab] = useState('LIVE');
   const [searchQuery, setSearchQuery] = useState('');
@@ -180,19 +200,35 @@ export function AuctionDiscoveryPage() {
 
   useEffect(() => {
     let active = true;
+    const state = reduxStore?.getState()?.auction;
+    const cachedIds = state?.discoveryList?.ids || [];
+    const cachedLoadedAt = state?.discoveryList?.loadedAt || 0;
+    const byId = state?.auctionsById || {};
+    const cachedItems = cachedIds.map((id) => byId[id]).filter(Boolean);
+
+    if (cachedItems.length > 0 && isCacheFresh(cachedLoadedAt, AUCTION_TTL_MS)) {
+      return () => {
+        active = false;
+      };
+    }
+
     async function loadAuctions() {
-      setIsLoading(true);
+      if (cachedItems.length === 0) {
+        setIsLoading(true);
+      }
       const data = await getAuctionDiscoveryList();
       if (active) {
-        setAuctions(Array.isArray(data) ? data : []);
+        const list = Array.isArray(data) ? data : [];
+        setAuctions(list);
         setIsLoading(false);
+        dispatch(setAuctionDiscoveryCache(list));
       }
     }
     loadAuctions();
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   const loadPersonalBids = useCallback(
     async (page = bidPage, statusTab = bidStatusTab) => {
@@ -211,8 +247,17 @@ export function AuctionDiscoveryPage() {
           page,
           size: 10,
         });
-        setMyBids(Array.isArray(res?.items) ? res.items : []);
-        setBidTotalPages(Math.max(1, Number(res?.totalPages || 1)));
+        const items = Array.isArray(res?.items) ? res.items : [];
+        const totalPages = Math.max(1, Number(res?.totalPages || 1));
+        setMyBids(items);
+        setBidTotalPages(totalPages);
+        dispatch(
+          setMyBidsCacheEntry({
+            key: `${statusTab}:${page}`,
+            items,
+            totalPages,
+          })
+        );
       } catch (err) {
         if (err?.status === 401) {
           setBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
@@ -226,14 +271,28 @@ export function AuctionDiscoveryPage() {
         setBidsLoading(false);
       }
     },
-    [bidPage, bidStatusTab, hasAuthSession],
+    [bidPage, bidStatusTab, hasAuthSession, dispatch],
   );
 
   useEffect(() => {
     if (activeTab !== 'MY_BIDS') return undefined;
     let active = true;
+    const bidCacheKey = `${bidStatusTab}:${bidPage}`;
+    const cachedBids = selectMyBidsCache(reduxStore?.getState(), bidCacheKey);
 
     async function fetchPersonalBids() {
+      if (cachedBids?.items) {
+        await Promise.resolve();
+        if (!active) return;
+        setMyBids(cachedBids.items);
+        setBidTotalPages(Math.max(1, Number(cachedBids.totalPages || 1)));
+        setBidsLoading(false);
+        setBidsError('');
+        if (isCacheFresh(cachedBids.loadedAt, AUCTION_TTL_MS)) {
+          return;
+        }
+      }
+
       if (!hasAuthSession()) {
         if (active) {
           setMyBids([]);
@@ -243,7 +302,9 @@ export function AuctionDiscoveryPage() {
         return;
       }
 
-      setBidsLoading(true);
+      if (!cachedBids?.items) {
+        setBidsLoading(true);
+      }
       setBidsError('');
       try {
         const res = await getMyBids({
@@ -252,8 +313,17 @@ export function AuctionDiscoveryPage() {
           size: 10,
         });
         if (active) {
-          setMyBids(Array.isArray(res?.items) ? res.items : []);
-          setBidTotalPages(Math.max(1, Number(res?.totalPages || 1)));
+          const items = Array.isArray(res?.items) ? res.items : [];
+          const totalPages = Math.max(1, Number(res?.totalPages || 1));
+          setMyBids(items);
+          setBidTotalPages(totalPages);
+          dispatch(
+            setMyBidsCacheEntry({
+              key: bidCacheKey,
+              items,
+              totalPages,
+            })
+          );
         }
       } catch (err) {
         if (active) {
@@ -277,7 +347,7 @@ export function AuctionDiscoveryPage() {
     return () => {
       active = false;
     };
-  }, [activeTab, bidPage, bidStatusTab, hasAuthSession]);
+  }, [activeTab, bidPage, bidStatusTab, hasAuthSession, dispatch, reduxStore]);
 
   const categoryOptions = useMemo(() => {
     const cats = new Set(['Tất cả danh mục']);

@@ -1,85 +1,206 @@
 package com.nexus.commerce.infrastructure.client.user;
 
 import com.nexus.commerce.application.port.out.UserWalletClientPort;
+import com.nexus.commerce.application.port.out.WalletEscrowResult;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
+import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
 @Slf4j
 public class UserWalletRestClientAdapter implements UserWalletClientPort {
 
+    private static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
+    private static final Set<String> ALLOWED_FALLBACK_PROFILES = Set.of("local", "dev", "test");
+    private static final Set<String> FORBIDDEN_FALLBACK_PROFILES = Set.of("prod", "production", "staging");
+
     private final RestClient userRestClient;
     private final String internalToken;
+    private final boolean devFallbackEnabled;
 
+    @Autowired
     public UserWalletRestClientAdapter(
-            @Value("${nexus.services.user.url:${USER_SERVICE_URL:http://localhost:8081}}") String userServiceUrl,
-            @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken
+            RestClient userRestClient,
+            @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
+            @Value("${nexus.services.user.dev-fallback-enabled:${COMMERCE_USER_DEV_FALLBACK_ENABLED:false}}") boolean devFallbackEnabled,
+            @Autowired(required = false) Environment environment
     ) {
-        this.userRestClient = RestClient.builder()
-                .baseUrl(userServiceUrl)
-                .build();
+        this.userRestClient = userRestClient;
         this.internalToken = internalToken;
+        this.devFallbackEnabled = resolveDevFallback(devFallbackEnabled, environment);
+    }
+
+    private static boolean resolveDevFallback(boolean requestedFallback, Environment environment) {
+        if (!requestedFallback) {
+            return false;
+        }
+        if (environment == null || environment.getActiveProfiles() == null || environment.getActiveProfiles().length == 0) {
+            return false;
+        }
+        List<String> activeProfiles = Arrays.stream(environment.getActiveProfiles())
+                .map(String::toLowerCase)
+                .toList();
+
+        if (activeProfiles.stream().anyMatch(FORBIDDEN_FALLBACK_PROFILES::contains)) {
+            return false;
+        }
+        return activeProfiles.stream().anyMatch(ALLOWED_FALLBACK_PROFILES::contains);
+    }
+
+    @Override
+    public WalletEscrowResult debitBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
+        return executeEscrowOperation(buyerId, "DEBIT_BUYER", amount, referenceId, "ORDER_PAYMENT", description);
+    }
+
+    @Override
+    public WalletEscrowResult creditSeller(UUID sellerId, BigDecimal amount, String referenceId, String description) {
+        return executeEscrowOperation(sellerId, "CREDIT_SELLER", amount, referenceId, "ESCROW_RELEASE", description);
+    }
+
+    @Override
+    public WalletEscrowResult refundBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
+        return executeEscrowOperation(buyerId, "REFUND_BUYER", amount, referenceId, "REFUND", description);
+    }
+
+    private WalletEscrowResult executeEscrowOperation(
+            UUID userId,
+            String operation,
+            BigDecimal amount,
+            String referenceId,
+            String referenceType,
+            String description
+    ) {
+        if (userId == null) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "User ID is required for wallet escrow operation");
+        }
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Amount must be greater than zero");
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("userId", userId);
+        payload.put("operation", operation);
+        payload.put("amount", amount);
+        payload.put("referenceId", referenceId);
+        payload.put("referenceType", referenceType);
+        payload.put("description", description != null ? description : ("Escrow " + operation + " for " + referenceId));
+
+        log.info("Sending internal wallet escrow request: op={}, userId={}, amount={}, ref={}",
+                operation, userId, amount, referenceId);
+
+        try {
+            ApiResponse<WalletEscrowResult> response = userRestClient.post()
+                    .uri("/api/v1/internal/wallets/escrow")
+                    .header(INTERNAL_TOKEN_HEADER, internalToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<ApiResponse<WalletEscrowResult>>() {});
+
+            if (response != null && response.data() != null) {
+                return response.data();
+            }
+
+            return new WalletEscrowResult(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    userId,
+                    "CREDIT_SELLER".equals(operation) ? "SELLER" : "BUYER",
+                    operation,
+                    referenceId,
+                    referenceType,
+                    amount,
+                    BigDecimal.ZERO,
+                    amount,
+                    BigDecimal.ZERO,
+                    amount,
+                    "COMPLETED",
+                    false,
+                    Instant.now()
+            );
+
+        } catch (HttpClientErrorException ex) {
+            String errorBody = ex.getResponseBodyAsString();
+            log.warn("Wallet escrow rejected op={} for userId={} ref={}: status={} body={}",
+                    operation, userId, referenceId, ex.getStatusCode(), errorBody);
+
+            if (errorBody.contains("INSUFFICIENT_BALANCE") || errorBody.contains("Số dư ví") || errorBody.contains("Insufficient wallet balance")) {
+                throw new BusinessException(CommerceErrorCode.INSUFFICIENT_WALLET_BALANCE, "Số dư khả dụng trong ví không đủ để thực hiện giao dịch");
+            }
+            if (errorBody.contains("USR_WALLET_NOT_FOUND")) {
+                throw new BusinessException(CommerceErrorCode.WALLET_ESCROW_FAILED, "Ví người dùng không tồn tại hoặc chưa kích hoạt");
+            }
+            if (devFallbackEnabled) {
+                log.warn("Dev fallback enabled: returning mock escrow result for op={}", operation);
+                return createFallbackResult(userId, operation, amount, referenceId, referenceType);
+            }
+            throw new BusinessException(CommerceErrorCode.WALLET_ESCROW_FAILED, "Lỗi từ hệ thống ví: " + ex.getStatusText());
+
+        } catch (RestClientException ex) {
+            log.error("Failed to connect to user-service for wallet escrow op={} userId={} ref={}: {}",
+                    operation, userId, referenceId, ex.getMessage());
+
+            if (devFallbackEnabled) {
+                log.warn("Dev fallback enabled on connection failure: returning mock escrow result for op={}", operation);
+                return createFallbackResult(userId, operation, amount, referenceId, referenceType);
+            }
+            throw new BusinessException(CommerceErrorCode.WALLET_ESCROW_FAILED, "Không thể kết nối đến hệ thống ví điện tử: " + ex.getMessage());
+        }
+    }
+
+    private WalletEscrowResult createFallbackResult(
+            UUID userId,
+            String operation,
+            BigDecimal amount,
+            String referenceId,
+            String referenceType
+    ) {
+        return new WalletEscrowResult(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                userId,
+                "CREDIT_SELLER".equals(operation) ? "SELLER" : "BUYER",
+                operation,
+                referenceId,
+                referenceType,
+                amount,
+                BigDecimal.ZERO,
+                amount,
+                BigDecimal.ZERO,
+                amount,
+                "COMPLETED",
+                false,
+                Instant.now()
+        );
     }
 
     @Override
     public WalletDebitResult debitBuyerWallet(UUID buyerId, BigDecimal amount, UUID orderId, String orderNumber) {
-        Map<String, Object> body = Map.of(
-                "userId", buyerId.toString(),
-                "operation", "DEBIT_BUYER",
-                "amount", amount,
-                "referenceId", orderId.toString(),
-                "referenceType", "ORDER_PAYMENT",
-                "description", "Thanh toán đơn hàng #" + (orderNumber != null ? orderNumber : orderId) + " qua Ví NEXUS"
+        String description = "Thanh toán đơn hàng #" + (orderNumber != null ? orderNumber : orderId) + " qua Ví NEXUS";
+        WalletEscrowResult result = debitBuyer(buyerId, amount, orderId != null ? orderId.toString() : null, description);
+        return new WalletDebitResult(
+                result != null && result.transactionId() != null ? result.transactionId().toString() : null,
+                result != null && result.availableBalance() != null ? result.availableBalance() : BigDecimal.ZERO,
+                result != null && result.status() != null ? result.status() : "COMPLETED"
         );
-
-        try {
-            Map<String, Object> response = userRestClient.post()
-                    .uri("/api/v1/internal/wallets/escrow")
-                    .header("X-Internal-Token", internalToken)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = response != null && response.get("data") instanceof Map<?, ?> m
-                    ? (Map<String, Object>) m
-                    : Map.of();
-
-            String txId = data.get("transactionId") != null ? String.valueOf(data.get("transactionId")) : null;
-            BigDecimal available = data.get("availableBalance") != null
-                    ? new BigDecimal(String.valueOf(data.get("availableBalance")))
-                    : BigDecimal.ZERO;
-            String status = data.get("status") != null ? String.valueOf(data.get("status")) : "COMPLETED";
-
-            return new WalletDebitResult(txId, available, status);
-        } catch (RestClientResponseException ex) {
-            log.warn("Wallet debit failed for order {} buyer {}: status={} body={}",
-                    orderId, buyerId, ex.getStatusCode(), ex.getResponseBodyAsString());
-            String responseBody = ex.getResponseBodyAsString();
-            if (responseBody != null && responseBody.contains("INSUFFICIENT")) {
-                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
-                        "Số dư Ví Mua Hàng không đủ để thanh toán đơn hàng này. Vui lòng nạp thêm tiền vào ví hoặc chọn phương thức khác.");
-            }
-            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
-                    "Không thể thanh toán bằng Ví NEXUS. Vui lòng thử lại hoặc chọn phương thức thanh toán khác.");
-        } catch (RestClientException ex) {
-            log.error("User service unreachable during wallet debit for order {}: {}", orderId, ex.getMessage());
-            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
-                    "Dịch vụ Ví NEXUS tạm thời không khả dụng. Vui lòng thử lại sau.");
-        }
     }
 }
-

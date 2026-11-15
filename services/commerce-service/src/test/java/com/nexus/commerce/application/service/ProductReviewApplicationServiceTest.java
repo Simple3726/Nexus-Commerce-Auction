@@ -1,6 +1,7 @@
 package com.nexus.commerce.application.service;
 
 import com.nexus.commerce.application.dto.request.CreateReviewRequest;
+import com.nexus.commerce.application.dto.request.ReplyReviewRequest;
 import com.nexus.commerce.application.dto.response.ProductReviewListResponse;
 import com.nexus.commerce.application.dto.response.ProductReviewResponse;
 import com.nexus.commerce.application.dto.response.ProductReviewSummaryResponse;
@@ -288,5 +289,103 @@ class ProductReviewApplicationServiceTest {
         assertThat(response.getItems()).hasSize(1);
         assertThat(response.getItems().get(0).productName()).isEqualTo("Sản phẩm của tôi");
         assertThat(response.getItems().get(0).variantName()).isEqualTo("Size M");
+    }
+
+    @Test
+    @DisplayName("Người bán phản hồi đánh giá thành công")
+    void replyToReview_success() {
+        UUID reviewId = UUID.randomUUID();
+        ProductReview review = ProductReview.builder()
+                .reviewId(reviewId)
+                .orderId(orderId)
+                .orderItemId(orderItemId)
+                .productId(productId)
+                .sellerId(sellerId)
+                .buyerId(buyerId)
+                .rating(5)
+                .comment("Hàng rất đẹp")
+                .createdAt(Instant.now())
+                .build();
+
+        OrderItem orderItem = OrderItem.builder()
+                .orderItemId(orderItemId)
+                .productName("Áo thun")
+                .variantName("Đen")
+                .build();
+
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+        when(reviewRepository.save(any(ProductReview.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderItemRepository.findById(orderItemId)).thenReturn(Optional.of(orderItem));
+
+        ReplyReviewRequest request = new ReplyReviewRequest("Dạ cảm ơn bạn nhiều!");
+        ProductReviewResponse response = reviewService.replyToReview(sellerId, reviewId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.reviewId()).isEqualTo(reviewId);
+        assertThat(response.sellerReply()).isEqualTo("Dạ cảm ơn bạn nhiều!");
+        assertThat(response.sellerRepliedAt()).isNotNull();
+        assertThat(response.productName()).isEqualTo("Áo thun");
+        assertThat(response.variantName()).isEqualTo("Đen");
+
+        verify(reviewRepository, times(1)).save(review);
+    }
+
+    @Test
+    @DisplayName("Ném lỗi khi sellerId là null")
+    void replyToReview_unauthenticated() {
+        UUID reviewId = UUID.randomUUID();
+        ReplyReviewRequest request = new ReplyReviewRequest("Cảm ơn bạn");
+
+        assertThatThrownBy(() -> reviewService.replyToReview(null, reviewId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.FORBIDDEN_SELLER_ONLY);
+
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Ném lỗi khi không tìm thấy review")
+    void replyToReview_reviewNotFound() {
+        UUID reviewId = UUID.randomUUID();
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.empty());
+
+        ReplyReviewRequest request = new ReplyReviewRequest("Cảm ơn bạn");
+
+        assertThatThrownBy(() -> reviewService.replyToReview(sellerId, reviewId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_NOT_FOUND);
+
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Ném lỗi khi seller không phải chủ sở hữu của sản phẩm trong review")
+    void replyToReview_notSellerOwner() {
+        UUID reviewId = UUID.randomUUID();
+        UUID otherSellerId = UUID.randomUUID();
+        ProductReview review = ProductReview.builder()
+                .reviewId(reviewId)
+                .orderId(orderId)
+                .orderItemId(orderItemId)
+                .productId(productId)
+                .sellerId(sellerId)
+                .buyerId(buyerId)
+                .rating(5)
+                .comment("Hàng rất đẹp")
+                .createdAt(Instant.now())
+                .build();
+
+        when(reviewRepository.findById(reviewId)).thenReturn(Optional.of(review));
+
+        ReplyReviewRequest request = new ReplyReviewRequest("Cảm ơn bạn");
+
+        assertThatThrownBy(() -> reviewService.replyToReview(otherSellerId, reviewId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_NOT_SELLER_OWNER);
+
+        verify(reviewRepository, never()).save(any());
     }
 }

@@ -3,6 +3,7 @@ import {
   getProductReviews,
   getProductReviewSummary,
   getMyReviews,
+  replyToProductReview,
   computeStoreReviewSummary,
   mapBackendReviewToUi,
   formatRatingNoRound,
@@ -172,6 +173,52 @@ describe('Reviews API (commerce-service integration)', () => {
     expect(formatRatingNoRound(4.99)).toBe('4.9')
     expect(formatRatingNoRound(4)).toBe('4.0')
     expect(formatRatingNoRound(0)).toBe('0.0')
+  })
+
+  it('maps sellerReply and sellerRepliedAt in mapBackendReviewToUi', () => {
+    const mapped = mapBackendReviewToUi({
+      reviewId: 'rev-002',
+      productId: '11111111-1111-4111-8111-111111111111',
+      buyerId: 'abcdef12-0000-0000-0000-000000000000',
+      rating: 5,
+      comment: 'Hàng xịn sò',
+      sellerReply: 'Cảm ơn bạn đã tin tưởng shop!',
+      sellerRepliedAt: '2026-11-15T09:00:00Z',
+    })
+
+    expect(mapped.sellerResponse).toBe('Cảm ơn bạn đã tin tưởng shop!')
+    expect(mapped.sellerRepliedAt).toBe('2026-11-15T09:00:00Z')
+  })
+
+  it('submits seller reply via POST /api/v1/reviews/{reviewId}/reply', async () => {
+    const reviewId = 'rev-100'
+    const replyText = 'Dạ shop cảm ơn bạn!'
+    const reqSpy = vi.spyOn(client, 'request').mockResolvedValue({
+      success: true,
+      data: {
+        reviewId,
+        sellerReply: replyText,
+        sellerRepliedAt: '2026-11-15T10:00:00Z',
+      },
+    })
+
+    const result = await replyToProductReview(reviewId, replyText)
+
+    expect(reqSpy).toHaveBeenCalledWith(
+      `/reviews/${reviewId}/reply`,
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ reply: replyText }),
+        skipAuthRedirect: true,
+      })
+    )
+    expect(result.sellerResponse).toBe(replyText)
+    expect(result.persistedLocally).toBe(false)
+  })
+
+  it('validates required fields in replyToProductReview', async () => {
+    await expect(replyToProductReview('', 'Reply')).rejects.toThrow('Thiếu mã đánh giá')
+    await expect(replyToProductReview('rev-1', '   ')).rejects.toThrow('Vui lòng nhập nội dung')
   })
 })
 

@@ -885,6 +885,57 @@ class CheckoutApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("confirmShipping applies FREE_SHIPPING coupon with zero value up to shippingFee")
+    void confirmShipping_withFreeShippingCoupon_appliesFullShippingDiscount() {
+        Checkout checkout = createCheckoutWithItem(CheckoutStatus.STARTED, Instant.now().plus(15, ChronoUnit.MINUTES));
+        UUID checkoutId = checkout.getCheckoutId();
+        ShippingAddressDto addressDto = createShippingAddressDto();
+
+        GetShippingOptionsRequest optionsRequest = new GetShippingOptionsRequest(addressDto);
+        CarrierShippingQuote standardQuote = CarrierShippingQuote.builder()
+                .quoteId("QUOTE-GHN-001")
+                .carrierCode("GHN")
+                .carrierName("Giao Hàng Nhanh")
+                .serviceTypeCode("STANDARD")
+                .serviceTypeName("Standard Delivery")
+                .carrierCost(BigDecimal.valueOf(25000))
+                .estimatedDeliveryDays(3)
+                .estimatedDeliveryAt(Instant.now().plus(3, ChronoUnit.DAYS))
+                .build();
+
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.getShippingQuotes(eq("WH_001"), any(), any())).thenReturn(List.of(standardQuote));
+        when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.getShippingOptions(buyerId, checkoutId, optionsRequest);
+
+        CouponJpaEntity coupon = CouponJpaEntity.builder()
+                .couponId(UUID.randomUUID())
+                .code("FREESHIP_FULL")
+                .name("Free 100% Shipping")
+                .discountType("FREE_SHIPPING")
+                .discountValue(BigDecimal.ZERO)
+                .minSpend(BigDecimal.valueOf(50000))
+                .status("ACTIVE")
+                .build();
+
+        when(couponJpaRepository.findByCodeIgnoreCase("FREESHIP_FULL")).thenReturn(Optional.of(coupon));
+
+        ConfirmShippingRequest confirmRequest = new ConfirmShippingRequest(
+                "QUOTE-GHN-001", "GHN", "STANDARD", addressDto, "FREESHIP_FULL"
+        );
+
+        CheckoutResponse response = service.confirmShipping(buyerId, checkoutId, confirmRequest);
+
+        assertThat(response).isNotNull();
+        assertThat(response.status()).isEqualTo(CheckoutStatus.CONFIRMED);
+        assertThat(response.shippingFee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        assertThat(response.discountAmount()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        // subtotal (100000) + shippingFee (25000) - discount (25000) = 100000
+        assertThat(response.totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(100000));
+    }
+
+    @Test
     @DisplayName("confirmShipping throws COUPON_MIN_SPEND_NOT_MET when subtotal is below coupon minSpend")
     void confirmShipping_couponMinSpendNotMet_throwsCouponMinSpendNotMet() {
         Checkout checkout = createCheckoutWithItem(CheckoutStatus.STARTED, Instant.now().plus(15, ChronoUnit.MINUTES));

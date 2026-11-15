@@ -304,21 +304,29 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
     validLocalItems.map((li) => String(li.id || li.productId).trim().toLowerCase())
   );
 
-  if (replaceServerCart && Array.isArray(serverCart.items)) {
-    for (const si of serverCart.items) {
-      const spid = String(si.productId || '').toLowerCase();
-      if (si.cartItemId && !localProductIds.has(spid)) {
+  let hasMutations = false;
+
+  // Remove any stale/orphan items from server cart that are no longer in local items
+  if (Array.isArray(serverCart.items) && serverCart.items.length > 0) {
+    const staleItems = serverCart.items.filter((si) => {
+      const spid = String(si.productId || '').trim().toLowerCase();
+      return si.cartItemId && spid && !localProductIds.has(spid);
+    });
+
+    if (staleItems.length > 0) {
+      hasMutations = true;
+      for (const si of staleItems) {
         try {
           await removeCartItemApi(si.cartItemId);
         } catch {
           // ignore removal error
         }
       }
-    }
-    try {
-      serverCart = await getCart();
-    } catch {
-      // keep existing
+      const staleIdSet = new Set(staleItems.map((si) => si.cartItemId));
+      serverCart = {
+        ...serverCart,
+        items: serverCart.items.filter((si) => !staleIdSet.has(si.cartItemId)),
+      };
     }
   }
 
@@ -335,6 +343,7 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
       if (!existingServerItem) {
         const sku = await resolveItemSku(localItem);
         if (sku) {
+          hasMutations = true;
           try {
             await addCartItem({ productId, sku, quantity });
           } catch {
@@ -349,6 +358,7 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
           }
         }
       } else if (existingServerItem.quantity !== quantity && existingServerItem.cartItemId) {
+        hasMutations = true;
         await updateCartItem(existingServerItem.cartItemId, quantity);
       }
     } catch {
@@ -356,16 +366,8 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
     }
   }
 
-  // Remove any stale/orphan items from server cart that are no longer in local items
-  for (const serverItem of serverCart.items || []) {
-    const sPid = String(serverItem.productId || '').trim().toLowerCase();
-    if (sPid && !localProductIds.has(sPid) && serverItem.cartItemId) {
-      try {
-        await removeCartItemApi(serverItem.cartItemId);
-      } catch {
-        // ignore
-      }
-    }
+  if (!hasMutations) {
+    return serverCart;
   }
 
   try {
@@ -551,6 +553,8 @@ export async function initializeCheckout({
   return inFlightInitializeCheckoutPromise;
 }
 
+const inFlightShippingOptionsMap = new Map();
+
 /**
  * POST /api/v1/checkout/:checkoutId/shipping-options
  * Queries carrier shipping quotes for a checkout session.
@@ -578,14 +582,29 @@ export async function getShippingOptions(checkoutId, shippingAddress, parcelMetr
     payload.heightCm = parcelMetrics.heightCm;
   }
 
-  const res = await request(`/checkout/${checkoutId}/shipping-options`, {
-    method: 'POST',
-    skipAuthRedirect: true,
-    body: JSON.stringify(payload),
-  });
+  const bodyStr = JSON.stringify(payload);
+  const inflightKey = `${checkoutId}:${bodyStr}`;
+  if (inFlightShippingOptionsMap.has(inflightKey)) {
+    return inFlightShippingOptionsMap.get(inflightKey);
+  }
 
-  const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-  return list.map((item, idx) => normalizeShippingOption(item, idx));
+  const reqPromise = (async () => {
+    try {
+      const res = await request(`/checkout/${checkoutId}/shipping-options`, {
+        method: 'POST',
+        skipAuthRedirect: true,
+        body: bodyStr,
+      });
+
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      return list.map((item, idx) => normalizeShippingOption(item, idx));
+    } finally {
+      inFlightShippingOptionsMap.delete(inflightKey);
+    }
+  })();
+
+  inFlightShippingOptionsMap.set(inflightKey, reqPromise);
+  return reqPromise;
 }
 
 /**
@@ -631,7 +650,7 @@ export function mapPaymentMethodToBackend(uiMethod = 'COD') {
   const clean = String(uiMethod || 'COD').trim().toUpperCase();
   if (clean === 'OTP_PAY' || clean === 'VNPAY') return 'VNPAY';
   if (clean === 'QR_PAY') return 'QR_PAY';
-  if (clean === 'WALLET') return 'WALLET';
+  if (clean === 'WALLET' || clean === 'NEXUS_WALLET' || clean === 'ESCROW_WALLET') return 'WALLET';
   return 'COD';
 }
 

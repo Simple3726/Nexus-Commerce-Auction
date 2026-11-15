@@ -8,6 +8,15 @@ import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/fil
 import { saveRecentSearch } from '../../utils/recentSearchHistory';
 import { formatPriceInput, parseVNDAmount } from '../../utils/currency';
 import { resolveCategoryFilter, toCategorySlug, toSlug, isUuid } from '../../utils/productSlug';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  setGlobalCategoriesCache,
+  setSearchCacheEntry,
+  CATALOG_TTL_MS,
+  CATEGORY_TTL_MS,
+} from '../../store';
 
 const SORT_OPTIONS = [
   { value: 'relevance', label: 'Sắp xếp: Phù hợp nhất', icon: 'auto_awesome' },
@@ -18,6 +27,9 @@ const SORT_OPTIONS = [
 ];
 
 export const ProductListPage = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+
   const [products, setProducts] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -25,9 +37,13 @@ export const ProductListPage = () => {
   const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
 
-  // Categories state initialized from cache/fixtures
+  // Categories state initialized from Redux store / cache / fixtures
   const [categories, setCategories] = useState(() => {
     if (isTestEnv) return TEST_FIXTURE_CATEGORIES;
+    const reduxCats = reduxStore?.getState()?.catalog?.globalCategories;
+    if (Array.isArray(reduxCats) && reduxCats.length > 0) {
+      return reduxCats;
+    }
     if (typeof window !== 'undefined' && window.sessionStorage) {
       try {
         const cached = sessionStorage.getItem('nexus_global_categories');
@@ -83,15 +99,29 @@ export const ProductListPage = () => {
 
   useEffect(() => {
     let isCancelled = false;
+    const catState = reduxStore?.getState()?.catalog;
+    const hasFreshReduxCats =
+      !isTestEnv &&
+      Array.isArray(catState?.globalCategories) &&
+      catState.globalCategories.length > 0 &&
+      isCacheFresh(catState?.globalCategoriesFetchedAt, CATEGORY_TTL_MS);
+
+    if (hasFreshReduxCats) {
+      return () => {
+        isCancelled = true;
+      };
+    }
+
     const fetchCats = async () => {
       try {
-        const res = await getCategories({ scope: 'GLOBAL', limit: 100, refresh: true });
+        const res = await getCategories({ scope: 'GLOBAL', limit: 100, refresh: !catState?.globalCategories?.length });
         if (!isCancelled && res?.success && Array.isArray(res.data) && res.data.length > 0) {
           const hasAll = res.data.some((c) => c.id === 'all');
           const dynamicList = hasAll
             ? res.data
             : [{ id: 'all', name: 'Tất cả danh mục' }, ...res.data];
           setCategories(dynamicList);
+          dispatch(setGlobalCategoriesCache(dynamicList));
         }
       } catch {
         // silent fallback
@@ -101,7 +131,7 @@ export const ProductListPage = () => {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   // Sync search keyword and category filter when URL changes (popstate, direct navigation)
   useEffect(() => {
@@ -196,26 +226,44 @@ export const ProductListPage = () => {
   // Fetch products via Unified Search API GET /api/v1/search (chỉ trigger khi submittedSearch đổi do nhấn Enter)
   useEffect(() => {
     let isCancelled = false;
+    const searchParams = {
+      q: submittedSearch?.trim() || null,
+      categoryId: selectedCategory === 'all' ? null : selectedCategory,
+      minPrice: appliedPriceRange.min,
+      maxPrice: appliedPriceRange.max,
+      condition: conditionFilter === 'all' ? null : conditionFilter,
+      isAuction: auctionOnly ? true : null,
+      sort: sortBy,
+      page,
+      limit: 12,
+    };
+    const cacheKey = JSON.stringify(searchParams);
+    const cachedEntry = !isTestEnv
+      ? reduxStore?.getState()?.catalog?.searchCacheByKey?.[cacheKey]
+      : null;
 
     const fetchData = async () => {
+      if (cachedEntry && Array.isArray(cachedEntry.items)) {
+        await Promise.resolve();
+        if (isCancelled) return;
+        if (page === 1 || isSpecificSearchOrCategory) {
+          setProducts(cachedEntry.items);
+          setPagination(cachedEntry.pagination || null);
+          setLoading(false);
+        }
+        if (isCacheFresh(cachedEntry._fetchedAt, CATALOG_TTL_MS)) {
+          return;
+        }
+      }
+
       try {
         if (page > 1 && !isSpecificSearchOrCategory) {
           setLoadingMore(true);
-        } else {
+        } else if (!cachedEntry) {
           setLoading(true);
         }
         setError(null);
-        const res = await searchProducts({
-          q: submittedSearch?.trim() || null,
-          categoryId: selectedCategory === 'all' ? null : selectedCategory,
-          minPrice: appliedPriceRange.min,
-          maxPrice: appliedPriceRange.max,
-          condition: conditionFilter === 'all' ? null : conditionFilter,
-          isAuction: auctionOnly ? true : null,
-          sort: sortBy,
-          page,
-          limit: 12,
-        });
+        const res = await searchProducts(searchParams);
         if (!isCancelled && res?.success && res.data) {
           const newItems = res.data.items || [];
           if (submittedSearch?.trim()) {
@@ -231,9 +279,16 @@ export const ProductListPage = () => {
             setProducts(newItems);
           }
           setPagination(res.data.pagination || null);
+          dispatch(
+            setSearchCacheEntry({
+              key: cacheKey,
+              items: newItems,
+              pagination: res.data.pagination || null,
+            })
+          );
         }
       } catch (err) {
-        if (!isCancelled) {
+        if (!isCancelled && !cachedEntry) {
           setError(err.message || 'Failed to load products list');
         }
       } finally {
@@ -249,7 +304,18 @@ export const ProductListPage = () => {
     return () => {
       isCancelled = true;
     };
-  }, [submittedSearch, selectedCategory, appliedPriceRange, conditionFilter, auctionOnly, sortBy, page, isSpecificSearchOrCategory]);
+  }, [
+    dispatch,
+    reduxStore,
+    submittedSearch,
+    selectedCategory,
+    appliedPriceRange,
+    conditionFilter,
+    auctionOnly,
+    sortBy,
+    page,
+    isSpecificSearchOrCategory,
+  ]);
 
   const handleLoadMore = () => {
     if (loadingMore || loading) return;

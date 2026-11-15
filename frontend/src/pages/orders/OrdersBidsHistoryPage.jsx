@@ -5,6 +5,18 @@ import { OrderCard } from '../../components/orders/history/OrderCard';
 import { fetchOrders, cancelOrder, ORDER_STATUS_TABS } from '../../api/orders';
 import { getMyBids } from '../../api/auction';
 import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  ORDERS_TTL_MS,
+  selectCachedOrdersForTab,
+  setOrdersForTab,
+  invalidateOrdersCache,
+  AUCTION_TTL_MS,
+  selectMyBidsCache,
+  setMyBidsCacheEntry,
+} from '../../store';
+import {
   Button,
   Input,
   Tabs,
@@ -31,11 +43,14 @@ const CHANNEL_FILTERS = [
 ];
 
 export const OrdersBidsHistoryPage = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   const [viewMode, setViewMode] = useState(() =>
     typeof window !== 'undefined' && window.location.pathname === '/bids' ? 'BIDS' : 'ORDERS'
   );
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialOrdersCache = selectCachedOrdersForTab(reduxStore?.getState(), 'ALL');
+  const [orders, setOrders] = useState(() => initialOrdersCache?.items || []);
+  const [loading, setLoading] = useState(() => !initialOrdersCache?.hasCached);
   const [error, setError] = useState(null);
 
   // Personal Bids state (GET /api/v1/users/me/bids)
@@ -70,40 +85,63 @@ export const OrdersBidsHistoryPage = () => {
         status: activeTab === 'ALL' ? undefined : activeTab,
         limit: 50,
       });
-      setOrders(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setOrders(list);
+      dispatch(setOrdersForTab({ tab: activeTab, items: list }));
     } catch (err) {
       console.error('Error fetching orders:', err);
       setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
     } finally {
       setLoading(false);
     }
-  }, [activeTab]);
+  }, [activeTab, dispatch]);
 
   useEffect(() => {
     let active = true;
-    fetchOrders({
-      status: activeTab === 'ALL' ? undefined : activeTab,
-      limit: 50,
-    })
-      .then((data) => {
+    const cached = selectCachedOrdersForTab(reduxStore?.getState(), activeTab);
+
+    const loadTabOrders = async () => {
+      if (cached?.hasCached) {
+        await Promise.resolve();
+        if (!active) return;
+        setOrders(cached.items);
+        setLoading(false);
+        setError(null);
+        if (isCacheFresh(cached.loadedAt, ORDERS_TTL_MS)) {
+          return;
+        }
+      } else {
+        setLoading(true);
+      }
+
+      try {
+        const data = await fetchOrders({
+          status: activeTab === 'ALL' ? undefined : activeTab,
+          limit: 50,
+        });
         if (active) {
-          setOrders(Array.isArray(data) ? data : []);
+          const list = Array.isArray(data) ? data : [];
+          setOrders(list);
           setLoading(false);
           setError(null);
+          dispatch(setOrdersForTab({ tab: activeTab, items: list }));
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) {
           console.error('Error fetching orders:', err);
-          setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+          if (!cached?.hasCached) {
+            setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+          }
           setLoading(false);
         }
-      });
+      }
+    };
 
+    loadTabOrders();
     return () => {
       active = false;
     };
-  }, [activeTab]);
+  }, [activeTab, dispatch, reduxStore]);
 
   const reloadMyBids = useCallback(async () => {
     setBidsLoading(true);
@@ -114,8 +152,17 @@ export const OrdersBidsHistoryPage = () => {
         page: bidPage,
         size: 10,
       });
-      setMyBids(Array.isArray(data?.items) ? data.items : []);
-      setBidTotalPages(Math.max(1, data?.totalPages ?? 1));
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const totalPages = Math.max(1, data?.totalPages ?? 1);
+      setMyBids(items);
+      setBidTotalPages(totalPages);
+      dispatch(
+        setMyBidsCacheEntry({
+          key: `${bidStatusTab}:${bidPage}`,
+          items,
+          totalPages,
+        })
+      );
     } catch (err) {
       console.error('Error fetching my bids:', err);
       const msg =
@@ -126,14 +173,28 @@ export const OrdersBidsHistoryPage = () => {
     } finally {
       setBidsLoading(false);
     }
-  }, [bidStatusTab, bidPage]);
+  }, [bidStatusTab, bidPage, dispatch]);
 
   useEffect(() => {
     if (viewMode !== 'BIDS') return undefined;
     let active = true;
+    const bidCacheKey = `${bidStatusTab}:${bidPage}`;
+    const cachedBids = selectMyBidsCache(reduxStore?.getState(), bidCacheKey);
 
     const fetchMyBids = async () => {
-      setBidsLoading(true);
+      if (cachedBids?.items) {
+        await Promise.resolve();
+        if (!active) return;
+        setMyBids(cachedBids.items);
+        setBidTotalPages(Math.max(1, cachedBids.totalPages ?? 1));
+        setBidsLoading(false);
+        setBidsError(null);
+        if (isCacheFresh(cachedBids.loadedAt, AUCTION_TTL_MS)) {
+          return;
+        }
+      } else {
+        setBidsLoading(true);
+      }
       setBidsError(null);
       try {
         const data = await getMyBids({
@@ -142,11 +203,20 @@ export const OrdersBidsHistoryPage = () => {
           size: 10,
         });
         if (active) {
-          setMyBids(Array.isArray(data?.items) ? data.items : []);
-          setBidTotalPages(Math.max(1, data?.totalPages ?? 1));
+          const items = Array.isArray(data?.items) ? data.items : [];
+          const totalPages = Math.max(1, data?.totalPages ?? 1);
+          setMyBids(items);
+          setBidTotalPages(totalPages);
+          dispatch(
+            setMyBidsCacheEntry({
+              key: bidCacheKey,
+              items,
+              totalPages,
+            })
+          );
         }
       } catch (err) {
-        if (active) {
+        if (active && !cachedBids?.items) {
           console.error('Error fetching my bids:', err);
           const msg =
             err?.status === 403
@@ -165,13 +235,14 @@ export const OrdersBidsHistoryPage = () => {
     return () => {
       active = false;
     };
-  }, [viewMode, bidStatusTab, bidPage]);
+  }, [viewMode, bidStatusTab, bidPage, dispatch, reduxStore]);
 
   const handleConfirmCancel = async () => {
     if (!cancellingOrder) return;
     setIsSubmittingCancel(true);
     try {
       await cancelOrder(cancellingOrder.id, cancelReason);
+      dispatch(invalidateOrdersCache());
       showToast(`Đã hủy thành công đơn hàng #${cancellingOrder.orderNumber || cancellingOrder.id}`);
       setCancellingOrder(null);
       await reloadOrders();
@@ -216,7 +287,7 @@ export const OrdersBidsHistoryPage = () => {
       className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]"
     >
       {/* Top Application Bar */}
-      <CatalogHeader cartCount={0} />
+      <CatalogHeader />
 
       {/* Main Orders Container */}
       <main className="flex-grow w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">

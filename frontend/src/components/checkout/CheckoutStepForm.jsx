@@ -17,6 +17,12 @@ import { calculateVoucherDiscount } from '../../utils/vouchers';
 import { resolveSellerInfo } from '../../utils/seller';
 import { navigate } from '../../utils/navigation';
 import { Button } from '../ui';
+import {
+  useDispatch,
+  useStore,
+  selectCachedSavedAddresses,
+  setSavedAddressesCache,
+} from '../../store';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const isMockAddress = (addr) => {
@@ -59,13 +65,22 @@ export const CheckoutStepForm = ({
   buyerWallet = null,
   isLoadingWallet = false,
 }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+
   const resolvedParcelMetrics = useMemo(
     () => parcelMetrics || calculateParcelMetrics(items),
     [parcelMetrics, items]
   );
 
   const user = getAuthUser();
-  const profileAddresses = useMemo(() => getProfileShippingAddresses(), []);
+  const profileAddresses = useMemo(() => {
+    const cachedRedux = selectCachedSavedAddresses(reduxStore?.getState())?.items;
+    if (Array.isArray(cachedRedux) && cachedRedux.length > 0) {
+      return cachedRedux;
+    }
+    return getProfileShippingAddresses();
+  }, [reduxStore]);
   const initialDefaultAddr =
     selectedAddress || profileAddresses.find((a) => a.isDefault) || profileAddresses[0] || null;
 
@@ -202,6 +217,7 @@ export const CheckoutStepForm = ({
         ? [mappedAddr, ...prev.map((a) => ({ ...a, isDefault: false }))]
         : [mappedAddr, ...prev];
       persistAddressesToLocalProfile(next, mappedAddr.isDefault ? mappedAddr.fullAddress : null);
+      dispatch(setSavedAddressesCache(next));
       return next;
     });
     handleSelectAddress(mappedAddr);
@@ -232,6 +248,7 @@ export const CheckoutStepForm = ({
             : a
       );
       persistAddressesToLocalProfile(next, mappedAddr.isDefault ? mappedAddr.fullAddress : null);
+      dispatch(setSavedAddressesCache(next));
       return next;
     });
     if (selectedAddress?.id === mappedAddr.id || !selectedAddress || mappedAddr.isDefault) {
@@ -257,14 +274,19 @@ export const CheckoutStepForm = ({
     if (hasLoadedAddressesRef.current) return () => { active = false; };
     hasLoadedAddressesRef.current = true;
 
-    Promise.allSettled([getAddresses(true), getUserProfile()])
-      .then(([addrRes]) => {
+    (async () => {
+      try {
+        const addrResult = await getAddresses(false);
         if (!active) return;
-        const remoteList = addrRes.status === 'fulfilled' && Array.isArray(addrRes.value) ? addrRes.value : [];
-        let listToUse = remoteList;
+        let listToUse = Array.isArray(addrResult) ? addrResult : [];
 
         if (listToUse.length === 0) {
-          const freshProfileAddresses = getProfileShippingAddresses();
+          let freshProfileAddresses = getProfileShippingAddresses();
+          if (freshProfileAddresses.length === 0) {
+            await getUserProfile().catch(() => null);
+            if (!active) return;
+            freshProfileAddresses = getProfileShippingAddresses();
+          }
           if (freshProfileAddresses.length > 0) {
             listToUse = freshProfileAddresses;
           }
@@ -291,28 +313,30 @@ export const CheckoutStepForm = ({
 
         const validMapped = mapped.filter((a) => !isMockAddress(a));
         setSavedAddressesList(validMapped);
+        dispatch(setSavedAddressesCache(validMapped));
         const primary = validMapped.find((a) => a.isDefault) || validMapped[0];
         if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current) || selectedAddressRef.current.id === 'addr-primary')) {
           handleSelectAddressRef.current?.(primary);
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) {
           const fallback = getProfileShippingAddresses().filter((a) => !isMockAddress(a));
           if (fallback.length > 0) {
             setSavedAddressesList(fallback);
+            dispatch(setSavedAddressesCache(fallback));
             const primary = fallback.find((a) => a.isDefault) || fallback[0];
             if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current))) {
               handleSelectAddressRef.current?.(primary);
             }
           }
         }
-      });
+      }
+    })();
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch]);
 
   // Also auto-select default address on mount if savedAddressesList already populated from profile cache
   useEffect(() => {
@@ -442,14 +466,19 @@ export const CheckoutStepForm = ({
     return Math.max(0, subtotal + shippingFee - discountAmount);
   }, [checkoutSession, subtotal, shippingFee, discountAmount, appliedVoucher, storeVoucherDiscount]);
 
-  const isShippingCalculating =
-    shippingQuoteStatus === 'loading' || isInitializingSession;
-
   const hasValidAddress = Boolean(
     addressForm.street &&
     (addressForm.ward || addressForm.district || addressForm.city) &&
     !isMockAddress(addressForm)
   );
+
+  const isShippingCalculating =
+    shippingQuoteStatus === 'loading' ||
+    isInitializingSession ||
+    (hasValidAddress &&
+      shippingQuoteStatus === 'idle' &&
+      !shippingQuoteError &&
+      availableDeliveryOptions.length === 0);
 
   const hasRealShippingQuote =
     Boolean(
@@ -949,7 +978,7 @@ export const CheckoutStepForm = ({
                 <Button
                   type="submit"
                   disabled={!canSubmit}
-                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:bg-neutral-200 disabled:text-neutral-500 disabled:border-neutral-200 disabled:shadow-none disabled:opacity-100 disabled:cursor-not-allowed"
                 >
                   {isRedirecting ? (
                     <>

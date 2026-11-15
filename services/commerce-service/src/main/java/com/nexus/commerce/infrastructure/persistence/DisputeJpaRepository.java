@@ -10,6 +10,7 @@ import java.util.UUID;
 @Repository
 public interface DisputeJpaRepository extends JpaRepository<DisputeJpaEntity, UUID> {
     Optional<DisputeJpaEntity> findByDisputeCodeIgnoreCase(String disputeCode);
+    Optional<DisputeJpaEntity> findByOrderId(UUID orderId);
     List<DisputeJpaEntity> findAllByOrderByCreatedAtDesc();
 }
 

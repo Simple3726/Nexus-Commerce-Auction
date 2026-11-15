@@ -238,7 +238,8 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         } catch (BusinessException ex) {
             throw ex;
         } catch (RestClientResponseException ex) {
-            if (HttpStatus.NOT_FOUND.value() == ex.getStatusCode().value()) {
+            if (HttpStatus.NOT_FOUND.value() == ex.getStatusCode().value()
+                    || HttpStatus.BAD_REQUEST.value() == ex.getStatusCode().value()) {
                 throw new BusinessException(CommerceErrorCode.RE_PROPERTY_NOT_FOUND);
             }
             log.warn("Catalog service returned error while fetching property {}: status={}", trimmedId, ex.getStatusCode());
