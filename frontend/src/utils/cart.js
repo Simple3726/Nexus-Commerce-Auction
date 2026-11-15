@@ -6,7 +6,6 @@ import {
   updateCartItem,
   removeCartItemApi,
   getCart,
-  syncLocalCartToBackend,
   resolveItemSku,
   clearCachedCheckoutIdempotencyKey,
 } from '../api/commerce';
