@@ -139,102 +139,35 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           return;
         }
 
-        // Fetch live store data concurrently from backend APIs
-        const [profileRes, reputationRes, productsRes, storeCatRes, globalCatRes, promosRes] =
-          await Promise.all([
-            getPublicUserProfile(targetSellerId).catch(() => null),
-            getUserReputation(targetSellerId).catch(() => null),
-            searchProducts({ sellerId: targetSellerId, limit: 100 }).catch(() => null),
-            getCategories({ scope: 'STORE', sellerId: targetSellerId, limit: 100 }).catch(() => null),
-            getCategories({ scope: 'GLOBAL', limit: 100 }).catch(() => null),
-            fetchStorePromotions(targetSellerId).catch(() => []),
-          ]);
+        // Phase 1 (Priority First Paint): Fetch Store Info + Initial Products first so UI renders immediately
+        const [profileRes, reputationRes, initialProductsRes] = await Promise.all([
+          getPublicUserProfile(targetSellerId).catch(() => null),
+          getUserReputation(targetSellerId).catch(() => null),
+          searchProducts({ sellerId: targetSellerId, sort: 'popular', limit: 12 }).catch(() => null),
+        ]);
 
         if (isCancelled) return;
 
-        // 1. Process Products
-        const items = productsRes?.data?.items || productsRes?.items || [];
-        setAllProducts(items);
-
-        // Filter out-of-stock items (stock = 0 or all variants quantity = 0)
-        const oosList = items.filter(checkIsOutOfStock);
-        setOutOfStock(oosList);
-
-        // Filter best sellers (highest sold count) - only from in-stock items
-        const inStockItems = items.filter((p) => !checkIsOutOfStock(p));
-        const bsList = [...inStockItems]
+        const initialItems = initialProductsRes?.data?.items || initialProductsRes?.items || [];
+        const initialOosList = initialItems.filter(checkIsOutOfStock);
+        const initialInStockItems = initialItems.filter((p) => !checkIsOutOfStock(p));
+        const initialBsList = [...initialInStockItems]
           .sort((a, b) => Number(b.sold ?? b.raw_sold ?? 0) - Number(a.sold ?? a.raw_sold ?? 0))
           .slice(0, 6);
-        setBestSellers(bsList);
-
-        // Filter new arrivals (latest created_at)
-        const naList = [...inStockItems]
+        const initialNaList = [...initialInStockItems]
           .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
           .slice(0, 6);
-        setNewArrivals(naList);
 
-        // 2. Process Categories (Parent - Child, only active categories of the shop with count > 0)
-        const storeCats = storeCatRes?.data || storeCatRes?.items || [];
-        const globalCats = globalCatRes?.data || globalCatRes?.items || [];
+        setAllProducts(initialItems);
+        setOutOfStock(initialOosList);
+        setBestSellers(initialBsList);
+        setNewArrivals(initialNaList);
 
-        // Check if root categories have children in backend
-        const rootsToExpand = [...storeCats, ...globalCats].filter(
-          (c) => c && !c.parentId && !c.parent_id && !isInvalidCategoryName(c.name)
-        );
+        const initialTotalCount =
+          initialProductsRes?.data?.pagination?.total_items ??
+          initialProductsRes?.data?.pagination?.totalElements ??
+          initialItems.length;
 
-        const firstProductId = items[0]?.id || null;
-        const storeProductIds = items.map((p) => p?.id).filter(Boolean);
-
-        let childCats = [];
-        let sellerInfoRes = null;
-        let storeReviewSummary = { averageRating: 0, totalReviews: 0 };
-        try {
-          const [sellerInfoResult, storeReviewResult, ...childResults] = await Promise.allSettled([
-            firstProductId
-              ? getProductSellerInfo(firstProductId).catch(() => null)
-              : Promise.resolve(null),
-            computeStoreReviewSummary(storeProductIds).catch(() => ({ averageRating: 0, totalReviews: 0 })),
-            ...rootsToExpand.map((r) =>
-              getCategories({ scope: r.scope || 'GLOBAL', parentId: r.id, limit: 100 }).catch(() => null)
-            ),
-          ]);
-          if (sellerInfoResult?.status === 'fulfilled') {
-            sellerInfoRes = sellerInfoResult.value;
-          }
-          if (storeReviewResult?.status === 'fulfilled' && storeReviewResult.value) {
-            storeReviewSummary = storeReviewResult.value;
-          }
-          childResults.forEach((cr) => {
-            if (cr.status === 'fulfilled' && cr.value) {
-              const childItems = cr.value?.data || cr.value?.items || [];
-              if (Array.isArray(childItems)) {
-                childCats.push(...childItems);
-              }
-            }
-          });
-        } catch {
-          // graceful fallback
-        }
-
-        if (isCancelled) return;
-
-        const hierarchy = buildStoreCategoryHierarchy(
-          items,
-          [...storeCats, ...childCats],
-          [...globalCats, ...childCats]
-        );
-        setCategories(hierarchy);
-
-        const authoritativelyCountedProducts =
-          sellerInfoRes?.store?.totalProducts ??
-          sellerInfoRes?.store?.total_products ??
-          sellerInfoRes?.data?.store?.totalProducts ??
-          sellerInfoRes?.data?.store?.total_products ??
-          productsRes?.data?.pagination?.total_items ??
-          productsRes?.data?.pagination?.totalElements ??
-          items.length;
-
-        // 3. Process Store Profile & Metrics
         const rawStoreName =
           profileRes?.store_name ||
           profileRes?.storeName ||
@@ -246,29 +179,23 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         const rawAvatar =
           profileRes?.avatar_url || profileRes?.avatarUrl || profileRes?.avatar || null;
 
-        const totalReviews =
-          storeReviewSummary.totalReviews > 0
-            ? storeReviewSummary.totalReviews
-            : (reputationRes?.total_reviews ?? 0);
-        const trustScore =
-          storeReviewSummary.totalReviews > 0
-            ? formatRatingNoRound(storeReviewSummary.averageRating)
-            : reputationRes?.trust_score
-            ? formatRatingNoRound(reputationRes.trust_score / 20)
-            : '5.0';
+        const totalReviews = reputationRes?.total_reviews ?? 0;
+        const trustScore = reputationRes?.trust_score
+          ? formatRatingNoRound(reputationRes.trust_score / 20)
+          : '5.0';
 
         const joinYear = profileRes?.created_at
           ? new Date(profileRes.created_at).toLocaleDateString('vi-VN')
           : 'Mới tham gia';
 
-        const nextStoreInfo = {
+        const initialStoreInfo = {
           sellerId: targetSellerId,
           name: rawStoreName,
           avatar: rawAvatar,
           statusText: profileRes?.is_online ? 'Đang hoạt động' : 'Online gần đây',
           isFavorite: true,
           metrics: {
-            productsCount: authoritativelyCountedProducts,
+            productsCount: initialTotalCount,
             followingCount: profileRes?.following_count ?? 0,
             responseRate: profileRes?.response_rate || '100% (Trong Vài Giờ)',
             address:
@@ -287,9 +214,60 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
             businessType: profileRes?.business_type || profileRes?.tax_code ? 'Công Ty/HKD' : 'Cửa hàng xác thực',
           },
         };
-        setStoreInfo(nextStoreInfo);
+        setStoreInfo(initialStoreInfo);
+        // Stop skeleton immediately once Store Info & initial Products are ready
+        setLoading(false);
 
-        // 4. Process Vouchers directly from Real API (100% Real API, zero mock data)
+        // Phase 2 (Background Hydration): Fetch full product list, vouchers, categories & seller total count
+        const totalAvailable =
+          initialProductsRes?.data?.pagination?.total_items ??
+          initialProductsRes?.data?.pagination?.totalElements ??
+          null;
+        const alreadyHasAllProducts =
+          (totalAvailable !== null && initialItems.length >= Number(totalAvailable)) ||
+          (totalAvailable === null && initialItems.length > 0 && initialItems.length < 12);
+
+        const firstProductId = initialItems[0]?.id || null;
+
+        const [productsRes, storeCatRes, globalCatRes, promosRes, sellerInfoRes] =
+          await Promise.all([
+            alreadyHasAllProducts
+              ? Promise.resolve(initialProductsRes)
+              : searchProducts({ sellerId: targetSellerId, limit: 100 }).catch(() => null),
+            getCategories({ scope: 'STORE', sellerId: targetSellerId, limit: 100 }).catch(() => null),
+            getCategories({ scope: 'GLOBAL', limit: 100 }).catch(() => null),
+            fetchStorePromotions(targetSellerId).catch(() => []),
+            firstProductId
+              ? getProductSellerInfo(firstProductId).catch(() => null)
+              : Promise.resolve(null),
+          ]);
+
+        if (isCancelled) return;
+
+        // 1. Update full Products list
+        const items = productsRes?.data?.items || productsRes?.items || initialItems;
+        let oosList = initialOosList;
+        let bsList = initialBsList;
+        let naList = initialNaList;
+        if (!alreadyHasAllProducts && items.length > 0) {
+          setAllProducts(items);
+
+          oosList = items.filter(checkIsOutOfStock);
+          setOutOfStock(oosList);
+
+          const inStockItems = items.filter((p) => !checkIsOutOfStock(p));
+          bsList = [...inStockItems]
+            .sort((a, b) => Number(b.sold ?? b.raw_sold ?? 0) - Number(a.sold ?? a.raw_sold ?? 0))
+            .slice(0, 6);
+          setBestSellers(bsList);
+
+          naList = [...inStockItems]
+            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+            .slice(0, 6);
+          setNewArrivals(naList);
+        }
+
+        // 2. Process Vouchers directly from Real API (100% Real API, zero mock data)
         const promoList = Array.isArray(promosRes) ? promosRes : [];
         let nextVouchers = [];
         if (promoList.length > 0) {
@@ -325,17 +303,93 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           setVouchers([]);
         }
 
+        const authoritativelyCountedProducts =
+          sellerInfoRes?.store?.totalProducts ??
+          sellerInfoRes?.store?.total_products ??
+          sellerInfoRes?.data?.store?.totalProducts ??
+          sellerInfoRes?.data?.store?.total_products ??
+          productsRes?.data?.pagination?.total_items ??
+          productsRes?.data?.pagination?.totalElements ??
+          items.length;
+
+        const storeProductIds = items.map((p) => p?.id).filter(Boolean);
+        const storeReviewSummary =
+          storeProductIds.length > 0
+            ? await computeStoreReviewSummary(storeProductIds).catch(() => ({ averageRating: 0, totalReviews: 0 }))
+            : { averageRating: 0, totalReviews: 0 };
+
+        if (isCancelled) return;
+
+        const finalStoreInfo = {
+          ...initialStoreInfo,
+          metrics: {
+            ...initialStoreInfo.metrics,
+            productsCount: authoritativelyCountedProducts,
+            ...(storeReviewSummary.totalReviews > 0
+              ? {
+                  rating: formatRatingNoRound(storeReviewSummary.averageRating),
+                  ratingCount: `${storeReviewSummary.totalReviews} Đánh Giá`,
+                }
+              : {}),
+          },
+        };
+        setStoreInfo(finalStoreInfo);
+
+        // 3. Process Categories (Parent - Child, only active categories of the shop with count > 0)
+        const storeCats = storeCatRes?.data || storeCatRes?.items || [];
+        const globalCats = globalCatRes?.data || globalCatRes?.items || [];
+
+        // Set immediate top-level categories before expanding child categories
+        let finalCategories = buildStoreCategoryHierarchy(items, storeCats, globalCats);
+        setCategories(finalCategories);
+
+        const rootsToExpand = [...storeCats, ...globalCats].filter(
+          (c) => c && !c.parentId && !c.parent_id && !isInvalidCategoryName(c.name)
+        );
+
+        let childCats = [];
+        if (rootsToExpand.length > 0) {
+          try {
+            const childResults = await Promise.allSettled(
+              rootsToExpand.map((r) =>
+                getCategories({ scope: r.scope || 'GLOBAL', parentId: r.id, limit: 100 }).catch(() => null)
+              )
+            );
+            childResults.forEach((cr) => {
+              if (cr.status === 'fulfilled' && cr.value) {
+                const childItems = cr.value?.data || cr.value?.items || [];
+                if (Array.isArray(childItems)) {
+                  childCats.push(...childItems);
+                }
+              }
+            });
+          } catch {
+            // graceful fallback
+          }
+        }
+
+        if (isCancelled) return;
+
+        if (childCats.length > 0) {
+          finalCategories = buildStoreCategoryHierarchy(
+            items,
+            [...storeCats, ...childCats],
+            [...globalCats, ...childCats]
+          );
+          setCategories(finalCategories);
+        }
+
         dispatch(
           setSellerStorefrontCache({
             sellerId: targetSellerId,
             data: {
-              storeInfo: nextStoreInfo,
+              storeInfo: finalStoreInfo,
               vouchers: nextVouchers,
               allProducts: items,
               bestSellers: bsList,
               newArrivals: naList,
               outOfStock: oosList,
-              categories: hierarchy,
+              categories: finalCategories,
             },
           })
         );

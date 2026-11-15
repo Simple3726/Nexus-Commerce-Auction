@@ -9,14 +9,12 @@ import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailV
 import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
 import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
-import { getProductReviews, getProductReviewSummary } from '../../api/reviews';
 import { getProductVariants } from '../../api/seller/products';
 import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
 import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
-import { fetchRelatedProductsFor } from '../../utils/relatedProducts';
 import { toSlug, toProductPath, toCategoryPath, extractProductId, isUuid, getSlugMapping, saveSlugMapping } from '../../utils/productSlug';
 import {
   useDispatch,
@@ -626,29 +624,17 @@ export const ProductDetailPage = ({ productId }) => {
             return;
           }
 
-          // Render primary product immediately while secondary sections finish loading
+          // Render primary product immediately while variants & store info finish loading
           if (!isCancelled) {
             setProduct((prev) => prev || data);
             setLoading(false);
           }
 
-          // Preload all page sections in parallel
-          const [
-            variantsRes,
-            sellerInfoRes,
-            similarRes,
-            compatibleRes,
-            relatedRes,
-            reviewsRes,
-            reviewSummaryRes,
-          ] = await Promise.allSettled([
+          // Priority Phase 1: Only await Product variants + Store info before finalizing product state.
+          // Recommendations (Similar, Compatible, Related) lazy-load after first paint via child components.
+          const [variantsRes, sellerInfoRes] = await Promise.allSettled([
             getProductVariants(data.id, { productImages: data.images }),
             isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
-            getSimilarProducts(data.id, 4),
-            getCompatibleProducts(data.id, 4),
-            fetchRelatedProductsFor(data),
-            isUuid(data.id) ? getProductReviews(data.id, { page: 1, limit: 50 }) : Promise.resolve(null),
-            isUuid(data.id) ? getProductReviewSummary(data.id) : Promise.resolve(null),
           ]);
 
           if (isCancelled) return;
@@ -669,31 +655,7 @@ export const ProductDetailPage = ({ productId }) => {
             if (isCancelled) return;
           }
 
-          const similarList =
-            similarRes.status === 'fulfilled' && Array.isArray(similarRes.value)
-              ? similarRes.value
-              : [];
-          const compatibleList =
-            compatibleRes.status === 'fulfilled' && Array.isArray(compatibleRes.value)
-              ? compatibleRes.value
-              : [];
-          const relatedList =
-            relatedRes.status === 'fulfilled' && Array.isArray(relatedRes.value)
-              ? relatedRes.value
-              : [];
-          const reviewsList =
-            reviewsRes.status === 'fulfilled' && Array.isArray(reviewsRes.value?.items)
-              ? reviewsRes.value.items
-              : [];
-          const reviewSummaryObj =
-            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null;
-
           setInitialSellerData(resolvedSellerData);
-          setPreloadedSimilar(similarList);
-          setPreloadedCompatible(compatibleList);
-          setPreloadedRelated(relatedList);
-          setPreloadedReviews(reviewsList);
-          setPreloadedReviewSummary(reviewSummaryObj);
           setProduct({ ...data });
 
           dispatch(
@@ -702,11 +664,6 @@ export const ProductDetailPage = ({ productId }) => {
               isFullDetail: true,
               extras: {
                 sellerInfo: resolvedSellerData,
-                similar: similarList,
-                compatible: compatibleList,
-                related: relatedList,
-                reviews: reviewsList,
-                reviewSummary: reviewSummaryObj,
               },
             })
           );
