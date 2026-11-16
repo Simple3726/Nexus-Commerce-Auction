@@ -1,43 +1,87 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import TicketDetailHeader from '../../components/admin/tickets/detail/TicketDetailHeader'
 import TicketConversationTimeline from '../../components/admin/tickets/detail/TicketConversationTimeline'
 import TicketReplyComposer from '../../components/admin/tickets/detail/TicketReplyComposer'
 import TicketPropertiesSidebar from '../../components/admin/tickets/detail/TicketPropertiesSidebar'
+import {
+  fetchAdminTicketById,
+  replyToAdminTicket,
+  assignAdminTicket,
+  updateAdminTicketStatus,
+  normalizeTicketDetail,
+  formatTicketStatusLabel,
+  formatTicketPriorityLabel,
+} from '../../api/adminTickets'
+import { getAuthUser } from '../../utils/auth'
+
 export default function AdminTicketDetailPage({ ticketId = '', initialTicket = null }) {
-  const [ticket, setTicket] = useState(() => initialTicket || ({
-    id: ticketId ? (ticketId.startsWith('#') ? ticketId : `#${ticketId}`) : 'N/A',
-    rawId: ticketId || '',
-    title: ticketId ? `Support Ticket ${ticketId}` : 'Support Ticket',
-    status: 'OPEN',
-    priority: 'Normal',
-    category: 'General Support',
-    breachCountdown: 'Compliant SLA',
-    slaPercentage: 100,
-    slaEscalationTier: 'Standard Tier SLA',
-    slaWindowText: 'Normal Queue',
-    submittedVia: 'Web Portal',
-    submittedAt: new Date().toLocaleDateString('vi-VN'),
-    refCode: 'N/A',
-    engineStatus: 'Operational',
-    assignedSpecialist: {
-      name: 'Unassigned',
-      role: 'Support Specialist',
-      initials: 'UN',
-    },
-    queueRouting: 'General Support Queue',
-    tags: [],
-    timelineMessages: [],
-  }))
+  const [ticket, setTicket] = useState(() =>
+    initialTicket
+      ? normalizeTicketDetail(initialTicket)
+      : normalizeTicketDetail({ id: ticketId, ticketNumber: ticketId })
+  )
+  const [isLoading, setIsLoading] = useState(Boolean(ticketId && !initialTicket))
+  const [loadError, setLoadError] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
 
-  const showToast = (message, type = 'info') => {
+  // Reassign modal state
+  const [isReassignOpen, setIsReassignOpen] = useState(false)
+  const [reassignName, setReassignName] = useState('')
+  const [isMutating, setIsMutating] = useState(false)
+
+  const showToast = useCallback((message, type = 'info') => {
     setToastMessage({ message, type })
     setTimeout(() => {
       setToastMessage(null)
     }, 4000)
-  }
+  }, [])
+
+  const loadTicket = useCallback(async () => {
+    if (!ticketId) return
+    setIsLoading(true)
+    setLoadError(null)
+    try {
+      const detail = await fetchAdminTicketById(ticketId)
+      if (detail) {
+        setTicket(detail)
+      }
+    } catch (err) {
+      const msg = err?.message || 'Không thể tải thông tin phiếu hỗ trợ từ máy chủ'
+      setLoadError(msg)
+      showToast(msg, 'error')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [ticketId, showToast])
+
+  useEffect(() => {
+    if (!ticketId || initialTicket) return
+    let isCancelled = false
+    fetchAdminTicketById(ticketId)
+      .then((detail) => {
+        if (!isCancelled && detail) {
+          setTicket(detail)
+          setLoadError(null)
+        }
+      })
+      .catch((err) => {
+        if (!isCancelled) {
+          const msg = err?.message || 'Không thể tải thông tin phiếu hỗ trợ từ máy chủ'
+          setLoadError(msg)
+          showToast(msg, 'error')
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoading(false)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [ticketId, initialTicket, showToast])
+
+  const targetTicketId = ticket?.rawId || ticketId || ticket?.id
 
   const handleBack = () => {
     if (window.nexusNavigate) {
@@ -47,118 +91,181 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
     }
   }
 
-  const handleAssignToMe = () => {
-    setTicket((prev) => ({
-      ...prev,
-      assignedSpecialist: {
-        name: 'System Admin',
-        role: 'Superuser Triage',
-        initials: 'SA',
-      },
-    }))
-    showToast(`Ticket ${ticket.id} assigned to your active queue.`, 'success')
+  const handleAssignToMe = async () => {
+    const authUser = getAuthUser()
+    const adminName = authUser?.name || 'System Admin'
+    setIsMutating(true)
+    try {
+      const updated = await assignAdminTicket(targetTicketId, {
+        assigneeId: authUser?.id,
+        assignedTo: adminName,
+      })
+      if (updated) {
+        setTicket(updated)
+      }
+      showToast(`Đã tiếp nhận và phân công phiếu ${ticket.id} cho ${adminName}.`, 'success')
+    } catch (err) {
+      showToast(err?.message || 'Không thể phân công phiếu hỗ trợ', 'error')
+    } finally {
+      setIsMutating(false)
+    }
   }
 
-  const handleEscalate = () => {
-    setTicket((prev) => ({
-      ...prev,
-      status: 'ESCALATED TIER 2',
-      priority: 'Urgent',
-    }))
-    showToast(
-      `Escalated ${ticket.id} to Tier-2 Escrow Arbitration Officer Marcus Kane.`,
-      'warning'
-    )
+  const handleConfirmReassign = async (e) => {
+    e.preventDefault()
+    if (!reassignName.trim()) return
+    setIsMutating(true)
+    try {
+      const updated = await assignAdminTicket(targetTicketId, {
+        assignedTo: reassignName.trim(),
+      })
+      if (updated) {
+        setTicket(updated)
+      }
+      showToast(`Đã chuyển giao phiếu ${ticket.id} cho ${reassignName.trim()}.`, 'success')
+      setIsReassignOpen(false)
+      setReassignName('')
+    } catch (err) {
+      showToast(err?.message || 'Không thể chuyển giao phiếu hỗ trợ', 'error')
+    } finally {
+      setIsMutating(false)
+    }
   }
 
-  const handleResolve = () => {
-    setTicket((prev) => ({
-      ...prev,
-      status: 'RESOLVED',
-    }))
-    showToast(
-      `Ticket ${ticket.id} marked as Resolved. Escrow audit closure stamp emitted.`,
-      'success'
-    )
+  const handleEscalate = async () => {
+    setIsMutating(true)
+    try {
+      const updated = await updateAdminTicketStatus(targetTicketId, 'ESCALATED')
+      if (updated) {
+        setTicket(updated)
+      }
+      showToast(`Đã chuyển cấp xử lý phiếu ${ticket.id}.`, 'warning')
+    } catch (err) {
+      showToast(err?.message || 'Không thể chuyển cấp phiếu hỗ trợ', 'error')
+    } finally {
+      setIsMutating(false)
+    }
+  }
+
+  const handleResolve = async () => {
+    setIsMutating(true)
+    try {
+      const updated = await updateAdminTicketStatus(targetTicketId, 'RESOLVED')
+      if (updated) {
+        setTicket(updated)
+      }
+      showToast(`Phiếu ${ticket.id} đã được đánh dấu hoàn tất.`, 'success')
+    } catch (err) {
+      showToast(err?.message || 'Không thể cập nhật trạng thái phiếu hỗ trợ', 'error')
+    } finally {
+      setIsMutating(false)
+    }
   }
 
   const handleActionSelect = (action) => {
     if (action === 'merge') {
-      showToast('Select destination ticket to merge conversation history.', 'info')
+      showToast('Chọn phiếu đích để gộp lịch sử hội thoại.', 'info')
     } else if (action === 'export') {
-      showToast('Exported full cryptographically signed conversation transcript.', 'success')
+      const content = (ticket?.timelineMessages || [])
+        .map((m) => `[${m.timeAgo || ''}] ${m.author?.name || ''}: ${(m.content || [m.text]).join(' ')}`)
+        .join('\n')
+      const blob = new Blob([content || ticket.title], { type: 'text/plain;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `transcript_${ticket.rawId || 'ticket'}.txt`
+      a.click()
+      URL.revokeObjectURL(url)
+      showToast('Đã xuất lịch sử hội thoại phiếu hỗ trợ.', 'success')
     } else if (action === 'spam') {
-      showToast(`Flagged ${ticket.id} as abusive/spam and silenced notification dispatch.`, 'error')
+      handleStatusChange('CLOSED')
     }
   }
 
-  const handleSendReply = ({ mode, text, attachments = [] }) => {
-    const newMsg = {
-      id: `msg-${Date.now()}`,
-      type: mode === 'internal' ? 'internal_note' : 'agent',
-      author: {
-        name: 'System Admin',
-        role: mode === 'internal' ? 'Admin Internal Staff' : 'Senior Support Officer',
-        initials: 'SA',
-        desk: 'NEXUS Central Operations',
-      },
-      badge: mode === 'internal' ? 'Staff Only Note' : null,
-      statusText: mode === 'internal' ? null : 'Delivered',
-      timeAgo: 'Just now',
-      text: mode === 'internal' ? text : null,
-      content: mode === 'internal' ? null : [text],
-      attachments,
+  const handleSendReply = async ({ mode, text, attachments = [] }) => {
+    const authUser = getAuthUser()
+    setIsMutating(true)
+    try {
+      const updated = await replyToAdminTicket(targetTicketId, {
+        message: text,
+        text,
+        mode,
+        senderName: authUser?.name || 'System Admin',
+        senderRole: 'ADMIN',
+        attachments: attachments.map((a) => (typeof a === 'string' ? a : a?.name || '')).filter(Boolean),
+      })
+      if (updated) {
+        setTicket(updated)
+      }
+      showToast(
+        mode === 'internal'
+          ? 'Đã lưu ghi chú nội bộ thành công.'
+          : `Đã gửi phản hồi tới ${ticket.customer360?.name || 'khách hàng'}.`,
+        'success'
+      )
+    } catch (err) {
+      showToast(err?.message || 'Không thể gửi phản hồi, vui lòng thử lại', 'error')
+      throw err
+    } finally {
+      setIsMutating(false)
     }
-
-    setTicket((prev) => ({
-      ...prev,
-      status: mode === 'internal' ? prev.status : 'IN PROGRESS',
-      timelineMessages: [...prev.timelineMessages, newMsg],
-    }))
-
-    showToast(
-      mode === 'internal'
-        ? 'Internal staff note registered.'
-        : 'Reply dispatched to Jonathan Vance and ticket status set to IN PROGRESS.',
-      'success'
-    )
   }
 
   const handleSaveDraft = () => {
-    showToast('Reply draft saved locally.', 'info')
+    showToast('Đã lưu bản nháp phản hồi.', 'info')
   }
 
   const handleDownloadAttachment = (att) => {
-    showToast(`Downloading attachment ${att.name}...`, 'info')
+    showToast(`Đang tải tệp đính kèm ${att?.name || ''}...`, 'info')
   }
 
-  const handleStatusChange = (newStatus) => {
-    setTicket((prev) => ({ ...prev, status: newStatus }))
-    showToast(`Status updated to ${newStatus}.`, 'info')
+  const handleStatusChange = async (newStatus) => {
+    setIsMutating(true)
+    try {
+      const updated = await updateAdminTicketStatus(targetTicketId, newStatus)
+      if (updated) {
+        setTicket(updated)
+      }
+      showToast(`Đã cập nhật trạng thái phiếu thành ${formatTicketStatusLabel(newStatus)}.`, 'info')
+    } catch (err) {
+      showToast(err?.message || 'Không thể cập nhật trạng thái phiếu', 'error')
+    } finally {
+      setIsMutating(false)
+    }
   }
 
   const handlePriorityChange = (newPriority) => {
-    setTicket((prev) => ({ ...prev, priority: newPriority }))
-    showToast(`Priority updated to ${newPriority}.`, 'info')
+    setTicket((prev) => ({
+      ...prev,
+      priority: newPriority,
+      priorityLabel: formatTicketPriorityLabel(newPriority),
+    }))
+    showToast(`Đã cập nhật mức độ ưu tiên hiển thị: ${formatTicketPriorityLabel(newPriority)}.`, 'info')
   }
 
   const handleInspectEscrow = () => {
-    showToast('Loading Escrow Depository NYC vault ledger for Lot #409...', 'info')
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/admin/transactions')
+    } else {
+      showToast(`Đang mở đối soát cho mã tham chiếu ${ticket.refCode || ticket.id}...`, 'info')
+    }
   }
 
   const handleViewLot = () => {
     if (window.nexusNavigate) {
-      window.nexusNavigate('/auctions')
+      window.nexusNavigate('/admin/auctions')
     } else {
-      showToast('Opening Live Auction Room for Lot #409...', 'info')
+      showToast(`Đang mở phiên đấu giá liên quan (${ticket.refCode || ticket.id})...`, 'info')
     }
   }
 
   const handleViewUserProfile = () => {
+    const uid = ticket.customer360?.id
+    const targetPath = uid ? `/admin/users/${uid}` : '/admin/users'
     if (window.nexusNavigate) {
-      window.nexusNavigate('/admin/user-detail')
+      window.nexusNavigate(targetPath)
     } else {
-      showToast('Opening customer #USR-84920 profile...', 'info')
+      showToast('Đang mở hồ sơ người dùng...', 'info')
     }
   }
 
@@ -190,53 +297,135 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
         </div>
       )}
 
+      {/* Reassign Specialist Modal */}
+      {isReassignOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmReassign}
+            className="bg-white rounded-2xl border border-[#E5E5E0] shadow-2xl w-full max-w-md p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#222222]">
+                Phân công chuyên viên xử lý ({ticket.id})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsReassignOpen(false)}
+                className="text-[#574239] hover:text-[#1b1c1a] cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#574239] mb-1">
+                Tên chuyên viên / Bộ phận phụ trách
+              </label>
+              <input
+                type="text"
+                required
+                value={reassignName}
+                onChange={(e) => setReassignName(e.target.value)}
+                placeholder="VD: Nguyễn Minh Anh (Support Lead)"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-[#E5E5E0] focus:outline-none focus:border-[#E46E2E]"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsReassignOpen(false)}
+                className="px-4 py-2 rounded-lg border border-[#E5E5E0] text-xs font-semibold text-[#574239] hover:bg-[#f4f4f0] cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={isMutating || !reassignName.trim()}
+                className="px-4 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {isMutating ? 'Đang lưu...' : 'Xác nhận phân công'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Admin Top Header */}
       <AdminHeader activeNav="tickets" />
 
       {/* Main Workspace Canvas */}
       <main className="w-full pt-6 pb-12 bg-[#FAF9F5] flex-1">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Top Bar: Navigation, Breadcrumb & Actions */}
-          <TicketDetailHeader
-            ticket={ticket}
-            onBack={handleBack}
-            onAssignToMe={handleAssignToMe}
-            onEscalate={handleEscalate}
-            onResolve={handleResolve}
-            onActionSelect={handleActionSelect}
-          />
-
-          {/* Main Two-Column Workspace (70% Left, 30% Right) */}
-          <div className="grid grid-cols-1 lg:grid-cols-10 gap-6 items-start">
-            {/* LEFT COLUMN: Conversation & Reply Composer */}
-            <div className="lg:col-span-7 flex flex-col gap-5">
-              <TicketConversationTimeline
-                ticket={ticket}
-                onDownloadAttachment={handleDownloadAttachment}
-              />
-              <TicketReplyComposer
-                customerName={ticket.customer360.name}
-                templates={ticket.quickTemplates}
-                onSendReply={handleSendReply}
-                onSaveDraft={handleSaveDraft}
-              />
+          {isLoading ? (
+            <div className="bg-white rounded-xl p-12 text-center border border-[#E5E5E0] shadow-xs">
+              <span className="material-symbols-outlined text-3xl text-[#E46E2E] animate-spin inline-block mb-2">
+                sync
+              </span>
+              <p className="text-sm font-medium text-[#574239]">
+                Đang tải chi tiết phiếu hỗ trợ từ hệ thống...
+              </p>
             </div>
-
-            {/* RIGHT COLUMN: Context & Metadata Sidebar */}
-            <div className="lg:col-span-3">
-              <TicketPropertiesSidebar
-                ticket={ticket}
-                onStatusChange={handleStatusChange}
-                onPriorityChange={handlePriorityChange}
-                onReassignSpecialist={() =>
-                  showToast('Reassign specialist modal dispatched.', 'info')
-                }
-                onInspectEscrow={handleInspectEscrow}
-                onViewLot={handleViewLot}
-                onViewUserProfile={handleViewUserProfile}
-              />
+          ) : loadError && !ticket?.subject ? (
+            <div className="bg-white rounded-xl p-10 text-center border border-rose-200 shadow-xs space-y-3">
+              <span className="material-symbols-outlined text-3xl text-rose-500">error</span>
+              <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+              <button
+                type="button"
+                onClick={loadTicket}
+                className="px-4 py-2 rounded-lg bg-[#E46E2E] text-white text-xs font-semibold cursor-pointer"
+              >
+                Thử tải lại
+              </button>
             </div>
-          </div>
+          ) : (
+            <>
+              {/* Top Bar: Navigation, Breadcrumb & Actions */}
+              <TicketDetailHeader
+                ticket={ticket}
+                onBack={handleBack}
+                onAssignToMe={handleAssignToMe}
+                onEscalate={handleEscalate}
+                onResolve={handleResolve}
+                onActionSelect={handleActionSelect}
+              />
+
+              {/* Main Two-Column Workspace (70% Left, 30% Right) */}
+              <div className="grid grid-cols-1 lg:grid-cols-10 gap-6 items-start">
+                {/* LEFT COLUMN: Conversation & Reply Composer */}
+                <div className="lg:col-span-7 flex flex-col gap-5">
+                  <TicketConversationTimeline
+                    ticket={ticket}
+                    onDownloadAttachment={handleDownloadAttachment}
+                  />
+                  <TicketReplyComposer
+                    customerName={ticket.customer360?.name || 'Khách hàng'}
+                    templates={ticket.quickTemplates || []}
+                    onSendReply={handleSendReply}
+                    onSaveDraft={handleSaveDraft}
+                  />
+                </div>
+
+                {/* RIGHT COLUMN: Context & Metadata Sidebar */}
+                <div className="lg:col-span-3">
+                  <TicketPropertiesSidebar
+                    ticket={ticket}
+                    onStatusChange={handleStatusChange}
+                    onPriorityChange={handlePriorityChange}
+                    onReassignSpecialist={() => {
+                      setReassignName(
+                        ticket.assignedTo && ticket.assignedTo !== 'Unassigned'
+                          ? ticket.assignedTo
+                          : ''
+                      )
+                      setIsReassignOpen(true)
+                    }}
+                    onInspectEscrow={handleInspectEscrow}
+                    onViewLot={handleViewLot}
+                    onViewUserProfile={handleViewUserProfile}
+                  />
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </main>
 

@@ -1,17 +1,17 @@
 const DEFAULT_ROUTING_INFO = {
   lead: {
-    initials: 'SO',
-    name: 'Support Operations',
-    role: 'Duty Officer',
-    status: 'Online',
+    initials: 'VH',
+    name: 'Vận hành Hỗ trợ',
+    role: 'Chuyên viên trực',
+    status: 'Trực tuyến',
   },
-  escalationTeam: 'Escrow & Treasury Operations',
+  escalationTeam: 'Bộ phận Ký quỹ & Tài chính',
 }
 
 const DEFAULT_POLICIES = [
-  'Dispute locks freeze escrow disbursement pending arbitration review.',
-  'All parties receive cryptographically stamped notifications via email and portal push.',
-  'SLA target guarantees first response within designated timeframe.',
+  'Khóa tranh chấp sẽ đóng băng giải ngân ký quỹ để chờ trọng tài kiểm tra.',
+  'Cả Người mua và Người bán đều nhận được thông báo qua email và trung tâm thông báo.',
+  'Cam kết SLA đảm bảo phản hồi lần đầu trong khung thời gian quy định.',
 ]
 
 export default function TicketSidebar({
@@ -26,16 +26,16 @@ export default function TicketSidebar({
       {/* Quick Assignee & Routing Card */}
       <div className="bg-[#FFFFFF] border border-[#E5E5E0] rounded-xl p-5 shadow-xs flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-[#222222]">Internal Routing</h3>
+          <h3 className="text-sm font-bold text-[#222222]">Điều phối nội bộ</h3>
           <span className="text-[11px] font-mono text-[#434343] bg-[#efeeea] px-2 py-0.5 rounded border border-[#E5E5E0]">
-            AUTO-ROUTE
+            TỰ ĐỘNG
           </span>
         </div>
 
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-[11px] uppercase tracking-wider font-semibold text-[#434343]">
-              Designated Tier Lead
+              Chuyên viên phụ trách chính
             </label>
             <div className="flex items-center justify-between p-2 rounded-lg bg-[#efeeea] border border-[#E5E5E0]">
               <div className="flex items-center gap-2">
@@ -59,7 +59,7 @@ export default function TicketSidebar({
 
           <div className="flex flex-col gap-1">
             <label className="text-[11px] uppercase tracking-wider font-semibold text-[#434343]">
-              Escalation Team
+              Đội ngũ xử lý chuyển cấp
             </label>
             <div className="p-2.5 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] text-xs text-[#222222] flex items-center justify-between">
               <span>{routingInfo.escalationTeam}</span>
@@ -78,7 +78,7 @@ export default function TicketSidebar({
             policy
           </span>
           <h3 className="text-sm font-bold text-[#222222]">
-            Escrow Dispute Protocol
+            Chính sách xử lý ký quỹ
           </h3>
         </div>
 
@@ -95,13 +95,13 @@ export default function TicketSidebar({
       {/* Recent Related Tickets */}
       <div className="bg-[#FFFFFF] border border-[#E5E5E0] rounded-xl p-5 shadow-xs flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-[#222222]">User Ticket History</h3>
-          <span className="text-[11px] text-[#434343]">{userName || 'No user selected'}</span>
+          <h3 className="text-sm font-bold text-[#222222]">Lịch sử phiếu hỗ trợ</h3>
+          <span className="text-[11px] text-[#434343]">{userName || 'Chưa chọn người dùng'}</span>
         </div>
 
         <div className="flex flex-col gap-2">
           {tickets.length === 0 ? (
-            <p className="text-xs text-[#737373] italic py-2">No prior ticket history recorded.</p>
+            <p className="text-xs text-[#737373] italic py-2">Chưa có phiếu hỗ trợ nào trước đây.</p>
           ) : (
             tickets.map((t) => (
               <div

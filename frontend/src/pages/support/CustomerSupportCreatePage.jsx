@@ -1,4 +1,4 @@
-import { useState, useId } from 'react'
+import { useState, useId, useEffect, useCallback } from 'react'
 import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import { CatalogFooter } from '../../components/layout/CatalogFooter'
 import AdminHeader from '../../components/layout/AdminHeader'
@@ -6,7 +6,12 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import { getAuthUser, ROLES } from '../../utils/auth'
-import { createAdminTicket } from '../../api/adminTickets'
+import {
+  createCustomerTicket,
+  fetchMyTickets,
+  fetchCustomerTicketById,
+  replyToCustomerTicket,
+} from '../../api/adminTickets'
 import { useNotifications } from '../../context/NotificationContext'
 
 const SUPPORT_CATEGORIES = [
@@ -81,7 +86,27 @@ const QUICK_TEMPLATES = [
   },
 ]
 
-export default function CustomerSupportCreatePage() {
+const STATUS_BADGE_MAP = {
+  OPEN: { label: 'Đang mở', className: 'bg-rose-50 text-rose-700 border-rose-200' },
+  IN_PROGRESS: { label: 'Đang xử lý', className: 'bg-blue-50 text-blue-700 border-blue-200' },
+  'IN PROGRESS': { label: 'Đang xử lý', className: 'bg-blue-50 text-blue-700 border-blue-200' },
+  PENDING_CUSTOMER: { label: 'Chờ phản hồi của bạn', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  'PENDING CUSTOMER': { label: 'Chờ phản hồi của bạn', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  RESOLVED: { label: 'Đã giải quyết', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  CLOSED: { label: 'Đã đóng', className: 'bg-neutral-100 text-neutral-600 border-neutral-200' },
+  ESCALATED: { label: 'Chuyển cấp xử lý', className: 'bg-purple-50 text-purple-700 border-purple-200' },
+}
+
+const PRIORITY_BADGE_MAP = {
+  URGENT: { label: 'Khẩn cấp', className: 'bg-rose-100 text-rose-800' },
+  CRITICAL: { label: 'Khẩn cấp', className: 'bg-rose-100 text-rose-800' },
+  HIGH: { label: 'Ưu tiên cao', className: 'bg-amber-100 text-amber-800' },
+  MEDIUM: { label: 'Trung bình', className: 'bg-blue-50 text-blue-700' },
+  NORMAL: { label: 'Tiêu chuẩn', className: 'bg-neutral-100 text-neutral-700' },
+  LOW: { label: 'Thấp', className: 'bg-emerald-50 text-emerald-700' },
+}
+
+export default function CustomerSupportCreatePage({ initialTicketId = '' }) {
   const fileInputId = useId()
   const { addNotification } = useNotifications()
   const currentUser = getAuthUser()
@@ -102,12 +127,97 @@ export default function CustomerSupportCreatePage() {
   const [toastMessage, setToastMessage] = useState(null)
   const [submittedTicket, setSubmittedTicket] = useState(null)
 
-  const showToast = (message, type = 'info') => {
+  // Customer Ticket History & 2-Way Detail Thread State
+  const [myTickets, setMyTickets] = useState([])
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true)
+  const [historyError, setHistoryError] = useState(null)
+
+  const [selectedTicket, setSelectedTicket] = useState(null)
+  const [isLoadingDetail, setIsLoadingDetail] = useState(Boolean(initialTicketId))
+  const [replyText, setReplyText] = useState('')
+  const [isSendingReply, setIsSendingReply] = useState(false)
+
+  const showToast = useCallback((message, type = 'info') => {
     setToastMessage({ message, type })
     setTimeout(() => {
       setToastMessage(null)
     }, 4500)
-  }
+  }, [])
+
+  const loadMyTickets = useCallback(async () => {
+    setIsLoadingHistory(true)
+    setHistoryError(null)
+    try {
+      const list = await fetchMyTickets(currentUser?.email || '')
+      setMyTickets(Array.isArray(list) ? list : [])
+    } catch (err) {
+      setHistoryError(err?.message || 'Không thể tải danh sách phiếu hỗ trợ')
+    } finally {
+      setIsLoadingHistory(false)
+    }
+  }, [currentUser?.email])
+
+  useEffect(() => {
+    let isCancelled = false
+    fetchMyTickets(currentUser?.email || '')
+      .then((list) => {
+        if (!isCancelled) {
+          setMyTickets(Array.isArray(list) ? list : [])
+          setHistoryError(null)
+        }
+      })
+      .catch((err) => {
+        if (!isCancelled) {
+          setHistoryError(err?.message || 'Không thể tải danh sách phiếu hỗ trợ')
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoadingHistory(false)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [currentUser?.email])
+
+  const openTicketDetail = useCallback(
+    async (ticketIdOrNumber) => {
+      if (!ticketIdOrNumber) return
+      setIsLoadingDetail(true)
+      try {
+        const detail = await fetchCustomerTicketById(ticketIdOrNumber)
+        setSelectedTicket(detail)
+        setSubmittedTicket(null)
+      } catch (err) {
+        showToast(err?.message || 'Không thể tải chi tiết phiếu hỗ trợ', 'error')
+      } finally {
+        setIsLoadingDetail(false)
+      }
+    },
+    [showToast]
+  )
+
+  useEffect(() => {
+    if (!initialTicketId) return
+    let isCancelled = false
+    fetchCustomerTicketById(initialTicketId)
+      .then((detail) => {
+        if (!isCancelled) {
+          setSelectedTicket(detail)
+          setSubmittedTicket(null)
+        }
+      })
+      .catch((err) => {
+        if (!isCancelled) {
+          showToast(err?.message || 'Không thể tải chi tiết phiếu hỗ trợ', 'error')
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoadingDetail(false)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [initialTicketId, showToast])
 
   const handleNavClick = (e, path) => {
     e.preventDefault()
@@ -181,8 +291,6 @@ export default function CustomerSupportCreatePage() {
 
     setIsSubmitting(true)
 
-    const randomSuffix = Math.floor(10000 + Math.random() * 90000)
-    const ticketCode = `#NX-TCK-${randomSuffix}`
     const slaText =
       priority === 'URGENT'
         ? '≤ 15 phút (Ưu tiên phản ứng khẩn cấp)'
@@ -191,70 +299,86 @@ export default function CustomerSupportCreatePage() {
         : '≤ 24 giờ (Hỗ trợ tiêu chuẩn)'
 
     const payload = {
-      ticketNumber: ticketCode,
       subject: subject.trim(),
       category,
       priority,
-      assignedTo: priority === 'URGENT' ? 'Marcus Kane (An ninh & Ứng cứu khẩn)' : 'Hỗ trợ khách hàng Nexus',
-      description: `${description.trim()}\n\n[Mã tham chiếu: ${referenceId.trim() || 'N/A'}]\n[Số điện thoại: ${phone.trim() || 'N/A'}]\n[Vai trò tài khoản: ${currentUser?.role || 'BUYER'}]`,
+      referenceCode: referenceId.trim() || undefined,
+      description: description.trim(),
       user: {
+        id: currentUser?.id,
         name: name.trim(),
         email: email.trim(),
-        phone: phone.trim(),
+        phone: phone.trim() || undefined,
+        role: currentUser?.role || 'BUYER',
       },
-      attachments: files.map((f) => ({ id: f.id, name: f.name, size: f.size })),
+      attachments: files.map((f) => f.name),
     }
 
     try {
-      await createAdminTicket(payload).catch(() => {
-        // Fallback local support
-      })
+      const created = await createCustomerTicket(payload)
+      const createdCode = created?.ticketNumber || created?.id || 'TCK-NEW'
+      const cleanCode = String(createdCode).replace(/^#/, '')
 
-      // Store in localStorage for user's customer tickets history
-      try {
-        const saved = JSON.parse(localStorage.getItem('nexus_customer_tickets') || '[]')
-        saved.unshift({
-          ...payload,
-          id: `tck-${Date.now()}`,
-          createdAt: new Date().toISOString(),
-          status: 'PENDING_REVIEW',
-          slaText,
-        })
-        localStorage.setItem('nexus_customer_tickets', JSON.stringify(saved))
-      } catch {
-        // ignore
-      }
+      setMyTickets((prev) => [created, ...prev.filter((item) => item.ticketNumber !== created.ticketNumber)])
 
-      // Add real-time notification to NotificationCenter
       if (typeof addNotification === 'function') {
         addNotification({
           id: `notif-support-${Date.now()}`,
           type: 'SYSTEM',
           category: 'SYSTEM',
-          title: `Đã tiếp nhận yêu cầu hỗ trợ ${ticketCode}`,
+          title: `Đã tiếp nhận yêu cầu hỗ trợ ${createdCode}`,
           content: `Yêu cầu "${subject.trim()}" đã được ghi nhận vào hệ thống. Đội ngũ Nexus cam kết phản hồi trong thời gian ${slaText}.`,
           isRead: false,
           createdAt: new Date().toISOString(),
-          targetUrl: '/notifications',
-          targetLabel: 'Vào hộp thư thông báo →',
-          meta: { ticketCode, priority },
+          targetUrl: `/support/tickets/${cleanCode}`,
+          targetLabel: 'Xem chi tiết & theo dõi phiếu →',
+          meta: { ticketCode: createdCode, priority },
         })
       }
 
       setSubmittedTicket({
-        ticketCode,
-        subject: subject.trim(),
+        ticketCode: createdCode,
+        rawId: cleanCode,
+        subject: created?.subject || subject.trim(),
         category,
         priority,
         slaText,
         createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       })
 
-      showToast(`Tạo phiếu hỗ trợ ${ticketCode} thành công!`, 'success')
-    } catch {
-      showToast('Có lỗi xảy ra khi tạo yêu cầu, vui lòng thử lại sau', 'error')
+      showToast(`Tạo phiếu hỗ trợ ${createdCode} thành công!`, 'success')
+    } catch (err) {
+      showToast(err?.message || 'Có lỗi xảy ra khi gửi phiếu hỗ trợ, vui lòng thử lại', 'error')
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  const handleSendCustomerReply = async (e) => {
+    e.preventDefault()
+    if (!selectedTicket || !replyText.trim()) return
+
+    setIsSendingReply(true)
+    try {
+      const updated = await replyToCustomerTicket(selectedTicket.rawId || selectedTicket.ticketNumber, {
+        message: replyText.trim(),
+        senderName: currentUser?.name || name || selectedTicket.customer360?.name,
+        senderRole: currentUser?.role || 'BUYER',
+      })
+      setSelectedTicket(updated)
+      setReplyText('')
+      setMyTickets((prev) =>
+        prev.map((item) =>
+          String(item.ticketNumber).replace(/^#/, '') === String(updated.rawId).replace(/^#/, '')
+            ? { ...item, status: updated.status }
+            : item
+        )
+      )
+      showToast('Đã gửi phản hồi tới chuyên viên hỗ trợ', 'success')
+    } catch (err) {
+      showToast(err?.message || 'Không thể gửi phản hồi, vui lòng thử lại', 'error')
+    } finally {
+      setIsSendingReply(false)
     }
   }
 
@@ -277,6 +401,10 @@ export default function CustomerSupportCreatePage() {
     }
     return <CatalogFooter />
   }
+
+  const visibleMessages = (selectedTicket?.timelineMessages || []).filter(
+    (m) => String(m.mode || '').toUpperCase() !== 'INTERNAL' && m.type !== 'internal_note'
+  )
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] text-neutral-800 flex flex-col font-sans selection:bg-[#E46E2E]/20">
@@ -326,21 +454,173 @@ export default function CustomerSupportCreatePage() {
               Trung tâm thông báo
             </a>
             <span>/</span>
-            <span className="text-neutral-900 font-semibold">Tạo yêu cầu hỗ trợ</span>
+            <span className="text-neutral-900 font-semibold">
+              {selectedTicket ? `Chi tiết phiếu ${selectedTicket.id}` : 'Trung tâm hỗ trợ'}
+            </span>
           </nav>
 
-          <a
-            href="/notifications"
-            onClick={(e) => handleNavClick(e, '/notifications')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-neutral-900 bg-white border border-[#EAE6DF] px-3 py-1.5 rounded-xl shadow-xs transition-colors"
-          >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
-            <span>Quay lại thông báo</span>
-          </a>
+          <div className="flex items-center gap-2">
+            {selectedTicket ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTicket(null)
+                  loadMyTickets()
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-700 hover:text-neutral-900 bg-white border border-[#EAE6DF] px-3 py-1.5 rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-base">arrow_back</span>
+                <span>Quay lại danh sách phiếu</span>
+              </button>
+            ) : (
+              <a
+                href="/notifications"
+                onClick={(e) => handleNavClick(e, '/notifications')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-neutral-900 bg-white border border-[#EAE6DF] px-3 py-1.5 rounded-xl shadow-xs transition-colors"
+              >
+                <span className="material-symbols-outlined text-base">arrow_back</span>
+                <span>Quay lại thông báo</span>
+              </a>
+            )}
+          </div>
         </div>
 
-        {/* Success Confirmation Modal / Screen */}
-        {submittedTicket ? (
+        {/* Loading Detail View */}
+        {isLoadingDetail ? (
+          <div className="bg-white border border-[#DDD8CE] rounded-2xl p-10 text-center shadow-xs">
+            <span className="w-8 h-8 border-2 border-[#E46E2E] border-t-transparent rounded-full animate-spin inline-block mb-3" />
+            <p className="text-sm font-medium text-neutral-600">Đang tải hội thoại phiếu hỗ trợ...</p>
+          </div>
+        ) : selectedTicket ? (
+          /* Two-Way Conversation Detail View for Buyer / Seller */
+          <div className="space-y-6">
+            <div className="bg-white border border-[#DDD8CE] rounded-2xl p-6 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#efeeea] pb-4 mb-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-md bg-neutral-900 text-white">
+                      {selectedTicket.id}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                        (STATUS_BADGE_MAP[selectedTicket.status] || STATUS_BADGE_MAP.OPEN).className
+                      }`}
+                    >
+                      {(STATUS_BADGE_MAP[selectedTicket.status] || { label: selectedTicket.status }).label}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        (PRIORITY_BADGE_MAP[String(selectedTicket.priority).toUpperCase()] || PRIORITY_BADGE_MAP.MEDIUM).className
+                      }`}
+                    >
+                      {(PRIORITY_BADGE_MAP[String(selectedTicket.priority).toUpperCase()] || { label: selectedTicket.priority }).label}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs bg-[#efeeea] text-neutral-700 font-medium">
+                      {selectedTicket.categoryLabel || selectedTicket.category}
+                    </span>
+                  </div>
+                  <h1 className="text-xl sm:text-2xl font-bold text-neutral-900">
+                    {selectedTicket.subject}
+                  </h1>
+                </div>
+
+                <div className="text-xs text-neutral-600 bg-[#FAF9F5] border border-[#EAE6DF] rounded-xl px-4 py-2.5 space-y-1">
+                  <div>
+                    <span className="text-neutral-400">Chuyên viên xử lý: </span>
+                    <span className="font-semibold text-neutral-900">
+                      {selectedTicket.assignedSpecialist?.name || 'Chờ phân công'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-400">Ngày gửi: </span>
+                    <span>{selectedTicket.submittedAt}</span>
+                  </div>
+                  {selectedTicket.referenceCode && (
+                    <div>
+                      <span className="text-neutral-400">Mã tham chiếu: </span>
+                      <span className="font-mono font-semibold text-neutral-900">
+                        {selectedTicket.referenceCode}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Messages Timeline */}
+              <div className="space-y-4">
+                {visibleMessages.length === 0 ? (
+                  <p className="text-xs text-neutral-500 text-center py-6">
+                    Chưa có tin nhắn trao đổi nào trên phiếu này.
+                  </p>
+                ) : (
+                  visibleMessages.map((msg) => {
+                    const isAgent = msg.type === 'agent'
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`rounded-xl p-4 border ${
+                          isAgent
+                            ? 'bg-orange-50/40 border-orange-200'
+                            : 'bg-[#FDFBF7] border-[#EAE6DF]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-black/5">
+                          <div className="flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-full bg-neutral-900 text-white text-[11px] font-bold flex items-center justify-center">
+                              {msg.author?.initials || (isAgent ? 'AD' : 'KH')}
+                            </span>
+                            <div>
+                              <span className="text-xs font-bold text-neutral-900">
+                                {msg.author?.name || msg.senderName}
+                              </span>
+                              <span className="ml-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white border border-neutral-200 text-neutral-600">
+                                {isAgent ? 'Chuyên viên Nexus' : 'Bạn'}
+                              </span>
+                            </div>
+                          </div>
+                          <span className="text-[11px] text-neutral-500">{msg.timeAgo}</span>
+                        </div>
+                        <div className="text-xs sm:text-sm text-neutral-800 space-y-1.5 leading-relaxed">
+                          {(msg.content && msg.content.length > 0 ? msg.content : [msg.text]).map((line, i) => (
+                            <p key={i}>{line}</p>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Customer Reply Box */}
+              {selectedTicket.status !== 'CLOSED' && (
+                <form onSubmit={handleSendCustomerReply} className="mt-6 pt-5 border-t border-[#efeeea] space-y-3">
+                  <label htmlFor="customer-reply-input" className="block text-xs font-bold text-neutral-800">
+                    Gửi phản hồi cho chuyên viên hỗ trợ
+                  </label>
+                  <textarea
+                    id="customer-reply-input"
+                    rows={3}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Nhập nội dung phản hồi hoặc bổ sung thông tin giao dịch..."
+                    className="w-full p-3 text-xs sm:text-sm rounded-xl border border-neutral-300 focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E]"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={isSendingReply || !replyText.trim()}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="material-symbols-outlined text-sm">send</span>
+                      <span>{isSendingReply ? 'Đang gửi...' : 'Gửi phản hồi'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        ) : submittedTicket ? (
+          /* Success Confirmation Screen */
           <div className="bg-white border border-[#DDD8CE] rounded-2xl p-8 sm:p-12 shadow-sm text-center max-w-2xl mx-auto animate-fade-in">
             <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-5 border border-emerald-200">
               <span className="material-symbols-outlined text-3xl">check_circle</span>
@@ -377,10 +657,10 @@ export default function CustomerSupportCreatePage() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={(e) => handleNavClick(e, '/notifications')}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-neutral-900 text-white font-semibold text-xs hover:bg-neutral-800 transition-colors cursor-pointer shadow-sm"
+                onClick={() => openTicketDetail(submittedTicket.rawId || submittedTicket.ticketCode)}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#E46E2E] text-white font-semibold text-xs hover:bg-[#d05d1f] transition-colors cursor-pointer shadow-sm"
               >
-                Về hộp thư thông báo
+                Xem chi tiết & theo dõi phiếu
               </button>
               <button
                 type="button"
@@ -405,7 +685,7 @@ export default function CustomerSupportCreatePage() {
             </div>
           </div>
         ) : (
-          /* Form Content */
+          /* Form & Customer Ticket History View */
           <div className="space-y-6">
             {/* Header Title Section */}
             <div className="bg-white border border-[#DDD8CE] rounded-2xl p-6 sm:p-8 shadow-xs">
@@ -413,7 +693,7 @@ export default function CustomerSupportCreatePage() {
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-orange-100 text-[#E46E2E]">
-                      Customer Support Portal
+                      Cổng hỗ trợ khách hàng
                     </span>
                     <span className="text-xs text-neutral-400">• Hỗ trợ khách hàng 24/7</span>
                   </div>
@@ -868,6 +1148,100 @@ export default function CustomerSupportCreatePage() {
                 </div>
               </div>
             </form>
+
+            {/* Customer Support Ticket History Section (GET /api/v1/tickets) */}
+            <section className="bg-white border border-[#DDD8CE] rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efeeea] pb-3">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-neutral-900 flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[#E46E2E]">history</span>
+                    <span>Lịch sử phiếu hỗ trợ của bạn</span>
+                  </h2>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    Theo dõi tiến độ xử lý và trao đổi trực tiếp 2 chiều với chuyên viên Nexus.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={loadMyTickets}
+                  disabled={isLoadingHistory}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#EAE6DF] bg-[#FDFBF7] hover:bg-[#efeeea] text-xs font-semibold text-neutral-700 transition-colors cursor-pointer"
+                >
+                  <span className={`material-symbols-outlined text-sm ${isLoadingHistory ? 'animate-spin' : ''}`}>
+                    sync
+                  </span>
+                  <span>Làm mới</span>
+                </button>
+              </div>
+
+              {isLoadingHistory ? (
+                <div className="py-8 text-center text-xs text-neutral-500">
+                  Đang đồng bộ danh sách phiếu hỗ trợ...
+                </div>
+              ) : historyError ? (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center justify-between gap-3">
+                  <span>{historyError}</span>
+                  <button
+                    type="button"
+                    onClick={loadMyTickets}
+                    className="font-semibold underline cursor-pointer shrink-0"
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              ) : myTickets.length === 0 ? (
+                <div className="py-8 text-center text-xs text-neutral-500">
+                  Bạn chưa có phiếu yêu cầu hỗ trợ nào được ghi nhận trên hệ thống.
+                </div>
+              ) : (
+                <div className="divide-y divide-[#efeeea]">
+                  {myTickets.map((tck) => {
+                    const statusCfg = STATUS_BADGE_MAP[String(tck.status || '').toUpperCase()] || STATUS_BADGE_MAP.OPEN
+                    const priorityCfg = PRIORITY_BADGE_MAP[String(tck.priority || '').toUpperCase()] || PRIORITY_BADGE_MAP.MEDIUM
+                    return (
+                      <div
+                        key={tck.ticketNumber || tck.id}
+                        className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF9F5] px-2 rounded-xl transition-colors"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-neutral-900">
+                              {tck.ticketNumber}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusCfg.className}`}>
+                              {statusCfg.label}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${priorityCfg.className}`}>
+                              {priorityCfg.label}
+                            </span>
+                          </div>
+                          <div className="text-sm font-semibold text-neutral-900 truncate">
+                            {tck.subject}
+                          </div>
+                          <div className="text-[11px] text-neutral-500 flex flex-wrap items-center gap-2">
+                            <span>Danh mục: {tck.categoryLabel || tck.category}</span>
+                            <span>•</span>
+                            <span>Phụ trách: {tck.assignedTo === 'Unassigned' ? 'Chờ phân công' : tck.assignedTo}</span>
+                            <span>•</span>
+                            <span>{tck.date}</span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => openTicketDetail(tck.ticketNumber || tck.id)}
+                          className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold transition-colors cursor-pointer self-start sm:self-center"
+                        >
+                          <span className="material-symbols-outlined text-sm">forum</span>
+                          <span>Xem &amp; Phản hồi</span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
           </div>
         )}
       </main>
@@ -876,4 +1250,3 @@ export default function CustomerSupportCreatePage() {
     </div>
   )
 }
-

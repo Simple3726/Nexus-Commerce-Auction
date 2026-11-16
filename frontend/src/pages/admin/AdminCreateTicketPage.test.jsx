@@ -1,7 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import AdminCreateTicketPage from './AdminCreateTicketPage'
+import * as adminTicketsApi from '../../api/adminTickets'
+
+vi.mock('../../api/adminTickets', () => ({
+  createAdminTicket: vi.fn(),
+  fetchAdminTickets: vi.fn().mockResolvedValue([]),
+}))
 const MOCK_CREATE_TICKET_FORM = {
   category: 'escrow',
   priority: 'high',
@@ -92,23 +98,34 @@ const renderComponent = () =>
   )
 
 describe('AdminCreateTicketPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    adminTicketsApi.createAdminTicket.mockResolvedValue({
+      id: 'TCK-2099',
+      ticketNumber: 'TCK-2099',
+      subject: '3D Secure settlement exception on wire transfer',
+      status: 'OPEN',
+      assignedTo: 'Unassigned',
+    })
+  })
+
   it('renders the header, title, badges, and primary form sections', () => {
     renderComponent()
 
     // Title
     expect(
-      screen.getByRole('heading', { name: /Create New Support Ticket/i, level: 1 })
+      screen.getByRole('heading', { name: /Tạo phiếu hỗ trợ mới/i, level: 1 })
     ).toBeInTheDocument()
 
     // Compliance Badges
-    expect(screen.getByText(/Audit Logging: Active/i)).toBeInTheDocument()
-    expect(screen.getByText(/Escrow Lock Protocol Ready/i)).toBeInTheDocument()
+    expect(screen.getByText(/Nhật ký kiểm toán: Đang bật/i)).toBeInTheDocument()
+    expect(screen.getByText(/Giao thức khóa ký quỹ sẵn sàng/i)).toBeInTheDocument()
 
     // Form Sections
-    expect(screen.getByText(/Ticket & Category Classification/i)).toBeInTheDocument()
-    expect(screen.getByText(/User & Transaction Asset Association/i)).toBeInTheDocument()
-    expect(screen.getByText(/Subject & Detailed Description/i)).toBeInTheDocument()
-    expect(screen.getByText(/Immutable Audit Trail Compliance/i)).toBeInTheDocument()
+    expect(screen.getByText(/Phân loại phiếu & Danh mục/i)).toBeInTheDocument()
+    expect(screen.getByText(/Liên kết tài khoản & Giao dịch/i)).toBeInTheDocument()
+    expect(screen.getByText(/Tiêu đề & Mô tả chi tiết/i)).toBeInTheDocument()
+    expect(screen.getByText(/Tuân thủ Nhật ký Kiểm toán Bất biến/i)).toBeInTheDocument()
 
     // Preloaded entity info
     expect(screen.getAllByText('Jonathan Vance').length).toBeGreaterThanOrEqual(1)
@@ -116,28 +133,28 @@ describe('AdminCreateTicketPage', () => {
     expect(screen.getByText('Patek Philippe Nautilus 5711/1R')).toBeInTheDocument()
 
     // Sidebar
-    expect(screen.getByText('Internal Routing')).toBeInTheDocument()
+    expect(screen.getByText('Điều phối nội bộ')).toBeInTheDocument()
     expect(screen.getByText('Marcus Kane')).toBeInTheDocument()
-    expect(screen.getByText('Escrow Dispute Protocol')).toBeInTheDocument()
-    expect(screen.getByText('User Ticket History')).toBeInTheDocument()
+    expect(screen.getByText('Chính sách xử lý ký quỹ')).toBeInTheDocument()
+    expect(screen.getByText('Lịch sử phiếu hỗ trợ')).toBeInTheDocument()
   })
 
   it('updates target SLA display when priority is changed', async () => {
     const user = userEvent.setup()
     renderComponent()
 
-    const prioritySelect = screen.getByLabelText(/Priority Level/i)
+    const prioritySelect = screen.getByLabelText(/Mức độ ưu tiên/i)
     expect(prioritySelect).toHaveValue('high')
-    expect(screen.getByText(/≤ 1 giờ|≤ 1 hour/i)).toBeInTheDocument()
+    expect(screen.getByText(/Mục tiêu phản hồi đầu tiên ≤ 1 giờ/i)).toBeInTheDocument()
 
     await user.selectOptions(prioritySelect, 'urgent')
     expect(prioritySelect).toHaveValue('urgent')
-    expect(screen.getByText(/≤ 15 phút|≤ 15 mins/i)).toBeInTheDocument()
+    expect(screen.getByText(/Mục tiêu phản hồi đầu tiên ≤ 15 phút/i)).toBeInTheDocument()
     expect(screen.getAllByText(/Khẩn cấp|Critical SLA/i).length).toBeGreaterThanOrEqual(1)
 
     await user.selectOptions(prioritySelect, 'low')
     expect(prioritySelect).toHaveValue('low')
-    expect(screen.getByText(/≤ 24 giờ|≤ 24 hours/i)).toBeInTheDocument()
+    expect(screen.getByText(/Mục tiêu phản hồi đầu tiên ≤ 24 giờ/i)).toBeInTheDocument()
     expect(screen.getAllByText(/Tiêu chuẩn|Standard SLA/i).length).toBeGreaterThanOrEqual(1)
   })
 
@@ -146,7 +163,7 @@ describe('AdminCreateTicketPage', () => {
     renderComponent()
 
     const escrowCheckbox = screen.getByLabelText(
-      /Apply Escrow Hold Protection immediately/i
+      /Áp dụng bảo vệ đóng băng ký quỹ ngay cho giao dịch liên quan/i
     )
     expect(escrowCheckbox).toBeChecked()
 
@@ -163,34 +180,36 @@ describe('AdminCreateTicketPage', () => {
     )
     expect(attachmentName).toBeInTheDocument()
 
-    const deleteBtn = screen.getByTitle('Remove attachment')
+    const deleteBtn = screen.getByTitle('Gỡ tệp đính kèm')
     await user.click(deleteBtn)
 
     expect(
       screen.queryByText('JPM_Wire_Disbursement_Receipt_Lot409.pdf')
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText(/Attachment removed from ticket draft/i)
+      screen.getByText(/Đã gỡ tệp đính kèm khỏi bản nháp phiếu/i)
     ).toBeInTheDocument()
 
     // Save draft
-    const saveDraftBtn = screen.getByRole('button', { name: /Save Draft/i })
+    const saveDraftBtn = screen.getByRole('button', { name: /Lưu bản nháp/i })
     await user.click(saveDraftBtn)
     expect(
-      screen.getByText(/Ticket draft saved locally with cryptographic fingerprint/i)
+      screen.getByText(/Đã lưu bản nháp phiếu hỗ trợ cục bộ/i)
     ).toBeInTheDocument()
   })
 
-  it('submits the form and displays creation confirmation toast', async () => {
+  it('submits the form via createAdminTicket and displays real ticket number in toast', async () => {
     const user = userEvent.setup()
     renderComponent()
 
     const submitBtn = screen.getByRole('button', {
-      name: /Create & Assign Ticket/i,
+      name: /Tạo & Giao phiếu hỗ trợ/i,
     })
     await user.click(submitBtn)
 
-    // Verify submission triggered
-    expect(screen.getByText(/Creating\.\.\./i)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(adminTicketsApi.createAdminTicket).toHaveBeenCalledTimes(1)
+      expect(screen.getByText(/TCK-2099/i)).toBeInTheDocument()
+    })
   })
 })

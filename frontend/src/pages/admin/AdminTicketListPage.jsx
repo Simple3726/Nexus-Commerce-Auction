@@ -1,5 +1,10 @@
 import { useState, useMemo, useEffect } from 'react'
-import { fetchAdminTickets, normalizeAdminTicket } from '../../api/adminTickets'
+import {
+  fetchAdminTickets,
+  assignAdminTicket,
+  normalizeAdminTicket,
+} from '../../api/adminTickets'
+import { getAuthUser } from '../../utils/auth'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import TicketListMetrics from '../../components/admin/tickets/TicketListMetrics'
@@ -20,15 +25,16 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
   )
 
   useEffect(() => {
+    if (Array.isArray(initialTickets) && initialTickets.length > 0) return
     let isCancelled = false
     fetchAdminTickets()
       .then((data) => {
-        if (!isCancelled && Array.isArray(data) && data.length > 0) {
+        if (!isCancelled && Array.isArray(data)) {
           setTickets(data)
         }
       })
       .catch((err) => {
-        console.warn('fetchAdminTickets failed, keeping default list:', err)
+        console.warn('Không thể tải danh sách phiếu hỗ trợ:', err)
       })
       .finally(() => {
         if (!isCancelled) setIsLoading(false)
@@ -36,7 +42,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     return () => {
       isCancelled = true
     }
-  }, [])
+  }, [initialTickets])
 
   const queueSummary = useMemo(() => {
     const unassignedCount = tickets.filter(
@@ -44,13 +50,14 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
         !t.assignedAgent ||
         t.assignedAgent.isUnassigned ||
         t.assignedAgent.name === 'Unassigned' ||
+        t.assignedAgent.name === 'Chưa phân công' ||
         !t.assignedTo ||
         t.assignedTo === 'Unassigned'
     ).length
     return {
-      activeQueue: `${tickets.length} Tickets`,
-      slaResponse: '100% On-Time',
-      unassigned: `${unassignedCount} Cases`,
+      activeQueue: `${tickets.length} phiếu`,
+      slaResponse: '100% đúng hạn',
+      unassigned: `${unassignedCount} chưa gán`,
     }
   }, [tickets])
 
@@ -66,45 +73,45 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     return [
       {
         id: 'all',
-        title: 'All Tickets',
+        title: 'Tổng số phiếu',
         value: String(tickets.length),
-        badge: 'Live',
+        badge: 'Trực tiếp',
         badgeType: 'positive',
         icon: 'inbox',
-        subtext: 'Daily volume baseline',
-        subvalue: 'Target Met',
+        subtext: 'Lưu lượng hệ thống',
+        subvalue: 'Đạt mục tiêu',
         isUrgent: false,
       },
       {
         id: 'open',
-        title: 'Open & In Progress',
+        title: 'Đang mở & Đang xử lý',
         value: String(openCount),
-        badge: openCount > 0 ? 'Action Req' : 'Clear',
+        badge: openCount > 0 ? 'Cần xử lý' : 'Hoàn tất',
         badgeType: openCount > 0 ? 'negative' : 'positive',
         icon: 'pending_actions',
-        subtext: 'Priority critical cases',
-        subvalue: `${openCount} Active`,
+        subtext: 'Phiếu cần phản hồi',
+        subvalue: `${openCount} đang mở`,
         isUrgent: openCount > 0,
       },
       {
         id: 'avg_response',
-        title: 'Avg First Response',
-        value: '0m',
-        badge: 'Nominal',
+        title: 'Phản hồi đầu tiên TB',
+        value: '0 phút',
+        badge: 'Ổn định',
         badgeType: 'positive',
         icon: 'timer',
-        subtext: 'Target compliance',
-        subvalue: '≤ 15m Guaranteed',
+        subtext: 'Cam kết SLA',
+        subvalue: 'Cam kết ≤ 15 phút',
         isUrgent: false,
       },
       {
         id: 'resolved',
-        title: 'Resolved Today',
+        title: 'Đã giải quyết',
         value: String(resolvedCount),
-        badge: '100% FCR',
+        badge: '100% hoàn tất',
         badgeType: 'positive',
         icon: 'task_alt',
-        subtext: 'Satisfaction score',
+        subtext: 'Điểm hài lòng',
         subvalue: '5.0 / 5.0',
         isUrgent: false,
       },
@@ -113,11 +120,11 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
 
   // Filters & Search state
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('All Statuses')
-  const [priorityFilter, setPriorityFilter] = useState('All Priorities')
-  const [categoryFilter, setCategoryFilter] = useState('All Categories')
-  const [agentFilter, setAgentFilter] = useState('All Agents')
-  const [timeframeFilter, setTimeframeFilter] = useState('Last 30 Days')
+  const [statusFilter, setStatusFilter] = useState('Tất cả trạng thái')
+  const [priorityFilter, setPriorityFilter] = useState('Tất cả mức ưu tiên')
+  const [categoryFilter, setCategoryFilter] = useState('Tất cả danh mục')
+  const [agentFilter, setAgentFilter] = useState('Tất cả chuyên viên')
+  const [timeframeFilter, setTimeframeFilter] = useState('30 ngày qua')
 
   // Selection & Pagination state
   const [selectedIds, setSelectedIds] = useState([])
@@ -141,7 +148,9 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
       // Search
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase()
-        const matchId = String(ticket.id || '').toLowerCase().includes(query)
+        const matchId =
+          String(ticket.id || '').toLowerCase().includes(query) ||
+          String(ticket.ticketNumber || '').toLowerCase().includes(query)
         const matchSubject = String(ticket.subject || '').toLowerCase().includes(query)
         const customerName = ticket.customer?.name || ticket.user?.name || ''
         const customerEmail = ticket.customer?.email || ticket.user?.email || ''
@@ -153,39 +162,58 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
       }
 
       // Status
-      if (statusFilter !== 'All Statuses') {
-        const ticketStatus = String(ticket.status || '').toLowerCase()
-        if (ticketStatus !== statusFilter.toLowerCase()) {
+      if (statusFilter !== 'All Statuses' && statusFilter !== 'Tất cả trạng thái') {
+        const ticketStatus = String(ticket.status || '').toUpperCase().replace(/\s+/g, '_')
+        const statusMap = {
+          'MỞ': 'OPEN',
+          'ĐANG MỞ': 'OPEN',
+          'ĐANG XỬ LÝ': 'IN_PROGRESS',
+          'CHỜ KHÁCH HÀNG': 'PENDING_CUSTOMER',
+          'ĐÃ GIẢI QUYẾT': 'RESOLVED',
+          'ĐÃ ĐÓNG': 'CLOSED',
+        }
+        const targetStatus = statusMap[statusFilter.toUpperCase()] || statusFilter.toUpperCase().replace(/\s+/g, '_')
+        if (ticketStatus !== targetStatus) {
           return false
         }
       }
 
       // Priority
-      if (priorityFilter !== 'All Priorities') {
-        const cleanPriority = priorityFilter.replace(' Priority', '').toLowerCase()
-        const ticketPriority = String(ticket.priority || '').toLowerCase()
-        if (ticketPriority !== cleanPriority) {
+      if (priorityFilter !== 'All Priorities' && priorityFilter !== 'Tất cả mức ưu tiên') {
+        const priorityMap = {
+          'KHẨN CẤP': 'URGENT',
+          'ƯU TIÊN CAO': 'HIGH',
+          'TRUNG BÌNH': 'MEDIUM',
+          'ƯU TIÊN TRUNG BÌNH': 'MEDIUM',
+          'THẤP': 'LOW',
+          'ƯU TIÊN THẤP': 'LOW',
+        }
+        const targetPriority = priorityMap[priorityFilter.toUpperCase()] || priorityFilter.replace(' Priority', '').toUpperCase()
+        const ticketPriority = String(ticket.priority || '').toUpperCase()
+        if (ticketPriority !== targetPriority) {
           return false
         }
       }
 
       // Category
-      if (categoryFilter !== 'All Categories') {
+      if (categoryFilter !== 'All Categories' && categoryFilter !== 'Tất cả danh mục') {
         const ticketCategory = String(ticket.category || '').toLowerCase()
-        if (!ticketCategory.includes(categoryFilter.toLowerCase())) {
+        const ticketCategoryLabel = String(ticket.categoryLabel || '').toLowerCase()
+        const filterLow = categoryFilter.toLowerCase()
+        if (!ticketCategory.includes(filterLow) && !ticketCategoryLabel.includes(filterLow)) {
           return false
         }
       }
 
       // Agent
-      if (agentFilter !== 'All Agents') {
+      if (agentFilter !== 'All Agents' && agentFilter !== 'Tất cả chuyên viên') {
         const isUnassigned =
           !ticket.assignedAgent ||
           ticket.assignedAgent.isUnassigned ||
           ticket.assignedAgent.name === 'Unassigned'
         const agentName = ticket.assignedAgent?.name || ticket.assignedTo || 'Unassigned'
 
-        if (agentFilter === 'Unassigned') {
+        if (agentFilter === 'Unassigned' || agentFilter === 'Chưa phân công') {
           if (!isUnassigned) return false
         } else {
           if (agentName !== agentFilter) return false
@@ -254,7 +282,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('Exported support tickets ledger to CSV.', 'success')
+    showToast('Đã xuất danh sách phiếu hỗ trợ ra tệp CSV.', 'success')
   }
 
   const handleCreateTicketClick = () => {
@@ -264,16 +292,42 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
   }
 
   const handleQuickReply = (ticket) => {
-    showToast(`Quick reply drawer opened for ticket ${ticket.id}.`, 'info')
     setInspectTicket(null)
+    const cleanCode = String(ticket?.ticketNumber || ticket?.id || '').replace(/^#/, '')
+    if (cleanCode && window.nexusNavigate) {
+      window.nexusNavigate(`/admin/tickets/${cleanCode}`)
+    } else {
+      showToast(`Đang mở phiếu ${ticket?.id || ''} để phản hồi.`, 'info')
+    }
   }
 
-  const handleReassign = (ticket) => {
-    showToast(
-      `Ticket ${ticket.id} dispatched to duty operations manager queue.`,
-      'success'
-    )
-    setInspectTicket(null)
+  const handleReassign = async (ticket) => {
+    const authUser = getAuthUser()
+    const targetAdmin = authUser?.name || 'System Admin'
+    const cleanCode = String(ticket?.ticketNumber || ticket?.id || '').replace(/^#/, '')
+    try {
+      const updated = await assignAdminTicket(cleanCode, {
+        assigneeId: authUser?.id,
+        assignedTo: targetAdmin,
+      })
+      const normalized = normalizeAdminTicket(updated)
+      setTickets((prev) =>
+        prev.map((item) =>
+          String(item.id).replace(/^#/, '') === cleanCode ||
+          String(item.ticketNumber).replace(/^#/, '') === cleanCode
+            ? { ...item, ...normalized, assignedTo: normalized.assignedTo, assignedAgent: normalized.assignedAgent, status: normalized.status, statusClass: normalized.statusClass }
+            : item
+        )
+      )
+      showToast(
+        `Đã phân công phiếu ${ticket.ticketNumber || ticket.id} cho ${targetAdmin}.`,
+        'success'
+      )
+    } catch (err) {
+      showToast(err?.message || 'Không thể phân công phiếu hỗ trợ.', 'error')
+    } finally {
+      setInspectTicket(null)
+    }
   }
 
   return (
@@ -310,11 +364,10 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="flex flex-col gap-1.5">
               <h1 className="text-[26px] leading-[32px] font-semibold text-[#222222] tracking-tight">
-                Support Tickets
+                Quản lý phiếu hỗ trợ
               </h1>
               <p className="text-xs text-[#434343]">
-                Comprehensive queue of all customer inquiries, buyer-seller complaints,
-                and active support issues
+                Danh sách tập trung toàn bộ yêu cầu hỗ trợ khách hàng, khiếu nại giao dịch mua bán và các sự cố đang xử lý
               </p>
             </div>
 
@@ -323,7 +376,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white shadow-2xs border border-[#E5E5E0]">
                 <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
                 <span className="text-xs font-semibold text-[#222222]">
-                  Active Queue:{' '}
+                  Hàng đợi hoạt động:{' '}
                   <span className="font-normal text-[#434343]">
                     {queueSummary.activeQueue}
                   </span>
@@ -332,7 +385,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white shadow-2xs border border-[#E5E5E0]">
                 <span className="w-2 h-2 rounded-full bg-[#16A34A]"></span>
                 <span className="text-xs font-semibold text-[#222222]">
-                  SLA Response:{' '}
+                  Phản hồi SLA:{' '}
                   <span className="font-normal text-[#434343]">
                     {queueSummary.slaResponse}
                   </span>
@@ -341,7 +394,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white shadow-2xs border border-[#E5E5E0]">
                 <span className="w-2 h-2 rounded-full bg-[#DC2626]"></span>
                 <span className="text-xs font-semibold text-[#222222]">
-                  Unassigned:{' '}
+                  Chưa phân công:{' '}
                   <span className="font-normal text-[#434343]">
                     {queueSummary.unassigned}
                   </span>

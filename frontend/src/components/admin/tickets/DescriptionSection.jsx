@@ -18,14 +18,14 @@ export default function DescriptionSection({
     } else {
       // Default formatting helpers
       const snippetMap = {
-        bold: '**bold text**',
-        italic: '_italic text_',
-        code: '`code_snippet`',
-        bullet: '\n- List item',
-        number: '\n1. Numbered item',
-        quote: '\n> Quoted reference',
-        link: '[Link description](https://)',
-        stamp: `\n[AUDIT-STAMP: Verified by Admin @ ${new Date().toISOString()}]`,
+        bold: '**văn bản in đậm**',
+        italic: '_văn bản in nghiêng_',
+        code: '`mã_tham_chiếu`',
+        bullet: '\n- Mục nội dung',
+        number: '\n1. Mục đánh số',
+        quote: '\n> Trích dẫn',
+        link: '[Mô tả liên kết](https://)',
+        stamp: `\n[DẤU-KIỂM-TOÁN: Đã xác minh bởi Quản trị viên @ ${new Date().toISOString()}]`,
       }
       const snippet = snippetMap[action]
       if (snippet) {
@@ -42,7 +42,7 @@ export default function DescriptionSection({
           id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name: file.name,
           size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-          uploadTime: 'Uploaded just now',
+          uploadTime: 'Vừa tải lên',
           hashVerified: true,
         }
         onAddAttachment(newAttachment)
@@ -63,10 +63,10 @@ export default function DescriptionSection({
             3
           </span>
           <h2 className="text-base font-bold text-[#222222]">
-            Subject &amp; Detailed Description
+            Tiêu đề &amp; Mô tả chi tiết
           </h2>
         </div>
-        <span className="text-xs text-[#434343]">Case details</span>
+        <span className="text-xs text-[#434343]">Chi tiết hồ sơ</span>
       </div>
 
       {/* Subject */}
@@ -75,14 +75,14 @@ export default function DescriptionSection({
           className="text-xs font-semibold text-[#222222]"
           htmlFor="ticketSubject"
         >
-          Ticket Subject / Title <span className="text-red-500">*</span>
+          Tiêu đề phiếu hỗ trợ <span className="text-red-500">*</span>
         </label>
         <input
           id="ticketSubject"
           type="text"
           value={subject}
           onChange={(e) => onSubjectChange(e.target.value)}
-          placeholder="Brief description of the issue (e.g. Payment Gateway 3D Secure timeout during checkout)..."
+          placeholder="Nhập tiêu đề tóm tắt sự cố cần xử lý..."
           className="w-full h-11 px-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
         />
       </div>
@@ -91,10 +91,10 @@ export default function DescriptionSection({
       <div className="flex flex-col gap-1.5">
         <label className="text-xs font-semibold text-[#222222] flex items-center justify-between">
           <span>
-            Detailed Description &amp; Inquiry Log <span className="text-red-500">*</span>
+            Mô tả chi tiết &amp; Nhật ký sự cố <span className="text-red-500">*</span>
           </span>
           <span className="text-[11px] text-[#434343]">
-            Markdown &amp; Rich Formatting Enabled
+            Hỗ trợ định dạng Markdown
           </span>
         </label>
 
@@ -104,7 +104,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('bold')}
-              title="Bold"
+              title="In đậm"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">format_bold</span>
@@ -112,7 +112,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('italic')}
-              title="Italic"
+              title="In nghiêng"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">format_italic</span>
@@ -120,7 +120,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('code')}
-              title="Code"
+              title="Mã nguồn"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">code</span>
@@ -131,7 +131,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('bullet')}
-              title="Bullet List"
+              title="Danh sách dấu đầu dòng"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">
@@ -141,7 +141,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('number')}
-              title="Numbered List"
+              title="Danh sách đánh số"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">
@@ -151,7 +151,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('quote')}
-              title="Quote"
+              title="Trích dẫn"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">format_quote</span>
@@ -162,7 +162,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('link')}
-              title="Insert Link"
+              title="Chèn liên kết"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">link</span>
@@ -170,7 +170,7 @@ export default function DescriptionSection({
             <button
               type="button"
               onClick={() => handleToolbarClick('stamp')}
-              title="Insert Audit Stamp"
+              title="Chèn dấu kiểm toán"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">verified</span>
@@ -182,7 +182,7 @@ export default function DescriptionSection({
             rows={6}
             value={description}
             onChange={(e) => onDescriptionChange(e.target.value)}
-            placeholder="Enter detailed customer complaint, dispute notes, anti-sniping extension query, or escrow hold requirements..."
+            placeholder="Nhập mô tả chi tiết khiếu nại khách hàng, nội dung tranh chấp hoặc yêu cầu giữ ký quỹ..."
             className="w-full p-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border-none focus:outline-none resize-y leading-relaxed font-sans"
           />
         </div>
@@ -191,7 +191,7 @@ export default function DescriptionSection({
       {/* Attachment Zone */}
       <div className="flex flex-col gap-1.5">
         <label className="text-xs font-semibold text-[#222222]">
-          Supporting Documentation &amp; Evidence Files
+          Tài liệu hỗ trợ &amp; Tệp chứng cứ đính kèm
         </label>
 
         {/* Hidden native input */}
@@ -220,14 +220,13 @@ export default function DescriptionSection({
             <span className="material-symbols-outlined text-[24px]">cloud_upload</span>
           </div>
           <p className="text-sm font-semibold text-[#222222] mt-2">
-            Click to upload{' '}
+            Nhấn để tải lên{' '}
             <span className="font-normal text-[#434343]">
-              or drag and drop attachments
+              hoặc kéo thả tệp đính kèm vào đây
             </span>
           </p>
           <p className="text-xs text-[#434343] mt-0.5">
-            Upload supporting screenshots, wire slips, or PDF inspection certificates
-            (Max 25MB each)
+            Tải lên ảnh chụp màn hình, biên lai chuyển khoản hoặc chứng nhận PDF (Tối đa 25MB/tệp)
           </p>
           <div className="mt-3 flex items-center gap-2">
             <span className="text-[11px] text-[#434343] px-2 py-0.5 bg-[#FFFFFF] rounded border border-[#E5E5E0]">
@@ -265,14 +264,14 @@ export default function DescriptionSection({
                     </span>
                     <span className="text-[11px] text-[#434343] truncate">
                       {file.size} • {file.uploadTime} •{' '}
-                      {file.hashVerified ? 'SHA-256 Verified' : 'Checking hash...'}
+                      {file.hashVerified ? 'Đã xác thực SHA-256' : 'Đang kiểm tra chữ ký...'}
                     </span>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onRemoveAttachment(file.id)}
-                  title="Remove attachment"
+                  title="Gỡ tệp đính kèm"
                   className="text-[#434343] hover:text-red-600 transition-colors p-1 cursor-pointer shrink-0 ml-2"
                 >
                   <span className="material-symbols-outlined text-[18px]">delete</span>
