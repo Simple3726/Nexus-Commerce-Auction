@@ -54,9 +54,9 @@ describe('ProductShippingAndPromotions', () => {
     ).toBeInTheDocument();
 
     expect(screen.getByText('Thay đổi')).toBeInTheDocument();
-    expect(screen.getByText('Miễn phí')).toBeInTheDocument();
+    expect(screen.getByText(/Phí vận chuyển tính theo GHN khi thanh toán/i)).toBeInTheDocument();
     expect(screen.getByText(/Kho Trung Tâm Nexus/i)).toBeInTheDocument();
-    expect(screen.getByText('FREESHIP XTRA')).toBeInTheDocument();
+    expect(screen.queryByText('FREESHIP XTRA')).not.toBeInTheDocument();
 
     // Other Offers Card
     expect(screen.getByText('Ưu đãi đặc biệt')).toBeInTheDocument();
@@ -134,27 +134,15 @@ describe('ProductShippingAndPromotions', () => {
     expect(screen.queryByText('Điều kiện & Điều khoản')).not.toBeInTheDocument();
   });
 
-  it('opens Freeship Xtra promotion details popover and ensures additional services card is removed', () => {
+  it('does not render Freeship Xtra bait banner or additional services card', () => {
     render(<ProductShippingAndPromotions />);
 
-    // Dịch vụ bổ sung card (removed)
+    // Dịch vụ bổ sung card & Freeship Xtra bait banner (removed)
     expect(screen.queryByText('Dịch vụ bổ sung')).not.toBeInTheDocument();
     expect(screen.queryByText(/Ưu đãi đến 600k với thẻ NexusCard/i)).not.toBeInTheDocument();
-
-    // Click Freeship info button
-    const freeshipInfoBtn = screen.getByTitle('Xem chi tiết ưu đãi vận chuyển');
-    fireEvent.click(freeshipInfoBtn);
-
-    // Freeship promotion popover/modal appears
-    expect(screen.getByText('Khuyến mãi vận chuyển')).toBeInTheDocument();
-    expect(screen.getByText('Sản phẩm thông thường')).toBeInTheDocument();
-    expect(screen.getByText(/Giảm 100% tối đa 10k cho đơn từ 45k/i)).toBeInTheDocument();
-    expect(screen.getByText(/Giảm 100% tối đa 70k cho đơn từ 200k/i)).toBeInTheDocument();
-
-    // Close on clicking Đã hiểu
-    const closeBtn = screen.getByRole('button', { name: /Đã hiểu/i });
-    fireEvent.click(closeBtn);
-    expect(screen.queryByText('Khuyến mãi vận chuyển')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Xem chi tiết ưu đãi vận chuyển')).not.toBeInTheDocument();
+    expect(screen.queryByText('FREESHIP XTRA')).not.toBeInTheDocument();
+    expect(screen.queryByText('32.700₫')).not.toBeInTheDocument();
   });
 
   it('flips dropdown upwards when space below is insufficient (dropup placement)', () => {

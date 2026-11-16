@@ -647,10 +647,6 @@ export const ProductShippingAndPromotions = () => {
   const [addressPlacement, setAddressPlacement] = useState('bottom');
   const addressAnchorRef = useRef(null);
 
-  const [isFreeshipDropdownOpen, setIsFreeshipDropdownOpen] = useState(false);
-  const [freeshipPlacement, setFreeshipPlacement] = useState('bottom');
-  const freeshipAnchorRef = useRef(null);
-
   // Modal States for Other Promotions (Vouchers)
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [selectedVoucherForTerms, setSelectedVoucherForTerms] = useState(null);
@@ -747,18 +743,8 @@ export const ProductShippingAndPromotions = () => {
   const handleToggleAddressDropdown = () => {
     if (!isAddressDropdownOpen) {
       setAddressPlacement(calculateDropdownPlacement(addressAnchorRef.current, 380));
-      setIsFreeshipDropdownOpen(false);
     }
     setIsAddressDropdownOpen((prev) => !prev);
-  };
-
-  // Toggle Freeship Dropdown with auto-flip
-  const handleToggleFreeshipDropdown = () => {
-    if (!isFreeshipDropdownOpen) {
-      setFreeshipPlacement(calculateDropdownPlacement(freeshipAnchorRef.current, 300));
-      setIsAddressDropdownOpen(false);
-    }
-    setIsFreeshipDropdownOpen((prev) => !prev);
   };
 
   // Close dropdowns on outside click or Escape
@@ -770,18 +756,11 @@ export const ProductShippingAndPromotions = () => {
       ) {
         setIsAddressDropdownOpen(false);
       }
-      if (
-        freeshipAnchorRef.current &&
-        !freeshipAnchorRef.current.contains(e.target)
-      ) {
-        setIsFreeshipDropdownOpen(false);
-      }
     };
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setIsAddressDropdownOpen(false);
-        setIsFreeshipDropdownOpen(false);
       }
     };
 
@@ -795,13 +774,10 @@ export const ProductShippingAndPromotions = () => {
 
   // Update dropdown placements on scroll/resize
   useEffect(() => {
-    if (isAddressDropdownOpen || isFreeshipDropdownOpen) {
+    if (isAddressDropdownOpen) {
       const handleReposition = () => {
         if (isAddressDropdownOpen && addressAnchorRef.current) {
           setAddressPlacement(calculateDropdownPlacement(addressAnchorRef.current, 380));
-        }
-        if (isFreeshipDropdownOpen && freeshipAnchorRef.current) {
-          setFreeshipPlacement(calculateDropdownPlacement(freeshipAnchorRef.current, 300));
         }
       };
       window.addEventListener('resize', handleReposition);
@@ -811,7 +787,7 @@ export const ProductShippingAndPromotions = () => {
         window.removeEventListener('scroll', handleReposition, true);
       };
     }
-  }, [isAddressDropdownOpen, isFreeshipDropdownOpen]);
+  }, [isAddressDropdownOpen]);
 
   // Save Voucher Handler
   const handleToggleSaveVoucher = (voucherCode) => {
@@ -893,11 +869,9 @@ export const ProductShippingAndPromotions = () => {
             local_shipping
           </span>
           <div className="space-y-0.5 leading-snug">
-            <div className="font-bold text-ink">{deliveryEst.dayLabel}</div>
+            <div className="font-bold text-ink">{deliveryEst.dayLabel} ({deliveryEst.dateLabel})</div>
             <div className="text-secondary">
-              {deliveryEst.dateLabel}:{' '}
-              <span className="text-emerald-600 font-bold">Miễn phí</span>{' '}
-              <span className="line-through text-neutral-400 text-[11px] ml-1">32.700₫</span>
+              Phí vận chuyển tính theo GHN khi thanh toán
             </div>
             <div className="text-[11px] text-secondary pt-0.5 flex items-center gap-1">
               <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">warehouse</span>
@@ -905,44 +879,6 @@ export const ProductShippingAndPromotions = () => {
                 Kho xuất phát: <strong className="text-ink">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.address}, {CENTRAL_WAREHOUSE.ward})
               </span>
             </div>
-          </div>
-        </div>
-
-        <hr className="border-line/70" />
-
-        {/* FreeShip Xtra Banner with interactive info dropdown */}
-        <div className="flex items-center gap-2 text-xs text-secondary flex-wrap relative">
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
-            FREESHIP XTRA
-          </span>
-          <span className="text-xs text-ink font-medium">
-            Miễn phí vận chuyển 15k cho đơn từ 45k, 30k cho đơn từ 100k
-          </span>
-
-          {/* Freeship Dropdown Anchor */}
-          <div className="relative ml-auto shrink-0" ref={freeshipAnchorRef}>
-            <button
-              type="button"
-              onClick={handleToggleFreeshipDropdown}
-              className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                isFreeshipDropdownOpen
-                  ? 'text-[#E46E2E] bg-[#FFF8F5]'
-                  : 'text-neutral-400 hover:text-[#E46E2E]'
-              }`}
-              title="Xem chi tiết ưu đãi vận chuyển"
-              aria-label="Xem chi tiết ưu đãi vận chuyển"
-              aria-expanded={isFreeshipDropdownOpen}
-            >
-              <span className="material-symbols-outlined text-[16px]">info</span>
-            </button>
-
-            {/* DROPDOWN: KHUYẾN MÃI VẬN CHUYỂN (No Backdrop, Notch Pointer, Flips Upwards If Constrained) */}
-            {isFreeshipDropdownOpen && (
-              <FreeshipDropdown
-                placement={freeshipPlacement}
-                onClose={() => setIsFreeshipDropdownOpen(false)}
-              />
-            )}
           </div>
         </div>
       </div>
