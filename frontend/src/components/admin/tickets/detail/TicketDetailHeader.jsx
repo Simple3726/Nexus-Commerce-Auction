@@ -33,7 +33,7 @@ export default function TicketDetailHeader({
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[#574239] hover:text-[#1b1c1a] hover:bg-[#efeeea] transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">arrow_back</span>
-            Back to Tickets
+            Quay lại danh sách phiếu
           </button>
         </div>
 
@@ -45,7 +45,7 @@ export default function TicketDetailHeader({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold transition-colors shadow-2xs border border-[#E5E5E0] cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">person_add</span>
-            Assign to Me
+            Tiếp nhận xử lý
           </button>
 
           <button
@@ -56,7 +56,7 @@ export default function TicketDetailHeader({
             <span className="material-symbols-outlined text-[16px]">
               keyboard_double_arrow_up
             </span>
-            Escalate Tier 2
+            Chuyển cấp xử lý
           </button>
 
           <button
@@ -67,7 +67,7 @@ export default function TicketDetailHeader({
             <span className="material-symbols-outlined text-[16px]">
               check_circle
             </span>
-            Mark as Resolved
+            Đánh dấu hoàn tất
           </button>
 
           {/* More actions dropdown */}
@@ -76,7 +76,7 @@ export default function TicketDetailHeader({
               type="button"
               onClick={() => setIsMoreOpen((prev) => !prev)}
               className="p-1.5 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#574239] hover:text-[#1b1c1a] transition-colors shadow-2xs border border-[#E5E5E0] cursor-pointer"
-              title="More actions"
+              title="Thao tác khác"
             >
               <span className="material-symbols-outlined text-[18px]">
                 more_vert
@@ -96,7 +96,7 @@ export default function TicketDetailHeader({
                   <span className="material-symbols-outlined text-[16px]">
                     merge
                   </span>
-                  Merge Ticket
+                  Gộp phiếu hỗ trợ
                 </button>
                 <button
                   type="button"
@@ -109,7 +109,7 @@ export default function TicketDetailHeader({
                   <span className="material-symbols-outlined text-[16px]">
                     download
                   </span>
-                  Export Transcript
+                  Xuất lịch sử hội thoại
                 </button>
                 <div className="h-px bg-[#efeeea] my-1"></div>
                 <button
@@ -121,7 +121,7 @@ export default function TicketDetailHeader({
                   className="w-full flex items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50 transition-colors text-left cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[16px]">block</span>
-                  Mark as Spam
+                  Đánh dấu vi phạm / Đóng phiếu
                 </button>
               </div>
             )}
@@ -134,14 +134,14 @@ export default function TicketDetailHeader({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FEF2F2] text-[#DC2626] tracking-wide uppercase">
-              {ticket.status}
+              {ticket.statusLabel || ticket.status}
             </span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#FEF2F2]/80 text-[#DC2626]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] animate-pulse"></span>
-              {ticket.priority}
+              {ticket.priorityLabel || ticket.priority}
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-xs bg-[#efeeea] text-[#434343] font-medium border border-[#E5E5E0]">
-              {ticket.category}
+              {ticket.categoryLabel || ticket.category}
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-[#FFF4ED] text-[#E46E2E] font-medium border border-[#E46E2E]/20">
               <span className="material-symbols-outlined text-[14px]">timer</span>

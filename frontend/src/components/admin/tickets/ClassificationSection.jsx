@@ -19,10 +19,10 @@ export default function ClassificationSection({
             1
           </span>
           <h2 className="text-base font-bold text-[#222222]">
-            Ticket &amp; Category Classification
+            Phân loại phiếu &amp; Danh mục
           </h2>
         </div>
-        <span className="text-xs text-[#434343]">Mandatory triage metadata</span>
+        <span className="text-xs text-[#434343]">Thông tin phân luồng bắt buộc</span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -33,10 +33,10 @@ export default function ClassificationSection({
             htmlFor="ticketCategory"
           >
             <span>
-              Ticket Category <span className="text-red-500">*</span>
+              Danh mục phiếu <span className="text-red-500">*</span>
             </span>
             <span className="text-[11px] font-normal text-[#434343]">
-              Taxonomy Tier 1
+              Phân nhóm Cấp 1
             </span>
           </label>
           <div className="relative">
@@ -47,7 +47,7 @@ export default function ClassificationSection({
               className="w-full h-11 px-3.5 pr-10 text-sm text-[#222222] bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg appearance-none focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all cursor-pointer"
             >
               <option disabled value="">
-                Select taxonomy categorization...
+                Chọn danh mục phân loại...
               </option>
               {TICKET_CATEGORIES.map((cat) => (
                 <option key={cat.value} value={cat.value}>
@@ -68,7 +68,7 @@ export default function ClassificationSection({
             htmlFor="priorityLevel"
           >
             <span>
-              Priority Level <span className="text-red-500">*</span>
+              Mức độ ưu tiên <span className="text-red-500">*</span>
             </span>
             <span
               className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border transition-all ${currentPriorityConfig.badgeClass}`}
@@ -86,10 +86,10 @@ export default function ClassificationSection({
               onChange={(e) => onPriorityChange(e.target.value)}
               className="w-full h-11 px-3.5 pr-10 text-sm text-[#222222] bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg appearance-none focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all cursor-pointer"
             >
-              <option value="low">Low (Response ≤ 24h)</option>
-              <option value="medium">Medium (Response ≤ 4h)</option>
-              <option value="high">High (Response ≤ 1h)</option>
-              <option value="urgent">Urgent / Critical SLA (Response ≤ 15m)</option>
+              <option value="low">Thấp (Phản hồi ≤ 24 giờ)</option>
+              <option value="medium">Trung bình (Phản hồi ≤ 4 giờ)</option>
+              <option value="high">Cao (Phản hồi ≤ 1 giờ)</option>
+              <option value="urgent">Khẩn cấp / Nghiêm trọng (Phản hồi ≤ 15 phút)</option>
             </select>
             <span className="material-symbols-outlined absolute right-3 top-3 text-[20px] pointer-events-none text-[#434343]">
               expand_more
@@ -103,7 +103,7 @@ export default function ClassificationSection({
             className="text-xs font-semibold text-[#222222]"
             htmlFor="channelSource"
           >
-            Channel / Source
+            Kênh tiếp nhận / Nguồn
           </label>
           <div className="relative">
             <select
@@ -127,7 +127,7 @@ export default function ClassificationSection({
         {/* Target SLA Indicator */}
         <div className="flex flex-col gap-1.5">
           <label className="text-xs font-semibold text-[#222222]">
-            Computed Target SLA
+            Cam kết SLA dự kiến
           </label>
           <div className="h-11 px-3.5 flex items-center justify-between rounded-lg bg-[#efeeea] border border-[#E5E5E0]">
             <div className="flex items-center gap-2">

@@ -348,7 +348,10 @@ function App() {
     currentPath !== '/support/tickets'
   ) {
     const ticketId = currentPath.replace('/support/tickets/', '')
-    return <AdminTicketDetailPage ticketId={ticketId} />
+    if (currentUser?.role === ROLES.ADMIN) {
+      return <AdminTicketDetailPage ticketId={ticketId} />
+    }
+    return <CustomerSupportCreatePage initialTicketId={ticketId} />
   }
 
   if (
