@@ -161,9 +161,30 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
   const certificateRaw =
     raw.inspectionCertificate ?? raw.inspection_certificate ?? null;
 
+  const title = raw.title ?? raw.productName ?? raw.product_name;
+  const imageUrl = raw.imageUrl ?? raw.image_url ?? null;
+  const normalizedImages = Array.isArray(raw.images) && raw.images.length > 0
+    ? raw.images
+        .map((img, idx) => {
+          const url = typeof img === 'string' ? img : img?.url ?? img?.imageUrl ?? img?.image_url;
+          if (!url) return null;
+          return {
+            url,
+            title: (typeof img === 'object' && img?.title) || title || `Ảnh ${idx + 1}`,
+            tag: (typeof img === 'object' && img?.tag) || (idx === 0 ? 'Góc chính' : `Góc ${idx + 1}`),
+          };
+        })
+        .filter(Boolean)
+    : imageUrl
+      ? [{ url: imageUrl, title: title || 'Ảnh vật phẩm đấu giá', tag: 'Góc chính' }]
+      : [];
+
   return {
     ...raw,
-    title: raw.title ?? raw.productName ?? raw.product_name,
+    productId: raw.productId ?? raw.product_id ?? null,
+    title,
+    imageUrl,
+    images: normalizedImages,
     status: raw.status,
     currentHighestBid: currentPrice,
     minimumBidIncrement: increment,

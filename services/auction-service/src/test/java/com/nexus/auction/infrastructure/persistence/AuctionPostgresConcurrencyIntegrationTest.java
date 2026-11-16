@@ -176,8 +176,8 @@ class AuctionPostgresConcurrencyIntegrationTest extends AbstractPostgresIntegrat
         UUID sellerId = UUID.randomUUID();
         Instant now = Instant.now();
 
-        // Phiên kết thúc sau 2 phút (nằm trong ngưỡng threshold 5 phút)
-        Instant originalEndTime = now.plus(Duration.ofMinutes(2));
+        // Phiên kết thúc sau 20 giây (nằm trong ngưỡng threshold 30 giây)
+        Instant originalEndTime = now.plus(Duration.ofSeconds(20));
         AuctionEntity auction = new AuctionEntity(
                 auctionId,
                 sellerId,

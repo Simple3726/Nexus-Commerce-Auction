@@ -74,11 +74,11 @@ describe('LiveBiddingCockpit component', () => {
   it('shows the anti-sniping extension banner only when the server reports a new extension', () => {
     const { rerender } = render(
       <LiveBiddingCockpit
-        auction={{ ...testAuction, endsInSeconds: 45, extensionCount: 0, maxExtensions: 2 }}
+        auction={{ ...testAuction, endsInSeconds: 25, extensionCount: 0, maxExtensions: 2 }}
       />
     );
 
-    expect(screen.getByText(/60 giây quyết định/i)).toBeInTheDocument();
+    expect(screen.getByText(/30 giây quyết định/i)).toBeInTheDocument();
     expect(screen.queryByText(/Cảnh báo gia hạn chống giật thầu/i)).not.toBeInTheDocument();
 
     // Polling trả về end_time mới + extension_count tăng
@@ -86,8 +86,8 @@ describe('LiveBiddingCockpit component', () => {
       <LiveBiddingCockpit
         auction={{
           ...testAuction,
-          endsInSeconds: 165,
-          endsAtMs: Date.now() + 165 * 1000,
+          endsInSeconds: 325,
+          endsAtMs: Date.now() + 325 * 1000,
           extensionCount: 1,
           maxExtensions: 2,
         }}
@@ -96,7 +96,7 @@ describe('LiveBiddingCockpit component', () => {
 
     expect(screen.getByText(/Cảnh báo gia hạn chống giật thầu/i)).toBeInTheDocument();
     expect(screen.getByText(/Đã gia hạn \(lần 1\/2\)/)).toBeInTheDocument();
-    expect(screen.queryByText(/60 giây quyết định/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/30 giây quyết định/i)).not.toBeInTheDocument();
   });
 
   it('does not locally extend the countdown when a bid is placed', async () => {

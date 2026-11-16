@@ -143,8 +143,14 @@ const categoryMappingSyncPlugin = () => ({
       if ((pathname === '/api/v1/admin/categories' || pathname === '/api/v1/categories') && req.method === 'POST') {
         const body = await readJsonBody(req)
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -232,8 +238,14 @@ const categoryMappingSyncPlugin = () => ({
       // ==========================================
       if ((pathname === '/api/v1/categories' || pathname === '/api/v1/admin/categories') && req.method === 'GET') {
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           
           let targetUrl = `${CATALOG_TARGET}${rawUrl}`
           if (!searchParams.has('scope') && !searchParams.has('sellerId')) {
@@ -282,8 +294,14 @@ const categoryMappingSyncPlugin = () => ({
         const id = catPatchMatch[1]
         const body = await readJsonBody(req)
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'PATCH',
             headers,
@@ -324,8 +342,14 @@ const categoryMappingSyncPlugin = () => ({
       if (catDeleteMatch && req.method === 'DELETE') {
         const id = catDeleteMatch[1]
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'DELETE',
             headers,
@@ -350,8 +374,14 @@ const categoryMappingSyncPlugin = () => ({
 
       if (pathname === '/api/v1/admin/category-mappings' && req.method === 'GET') {
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'GET',
             headers,
@@ -379,8 +409,14 @@ const categoryMappingSyncPlugin = () => ({
       if (pathname === '/api/v1/admin/category-mappings' && req.method === 'POST') {
         const body = await readJsonBody(req)
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -425,8 +461,14 @@ const categoryMappingSyncPlugin = () => ({
         const id = approveMatch[1]
         const body = await readJsonBody(req)
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -470,8 +512,14 @@ const categoryMappingSyncPlugin = () => ({
         const id = rejectMatch[1]
         const body = await readJsonBody(req)
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -514,8 +562,14 @@ const categoryMappingSyncPlugin = () => ({
         const body = await readJsonBody(req)
         const isApprove = String(body.decision).toUpperCase() === 'APPROVE'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${CATALOG_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -587,8 +641,14 @@ const categoryMappingSyncPlugin = () => ({
       if (isAuctionPath) {
         const AUCTION_TARGET = process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           let body = undefined
           if (req.method !== 'GET' && req.method !== 'HEAD') {
             body = await readRawBody(req)
@@ -644,8 +704,14 @@ const categoryMappingSyncPlugin = () => ({
       if (pathname === '/api/v1/admin/roles' && req.method === 'GET') {
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
             method: 'GET',
             headers,
@@ -734,8 +800,14 @@ const categoryMappingSyncPlugin = () => ({
       if (pathname === '/api/v1/users/addresses' && req.method === 'GET') {
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'GET', headers })
           // Always forward the real backend status (401 -> triggers token refresh, 5xx -> real error).
@@ -756,8 +828,14 @@ const categoryMappingSyncPlugin = () => ({
         const body = await readJsonBody(req)
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
             method: 'POST',
@@ -808,8 +886,14 @@ const categoryMappingSyncPlugin = () => ({
         const addressId = pathname.replace('/api/v1/users/addresses/', '').trim()
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
           await fetch(`${USER_TARGET}${rawUrl}`, { method: 'DELETE', headers })
         } catch {
@@ -824,8 +908,14 @@ const categoryMappingSyncPlugin = () => ({
         const body = await readJsonBody(req)
         const USER_TARGET = process.env.VITE_USER_SERVICE_URL || 'http://localhost:8081'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -849,8 +939,14 @@ const categoryMappingSyncPlugin = () => ({
         const body = await readJsonBody(req)
         const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
             method: 'POST',
             headers,
@@ -959,8 +1055,14 @@ const categoryMappingSyncPlugin = () => ({
       if (pathname === '/api/v1/admin/disputes' || pathname.startsWith('/api/v1/admin/disputes/')) {
         const COMMERCE_TARGET = process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${COMMERCE_TARGET}${rawUrl}`, {
             method: req.method,
             headers,
@@ -1002,8 +1104,14 @@ const categoryMappingSyncPlugin = () => ({
       if (pathname.startsWith('/api/v1/seller/inventory')) {
         const FULFILLMENT_TARGET = process.env.VITE_FULFILLMENT_SERVICE_URL || 'http://localhost:8086'
         try {
-          const headers = { 'Content-Type': 'application/json' }
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
           if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           const backendRes = await fetch(`${FULFILLMENT_TARGET}${rawUrl}`, {
             method: req.method,
             headers,

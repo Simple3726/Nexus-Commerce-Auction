@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { searchProducts } from '../../api/catalog';
+import { getAuctionDiscoveryList } from '../../api/auction';
 
 export const HomeHeroBanner = () => {
   const [spotlight, setSpotlight] = useState(null);
@@ -8,20 +8,22 @@ export const HomeHeroBanner = () => {
     let isCancelled = false;
     const fetchSpotlight = async () => {
       try {
-        const res = await searchProducts({ isAuction: true, limit: 1 });
-        if (!isCancelled && res?.success && res.data?.items?.length > 0) {
-          const topLot = res.data.items[0];
-          const rawPrice = Number(topLot.display_price ?? topLot.current_bid ?? 0);
+        const items = await getAuctionDiscoveryList({ status: 'LIVE', page: 0, size: 1 });
+        if (!isCancelled && Array.isArray(items) && items.length > 0) {
+          const topLot = items[0];
+          const rawPrice = Number(
+            topLot.current_price ?? topLot.currentPrice ?? topLot.starting_price ?? topLot.startingPrice ?? 0
+          );
           setSpotlight({
-            title: topLot.name,
-            category: topLot.category?.name || 'Phiên đấu giá tiêu điểm',
-            spec: topLot.condition === 'NEW' ? 'Mới 100%' : (topLot.condition || 'Đã kiểm định'),
-            priceFormatted: topLot.currency === 'VND' || !topLot.currency
+            title: topLot.product_name || topLot.productName || topLot.title || 'Phiên đấu giá tiêu điểm',
+            category: topLot.category_name || 'Phiên đấu giá tiêu điểm',
+            spec: topLot.deposit_required ? 'Có đặt cọc bảo chứng' : 'Đã kiểm định',
+            priceFormatted: !topLot.currency || topLot.currency === 'VND'
               ? `${rawPrice.toLocaleString('vi-VN')} ₫`
               : `$${rawPrice.toLocaleString('en-US')}`,
-            bidCountText: `${topLot.bid_count || 1} lượt trả giá`,
+            bidCountText: `${topLot.bid_count ?? topLot.bidCount ?? 0} lượt trả giá`,
             timeText: 'Đang đấu giá trực tiếp',
-            image: topLot.thumbnail || topLot.primary_image_url || 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
+            image: topLot.image_url || topLot.imageUrl || 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
             link: `/auctions/${topLot.id}`,
           });
         }
