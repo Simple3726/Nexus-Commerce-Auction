@@ -29,7 +29,8 @@ public class SecurityConfig {
                                 "/actuator/prometheus",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
-                                "/swagger-ui.html"
+                                "/swagger-ui.html",
+                                "/ws/auctions/**"
                         ).permitAll()
                         .requestMatchers("/api/v1/admin/auctions/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/seller/**").hasAnyRole("SELLER", "ADMIN")

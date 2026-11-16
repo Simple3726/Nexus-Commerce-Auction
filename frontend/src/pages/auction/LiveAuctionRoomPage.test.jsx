@@ -120,7 +120,7 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     expect(screen.getByText(price('31.250.000'))).toBeInTheDocument();
   });
 
-  it('renders the redesigned specs table, transparent bid history, and omits the removed certificate card', async () => {
+  it('renders the redesigned specs table, transparent bid history, and certificate card', async () => {
     vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(detail());
     vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([]);
 
@@ -130,7 +130,7 @@ describe('LiveAuctionRoomPage realtime updates', () => {
       await vi.dynamicImportSettled();
     });
 
-    expect(screen.queryByText('Chưa có chứng chỉ kiểm định')).not.toBeInTheDocument();
+    expect(screen.getByText('Chưa có chứng chỉ kiểm định')).toBeInTheDocument();
     expect(screen.getByText('Thông số kỹ thuật chi tiết')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Lịch sử đặt giá' })).toBeInTheDocument();
     expect(screen.getByText(/Tiêu chuẩn ký quỹ bảo chứng & Đấu giá NEXUS/i)).toBeInTheDocument();

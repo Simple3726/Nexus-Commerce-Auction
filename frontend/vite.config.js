@@ -1302,6 +1302,11 @@ export default defineConfig({
         target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
         changeOrigin: true,
       },
+      '/ws/auctions': {
+        target: process.env.VITE_AUCTION_SERVICE_URL || 'http://localhost:8084',
+        ws: true,
+        changeOrigin: true,
+      },
       '/ws': {
         target: process.env.VITE_NOTIFICATION_WS_URL || 'http://localhost:8085',
         ws: true,

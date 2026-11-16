@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { submitAuctionInquiry } from '../../api/auction';
+import { useEffect, useState } from 'react';
+import { getAuctionInquiries, normalizeAuctionInquiry, submitAuctionInquiry } from '../../api/auction';
 import { Button } from '../ui';
 
 const QUICK_PROMPTS = [
@@ -22,8 +22,36 @@ export const FloatingAuctionChat = ({ seller, auctionId }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messageText, setMessageText] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [isLoadingInquiries, setIsLoadingInquiries] = useState(false);
   const [error, setError] = useState(null);
-  const [sentMessages, setSentMessages] = useState([]);
+  const [inquiries, setInquiries] = useState([]);
+
+  useEffect(() => {
+    if (!isOpen || !auctionId) return undefined;
+    let cancelled = false;
+
+    const loadInquiries = async () => {
+      setIsLoadingInquiries(true);
+      try {
+        const items = await getAuctionInquiries(auctionId, { size: 30 });
+        if (!cancelled) {
+          setInquiries(Array.isArray(items) ? items : []);
+        }
+      } catch {
+        // Keep silent if inquiry history fails to load; user can still submit new question
+      } finally {
+        if (!cancelled) setIsLoadingInquiries(false);
+      }
+    };
+
+    queueMicrotask(() => {
+      if (!cancelled) loadInquiries();
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, auctionId]);
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -33,18 +61,15 @@ export const FloatingAuctionChat = ({ seller, auctionId }) => {
     setIsSending(true);
     setError(null);
     try {
-      await submitAuctionInquiry(auctionId, trimmed);
-      setSentMessages((prev) => [
-        ...prev,
-        {
-          id: `${Date.now()}-${prev.length}`,
-          text: trimmed,
-          time: new Date().toLocaleTimeString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        },
-      ]);
+      const res = await submitAuctionInquiry(auctionId, trimmed);
+      const created = normalizeAuctionInquiry(res?.data ?? res) || {
+        id: `${Date.now()}`,
+        question: trimmed,
+        answer: null,
+        maskedSender: 'Bạn',
+        createdAt: new Date().toISOString(),
+      };
+      setInquiries((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       setMessageText('');
     } catch (err) {
       setError(formatChatError(err));
@@ -93,7 +118,9 @@ export const FloatingAuctionChat = ({ seller, auctionId }) => {
 
           {/* Messages & Quick Prompts */}
           <div className="p-4 max-h-72 overflow-y-auto space-y-3">
-            {sentMessages.length === 0 ? (
+            {isLoadingInquiries && inquiries.length === 0 ? (
+              <p className="text-xs text-secondary text-center py-4">Đang tải lịch sử hỏi đáp...</p>
+            ) : inquiries.length === 0 ? (
               <div className="space-y-2.5">
                 <p className="text-xs text-secondary leading-relaxed">
                   Gửi câu hỏi nhanh cho người bán hoặc chuyên gia phụ trách lô đấu giá này:
@@ -115,15 +142,33 @@ export const FloatingAuctionChat = ({ seller, auctionId }) => {
                 </div>
               </div>
             ) : (
-              <div className="space-y-2">
-                {sentMessages.map((msg) => (
-                  <div key={msg.id} className="flex flex-col items-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-xs bg-brand text-white px-3 py-2 text-xs leading-relaxed">
-                      {msg.text}
+              <div className="space-y-3">
+                {inquiries.map((inq) => (
+                  <div key={inq.id} className="space-y-1.5">
+                    <div className="flex flex-col items-end">
+                      <div className="max-w-[85%] rounded-2xl rounded-br-xs bg-brand text-white px-3 py-2 text-xs leading-relaxed">
+                        {inq.question}
+                      </div>
+                      <span className="text-[10px] text-secondary mt-0.5 tabular-nums">
+                        {inq.maskedSender || 'Người mua'} •{' '}
+                        {inq.createdAt
+                          ? new Date(inq.createdAt).toLocaleTimeString('vi-VN', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : 'Vừa xong'}
+                      </span>
                     </div>
-                    <span className="text-[10px] text-secondary mt-0.5 tabular-nums">
-                      Đã gửi • {msg.time}
-                    </span>
+                    {inq.answer && (
+                      <div className="flex flex-col items-start">
+                        <div className="max-w-[85%] rounded-2xl rounded-bl-xs bg-surface-container-low border border-surface-container-high text-on-surface px-3 py-2 text-xs leading-relaxed">
+                          {inq.answer}
+                        </div>
+                        <span className="text-[10px] text-emerald-700 mt-0.5">
+                          Phản hồi từ người bán
+                        </span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

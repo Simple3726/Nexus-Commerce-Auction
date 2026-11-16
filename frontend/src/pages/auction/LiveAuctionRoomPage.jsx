@@ -11,11 +11,13 @@ import {
   getAuctionSettlement,
   getMyBids,
   isAuctionClosed,
+  normalizeBid,
   placeBid,
 } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
 import { getProductById } from '../../api/catalog';
-import { useAuctionPolling } from '../../hooks/useAuctionPolling';
+import { AUCTION_POLL_INTERVAL_MS, useAuctionPolling } from '../../hooks/useAuctionPolling';
+import { useAuctionSocket } from '../../hooks/useAuctionSocket';
 import { formatVND } from '../../utils/currency';
 import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
 import {
@@ -29,6 +31,11 @@ import {
 const AuctionSellerCard = lazy(() =>
   import('../../components/auction/AuctionSellerCard').then((m) => ({
     default: m.AuctionSellerCard,
+  }))
+);
+const AuctionCertificateCard = lazy(() =>
+  import('../../components/auction/AuctionCertificateCard').then((m) => ({
+    default: m.AuctionCertificateCard,
   }))
 );
 const FloatingAuctionChat = lazy(() =>
@@ -482,7 +489,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     [auctionId]
   );
 
-  // Realtime: polling GET /auctions/{id} + /auctions/{id}/bids mỗi 3 giây
+  // Realtime: WebSocket STOMP (/ws/auctions -> /topic/auctions/{id}) + Polling fallback
   const handleSnapshot = useCallback(({ auction: fresh, bids }) => {
     setAuction((prev) => {
       if (!prev) return prev;
@@ -494,11 +501,64 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     });
   }, []);
 
-  const { refresh, connection } = useAuctionPolling({
+  const handleSocketUpdate = useCallback((update) => {
+    if (!update || typeof update !== 'object') return;
+    setAuction((prev) => {
+      if (!prev) return prev;
+      const nextPrice = Number(update.current_price ?? update.currentPrice);
+      const nextMinBid = Number(update.minimum_next_bid ?? update.minimumNextBid);
+      const nextBidCount = Number(update.bid_count ?? update.bidCount);
+      const nextEndTime = update.end_time ?? update.endTime ?? prev.endTime;
+      const nextEndsIn = Number(update.ends_in_seconds ?? update.endsInSeconds);
+      const nextExtCount = Number(update.extension_count ?? update.extensionCount);
+      const nextStatus = update.status ?? prev.status;
+      const endsAtMs = Number.isFinite(nextEndsIn)
+        ? Date.now() + Math.max(0, nextEndsIn) * 1000
+        : nextEndTime
+          ? new Date(nextEndTime).getTime()
+          : prev.endsAtMs;
+
+      const latestBidRaw = update.latest_bid ?? update.latestBid;
+      let nextBids = prev.bids || [];
+      if (latestBidRaw && typeof latestBidRaw === 'object') {
+        const normalizedLatest = normalizeBid({ ...latestBidRaw, is_winning: true });
+        if (normalizedLatest && !nextBids.some((b) => b.id === normalizedLatest.id)) {
+          nextBids = [
+            normalizedLatest,
+            ...nextBids.map((b) => ({ ...b, isWinning: false, badge: 'Bị vượt giá' })),
+          ];
+        }
+      }
+
+      return {
+        ...prev,
+        status: nextStatus,
+        currentHighestBid: Number.isFinite(nextPrice) ? nextPrice : prev.currentHighestBid,
+        minimumNextBid: Number.isFinite(nextMinBid) ? nextMinBid : prev.minimumNextBid,
+        bidCount: Number.isFinite(nextBidCount) ? nextBidCount : prev.bidCount,
+        endTime: nextEndTime,
+        endsInSeconds: Number.isFinite(nextEndsIn) ? nextEndsIn : prev.endsInSeconds,
+        endsAtMs: Number.isFinite(endsAtMs) ? endsAtMs : prev.endsAtMs,
+        extensionCount: Number.isFinite(nextExtCount) ? nextExtCount : prev.extensionCount,
+        antiSnipingExtended: Boolean(update.anti_sniping_extended ?? update.antiSnipingExtended),
+        bids: nextBids,
+      };
+    });
+  }, []);
+
+  const { connected: wsConnected } = useAuctionSocket({
+    auctionId,
+    enabled: Boolean(auction) && !isAuctionClosed(auction?.status),
+    onUpdate: handleSocketUpdate,
+  });
+
+  const { refresh, connection: pollConnection } = useAuctionPolling({
     auctionId,
     enabled: Boolean(auction),
+    intervalMs: wsConnected ? 15000 : AUCTION_POLL_INTERVAL_MS,
     onSnapshot: handleSnapshot,
   });
+  const connection = wsConnected ? 'live' : pollConnection;
 
   // Handle Placing a new Bid (Authenticated API: Cần JWT)
   const handlePlaceBid = async (amount) => {
@@ -1161,6 +1221,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         >
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
             <ScrollRevealSection scrollRootRef={mainContentRef} className="space-y-8">
+              <div aria-label="Chứng chỉ kiểm định">
+                <Suspense fallback={null}>
+                  <AuctionCertificateCard certificate={auction.inspectionCertificate} />
+                </Suspense>
+              </div>
+
               <div aria-label="Thông tin người bán">
                 <Suspense fallback={null}>
                   <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
