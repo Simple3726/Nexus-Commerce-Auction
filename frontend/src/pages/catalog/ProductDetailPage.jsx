@@ -557,7 +557,7 @@ export const ProductDetailPage = ({ productId }) => {
       }
 
       try {
-        if (!currentCachedProduct) {
+        if (!currentCachedProduct?._hasFullDetail) {
           setLoading(true);
           setInitialSellerData(null);
           setPreloadedSimilar(undefined);
@@ -624,14 +624,8 @@ export const ProductDetailPage = ({ productId }) => {
             return;
           }
 
-          // Render primary product immediately while variants & store info finish loading
-          if (!isCancelled) {
-            setProduct((prev) => prev || data);
-            setLoading(false);
-          }
-
-          // Priority Phase 1: Only await Product variants + Store info before finalizing product state.
-          // Recommendations (Similar, Compatible, Related) lazy-load after first paint via child components.
+          // Priority Phase 1: Await Product variants + Store info before rendering product state
+          // so variants, price, and inventory never flash incorrect interim states.
           const [variantsRes, sellerInfoRes] = await Promise.allSettled([
             getProductVariants(data.id, { productImages: data.images }),
             isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),

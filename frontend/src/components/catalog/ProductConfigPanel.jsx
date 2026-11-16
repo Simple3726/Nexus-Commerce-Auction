@@ -452,6 +452,13 @@ export const ProductConfigPanel = ({
     const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
     if (!targetKey) return;
 
+    setInventory({
+      quantity_available: effectiveStock,
+      warehouse: product?.warehouse || null,
+      status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+      loading: false,
+    });
+
     const fetchInventory = async () => {
       try {
         const res = await getFulfillmentInventory(targetKey);
@@ -947,8 +954,8 @@ export const ProductConfigPanel = ({
         )}
       </div>
 
-      {/* Seller Listing Metrics (Owner Only) vs Shipping & Promotions (Buyer View) */}
-      {isProductOwner ? (
+      {/* Seller Listing Metrics (Owner Only) */}
+      {isProductOwner && (
         <div className="bg-white border border-line rounded-xl p-4 shadow-xs grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
@@ -993,8 +1000,6 @@ export const ProductConfigPanel = ({
             )}
           </div>
         </div>
-      ) : (
-        <ProductShippingAndPromotions />
       )}
 
       {/* Configuration Options */}
@@ -1203,6 +1208,11 @@ export const ProductConfigPanel = ({
           </>
         )}
 
+        {/* Shipping & Promotions (Buyer View) */}
+        {!isProductOwner && (
+          <ProductShippingAndPromotions />
+        )}
+
         {/* Quantity & Stock Notice (Buyer Only) */}
         {!isProductOwner && (
           <div className="flex items-center gap-3 sm:gap-4 pt-1 flex-wrap">
@@ -1252,6 +1262,10 @@ export const ProductConfigPanel = ({
                   Chỉ còn {displayStock} sản phẩm trong kho
                 </span>
               </div>
+            ) : (displayStock !== null && displayStock > 10) ? (
+              <span className="text-xs text-secondary font-medium">
+                {displayStock} sản phẩm có sẵn
+              </span>
             ) : null}
           </div>
         )}
