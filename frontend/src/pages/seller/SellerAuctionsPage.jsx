@@ -16,6 +16,11 @@ const AuctionBidHistoryDrawer = lazy(() =>
     default: m.AuctionBidHistoryDrawer,
   }))
 )
+const AuctionInquiriesDrawer = lazy(() =>
+  import('../../components/seller/auctions/AuctionInquiriesDrawer').then((m) => ({
+    default: m.AuctionInquiriesDrawer,
+  }))
+)
 const CreateAuctionModal = lazy(() =>
   import('../../components/seller/auctions/CreateAuctionModal').then((m) => ({
     default: m.CreateAuctionModal,
@@ -54,6 +59,7 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
   const [editingAuction, setEditingAuction] = useState(null)
   const [cancelTargetAuction, setCancelTargetAuction] = useState(null)
   const [selectedLotForBidHistory, setSelectedLotForBidHistory] = useState(null)
+  const [selectedLotForInquiries, setSelectedLotForInquiries] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = useCallback((msg) => {
@@ -323,6 +329,7 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
           pagination={!isFixtureMode ? pagination : null}
           onPageChange={(nextPage) => setCurrentPage(nextPage)}
           onOpenBidHistory={(lot) => setSelectedLotForBidHistory(lot)}
+          onOpenInquiries={(lot) => setSelectedLotForInquiries(lot)}
           onEditAuction={(lot) => {
             setEditingAuction(lot)
             setIsCreateModalOpen(true)
@@ -339,6 +346,18 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
             lot={selectedLotForBidHistory}
             isOpen={Boolean(selectedLotForBidHistory)}
             onClose={() => setSelectedLotForBidHistory(null)}
+          />
+        </Suspense>
+      )}
+
+      {/* Slide-out Buyer Inquiries Q&A Drawer */}
+      {selectedLotForInquiries && (
+        <Suspense fallback={null}>
+          <AuctionInquiriesDrawer
+            lot={selectedLotForInquiries}
+            isOpen={Boolean(selectedLotForInquiries)}
+            onClose={() => setSelectedLotForInquiries(null)}
+            onAnswered={() => showToast('Đã gửi câu trả lời cho người mua.')}
           />
         </Suspense>
       )}

@@ -6,6 +6,7 @@ import { formatVND, formatSecondsCountdown, formatAuctionCategoryVi } from '../.
 export function AuctionsTable({
   auctions = [],
   onOpenBidHistory,
+  onOpenInquiries,
   onEditAuction,
   onCancelAuction,
   onNavigateCockpit,
@@ -356,6 +357,20 @@ export function AuctionsTable({
                         >
                           <Icon name="sensors" className="size-3.5 text-white animate-pulse" aria-hidden="true" />
                           <span>Vào phòng đấu giá</span>
+                        </Button>
+                      )}
+
+                      {onOpenInquiries && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => onOpenInquiries(lot)}
+                          aria-label="Hỏi đáp người mua"
+                          title="Hỏi đáp người mua"
+                          className="size-8 text-[#52525B] hover:text-[#E46E2E] hover:bg-[#FAF9F5]"
+                        >
+                          <Icon name="forum" className="size-4" aria-hidden="true" />
                         </Button>
                       )}
 

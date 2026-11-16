@@ -1,7 +1,9 @@
 package com.nexus.auction.application.service;
 
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
 import com.nexus.auction.application.dto.BidResult;
 import com.nexus.auction.application.dto.PlaceBidCommand;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
 import com.nexus.auction.application.port.out.BidRepository;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
@@ -46,6 +48,12 @@ public class PlaceBidTxExecutor {
     private final DomainEventPublisher events;
     private final AuctionDepositRepository depositRepository;
     private final AuctionDepositUseCase depositService;
+    private AuctionRealtimePublisher realtimePublisher;
+
+    @Autowired(required = false)
+    public void setRealtimePublisher(AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
 
     @Autowired
     public PlaceBidTxExecutor(
@@ -193,6 +201,31 @@ public class PlaceBidTxExecutor {
                     log.error("Failed to release non-winner deposits on buy now for auction {}: {}", auction.getId(), ex.getMessage());
                 }
             }
+        }
+
+        if (realtimePublisher != null) {
+            long endsInSeconds = auction.getEndTime() != null
+                    ? Math.max(0L, java.time.Duration.between(now, auction.getEndTime()).getSeconds())
+                    : 0L;
+            realtimePublisher.publishAuctionUpdate(new AuctionRealtimeUpdate(
+                    isBuyNow ? "AUCTION_SETTLED" : "BID_PLACED",
+                    auction.getId(),
+                    auction.getStatus().name(),
+                    auction.getCurrentPrice(),
+                    auction.minimumNextBid(),
+                    auction.getBidCount(),
+                    auction.getEndTime(),
+                    endsInSeconds,
+                    auction.getExtensionCount(),
+                    event.antiSnipingExtended(),
+                    savedBid.maskedBidderName(),
+                    new AuctionRealtimeUpdate.LatestBidSnapshot(
+                            savedBid.id(),
+                            savedBid.maskedBidderName(),
+                            savedBid.amount(),
+                            savedBid.placedAt()
+                    )
+            ));
         }
 
         return new BidResult(savedBid.id(), auction.getId(), savedBid.amount(), auction.getCurrentPrice(), now);

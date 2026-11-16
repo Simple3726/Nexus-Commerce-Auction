@@ -45,6 +45,12 @@ public class AuctionSettlementJob {
     private final TransactionTemplate transactionTemplate;
     private final Duration paymentDeadlineWindow;
     private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
+    private com.nexus.auction.application.port.out.AuctionRealtimePublisher realtimePublisher;
+
+    @Autowired(required = false)
+    public void setRealtimePublisher(com.nexus.auction.application.port.out.AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
 
     @Autowired
     public AuctionSettlementJob(
@@ -181,6 +187,23 @@ public class AuctionSettlementJob {
                     log.error("Failed to release deposits for failed auction {}: {}", saved.getId(), ex.getMessage());
                 }
             }
+        }
+
+        if (realtimePublisher != null) {
+            realtimePublisher.publishAuctionUpdate(new com.nexus.auction.application.dto.AuctionRealtimeUpdate(
+                    saved.getStatus() == AuctionStatus.SETTLED ? "AUCTION_SETTLED" : "AUCTION_FAILED",
+                    saved.getId(),
+                    saved.getStatus().name(),
+                    saved.getCurrentPrice(),
+                    saved.minimumNextBid(),
+                    saved.getBidCount(),
+                    saved.getEndTime(),
+                    0L,
+                    saved.getExtensionCount(),
+                    false,
+                    null,
+                    null
+            ));
         }
 
         return true;

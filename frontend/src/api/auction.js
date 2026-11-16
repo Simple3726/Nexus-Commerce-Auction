@@ -377,6 +377,39 @@ export async function getAuctionSettlement(auctionId) {
   };
 }
 
+export function normalizeAuctionInquiry(raw, index = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    ...raw,
+    id: raw.id ?? `inq-${index}`,
+    auctionId: raw.auctionId ?? raw.auction_id ?? null,
+    question: raw.question ?? raw.message ?? '',
+    answer: raw.answer ?? null,
+    status: raw.status ?? (raw.answer ? 'ANSWERED' : 'PENDING'),
+    maskedSender:
+      raw.maskedSender ?? raw.masked_sender ?? raw.masked_sender_name ?? raw.maskedSenderName ?? 'Người mua',
+    createdAt: raw.createdAt ?? raw.created_at ?? null,
+    answeredAt: raw.answeredAt ?? raw.answered_at ?? null,
+  };
+}
+
+/**
+ * Lấy danh sách câu hỏi & trả lời của phiên đấu giá.
+ * Tương ứng Backend: GET /api/v1/auctions/{id}/inquiries
+ */
+export async function getAuctionInquiries(auctionId, { status, page = 0, size = 20 } = {}) {
+  if (!auctionId) return [];
+  const query = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) query.set('status', status);
+
+  const res = await request(`/auctions/${auctionId}/inquiries?${query.toString()}`, {
+    method: 'GET',
+  });
+  const payload = res?.data ?? res ?? {};
+  const rawItems = payload?.items ?? (Array.isArray(payload) ? payload : []);
+  return rawItems.map((item, idx) => normalizeAuctionInquiry(item, idx)).filter(Boolean);
+}
+
 /**
  * Gửi câu hỏi tới người bán / chuyên gia phụ trách lô đấu giá.
  * Tương ứng Backend: POST /api/v1/auctions/{id}/inquiries  body: { message }
@@ -397,6 +430,26 @@ export async function submitAuctionInquiry(auctionId, message) {
     return res;
   }
   return { success: true, data: res?.data || res };
+}
+
+/**
+ * Seller trả lời câu hỏi của người mua trong phiên đấu giá.
+ * Tương ứng Backend: PATCH /api/v1/auctions/{auctionId}/inquiries/{inquiryId}/answer
+ */
+export async function answerAuctionInquiry(auctionId, inquiryId, answer) {
+  const content = String(answer || '').trim();
+  if (!auctionId || !inquiryId) throw new Error('Thiếu mã phiên đấu giá hoặc mã câu hỏi.');
+  if (!content) throw new Error('Vui lòng nhập nội dung trả lời.');
+
+  const res = await request(`/auctions/${auctionId}/inquiries/${inquiryId}/answer`, {
+    method: 'PATCH',
+    body: JSON.stringify({ answer: content }),
+  });
+  const normalized = normalizeAuctionInquiry(res?.data ?? res);
+  if (res && typeof res === 'object' && 'success' in res) {
+    return { ...res, data: normalized };
+  }
+  return { success: true, data: normalized };
 }
 
 /**
