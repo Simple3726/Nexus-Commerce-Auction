@@ -143,6 +143,7 @@ export const CheckoutAddAddressModal = ({
   onClose,
   onAddressAdded,
   onAddressUpdated,
+  onDeleteAddress,
   addressToEdit = null,
   defaultRecipient = '',
   defaultPhone = '',
@@ -566,6 +567,36 @@ export const CheckoutAddAddressModal = ({
     }
   };
 
+  const handleDeleteThisAddress = async () => {
+    if (!addressToEdit?.id) return;
+    let ok = true;
+    const addressName = addressToEdit.street || addressToEdit.addressLine || addressToEdit.fullAddress || 'này';
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Xóa địa chỉ nhận hàng',
+        message: `Bạn có chắc chắn muốn xóa địa chỉ "${addressName}" không?`,
+        confirmText: 'Xóa địa chỉ',
+        variant: 'danger',
+      });
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm(`Bạn có chắc chắn muốn xóa địa chỉ "${addressName}" không?`);
+    }
+    if (!ok) return;
+
+    try {
+      setIsSubmitting(true);
+      setErrorMessage(null);
+      if (onDeleteAddress) {
+        await onDeleteAddress(addressToEdit.id);
+      }
+      onClose();
+    } catch (err) {
+      setErrorMessage(err?.message || 'Không thể xóa địa chỉ. Vui lòng thử lại.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent onClose={onClose} size="3xl" className="max-w-6xl xl:max-w-7xl p-5 sm:p-6 md:p-7 space-y-4 max-h-[85vh] my-auto overflow-y-auto">
@@ -870,27 +901,45 @@ export const CheckoutAddAddressModal = ({
             </div>
           </div>
 
-          <DialogFooter className="sticky -bottom-5 sm:-bottom-6 md:-bottom-7 -mx-5 sm:-mx-6 md:-mx-7 px-5 sm:px-6 md:px-7 py-3 bg-white/95 backdrop-blur-sm border-t border-[#E5E5E0] z-30 flex items-center justify-end gap-2.5 shadow-md mt-4">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onClose}
-              disabled={isSubmitting}
-            >
-              Hủy
-            </Button>
-            <Button
-              type="submit"
-              variant="default"
-              size="sm"
-              disabled={isSubmitting}
-              className="bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold shadow-sm cursor-pointer"
-            >
-              {isSubmitting
-                ? (isEditMode ? 'Đang lưu thay đổi...' : 'Đang lưu địa chỉ...')
-                : (isEditMode ? 'Lưu thay đổi' : 'Lưu & Sử dụng địa chỉ này')}
-            </Button>
+          <DialogFooter className="sticky -bottom-5 sm:-bottom-6 md:-bottom-7 -mx-5 sm:-mx-6 md:-mx-7 px-5 sm:px-6 md:px-7 py-3 bg-white/95 backdrop-blur-sm border-t border-[#E5E5E0] z-30 flex items-center justify-between gap-2.5 shadow-md mt-4">
+            {isEditMode && onDeleteAddress ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDeleteThisAddress}
+                disabled={isSubmitting}
+                className="text-rose-600 border-rose-200 hover:bg-rose-50 hover:border-rose-300 flex items-center gap-1 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">delete</span>
+                <span>Xóa địa chỉ</span>
+              </Button>
+            ) : (
+              <div />
+            )}
+
+            <div className="flex items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onClose}
+                disabled={isSubmitting}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="submit"
+                variant="default"
+                size="sm"
+                disabled={isSubmitting}
+                className="bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold shadow-sm cursor-pointer"
+              >
+                {isSubmitting
+                  ? (isEditMode ? 'Đang lưu thay đổi...' : 'Đang lưu địa chỉ...')
+                  : (isEditMode ? 'Lưu thay đổi' : 'Lưu & Sử dụng địa chỉ này')}
+              </Button>
+            </div>
           </DialogFooter>
         </form>
       </DialogContent>

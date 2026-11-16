@@ -385,7 +385,7 @@ export async function getUserProfile(forceRefresh = false) {
   const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias || fullName || '');
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
   let residences = (data?.address || data?.residences || localSavedProfile.residences || localSavedProfile.address || '').trim();
-  if (residences.includes('Đường 138') || residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam') {
+  if (residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam') {
     residences = '';
     localSavedProfile.residences = '';
     localSavedProfile.address = '';
@@ -834,7 +834,7 @@ export function persistAddressesToLocalProfile(addresses = []) {
       addresses: Array.isArray(addresses) ? addresses.map(normalizeAddressItem) : [],
     };
     // Ensure legacy mock residences are cleaned
-    if (next.residences && (next.residences.includes('Khu công nghệ cao') || next.residences.includes('Đường 138'))) {
+    if (next.residences && next.residences.includes('Khu công nghệ cao')) {
       next.residences = '';
       next.address = '';
     }
@@ -887,7 +887,7 @@ export function getProfileShippingAddresses() {
   // If user already saved addresses in profile.addresses, return them
   if (Array.isArray(profile.addresses) && profile.addresses.length > 0) {
     const validAddresses = profile.addresses.filter(
-      (a) => !String(a.street || a.addressLine || a.fullAddress || '').includes('215 Đường 138')
+      (a) => Boolean(String(a?.street || a?.addressLine || a?.streetAddress || a?.fullAddress || '').trim())
     );
     if (validAddresses.length > 0) {
       return validAddresses.map((addr, idx) => {
@@ -909,9 +909,9 @@ export function getProfileShippingAddresses() {
     }
   }
 
-  // If profile has a real legal residence (and NOT the legacy mock Đường 138)
+  // If profile has a real legal residence
   const realAddress = (profile.residences || profile.address || user.address || '').trim();
-  if (realAddress && !realAddress.includes('Đường 138') && !realAddress.includes('Khu công nghệ cao')) {
+  if (realAddress && !realAddress.includes('Khu công nghệ cao')) {
     const parts = realAddress.split(',').map((p) => p.trim()).filter(Boolean);
     const street = parts[0] || realAddress;
     const ward = parts.length >= 3 ? parts[1] : (parts.length === 2 ? parts[0] : '');

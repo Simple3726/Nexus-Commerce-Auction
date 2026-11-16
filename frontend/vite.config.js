@@ -892,7 +892,11 @@ const categoryMappingSyncPlugin = () => ({
           if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
           if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie']
-          await fetch(`${USER_TARGET}${rawUrl}`, { method: 'DELETE', headers })
+          const backendRes = await fetch(`${USER_TARGET}${rawUrl}`, { method: 'DELETE', headers })
+          const data = await backendRes.json().catch(() => null)
+          const addresses = loadAddresses().filter((a) => a.id !== addressId)
+          saveAddresses(addresses)
+          return sendJson(res, backendRes.status, data || { success: backendRes.ok, message: 'Shipping address removed successfully' })
         } catch {
           // ignore
         }

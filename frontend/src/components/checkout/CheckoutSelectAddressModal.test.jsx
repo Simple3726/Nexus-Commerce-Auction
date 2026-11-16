@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
 
 describe('CheckoutSelectAddressModal Component', () => {
@@ -134,6 +134,60 @@ describe('CheckoutSelectAddressModal Component', () => {
 
     fireEvent.click(editButtons[0]);
     expect(onEditAddress).toHaveBeenCalledWith(mockAddresses[0]);
+  });
+
+  it('triggers onDeleteAddress when clicking "Xóa" button on an address card after confirmation', async () => {
+    const onDeleteAddress = vi.fn().mockResolvedValue();
+    const originalConfirm = window.confirm;
+    window.confirm = vi.fn().mockReturnValue(true);
+
+    render(
+      <CheckoutSelectAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        addresses={mockAddresses}
+        selectedAddressId="addr-1"
+        onSelectAddress={vi.fn()}
+        onDeleteAddress={onDeleteAddress}
+      />
+    );
+
+    const deleteButtons = screen.getAllByRole('button', { name: /Xóa/i });
+    expect(deleteButtons.length).toBe(2);
+
+    await act(async () => {
+      fireEvent.click(deleteButtons[0]);
+    });
+    expect(window.confirm).toHaveBeenCalled();
+    expect(onDeleteAddress).toHaveBeenCalledWith('addr-1');
+
+    window.confirm = originalConfirm;
+  });
+
+  it('does not trigger onDeleteAddress if user cancels confirmation', async () => {
+    const onDeleteAddress = vi.fn().mockResolvedValue();
+    const originalConfirm = window.confirm;
+    window.confirm = vi.fn().mockReturnValue(false);
+
+    render(
+      <CheckoutSelectAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        addresses={mockAddresses}
+        selectedAddressId="addr-1"
+        onSelectAddress={vi.fn()}
+        onDeleteAddress={onDeleteAddress}
+      />
+    );
+
+    const deleteButtons = screen.getAllByRole('button', { name: /Xóa/i });
+    await act(async () => {
+      fireEvent.click(deleteButtons[0]);
+    });
+    expect(window.confirm).toHaveBeenCalled();
+    expect(onDeleteAddress).not.toHaveBeenCalled();
+
+    window.confirm = originalConfirm;
   });
 });
 
