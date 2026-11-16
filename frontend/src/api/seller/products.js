@@ -1,6 +1,7 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
 import { getStoredSellerCategories, translateViToEn, restoreSellerOriginalName } from './categories'
+import { getSellerInventory } from './inventory'
 
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
@@ -842,27 +843,68 @@ export async function getSellerProducts(params = {}) {
     }
   })
 
+  // Fetch live inventory from fulfillment-service as Single Source of Truth
+  const liveStockMap = new Map()
+  try {
+    const invRes = await getSellerInventory({ page: 1, size: 500 })
+    for (const inv of invRes?.items || []) {
+      const qty = inv.quantityAvailable ?? inv.stock
+      if (qty === undefined || qty === null || isNaN(Number(qty))) continue
+      const numQty = Math.max(0, Number(qty))
+      if (inv.skuId) liveStockMap.set(String(inv.skuId), numQty)
+      if (inv.sku) liveStockMap.set(String(inv.sku).trim().toUpperCase(), numQty)
+    }
+  } catch {
+    // Fallback to catalog stock if fulfillment-service is unavailable
+  }
+
+  const applyLiveStockToVariants = (vars) =>
+    vars.map((v) => {
+      const liveQty =
+        (v.id && liveStockMap.get(String(v.id))) ??
+        (v.sku && liveStockMap.get(String(v.sku).trim().toUpperCase()))
+      if (liveQty !== undefined) {
+        return {
+          ...v,
+          stock: liveQty,
+          quantityAvailable: liveQty,
+          initialStock: liveQty,
+        }
+      }
+      return v
+    })
+
   const enriched = await Promise.all(
     mapped.map(async (item) => {
-      if (isUuid(item.id) && (!Array.isArray(item.variants) || item.variants.length === 0)) {
+      let currentVars = Array.isArray(item.variants) ? item.variants : []
+      if (isUuid(item.id) && currentVars.length === 0) {
         try {
-          const vars = await getProductVariants(item.id, { productImages: item.images })
-          if (Array.isArray(vars) && vars.length > 0) {
-            const totalVarStock = vars.reduce((acc, v) => {
-              const s = v.initialStock ?? v.stock
-              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 10)
-            }, 0)
-            return {
-              ...item,
-              variants: vars,
-              variantCount: vars.length,
-              sku: vars[0]?.sku || item.sku,
-              stock: totalVarStock,
-            }
-          }
+          currentVars = await getProductVariants(item.id, { productImages: item.images })
         } catch {
-          // ignore
+          currentVars = []
         }
+      }
+
+      if (Array.isArray(currentVars) && currentVars.length > 0) {
+        const syncedVars = applyLiveStockToVariants(currentVars)
+        const totalVarStock = syncedVars.reduce((acc, v) => {
+          const s = v.quantityAvailable ?? v.stock ?? v.initialStock
+          return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 0)
+        }, 0)
+        return {
+          ...item,
+          variants: syncedVars,
+          variantCount: syncedVars.length,
+          sku: syncedVars[0]?.sku || item.sku,
+          stock: totalVarStock,
+        }
+      }
+
+      const liveSingle =
+        (item.id && liveStockMap.get(String(item.id))) ??
+        (item.sku && liveStockMap.get(String(item.sku).trim().toUpperCase()))
+      if (liveSingle !== undefined) {
+        return { ...item, stock: liveSingle }
       }
       return item
     })

@@ -248,8 +248,8 @@ export const ProductCard = ({ product }) => {
               loading="lazy"
               decoding="async"
               onError={(e) => {
-                const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
-                if (e.target.src !== placeholder) {
+                const placeholder = '/placeholder-product.svg';
+                if (!e.target.src.endsWith(placeholder)) {
                   e.target.src = placeholder;
                 }
               }}

@@ -41,7 +41,7 @@ export const OrderItemsCard = ({ items = [] }) => {
             item.image ||
             item.imageUrl ||
             item.productImageUrl ||
-            'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80';
+            '/placeholder-product.svg';
           const title = item.title || item.productName || 'Sản phẩm';
           const sku = item.skuCode || item.lotNumber || null;
 

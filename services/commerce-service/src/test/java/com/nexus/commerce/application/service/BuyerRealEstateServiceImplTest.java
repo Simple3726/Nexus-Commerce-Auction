@@ -1,6 +1,7 @@
 package com.nexus.commerce.application.service;
 
 import com.nexus.commerce.application.dto.PaymentSessionResult;
+import com.nexus.commerce.application.port.DocumentStorageService;
 import com.nexus.commerce.application.dto.realestate.CounterOfferRequest;
 import com.nexus.commerce.application.dto.realestate.CounterOfferResponse;
 import com.nexus.commerce.application.dto.realestate.CreateDepositRequest;
@@ -66,6 +67,8 @@ class BuyerRealEstateServiceImplTest {
     private ReTransactionDocumentSpringDataRepository documentRepository;
     @Mock
     private VnPayGatewayAdapter vnPayGatewayAdapter;
+    @Mock
+    private DocumentStorageService documentStorageService;
 
     @InjectMocks
     private BuyerRealEstateServiceImpl service;
@@ -283,6 +286,8 @@ class BuyerRealEstateServiceImplTest {
         assertEquals(5, detail.getStages().size());
 
         when(documentRepository.existsById(anyString())).thenReturn(false);
+        when(documentStorageService.put(anyString(), any(), anyLong(), any()))
+                .thenReturn("http://localhost:9000/nexus-product-images/re-docs/trx-901/doc-cccd.pdf");
         when(documentRepository.save(any(ReTransactionDocumentJpaEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
@@ -292,6 +297,7 @@ class BuyerRealEstateServiceImplTest {
         );
         assertEquals("PENDING_REVIEW", uploaded.getVerificationStatus());
         assertEquals("IDENTITY_DOC", uploaded.getDocType());
+        assertEquals("http://localhost:9000/nexus-product-images/re-docs/trx-901/doc-cccd.pdf", uploaded.getFileUrl());
 
         ReTransactionDocumentJpaEntity contractDoc = ReTransactionDocumentJpaEntity.builder()
                 .docId("doc-702")

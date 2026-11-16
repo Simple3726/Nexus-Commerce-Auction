@@ -255,11 +255,19 @@ export function CreateAuctionModal({
     setIsUploadingImage(true)
     try {
       const uploaded = await uploadProductImages([file])
-      if (Array.isArray(uploaded) && uploaded[0]?.url) {
-        setImage(uploaded[0].url)
+      const first = Array.isArray(uploaded) ? uploaded[0] : null
+      if (first?.url && !first.isLocalFallback && !first.url.startsWith('blob:') && !first.url.startsWith('data:')) {
+        setImage(first.url)
+      } else {
+        setImage('')
+        setImageFileName('')
+        setSubmitError('Không thể tải ảnh lên Object Storage (MinIO/S3). Vui lòng thử lại.')
       }
     } catch (err) {
-      console.warn('Backend Media upload notice (using local image):', err)
+      console.warn('Backend Media upload notice:', err)
+      setImage('')
+      setImageFileName('')
+      setSubmitError('Không thể tải ảnh lên Object Storage (MinIO/S3). Vui lòng thử lại.')
     } finally {
       setIsUploadingImage(false)
     }
