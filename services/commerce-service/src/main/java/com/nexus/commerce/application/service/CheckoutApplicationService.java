@@ -144,13 +144,21 @@ public class CheckoutApplicationService {
         Instant expiresAt = now.plus(DEFAULT_EXPIRATION_MINUTES, ChronoUnit.MINUTES);
         Checkout checkout = Checkout.createNew(cart.getCartId(), buyerId, idempotencyKey, expiresAt);
 
-        for (CartItem cartItem : targetItems) {
+        boolean removedOrphanItems = false;
+        int initialTargetCount = targetItems.size();
+        for (CartItem cartItem : new ArrayList<>(targetItems)) {
             Optional<CatalogVariantDetails> variantOpt = catalogClientPort.getVariantDetailsById(
                     cartItem.getProductId(), cartItem.getSkuId()
             );
 
             if (variantOpt.isEmpty()) {
                 log.warn("Variant {} for product {} not found in catalog", cartItem.getSkuId(), cartItem.getProductId());
+                if (initialTargetCount > 1) {
+                    cart.removeItem(cartItem.getCartItemId());
+                    cartRepositoryPort.deleteCartItem(cartItem.getCartItemId());
+                    removedOrphanItems = true;
+                    continue;
+                }
                 throw new BusinessException(CommerceErrorCode.VARIANT_NOT_FOUND, "Product variant not found in catalog");
             }
 
@@ -196,6 +204,14 @@ public class CheckoutApplicationService {
             );
 
             checkout.addItem(checkoutItem);
+        }
+
+        if (checkout.getItems() == null || checkout.getItems().isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.VARIANT_NOT_FOUND, "Product variant not found in catalog");
+        }
+
+        if (removedOrphanItems) {
+            cartRepositoryPort.save(cart);
         }
 
         // 7. Calculate totals (shipping fee = 0, tax = 0, discount = 0 at initialize stage)
@@ -495,86 +511,112 @@ public class CheckoutApplicationService {
                 : BigDecimal.ZERO;
         Instant estimatedDeliveryAt = selectedQuote.estimatedDeliveryAt();
 
-        BigDecimal discountAmount = BigDecimal.ZERO;
-        UUID couponId = null;
+        BigDecimal totalShippingDiscount = BigDecimal.ZERO;
+        BigDecimal totalOrderDiscount = BigDecimal.ZERO;
+        UUID primaryCouponId = null;
+
         if (request.couponCode() != null && !request.couponCode().isBlank()) {
-            String code = request.couponCode().trim();
-            CouponJpaEntity coupon = couponJpaRepository.findByCodeIgnoreCase(code)
-                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.COUPON_NOT_FOUND, "Coupon code not found: " + code));
-
+            String[] codes = request.couponCode().trim().split("[,+;\\s]+");
             Instant now = Instant.now();
-            if (!"ACTIVE".equalsIgnoreCase(coupon.getStatus())) {
-                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon is not active");
-            }
-            if (coupon.getStartsAt() != null && now.isBefore(coupon.getStartsAt())) {
-                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon promotion has not started yet");
-            }
-            if (coupon.getEndsAt() != null && now.isAfter(coupon.getEndsAt())) {
-                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon promotion has expired");
-            }
-            if (coupon.getUsageLimit() != null && coupon.getUsedCount() != null && coupon.getUsedCount() >= coupon.getUsageLimit()) {
-                throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon usage limit has been reached");
-            }
-            if (coupon.getMinSpend() != null && checkout.getSubtotal().compareTo(coupon.getMinSpend()) < 0) {
-                throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
-                        "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ")");
-            }
-            if (coupon.getSellerId() != null) {
-                boolean matchesSeller = checkout.getItems() != null && checkout.getItems().stream()
-                        .anyMatch(item -> coupon.getSellerId().equals(item.getSellerId()));
-                if (!matchesSeller) {
-                    throw new BusinessException(CommerceErrorCode.COUPON_INVALID,
-                            "Mã giảm giá chỉ áp dụng cho sản phẩm của cửa hàng phát hành.");
-                }
-            }
 
-            couponId = coupon.getCouponId();
-            String type = coupon.getDiscountType() != null ? coupon.getDiscountType().toUpperCase() : "FIXED";
-            BigDecimal value = coupon.getDiscountValue() != null ? coupon.getDiscountValue() : BigDecimal.ZERO;
+            for (String rawCode : codes) {
+                if (rawCode.isBlank()) continue;
+                String code = rawCode.trim();
+                CouponJpaEntity coupon = couponJpaRepository.findByCodeIgnoreCase(code)
+                        .orElseThrow(() -> new BusinessException(CommerceErrorCode.COUPON_NOT_FOUND, "Coupon code not found: " + code));
 
-            switch (type) {
-                case "SHIPPING", "FREE_SHIPPING" -> {
-                    BigDecimal disc = value.compareTo(BigDecimal.ZERO) > 0 ? value : baseCustomerFee;
-                    if (coupon.getMaxCap() != null && coupon.getMaxCap().compareTo(BigDecimal.ZERO) > 0 && disc.compareTo(coupon.getMaxCap()) > 0) {
-                        disc = coupon.getMaxCap();
-                    }
-                    if (disc.compareTo(baseCustomerFee) > 0) {
-                        disc = baseCustomerFee;
-                    }
-                    discountAmount = disc;
+                if (!"ACTIVE".equalsIgnoreCase(coupon.getStatus())) {
+                    throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon is not active: " + code);
                 }
-                case "PERCENT", "PERCENTAGE" -> {
-                    BigDecimal disc = checkout.getSubtotal().multiply(value)
-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
-                        disc = coupon.getMaxCap();
-                    }
-                    if (disc.compareTo(checkout.getSubtotal()) > 0) {
-                        disc = checkout.getSubtotal();
-                    }
-                    discountAmount = disc;
+                if (coupon.getStartsAt() != null && now.isBefore(coupon.getStartsAt())) {
+                    throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon promotion has not started yet: " + code);
                 }
-                case "FIXED", "FIXED_AMOUNT" -> {
-                    BigDecimal disc = value;
-                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
-                        disc = coupon.getMaxCap();
-                    }
-                    if (disc.compareTo(checkout.getSubtotal()) > 0) {
-                        disc = checkout.getSubtotal();
-                    }
-                    discountAmount = disc;
+                if (coupon.getEndsAt() != null && now.isAfter(coupon.getEndsAt())) {
+                    throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon promotion has expired: " + code);
                 }
-                default -> {
-                    BigDecimal disc = value;
-                    if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
-                        disc = coupon.getMaxCap();
+                if (coupon.getUsageLimit() != null && coupon.getUsedCount() != null && coupon.getUsedCount() >= coupon.getUsageLimit()) {
+                    throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon usage limit has been reached: " + code);
+                }
+                if (coupon.getMinSpend() != null && checkout.getSubtotal().compareTo(coupon.getMinSpend()) < 0) {
+                    throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
+                            "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ") for coupon " + code);
+                }
+                if (coupon.getSellerId() != null) {
+                    boolean matchesSeller = checkout.getItems() != null && checkout.getItems().stream()
+                            .anyMatch(item -> coupon.getSellerId().equals(item.getSellerId()));
+                    if (!matchesSeller) {
+                        throw new BusinessException(CommerceErrorCode.COUPON_INVALID,
+                                "Mã giảm giá " + code + " chỉ áp dụng cho sản phẩm của cửa hàng phát hành.");
                     }
-                    discountAmount = disc;
+                }
+
+                if (primaryCouponId == null) {
+                    primaryCouponId = coupon.getCouponId();
+                }
+
+                String type = coupon.getDiscountType() != null ? coupon.getDiscountType().toUpperCase() : "FIXED";
+                BigDecimal value = coupon.getDiscountValue() != null ? coupon.getDiscountValue() : BigDecimal.ZERO;
+
+                switch (type) {
+                    case "SHIPPING", "FREE_SHIPPING" -> {
+                        BigDecimal disc = value.compareTo(BigDecimal.ZERO) > 0 ? value : baseCustomerFee;
+                        if (coupon.getMaxCap() != null && coupon.getMaxCap().compareTo(BigDecimal.ZERO) > 0 && disc.compareTo(coupon.getMaxCap()) > 0) {
+                            disc = coupon.getMaxCap();
+                        }
+                        BigDecimal remainingShippingFee = baseCustomerFee.subtract(totalShippingDiscount);
+                        if (remainingShippingFee.compareTo(BigDecimal.ZERO) > 0) {
+                            if (disc.compareTo(remainingShippingFee) > 0) {
+                                disc = remainingShippingFee;
+                            }
+                            totalShippingDiscount = totalShippingDiscount.add(disc);
+                        }
+                    }
+                    case "PERCENT", "PERCENTAGE" -> {
+                        BigDecimal disc = checkout.getSubtotal().multiply(value)
+                                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                        if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                            disc = coupon.getMaxCap();
+                        }
+                        BigDecimal remainingSubtotal = checkout.getSubtotal().subtract(totalOrderDiscount);
+                        if (remainingSubtotal.compareTo(BigDecimal.ZERO) > 0) {
+                            if (disc.compareTo(remainingSubtotal) > 0) {
+                                disc = remainingSubtotal;
+                            }
+                            totalOrderDiscount = totalOrderDiscount.add(disc);
+                        }
+                    }
+                    case "FIXED", "FIXED_AMOUNT" -> {
+                        BigDecimal disc = value;
+                        if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                            disc = coupon.getMaxCap();
+                        }
+                        BigDecimal remainingSubtotal = checkout.getSubtotal().subtract(totalOrderDiscount);
+                        if (remainingSubtotal.compareTo(BigDecimal.ZERO) > 0) {
+                            if (disc.compareTo(remainingSubtotal) > 0) {
+                                disc = remainingSubtotal;
+                            }
+                            totalOrderDiscount = totalOrderDiscount.add(disc);
+                        }
+                    }
+                    default -> {
+                        BigDecimal disc = value;
+                        if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
+                            disc = coupon.getMaxCap();
+                        }
+                        BigDecimal remainingSubtotal = checkout.getSubtotal().subtract(totalOrderDiscount);
+                        if (remainingSubtotal.compareTo(BigDecimal.ZERO) > 0) {
+                            if (disc.compareTo(remainingSubtotal) > 0) {
+                                disc = remainingSubtotal;
+                            }
+                            totalOrderDiscount = totalOrderDiscount.add(disc);
+                        }
+                    }
                 }
             }
         }
 
-        checkout.setCouponId(couponId);
+        BigDecimal discountAmount = totalShippingDiscount.add(totalOrderDiscount);
+        checkout.setCouponId(primaryCouponId);
         checkout.setDiscountAmount(discountAmount);
 
         String shippingAddressJson;

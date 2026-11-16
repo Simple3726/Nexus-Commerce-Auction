@@ -1,8 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { formatVND } from '../../utils/currency';
 import { toProductPath } from '../../utils/productSlug';
 import { getCartItemKey } from '../../utils/cart';
 import { getAllActiveVouchers, calculateVoucherDiscount } from '../../utils/vouchers';
+import { getAvailablePromotions } from '../../api/commerce';
 import { resolveSellerInfo } from '../../utils/seller';
 import { OutOfStockWatermark } from '../catalog/OutOfStockWatermark';
 
@@ -25,6 +26,23 @@ export const CartItemsList = ({
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [openVoucherStoreKey, setOpenVoucherStoreKey] = useState(null);
+  const [apiVouchers, setApiVouchers] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    getAvailablePromotions()
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setApiVouchers(list);
+        }
+      })
+      .catch(() => {
+        // Ignore network errors; fallback to active stored vouchers
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const resolvedPurchaseSelectedKeys = Array.isArray(selectedKeys)
     ? selectedKeys
@@ -103,7 +121,7 @@ export const CartItemsList = ({
     return Array.from(groupsMap.values());
   }, [items, storeNameBySellerId]);
 
-  const activeVouchers = useMemo(() => getAllActiveVouchers(), []);
+  const activeVouchers = useMemo(() => getAllActiveVouchers(apiVouchers), [apiVouchers]);
 
   return (
     <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 sm:p-7 shadow-xs space-y-6 font-sans">

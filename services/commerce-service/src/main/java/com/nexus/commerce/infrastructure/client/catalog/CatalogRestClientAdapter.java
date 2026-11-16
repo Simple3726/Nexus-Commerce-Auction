@@ -191,6 +191,10 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
 
             return Optional.empty();
         } catch (RestClientResponseException ex) {
+            if (HttpStatus.NOT_FOUND.value() == ex.getStatusCode().value()) {
+                log.info("Catalog product {} or variant {} not found (404), returning empty", productId, skuId);
+                return Optional.empty();
+            }
             log.warn("Catalog service returned error while fetching variant by id: status={}", ex.getStatusCode());
             throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
         } catch (RestClientException ex) {

@@ -6,51 +6,7 @@
 import { formatVND, parseVNDAmount } from './currency';
 import { formatToDDMMYYYY } from './date';
 
-export const DEFAULT_STORE_VOUCHERS = [
-  {
-    id: 'v-30k',
-    code: 'NOV2026NEW06',
-    name: 'Khách hàng mới',
-    title: 'GIẢM 30K',
-    subtitle: 'Cho đơn từ 699K',
-    brand: 'NEXUS',
-    brandBadge: 'SÀN',
-    tag: 'Khách hàng mới',
-    expiry: '31/12/2026',
-    discountAmount: 30000,
-    amount: 30000,
-    minOrder: 699000,
-    type: 'fixed',
-    discountType: 'FIXED',
-    description: 'Giảm 30.000 đ cho đơn hàng từ 699K',
-    conditions: [
-      'Giảm 30K cho đơn hàng từ 699.000 đ.',
-      'Áp dụng cho mọi đơn hàng hợp lệ trên sàn Nexus.',
-      'Mỗi tài khoản được sử dụng mã một lần.',
-    ],
-  },
-  {
-    id: 'v-25k',
-    code: 'SAIGIO25K',
-    name: 'Gian hàng đối tác',
-    title: 'GIẢM 25K',
-    subtitle: 'Cho đơn từ 800K',
-    brand: 'SAIGIO',
-    brandBadge: 'SHOP',
-    tag: 'Gian hàng',
-    expiry: '31/12/2026',
-    discountAmount: 25000,
-    amount: 25000,
-    minOrder: 800000,
-    type: 'fixed',
-    discountType: 'FIXED',
-    description: 'Giảm 25.000 đ cho đơn từ 800K',
-    conditions: [
-      'Giảm 25K cho đơn hàng từ 800.000 đ.',
-      'Áp dụng cho sản phẩm gian hàng Saigio.',
-    ],
-  },
-];
+export const DEFAULT_STORE_VOUCHERS = [];
 
 export const PRODUCT_VOUCHERS = [];
 const SAVED_VOUCHERS_KEY = 'nexus_saved_voucher_codes';
@@ -88,10 +44,65 @@ export function removeSavedVoucherCode(code) {
 }
 
 /**
- * Tính số tiền giảm giá chính xác cho một voucher theo tổng tiền hàng tạm tính.
+ * Kiểm tra xem một voucher có phải là mã giảm phí vận chuyển (Freeship) hay không.
+ */
+export function isShippingVoucher(voucher) {
+  if (!voucher) return false;
+  const scope = String(voucher.scope || voucher.scopeType || voucher.scope_type || '').toUpperCase();
+  const type = String(voucher.type || voucher.discountType || voucher.discount_type || '').toUpperCase();
+  const tag = String(voucher.tag || '').toLowerCase();
+  const code = String(voucher.code || '').toUpperCase();
+  return (
+    scope === 'SHIPPING' ||
+    type.includes('SHIP') ||
+    type === 'FREE_SHIPPING' ||
+    tag === 'freeship' ||
+    tag.includes('vận chuyển') ||
+    code.startsWith('FREESHIP') ||
+    Boolean(voucher.isShipping)
+  );
+}
+
+/**
+ * Tính số tiền giảm giá cước vận chuyển (chỉ trừ vào phí vận chuyển, không trừ vào tiền hàng).
+ * Số tiền giảm không bao giờ vượt quá cước vận chuyển thực tế.
+ */
+export function calculateShippingDiscount(voucher, shippingFee = 0) {
+  if (!voucher || !isShippingVoucher(voucher)) return 0;
+  const numShipping = Math.max(0, Number(shippingFee) || 0);
+  if (numShipping <= 0) return 0;
+
+  const type = String(voucher.type || voucher.discountType || '').toLowerCase();
+  let rawDiscount;
+  if (type === 'percentage' || type === 'percent' || voucher.rate || voucher.percent) {
+    const percent = voucher.percent || (voucher.rate ? voucher.rate * 100 : 0) || 100;
+    rawDiscount = (numShipping * percent) / 100;
+  } else {
+    rawDiscount =
+      voucher.discountAmount ||
+      voucher.amount ||
+      voucher.discount ||
+      Number(voucher.discountValue) ||
+      numShipping;
+  }
+
+  const maxCap = voucher.maxDiscount ?? voucher.maxDiscountAmount ?? voucher.maxCap ?? null;
+  if (maxCap && Number(maxCap) > 0) {
+    rawDiscount = Math.min(rawDiscount, Number(maxCap));
+  }
+
+  return Math.min(rawDiscount, numShipping);
+}
+
+/**
+ * Tính số tiền giảm giá chính xác cho một voucher sản phẩm/đơn hàng theo tổng tiền hàng tạm tính.
+ * Nếu là mã vận chuyển, hàm này trả về 0 vì mã vận chuyển chỉ giảm tiền ship, không giảm vào tiền sản phẩm.
  */
 export function calculateVoucherDiscount(voucher, subtotal = 0) {
   if (!voucher) return 0;
+  if (isShippingVoucher(voucher)) {
+    return 0;
+  }
   const numSubtotal = Number(subtotal) || 0;
 
   const minSpend = voucher.minOrder ?? voucher.minSpend ?? voucher.minOrderAmount ?? 0;
@@ -124,7 +135,9 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
   const sellerId = match.sellerId || match.seller_id || null;
   const isSeller = creatorRole ? creatorRole === 'SELLER' : Boolean(sellerId) || source === 'SELLER';
   const rawType = String(match.discount_type || match.discountType || match.type || 'PERCENTAGE').toUpperCase();
-  const isPercent = rawType.includes('PERCENT');
+  const rawScope = String(match.scope || match.scopeType || match.scope_type || '').toUpperCase();
+  const isShip = rawType.includes('SHIP') || rawScope === 'SHIPPING' || String(clean).startsWith('FREESHIP');
+  const isPercent = !isShip && rawType.includes('PERCENT');
 
   const discountValue = isPercent
     ? Number(match.discount_value ?? match.discountValue ?? match.percent ?? 0)
@@ -162,15 +175,28 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
     name: match.name || match.description || defaultName,
     creatorRole: isSeller ? 'SELLER' : 'ADMIN',
     sellerId,
+    isShipping: isShip,
     scope: match.scope || match.scopeType || match.scope_type || null,
     brand: match.brand || (isSeller ? 'CỬA HÀNG' : 'NEXUS'),
     brandBadge: match.brandBadge || (isSeller ? 'SHOP' : 'SÀN'),
-    tag: match.tag || (isSeller ? 'Voucher Shop' : 'Toàn sàn'),
+    tag:
+      match.tag ||
+      (isSeller
+        ? 'Voucher Shop'
+        : isShip
+          ? 'Freeship'
+          : rawScope === 'CATEGORY'
+            ? 'Theo danh mục'
+            : 'Toàn sàn'),
     title:
       match.title ||
-      (isPercent
-        ? `Giảm ${discountValue}%${maxCap ? ` tối đa ${formatVND(maxCap)}` : ''}`
-        : `Giảm ${formatVND(discountValue)}`),
+      (isShip
+        ? discountValue > 0
+          ? `Miễn phí vận chuyển tối đa ${formatVND(discountValue)}`
+          : 'Miễn phí vận chuyển'
+        : isPercent
+          ? `Giảm ${discountValue}%${maxCap ? ` tối đa ${formatVND(maxCap)}` : ''}`
+          : `Giảm ${formatVND(discountValue)}`),
     subtitle:
       match.subtitle ||
       (minOrder > 0 ? `Đơn tối thiểu ${formatVND(minOrder)}` : 'Áp dụng cho mọi đơn hàng'),
@@ -188,9 +214,11 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
       : [
           `Mã ưu đãi: ${clean}`,
           minOrder > 0 ? `Giá trị đơn hàng tối thiểu: ${formatVND(minOrder)}` : 'Không yêu cầu giá trị đơn tối thiểu',
-          isPercent && maxCap
-            ? `Mức giảm tối đa: ${formatVND(maxCap)}`
-            : 'Giảm trực tiếp vào tổng giá trị đơn hàng',
+          isShip
+            ? `Hỗ trợ phí vận chuyển tối đa ${formatVND(discountValue)}`
+            : isPercent && maxCap
+              ? `Mức giảm tối đa: ${formatVND(maxCap)}`
+              : 'Giảm trực tiếp vào tổng giá trị đơn hàng',
         ],
   };
 }
