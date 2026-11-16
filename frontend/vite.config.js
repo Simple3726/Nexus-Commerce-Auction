@@ -1,5 +1,6 @@
 /* global process */
 import { Buffer } from 'node:buffer'
+import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -91,33 +92,29 @@ function saveAddresses(items) {
   }
 }
 
-function readJsonBody(req) {
+function readRawBody(req) {
+  if (req._cachedRawBody !== undefined) {
+    return Promise.resolve(req._cachedRawBody)
+  }
   return new Promise((resolve) => {
     const chunks = []
     req.on('data', (chunk) => {
       chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
     })
     req.on('end', () => {
-      try {
-        const raw = Buffer.concat(chunks).toString('utf-8')
-        resolve(raw ? JSON.parse(raw) : {})
-      } catch {
-        resolve({})
-      }
+      req._cachedRawBody = Buffer.concat(chunks).toString('utf-8')
+      resolve(req._cachedRawBody)
     })
   })
 }
 
-function readRawBody(req) {
-  return new Promise((resolve) => {
-    const chunks = []
-    req.on('data', (chunk) => {
-      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
-    })
-    req.on('end', () => {
-      resolve(Buffer.concat(chunks).toString('utf-8'))
-    })
-  })
+async function readJsonBody(req) {
+  const raw = await readRawBody(req)
+  try {
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
 }
 
 function sendJson(res, statusCode, data) {
@@ -1169,12 +1166,135 @@ function stripCookiePlugin() {
   }
 }
 
+const DEFAULT_GATEWAY_URL = (process.env.VITE_API_GATEWAY_URL || 'http://localhost:8080').trim()
+
+function autoGatewayPlugin() {
+  let gatewayReady = false
+
+  async function probeGateway() {
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 1200)
+      const res = await fetch(`${DEFAULT_GATEWAY_URL}/healthz`, { signal: controller.signal })
+      clearTimeout(timer)
+      if (res.ok) {
+        if (!gatewayReady) {
+          console.info(`[nexus-gateway] Nginx API Gateway active at ${DEFAULT_GATEWAY_URL}`)
+        }
+        gatewayReady = true
+        return true
+      }
+    } catch {
+      // Gateway not reachable yet
+    }
+    gatewayReady = false
+    return false
+  }
+
+  return {
+    name: 'nexus-auto-api-gateway',
+    configureServer(server) {
+      if (process.env.VITE_DISABLE_AUTO_GATEWAY === 'true') return
+
+      const composeFile = path.resolve(__dirname, '../infra/docker-compose.local.yml')
+      probeGateway().then((isUp) => {
+        if (isUp || !fs.existsSync(composeFile)) return
+        console.info('[nexus-gateway] Auto-starting Nginx API Gateway container (:8080)...')
+        try {
+          const child = spawn(
+            'docker',
+            ['compose', '-f', composeFile, 'up', '-d', 'api-gateway'],
+            { stdio: 'ignore', shell: true, windowsHide: true }
+          )
+          child.on('exit', () => {
+            setTimeout(probeGateway, 1000)
+            setTimeout(probeGateway, 3000)
+          })
+          child.on('error', () => {
+            // Docker not running; fallback to direct service ports 8081..8086
+          })
+        } catch {
+          // Ignore if docker CLI unavailable
+        }
+      })
+
+      server.middlewares.use(async (req, res, next) => {
+        const rawUrl = req.url || ''
+        if (!rawUrl.startsWith('/api/') || !gatewayReady) {
+          return next()
+        }
+
+        try {
+          const headers = {
+            'Content-Type': req.headers['content-type'] || 'application/json',
+          }
+          if (req.headers['authorization']) headers['Authorization'] = req.headers['authorization']
+          if (req.headers['idempotency-key']) headers['Idempotency-Key'] = req.headers['idempotency-key']
+          if (req.headers['x-idempotency-key']) headers['X-Idempotency-Key'] = req.headers['x-idempotency-key']
+          if (req.headers['x-user-id']) headers['X-User-Id'] = req.headers['x-user-id']
+          if (req.headers['x-refresh-token']) headers['X-Refresh-Token'] = req.headers['x-refresh-token']
+          if (req.headers['accept']) headers['Accept'] = req.headers['accept']
+
+          let body = undefined
+          if (req.method !== 'GET' && req.method !== 'HEAD') {
+            body = await readRawBody(req)
+          }
+
+          const gwRes = await fetch(`${DEFAULT_GATEWAY_URL}${rawUrl}`, {
+            method: req.method,
+            headers,
+            ...(body ? { body } : {}),
+          })
+
+          // If backend service behind gateway is offline (502/504), fall back to Vite offline mock handlers
+          if (gwRes.status === 502 || gwRes.status === 504) {
+            return next()
+          }
+
+          res.statusCode = gwRes.status
+          const ct = gwRes.headers.get('content-type')
+          if (ct) res.setHeader('Content-Type', ct)
+          const gwHeader = gwRes.headers.get('x-nexus-gateway')
+          if (gwHeader) res.setHeader('X-Nexus-Gateway', gwHeader)
+          const traceHeader = gwRes.headers.get('x-trace-id')
+          if (traceHeader) res.setHeader('X-Trace-Id', traceHeader)
+          const buf = Buffer.from(await gwRes.arrayBuffer())
+          return res.end(buf)
+        } catch {
+          gatewayReady = false
+          return next()
+        }
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
+const GATEWAY_URL = process.env.VITE_API_GATEWAY_URL ? process.env.VITE_API_GATEWAY_URL.trim() : ''
+
 export default defineConfig({
-  plugins: [stripCookiePlugin(), react(), tailwindcss(), categoryMappingSyncPlugin()],
+  plugins: [
+    stripCookiePlugin(),
+    autoGatewayPlugin(),
+    react(),
+    tailwindcss(),
+    ...(GATEWAY_URL ? [] : [categoryMappingSyncPlugin()]),
+  ],
   server: {
-    proxy: {
-      '^/api/v1/products/[^/]+/reviews': {
+    proxy: GATEWAY_URL
+      ? {
+          '/ws': {
+            target: GATEWAY_URL,
+            ws: true,
+            changeOrigin: true,
+          },
+          '/api': {
+            target: GATEWAY_URL,
+            changeOrigin: true,
+          },
+        }
+      : {
+          '^/api/v1/products/[^/]+/reviews': {
         target: process.env.VITE_COMMERCE_SERVICE_URL || 'http://localhost:8083',
         changeOrigin: true,
       },

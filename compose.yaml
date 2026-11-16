@@ -238,6 +238,42 @@ services:
       retries: 25
       start_period: 20s
 
+  api-gateway:
+    build:
+      context: ./infra/gateway
+      dockerfile: Dockerfile
+    container_name: nexus-e2e-gateway
+    networks:
+      - nexus-net
+    environment:
+      USER_SERVICE_URL: http://user-service:8081
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      COMMERCE_SERVICE_URL: http://commerce-service:8083
+      AUCTION_SERVICE_URL: http://auction-service:8084
+      NOTIFICATION_SERVICE_URL: http://notification-service:8085
+      FULFILLMENT_SERVICE_URL: http://fulfillment-service:8086
+    ports:
+      - "18080:8080"
+    depends_on:
+      user-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      commerce-service:
+        condition: service_healthy
+      auction-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      fulfillment-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
   # =========================================================================
   # E2E TEST RUNNERS
   # =========================================================================
