@@ -151,7 +151,7 @@ export const LiveBiddingCockpit = ({
               </Badge>
             ) : timeLeft.isUrgent ? (
               <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] animate-pulse">
-                Dưới 60 giây
+                Dưới 30 giây
               </Badge>
             ) : (
               <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px]">
