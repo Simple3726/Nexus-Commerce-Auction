@@ -58,7 +58,8 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
     ],
     items: [
       {
-        id: 'item-1',
+        id: 'oi-uuid-1',
+        orderItemId: 'oi-uuid-1',
         productId: 'prod-leica-11',
         title: 'Leica M11 Rangefinder Camera',
         skuCode: 'SKU-LEICA-01',
@@ -200,6 +201,65 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
         'ord-uuid-999',
         'Tôi muốn thay đổi thông tin nhận hàng'
       );
+    });
+  });
+
+  it('submits product review to backend API with orderItemId and reloads order detail', async () => {
+    const reviewSpy = vi.spyOn(ordersApi, 'submitProductReview').mockResolvedValueOnce({
+      reviewId: 'rev-1',
+      orderItemId: 'oi-uuid-1',
+      rating: 5,
+    });
+
+    render(<OrderDetailPage orderId="ord-uuid-999" />);
+
+    const reviewBtn = await screen.findByRole('button', { name: /Đánh giá sản phẩm/i });
+    fireEvent.click(reviewBtn);
+
+    fireEvent.change(screen.getByLabelText(/Nhận xét chi tiết:/i), {
+      target: { value: 'Rất hài lòng về chất lượng' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi đánh giá/i }));
+
+    await waitFor(() => {
+      expect(reviewSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderItemId: 'oi-uuid-1',
+          rating: 5,
+          comment: 'Rất hài lòng về chất lượng',
+        })
+      );
+      expect(screen.getByText('Đánh giá đã được ghi nhận!')).toBeInTheDocument();
+    });
+  });
+
+  it('submits refund request to backend API and reloads order detail', async () => {
+    const refundSpy = vi.spyOn(ordersApi, 'requestOrderRefund').mockResolvedValueOnce({
+      ticketId: 'DSP-7777',
+      orderId: 'ord-uuid-999',
+      status: 'OPEN',
+      message: 'Đã tiếp nhận hồ sơ hoàn tiền',
+    });
+
+    render(<OrderDetailPage orderId="ord-uuid-999" />);
+
+    const refundBtn = await screen.findByRole('button', { name: /Yêu cầu hoàn tiền \/ Đổi trả/i });
+    fireEvent.click(refundBtn);
+
+    fireEvent.change(screen.getByLabelText(/Mô tả chi tiết tình trạng hàng:/i), {
+      target: { value: 'Kiện hàng bị móp góc' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận gửi yêu cầu/i }));
+
+    await waitFor(() => {
+      expect(refundSpy).toHaveBeenCalledWith(
+        'ord-uuid-999',
+        expect.objectContaining({
+          description: 'Kiện hàng bị móp góc',
+          refundMethod: 'NEXUS_ESCROW_WALLET',
+        })
+      );
+      expect(screen.getByText('Yêu cầu hoàn tiền đã được tiếp nhận')).toBeInTheDocument();
     });
   });
 });

@@ -264,60 +264,141 @@ export default function AdminProductManagementPage() {
     setIsCreateModalOpen(true)
   }
 
-  const handleToggleSuspend = (product) => {
+  const handleToggleSuspend = async (product) => {
+    if (!product?.id) return
     const isNowInactive = product.status === 'active' || product.status === 'draft'
     const newStatus = isNowInactive ? 'inactive' : 'active'
     const newStatusLabel = isNowInactive ? 'TẠM NGƯNG' : 'ĐANG BÁN'
 
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === product.id
-          ? { ...p, status: newStatus, statusLabel: newStatusLabel }
-          : p
-      )
-    )
-
-    showToast(
-      isNowInactive
-        ? `Đã tạm ngưng hiển thị mã ${product.sku} để rà soát danh mục`
-        : `Đã kích hoạt mở bán lại sản phẩm ${product.sku}`,
-      isNowInactive ? 'block' : 'check_circle'
-    )
-  }
-
-  const handleAuditProduct = (product) => {
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === product.id
-          ? {
-            ...p,
-            status: 'active',
-            statusLabel: 'ĐANG BÁN',
-            statusNotice: null,
+    try {
+      if (isNowInactive) {
+        await request(`/admin/products/${product.id}/hide`, {
+          method: 'POST',
+          body: JSON.stringify({
+            reason: 'Tạm ngưng hiển thị bởi Quản trị viên để rà soát danh mục',
+          }),
+        })
+      } else {
+        try {
+          await request(`/admin/products/${product.id}/unhide`, {
+            method: 'POST',
+            body: JSON.stringify({
+              reason: 'Kích hoạt mở bán lại sản phẩm bởi Quản trị viên',
+            }),
+          })
+        } catch (unhideErr) {
+          if (unhideErr?.status === 409) {
+            await request(`/products/${product.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status: 'ACTIVE' }),
+            })
+          } else {
+            throw unhideErr
           }
-          : p
+        }
+      }
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id
+            ? { ...p, status: newStatus, statusLabel: newStatusLabel }
+            : p
+        )
       )
-    )
-    showToast(`Đã thẩm định và phê duyệt sản phẩm ${product.sku}`, 'verified_user')
+
+      showToast(
+        isNowInactive
+          ? `Đã tạm ngưng hiển thị mã ${product.sku} để rà soát danh mục`
+          : `Đã kích hoạt mở bán lại sản phẩm ${product.sku}`,
+        isNowInactive ? 'block' : 'check_circle'
+      )
+    } catch (err) {
+      showToast(
+        `Không thể cập nhật trạng thái sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
   }
 
-  const handleSaveProduct = (savedProduct, isEdit) => {
-    setProducts((prev) => {
-      if (isEdit) {
-        return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+  const handleAuditProduct = async (product) => {
+    if (!product?.id) return
+    try {
+      try {
+        await request(`/admin/products/${product.id}/unhide`, {
+          method: 'POST',
+          body: JSON.stringify({
+            reason: 'Đã thẩm định và phê duyệt sản phẩm bởi Quản trị viên',
+          }),
+        })
+      } catch (unhideErr) {
+        if (unhideErr?.status === 409) {
+          await request(`/products/${product.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'ACTIVE' }),
+          })
+        } else {
+          throw unhideErr
+        }
       }
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id
+            ? {
+                ...p,
+                status: 'active',
+                statusLabel: 'ĐANG BÁN',
+                statusNotice: null,
+              }
+            : p
+        )
+      )
+      showToast(`Đã thẩm định và phê duyệt sản phẩm ${product.sku}`, 'verified_user')
+    } catch (err) {
+      showToast(
+        `Không thể phê duyệt sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
+  }
+
+  const handleSaveProduct = async (savedProduct, isEdit) => {
+    try {
+      if (isEdit && savedProduct?.id) {
+        await request(`/products/${savedProduct.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: savedProduct.title,
+            description: savedProduct.description || '',
+            displayPrice: Number(savedProduct.price) || 0,
+            currency: 'VND',
+            isAuctionEnabled: savedProduct.type === 'auction',
+          }),
+        })
       }
-      return [savedProduct, ...prev]
-    })
-    showToast(
-      isEdit
-        ? `Đã cập nhật thông số sản phẩm "${savedProduct.title}"`
-        : `Đã thêm sản phẩm mới vào danh mục: ${savedProduct.title}`,
-      isEdit ? 'edit' : 'add_circle'
-    )
-    setProductToEdit(null)
+
+      setProducts((prev) => {
+        if (isEdit) {
+          return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('nexus_admin_products_updated'))
+        }
+        return [savedProduct, ...prev]
+      })
+      showToast(
+        isEdit
+          ? `Đã cập nhật thông số sản phẩm "${savedProduct.title}"`
+          : `Đã thêm sản phẩm mới vào danh mục: ${savedProduct.title}`,
+        isEdit ? 'edit' : 'add_circle'
+      )
+      setProductToEdit(null)
+    } catch (err) {
+      showToast(
+        `Không thể lưu thay đổi sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
   }
 
   const handleDeleteProduct = (product) => {
@@ -325,16 +406,27 @@ export default function AdminProductManagementPage() {
     setIsDeleteModalOpen(true)
   }
 
-  const handleConfirmDelete = (productId) => {
-    setProducts((prev) => {
-      const updated = prev.filter((p) => p.id !== productId)
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('nexus_admin_products_updated'))
-      }
-      return updated
-    })
-    setSelectedIds((prev) => prev.filter((id) => id !== productId))
-    showToast(`Đã xóa vĩnh viễn sản phẩm ${productToDelete?.title || productId} khỏi danh mục`, 'delete')
+  const handleConfirmDelete = async (productId) => {
+    if (!productId) return
+    try {
+      await request(`/products/${productId}`, {
+        method: 'DELETE',
+      })
+      setProducts((prev) => {
+        const updated = prev.filter((p) => p.id !== productId)
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('nexus_admin_products_updated'))
+        }
+        return updated
+      })
+      setSelectedIds((prev) => prev.filter((id) => id !== productId))
+      showToast(`Đã xóa vĩnh viễn sản phẩm ${productToDelete?.title || productId} khỏi danh mục`, 'delete')
+    } catch (err) {
+      showToast(
+        `Không thể xóa sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
   }
 
   const handleExportCsv = () => {

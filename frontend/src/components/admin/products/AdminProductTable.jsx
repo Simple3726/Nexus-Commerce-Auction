@@ -33,7 +33,7 @@ export default function AdminProductTable({
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all products"
+                  aria-label="Chọn tất cả sản phẩm"
                   className="w-4 h-4 rounded border-[#cfc4c5] accent-[#E46E2E] cursor-pointer"
                 />
               </th>
@@ -280,7 +280,7 @@ export default function AdminProductTable({
                           type="button"
                           onClick={() => onViewDetails(product)}
                           className="w-8 h-8 rounded-md flex items-center justify-center text-[#434343] hover:text-[#222222] hover:bg-[#efeeea] transition-colors cursor-pointer"
-                          title="View Details"
+                          title="Xem chi tiết"
                         >
                           <span className="material-symbols-outlined text-[17px]">
                             visibility

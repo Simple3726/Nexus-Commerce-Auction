@@ -6,7 +6,7 @@ import OrderToolbar from '../../components/admin/orders/OrderToolbar'
 import OrderTable from '../../components/admin/orders/OrderTable'
 import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
 import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
-import { fetchAdminOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders'
+import { fetchAdminOrders, updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders'
 
 function normalizeAdminOrder(raw) {
   if (!raw) return null;
@@ -62,6 +62,12 @@ function normalizeAdminOrder(raw) {
       ];
 
   const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
+  const subtotal = Number(raw.subtotal || totalAmount);
+  const shippingFee = Number(raw.shippingFee || 0);
+  const platformFee = Math.round(totalAmount * 0.05);
+  const netSellerPayout = Math.max(0, totalAmount - platformFee);
+  const upperStatus = String(raw.status || 'PAID').toUpperCase();
+  const escrowLocked = ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(upperStatus) ? 0 : totalAmount;
 
   return {
     id: String(id),
@@ -84,14 +90,19 @@ function normalizeAdminOrder(raw) {
       address: buyerAddress,
     },
     seller: {
-      name: raw.sellerReview?.sellerName || raw.seller?.name || 'Nexus Verified Merchant',
-      tier: 'Diamond Merchant',
+      name: raw.sellerReview?.sellerName || raw.seller?.name || 'Đối tác NEXUS',
+      tier: 'Đối tác Kim Cương',
     },
     items,
     financials: {
+      subtotal,
+      shippingFee,
+      platformFee,
+      netSellerPayout,
       escrowTotal: totalAmount,
+      escrowLocked,
       totalAmount,
-      currency: raw.currency || 'VND',
+      currency: 'VND',
     },
     fulfillment: {
       carrier: raw.carrier?.provider || raw.carrierCode || 'Giao Hàng Nhanh (GHN Express)',
@@ -278,93 +289,78 @@ export default function AdminOrderManagementPage() {
   }
 
   // Escrow Ruling Settlement Handler
-  const handleConfirmEscrowAction = (orderId, actionType) => {
-    setOrders((prev) =>
-      prev.map((ord) => {
-        if (ord.id === orderId) {
-          if (actionType === 'release') {
-            return {
-              ...ord,
-              status: 'DELIVERED',
-              statusLabel: 'Đã giao & Tất toán',
-              statusColor: 'emerald',
-              financials: {
-                ...ord.financials,
-                escrowLocked: 0.0,
-                payoutStatus: 'Đã tất toán & chuyển cho người bán',
-              },
-            }
-          } else if (actionType === 'refund') {
-            return {
-              ...ord,
-              status: 'REFUNDED',
-              statusLabel: 'Đã hoàn tiền cho người mua',
-              statusColor: 'neutral',
-              financials: {
-                ...ord.financials,
-                escrowLocked: 0.0,
-                payoutStatus: 'Đã hoàn 100% về ví người mua',
-              },
-            }
-          } else if (actionType === 'freeze') {
-            return {
-              ...ord,
-              status: 'DISPUTED',
-              statusLabel: 'Tranh chấp / Đóng băng',
-              statusColor: 'rose',
-              financials: {
-                ...ord.financials,
-                payoutStatus: 'Đang đóng băng ký quỹ (Đang điều tra)',
-              },
-            }
-          }
-        }
-        return ord
-      })
-    )
-
-    if (actionType === 'release') {
-      showToast(`Đã giải ngân ký quỹ cho đơn ${orderId}. Tiền đã chuyển cho người bán.`, 'verified')
-    } else if (actionType === 'refund') {
-      showToast(`Đã hoàn tiền đơn ${orderId} cho người mua thành công.`, 'undo')
-    } else {
-      showToast(`Đã đóng băng đơn ${orderId}. Chuyển lên Trung tâm Tranh chấp.`, 'security')
+  const handleConfirmEscrowAction = async (orderId, actionType, adminNote = '') => {
+    const cleanNote = String(adminNote || '').trim()
+    try {
+      if (actionType === 'release') {
+        await updateAdminOrderStatus(
+          orderId,
+          'DELIVERED',
+          cleanNote || 'Admin giải ngân ký quỹ Escrow cho người bán',
+          false
+        )
+        showToast(`Đã giải ngân ký quỹ cho đơn ${orderId}. Tiền đã chuyển cho người bán.`, 'verified')
+      } else if (actionType === 'refund') {
+        await updateAdminOrderStatus(
+          orderId,
+          'REFUNDED',
+          cleanNote || 'Admin hoàn tiền 100% ký quỹ Escrow cho người mua',
+          false
+        )
+        showToast(`Đã hoàn tiền đơn ${orderId} cho người mua thành công.`, 'undo')
+      } else {
+        const currentOrder = orders.find((o) => o.id === orderId)
+        const currentStatus = currentOrder?.status || 'PROCESSING'
+        await updateAdminOrderStatus(
+          orderId,
+          currentStatus,
+          cleanNote || 'Admin đóng băng ký quỹ & khóa trạng thái đơn hàng',
+          false
+        )
+        showToast(`Đã đóng băng đơn ${orderId}. Chuyển lên Trung tâm Tranh chấp.`, 'security')
+      }
+      await loadOrders()
+    } catch (err) {
+      showToast(`Lỗi thực thi phán quyết Escrow: ${err?.message || 'Không thể kết nối máy chủ'}`, 'error')
+      throw err
     }
   }
 
   // Batch actions
-  const handleBatchAction = (type) => {
-    if (type === 'release') {
-      setOrders((prev) =>
-        prev.map((ord) => {
-          if (selectedOrderIds.includes(ord.id)) {
-            return {
-              ...ord,
-              status: 'DELIVERED',
-              statusLabel: 'Đã giao & Tất toán',
-              financials: { ...ord.financials, escrowLocked: 0.0 },
-            }
-          }
-          return ord
-        })
-      )
-      showToast(`Đã giải ngân hàng loạt ký quỹ cho ${selectedOrderIds.length} đơn hàng.`, 'verified')
+  const handleBatchAction = async (type) => {
+    if (selectedOrderIds.length === 0) return
+    const targetIds = [...selectedOrderIds]
+    try {
+      if (type === 'release') {
+        await Promise.all(
+          targetIds.map((id) =>
+            updateAdminOrderStatus(
+              id,
+              'DELIVERED',
+              'Admin giải ngân hàng loạt ký quỹ Escrow cho người bán',
+              false
+            )
+          )
+        )
+        showToast(`Đã giải ngân hàng loạt ký quỹ cho ${targetIds.length} đơn hàng.`, 'verified')
+      } else if (type === 'freeze') {
+        await Promise.all(
+          targetIds.map((id) => {
+            const ord = orders.find((o) => o.id === id)
+            return updateAdminOrderStatus(
+              id,
+              ord?.status || 'PROCESSING',
+              'Admin đóng băng hàng loạt ký quỹ Escrow',
+              false
+            )
+          })
+        )
+        showToast(`Đã đóng băng hàng loạt ký quỹ cho ${targetIds.length} đơn hàng.`, 'ac_unit')
+      }
       setSelectedOrderIds([])
-    } else if (type === 'freeze') {
-      setOrders((prev) =>
-        prev.map((ord) => {
-          if (selectedOrderIds.includes(ord.id)) {
-            return {
-              ...ord,
-              status: 'DISPUTED',
-              statusLabel: 'Tranh chấp / Đóng băng',
-            }
-          }
-          return ord
-        })
-      )
-      showToast(`Đã đóng băng hàng loạt ký quỹ cho ${selectedOrderIds.length} đơn hàng.`, 'ac_unit')
-      setSelectedOrderIds([])
+      await loadOrders()
+    } catch (err) {
+      showToast(`Lỗi xử lý hàng loạt: ${err?.message || 'Vui lòng thử lại sau'}`, 'error')
     }
   }
 

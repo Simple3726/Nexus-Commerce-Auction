@@ -6,23 +6,11 @@ import DisputeToolbar from '../../components/admin/disputes/DisputeToolbar'
 import DisputeTable from '../../components/admin/disputes/DisputeTable'
 import DisputeDetailDrawer from '../../components/admin/disputes/DisputeDetailDrawer'
 import ArbitrateDisputeModal from '../../components/admin/disputes/ArbitrateDisputeModal'
-import { fetchAdminDisputes, arbitrateAdminDispute } from '../../api/adminDisputes'
+import { fetchAdminDisputes, arbitrateAdminDispute, parseDisputeEscrowToVnd } from '../../api/adminDisputes'
+import { formatVND } from '../../utils/currency'
 
 export default function AdminDisputeManagementPage() {
-  const [disputes, setDisputes] = useState(() => {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        const saved = window.localStorage.getItem('nexus_admin_disputes')
-        if (saved) {
-          const parsed = JSON.parse(saved)
-          if (Array.isArray(parsed)) return parsed.filter((d) => !d?.id?.startsWith('DSP-904'))
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return []
-  })
+  const [disputes, setDisputes] = useState([])
 
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
@@ -37,6 +25,7 @@ export default function AdminDisputeManagementPage() {
       setDisputes(Array.isArray(data) ? data : [])
     } catch (err) {
       console.warn('loadDisputes notice:', err)
+      setLoadError(err?.message || 'Không thể tải danh sách khiếu nại từ máy chủ.')
       setDisputes([])
     } finally {
       setIsLoading(false)
@@ -54,6 +43,7 @@ export default function AdminDisputeManagementPage() {
       .catch((err) => {
         console.warn('Initial fetchAdminDisputes notice:', err)
         if (isMounted) {
+          setLoadError(err?.message || 'Không thể tải danh sách khiếu nại từ máy chủ.')
           setDisputes([])
         }
       })
@@ -67,29 +57,16 @@ export default function AdminDisputeManagementPage() {
     }
   }, [])
 
-  // Sync to localStorage
-  useEffect(() => {
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem('nexus_admin_disputes', JSON.stringify(disputes))
-      }
-    } catch {
-      // ignore
-    }
-  }, [disputes])
-
   const metrics = useMemo(() => {
     const count = disputes.length
     const openCount = disputes.filter((d) => d?.status !== 'RESOLVED' && d?.status !== 'CLOSED').length
     const escrowLockedTotal = disputes
       .filter((d) => d?.status !== 'RESOLVED' && d?.status !== 'CLOSED')
       .reduce((sum, d) => {
-        const raw = String(d?.item?.escrowAmount || '0').replace(/[^0-9.]/g, '')
-        return sum + (parseFloat(raw) || 0)
+        const val = d?.item?.escrowAmountValue ?? parseDisputeEscrowToVnd(d?.item?.escrowAmount)
+        return sum + (Number(val) || 0)
       }, 0)
-    const formattedEscrow = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
-      escrowLockedTotal
-    )
+    const formattedEscrow = formatVND(escrowLockedTotal) || '0 đ'
 
     return {
       quickChips: {
@@ -165,7 +142,13 @@ export default function AdminDisputeManagementPage() {
 
       // Status
       if (statusFilter !== 'all') {
-        if (item?.status?.toLowerCase() !== statusFilter.toLowerCase()) {
+        const itemStatus = String(item?.status || '').toLowerCase()
+        const filterVal = statusFilter.toLowerCase()
+        if (filterVal === 'review') {
+          if (itemStatus !== 'review' && itemStatus !== 'under review' && itemStatus !== 'under_review') {
+            return false
+          }
+        } else if (itemStatus !== filterVal) {
           return false
         }
       }
@@ -272,20 +255,24 @@ export default function AdminDisputeManagementPage() {
     if (isSubmittingRuling) return
     setIsSubmittingRuling(true)
     try {
-      await arbitrateAdminDispute({ disputeId, resolutionType, trustPenalty, adminNotes })
+      const updated = await arbitrateAdminDispute({ disputeId, resolutionType, trustPenalty, adminNotes })
       setDisputes((prev) =>
         prev.map((d) => {
           if (d.id === disputeId) {
+            const baseAmount = updated?.item?.escrowAmount || d.item?.escrowAmount || '0 đ'
             return {
               ...d,
-              status: 'RESOLVED',
+              ...(updated || {}),
+              status: updated?.status || 'RESOLVED',
+              resolutionType: updated?.resolutionType || resolutionType,
               item: {
-                ...d.item,
+                ...(d.item || {}),
+                ...(updated?.item || {}),
                 escrowState: resolutionType === 'refund_buyer' ? 'refunded' : 'released',
                 escrowAmount:
                   resolutionType === 'refund_buyer'
-                    ? `${d.item?.escrowAmount || '0 ₫'} (Đã hoàn tiền)`
-                    : `${d.item?.escrowAmount || '0 ₫'} (Đã giải ngân)`,
+                    ? `${baseAmount} (Đã hoàn tiền)`
+                    : `${baseAmount} (Đã giải ngân)`,
               },
             }
           }
@@ -305,23 +292,41 @@ export default function AdminDisputeManagementPage() {
     showToast(`Đã mở giao diện đánh giá điểm uy tín cho ${dispute?.buyer?.name || 'Người mua'} & ${dispute?.seller?.name || 'Người bán'}`)
   }
 
-  const handleOverrideEscrow = (dispute) => {
-    setDisputes((prev) =>
-      prev.map((d) => {
-        if (d.id === dispute?.id) {
-          return {
-            ...d,
-            item: {
-              ...d.item,
-              escrowState: 'released',
-              escrowAmount: `${d.item?.escrowAmount || '0 ₫'} (Đã giải phóng)`,
-            },
-          }
-        }
-        return d
+  const handleOverrideEscrow = async (dispute) => {
+    if (!dispute?.id || isSubmittingRuling) return
+    setIsSubmittingRuling(true)
+    try {
+      const updated = await arbitrateAdminDispute({
+        disputeId: dispute.id,
+        resolutionType: 'release_seller',
+        trustPenalty: '0',
+        adminNotes: 'Admin giải ngân quỹ ký quỹ Escrow thủ công',
       })
-    )
-    showToast(`Đã giải phóng quỹ ký quỹ Escrow thủ công cho #${dispute?.id}`)
+      setDisputes((prev) =>
+        prev.map((d) => {
+          if (d.id === dispute.id) {
+            const baseAmount = updated?.item?.escrowAmount || d.item?.escrowAmount || '0 đ'
+            return {
+              ...d,
+              ...(updated || {}),
+              status: updated?.status || 'RESOLVED',
+              item: {
+                ...(d.item || {}),
+                ...(updated?.item || {}),
+                escrowState: updated?.item?.escrowState || 'released',
+                escrowAmount: `${baseAmount} (Đã giải ngân)`,
+              },
+            }
+          }
+          return d
+        })
+      )
+      showToast(`Đã giải phóng quỹ ký quỹ Escrow cho #${dispute.id}`)
+    } catch (err) {
+      showToast(`Lỗi giải phóng quỹ Escrow: ${err?.message || 'Không thể thực hiện'}`)
+    } finally {
+      setIsSubmittingRuling(false)
+    }
   }
 
   return (
