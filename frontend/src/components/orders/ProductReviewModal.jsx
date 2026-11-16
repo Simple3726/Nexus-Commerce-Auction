@@ -74,11 +74,13 @@ export const ProductReviewModal = ({
     try {
       const payload = {
         orderId: order.id || order.orderNumber,
+        orderItemId: activeProduct?.orderItemId || activeProduct?.id,
         productId: activeProduct?.productId,
         productName: activeProduct?.title,
         rating,
         tags: selectedTags,
         comment: comment.trim(),
+        imageUrls: mediaList,
         media: mediaList,
       };
 

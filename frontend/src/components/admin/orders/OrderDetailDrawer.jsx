@@ -149,7 +149,7 @@ export default function OrderDetailDrawer({
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-amber-700 text-base">admin_panel_settings</span>
                   <h3 className="font-bold text-xs uppercase tracking-wider text-amber-950">
-                    Điều chỉnh trạng thái đơn hàng (Admin Arbitration)
+                    Điều chỉnh trạng thái đơn hàng (Trọng tài Admin)
                   </h3>
                 </div>
                 <span className="text-[10px] text-amber-800 italic">
@@ -229,7 +229,7 @@ export default function OrderDetailDrawer({
                     disabled={updatingStatus}
                     className="px-4 py-2 bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                   >
-                    {updatingStatus ? 'Đang cập nhật...' : 'Áp dụng trạng thái (Admin Override)'}
+                    {updatingStatus ? 'Đang cập nhật...' : 'Áp dụng trạng thái'}
                   </button>
                 </div>
               </form>
@@ -317,12 +317,12 @@ export default function OrderDetailDrawer({
                     className="w-9 h-9 rounded-full object-cover"
                   />
                   <div>
-                    <h5 className="font-bold text-[#1b1c1a]">{order.seller?.name || 'Nexus Verified Merchant'}</h5>
+                    <h5 className="font-bold text-[#1b1c1a]">{order.seller?.name || 'Đối tác NEXUS'}</h5>
                     <p className="text-[10px] text-[#574239]">{order.seller?.email || 'seller@nexus.com'}</p>
                   </div>
                 </div>
                 <div className="pt-2 text-[11px] text-[#574239] space-y-1">
-                  <p><strong>Cấp bậc:</strong> Diamond Merchant</p>
+                  <p><strong>Cấp bậc:</strong> {order.seller?.tier || 'Đối tác Kim Cương'}</p>
                   <p><strong>Đánh giá:</strong> 99.8% Tích cực</p>
                 </div>
               </div>
@@ -368,7 +368,7 @@ export default function OrderDetailDrawer({
                   Vận chuyển &amp; Vận đơn GHN
                 </h3>
                 <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                  {order.fulfillment?.status || 'GHN Sandbox'}
+                  {order.fulfillment?.status || 'Đồng bộ GHN'}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-3 text-[11px]">
@@ -408,7 +408,7 @@ export default function OrderDetailDrawer({
             {/* STATUS HISTORY AUDIT LOG */}
             <div className="p-4 rounded-xl border border-[#efeeea] bg-white space-y-3">
               <h3 className="font-bold text-xs uppercase tracking-wider text-[#574239]">
-                Lịch sử chuyển trạng thái (Audit Trail)
+                Lịch sử chuyển trạng thái
               </h3>
               {Array.isArray(order.statusHistory) && order.statusHistory.length > 0 ? (
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">

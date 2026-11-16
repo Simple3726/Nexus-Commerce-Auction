@@ -37,7 +37,7 @@ const INITIAL_STATS = [
     isCurrency: false,
     unit: 'phiên',
     change: '+0.0%',
-    subtext: '0 phiên đang mở live bidding',
+    subtext: '0 phiên đang mở đấu giá trực tiếp',
     icon: 'gavel',
     iconBg: 'bg-purple-50 text-purple-600 border-purple-100',
     trend: 'neutral',
@@ -114,8 +114,16 @@ export default function AdminDashboard() {
           title: 'Tổng Doanh Thu Sàn (GMV)',
           value: totalGmv,
           isCurrency: true,
-          change: totalOrdersCount > 0 ? `+${totalOrdersCount} đơn` : '+0.0%',
-          subtext: totalOrdersCount > 0 ? `${totalOrdersCount} giao dịch ghi nhận` : 'Chưa có phát sinh kỳ này',
+          change: analytics
+            ? `Hoàn tất ${analytics.completionRate ?? 0}%`
+            : totalOrdersCount > 0
+              ? `+${totalOrdersCount} đơn`
+              : '+0.0%',
+          subtext: analytics
+            ? `Bán lẻ ${formatVND(analytics.directSalesGmv || 0)} • Đấu giá ${formatVND(analytics.auctionGmv || 0)}`
+            : totalOrdersCount > 0
+              ? `${totalOrdersCount} giao dịch ghi nhận`
+              : 'Chưa có phát sinh kỳ này',
           icon: 'payments',
           iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
           trend: totalGmv > 0 ? 'up' : 'neutral',
@@ -126,8 +134,10 @@ export default function AdminDashboard() {
           value: totalOrdersCount,
           isCurrency: false,
           unit: 'đơn',
-          change: `Thành công`,
-          subtext: `${totalOrdersCount} giao dịch sàn`,
+          change: analytics ? `${analytics.completedOrders ?? 0} hoàn tất` : 'Thành công',
+          subtext: analytics
+            ? `Đơn TB: ${formatVND(analytics.averageOrderValue || 0)}`
+            : `${totalOrdersCount} giao dịch sàn`,
           icon: 'shopping_bag',
           iconBg: 'bg-blue-50 text-blue-600 border-blue-100',
           trend: totalOrdersCount > 0 ? 'up' : 'neutral',
@@ -139,7 +149,7 @@ export default function AdminDashboard() {
           isCurrency: false,
           unit: 'phiên',
           change: `${auctions.length} tổng phiên`,
-          subtext: `${activeAuctions.length} phiên đang live bidding`,
+          subtext: `${activeAuctions.length} phiên đang đấu giá trực tiếp`,
           icon: 'gavel',
           iconBg: 'bg-purple-50 text-purple-600 border-purple-100',
           trend: activeAuctions.length > 0 ? 'up' : 'neutral',
@@ -164,9 +174,21 @@ export default function AdminDashboard() {
           recentSource.slice(0, 5).map((o) => ({
             id: o.orderNumber || o.id || 'ORD-000',
             date: o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : 'Gần đây',
-            customer: o.shippingAddress?.fullName || o.buyerName || o.customerName || 'Khách hàng',
-            email: o.shippingAddress?.phone || o.buyerEmail || 'nexus@user.com',
+            customer:
+              o.receiver?.fullName ||
+              o.destination?.recipientName ||
+              o.shippingAddress?.fullName ||
+              o.buyerName ||
+              o.customerName ||
+              'Khách hàng',
+            email:
+              o.receiver?.phone ||
+              o.destination?.phone ||
+              o.shippingAddress?.phone ||
+              o.buyerEmail ||
+              'Khách hàng NEXUS',
             product:
+              o.items?.[0]?.title ||
               o.items?.[0]?.productName ||
               o.items?.[0]?.name ||
               o.productName ||
@@ -238,7 +260,7 @@ export default function AdminDashboard() {
               <span>Tổng Quan Vận Hành Hệ Thống</span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Sync
+                Đồng bộ trực tiếp
               </span>
             </h1>
             <p className="text-xs sm:text-sm text-[#71717A] mt-1">
@@ -547,7 +569,7 @@ export default function AdminDashboard() {
                         </div>
                         <div className="text-right">
                           <span className="text-[10px] text-[#71717A] block">Lượt đặt giá</span>
-                          <span className="font-semibold text-[#18181B]">{auc.totalBids} bids</span>
+                          <span className="font-semibold text-[#18181B]">{auc.totalBids} lượt đặt giá</span>
                         </div>
                       </div>
                     </div>

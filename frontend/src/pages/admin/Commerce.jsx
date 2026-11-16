@@ -1,5 +1,5 @@
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import Icon from '../../components/common/Icon'
@@ -11,20 +11,29 @@ export default function Commerce() {
   const [timeRange, setTimeRange] = useState('30d')
   const [toastMessage, setToastMessage] = useState(null)
   const [analytics, setAnalytics] = useState(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
 
-  useEffect(() => {
-    let isMounted = true
-    fetchAdminOrderAnalytics()
-      .then((res) => {
-        if (isMounted) setAnalytics(res)
-      })
-      .catch((err) => {
-        console.warn('Failed to load admin order analytics:', err)
-      })
-    return () => {
-      isMounted = false
+  const loadAnalytics = useCallback(async () => {
+    setIsRefreshing(true)
+    try {
+      const res = await fetchAdminOrderAnalytics()
+      setAnalytics(res)
+    } catch (err) {
+      console.warn('Failed to load admin order analytics:', err)
+    } finally {
+      setIsRefreshing(false)
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadAnalytics()
+    })
+    return () => {
+      active = false
+    }
+  }, [loadAnalytics, timeRange])
 
   const showToast = (msg) => {
     setToastMessage(msg)
@@ -34,16 +43,27 @@ export default function Commerce() {
   // Commerce summary metrics in VND
   const commerceData = useMemo(() => {
     const totalGmv = analytics?.totalGmv ?? 0
+    const directSalesGmv = analytics?.directSalesGmv ?? 0
+    const auctionGmv = analytics?.auctionGmv ?? 0
+    const channelBase = directSalesGmv + auctionGmv > 0 ? directSalesGmv + auctionGmv : totalGmv
+    const directSharePercent =
+      channelBase > 0 ? Number(((directSalesGmv / channelBase) * 100).toFixed(1)) : 0
+    const auctionSharePercent =
+      channelBase > 0 ? Number(((auctionGmv / channelBase) * 100).toFixed(1)) : 0
+
     return {
       totalGmv,
       growthGmv: totalGmv > 0 ? '+100%' : '0%',
       platformTakeRate: Math.round(totalGmv * 0.05),
       growthTakeRate: totalGmv > 0 ? '5%' : '0%',
       totalOrders: analytics?.totalOrders ?? 0,
+      completedOrders: analytics?.completedOrders ?? 0,
       growthOrders: analytics?.totalOrders > 0 ? `${analytics.completedOrders} hoàn tất` : '0%',
       avgOrderValue: analytics?.averageOrderValue ?? 0,
-      directSalesGmv: analytics?.directSalesGmv ?? 0,
-      auctionGmv: analytics?.auctionGmv ?? 0,
+      directSalesGmv,
+      auctionGmv,
+      directSharePercent,
+      auctionSharePercent,
       escrowLocked: analytics?.escrowLocked ?? 0,
       voucherSavings: 0,
       checkoutConversionRate: analytics?.completionRate ?? 0,
@@ -113,6 +133,16 @@ export default function Commerce() {
               <option value="90d">Quý Này (90 Ngày)</option>
               <option value="ytd">Năm 2026 (YTD)</option>
             </select>
+
+            <button
+              type="button"
+              onClick={loadAnalytics}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#3F3F46] bg-white border border-[#E5E2DA] rounded-xl hover:bg-[#FAF9F5] transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+            >
+              <Icon name="sync" className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>Làm Mới</span>
+            </button>
 
             <button
               type="button"
@@ -190,7 +220,11 @@ export default function Commerce() {
             <div className="text-2xl font-black text-[#E46E2E]">{commerceData.checkoutConversionRate}%</div>
             <div className="mt-2 text-[11px] text-emerald-600 font-medium flex items-center gap-1">
               <Icon name="check_circle" className="size-3.5" />
-              <span>Chưa phát sinh dữ liệu chuyển đổi</span>
+              <span>
+                {commerceData.totalOrders > 0
+                  ? `${commerceData.completedOrders}/${commerceData.totalOrders} đơn hàng đã hoàn tất`
+                  : 'Chưa phát sinh dữ liệu chuyển đổi'}
+              </span>
             </div>
           </div>
         </div>
@@ -280,7 +314,7 @@ export default function Commerce() {
                       <Icon name="shopping_bag" className="size-4 text-blue-600" />
                       <span>Thương Mại Trực Tiếp (Bán lẻ)</span>
                     </span>
-                    <span className="font-bold text-blue-700">0%</span>
+                    <span className="font-bold text-blue-700">{commerceData.directSharePercent}%</span>
                   </div>
                   <div className="mt-1 text-sm font-black text-[#222222]">
                     {formatVND(commerceData.directSalesGmv)}
@@ -294,7 +328,7 @@ export default function Commerce() {
                       <Icon name="gavel" className="size-4 text-purple-600" />
                       <span>Sàn Đấu Giá Trực Tuyến</span>
                     </span>
-                    <span className="font-bold text-purple-700">0%</span>
+                    <span className="font-bold text-purple-700">{commerceData.auctionSharePercent}%</span>
                   </div>
                   <div className="mt-1 text-sm font-black text-[#222222]">
                     {formatVND(commerceData.auctionGmv)}

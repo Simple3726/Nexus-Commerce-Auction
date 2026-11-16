@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatVND } from '../../../utils/currency'
 
 export default function ForceReleaseEscrowModal({
   order,
@@ -12,14 +13,25 @@ export default function ForceReleaseEscrowModal({
 
   if (!isOpen || !order) return null
 
-  const handleConfirm = (e) => {
+  const totalAmount = Number(order.financials?.totalAmount ?? order.financials?.escrowTotal ?? 0)
+  const escrowAmount = Number(order.financials?.escrowLocked ?? totalAmount)
+  const netSellerPayout = Number(
+    order.financials?.netSellerPayout ?? Math.max(0, totalAmount - Math.round(totalAmount * 0.05))
+  )
+
+  const handleConfirm = async (e) => {
     e.preventDefault()
+    if (isSubmitting) return
     setIsSubmitting(true)
-    setTimeout(() => {
-      setIsSubmitting(false)
-      onConfirmAction(order.id, actionType, adminNote)
+    try {
+      await onConfirmAction(order.id, actionType, adminNote.trim())
+      setAdminNote('')
       onClose()
-    }, 400)
+    } catch {
+      // Parent handles error toast; keep dialog open for retry
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -27,7 +39,9 @@ export default function ForceReleaseEscrowModal({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
-        onClick={onClose}
+        onClick={() => {
+          if (!isSubmitting) onClose()
+        }}
       />
 
       <div className="flex min-h-full items-center justify-center p-4">
@@ -40,18 +54,19 @@ export default function ForceReleaseEscrowModal({
               </div>
               <div>
                 <h3 className="font-bold text-base text-[#1b1c1a]">
-                  Escrow Vault Settlement Ruling
+                  Phán Quyết Tất Toán Ký Quỹ Escrow
                 </h3>
                 <p className="text-xs text-[#574239]">
-                  Order {order.orderNumber} • Bound to Smart Contract Ledger
+                  Đơn hàng {order.orderNumber} • Sổ cái Ký quỹ NEXUS
                 </p>
               </div>
             </div>
 
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onClose}
-              className="p-1.5 text-[#574239] hover:text-[#1b1c1a] rounded-lg transition-colors cursor-pointer"
+              className="p-1.5 text-[#574239] hover:text-[#1b1c1a] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[20px]">close</span>
             </button>
@@ -62,21 +77,21 @@ export default function ForceReleaseEscrowModal({
             <div className="bg-[#faf9f5] p-4 rounded-xl border border-[#e3e2df] flex items-center justify-between">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#574239]">
-                  Total Escrow Bonded
+                  Tổng Tiền Ký Quỹ Bảo Chứng
                 </span>
                 <p className="text-xl font-bold text-[#1b1c1a]">
-                  ${order.financials?.escrowLocked?.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  {formatVND(escrowAmount) || '0 đ'}
                 </p>
               </div>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-                100% Secured
+                Bảo vệ 100%
               </span>
             </div>
 
             {/* Action Selection */}
             <div className="space-y-2">
               <label className="block text-xs font-bold text-[#1b1c1a]">
-                Select Arbitration / Escrow Action:
+                Chọn hình thức phân xử / tất toán Escrow:
               </label>
               <div className="grid grid-cols-1 gap-2">
                 {/* Release to Seller */}
@@ -97,10 +112,10 @@ export default function ForceReleaseEscrowModal({
                   />
                   <div className="text-xs">
                     <span className="font-bold text-[#1b1c1a] block">
-                      Release Payout to Seller (Vintage Vault Ltd)
+                      Giải ngân thanh toán cho Người bán ({order.seller?.name || 'Người bán'})
                     </span>
                     <span className="text-[#574239]">
-                      Transfers ${order.financials?.netSellerPayout?.toFixed(2)} to seller's settlement account. Deducts platform fee.
+                      Chuyển {formatVND(netSellerPayout) || '0 đ'} vào ví người bán (đã khấu trừ 5% phí sàn).
                     </span>
                   </div>
                 </label>
@@ -123,10 +138,10 @@ export default function ForceReleaseEscrowModal({
                   />
                   <div className="text-xs">
                     <span className="font-bold text-[#1b1c1a] block">
-                      Full Refund to Buyer ({order.buyer?.name})
+                      Hoàn tiền 100% cho Người mua ({order.buyer?.name || 'Người mua'})
                     </span>
                     <span className="text-[#574239]">
-                      Reverses the transaction and credits 100% of ${order.financials?.totalAmount?.toFixed(2)} back to buyer wallet.
+                      Đảo ngược giao dịch và hoàn lại 100% ({formatVND(totalAmount) || '0 đ'}) về ví người mua.
                     </span>
                   </div>
                 </label>
@@ -149,10 +164,10 @@ export default function ForceReleaseEscrowModal({
                   />
                   <div className="text-xs">
                     <span className="font-bold text-rose-800 block">
-                      Freeze Escrow &amp; Open Dispute Investigation
+                      Đóng băng ký quỹ &amp; Mở điều tra tranh chấp
                     </span>
                     <span className="text-[#574239]">
-                      Locks funds in vault. Escalates case to Trust &amp; Safety Dispute Tribunal.
+                      Khóa trạng thái đơn hàng và tạm giữ tiền ký quỹ để trọng tài Admin xác minh thêm.
                     </span>
                   </div>
                 </label>
@@ -162,14 +177,14 @@ export default function ForceReleaseEscrowModal({
             {/* Admin Audit Reason Note */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-[#1b1c1a]">
-                Administrative Reason &amp; Audit Trail Note (Required):
+                Lý do thực hiện &amp; Ghi chú đối soát (Bắt buộc):
               </label>
               <textarea
                 value={adminNote}
                 onChange={(e) => setAdminNote(e.target.value)}
                 rows={3}
                 required
-                placeholder="e.g. Carrier verified delivery signoff; buyer confirmed satisfaction within SLA window."
+                placeholder="VD: Đã đối soát biên bản giao nhận của GHN; người mua xác nhận đã nhận đủ hàng."
                 className="w-full p-2.5 text-xs text-[#1b1c1a] bg-[#faf9f5] border border-[#e3e2df] rounded-xl focus:outline-none focus:border-purple-600 focus:bg-white transition-colors"
               />
             </div>
@@ -178,17 +193,18 @@ export default function ForceReleaseEscrowModal({
             <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#efeeea]">
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-[#574239] hover:bg-[#faf9f5] rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-[#574239] hover:bg-[#faf9f5] rounded-xl transition-colors cursor-pointer disabled:opacity-50"
               >
-                Cancel
+                Hủy
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting || !adminNote.trim()}
                 className="px-4 py-2 text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors shadow-xs cursor-pointer"
               >
-                {isSubmitting ? 'Executing Smart Settlement...' : 'Confirm Escrow Ruling'}
+                {isSubmitting ? 'Đang thực thi tất toán...' : 'Xác Nhận Phán Quyết'}
               </button>
             </div>
           </form>

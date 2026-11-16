@@ -92,10 +92,15 @@ function loadStoredNotifications(userId) {
 export function NotificationProvider({ children }) {
   const [activeUserId, setActiveUserId] = useState(() => getCurrentUserId())
   const [notifications, setNotifications] = useState(() => loadStoredNotifications(getCurrentUserId()))
+  const [serverUnreadCount, setServerUnreadCount] = useState(null)
 
   const unreadCount = useMemo(() => {
-    return notifications.filter((n) => !n.isRead).length
-  }, [notifications])
+    const localUnread = notifications.filter((n) => !n.isRead).length
+    if (serverUnreadCount !== null) {
+      return notifications.length > 0 ? Math.max(localUnread, serverUnreadCount) : serverUnreadCount
+    }
+    return localUnread
+  }, [notifications, serverUnreadCount])
 
   const [loading, setLoading] = useState(false)
   const [isConnected, setIsConnected] = useState(false)
@@ -104,10 +109,15 @@ export function NotificationProvider({ children }) {
   const stompClientRef = useRef(null)
   const toastTimerRef = useRef(null)
   const activeUserIdRef = useRef(activeUserId)
+  const notificationsRef = useRef(notifications)
 
   useEffect(() => {
     activeUserIdRef.current = activeUserId
   }, [activeUserId])
+
+  useEffect(() => {
+    notificationsRef.current = notifications
+  }, [notifications])
 
   // Keep active user in sync with authentication state changes
   useEffect(() => {
@@ -116,6 +126,7 @@ export function NotificationProvider({ children }) {
       if (newUserId !== activeUserIdRef.current) {
         activeUserIdRef.current = newUserId
         setActiveUserId(newUserId)
+        setServerUnreadCount(null)
         const reloaded = loadStoredNotifications(newUserId)
         setNotifications(reloaded)
       }
@@ -147,12 +158,25 @@ export function NotificationProvider({ children }) {
   // Fetch unread count from backend API if available
   const fetchUnreadCount = useCallback(async () => {
     const token = getAccessToken()
-    if (!token) return
+    if (!token) {
+      setServerUnreadCount(0)
+      return 0
+    }
     try {
-      await notificationApi.getUnreadCount()
+      const res = await notificationApi.getUnreadCount()
+      const countVal =
+        res?.unreadCount ??
+        res?.data?.unreadCount ??
+        (typeof res === 'number' ? res : null)
+      if (countVal !== null && countVal !== undefined && Number.isFinite(Number(countVal))) {
+        const parsed = Math.max(0, Number(countVal))
+        setServerUnreadCount(parsed)
+        return parsed
+      }
     } catch {
       // ignore in offline / local development mode
     }
+    return null
   }, [])
 
   // Dismiss current floating toast
@@ -234,9 +258,14 @@ export function NotificationProvider({ children }) {
     } catch {
       // fallback locally
     }
+    const target = (notificationsRef.current || []).find((n) => n.id === id)
+    const shouldDecrement = Boolean(target && !target.isRead)
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n))
     )
+    if (shouldDecrement) {
+      setServerUnreadCount((prev) => (prev !== null ? Math.max(0, prev - 1) : prev))
+    }
   }, [])
 
   // Mark all notifications as read
@@ -249,14 +278,20 @@ export function NotificationProvider({ children }) {
     setNotifications((prev) =>
       prev.map((n) => ({ ...n, isRead: true, readAt: new Date().toISOString() }))
     )
+    setServerUnreadCount(0)
   }, [])
 
   // Delete a single notification (calls Backend API + persists deleted ID locally)
   const deleteNotification = useCallback(async (id) => {
     if (!id) return
     const currentUid = activeUserIdRef.current
+    const target = (notificationsRef.current || []).find((n) => String(n.id) === String(id))
+    const shouldDecrement = Boolean(target && !target.isRead)
     addDeletedIds([id], currentUid)
     setNotifications((prev) => prev.filter((n) => String(n.id) !== String(id)))
+    if (shouldDecrement) {
+      setServerUnreadCount((prev) => (prev !== null ? Math.max(0, prev - 1) : prev))
+    }
     try {
       await notificationApi.deleteNotification(id)
     } catch (err) {
@@ -306,6 +341,9 @@ export function NotificationProvider({ children }) {
         meta: notif.meta || {},
       })
       setNotifications((prev) => [formatted, ...prev])
+      if (!formatted.isRead) {
+        setServerUnreadCount((prev) => (prev !== null ? prev + 1 : prev))
+      }
       if (!notif.silent) {
         showToast(formatted)
       }
@@ -366,6 +404,9 @@ export function NotificationProvider({ children }) {
             }
             const normalized = normalizeNotification({ ...body, userId: body.userId || currentUid })
             setNotifications((prev) => [normalized, ...prev])
+            if (!normalized.isRead) {
+              setServerUnreadCount((prev) => (prev !== null ? prev + 1 : prev))
+            }
             showToast(normalized)
           } catch (e) {
             console.error('Failed to parse incoming WS notification:', e)
@@ -383,6 +424,9 @@ export function NotificationProvider({ children }) {
                 scope: 'ADMIN',
               })
               setNotifications((prev) => [normalized, ...prev])
+              if (!normalized.isRead) {
+                setServerUnreadCount((prev) => (prev !== null ? prev + 1 : prev))
+              }
               showToast(normalized)
             } catch (e) {
               console.error('Failed to parse incoming admin WS notification:', e)

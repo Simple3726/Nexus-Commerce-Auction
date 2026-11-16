@@ -59,10 +59,10 @@ export default function DisputeToolbar({
             className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:border-[#E46E2E] cursor-pointer"
           >
             <option value="all">Trạng thái: Tất cả</option>
-            <option value="open">Đang mở (Open)</option>
-            <option value="review">Đang xem xét (Under Review)</option>
-            <option value="resolved">Đã giải quyết (Resolved)</option>
-            <option value="closed">Đã đóng (Closed)</option>
+            <option value="open">Đang mở</option>
+            <option value="review">Đang xem xét</option>
+            <option value="resolved">Đã giải quyết</option>
+            <option value="closed">Đã đóng</option>
           </select>
           <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#434343] text-[16px] pointer-events-none">
             expand_more

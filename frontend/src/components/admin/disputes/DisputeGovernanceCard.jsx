@@ -9,19 +9,17 @@ export default function DisputeGovernanceCard({ onOpenPolicy, onOpenAuditLog }) 
           <div className="flex flex-col gap-1 max-w-3xl">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#222222]">
-                NEXUS ARBITRATION &amp; TRANSACTIONAL ESCROW GOVERNANCE
+                QUY CHẾ TRỌNG TÀI &amp; QUẢN TRỊ KÝ QUỸ ESCROW NEXUS
               </span>
               <span className="text-[10px] font-mono font-semibold bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] px-1.5 py-0.5 rounded">
                 DISP-SLA-V3
               </span>
             </div>
             <p className="text-xs text-[#434343] leading-relaxed">
-              All active buyer-seller disputes initiate automatic multi-party escrow
-              locking. Both parties retain a 48-hour evidentiary window to upload
-              certified inspection manifests, tracking verification logs, or
-              counter-claims. Nexus Trust &amp; Safety holds ultimate administrative
-              discretion for fund releases or chargeback settlements under
-              cryptographic audit standards.
+              Mọi khiếu nại phát sinh giữa người mua và người bán đều tự động kích hoạt chế độ
+              khóa ký quỹ bảo chứng Escrow đa bên. Hai bên có thời hạn 48 giờ để cung cấp
+              biên bản giám định, nhật ký vận chuyển hoặc bằng chứng phản hồi. Bộ phận An toàn
+              Giao dịch NEXUS giữ quyền phân xử cuối cùng việc giải ngân hoặc hoàn tiền theo tiêu chuẩn kiểm toán.
             </p>
           </div>
         </div>
@@ -31,7 +29,7 @@ export default function DisputeGovernanceCard({ onOpenPolicy, onOpenAuditLog }) 
             onClick={onOpenPolicy}
             className="px-3.5 py-2 border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] text-xs font-medium rounded-lg transition-colors cursor-pointer"
           >
-            View Escalation SLA Policy
+            Xem chính sách SLA
           </button>
           <button
             type="button"
@@ -41,7 +39,7 @@ export default function DisputeGovernanceCard({ onOpenPolicy, onOpenAuditLog }) 
             <span className="material-symbols-outlined text-[16px]">
               security_update_good
             </span>
-            <span>Escrow Audit Log</span>
+            <span>Nhật ký kiểm toán Escrow</span>
           </button>
         </div>
       </div>

@@ -138,17 +138,21 @@ function toNumber(value, fallback = 0) {
  */
 export function normalizeOrderItem(raw = {}, index = 0) {
   const productId = raw.productId || raw.product_id || null
+  const orderItemId = raw.orderItemId || raw.order_item_id || raw.id || null
+  const productName = raw.productName || raw.product_name || raw.title || 'Sản phẩm'
   const quantity = Math.max(1, toNumber(raw.quantity, 1))
   const unitPrice = toNumber(raw.unitPrice ?? raw.unit_price)
   const discountAmount = toNumber(raw.discountAmount ?? raw.discount_amount)
   const subtotal = raw.subtotal != null ? toNumber(raw.subtotal) : unitPrice * quantity - discountAmount
 
   return {
-    id: raw.orderItemId || raw.order_item_id || `${productId || 'item'}-${index}`,
+    id: orderItemId || `${productId || 'item'}-${index}`,
+    orderItemId,
     productId,
     skuCode: raw.skuCode || raw.sku_code || '',
     sellerId: raw.sellerId || raw.seller_id || null,
-    title: raw.productName || raw.product_name || 'Sản phẩm',
+    title: productName,
+    productName,
     variantName: raw.variantName || raw.variant_name || '',
     image: raw.productImageUrl || raw.product_image_url || null,
     quantity,
@@ -1173,36 +1177,18 @@ export async function updateAdminOrderStatus(orderId, status, note = '', resumeC
 export async function requestOrderRefund(orderId, payload = {}) {
   if (!orderId) throw new Error('Order ID is required')
   const cleanId = String(orderId).replace(/^#/, '')
-  try {
-    const res = await request(`/orders/${cleanId}/refund`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-    return res?.data || res
-  } catch {
-    // Graceful fallback to client-side refund store
-    const refundTicket = {
-      ticketId: `REF-${Math.floor(100000 + Math.random() * 900000)}`,
-      orderId: cleanId,
-      status: 'PENDING_REVIEW',
-      reason: payload.reason || 'Yêu cầu đổi trả trong 7 ngày',
+  const res = await request(`/orders/${cleanId}/refund`, {
+    method: 'POST',
+    body: JSON.stringify({
+      reason: payload.reason || 'Yêu cầu đổi trả / hoàn tiền trong 7 ngày',
       description: payload.description || '',
       refundMethod: payload.refundMethod || 'NEXUS_ESCROW_WALLET',
+      items: Array.isArray(payload.items) ? payload.items : [],
       bankDetails: payload.bankDetails || null,
-      items: payload.items || [],
-      requestedAt: new Date().toISOString(),
-      message: 'Yêu cầu đổi trả & hoàn tiền đã được tiếp nhận thành công. Bộ phận bảo chứng NEXUS sẽ phản hồi trong 24h làm việc.',
-    }
-    try {
-      const key = 'nexus_order_refunds'
-      const existing = JSON.parse(localStorage.getItem(key) || '[]')
-      existing.push(refundTicket)
-      localStorage.setItem(key, JSON.stringify(existing))
-    } catch {
-      // ignore
-    }
-    return refundTicket
-  }
+      proofPhotos: Array.isArray(payload.proofPhotos) ? payload.proofPhotos : [],
+    }),
+  })
+  return res?.data || res
 }
 
 /**
@@ -1210,29 +1196,35 @@ export async function requestOrderRefund(orderId, payload = {}) {
  * Endpoints: POST /api/v1/reviews
  */
 export async function submitProductReview(payload = {}) {
-  try {
-    const res = await request('/reviews', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-    return res?.data || res
-  } catch {
-    const reviewRecord = {
-      reviewId: `REV-${Math.floor(100000 + Math.random() * 900000)}`,
-      ...payload,
-      createdAt: new Date().toISOString(),
-      verifiedBuyer: true,
-      status: 'PUBLISHED',
-      message: 'Cảm ơn bạn đã gửi đánh giá! Đánh giá đã được ghi nhận trên hồ sơ sản phẩm.',
-    }
-    try {
-      const key = 'nexus_product_reviews'
-      const existing = JSON.parse(localStorage.getItem(key) || '[]')
-      existing.push(reviewRecord)
-      localStorage.setItem(key, JSON.stringify(existing))
-    } catch {
-      // ignore
-    }
-    return reviewRecord
+  const orderItemId =
+    payload.orderItemId || payload.order_item_id || payload.itemId || payload.id
+  if (!orderItemId) {
+    throw new Error('Thiếu mã sản phẩm trong đơn hàng (orderItemId) để gửi đánh giá.')
   }
+  const rating = Math.min(5, Math.max(1, Number(payload.rating) || 5))
+  const tagsPrefix =
+    Array.isArray(payload.tags) && payload.tags.length > 0
+      ? `[${payload.tags.join(', ')}] `
+      : ''
+  const rawComment = String(payload.comment || '').trim()
+  const comment = (tagsPrefix + rawComment).trim().slice(0, 2000)
+  const rawImages = Array.isArray(payload.imageUrls)
+    ? payload.imageUrls
+    : Array.isArray(payload.media)
+      ? payload.media
+      : []
+  const imageUrls = rawImages
+    .filter((u) => typeof u === 'string' && u.trim())
+    .slice(0, 5)
+
+  const res = await request('/reviews', {
+    method: 'POST',
+    body: JSON.stringify({
+      orderItemId,
+      rating,
+      comment,
+      imageUrls,
+    }),
+  })
+  return res?.data || res
 }

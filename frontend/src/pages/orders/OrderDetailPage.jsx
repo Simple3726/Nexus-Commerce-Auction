@@ -407,7 +407,9 @@ export const OrderDetailPage = ({ orderId }) => {
               onClose={() => setIsReviewOpen(false)}
               order={order}
               onSubmitSuccess={() => {
+                dispatch(invalidateOrdersCache());
                 showToast('Đánh giá sản phẩm đã được gửi thành công!');
+                reloadDetail();
               }}
             />
 
@@ -417,7 +419,9 @@ export const OrderDetailPage = ({ orderId }) => {
               onClose={() => setIsRefundOpen(false)}
               order={order}
               onSubmitSuccess={() => {
+                dispatch(invalidateOrdersCache());
                 showToast('Hồ sơ yêu cầu đổi trả / hoàn tiền đã được tiếp nhận!');
+                reloadDetail();
               }}
             />
           </>
