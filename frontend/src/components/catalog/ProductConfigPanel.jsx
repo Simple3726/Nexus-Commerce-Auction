@@ -404,13 +404,26 @@ export const ProductConfigPanel = ({
     return null;
   }, [hasOutOfStockFlag, selectedVariantStock, productStock]);
 
+  const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
+
   // Real-time fulfillment inventory tracking
-  const [inventory, setInventory] = useState({
+  const [inventoryState, setInventoryState] = useState({
+    targetKey: null,
     quantity_available: effectiveStock,
     warehouse: product?.warehouse || null,
     status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
     loading: false,
   });
+
+  const inventory =
+    inventoryState.targetKey === targetKey
+      ? inventoryState
+      : {
+          quantity_available: effectiveStock,
+          warehouse: product?.warehouse || null,
+          status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+          loading: false,
+        };
 
   const isCatalogOutOfStock = Boolean(
     hasOutOfStockFlag ||
@@ -449,15 +462,7 @@ export const ProductConfigPanel = ({
 
   useEffect(() => {
     let isMounted = true;
-    const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
     if (!targetKey) return;
-
-    setInventory({
-      quantity_available: effectiveStock,
-      warehouse: product?.warehouse || null,
-      status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
-      loading: false,
-    });
 
     const fetchInventory = async () => {
       try {
@@ -466,7 +471,8 @@ export const ProductConfigPanel = ({
           const fetchedStock = res?.quantity_available !== undefined && res?.quantity_available !== null
             ? Number(res.quantity_available)
             : effectiveStock;
-          setInventory({
+          setInventoryState({
+            targetKey,
             quantity_available: fetchedStock,
             warehouse: res?.warehouse || product?.warehouse || null,
             status: res?.status || (fetchedStock === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
@@ -475,7 +481,8 @@ export const ProductConfigPanel = ({
         }
       } catch {
         if (isMounted) {
-          setInventory({
+          setInventoryState({
+            targetKey,
             quantity_available: effectiveStock,
             warehouse: product?.warehouse || null,
             status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
@@ -490,7 +497,7 @@ export const ProductConfigPanel = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedVariant?.id, selectedVariant?.sku, effectiveStock, product?.id, product?.sku, product?.warehouse]);
+  }, [targetKey, effectiveStock, product?.warehouse]);
 
 
 
