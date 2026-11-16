@@ -336,12 +336,12 @@ export const CartItemsList = ({
 
                         <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] overflow-hidden shrink-0 relative">
                           <img
-                            src={item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                            src={item.thumbnail || '/placeholder-product.svg'}
                             alt={item.name}
                             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                             onError={(e) => {
-                              const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
-                              if (e.target.src !== placeholder) {
+                              const placeholder = '/placeholder-product.svg';
+                              if (!e.target.src.endsWith(placeholder)) {
                                 e.target.src = placeholder;
                               }
                             }}

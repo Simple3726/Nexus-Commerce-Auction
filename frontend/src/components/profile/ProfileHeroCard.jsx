@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { DEFAULT_USER_AVATAR, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
+import { uploadAvatarImage } from '../../api/media';
 import {
   Card,
   CardContent,
@@ -292,19 +293,24 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
 
     setIsProcessing(true);
     try {
-      const finalAvatar = await exportTransformedImage();
+      let finalAvatar = await exportTransformedImage();
+
+      // Upload local/cropped data:image/* to Object Storage (MinIO/S3) instead of storing base64 in DB
+      if (typeof finalAvatar === 'string' && finalAvatar.startsWith('data:image/')) {
+        const blob = await (await fetch(finalAvatar)).blob();
+        const uploaded = await uploadAvatarImage(blob, 'avatar.jpg');
+        finalAvatar = uploaded.url;
+      }
+
       if (onAvatarUpdate) {
         await onAvatarUpdate(finalAvatar);
       }
       showToast('Cập nhật ảnh đại diện thành công!');
-    } catch {
-      if (onAvatarUpdate) {
-        onAvatarUpdate(tempAvatar);
-      }
-      showToast('Cập nhật ảnh đại diện thành công!');
+      setIsModalOpen(false);
+    } catch (err) {
+      showToast(err?.message || 'Không thể tải ảnh đại diện lên máy chủ lưu trữ. Vui lòng thử lại!');
     } finally {
       setIsProcessing(false);
-      setIsModalOpen(false);
     }
   };
 

@@ -259,8 +259,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
           src={currentHeroUrl}
           alt={currentHeroAlt}
           onError={(e) => {
-            const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80';
-            if (e.target.src !== placeholder) {
+            const placeholder = '/placeholder-product.svg';
+            if (!e.target.src.endsWith(placeholder)) {
               e.target.src = placeholder;
             }
           }}
@@ -311,8 +311,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
                     src={img.url}
                     alt={img.alt}
                     onError={(e) => {
-                      const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80';
-                      if (e.target.src !== placeholder) {
+                      const placeholder = '/placeholder-product.svg';
+                      if (!e.target.src.endsWith(placeholder)) {
                         e.target.src = placeholder;
                       }
                     }}
