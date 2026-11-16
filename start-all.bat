@@ -1,8 +1,8 @@
 @echo off
 echo ===================================================
-echo [1/3] Kiem tra Ha tang Database ^& Redis (Docker)...
+echo [1/3] Kiem tra Ha tang Database, Redis ^& API Gateway (:8080)...
 echo ===================================================
-docker compose -f infra/docker-compose.local.yml up -d
+docker compose -f infra/docker-compose.local.yml up -d --build
 
 echo ===================================================
 echo [2/3] Khoi dong 6 Microservices Backend...
