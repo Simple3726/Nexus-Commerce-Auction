@@ -36,7 +36,7 @@ const parseTimeRemaining = (endTimestampMs, nowMs) => {
     hours: String(hours).padStart(2, '0'),
     minutes: String(minutes).padStart(2, '0'),
     seconds: String(seconds).padStart(2, '0'),
-    isUrgent: totalSeconds <= 30,
+    isUrgent: totalSeconds <= 60,
   };
 };
 
@@ -199,14 +199,14 @@ export const LiveBiddingCockpit = ({
                     {auction?.maxExtensions ? `/${auction.maxExtensions}` : ''}).{' '}
                   </span>
                 )}
-                Phiên vừa được tự động gia hạn thêm 5 phút.
+                Phiên vừa được tự động gia hạn thêm 60 giây.
               </span>
             </div>
           )}
 
           {!isExtended && timeLeft.isUrgent && !isEnded && (
             <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-xs text-amber-900">
-              <strong>30 giây quyết định:</strong> Mọi lượt đặt giá mới sẽ tự động gia hạn thêm 5 phút (tối đa 2 lần).
+              <strong>60 giây quyết định:</strong> Mọi lượt đặt giá mới sẽ tự động gia hạn thêm 60 giây.
             </div>
           )}
 
@@ -214,7 +214,7 @@ export const LiveBiddingCockpit = ({
             <p className="text-[11px] text-secondary flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[14px] text-brand">shield</span>
               <span>
-                <strong>Bảo vệ chống giật thầu phút chót:</strong> Tự động cộng 5 phút khi có giá mới trong 30 giây cuối (tối đa 2 lần).
+                <strong>Bảo vệ chống giật thầu phút chót:</strong> Tự động cộng 60s khi có giá mới ở phút cuối.
               </span>
             </p>
           )}
