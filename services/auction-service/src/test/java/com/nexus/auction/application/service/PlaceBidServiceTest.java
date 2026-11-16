@@ -232,12 +232,12 @@ class PlaceBidServiceTest {
     }
 
     @Test
-    void br10_placeBidInLast5Minutes_publishesAuctionExtendedEvent() {
+    void br10_placeBidInLast30Seconds_publishesAuctionExtendedEvent() {
         UUID auctionId = UUID.randomUUID();
         UUID sellerId = UUID.randomUUID();
         UUID bidderId = UUID.randomUUID();
 
-        // Auction ends in 3 minutes -> triggers Anti-Sniping (+5 minutes)
+        // Auction ends in 20 seconds -> triggers Anti-Sniping (+5 minutes)
         Auction endingSoon = new Auction(
                 auctionId,
                 sellerId,
@@ -247,7 +247,7 @@ class PlaceBidServiceTest {
                 new BigDecimal("100"),
                 null,
                 now.minus(Duration.ofHours(1)),
-                now.plus(Duration.ofMinutes(3)),
+                now.plus(Duration.ofSeconds(20)),
                 0
         );
 
