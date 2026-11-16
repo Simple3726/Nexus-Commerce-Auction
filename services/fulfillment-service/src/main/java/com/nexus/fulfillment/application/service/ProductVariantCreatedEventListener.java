@@ -30,8 +30,8 @@ public class ProductVariantCreatedEventListener {
     public static final String MOVEMENT_TYPE_INITIAL_STOCK = "INITIAL_STOCK";
     public static final String MOVEMENT_TYPE_ADJUSTMENT = "STOCK_ADJUSTMENT";
     public static final String REFERENCE_TYPE_PRODUCT_VARIANT = "PRODUCT_VARIANT";
-    public static final String DEFAULT_WAREHOUSE_CODE = "DEFAULT-WH";
-    public static final String DEFAULT_WAREHOUSE_NAME = "Default Fulfillment Warehouse";
+    public static final String DEFAULT_WAREHOUSE_CODE = "WH_001";
+    public static final String DEFAULT_WAREHOUSE_NAME = "Nexus Main Warehouse";
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
