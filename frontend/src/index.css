@@ -86,6 +86,13 @@ textarea,
   font-family: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
+.seller-products-nimbus,
+.seller-products-nimbus *,
+.seller-products-nimbus *::before,
+.seller-products-nimbus *::after {
+  font-family: 'Nimbus Sans', 'NimbusSans', 'Nimbus Sans L', sans-serif;
+}
+
 @theme {
   --font-sans: 'Plus Jakarta Sans', 'Inter', 'Nimbus Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-nimbus: 'Nimbus Sans', 'Plus Jakarta Sans', 'Inter', 'Helvetica Neue', Arial, sans-serif;

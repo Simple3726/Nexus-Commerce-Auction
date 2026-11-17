@@ -619,7 +619,35 @@ export async function getSellerProducts(params = {}) {
     return sellerProductsState
   }
 
-  const mapped = items.map((p) => {
+  let allRawItems = items
+  const totalPages = Number(
+    res?.data?.pagination?.totalPages ??
+      res?.data?.pagination?.total_pages ??
+      res?.pagination?.totalPages ??
+      res?.pagination?.total_pages ??
+      1
+  )
+  if (params.page === undefined && totalPages > 1) {
+    const pageLimit = params.limit || 50
+    const restPromises = []
+    for (let p = 2; p <= totalPages; p += 1) {
+      const nextParams = new URLSearchParams(queryParams)
+      nextParams.set('page', String(p))
+      nextParams.set('limit', String(pageLimit))
+      restPromises.push(
+        request(`/seller/products?${nextParams.toString()}`, { method: 'GET' })
+          .then((r) => r?.data?.items || r?.items || r?.data || [])
+          .catch(() => [])
+      )
+    }
+    const restPages = await Promise.all(restPromises)
+    allRawItems = [
+      ...items,
+      ...restPages.flatMap((pageItems) => (Array.isArray(pageItems) ? pageItems : [])),
+    ]
+  }
+
+  const mapped = allRawItems.map((p) => {
     const displayPriceNum = Number(p.display_price ?? p.displayPrice ?? p.price ?? 0)
     const cached = typeof window !== 'undefined' ? getProductPricingCache(p.id) : null
     const { pricingMeta: imgPricingMeta } = extractVariantImagesFromProductImages(p.images || [])

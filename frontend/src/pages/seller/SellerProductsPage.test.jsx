@@ -157,7 +157,7 @@ describe('SellerProductsPage', () => {
     ).toBeGreaterThan(0)
   })
 
-  it('opens delete confirmation modal and confirms product deletion', () => {
+  it('opens delete confirmation modal and confirms product deletion', async () => {
     render(<SellerProductsPage />)
 
     // Find delete button
@@ -167,8 +167,8 @@ describe('SellerProductsPage', () => {
     // Click delete on first product
     fireEvent.click(deleteButtons[0])
 
-    // Modal should appear
-    expect(screen.getByText('Xác nhận xóa sản phẩm?')).toBeInTheDocument()
+    // Modal should appear (lazy-loaded)
+    expect(await screen.findByText('Xác nhận xóa sản phẩm?')).toBeInTheDocument()
     expect(screen.getByText('Xác nhận xóa')).toBeInTheDocument()
 
     // Confirm deletion
@@ -215,7 +215,7 @@ describe('SellerProductsPage', () => {
     expect(screen.queryByText(/Biến thể của/i)).not.toBeInTheDocument()
   })
 
-  it('opens manage variants modal when clicking tune icon button', () => {
+  it('opens manage variants modal when clicking tune icon button', async () => {
     render(<SellerProductsPage />)
 
     const manageButtons = screen.getAllByTitle('Quản lý biến thể')
@@ -223,7 +223,7 @@ describe('SellerProductsPage', () => {
 
     fireEvent.click(manageButtons[0])
 
-    expect(screen.getByText('Quản lý biến thể sản phẩm')).toBeInTheDocument()
+    expect(await screen.findByText('Quản lý biến thể sản phẩm')).toBeInTheDocument()
     expect(screen.getByText('Thêm biến thể mới')).toBeInTheDocument()
   })
 })
