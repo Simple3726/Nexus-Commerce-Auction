@@ -21,6 +21,6 @@
     </div>
 
     <p style="text-align: center; margin-top: 26px;">
-        <a href="http://localhost:5173" class="button">Explore Nexus Now</a>
+        <a th:href="${frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173'}" class="button">Explore Nexus Now</a>
     </p>
 </div>

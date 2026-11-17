@@ -5,7 +5,7 @@ import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
 import { getProductVariants } from '../../../api/seller/products'
 import { getProductReviewSummary, formatRatingNoRound } from '../../../api/reviews'
-import { isUuid } from '../../../utils/productSlug'
+import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
 
 const ManageVariantsModal = lazy(() =>
   import('./ManageVariantsModal').then((m) => ({
@@ -607,7 +607,7 @@ export function ProductsTable({
                             if (onEditProduct) {
                               onEditProduct(product)
                             } else {
-                              navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+                              navigate(toSellerEditProductPath(product))
                             }
                           }}
                           aria-label={`Chỉnh sửa sản phẩm ${product.name}`}

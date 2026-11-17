@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { formatVND } from '../../../utils/currency';
 import { addToCart } from '../../../utils/cart';
 import { toProductPath } from '../../../utils/productSlug';
-import { canBuyerCancelOrder } from '../../../api/orders';
+import { canBuyerCancelOrder, canBuyerRequestRefund, canBuyerReviewOrder } from '../../../api/orders';
 import { CENTRAL_WAREHOUSE } from '../../../api/shipping';
 import { ProductReviewModal } from '../ProductReviewModal';
 import { OrderRefundReturnModal } from '../OrderRefundReturnModal';
@@ -331,31 +331,31 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
             <span>Mua lại</span>
           </Button>
 
-          {/* 7-Day Actions: Đánh giá & Yêu cầu hoàn tiền */}
-          {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsReviewOpen(true)}
-                className="gap-1 bg-white hover:bg-amber-50/50 text-amber-800 border-amber-300 shadow-2xs font-bold"
-                title="Đánh giá chất lượng sản phẩm trong vòng 7 ngày"
-              >
-                <span className="material-symbols-outlined text-[16px] text-amber-500 fill-icon">star</span>
-                <span>Đánh giá</span>
-              </Button>
+          {/* 7-Day Actions: Đánh giá (chỉ khi đã giao thành công) & Yêu cầu hoàn tiền */}
+          {canBuyerReviewOrder(order) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsReviewOpen(true)}
+              className="gap-1 bg-white hover:bg-amber-50/50 text-amber-800 border-amber-300 shadow-2xs font-bold"
+              title="Đánh giá chất lượng sản phẩm trong vòng 7 ngày sau khi giao thành công"
+            >
+              <span className="material-symbols-outlined text-[16px] text-amber-500 fill-icon">star</span>
+              <span>Đánh giá</span>
+            </Button>
+          )}
 
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsRefundOpen(true)}
-                className="gap-1 bg-white hover:bg-rose-50 text-rose-700 border-rose-200 shadow-2xs font-bold"
-                title="Yêu cầu trả hàng & hoàn tiền trong vòng 7 ngày"
-              >
-                <span className="material-symbols-outlined text-[16px] text-rose-600">assignment_return</span>
-                <span>Đổi trả / Hoàn tiền</span>
-              </Button>
-            </>
+          {canBuyerRequestRefund(order) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsRefundOpen(true)}
+              className="gap-1 bg-white hover:bg-rose-50 text-rose-700 border-rose-200 shadow-2xs font-bold"
+              title="Yêu cầu trả hàng & hoàn tiền trong vòng 7 ngày sau khi giao thành công"
+            >
+              <span className="material-symbols-outlined text-[16px] text-rose-600">assignment_return</span>
+              <span>Đổi trả / Hoàn tiền</span>
+            </Button>
           )}
 
           <Button

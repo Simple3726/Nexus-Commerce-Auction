@@ -18,6 +18,7 @@ import {
 } from '../../api/seller/products'
 import { getStoredSellerCategories, getSellerStoreCategories, restoreSellerOriginalName } from '../../api/seller/categories'
 import { navigate } from '../../utils/navigation'
+import { toSellerEditProductPath } from '../../utils/productSlug'
 import { useNotifications } from '../../context/NotificationContext'
 
 export function SellerProductsPage() {
@@ -416,7 +417,7 @@ export function SellerProductsPage() {
                 // ignore
               }
             }
-            navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+            navigate(toSellerEditProductPath(product))
           }}
           onDeleteProduct={handleOpenDelete}
           onBulkDelete={handleOpenBulkDelete}

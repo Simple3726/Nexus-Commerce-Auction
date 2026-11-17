@@ -4,7 +4,7 @@ import { getAuthUser, isSellerWorkspace } from '../../utils/auth';
 import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 import { preventWidow } from '../../utils/text';
-import { toCategoryPath } from '../../utils/productSlug';
+import { toCategoryPath, toSellerEditProductPath } from '../../utils/productSlug';
 import { formatRatingNoRound } from '../../api/reviews';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
@@ -206,7 +206,7 @@ export const ProductConfigPanel = ({
       } catch {
         // ignore
       }
-      const targetUrl = `/seller/product/create?id=${product.id}&mode=edit`;
+      const targetUrl = toSellerEditProductPath(product);
       if (window.nexusNavigate) {
         window.nexusNavigate(targetUrl);
       } else {

@@ -13,6 +13,7 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
@@ -23,11 +24,12 @@ class ThymeleafTemplateRendererTest {
     @Mock
     private NotificationTemplateRepository templateRepository;
 
+    private SpringTemplateEngine engine;
     private ThymeleafTemplateRenderer renderer;
 
     @BeforeEach
     void setUp() {
-        SpringTemplateEngine engine = new SpringTemplateEngine();
+        engine = new SpringTemplateEngine();
         ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
         resolver.setPrefix("templates/");
         resolver.setSuffix(".html");
@@ -35,7 +37,7 @@ class ThymeleafTemplateRendererTest {
         resolver.setCharacterEncoding("UTF-8");
         engine.setTemplateResolver(resolver);
 
-        renderer = new ThymeleafTemplateRenderer(engine, templateRepository);
+        renderer = new ThymeleafTemplateRenderer(engine, templateRepository, "http://48.198.116.85");
     }
 
     @Test
@@ -118,5 +120,41 @@ class ThymeleafTemplateRendererTest {
 
         String subject = renderer.renderSubject("outbid", Map.of(), Locale.forLanguageTag("vi"));
         assertTrue(subject.contains("You have been outbid"));
+    }
+
+    @Test
+    void renderHtml_allTemplatesWithLinks_shouldUseConfiguredFrontendBaseUrl() {
+        String welcomeHtml = renderer.renderHtml("welcome", Map.of("fullName", "Tester"), Locale.forLanguageTag("vi"));
+        assertTrue(welcomeHtml.contains("href=\"http://48.198.116.85\""));
+        assertFalse(welcomeHtml.contains("localhost:5173"));
+
+        String outbidHtml = renderer.renderHtml("outbid", Map.of(
+                "fullName", "Tester",
+                "auctionTitle", "MacBook Pro",
+                "newAmount", new java.math.BigDecimal("25000000"),
+                "auctionId", "auc-1"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(outbidHtml.contains("http://48.198.116.85/auctions/auc-1"));
+        assertFalse(outbidHtml.contains("localhost:5173"));
+
+        String catApproved = renderer.renderHtml("category-mapping-reviewed", Map.of(
+                "fullName", "Seller",
+                "status", "APPROVED",
+                "isApproved", true,
+                "storeCategoryId", "11111111-1111-1111-1111-111111111111",
+                "globalCategoryId", "22222222-2222-2222-2222-222222222222"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(catApproved.contains("http://48.198.116.85/seller/products/create"));
+        assertFalse(catApproved.contains("localhost:5173"));
+
+        String genericHtml = renderer.renderHtml("generic", Map.of(
+                "subject", "[Nexus] Gian hàng được duyệt",
+                "headline", "Chúc mừng!",
+                "content", "<p>Đã duyệt</p>",
+                "actionPath", "/seller/dashboard",
+                "actionText", "Vào Kênh Bán"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(genericHtml.contains("http://48.198.116.85/seller/dashboard"));
+        assertTrue(genericHtml.contains("Vào Kênh Bán"));
     }
 }

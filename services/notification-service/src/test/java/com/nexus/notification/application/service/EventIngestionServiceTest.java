@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.notification.application.dto.InternalEventRequest;
 import com.nexus.notification.application.port.EmailSenderPort;
 import com.nexus.notification.application.port.TemplateRendererPort;
+import com.nexus.notification.application.port.UserContactLookupPort;
 import com.nexus.notification.application.port.WebSocketPushPort;
 import com.nexus.notification.domain.model.InboxEvent;
 import com.nexus.notification.domain.model.Notification;
@@ -926,5 +927,89 @@ class EventIngestionServiceTest {
 
         verify(webSocketPushPort).pushToUser(eq(buyerId), any());
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Thông báo hoàn tiền đơn hàng"), eq("<p>Refunded</p>"));
+    }
+
+    @Test
+    void ingest_sellerRegistrationReviewed_shouldDispatchEmailUsingLookupWhenContactMissing() {
+        UserContactLookupPort lookupPort = userId -> Optional.of(
+                UserContact.builder()
+                        .userId(userId)
+                        .email("seller@nexus.vn")
+                        .fullName("Seller A")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        );
+        EventIngestionServiceImpl serviceWithLookup = new EventIngestionServiceImpl(
+                inboxEventRepository,
+                notificationRepository,
+                preferenceRepository,
+                userContactRepository,
+                channelRepository,
+                eventLogRepository,
+                webSocketPushPort,
+                emailSenderPort,
+                templateRendererPort,
+                objectMapper,
+                lookupPort
+        );
+
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("STORE_APPROVED")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "storeName", "Nexus Watches",
+                        "approved", true
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(userContactRepository.save(any(UserContact.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(templateRendererPort.renderHtml(eq("generic"), any(), any())).thenReturn("<p>Approved</p>");
+        when(templateRendererPort.renderSubject(eq("generic"), any(), any())).thenReturn("[Nexus] Approved");
+
+        serviceWithLookup.ingest(request);
+
+        verify(userContactRepository).save(any(UserContact.class));
+        verify(emailSenderPort).sendHtmlEmail(eq("seller@nexus.vn"), eq("[Nexus] Approved"), eq("<p>Approved</p>"));
+    }
+
+    @Test
+    void ingest_walletTopupCompleted_shouldDispatchGenericEmailWhenEnabled() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "walletType", "BUYER",
+                        "amount", 500000,
+                        "txnRef", "TOPUP_123"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder().userId(userId).email(email).emailStatus("VALID").locale("vi").build()
+        ));
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(templateRendererPort.renderHtml(eq("generic"), any(), any())).thenReturn("<p>Topup</p>");
+        when(templateRendererPort.renderSubject(eq("generic"), any(), any())).thenReturn("[Nexus] Nạp tiền Ví thành công");
+
+        eventIngestionService.ingest(request);
+
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("[Nexus] Nạp tiền Ví thành công"), eq("<p>Topup</p>"));
     }
 }

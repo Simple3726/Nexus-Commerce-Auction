@@ -1,5 +1,24 @@
 import { useState, useRef } from 'react'
 import { createAdminUser } from '../../../api/user'
+import { Select } from '../../ui/select'
+
+const USER_ROLE_OPTIONS = [
+  { value: 'BUYER', label: 'BUYER - Người mua hàng & đấu giá' },
+  { value: 'SELLER', label: 'SELLER - Nhà bán hàng / Đối tác ký gửi' },
+  { value: 'ADMIN', label: 'ADMIN - Quản trị viên hệ thống' },
+]
+
+const USER_STATUS_OPTIONS = [
+  { value: 'ACTIVE', label: 'ACTIVE - Hoạt động bình thường' },
+  { value: 'INACTIVE', label: 'INACTIVE - Chưa kích hoạt' },
+  { value: 'SUSPENDED', label: 'SUSPENDED - Tạm ngưng / Bị khóa' },
+]
+
+const USER_GENDER_OPTIONS = [
+  { value: 'MALE', label: 'Nam (Male)' },
+  { value: 'FEMALE', label: 'Nữ (Female)' },
+  { value: 'OTHER', label: 'Khác (Other)' },
+]
 
 const VIETNAM_PHONE_REGEX = /^(0|\+84)[3|5|7|8|9][0-9]{8}$/
 
@@ -471,37 +490,37 @@ export default function CreateUserModal({ isOpen, onClose, onSaveUser }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
               {/* Role Select */}
               <div>
-                <label className="block text-xs font-semibold text-[#1b1c1a] mb-1">
+                <label htmlFor="create-user-role" className="block text-xs font-semibold text-[#1b1c1a] mb-1">
                   Vai trò (Role Privilege)
                 </label>
-                <select
+                <Select
+                  id="create-user-role"
                   name="role"
+                  ariaLabel="Vai trò tài khoản"
+                  size="sm"
+                  searchable={false}
                   value={formData.role}
-                  onChange={handleChange}
-                  className="w-full bg-[#FAF9F5] border border-[#E5E5E0] focus:border-[#E46E2E] focus:bg-white text-xs sm:text-sm text-[#1b1c1a] px-3.5 py-2.5 rounded-xl outline-none transition-all cursor-pointer font-medium"
-                >
-                  <option value="BUYER">BUYER - Người mua hàng &amp; đấu giá</option>
-                  <option value="SELLER">SELLER - Nhà bán hàng / Đối tác ký gửi</option>
-                  <option value="ADMIN">ADMIN - Quản trị viên hệ thống</option>
-                </select>
+                  onValueChange={(val) => handleChange({ target: { name: 'role', value: val } })}
+                  options={USER_ROLE_OPTIONS}
+                />
                 <p className="text-[10px] text-[#574239] mt-1">Mặc định: BUYER</p>
               </div>
 
               {/* Status Select */}
               <div>
-                <label className="block text-xs font-semibold text-[#1b1c1a] mb-1">
+                <label htmlFor="create-user-status" className="block text-xs font-semibold text-[#1b1c1a] mb-1">
                   Trạng thái tài khoản (Status)
                 </label>
-                <select
+                <Select
+                  id="create-user-status"
                   name="status"
+                  ariaLabel="Trạng thái tài khoản"
+                  size="sm"
+                  searchable={false}
                   value={formData.status}
-                  onChange={handleChange}
-                  className="w-full bg-[#FAF9F5] border border-[#E5E5E0] focus:border-[#E46E2E] focus:bg-white text-xs sm:text-sm text-[#1b1c1a] px-3.5 py-2.5 rounded-xl outline-none transition-all cursor-pointer font-medium"
-                >
-                  <option value="ACTIVE">ACTIVE - Hoạt động bình thường</option>
-                  <option value="INACTIVE">INACTIVE - Chưa kích hoạt</option>
-                  <option value="SUSPENDED">SUSPENDED - Tạm ngưng / Bị khóa</option>
-                </select>
+                  onValueChange={(val) => handleChange({ target: { name: 'status', value: val } })}
+                  options={USER_STATUS_OPTIONS}
+                />
                 <p className="text-[10px] text-[#574239] mt-1">Mặc định: ACTIVE</p>
               </div>
             </div>
@@ -510,25 +529,25 @@ export default function CreateUserModal({ isOpen, onClose, onSaveUser }) {
           {/* Section 3: Thông tin hồ sơ mở rộng (Profile Extensions) */}
           <div className="pt-2 border-t border-[#E5E5E0]/70">
             <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#E46E2E] mb-2.5 flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[15px]">contact_page</span>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">contact_page</span>
               3. Hồ Sơ Mở Rộng (Tùy Chọn)
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
               {/* Gender */}
               <div>
-                <label className="block text-xs font-semibold text-[#1b1c1a] mb-1">
+                <label htmlFor="create-user-gender" className="block text-xs font-semibold text-[#1b1c1a] mb-1">
                   Giới tính
                 </label>
-                <select
+                <Select
+                  id="create-user-gender"
                   name="gender"
+                  ariaLabel="Giới tính"
+                  size="sm"
+                  searchable={false}
                   value={formData.gender}
-                  onChange={handleChange}
-                  className="w-full bg-[#FAF9F5] border border-[#E5E5E0] focus:border-[#E46E2E] focus:bg-white text-xs sm:text-sm text-[#1b1c1a] px-3.5 py-2.5 rounded-xl outline-none transition-all cursor-pointer"
-                >
-                  <option value="MALE">Nam (Male)</option>
-                  <option value="FEMALE">Nữ (Female)</option>
-                  <option value="OTHER">Khác (Other)</option>
-                </select>
+                  onValueChange={(val) => handleChange({ target: { name: 'gender', value: val } })}
+                  options={USER_GENDER_OPTIONS}
+                />
               </div>
 
               {/* Date of Birth */}
