@@ -144,6 +144,18 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {order.refundRequest?.state === 'PENDING' && (
+            <Badge
+              variant="outline"
+              className="px-2.5 py-1 text-[11px] font-bold bg-rose-50 text-rose-800 border-rose-200 gap-1"
+            >
+              <span className="material-symbols-outlined text-[13px]">assignment_return</span>
+              <span>
+                Đang chờ hoàn tiền
+                {order.refundRequest.ticketCode ? ` (#${order.refundRequest.ticketCode})` : ''}
+              </span>
+            </Badge>
+          )}
           {order.statusLockedByAdmin && (
             <Badge
               variant="outline"

@@ -200,7 +200,7 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
       expect(
         screen.getAllByText(/Đã xác minh thanh toán hợp lệ cho người mua/i).length
       ).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('Lịch sử xử lý đơn hàng')).toBeInTheDocument();
+      expect(screen.getByText(/Nhật ký hành trình bưu kiện/i)).toBeInTheDocument();
     });
 
     const cancelBtn = screen.getByRole('button', { name: /Hủy đơn hàng/i });
@@ -284,5 +284,33 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
       );
       expect(screen.getByText('Yêu cầu hoàn tiền đã được tiếp nhận')).toBeInTheDocument();
     });
+  });
+
+  it('displays Return/Refund status card and hides duplicate refund button when order has pending refundRequest', async () => {
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao hàng',
+      refundRequest: {
+        ticketCode: 'DSP-9988AA11',
+        state: 'PENDING',
+        stateLabel: 'Đang chờ xét duyệt trả hàng / hoàn tiền',
+        reason: 'Sản phẩm bị lỗi kỹ thuật',
+        requestedAt: '2026-11-17T10:00:00Z',
+      },
+    });
+
+    render(<OrderDetailPage orderId="ord-uuid-999" />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Yêu cầu Trả hàng \/ Hoàn tiền: Đang chờ xét duyệt trả hàng \/ hoàn tiền/i)
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText('#DSP-9988AA11')).toBeInTheDocument();
+    expect(screen.getByText(/Lý do: Sản phẩm bị lỗi kỹ thuật/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Yêu cầu hoàn tiền \/ Đổi trả/i })
+    ).not.toBeInTheDocument();
   });
 });
