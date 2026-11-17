@@ -3,6 +3,8 @@ import * as clientModule from './client'
 import {
   ORDER_STATUS_TABS,
   canBuyerCancelOrder,
+  canBuyerRequestRefund,
+  canBuyerReviewOrder,
   normalizeStatusHistoryItem,
   normalizeOrderDetail,
   fetchOrderDetail,
@@ -76,6 +78,22 @@ describe('orders API client', () => {
     expect(canBuyerCancelOrder('CONFIRMED', true)).toBe(false)
     expect(canBuyerCancelOrder('SHIPPED', false)).toBe(false)
     expect(canBuyerCancelOrder('DELIVERED', false)).toBe(false)
+
+    expect(canBuyerReviewOrder('PENDING_PAYMENT', true)).toBe(false)
+    expect(canBuyerReviewOrder('PAID', true)).toBe(false)
+    expect(canBuyerReviewOrder('CONFIRMED', true)).toBe(false)
+    expect(canBuyerReviewOrder('PROCESSING', true)).toBe(false)
+    expect(canBuyerReviewOrder('SHIPPED', true)).toBe(false)
+    expect(canBuyerReviewOrder('CANCELLED', true)).toBe(false)
+    expect(canBuyerReviewOrder('DELIVERED', false)).toBe(false)
+    expect(canBuyerReviewOrder('DELIVERED', true)).toBe(true)
+    expect(canBuyerReviewOrder('COMPLETED', true)).toBe(true)
+
+    expect(canBuyerRequestRefund('PROCESSING', true)).toBe(false)
+    expect(canBuyerRequestRefund('SHIPPED', true)).toBe(false)
+    expect(canBuyerRequestRefund('DELIVERED', false)).toBe(false)
+    expect(canBuyerRequestRefund('DELIVERED', true)).toBe(true)
+    expect(canBuyerRequestRefund('COMPLETED', true)).toBe(true)
 
     const hist = normalizeStatusHistoryItem({
       oldStatus: 'SHIPPED',

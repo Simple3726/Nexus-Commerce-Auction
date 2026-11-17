@@ -21,6 +21,6 @@
     </div>
 
     <p style="text-align: center; margin-top: 24px;">
-        <a th:href="${paymentLink != null ? paymentLink : 'http://localhost:5173/orders'}" class="button">Hoàn Tất Thanh Toán Ngay</a>
+        <a th:href="${paymentLink != null ? paymentLink : ((frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + '/orders')}" class="button">Hoàn Tất Thanh Toán Ngay</a>
     </p>
 </div>

@@ -6,7 +6,7 @@ import { ManageVariantsModal } from './ManageVariantsModal'
 import { ProductBuyerReviews } from '../../catalog/ProductBuyerReviews'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
-import { isUuid } from '../../../utils/productSlug'
+import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
 import { getProductReviews, getProductReviewSummary } from '../../../api/reviews'
 import {
   getFulfillmentInventory,
@@ -344,7 +344,7 @@ export function SellerProductDetailView({ product }) {
         // ignore
       }
     }
-    navigate(`/seller/product/create?id=${product?.id}&mode=edit`)
+    navigate(toSellerEditProductPath(product))
   }
 
   const handleBackToProducts = () => {

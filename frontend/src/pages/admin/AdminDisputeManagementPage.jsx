@@ -1,13 +1,23 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import DisputeMetricsOverview from '../../components/admin/disputes/DisputeMetricsOverview'
 import DisputeToolbar from '../../components/admin/disputes/DisputeToolbar'
 import DisputeTable from '../../components/admin/disputes/DisputeTable'
-import DisputeDetailDrawer from '../../components/admin/disputes/DisputeDetailDrawer'
-import ArbitrateDisputeModal from '../../components/admin/disputes/ArbitrateDisputeModal'
 import { fetchAdminDisputes, arbitrateAdminDispute, parseDisputeEscrowToVnd } from '../../api/adminDisputes'
 import { formatVND } from '../../utils/currency'
+import { Button } from '../../components/ui/button'
+import { Select } from '../../components/ui/select'
+
+const DisputeDetailDrawer = lazy(() => import('../../components/admin/disputes/DisputeDetailDrawer'))
+const ArbitrateDisputeModal = lazy(() => import('../../components/admin/disputes/ArbitrateDisputeModal'))
+
+const DISPUTE_ROWS_PER_PAGE_OPTIONS = [
+  { value: '5', label: '5' },
+  { value: '10', label: '10' },
+  { value: '25', label: '25' },
+  { value: '50', label: '50' },
+]
 
 export default function AdminDisputeManagementPage() {
   const [disputes, setDisputes] = useState([])
@@ -330,11 +340,18 @@ export default function AdminDisputeManagementPage() {
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-['Nimbus_Sans',sans-serif] antialiased"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+    >
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="material-symbols-outlined text-emerald-400 text-[18px]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150"
+        >
+          <span className="material-symbols-outlined text-emerald-400 text-[18px]" aria-hidden="true">
             check_circle
           </span>
           <span>{toastMessage}</span>
@@ -422,99 +439,100 @@ export default function AdminDisputeManagementPage() {
             </span>
             <span className="text-[#E5E5E0] hidden sm:inline">|</span>
             <div className="flex items-center gap-1.5">
-              <span>Số dòng / trang:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value))
-                  setCurrentPage(1)
-                }}
-                className="bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs rounded px-2 py-0.5 focus:outline-none cursor-pointer"
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-              </select>
+              <label htmlFor="dispute-rows-per-page">Số dòng / trang:</label>
+              <div className="w-20">
+                <Select
+                  id="dispute-rows-per-page"
+                  ariaLabel="Số dòng mỗi trang"
+                  size="sm"
+                  searchable={false}
+                  value={String(rowsPerPage)}
+                  onValueChange={(val) => {
+                    setRowsPerPage(Number(val))
+                    setCurrentPage(1)
+                  }}
+                  options={DISPUTE_ROWS_PER_PAGE_OPTIONS}
+                />
+              </div>
             </div>
           </div>
 
           {/* Pagination Buttons */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
+          <nav aria-label="Phân trang danh sách khiếu nại" className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="xs"
               disabled={currentPage <= 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className={`flex items-center justify-center w-8 h-8 rounded border border-[#E5E5E0] text-[#434343] transition-colors ${currentPage <= 1
-                  ? 'opacity-40 cursor-not-allowed'
-                  : 'hover:bg-[#FAF9F5] hover:text-[#222222] cursor-pointer'
-                }`}
+              className="w-8 h-8 p-0"
               aria-label="Trang trước"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 chevron_left
               </span>
-            </button>
+            </Button>
 
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-              <button
+              <Button
                 key={page}
-                type="button"
+                variant={currentPage === page ? 'brand' : 'outline'}
+                size="xs"
                 onClick={() => setCurrentPage(page)}
-                className={`flex items-center justify-center w-8 h-8 rounded text-xs font-semibold transition-colors cursor-pointer ${currentPage === page
-                    ? 'bg-[#E46E2E] text-[#FFFFFF] shadow-sm'
-                    : 'border border-[#E5E5E0] text-[#222222] hover:bg-[#FAF9F5]'
-                  }`}
+                aria-label={`Trang ${page}`}
+                aria-current={currentPage === page ? 'page' : undefined}
+                className="w-8 h-8 p-0"
               >
                 {page}
-              </button>
+              </Button>
             ))}
 
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               disabled={currentPage >= totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className={`flex items-center justify-center w-8 h-8 rounded border border-[#E5E5E0] text-[#434343] transition-colors ${currentPage >= totalPages
-                  ? 'opacity-40 cursor-not-allowed'
-                  : 'hover:bg-[#FAF9F5] hover:text-[#222222] cursor-pointer'
-                }`}
+              className="w-8 h-8 p-0"
               aria-label="Trang sau"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 chevron_right
               </span>
-            </button>
-          </div>
+            </Button>
+          </nav>
         </div>
-      </main >
+      </main>
 
-    {/* Global Administrative Footer */ }
-    < AdminFooter />
+      {/* Global Administrative Footer */}
+      <AdminFooter />
 
-    {/* Detail Drawer */ }
-    < DisputeDetailDrawer
-  isOpen = { Boolean(selectedDisputeForDetail) }
-  onClose = {() => setSelectedDisputeForDetail(null)
-}
-dispute = { selectedDisputeForDetail }
-onArbitrate = {(dispute) => {
-  setSelectedDisputeForDetail(null)
-  setDisputeToArbitrate(dispute)
-}}
-onAdjustScore = { handleAdjustScore }
-onOverrideEscrow = { handleOverrideEscrow }
-  />
+      {/* Lazy Detail Drawer & Arbitrate Modal */}
+      <Suspense fallback={null}>
+        {selectedDisputeForDetail && (
+          <DisputeDetailDrawer
+            isOpen={Boolean(selectedDisputeForDetail)}
+            onClose={() => setSelectedDisputeForDetail(null)}
+            dispute={selectedDisputeForDetail}
+            onArbitrate={(dispute) => {
+              setSelectedDisputeForDetail(null)
+              setDisputeToArbitrate(dispute)
+            }}
+            onAdjustScore={handleAdjustScore}
+            onOverrideEscrow={handleOverrideEscrow}
+          />
+        )}
 
-  {/* Arbitrate Modal */ }
-  < ArbitrateDisputeModal
-isOpen = { Boolean(disputeToArbitrate) }
-onClose = {() => {
-  if (!isSubmittingRuling) setDisputeToArbitrate(null)
-}}
-dispute = { disputeToArbitrate }
-onConfirmRuling = { handleConfirmRuling }
-isSubmitting = { isSubmittingRuling }
-  />
-    </div >
+        {disputeToArbitrate && (
+          <ArbitrateDisputeModal
+            isOpen={Boolean(disputeToArbitrate)}
+            onClose={() => {
+              if (!isSubmittingRuling) setDisputeToArbitrate(null)
+            }}
+            dispute={disputeToArbitrate}
+            onConfirmRuling={handleConfirmRuling}
+            isSubmitting={isSubmittingRuling}
+          />
+        )}
+      </Suspense>
+    </div>
   )
 }

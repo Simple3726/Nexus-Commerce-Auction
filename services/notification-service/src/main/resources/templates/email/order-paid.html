@@ -23,6 +23,6 @@
     </p>
 
     <p style="text-align: center; margin-top: 24px;">
-        <a th:href="${orderLink != null ? orderLink : 'http://localhost:5173/orders/' + orderId}" class="button">Xem Chi Tiết Đơn Hàng</a>
+        <a th:href="${orderLink != null ? orderLink : ((frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + '/orders/' + orderId)}" class="button">Xem Chi Tiết Đơn Hàng</a>
     </p>
 </div>

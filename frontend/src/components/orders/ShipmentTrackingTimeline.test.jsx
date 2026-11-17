@@ -170,5 +170,42 @@ describe('ShipmentTrackingTimeline', () => {
     expect(screen.getByText(/Trạng thái: SHIPPED \(Đang giao hàng\)/i)).toBeInTheDocument();
     expect(screen.queryByText(/Trạng thái: CREATED/i)).not.toBeInTheDocument();
   });
+
+  it('shows delivered label and synced completedAt timestamp instead of expected delivery when admin marks DELIVERED', async () => {
+    const completedIso = '2026-11-17T03:30:00Z';
+    const mockShipment = {
+      trackingNumber: 'LYUFME',
+      status: 'CREATED',
+      estimatedDeliveryAt: '2026-11-16T16:59:00Z',
+    };
+
+    vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(mockShipment);
+
+    render(
+      <ShipmentTrackingTimeline
+        orderId="order-admin-delivered"
+        order={{
+          status: 'DELIVERED',
+          statusLockedByAdmin: true,
+          completedAt: completedIso,
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('LYUFME')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Dự kiến nhận hàng')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Đã giao thành công').length).toBeGreaterThanOrEqual(1);
+    const expectedFormatted = new Date(completedIso).toLocaleString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+    expect(screen.getByText(expectedFormatted)).toBeInTheDocument();
+  });
 });
 

@@ -23,6 +23,6 @@
     </p>
 
     <p style="text-align: center; margin-top: 24px;">
-        <a th:href="${auctionLink != null ? auctionLink : 'http://localhost:5173/auctions/' + auctionId}" class="button">Bid Again Now</a>
+        <a th:href="${auctionLink != null ? auctionLink : ((frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + '/auctions/' + auctionId)}" class="button">Bid Again Now</a>
     </p>
 </div>

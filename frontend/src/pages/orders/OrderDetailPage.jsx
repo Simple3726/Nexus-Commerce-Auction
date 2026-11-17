@@ -9,7 +9,7 @@ import { OrderInvoiceCard } from '../../components/orders/OrderInvoiceCard';
 import { OrderStatusHistoryCard } from '../../components/orders/OrderStatusHistoryCard';
 import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
 import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
-import { fetchOrderDetail, cancelOrder, canBuyerCancelOrder } from '../../api/orders';
+import { fetchOrderDetail, cancelOrder, canBuyerCancelOrder, canBuyerRequestRefund, canBuyerReviewOrder } from '../../api/orders';
 import { addToCart } from '../../utils/cart';
 import {
   useDispatch,
@@ -258,28 +258,28 @@ export const OrderDetailPage = ({ orderId }) => {
               </Button>
 
               {/* 7-Day Actions */}
-              {order.isWithin7Days && order.status !== 'CANCELLED' && order.status !== 'PENDING_PAYMENT' && (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsReviewOpen(true)}
-                    className="gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs font-bold"
-                  >
-                    <span className="material-symbols-outlined text-[18px] text-amber-600 fill-icon">star</span>
-                    <span>Đánh giá sản phẩm</span>
-                  </Button>
+              {canBuyerReviewOrder(order) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsReviewOpen(true)}
+                  className="gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 shadow-2xs font-bold"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-amber-600 fill-icon">star</span>
+                  <span>Đánh giá sản phẩm</span>
+                </Button>
+              )}
 
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsRefundOpen(true)}
-                    className="gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 shadow-2xs font-bold"
-                  >
-                    <span className="material-symbols-outlined text-[18px] text-rose-600">assignment_return</span>
-                    <span>Yêu cầu hoàn tiền / Đổi trả</span>
-                  </Button>
-                </>
+              {canBuyerRequestRefund(order) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsRefundOpen(true)}
+                  className="gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300 shadow-2xs font-bold"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-rose-600">assignment_return</span>
+                  <span>Yêu cầu hoàn tiền / Đổi trả</span>
+                </Button>
               )}
             </div>
 

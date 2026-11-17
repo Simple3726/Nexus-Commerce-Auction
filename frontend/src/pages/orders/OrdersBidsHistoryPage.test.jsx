@@ -135,19 +135,40 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
     expect(window.nexusNavigate).toHaveBeenCalledWith('/cart');
   });
 
-  it('displays 7-day policy badge and allows opening review and refund modals', async () => {
-    const recentOrder = {
+  it('hides review button for non-delivered orders and allows opening review modal for DELIVERED orders', async () => {
+    const nonDeliveredOrder = {
       ...mockOrders[0],
+      status: 'PROCESSING',
       createdAt: new Date().toISOString(),
       isWithin7Days: true,
       daysRemaining: 7,
     };
-    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([recentOrder]);
+    const deliveredOrder = {
+      ...mockOrders[0],
+      id: 'order-uuid-delivered',
+      orderNumber: 'ORD-2026-0099',
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
+      createdAt: new Date().toISOString(),
+      isWithin7Days: true,
+      daysRemaining: 7,
+    };
+    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([nonDeliveredOrder]);
 
-    render(<OrdersBidsHistoryPage />);
+    const { unmount } = render(<OrdersBidsHistoryPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/Đổi trả 7 ngày/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Xem chi tiết/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /^Đánh giá$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đổi trả \/ Hoàn tiền/i })).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([deliveredOrder]);
+    render(<OrdersBidsHistoryPage />);
+
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: /Đánh giá/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Đổi trả \/ Hoàn tiền/i })).toBeInTheDocument();
     });

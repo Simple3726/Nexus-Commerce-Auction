@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Icon from '../../common/Icon'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
+import { toSellerEditProductPath } from '../../../utils/productSlug'
 
 export function InventoryTable({
   products = [],
@@ -186,7 +187,7 @@ export function InventoryTable({
                         <div className="min-w-0 max-w-[260px]">
                           <div
                             className="text-sm font-semibold text-[#1A1A1A] hover:text-[#E46E2E] cursor-pointer truncate transition-colors"
-                            onClick={() => navigate(`/seller/product/edit/${editTargetId}`)}
+                            onClick={() => navigate(toSellerEditProductPath(product.name, editTargetId))}
                             title={product.name}
                           >
                             {product.name}
@@ -299,7 +300,7 @@ export function InventoryTable({
 
                         <button
                           type="button"
-                          onClick={() => navigate(`/seller/product/edit/${editTargetId}`)}
+                          onClick={() => navigate(toSellerEditProductPath(product.name, editTargetId))}
                           className="p-1 text-[#737373] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
                           title="Chỉnh sửa thông tin sản phẩm"
                         >

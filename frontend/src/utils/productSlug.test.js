@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   toSlug,
   toProductPath,
+  toSellerEditProductPath,
   toCategorySlug,
   toCategoryPath,
   extractProductId,
@@ -50,6 +51,27 @@ describe('productSlug utilities', () => {
 
     it('falls back to /products/:id when name is not provided', () => {
       expect(toProductPath(null, 'prod-123')).toBe('/products/prod-123');
+    });
+  });
+
+  describe('toSellerEditProductPath', () => {
+    it('generates clean SEO seller edit path with product name only (no UUID)', () => {
+      const name = 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm';
+      const id = '30000001-0000-4000-8000-000000000001';
+      expect(toSellerEditProductPath(name, id)).toBe(
+        '/seller/product/edit/ban-phim-co-keychron-q1-pro-wireless-cnc-nhom'
+      );
+      expect(extractProductId('ban-phim-co-keychron-q1-pro-wireless-cnc-nhom')).toBe(id);
+    });
+
+    it('supports object argument { name, id } and omits UUID from URL', () => {
+      const product = {
+        id: '30000001-0000-4000-8000-000000000002',
+        name: 'Tai nghe Sony WH-1000XM5',
+      };
+      const path = toSellerEditProductPath(product);
+      expect(path).toBe('/seller/product/edit/tai-nghe-sony-wh-1000xm5');
+      expect(path).not.toContain(product.id);
     });
   });
 
