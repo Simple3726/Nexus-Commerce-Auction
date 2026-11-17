@@ -83,6 +83,14 @@ public class BidRepositoryAdapter implements BidRepository {
         return jpa.existsByAuctionIdAndBidderId(auctionId, bidderId);
     }
 
+    @Override
+    public long countDistinctBiddersByAuctionId(UUID auctionId) {
+        if (auctionId == null) {
+            return 0L;
+        }
+        return jpa.countDistinctBiddersByAuctionId(auctionId);
+    }
+
     public BidEntity toEntity(Bid b) {
         return new BidEntity(
                 b.id(),

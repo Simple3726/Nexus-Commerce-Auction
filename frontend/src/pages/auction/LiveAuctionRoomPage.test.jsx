@@ -11,7 +11,9 @@ vi.mock('../../components/layout/CatalogFooter', () => ({
   CatalogFooter: () => <footer data-testid="catalog-footer" />,
 }));
 vi.mock('../../components/auction/AuctionMediaViewer', () => ({
-  AuctionMediaViewer: () => <div data-testid="media" />,
+  AuctionMediaViewer: ({ bidderCount, viewerCount }) => (
+    <div data-testid="media" data-bidder-count={bidderCount} data-viewer-count={viewerCount} />
+  ),
 }));
 vi.mock('../../components/auction/AuctionSpecsAndProvenance', () => ({
   AuctionSpecsAndProvenance: () => <div data-testid="specs" />,
@@ -207,6 +209,32 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     expect(myBidsSpy).toHaveBeenCalledWith({ page: 0, size: 100 });
     expect(await screen.findByText('Đã thắng')).toBeInTheDocument();
     expect(screen.queryByText('Sản phẩm khác không thuộc phiên này')).not.toBeInTheDocument();
+  });
+
+  it('computes real unique bidderCount and viewerCount instead of falling back to bidCount', async () => {
+    vi.useRealTimers();
+    vi.spyOn(clientApi, 'getAccessToken').mockReturnValue('mock-buyer-jwt');
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({
+        status: 'ACTIVE',
+        currentHighestBid: 3600000,
+        bidCount: 4,
+        uniqueBidderCount: 2,
+        viewCount: 5,
+      })
+    );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      { id: 'b-4', bidderName: 'L***3 #0003 (Bạn)', baseBidderName: 'L***3 #0003', amount: 3600000, isWinning: true },
+      { id: 'b-3', bidderName: 'T***9 #0009', baseBidderName: 'T***9 #0009', amount: 3500000, isWinning: false },
+      { id: 'b-2', bidderName: 'L***3 #0003', baseBidderName: 'L***3 #0003', amount: 3400000, isWinning: false },
+      { id: 'b-1', bidderName: 'L***3 #0003 (Bạn)', baseBidderName: 'L***3 #0003', amount: 3300000, isWinning: false },
+    ]);
+
+    render(<LiveAuctionRoomPage auctionId="auc-1" />);
+
+    const media = await screen.findByTestId('media');
+    expect(media).toHaveAttribute('data-bidder-count', '2');
+    expect(media).toHaveAttribute('data-viewer-count', '5');
   });
 });
 

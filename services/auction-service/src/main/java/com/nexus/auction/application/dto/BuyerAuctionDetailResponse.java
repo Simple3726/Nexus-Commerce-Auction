@@ -47,7 +47,9 @@ public record BuyerAuctionDetailResponse(
         Boolean reserveMet,
         String myDepositStatus,
         @JsonProperty("inspection_certificate")
-        InspectionCertificateDto inspectionCertificate
+        InspectionCertificateDto inspectionCertificate,
+        int uniqueBidderCount,
+        int viewCount
 ) {
     /**
      * Constructor 25 tham số tương thích ngược với các test hiện hữu.
@@ -84,7 +86,7 @@ public record BuyerAuctionDetailResponse(
                 startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
                 status, visibility, startTime, endTime, originalEndTime, extensionCount,
                 maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
-                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", null
+                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", null, 0, 0
         );
     }
 
@@ -124,7 +126,53 @@ public record BuyerAuctionDetailResponse(
                 startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
                 status, visibility, startTime, endTime, originalEndTime, extensionCount,
                 maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
-                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", inspectionCertificate
+                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", inspectionCertificate, 0, 0
+        );
+    }
+
+    /**
+     * Constructor 31 tham số tương thích ngược.
+     */
+    public BuyerAuctionDetailResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            long endsInSeconds,
+            long startsInSeconds,
+            boolean isLeading,
+            boolean isParticipating,
+            String maskedHighestBidder,
+            List<BidHistoryItemResponse> recentBids,
+            Instant createdAt,
+            BigDecimal buyNowPrice,
+            boolean depositRequired,
+            BigDecimal depositAmount,
+            Boolean reserveMet,
+            String myDepositStatus,
+            InspectionCertificateDto inspectionCertificate
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
+                status, visibility, startTime, endTime, originalEndTime, extensionCount,
+                maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
+                maskedHighestBidder, recentBids, createdAt, buyNowPrice, depositRequired,
+                depositAmount, reserveMet, myDepositStatus, inspectionCertificate, 0, 0
         );
     }
 
@@ -135,6 +183,19 @@ public record BuyerAuctionDetailResponse(
             List<BidHistoryItemResponse> recentBids,
             String myDepositStatus,
             Instant now
+    ) {
+        return fromDomain(a, viewerId, isParticipating, recentBids, myDepositStatus, now, 0, 0);
+    }
+
+    public static BuyerAuctionDetailResponse fromDomain(
+            Auction a,
+            UUID viewerId,
+            boolean isParticipating,
+            List<BidHistoryItemResponse> recentBids,
+            String myDepositStatus,
+            Instant now,
+            int uniqueBidderCount,
+            int viewCount
     ) {
         if (a == null) {
             return null;
@@ -178,7 +239,9 @@ public record BuyerAuctionDetailResponse(
                 a.getDepositAmount(),
                 reserveMet,
                 myDepositStatus != null ? myDepositStatus : "NONE",
-                InspectionCertificateDto.fromDomain(a.getCertificate())
+                InspectionCertificateDto.fromDomain(a.getCertificate()),
+                Math.max(0, uniqueBidderCount),
+                Math.max(0, viewCount)
         );
     }
 
@@ -221,5 +284,15 @@ public record BuyerAuctionDetailResponse(
     @JsonProperty("seller_id")
     public UUID sellerId() {
         return sellerId;
+    }
+
+    @JsonProperty("bidder_count")
+    public int bidderCount() {
+        return uniqueBidderCount;
+    }
+
+    @JsonProperty("viewer_count")
+    public int viewerCount() {
+        return viewCount;
     }
 }

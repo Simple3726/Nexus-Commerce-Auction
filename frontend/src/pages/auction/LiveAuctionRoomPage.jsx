@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
+import { getAuthUser } from '../../utils/auth';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
@@ -508,6 +509,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       const nextPrice = Number(update.current_price ?? update.currentPrice);
       const nextMinBid = Number(update.minimum_next_bid ?? update.minimumNextBid);
       const nextBidCount = Number(update.bid_count ?? update.bidCount);
+      const nextUniqueBidders = Number(update.unique_bidder_count ?? update.uniqueBidderCount);
       const nextEndTime = update.end_time ?? update.endTime ?? prev.endTime;
       const nextEndsIn = Number(update.ends_in_seconds ?? update.endsInSeconds);
       const nextExtCount = Number(update.extension_count ?? update.extensionCount);
@@ -521,7 +523,17 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       const latestBidRaw = update.latest_bid ?? update.latestBid;
       let nextBids = prev.bids || [];
       if (latestBidRaw && typeof latestBidRaw === 'object') {
-        const normalizedLatest = normalizeBid({ ...latestBidRaw, is_winning: true });
+        const currentUserId = getAuthUser()?.id;
+        const latestBidderId = latestBidRaw.bidder_id ?? latestBidRaw.bidderId ?? null;
+        const isMineLatest =
+          latestBidRaw.is_mine !== undefined
+            ? Boolean(latestBidRaw.is_mine)
+            : Boolean(currentUserId && latestBidderId && String(currentUserId) === String(latestBidderId));
+        const normalizedLatest = normalizeBid({
+          ...latestBidRaw,
+          is_mine: isMineLatest,
+          is_winning: true,
+        });
         if (normalizedLatest && !nextBids.some((b) => b.id === normalizedLatest.id)) {
           nextBids = [
             normalizedLatest,
@@ -536,6 +548,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         currentHighestBid: Number.isFinite(nextPrice) ? nextPrice : prev.currentHighestBid,
         minimumNextBid: Number.isFinite(nextMinBid) ? nextMinBid : prev.minimumNextBid,
         bidCount: Number.isFinite(nextBidCount) ? nextBidCount : prev.bidCount,
+        uniqueBidderCount: Number.isFinite(nextUniqueBidders)
+          ? nextUniqueBidders
+          : prev.uniqueBidderCount,
         endTime: nextEndTime,
         endsInSeconds: Number.isFinite(nextEndsIn) ? nextEndsIn : prev.endsInSeconds,
         endsAtMs: Number.isFinite(endsAtMs) ? endsAtMs : prev.endsAtMs,
@@ -733,21 +748,35 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const currentHighestPrice =
     auction.currentHighestBid ?? auction.currentBid ?? baseStartingPrice;
   const uniqueBiddersFromHistory = new Set(
-    bidHistory.map((b) => b.bidderId || b.bidderName).filter(Boolean)
+    bidHistory
+      .map((b) => {
+        if (b?.bidderId) return `id:${b.bidderId}`;
+        const base =
+          b?.baseBidderName ||
+          String(b?.bidderName || '')
+            .replace(/\s*\(Bạn\)\s*$/i, '')
+            .trim();
+        return base ? `name:${base}` : null;
+      })
+      .filter(Boolean)
   ).size;
+  const serverUniqueBidders = auction.uniqueBidderCount ?? auction.bidderCount ?? null;
   const bidderCount =
-    auction.bidderCount ??
-    auction.uniqueBidderCount ??
-    (uniqueBiddersFromHistory > 0
-      ? uniqueBiddersFromHistory
-      : auction.bidCount ?? bidHistory.length ?? 0);
-  const viewerCount =
+    serverUniqueBidders !== null && serverUniqueBidders !== undefined
+      ? Math.max(Number(serverUniqueBidders) || 0, uniqueBiddersFromHistory)
+      : uniqueBiddersFromHistory > 0
+        ? uniqueBiddersFromHistory
+        : (auction.bidCount ?? 0) > 0
+          ? 1
+          : 0;
+  const rawViewerCount =
     auction.viewCount ??
     auction.viewsCount ??
     auction.viewerCount ??
     auction.watchersCount ??
     auction.watcherCount ??
     0;
+  const viewerCount = Math.max(Number(rawViewerCount) || 0, bidderCount, 1);
 
   return (
     <div

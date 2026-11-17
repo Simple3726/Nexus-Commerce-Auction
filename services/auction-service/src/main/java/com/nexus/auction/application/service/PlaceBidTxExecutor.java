@@ -204,6 +204,7 @@ public class PlaceBidTxExecutor {
         }
 
         if (realtimePublisher != null) {
+            int uniqueBidders = Math.max(1, (int) bids.countDistinctBiddersByAuctionId(auction.getId()));
             long endsInSeconds = auction.getEndTime() != null
                     ? Math.max(0L, java.time.Duration.between(now, auction.getEndTime()).getSeconds())
                     : 0L;
@@ -223,8 +224,10 @@ public class PlaceBidTxExecutor {
                             savedBid.id(),
                             savedBid.maskedBidderName(),
                             savedBid.amount(),
-                            savedBid.placedAt()
-                    )
+                            savedBid.placedAt(),
+                            cmd.bidderId()
+                    ),
+                    uniqueBidders
             ));
         }
 
