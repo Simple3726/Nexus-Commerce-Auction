@@ -2,10 +2,13 @@ package com.nexus.notification.infrastructure.mail;
 
 import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.domain.repository.NotificationTemplateRepository;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -17,6 +20,7 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
 
     private final TemplateEngine templateEngine;
     private final NotificationTemplateRepository templateRepository;
+    private final String frontendBaseUrl;
 
     private static final Map<String, String> DEFAULT_SUBJECTS = Map.ofEntries(
             Map.entry("outbid", "[Nexus] You have been outbid!"),
@@ -33,17 +37,35 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
     );
 
     public ThymeleafTemplateRenderer(TemplateEngine templateEngine, NotificationTemplateRepository templateRepository) {
+        this(templateEngine, templateRepository, "http://localhost:5173");
+    }
+
+    @Autowired
+    public ThymeleafTemplateRenderer(
+            TemplateEngine templateEngine,
+            NotificationTemplateRepository templateRepository,
+            @Value("${notification.frontend-base-url:http://localhost:5173}") String frontendBaseUrl
+    ) {
         this.templateEngine = templateEngine;
         this.templateRepository = templateRepository;
+        this.frontendBaseUrl = normalizeBaseUrl(frontendBaseUrl);
+    }
+
+    private static String normalizeBaseUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "http://localhost:5173";
+        }
+        return raw.trim().replaceAll("/+$", "");
     }
 
     @Override
     public String renderHtml(String templateName, Map<String, Object> variables, Locale locale) {
         Locale targetLocale = locale != null ? locale : Locale.forLanguageTag("vi");
+        Map<String, Object> effectiveVars = variables != null ? new HashMap<>(variables) : new HashMap<>();
+        effectiveVars.putIfAbsent("frontendBaseUrl", frontendBaseUrl);
+
         Context context = new Context(targetLocale);
-        if (variables != null) {
-            context.setVariables(variables);
-        }
+        context.setVariables(effectiveVars);
 
         try {
             // Render the inner body fragment
@@ -51,9 +73,9 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
 
             // Render into the main email layout
             Context layoutContext = new Context(targetLocale);
-            layoutContext.setVariables(variables);
+            layoutContext.setVariables(effectiveVars);
             layoutContext.setVariable("content", innerContent);
-            layoutContext.setVariable("subject", renderSubject(templateName, variables, targetLocale));
+            layoutContext.setVariable("subject", renderSubject(templateName, effectiveVars, targetLocale));
 
             return templateEngine.process("email/layout", layoutContext);
         } catch (Exception e) {
@@ -66,6 +88,12 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
 
     @Override
     public String renderSubject(String templateName, Map<String, Object> variables, Locale locale) {
+        if ("generic".equalsIgnoreCase(templateName)
+                && variables != null
+                && variables.get("subject") instanceof String explicitSubject
+                && !explicitSubject.isBlank()) {
+            return explicitSubject;
+        }
         Locale targetLocale = locale != null ? locale : Locale.forLanguageTag("vi");
         String normalizedType = templateName.toUpperCase().replace("-", "_");
 

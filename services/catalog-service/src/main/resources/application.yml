@@ -83,8 +83,8 @@ nexus:
       variant-updated:
         enabled: ${CATALOG_OUTBOX_ROUTE_VARIANT_UPDATED_ENABLED:false}
       notification:
-        enabled: ${CATALOG_OUTBOX_ROUTE_NOTIFICATION_ENABLED:false}
-        cutoff-timestamp: ${CATALOG_OUTBOX_NOTIFICATION_CUTOFF:}
+        enabled: ${CATALOG_OUTBOX_ROUTE_NOTIFICATION_ENABLED:true}
+        cutoff-timestamp: ${CATALOG_OUTBOX_NOTIFICATION_CUTOFF:2026-11-17T00:00:00Z}
   user-service:
     base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
     connect-timeout-ms: ${USER_SERVICE_CONNECT_TIMEOUT_MS:2000}

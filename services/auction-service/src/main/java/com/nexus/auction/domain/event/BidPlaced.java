@@ -15,11 +15,25 @@ public record BidPlaced(
         Instant occurredAt,
         boolean antiSnipingExtended,
         Instant endTime,
-        int extensionCount
+        int extensionCount,
+        String auctionTitle
 ) {
     public static final String TYPE = "auction.bid.placed.v1";
 
     public BidPlaced(UUID auctionId, UUID bidderId, UUID previousBidderId, BigDecimal amount, Instant occurredAt) {
-        this(auctionId, bidderId, previousBidderId, amount, occurredAt, false, null, 0);
+        this(auctionId, bidderId, previousBidderId, amount, occurredAt, false, null, 0, null);
+    }
+
+    public BidPlaced(
+            UUID auctionId,
+            UUID bidderId,
+            UUID previousBidderId,
+            BigDecimal amount,
+            Instant occurredAt,
+            boolean antiSnipingExtended,
+            Instant endTime,
+            int extensionCount
+    ) {
+        this(auctionId, bidderId, previousBidderId, amount, occurredAt, antiSnipingExtended, endTime, extensionCount, null);
     }
 }
