@@ -7,6 +7,7 @@ import OrderTable from '../../components/admin/orders/OrderTable'
 import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
 import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
 import { fetchAdminOrders, updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders'
+import { getPublicUserProfile } from '../../api/user'
 
 function normalizeAdminOrder(raw) {
   if (!raw) return null;
@@ -42,6 +43,7 @@ function normalizeAdminOrder(raw) {
   const items = Array.isArray(raw.items) && raw.items.length > 0
     ? raw.items.map((it, idx) => ({
         id: it.orderItemId || it.id || `item-${idx}`,
+        sellerId: it.sellerId || it.seller_id || null,
         title: it.productName || it.title || 'Sản phẩm Nexus',
         sku: it.skuCode || it.sku || `SKU-${idx}`,
         quantity: it.quantity || 1,
@@ -52,6 +54,7 @@ function normalizeAdminOrder(raw) {
     : [
         {
           id: `item-${id}`,
+          sellerId: raw.sellerId || raw.seller_id || null,
           title: raw.title || 'Sản phẩm giao dịch',
           sku: 'SKU-NEXUS',
           quantity: 1,
@@ -60,6 +63,15 @@ function normalizeAdminOrder(raw) {
           condition: 'Chính hãng',
         },
       ];
+
+  const sellerId = raw.sellerId || raw.seller_id || raw.seller?.id || items[0]?.sellerId || null;
+  const buyerId = raw.userId || raw.user_id || raw.buyerId || raw.buyer_id || raw.buyer?.id || null;
+  const explicitSellerName =
+    raw.seller?.storeName ||
+    raw.seller?.name ||
+    (raw.sellerReview?.sellerName && raw.sellerReview.sellerName !== 'NEXUS Official Store'
+      ? raw.sellerReview.sellerName
+      : null);
 
   const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
   const subtotal = Number(raw.subtotal || totalAmount);
@@ -83,15 +95,19 @@ function normalizeAdminOrder(raw) {
     statusLockedByAdmin: Boolean(raw.statusLockedByAdmin),
     statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : [],
     buyer: {
+      id: buyerId,
       name: buyerName,
       phone: buyerPhone,
       email: raw.buyer?.email || raw.email || '',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+      avatar: raw.buyer?.avatar || raw.buyer?.avatarUrl || null,
       address: buyerAddress,
     },
     seller: {
-      name: raw.sellerReview?.sellerName || raw.seller?.name || 'Đối tác NEXUS',
-      tier: 'Đối tác Kim Cương',
+      id: sellerId,
+      name: explicitSellerName || (sellerId ? `Gian hàng #${String(sellerId).slice(0, 8)}` : 'Đối tác NEXUS'),
+      avatar: raw.seller?.avatar || raw.seller?.avatarUrl || null,
+      email: raw.seller?.email || '',
+      tier: raw.seller?.tier || 'Đối tác NEXUS',
     },
     items,
     financials: {
@@ -131,6 +147,65 @@ export default function AdminOrderManagementPage() {
         if (!prev) return null
         return normalized.find((o) => o.id === prev.id) || prev
       })
+
+      // Enrich real seller & buyer profiles (storeName, fullName, avatarUrl, trustScore)
+      const userIdsToFetch = Array.from(
+        new Set(
+          normalized
+            .flatMap((o) => [o.seller?.id, o.buyer?.id])
+            .filter(Boolean)
+            .map(String)
+        )
+      )
+      if (userIdsToFetch.length > 0) {
+        const profileMap = new Map()
+        await Promise.allSettled(
+          userIdsToFetch.map(async (uid) => {
+            const profile = await getPublicUserProfile(uid)
+            if (profile && typeof profile === 'object') {
+              profileMap.set(uid, profile)
+            }
+          })
+        )
+        if (profileMap.size > 0) {
+          const enriched = normalized.map((o) => {
+            const sp = o.seller?.id ? profileMap.get(String(o.seller.id)) : null
+            const bp = o.buyer?.id ? profileMap.get(String(o.buyer.id)) : null
+            if (!sp && !bp) return o
+            return {
+              ...o,
+              seller: sp
+                ? {
+                    ...o.seller,
+                    name:
+                      sp.store_name ||
+                      sp.storeName ||
+                      sp.full_name ||
+                      sp.fullName ||
+                      o.seller.name,
+                    avatar: sp.avatar_url || sp.avatarUrl || o.seller.avatar,
+                    trustScore: sp.trust_score ?? sp.trustScore ?? o.seller.trustScore ?? null,
+                  }
+                : o.seller,
+              buyer: bp
+                ? {
+                    ...o.buyer,
+                    avatar: bp.avatar_url || bp.avatarUrl || o.buyer.avatar,
+                    name:
+                      o.buyer.name && o.buyer.name !== 'Khách hàng'
+                        ? o.buyer.name
+                        : bp.full_name || bp.fullName || o.buyer.name,
+                  }
+                : o.buyer,
+            }
+          })
+          setOrders(enriched)
+          setSelectedOrderForDetail((prev) => {
+            if (!prev) return null
+            return enriched.find((o) => o.id === prev.id) || prev
+          })
+        }
+      }
     } catch (err) {
       console.warn('Cannot load admin orders:', err?.message)
     } finally {
