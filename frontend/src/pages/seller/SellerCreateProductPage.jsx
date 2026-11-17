@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import BasicInfoCard from '../../components/seller/create-product/BasicInfoCard'
@@ -230,9 +230,29 @@ function SellerCreateProductPage() {
       : '')
   const editId = rawEditParam ? extractProductId(rawEditParam) : ''
   const isEditMode = Boolean(rawEditParam)
-  const resolvedEditIdRef = useRef(
-    editId && (isUuid(editId) || /^(prod-|bds-|job-)/i.test(editId)) ? editId : ''
-  )
+
+  const initialResolvedId = useMemo(() => {
+    if (!rawEditParam) return ''
+    if (editId && (isUuid(editId) || /^(prod-|bds-|job-)/i.test(editId))) return editId
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = getStoredSellerProducts()
+        const storedItem = stored.find(
+          (p) =>
+            p.id === editId ||
+            p.slug === rawEditParam ||
+            toSlug(p.name) === rawEditParam ||
+            toSlug(p.name) === editId
+        )
+        if (storedItem?.id) return storedItem.id
+      } catch {
+        // ignore
+      }
+    }
+    return editId || ''
+  }, [rawEditParam, editId])
+
+  const resolvedEditIdRef = useRef(initialResolvedId)
   const initialCategoryId = useRef(null)
   const userModifiedImagesRef = useRef(false)
   const userModifiedOrgAttrsRef = useRef(false)
@@ -261,11 +281,8 @@ function SellerCreateProductPage() {
               toSlug(p.name) === extracted
           )
           const targetId = storedItem?.id || extracted
-          if (storedItem?.id) {
-            resolvedEditIdRef.current = storedItem.id
-            if (!isUuid(rawParam)) {
-              saveSlugMapping(rawParam, storedItem.id)
-            }
+          if (storedItem?.id && !isUuid(rawParam)) {
+            saveSlugMapping(rawParam, storedItem.id)
           }
           const sessionProductRaw = window.sessionStorage?.getItem(`nexus_edit_product_${targetId}`)
           const sessionProduct = sessionProductRaw ? JSON.parse(sessionProductRaw) : null
@@ -829,7 +846,7 @@ function SellerCreateProductPage() {
     return () => {
       isCancelled = true
     }
-  }, [rawEditParam])
+  }, [rawEditParam, editId])
 
   const [toast, setToast] = useState(() => {
     if (typeof window !== 'undefined' && window.location?.search) {
