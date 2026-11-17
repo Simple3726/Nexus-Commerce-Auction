@@ -4,6 +4,8 @@ import { getProductSellerInfo, searchProducts } from '../../api/catalog';
 import { getPublicUserProfile } from '../../api/user';
 import { computeStoreReviewSummary, formatRatingNoRound } from '../../api/reviews';
 import { isUuid } from '../../utils/productSlug';
+import { useChat } from '../../context/ChatContext';
+import { CHAT_CHANNEL_TYPES } from '../../api/chat';
 
 const storeReviewStatsCache = new Map();
 
@@ -130,6 +132,7 @@ export const ProductStoreBannerSkeleton = () => (
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
 export const ProductStoreBanner = ({ product, productId: propProductId, initialSellerData, preloadedReviewSummary }) => {
+  const { openChat } = useChat();
   const baseSeller = useMemo(() => resolveSellerInfo(product), [product]);
   const effectiveId = propProductId || product?.id || product?.productId;
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
@@ -334,6 +337,31 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
       : seller.productsCount;
 
   const handleChatClick = () => {
+    const productItemId = effectiveId || product?.id || product?.productId;
+    const thumbnail =
+      product?.thumbnail ||
+      product?.imageUrl ||
+      (Array.isArray(product?.images) ? (product.images[0]?.url || product.images[0]) : null);
+
+    openChat({
+      channelType: CHAT_CHANNEL_TYPES.COMMERCE,
+      sellerId: seller.sellerId || sellerId,
+      sellerName: seller.name,
+      sellerAvatar: seller.avatar,
+      storeId: seller.sellerId || sellerId,
+      attachedItem: productItemId
+        ? {
+            itemType: 'PRODUCT',
+            itemId: String(productItemId),
+            title: product?.title || product?.name || 'Sản phẩm NEXUS',
+            thumbnail: typeof thumbnail === 'string' ? thumbnail : null,
+            price: product?.price ?? product?.salePrice ?? null,
+            currency: 'VND',
+            url: `/products/${encodeURIComponent(productItemId)}`,
+          }
+        : null,
+    });
+
     setChatToast(`Đang kết nối trò chuyện với ${seller.name}...`);
     setTimeout(() => {
       setChatToast(null);

@@ -262,6 +262,86 @@ code, kbd, samp, pre, .font-mono {
   animation: blob-b 17s ease-in-out infinite;
 }
 
+/* NEXUS Chatbox Animations */
+@keyframes chatbox-open {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes chatbox-close {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.85) translateY(20px);
+  }
+}
+
+@keyframes chatbox-dock-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes chatbox-expand-fade {
+  0% {
+    opacity: 0;
+    transform: translateX(12px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes chatbox-stack-fade {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-chatbox-open {
+  transform-origin: bottom right;
+  animation: chatbox-open 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-chatbox-close {
+  transform-origin: bottom right;
+  animation: chatbox-close 280ms cubic-bezier(0.2, 0, 0.38, 0.9) forwards;
+  pointer-events: none;
+}
+
+.animate-chatbox-dock {
+  transform-origin: bottom right;
+  animation: chatbox-dock-enter 350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-chatbox-expand {
+  animation: chatbox-expand-fade 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-chatbox-stack {
+  animation: chatbox-stack-fade 450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Material Symbols Outlined font styling */
 .material-symbols-outlined,
 .material-symbols-outlined * {

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { submitAuctionInquiry } from '../../api/auction';
 import { Button, Badge } from '../ui';
+import { useChat } from '../../context/ChatContext';
+import { CHAT_CHANNEL_TYPES } from '../../api/chat';
 
 function describeInquiryError(err) {
   if (err?.status === 401 || err?.code === 'UNAUTHORIZED') {
@@ -12,7 +14,8 @@ function describeInquiryError(err) {
   return err?.message || 'Không thể gửi câu hỏi. Vui lòng thử lại sau.';
 }
 
-export const AuctionSellerCard = ({ seller, auctionId }) => {
+export const AuctionSellerCard = ({ seller, auctionId, auctionTitle, auctionThumbnail, currentPrice }) => {
+  const { openChat } = useChat();
   const [showInquiryModal, setShowInquiryModal] = useState(false);
   const [inquiryText, setInquiryText] = useState('');
   const [isSent, setIsSent] = useState(false);
@@ -112,8 +115,37 @@ export const AuctionSellerCard = ({ seller, auctionId }) => {
             </div>
           </div>
 
-          {/* Action Button */}
-          <div className="shrink-0">
+          {/* Action Buttons */}
+          <div className="shrink-0 flex items-center gap-2 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                openChat({
+                  channelType: CHAT_CHANNEL_TYPES.AUCTION,
+                  sellerId: seller?.id || seller?.sellerId || 'seller-auction',
+                  sellerName: seller?.name || 'Đối tác đấu giá NEXUS',
+                  sellerAvatar: seller?.avatar || null,
+                  storeId: seller?.storeId || seller?.id,
+                  attachedItem: auctionId
+                    ? {
+                        itemType: 'AUCTION',
+                        itemId: String(auctionId),
+                        title: auctionTitle || `Phiên đấu giá #${auctionId}`,
+                        thumbnail: auctionThumbnail || null,
+                        price: currentPrice ?? null,
+                        currency: 'VND',
+                        url: `/auctions/${encodeURIComponent(auctionId)}`,
+                      }
+                    : null,
+                })
+              }
+              className="bg-orange-50 hover:bg-orange-100 border-orange-300 text-[#E46E2E] rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">forum</span>
+              <span>Chat 1-1</span>
+            </Button>
+
             <Button
               type="button"
               variant="outline"
