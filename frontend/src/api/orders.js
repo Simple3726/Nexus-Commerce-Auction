@@ -84,6 +84,36 @@ export function canBuyerCancelOrder(status, statusLockedByAdmin = false) {
   return ['PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'PROCESSING'].includes(key)
 }
 
+function isDeliveredWithin7Days(orderOrStatus, isWithin7Days = true) {
+  const status =
+    orderOrStatus && typeof orderOrStatus === 'object'
+      ? orderOrStatus.status
+      : orderOrStatus
+  const withinWindow =
+    orderOrStatus && typeof orderOrStatus === 'object'
+      ? Boolean(orderOrStatus.isWithin7Days)
+      : Boolean(isWithin7Days)
+  if (!withinWindow) return false
+  const key = String(status || '').trim().toUpperCase()
+  return key === 'DELIVERED' || key === 'COMPLETED'
+}
+
+/**
+ * Determines whether a buyer can write a product review for an order:
+ * Only DELIVERED (or COMPLETED) orders within the 7-day review window are eligible.
+ */
+export function canBuyerReviewOrder(orderOrStatus, isWithin7Days = true) {
+  return isDeliveredWithin7Days(orderOrStatus, isWithin7Days)
+}
+
+/**
+ * Determines whether a buyer can request a return/refund for an order:
+ * Only DELIVERED (or COMPLETED) orders within the 7-day return window are eligible.
+ */
+export function canBuyerRequestRefund(orderOrStatus, isWithin7Days = true) {
+  return isDeliveredWithin7Days(orderOrStatus, isWithin7Days)
+}
+
 /**
  * Normalizes a backend OrderStatusHistoryResponse entry so both Admin Console and Buyer Audit Trail render accurately.
  */
@@ -578,7 +608,12 @@ export function normalizeOrderDetail(data, fallbackId) {
   }
 
   const sellerReview = {
-    sellerName: 'NEXUS Official Store',
+    sellerName:
+      data.sellerName ||
+      data.seller_name ||
+      data.seller?.storeName ||
+      data.seller?.name ||
+      'Đối tác NEXUS',
     sellerScore: '4.95 / 5.0',
     fulfillmentSpeed: 'Xuất kho < 24h',
   }
@@ -614,6 +649,7 @@ export function normalizeOrderDetail(data, fallbackId) {
   return {
     id,
     orderId: id,
+    userId: data.userId || data.user_id || null,
     orderNumber,
     source,
     type: orderType,
