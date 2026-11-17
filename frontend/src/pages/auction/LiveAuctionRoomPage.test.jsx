@@ -2,6 +2,7 @@ import { render, screen, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as auctionApi from '../../api/auction';
 import * as clientApi from '../../api/client';
+import * as ordersApi from '../../api/orders';
 import { LiveAuctionRoomPage } from './LiveAuctionRoomPage';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
@@ -193,13 +194,22 @@ describe('LiveAuctionRoomPage realtime updates', () => {
       totalPages: 1,
     });
 
+    const navSpy = vi.fn();
+    window.nexusNavigate = navSpy;
+    const ensureSpy = vi.spyOn(ordersApi, 'ensureAuctionOrder').mockResolvedValue({
+      id: 'ord-won-123',
+      orderNumber: 'ORD-AUC-123',
+      status: 'PENDING_PAYMENT',
+    });
+
     render(<LiveAuctionRoomPage auctionId="auc-1" />);
 
     expect(
       await screen.findByText(/Chúc mừng! Bạn đã thắng phiên đấu giá/i)
     ).toBeInTheDocument();
     expect(settlementSpy).toHaveBeenCalledWith('auc-1');
-    expect(screen.getByRole('button', { name: /Xem đơn hàng & Thanh toán/i })).toBeInTheDocument();
+    const payOrderBtn = screen.getByRole('button', { name: /Xem đơn hàng & Thanh toán/i });
+    expect(payOrderBtn).toBeInTheDocument();
 
     const myBidsTabBtn = screen.getByRole('button', { name: 'Lịch sử đặt giá' });
     await act(async () => {
@@ -209,6 +219,14 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     expect(myBidsSpy).toHaveBeenCalledWith({ page: 0, size: 100 });
     expect(await screen.findByText('Đã thắng')).toBeInTheDocument();
     expect(screen.queryByText('Sản phẩm khác không thuộc phiên này')).not.toBeInTheDocument();
+
+    await act(async () => {
+      payOrderBtn.click();
+    });
+
+    expect(ensureSpy).toHaveBeenCalledTimes(1);
+    expect(navSpy).toHaveBeenCalledWith('/orders/ord-won-123');
+    delete window.nexusNavigate;
   });
 
   it('computes real unique bidderCount and viewerCount instead of falling back to bidCount', async () => {
