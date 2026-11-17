@@ -650,6 +650,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     id,
     orderId: id,
     userId: data.userId || data.user_id || null,
+    auctionId: data.auctionId || data.auction_id || null,
     orderNumber,
     source,
     type: orderType,
@@ -878,6 +879,57 @@ export async function fetchOrders(params = {}) {
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
   return enrichOrderListWithCatalog(normalized)
+}
+
+/**
+ * Resolve (or idempotently initialize) the buyer's PENDING_PAYMENT order for a won auction.
+ * Calls POST /api/v1/orders/auction-settlement and falls back to scanning GET /api/v1/orders.
+ */
+export async function ensureAuctionOrder(settlement = {}, auction = {}) {
+  const auctionId = settlement?.auctionId || auction?.id || auction?.auctionId
+  if (!auctionId) return null
+
+  try {
+    const res = await request('/orders/auction-settlement', {
+      method: 'POST',
+      body: JSON.stringify({
+        auctionId,
+        productId: settlement?.productId || auction?.productId || null,
+        skuId: settlement?.skuId || auction?.skuId || null,
+        sellerId: settlement?.sellerId || auction?.sellerId || auction?.seller?.id || null,
+        productName: settlement?.productName || auction?.title || auction?.productName || null,
+        imageUrl:
+          settlement?.imageUrl ||
+          auction?.imageUrl ||
+          (Array.isArray(auction?.images) ? auction.images[0]?.url || auction.images[0] : null) ||
+          null,
+        finalPrice:
+          settlement?.finalPrice ?? auction?.currentHighestBid ?? auction?.currentPrice ?? null,
+        paymentDeadlineAt: settlement?.paymentDeadlineAt || null,
+      }),
+    })
+    const data = res?.data || res
+    if (data && (data.orderId || data.id || data.orderNumber)) {
+      return enrichOrderWithCatalog(normalizeOrderDetail(data, data.orderId || data.id))
+    }
+  } catch (err) {
+    console.warn('ensureAuctionOrder endpoint notice, checking buyer orders:', err?.message || err)
+  }
+
+  try {
+    const orders = await fetchOrders({ limit: 50 })
+    const match = orders.find(
+      (o) =>
+        (o.auctionId && String(o.auctionId) === String(auctionId)) ||
+        (o.orderType === 'AUCTION_WIN' &&
+          settlement?.productId &&
+          o.items?.some((it) => String(it.productId) === String(settlement.productId)))
+    )
+    if (match) return match
+  } catch {
+    // Ignore fallback error so caller can handle navigation gracefully
+  }
+  return null
 }
 
 /**

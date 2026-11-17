@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Badge,
   Button,
@@ -7,6 +8,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '../../ui';
+import { ensureAuctionOrder } from '../../../api/orders';
 import { formatVND } from '../../../utils/currency';
 
 const BID_STATUS_TABS = [
@@ -35,7 +37,37 @@ export function PersonalBidsHistoryPanel({
   onChangePage,
   onReload,
   onNavigate,
+  onViewOrder,
 }) {
+  const [openingBidId, setOpeningBidId] = useState(null);
+
+  const handleOpenWonOrder = async (bid) => {
+    if (onViewOrder) {
+      onViewOrder(bid);
+      return;
+    }
+    if (!bid?.auctionId || openingBidId) return;
+    setOpeningBidId(bid.id);
+    try {
+      const order = await ensureAuctionOrder(
+        {
+          auctionId: bid.auctionId,
+          productName: bid.productName,
+          imageUrl: bid.imageUrl,
+          finalPrice: bid.finalPrice ?? bid.amount ?? bid.currentPrice,
+          paymentDeadlineAt: bid.paymentDeadlineAt,
+        },
+        { id: bid.auctionId, title: bid.productName }
+      );
+      if (order?.id) {
+        onNavigate?.(`/orders/${order.id}`);
+        return;
+      }
+      onNavigate?.('/orders?channel=AUCTION_WIN');
+    } finally {
+      setOpeningBidId(null);
+    }
+  };
   return (
     <section aria-label="Lịch sử đặt giá cá nhân" className="space-y-5">
       <Tabs
@@ -163,14 +195,33 @@ export function PersonalBidsHistoryPanel({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <div className="flex items-center gap-2 flex-wrap shrink-0 self-end sm:self-center">
+                    {bid.status === 'WON' && bid.paymentStatus !== 'PAID' && bid.auctionId && (
+                      <Button
+                        type="button"
+                        variant="brand"
+                        size="sm"
+                        disabled={openingBidId === bid.id}
+                        onClick={() => handleOpenWonOrder(bid)}
+                        className="text-xs font-bold gap-1.5 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">
+                          {openingBidId === bid.id ? 'progress_activity' : 'payments'}
+                        </span>
+                        <span>
+                          {openingBidId === bid.id
+                            ? 'Đang mở đơn...'
+                            : 'Xem đơn hàng & Thanh toán'}
+                        </span>
+                      </Button>
+                    )}
                     {bid.auctionId && (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => onNavigate?.(`/auctions/${bid.auctionId}`)}
-                        className="text-xs font-semibold gap-1"
+                        className="text-xs font-semibold gap-1 cursor-pointer"
                       >
                         <span>Vào phòng đấu giá</span>
                         <span className="material-symbols-outlined text-[15px]">

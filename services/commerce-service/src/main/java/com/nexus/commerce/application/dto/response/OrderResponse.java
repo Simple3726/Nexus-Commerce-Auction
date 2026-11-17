@@ -37,8 +37,48 @@ public record OrderResponse(
         Instant createdAt,
         Instant updatedAt,
         String paymentUrl,
-        String paymentMethod
+        String paymentMethod,
+        UUID auctionId
 ) {
+    public OrderResponse(
+            UUID orderId,
+            String orderNumber,
+            UUID checkoutId,
+            UUID userId,
+            String source,
+            OrderStatus status,
+            String statusLabel,
+            String currency,
+            BigDecimal subtotal,
+            BigDecimal taxAmount,
+            BigDecimal discountAmount,
+            BigDecimal shippingFee,
+            BigDecimal totalAmount,
+            String shippingAddress,
+            OrderReceiverDto receiver,
+            String carrierCode,
+            String carrierServiceCode,
+            String trackingNumber,
+            boolean statusLockedByAdmin,
+            List<OrderItemResponse> items,
+            List<OrderStatusHistoryResponse> statusHistory,
+            Instant paymentDeadlineAt,
+            Instant paidAt,
+            Instant cancelledAt,
+            String cancelReason,
+            Instant completedAt,
+            Instant createdAt,
+            Instant updatedAt,
+            String paymentUrl,
+            String paymentMethod
+    ) {
+        this(orderId, orderNumber, checkoutId, userId, source, status, statusLabel,
+                currency, subtotal, taxAmount, discountAmount, shippingFee, totalAmount,
+                shippingAddress, receiver, carrierCode, carrierServiceCode, trackingNumber, statusLockedByAdmin,
+                items, statusHistory, paymentDeadlineAt, paidAt, cancelledAt, cancelReason, completedAt,
+                createdAt, updatedAt, paymentUrl, paymentMethod, null);
+    }
+
     public OrderResponse(
             UUID orderId,
             String orderNumber,

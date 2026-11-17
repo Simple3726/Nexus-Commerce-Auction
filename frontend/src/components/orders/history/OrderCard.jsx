@@ -3,6 +3,7 @@ import { formatVND } from '../../../utils/currency';
 import { addToCart } from '../../../utils/cart';
 import { toProductPath } from '../../../utils/productSlug';
 import { canBuyerCancelOrder, canBuyerRequestRefund, canBuyerReviewOrder } from '../../../api/orders';
+import { initiatePayment } from '../../../api/payments';
 import { CENTRAL_WAREHOUSE } from '../../../api/shipping';
 import { ProductReviewModal } from '../ProductReviewModal';
 import { OrderRefundReturnModal } from '../OrderRefundReturnModal';
@@ -12,6 +13,8 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const [isRefundOpen, setIsRefundOpen] = useState(false);
   const [copiedTracking, setCopiedTracking] = useState(false);
+  const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
   const handleReorder = (e) => {
     e.stopPropagation();
@@ -109,6 +112,39 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
   const orderTypeLabel = order.orderTypeLabel || (isAuctionOrder ? 'Đấu giá thắng' : 'Mua trực tiếp');
   const canCancel =
     order.canCancel ?? canBuyerCancelOrder(order.status, order.statusLockedByAdmin);
+  const canPayNow =
+    order.status === 'PENDING_PAYMENT' &&
+    (isAuctionOrder ||
+      order.paymentMethod === 'VNPAY' ||
+      order.paymentMethod === 'QR_PAY' ||
+      Boolean(order.paymentUrl));
+
+  const handlePayNow = async (e) => {
+    e.stopPropagation();
+    if (isInitiatingPayment) return;
+    setPaymentError('');
+    if (order.paymentUrl) {
+      window.location.assign(order.paymentUrl);
+      return;
+    }
+    setIsInitiatingPayment(true);
+    try {
+      const res = await initiatePayment({
+        orderId: order.id || order.orderId,
+        provider: 'VNPAY',
+        amount: order.totalAmount,
+      });
+      if (res?.paymentUrl) {
+        window.location.assign(res.paymentUrl);
+        return;
+      }
+      setPaymentError('Không lấy được liên kết thanh toán VNPAY. Vui lòng thử lại.');
+    } catch (err) {
+      setPaymentError(err?.message || 'Không thể khởi tạo thanh toán VNPAY.');
+    } finally {
+      setIsInitiatingPayment(false);
+    }
+  };
 
   return (
     <Card
@@ -301,22 +337,25 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
             </Button>
           )}
 
-          {order.status === 'PENDING_PAYMENT' && order.paymentUrl && (
-            <a
-              href={order.paymentUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex"
+          {canPayNow && (
+            <Button
+              type="button"
+              variant="brand"
+              size="sm"
+              disabled={isInitiatingPayment}
+              onClick={handlePayNow}
+              className="gap-1.5 font-bold shadow-xs cursor-pointer"
             >
-              <Button
-                variant="brand"
-                size="sm"
-                className="gap-1.5 font-bold shadow-xs"
-              >
-                <span className="material-symbols-outlined text-[16px]">credit_card</span>
-                <span>Thanh toán ngay</span>
-              </Button>
-            </a>
+              <span className="material-symbols-outlined text-[16px]">
+                {isInitiatingPayment ? 'progress_activity' : 'credit_card'}
+              </span>
+              <span>{isInitiatingPayment ? 'Đang kết nối VNPAY...' : 'Thanh toán ngay'}</span>
+            </Button>
+          )}
+          {paymentError && (
+            <span role="alert" className="text-[11px] font-medium text-rose-600 w-full text-right">
+              {paymentError}
+            </span>
           )}
 
           {/* Mua lại (Reorder) */}

@@ -63,7 +63,11 @@ export const OrdersBidsHistoryPage = () => {
 
   // Filter & Search states
   const [activeTab, setActiveTab] = useState('ALL');
-  const [channelFilter, setChannelFilter] = useState('ALL');
+  const [channelFilter, setChannelFilter] = useState(() => {
+    if (typeof window === 'undefined') return 'ALL';
+    const param = new URLSearchParams(window.location.search).get('channel');
+    return param === 'DIRECT' || param === 'AUCTION_WIN' ? param : 'ALL';
+  });
   const [searchTerm, setSearchTerm] = useState('');
 
   // Cancel order modal state

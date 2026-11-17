@@ -15,6 +15,7 @@ import {
   placeBid,
 } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
+import { ensureAuctionOrder } from '../../api/orders';
 import { getProductById } from '../../api/catalog';
 import { AUCTION_POLL_INTERVAL_MS, useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { useAuctionSocket } from '../../hooks/useAuctionSocket';
@@ -26,6 +27,7 @@ import {
   isTestEnvironment,
   selectAuctionById,
   upsertAuctionDetail,
+  upsertOrderDetail,
 } from '../../store';
 
 const AuctionSellerCard = lazy(() =>
@@ -165,6 +167,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const BID_PAGE_STEP = 4;
   const [settlement, setSettlement] = useState(null);
   const [settlementLoading, setSettlementLoading] = useState(false);
+  const [isOpeningWonOrder, setIsOpeningWonOrder] = useState(false);
+  const [wonOrderError, setWonOrderError] = useState(null);
   const [bidHistoryTab, setBidHistoryTab] = useState('LATEST');
   const [bidSize, setBidSize] = useState(BID_PAGE_STEP);
   const [isLoadingBids, setIsLoadingBids] = useState(false);
@@ -405,15 +409,23 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     if (isPreviewMock) return undefined;
 
     let active = true;
+    let retryTimer = null;
+    let attempts = 0;
+
     const fetchSettlement = async () => {
       setSettlementLoading(true);
       try {
         const res = await getAuctionSettlement(auctionId);
         if (active && res?.success && res?.data) {
           setSettlement(res.data);
+          return;
         }
       } catch (err) {
         console.error('Không thể tải thông tin chốt phiên:', err);
+        if (active && !isTestEnvironment() && attempts < 4) {
+          attempts += 1;
+          retryTimer = setTimeout(fetchSettlement, 2500);
+        }
       } finally {
         if (active) setSettlementLoading(false);
       }
@@ -422,6 +434,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     fetchSettlement();
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [auctionId, auctionClosed]);
 
@@ -559,6 +572,45 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     onSnapshot: handleSnapshot,
   });
   const connection = wsConnected ? 'live' : pollConnection;
+
+  useEffect(() => {
+    if (!auction || auctionClosed || isTestEnvironment()) return undefined;
+    const endMs =
+      typeof auction.endsAtMs === 'number' && Number.isFinite(auction.endsAtMs)
+        ? auction.endsAtMs
+        : auction.endTime
+          ? new Date(auction.endTime).getTime()
+          : 0;
+    if (!endMs) return undefined;
+    const delay = Math.max(1200, endMs - Date.now() + 1500);
+    const timer = setTimeout(() => {
+      refresh();
+    }, Math.min(delay, 2147483647));
+    return () => clearTimeout(timer);
+  }, [auction, auctionClosed, refresh]);
+
+  const handleViewAndPayWonOrder = useCallback(
+    async (settlementData) => {
+      if (isOpeningWonOrder) return;
+      setIsOpeningWonOrder(true);
+      setWonOrderError(null);
+      try {
+        const order = await ensureAuctionOrder(settlementData || settlement, auction);
+        if (order?.id) {
+          dispatch(upsertOrderDetail(order));
+          handleNavigate(`/orders/${order.id}`);
+          return;
+        }
+        handleNavigate('/orders?channel=AUCTION_WIN');
+      } catch (err) {
+        setWonOrderError(err?.message || 'Không thể mở đơn hàng đấu giá. Vui lòng thử lại.');
+        handleNavigate('/orders?channel=AUCTION_WIN');
+      } finally {
+        setIsOpeningWonOrder(false);
+      }
+    },
+    [auction, dispatch, isOpeningWonOrder, settlement]
+  );
 
   // Handle Placing a new Bid (Authenticated API: Cần JWT)
   const handlePlaceBid = async (amount) => {
@@ -886,7 +938,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                 </div>
 
                 {/* Right: Transparent Live Bidding Cockpit + Settlement Card */}
-                <div className="lg:col-span-6 space-y-4">
+                <div className="lg:col-span-6 relative z-20 flex flex-col justify-between space-y-4">
                   <LiveBiddingCockpit
                     auction={auction}
                     onPlaceBid={handlePlaceBid}
@@ -906,6 +958,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                         settlement={settlement}
                         loading={settlementLoading}
                         onNavigate={handleNavigate}
+                        onViewOrder={handleViewAndPayWonOrder}
+                        isOpeningOrder={isOpeningWonOrder}
+                        orderError={wonOrderError}
                       />
                     </Suspense>
                   )}
