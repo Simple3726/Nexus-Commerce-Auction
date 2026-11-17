@@ -189,8 +189,11 @@ describe('SellerProductsPage', () => {
     expect(pushStateSpy).toHaveBeenCalledWith(
       {},
       '',
-      expect.stringMatching(/\/seller\/product\/create\?id=prod-.*&mode=edit/)
+      expect.stringMatching(/^\/seller\/product\/edit\/[a-z0-9-]+$/)
     )
+    const pushedUrl = pushStateSpy.mock.calls.at(-1)?.[2]
+    expect(pushedUrl).not.toContain('prod-')
+    expect(pushedUrl).not.toContain('mode=edit')
   })
 
   it('renders variant count badge and expands accordion row to show variants sub-table', () => {

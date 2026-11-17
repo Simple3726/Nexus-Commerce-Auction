@@ -6,7 +6,7 @@ import { ManageVariantsModal } from './ManageVariantsModal'
 import { ProductReviewsDetailModal } from './ProductReviewsDetailModal'
 import { getProductVariants } from '../../../api/seller/products'
 import { getProductReviewSummary, formatRatingNoRound } from '../../../api/reviews'
-import { isUuid } from '../../../utils/productSlug'
+import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
 
 export function ProductsTable({
   products,
@@ -568,7 +568,7 @@ export function ProductsTable({
                             if (onEditProduct) {
                               onEditProduct(product)
                             } else {
-                              navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+                              navigate(toSellerEditProductPath(product))
                             }
                           }}
                           className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
