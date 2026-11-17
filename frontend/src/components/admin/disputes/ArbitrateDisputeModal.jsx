@@ -1,4 +1,13 @@
 import { useState } from 'react'
+import { Select } from '../../ui/select'
+
+const TRUST_PENALTY_OPTIONS = [
+  { value: '0', label: '0 Điểm (Không phạt điểm)' },
+  { value: '5', label: '-5 Điểm (Vi phạm nhẹ / Chậm trễ)' },
+  { value: '10', label: '-10 Điểm (Vi phạm tiêu chuẩn sàn)' },
+  { value: '25', label: '-25 Điểm (Gian lận nghiêm trọng)' },
+  { value: 'ban', label: 'Đình chỉ vĩnh viễn' },
+]
 
 export default function ArbitrateDisputeModal({
   isOpen,
@@ -166,20 +175,18 @@ export default function ArbitrateDisputeModal({
 
           {/* Trust Score Penalty */}
           <div>
-            <label className="block font-semibold text-[#222222] mb-1">
+            <label htmlFor="arbitrate-trust-penalty" className="block font-semibold text-[#222222] mb-1">
               Mức độ phạt điểm uy tín:
             </label>
-            <select
+            <Select
+              id="arbitrate-trust-penalty"
+              ariaLabel="Mức độ phạt điểm uy tín"
+              size="sm"
+              searchable={false}
               value={trustPenalty}
-              onChange={(e) => setTrustPenalty(e.target.value)}
-              className="w-full bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg p-2 text-xs text-[#222222] focus:outline-none focus:border-[#E46E2E]"
-            >
-              <option value="0">0 Điểm (Không phạt điểm)</option>
-              <option value="5">-5 Điểm (Vi phạm nhẹ / Chậm trễ)</option>
-              <option value="10">-10 Điểm (Vi phạm tiêu chuẩn sàn)</option>
-              <option value="25">-25 Điểm (Gian lận nghiêm trọng)</option>
-              <option value="ban">Đình chỉ vĩnh viễn</option>
-            </select>
+              onValueChange={setTrustPenalty}
+              options={TRUST_PENALTY_OPTIONS}
+            />
           </div>
 
           {/* Admin Justification Notes */}
