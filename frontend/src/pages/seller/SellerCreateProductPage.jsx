@@ -28,6 +28,12 @@ import {
 import { getProductById } from '../../api/catalog'
 import { useNotifications } from '../../context/NotificationContext'
 import { getStoredSellerCategories, restoreSellerOriginalName } from '../../api/seller/categories'
+import {
+  extractProductId,
+  toSlug,
+  toSellerEditProductPath,
+  saveSlugMapping,
+} from '../../utils/productSlug'
 
 const BRAND_ATTR_ID = 'a1111111-2222-3333-4444-555555555555'
 const TYPE_ATTR_ID = 'a2222222-3333-4444-5555-666666666666'
@@ -214,13 +220,19 @@ function SellerCreateProductPage() {
     typeof window !== 'undefined' && window.location?.search
       ? new URLSearchParams(window.location.search)
       : null
-  const editId =
+  const rawEditParam =
     searchParams?.get('id') ||
     searchParams?.get('editId') ||
     (typeof window !== 'undefined'
-      ? window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
-      : null)
-  const isEditMode = Boolean(editId)
+      ? decodeURIComponent(
+          window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1] || ''
+        )
+      : '')
+  const editId = rawEditParam ? extractProductId(rawEditParam) : ''
+  const isEditMode = Boolean(rawEditParam)
+  const resolvedEditIdRef = useRef(
+    editId && (isUuid(editId) || /^(prod-|bds-|job-)/i.test(editId)) ? editId : ''
+  )
   const initialCategoryId = useRef(null)
   const userModifiedImagesRef = useRef(false)
   const userModifiedOrgAttrsRef = useRef(false)
@@ -231,17 +243,33 @@ function SellerCreateProductPage() {
     if (typeof window !== 'undefined') {
       try {
         const params = new URLSearchParams(window.location.search)
-        const targetId =
+        const rawParam =
           params.get('id') ||
           params.get('editId') ||
-          window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1]
+          decodeURIComponent(
+            window.location.pathname.match(/\/seller\/products?\/edit\/([^/?#]+)/)?.[1] || ''
+          )
 
-        if (targetId) {
+        if (rawParam) {
+          const extracted = extractProductId(rawParam)
+          const stored = getStoredSellerProducts()
+          const storedItem = stored.find(
+            (p) =>
+              p.id === extracted ||
+              p.slug === rawParam ||
+              toSlug(p.name) === rawParam ||
+              toSlug(p.name) === extracted
+          )
+          const targetId = storedItem?.id || extracted
+          if (storedItem?.id) {
+            resolvedEditIdRef.current = storedItem.id
+            if (!isUuid(rawParam)) {
+              saveSlugMapping(rawParam, storedItem.id)
+            }
+          }
           const sessionProductRaw = window.sessionStorage?.getItem(`nexus_edit_product_${targetId}`)
           const sessionProduct = sessionProductRaw ? JSON.parse(sessionProductRaw) : null
           const cachedPricing = getProductPricingCache(targetId)
-          const stored = getStoredSellerProducts()
-          const storedItem = stored.find((p) => p.id === targetId)
           const found =
             storedItem && sessionProduct
               ? {
@@ -419,27 +447,66 @@ function SellerCreateProductPage() {
 
   // Load product details from Backend API when in edit mode
   useEffect(() => {
-    if (!editId) return
+    if (!rawEditParam) return
 
     let isCancelled = false
 
     async function loadEditProduct() {
       setIsLoadingProduct(true)
       let found = null
+      let targetId = resolvedEditIdRef.current || editId
       try {
         const stored = getStoredSellerProducts()
-        const storedItem = stored.find((p) => p.id === editId)
+        const storedItem = stored.find(
+          (p) =>
+            p.id === targetId ||
+            p.slug === rawEditParam ||
+            toSlug(p.name) === rawEditParam
+        )
         if (storedItem) {
           found = { ...storedItem }
+          targetId = storedItem.id
+          resolvedEditIdRef.current = targetId
+          if (!isUuid(rawEditParam)) {
+            saveSlugMapping(rawEditParam, targetId)
+          }
         }
 
-        // Always fetch full product detail from GET /api/v1/products/{id} when editId is a UUID,
+        // If targetId is still a slug (e.g. direct URL load or page refresh without cache),
+        // resolve it to the actual product ID via the seller product list first.
+        if (!isUuid(targetId) && !found) {
+          try {
+            const sellerList = await getSellerProducts({ status: 'ALL' })
+            if (Array.isArray(sellerList)) {
+              const matched = sellerList.find(
+                (p) =>
+                  p.id === targetId ||
+                  p.slug === rawEditParam ||
+                  toSlug(p.name) === rawEditParam
+              )
+              if (matched && !isCancelled) {
+                found = { ...matched }
+                targetId = matched.id
+                resolvedEditIdRef.current = targetId
+                saveSlugMapping(rawEditParam, targetId)
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        // Always fetch full product detail from GET /api/v1/products/{id} when targetId is a UUID,
         // because the summary list endpoint (GET /api/v1/seller/products) only returns a single
         // thumbnail and omits the full images array.
-        if (isUuid(editId)) {
+        if (isUuid(targetId)) {
+          resolvedEditIdRef.current = targetId
           try {
-            const detail = await getProductById(editId)
+            const detail = await getProductById(targetId)
             if (detail && !isCancelled) {
+              if (!isUuid(rawEditParam)) {
+                saveSlugMapping(rawEditParam, detail.id || targetId)
+              }
               const detailImages =
                 Array.isArray(detail.images) && detail.images.length > 0
                   ? detail.images
@@ -534,8 +601,18 @@ function SellerCreateProductPage() {
           try {
             const sellerList = await getSellerProducts({ status: 'ALL' })
             if (Array.isArray(sellerList)) {
-              const matched = sellerList.find((p) => p.id === editId)
+              const matched = sellerList.find(
+                (p) =>
+                  p.id === targetId ||
+                  p.slug === rawEditParam ||
+                  toSlug(p.name) === rawEditParam
+              )
               if (matched && !isCancelled) {
+                targetId = matched.id
+                resolvedEditIdRef.current = targetId
+                if (!isUuid(rawEditParam)) {
+                  saveSlugMapping(rawEditParam, targetId)
+                }
                 const preservedImages =
                   Array.isArray(found?.images) && found.images.length > 0
                     ? found.images
@@ -573,7 +650,19 @@ function SellerCreateProductPage() {
           }
         }
 
-        const cachedPricing = getProductPricingCache(editId)
+        const effectiveId = found?.id || targetId
+        if (effectiveId) {
+          resolvedEditIdRef.current = effectiveId
+        }
+        if (found?.name && effectiveId && typeof window !== 'undefined') {
+          const canonicalEditPath = toSellerEditProductPath(found)
+          const currentPathWithSearch = `${window.location.pathname}${window.location.search}`
+          if (canonicalEditPath && currentPathWithSearch !== canonicalEditPath) {
+            window.history.replaceState({}, '', canonicalEditPath)
+          }
+        }
+
+        const cachedPricing = getProductPricingCache(effectiveId)
         const { pricingMeta: imgPricingMeta } = extractVariantImagesFromProductImages(found?.images || [])
 
         if ((found || cachedPricing) && !isCancelled) {
@@ -740,7 +829,7 @@ function SellerCreateProductPage() {
     return () => {
       isCancelled = true
     }
-  }, [editId])
+  }, [rawEditParam])
 
   const [toast, setToast] = useState(() => {
     if (typeof window !== 'undefined' && window.location?.search) {
@@ -968,20 +1057,24 @@ function SellerCreateProductPage() {
           variants: formData.variants || [],
         }
 
-        saveProductPricingCache(editId, updates)
+        const targetEditId = resolvedEditIdRef.current || editId
+        if (formData.name?.trim() && targetEditId) {
+          saveSlugMapping(toSlug(formData.name.trim()), targetEditId)
+        }
+        saveProductPricingCache(targetEditId, updates)
         if (Array.isArray(formData.variants)) {
-          saveVariantImagesCache(editId, formData.variants)
-          saveVariantAttributesCache(editId, formData.variants)
+          saveVariantImagesCache(targetEditId, formData.variants)
+          saveVariantAttributesCache(targetEditId, formData.variants)
         }
         if (typeof window !== 'undefined') {
           try {
-            window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
+            window.sessionStorage?.setItem(`nexus_edit_product_${targetEditId}`, JSON.stringify(updates))
           } catch {
             // ignore
           }
         }
 
-        await updateStoredSellerProduct(editId, updates)
+        await updateStoredSellerProduct(targetEditId, updates)
       } else {
         await saveSellerProduct({
           name: formData.name.trim(),
@@ -1131,20 +1224,24 @@ function SellerCreateProductPage() {
           variants: formData.variants || [],
         }
 
-        saveProductPricingCache(editId, updates)
+        const targetEditId = resolvedEditIdRef.current || editId
+        if (formData.name?.trim() && targetEditId) {
+          saveSlugMapping(toSlug(formData.name.trim()), targetEditId)
+        }
+        saveProductPricingCache(targetEditId, updates)
         if (Array.isArray(formData.variants)) {
-          saveVariantImagesCache(editId, formData.variants)
-          saveVariantAttributesCache(editId, formData.variants)
+          saveVariantImagesCache(targetEditId, formData.variants)
+          saveVariantAttributesCache(targetEditId, formData.variants)
         }
         if (typeof window !== 'undefined') {
           try {
-            window.sessionStorage?.setItem(`nexus_edit_product_${editId}`, JSON.stringify(updates))
+            window.sessionStorage?.setItem(`nexus_edit_product_${targetEditId}`, JSON.stringify(updates))
           } catch {
             // ignore
           }
         }
 
-        await updateStoredSellerProduct(editId, updates)
+        await updateStoredSellerProduct(targetEditId, updates)
       } else {
         await saveSellerProduct({
           name: formData.name.trim(),

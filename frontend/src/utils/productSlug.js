@@ -100,6 +100,35 @@ export function toProductPath(nameOrProduct, maybeId) {
 }
 
 /**
+ * Generates a clean, pure SEO path for editing a seller product:
+ * /seller/product/edit/${slug} (NO UUIDs in the URL)
+ * Saves the slug -> id mapping so the edit page resolves immediately.
+ * If name is missing, falls back to /seller/product/edit/${id}.
+ */
+export function toSellerEditProductPath(nameOrProduct, maybeId) {
+  let name;
+  let id;
+
+  if (nameOrProduct && typeof nameOrProduct === 'object') {
+    name = nameOrProduct.name || nameOrProduct.title || '';
+    id = nameOrProduct.id || nameOrProduct.productId || '';
+  } else {
+    name = nameOrProduct || '';
+    id = maybeId || '';
+  }
+
+  const slug = toSlug(name);
+  if (slug && id) {
+    saveSlugMapping(slug, id);
+  }
+
+  if (slug) {
+    return `/seller/product/edit/${slug}`;
+  }
+  return id ? `/seller/product/edit/${id}` : '/seller/product/create';
+}
+
+/**
  * Generates an SEO slug for a category, stripping store-specific suffixes.
  * Example: "Điện tử & Công nghệ" -> "dien-tu-cong-nghe"
  * Example: "Bàn phím cơ & Phụ kiện Store" -> "ban-phim-co-phu-kien"
