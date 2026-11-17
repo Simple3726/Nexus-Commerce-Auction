@@ -7,6 +7,7 @@ import com.nexus.notification.application.dto.NotificationResponse;
 import com.nexus.notification.application.port.EmailSenderPort;
 import com.nexus.notification.application.port.EventIngestionUseCase;
 import com.nexus.notification.application.port.TemplateRendererPort;
+import com.nexus.notification.application.port.UserContactLookupPort;
 import com.nexus.notification.application.port.WebSocketPushPort;
 import com.nexus.notification.domain.model.ChannelType;
 import com.nexus.notification.domain.model.InboxEvent;
@@ -24,12 +25,15 @@ import com.nexus.notification.infrastructure.persistence.entity.EventLogJpaEntit
 import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
 import com.nexus.notification.infrastructure.persistence.entity.NotificationDeliveryAttemptJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +52,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     private final EmailSenderPort emailSenderPort;
     private final TemplateRendererPort templateRendererPort;
     private final ObjectMapper objectMapper;
+    private final UserContactLookupPort userContactLookupPort;
 
     public EventIngestionServiceImpl(
             InboxEventRepository inboxEventRepository,
@@ -61,6 +66,35 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             TemplateRendererPort templateRendererPort,
             ObjectMapper objectMapper
     ) {
+        this(
+                inboxEventRepository,
+                notificationRepository,
+                preferenceRepository,
+                userContactRepository,
+                channelRepository,
+                eventLogRepository,
+                webSocketPushPort,
+                emailSenderPort,
+                templateRendererPort,
+                objectMapper,
+                null
+        );
+    }
+
+    @Autowired
+    public EventIngestionServiceImpl(
+            InboxEventRepository inboxEventRepository,
+            NotificationRepository notificationRepository,
+            NotificationPreferenceRepository preferenceRepository,
+            UserContactRepository userContactRepository,
+            NotificationChannelRepository channelRepository,
+            EventLogSpringDataRepository eventLogRepository,
+            WebSocketPushPort webSocketPushPort,
+            EmailSenderPort emailSenderPort,
+            TemplateRendererPort templateRendererPort,
+            ObjectMapper objectMapper,
+            @Nullable UserContactLookupPort userContactLookupPort
+    ) {
         this.inboxEventRepository = inboxEventRepository;
         this.notificationRepository = notificationRepository;
         this.preferenceRepository = preferenceRepository;
@@ -71,6 +105,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         this.emailSenderPort = emailSenderPort;
         this.templateRendererPort = templateRendererPort;
         this.objectMapper = objectMapper;
+        this.userContactLookupPort = userContactLookupPort;
     }
 
     @Override
@@ -129,7 +164,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "user.updated.v1" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
             case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
-            case "auction.settled.v1", "auction.ended.v1", "auction.won.v1", "auction.settled", "auction.bought_now.v1" -> handleAuctionSettled(request, payload);
+            case "auction.settled.v1", "auction.ended.v1", "auction.won.v1", "auction.settled" -> handleAuctionSettled(request, payload);
             case "auction.cancelled.v1", "auction.cancelled", "auction.payment.timeout.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1" -> handleOrderCreated(request, payload);
             case "order.paid.v1" -> handleOrderPaid(request, payload);
@@ -338,6 +373,15 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         if (isChannelEnabled(userId, "AUCTION", ChannelType.IN_APP, false)) {
             webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
         }
+        if (isChannelEnabled(userId, "AUCTION", ChannelType.EMAIL, false)) {
+            dispatchEmail(saved.getId(), userId, "generic", Map.of(
+                    "subject", "[Nexus] Phiên đấu giá '" + auctionTitle + "' đã bị hủy",
+                    "headline", "Phiên đấu giá đã bị hủy",
+                    "content", "<p>Phiên đấu giá <b>" + escapeHtml(auctionTitle) + "</b> đã bị hủy.</p><p><b>Lý do:</b> " + escapeHtml(reason) + "</p>",
+                    "actionPath", "/auctions",
+                    "actionText", "Xem Các Phiên Đấu Giá Khác"
+            ));
+        }
     }
 
     private void handlePasswordChanged(InternalEventRequest request, Map<String, Object> payload) {
@@ -398,8 +442,14 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
+        UUID bidderId = payload.get("bidderId") != null ? parseUuid(payload.get("bidderId").toString()) : null;
+        if (previousBidderId.equals(bidderId)) {
+            return;
+        }
+
         Object amountObj = payload.get("amount");
         String amountStr = amountObj != null ? amountObj.toString() : "0";
+        BigDecimal numericAmount = parseDecimal(amountObj);
 
         // Create Outbid notification
         Notification notification = Notification.builder()
@@ -424,8 +474,12 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         // Check preference and dispatch Email
         if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.EMAIL, false)) {
             Map<String, Object> emailVars = new HashMap<>();
-            emailVars.put("auctionTitle", payload.getOrDefault("auctionTitle", "Phiên đấu giá"));
-            emailVars.put("newAmount", amountStr);
+            Object rawTitle = payload.get("auctionTitle");
+            String auctionTitle = (rawTitle != null && !rawTitle.toString().isBlank())
+                    ? rawTitle.toString()
+                    : "Phiên đấu giá";
+            emailVars.put("auctionTitle", auctionTitle);
+            emailVars.put("newAmount", numericAmount);
             emailVars.put("auctionId", payload.getOrDefault("auctionId", ""));
             dispatchEmail(saved.getId(), previousBidderId, "outbid", emailVars);
         }
@@ -758,7 +812,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     }
 
     private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables) {
-        UserContact contact = userContactRepository.findByUserId(userId).orElse(null);
+        UserContact contact = resolveOrBackfillContact(userId);
         if (contact == null || !contact.isDeliverable()) {
             log.info("User contact not deliverable or missing for [{}], skipping email dispatch", userId);
             return;
@@ -861,6 +915,15 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         Notification saved = notificationRepository.save(penaltyNotif);
         if (isChannelEnabled(userId, "REPUTATION_PENALTY", ChannelType.IN_APP, false)) {
             webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+        }
+        if (isChannelEnabled(userId, "REPUTATION_PENALTY", ChannelType.EMAIL, false)) {
+            dispatchEmail(saved.getId(), userId, "generic", Map.of(
+                    "subject", "[Nexus] Cảnh báo: Bạn bị trừ điểm uy tín",
+                    "headline", "Cảnh báo trừ điểm uy tín",
+                    "content", "<p>" + escapeHtml(content) + "</p>",
+                    "actionPath", "/profile",
+                    "actionText", "Kiểm Tra Điểm Uy Tín"
+            ));
         }
     }
 
@@ -1009,6 +1072,14 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         Notification saved = notificationRepository.save(reviewNotif);
         webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        dispatchEmail(saved.getId(), userId, "generic", Map.of(
+                "subject", "[Nexus] " + title,
+                "headline", title,
+                "content", "<p>" + escapeHtml(content) + "</p>",
+                "actionPath", approved ? "/seller/dashboard" : "/store/register",
+                "actionText", approved ? "Vào Kênh Người Bán" : "Cập Nhật Hồ Sơ"
+        ));
     }
 
     private void handleDataChangeEvent(
@@ -1081,6 +1152,16 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         Notification saved = notificationRepository.save(topupNotif);
         webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
+
+        if (isChannelEnabled(userId, "WALLET_TOPUP", ChannelType.EMAIL, false)) {
+            dispatchEmail(saved.getId(), userId, "generic", Map.of(
+                    "subject", "[Nexus] Nạp tiền Ví thành công",
+                    "headline", title,
+                    "content", "<p>" + escapeHtml(content) + "</p>",
+                    "actionPath", "/wallet",
+                    "actionText", "Xem Số Dư Ví"
+            ));
+        }
     }
 
     private boolean isChannelEnabled(UUID userId, String type, ChannelType channel, boolean isMandatory) {
@@ -1118,6 +1199,47 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         } catch (Exception e) {
             log.warn("Failed to record event log: {}", e.getMessage());
         }
+    }
+
+    private UserContact resolveOrBackfillContact(UUID userId) {
+        UserContact existing = userContactRepository.findByUserId(userId).orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+        if (userContactLookupPort == null) {
+            return null;
+        }
+        return userContactLookupPort.lookup(userId)
+                .map(userContactRepository::save)
+                .orElse(null);
+    }
+
+    private BigDecimal parseDecimal(Object amountObj) {
+        if (amountObj instanceof BigDecimal bd) {
+            return bd;
+        }
+        if (amountObj instanceof Number num) {
+            return BigDecimal.valueOf(num.doubleValue());
+        }
+        if (amountObj != null) {
+            try {
+                return new BigDecimal(amountObj.toString().trim());
+            } catch (NumberFormatException ignored) {
+                return BigDecimal.ZERO;
+            }
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private String escapeHtml(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     private UUID parseUuid(String value) {

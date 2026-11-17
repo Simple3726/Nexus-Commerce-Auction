@@ -82,8 +82,12 @@ logging:
 nexus:
   internal:
     token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
+  services:
+    user:
+      url: ${USER_SERVICE_URL:http://localhost:8081}
 
 notification:
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
   mail:
     from: ${MAIL_FROM:NEXUS Platform <no-reply@nexus.vn>}
   channels:

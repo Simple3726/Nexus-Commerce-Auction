@@ -326,12 +326,18 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         CategoryJpaEntity storeCategory = requireValidLineage(
                 mapping.getStoreCategoryId(), CategoryScope.STORE, mappingSource.getSellerId()).getFirst();
 
+        String globalCategoryName = null;
         if (decision == MappingReviewDecision.APPROVE) {
             List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobal
                     ? requireActiveGlobalLineage(mapping.getGlobalCategoryId())
                     : requireValidLineage(mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
             validateStoreParentTargetCompatibility(
                     storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+            globalCategoryName = globalTargetLineage.getFirst().getName();
+        } else {
+            globalCategoryName = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getGlobalCategoryId())
+                    .map(CategoryJpaEntity::getName)
+                    .orElse(null);
         }
 
         StoreCategoryGlobalMappingStatus newStatus = decision == MappingReviewDecision.APPROVE
@@ -369,7 +375,9 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         newStatus.name(),
                         actor.userId(),
                         now,
-                        reason
+                        reason,
+                        storeCategory.getName(),
+                        globalCategoryName
                 )
         );
     }

@@ -1238,6 +1238,33 @@ public class OrderApplicationService {
                 }
             });
         }
+
+        if (outboxEventRepository != null && objectMapper != null) {
+            try {
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("orderId", order.getOrderId());
+                payload.put("orderNumber", order.getOrderNumber());
+                payload.put("userId", order.getUserId());
+                payload.put("buyerId", order.getUserId());
+                payload.put("amount", refundAmt);
+                payload.put("refundAmount", refundAmt);
+                payload.put("reason", reason != null && !reason.isBlank()
+                        ? reason
+                        : ("Hoàn tiền đơn hàng #" + order.getOrderNumber()));
+                payload.put("completedAt", Instant.now().toString());
+
+                outboxEventRepository.save(OutboxEvent.builder()
+                        .id(UUID.randomUUID())
+                        .eventType("order.refunded.v1")
+                        .aggregateType("ORDER")
+                        .aggregateId(order.getOrderId())
+                        .payload(objectMapper.writeValueAsString(payload))
+                        .createdAt(Instant.now())
+                        .build());
+            } catch (Exception ex) {
+                log.warn("Failed to record order.refunded.v1 outbox event for order {}: {}", order.getOrderId(), ex.getMessage());
+            }
+        }
     }
 
     private Order findOrderByIdentifier(String orderId) {
