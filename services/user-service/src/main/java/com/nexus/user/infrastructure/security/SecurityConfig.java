@@ -1,5 +1,6 @@
 package com.nexus.user.infrastructure.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -11,8 +12,11 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -27,6 +31,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -180,6 +185,29 @@ public class SecurityConfig {
      *     - JWT Resource Server       → Spring tự xác thực Bearer token qua JwtDecoder
      */
     @Bean
+    @Order(1)
+    public SecurityFilterChain internalUserFilterChain(
+            HttpSecurity http,
+            ObjectMapper objectMapper,
+            @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
+            Environment environment
+    ) throws Exception {
+        InternalTokenAuthenticationFilter.validateProdConfiguration(environment, internalToken);
+        return http
+                .securityMatcher("/api/v1/internal/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(
+                        new InternalTokenAuthenticationFilter(internalToken, objectMapper),
+                        UsernamePasswordAuthenticationFilter.class
+                )
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("INTERNAL"))
+                .build();
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
             // Kích hoạt CORS với cấu hình nguồn gốc phía dưới
@@ -205,7 +233,6 @@ public class SecurityConfig {
                     "/api/v1/users/geocoding/**", // Geocoding & Map autocomplete/reverse proxy
                     "/api/v1/wallets/vnpay-ipn",  // VNPay Webhook IPN
                     "/api/v1/wallets/top-up/vnpay-return", // VNPay Return URL redirect
-                    "/api/v1/internal/**",        // Internal Inter-Service Escrow & Event Endpoints (validated via X-Internal-Token)
                     "/api/v1/seller-registrations/check-slug", // Check slug availability
                     "/.well-known/jwks.json",   // JWK Set cho các service khác
                     "/v3/api-docs/**",          // OpenAPI spec

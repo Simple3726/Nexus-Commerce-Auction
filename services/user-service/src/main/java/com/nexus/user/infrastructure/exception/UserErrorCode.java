@@ -344,6 +344,42 @@ public enum UserErrorCode implements ErrorCode {
             "USR_INTERNAL_ERROR",
             HttpStatus.INTERNAL_SERVER_ERROR,
             "An internal system error occurred"
+    ),
+
+    USR_INVALID_INTERNAL_TOKEN(
+            "USR_INVALID_INTERNAL_TOKEN",
+            HttpStatus.UNAUTHORIZED,
+            "Invalid or missing internal authentication token"
+    ),
+
+    USR_PERMISSION_FORBIDDEN(
+            "USR_PERMISSION_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "Caller lacks effective governance permission to manage dispute assignment permissions"
+    ),
+
+    USR_PERMISSION_INVALID_TARGET(
+            "USR_PERMISSION_INVALID_TARGET",
+            HttpStatus.BAD_REQUEST,
+            "Target user is not an active ADMIN eligible for permission assignment"
+    ),
+
+    USR_CANNOT_SELF_GRANT_PERMISSION(
+            "USR_CANNOT_SELF_GRANT_PERMISSION",
+            HttpStatus.BAD_REQUEST,
+            "Administrators cannot grant permissions to their own account"
+    ),
+
+    USR_PERMISSION_ALREADY_ACTIVE(
+            "USR_PERMISSION_ALREADY_ACTIVE",
+            HttpStatus.CONFLICT,
+            "Target administrator already holds this active permission"
+    ),
+
+    USR_PERMISSION_NOT_FOUND(
+            "USR_PERMISSION_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Active permission grant not found for target user"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

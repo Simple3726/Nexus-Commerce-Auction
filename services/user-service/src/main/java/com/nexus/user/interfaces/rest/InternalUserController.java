@@ -3,13 +3,16 @@ package com.nexus.user.interfaces.rest;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
+import com.nexus.user.application.dto.InternalUserAuthorizationResponse;
 import com.nexus.user.application.dto.WalletEscrowRequest;
 import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.service.ReputationService;
+import com.nexus.user.application.service.UserPermissionService;
 import com.nexus.user.application.service.WalletService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.UserJpaEntity;
 import com.nexus.user.infrastructure.persistence.UserJpaRepository;
+import com.nexus.user.infrastructure.security.InternalTokenAuthenticationFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.PostConstruct;
@@ -22,8 +25,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -38,13 +39,23 @@ public class InternalUserController {
     private final ReputationService reputationService;
     private final Environment environment;
     private final UserJpaRepository userJpaRepository;
+    private final UserPermissionService userPermissionService;
 
     public InternalUserController(
             WalletService walletService,
             ReputationService reputationService,
             Environment environment
     ) {
-        this(walletService, reputationService, environment, null);
+        this(walletService, reputationService, environment, null, null);
+    }
+
+    public InternalUserController(
+            WalletService walletService,
+            ReputationService reputationService,
+            Environment environment,
+            @Nullable UserJpaRepository userJpaRepository
+    ) {
+        this(walletService, reputationService, environment, userJpaRepository, null);
     }
 
     @Autowired
@@ -52,12 +63,14 @@ public class InternalUserController {
             WalletService walletService,
             ReputationService reputationService,
             Environment environment,
-            @Nullable UserJpaRepository userJpaRepository
+            @Nullable UserJpaRepository userJpaRepository,
+            @Nullable UserPermissionService userPermissionService
     ) {
         this.walletService = walletService;
         this.reputationService = reputationService;
         this.environment = environment;
         this.userJpaRepository = userJpaRepository;
+        this.userPermissionService = userPermissionService;
     }
 
     @Value("${nexus.internal.token:nexus-internal-secret-token}")
@@ -189,16 +202,25 @@ public class InternalUserController {
         return ApiResponse.ok(data, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
+    @GetMapping("/users/{userId}/authorization")
+    @Operation(summary = "Lookup authoritative internal user role, account status, and effective D10 permissions")
+    public ApiResponse<InternalUserAuthorizationResponse> getUserAuthorization(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId
+    ) {
+        verifyInternalToken(token);
+        if (userPermissionService == null) {
+            throw new BusinessException(UserErrorCode.USR_INTERNAL_ERROR, "Authorization lookup service unavailable");
+        }
+        InternalUserAuthorizationResponse response = userPermissionService.getInternalAuthorizationSnapshot(userId);
+        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     private void verifyInternalToken(String token) {
         String expected = (internalToken != null && !internalToken.isBlank())
                 ? internalToken
-                : "nexus-internal-secret-token";
-        if (token == null) {
-            throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Invalid or missing X-Internal-Token");
-        }
-        byte[] expectedBytes = expected.getBytes(StandardCharsets.UTF_8);
-        byte[] actualBytes = token.trim().getBytes(StandardCharsets.UTF_8);
-        if (!MessageDigest.isEqual(expectedBytes, actualBytes)) {
+                : InternalTokenAuthenticationFilter.DEFAULT_LOCAL_TOKEN;
+        if (!InternalTokenAuthenticationFilter.isTokenValid(token, expected)) {
             throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Invalid or missing X-Internal-Token");
         }
     }
