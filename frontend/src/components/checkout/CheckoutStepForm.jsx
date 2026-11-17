@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   getAddresses,
+  deleteAddress as apiDeleteAddress,
   persistAddressesToLocalProfile,
   getProfileShippingAddresses,
   getUserProfile,
@@ -13,7 +14,7 @@ import { getAccessToken, getRefreshToken } from '../../api/client';
 import { calculateParcelMetrics } from '../../api/shipping';
 import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
-import { calculateVoucherDiscount } from '../../utils/vouchers';
+import { calculateVoucherDiscount, calculateShippingDiscount, isShippingVoucher } from '../../utils/vouchers';
 import { resolveSellerInfo } from '../../utils/seller';
 import { navigate } from '../../utils/navigation';
 import { Button } from '../ui';
@@ -28,15 +29,7 @@ import {
 export const isMockAddress = (addr) => {
   if (!addr) return true;
   const street = String(addr.street || addr.addressLine || addr.streetAddress || '');
-  const phone = String(addr.phone || addr.phoneNumber || '');
-  const recipient = String(addr.fullName || addr.recipientName || '');
-  return (
-    !street.trim() ||
-    street.includes('215 Đường 138') ||
-    street.includes('Phường Tăng Nhơn Phú') ||
-    phone.includes('0916671227') ||
-    (recipient.includes('Thành viên') && street.includes('138'))
-  );
+  return !street.trim();
 };
 
 export const CheckoutStepForm = ({
@@ -258,6 +251,45 @@ export const CheckoutStepForm = ({
     setEditingAddress(null);
   };
 
+  const handleDeleteAddress = async (addressId) => {
+    try {
+      await apiDeleteAddress(addressId);
+    } catch (err) {
+      console.warn('Lỗi khi xóa địa chỉ qua API:', err);
+    }
+
+    setSavedAddressesList((prev) => {
+      const next = prev.filter((a) => a.id !== addressId);
+      const defaultItem = next.find((a) => a.isDefault) || next[0] || null;
+      persistAddressesToLocalProfile(next, defaultItem?.fullAddress || null);
+      dispatch(setSavedAddressesCache(next));
+      return next;
+    });
+
+    if (selectedAddress?.id === addressId) {
+      const remaining = savedAddressesList.filter((a) => a.id !== addressId);
+      const nextSelected = remaining.find((a) => a.isDefault) || remaining[0] || null;
+      if (nextSelected) {
+        handleSelectAddress(nextSelected);
+      } else {
+        setSelectedAddress?.(null);
+        setAddressForm((prev) => ({
+          ...prev,
+          fullName: user?.fullName || user?.name || '',
+          phone: user?.phone || user?.phoneNumber || '',
+          street: '',
+          ward: '',
+          district: '',
+          city: '',
+          postalCode: '',
+          deliveryNotes: orderNote || '',
+          selectedAddressId: null,
+          formattedAddress: '',
+        }));
+      }
+    }
+  };
+
   // Pre-select default address on mount if not already selected
   useEffect(() => {
     if (!selectedAddressRef.current && initialDefaultAddr && !isMockAddress(initialDefaultAddr)) {
@@ -348,16 +380,40 @@ export const CheckoutStepForm = ({
     }
   }, [selectedAddress, savedAddressesList]);
 
-  // Voucher state
-  const [appliedVoucher, setAppliedVoucher] = useState(() => {
+  // Voucher states: Separated for Order/Product Voucher and Shipping Voucher (supports applying both simultaneously)
+  const [appliedOrderVoucher, setAppliedOrderVoucher] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
-      const saved = sessionStorage.getItem('nexus_applied_voucher');
-      return saved ? JSON.parse(saved) : null;
+      const saved = sessionStorage.getItem('nexus_applied_order_voucher');
+      if (saved) return JSON.parse(saved);
+      const legacy = sessionStorage.getItem('nexus_applied_voucher');
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
+        return !isShippingVoucher(parsed) ? parsed : null;
+      }
+      return null;
     } catch {
       return null;
     }
   });
+
+  const [appliedShippingVoucher, setAppliedShippingVoucher] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_shipping_voucher');
+      if (saved) return JSON.parse(saved);
+      const legacy = sessionStorage.getItem('nexus_applied_voucher');
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
+        return isShippingVoucher(parsed) ? parsed : null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  const appliedVoucher = appliedOrderVoucher || appliedShippingVoucher;
 
   const [appliedVouchersByStore] = useState(() => {
     if (typeof window === 'undefined') return {};
@@ -411,14 +467,23 @@ export const CheckoutStepForm = ({
       ? Number(checkoutSession.shippingFee)
       : Number(activeDelivery?.price ?? 0);
 
+  // Shipping discount: ONLY offsets shipping fee, never discounts product subtotal, and cannot exceed shipping fee
+  const shippingFeeDiscount = useMemo(() => {
+    if (!appliedShippingVoucher || shippingFee <= 0) return 0;
+    return calculateShippingDiscount(appliedShippingVoucher, shippingFee);
+  }, [appliedShippingVoucher, shippingFee]);
+
+  const effectiveShippingFee = Math.max(0, shippingFee - shippingFeeDiscount);
+
+  // Product/Order voucher discount (applies to subtotal)
   const globalDiscountAmount = useMemo(() => {
-    if (!appliedVoucher || subtotal <= 0) return 0;
-    if (appliedVoucher.type === 'percentage') {
-      const raw = subtotal * (appliedVoucher.rate || 0);
-      return appliedVoucher.maxDiscount ? Math.min(raw, appliedVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
+    if (!appliedOrderVoucher || subtotal <= 0) return 0;
+    if (appliedOrderVoucher.type === 'percentage') {
+      const raw = subtotal * (appliedOrderVoucher.rate || 0);
+      return appliedOrderVoucher.maxDiscount ? Math.min(raw, appliedOrderVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
     }
-    return Math.min(appliedVoucher.discount ?? appliedVoucher.amount ?? 0, subtotal);
-  }, [appliedVoucher, subtotal]);
+    return Math.min(appliedOrderVoucher.discount ?? appliedOrderVoucher.amount ?? 0, subtotal);
+  }, [appliedOrderVoucher, subtotal]);
 
   const storeVoucherDiscount = useMemo(() => {
     if (!appliedVouchersByStore || !Array.isArray(items) || items.length === 0 || subtotal <= 0) return 0;
@@ -445,26 +510,29 @@ export const CheckoutStepForm = ({
     return Math.min(totalStoreDiscount, subtotal);
   }, [appliedVouchersByStore, items, subtotal]);
 
-  const localDiscountAmount = useMemo(() => {
+  const localProductDiscount = useMemo(() => {
     return Math.min(globalDiscountAmount + storeVoucherDiscount, subtotal);
   }, [globalDiscountAmount, storeVoucherDiscount, subtotal]);
+
+  const totalDiscountAmount = localProductDiscount + shippingFeeDiscount;
 
   const discountAmount =
     checkoutSession?.status === 'CONFIRMED' && Number(checkoutSession?.discountAmount) > 0
       ? Number(checkoutSession.discountAmount)
-      : localDiscountAmount;
+      : totalDiscountAmount;
 
   const totalAmount = useMemo(() => {
     if (
       checkoutSession?.status === 'CONFIRMED' &&
       Number(checkoutSession?.totalAmount) > 0 &&
-      !appliedVoucher &&
+      !appliedOrderVoucher &&
+      !appliedShippingVoucher &&
       storeVoucherDiscount === 0
     ) {
       return Number(checkoutSession.totalAmount);
     }
-    return Math.max(0, subtotal + shippingFee - discountAmount);
-  }, [checkoutSession, subtotal, shippingFee, discountAmount, appliedVoucher, storeVoucherDiscount]);
+    return Math.max(0, subtotal - localProductDiscount) + effectiveShippingFee;
+  }, [checkoutSession, subtotal, localProductDiscount, effectiveShippingFee, appliedOrderVoucher, appliedShippingVoucher, storeVoucherDiscount]);
 
   const hasValidAddress = Boolean(
     addressForm.street &&
@@ -501,19 +569,55 @@ export const CheckoutStepForm = ({
     hasValidAddress &&
     hasRealShippingQuote;
 
-  const handleApplyVoucher = (voucher) => {
-    setAppliedVoucher(voucher);
+  const handleApplyVoucher = (voucher, type) => {
+    const isShip = type === 'SHIPPING' || isShippingVoucher(voucher);
+    if (isShip) {
+      setAppliedShippingVoucher(voucher);
+      try {
+        sessionStorage.setItem('nexus_applied_shipping_voucher', JSON.stringify(voucher));
+      } catch {
+        // ignore
+      }
+    } else {
+      setAppliedOrderVoucher(voucher);
+      try {
+        sessionStorage.setItem('nexus_applied_order_voucher', JSON.stringify(voucher));
+        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(voucher));
+      } catch {
+        // ignore
+      }
+    }
     if (onVoucherChange) {
       onVoucherChange(voucher, addressForm, activeDelivery);
     }
   };
 
-  const handleRemoveVoucher = () => {
-    setAppliedVoucher(null);
-    try {
-      sessionStorage.removeItem('nexus_applied_voucher');
-    } catch {
-      // ignore
+  const handleRemoveVoucher = (type) => {
+    if (type === 'SHIPPING') {
+      setAppliedShippingVoucher(null);
+      try {
+        sessionStorage.removeItem('nexus_applied_shipping_voucher');
+      } catch {
+        // ignore
+      }
+    } else if (type === 'ORDER') {
+      setAppliedOrderVoucher(null);
+      try {
+        sessionStorage.removeItem('nexus_applied_order_voucher');
+        sessionStorage.removeItem('nexus_applied_voucher');
+      } catch {
+        // ignore
+      }
+    } else {
+      setAppliedShippingVoucher(null);
+      setAppliedOrderVoucher(null);
+      try {
+        sessionStorage.removeItem('nexus_applied_shipping_voucher');
+        sessionStorage.removeItem('nexus_applied_order_voucher');
+        sessionStorage.removeItem('nexus_applied_voucher');
+      } catch {
+        // ignore
+      }
     }
     if (onVoucherChange) {
       onVoucherChange(null, addressForm, activeDelivery);
@@ -541,6 +645,8 @@ export const CheckoutStepForm = ({
       return;
     }
     const shippingAddressDto = buildShippingAddressDto(addressForm);
+    const combinedCouponCode = [appliedShippingVoucher?.code, appliedOrderVoucher?.code].filter(Boolean).join(',') || null;
+
     onSubmitCheckout({
       shippingDetails: {
         ...addressForm,
@@ -549,12 +655,17 @@ export const CheckoutStepForm = ({
       },
       shippingAddressDto,
       selectedShippingOption: activeDelivery,
-      couponCode: appliedVoucher?.code || null,
+      couponCode: combinedCouponCode,
+      shippingCouponCode: appliedShippingVoucher?.code || null,
+      orderCouponCode: appliedOrderVoucher?.code || null,
       paymentMethod,
       cardDetails: null,
       pricing: {
         subtotal,
-        shippingFee,
+        shippingFee: effectiveShippingFee,
+        originalShippingFee: shippingFee,
+        shippingFeeDiscount,
+        productDiscount: localProductDiscount,
         discountAmount,
         totalAmount,
       },
@@ -1094,10 +1205,12 @@ export const CheckoutStepForm = ({
                   </span>
                 </div>
 
-                {appliedVoucher && (
+                {/* Product/Order voucher discount */}
+                {appliedOrderVoucher && globalDiscountAmount > 0 && (
                   <div className="flex items-center justify-between text-[#71717A]">
-                    <span>
-                      Mã giảm giá <span>{appliedVoucher.code}</span>
+                    <span className="flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">sell</span>
+                      <span>Mã giảm giá <span>{appliedOrderVoucher.code}</span></span>
                     </span>
                     <span className="font-semibold tabular-nums text-rose-600">
                       -{formatVND(globalDiscountAmount)}
@@ -1105,6 +1218,7 @@ export const CheckoutStepForm = ({
                   </div>
                 )}
 
+                {/* Store voucher discount */}
                 {storeVoucherDiscount > 0 && (
                   <div className="flex items-center justify-between text-[#71717A]">
                     <span>Voucher cửa hàng</span>
@@ -1114,15 +1228,16 @@ export const CheckoutStepForm = ({
                   </div>
                 )}
 
-                {!appliedVoucher && storeVoucherDiscount === 0 && discountAmount > 0 && (
+                {!appliedOrderVoucher && storeVoucherDiscount === 0 && localProductDiscount > 0 && (
                   <div className="flex items-center justify-between text-[#71717A]">
-                    <span>Giảm giá voucher</span>
+                    <span>Giảm giá sản phẩm</span>
                     <span className="font-semibold tabular-nums text-rose-600">
-                      -{formatVND(discountAmount)}
+                      -{formatVND(localProductDiscount)}
                     </span>
                   </div>
                 )}
 
+                {/* Shipping Fee */}
                 <div className="flex items-center justify-between text-[#71717A]">
                   <span>Phí vận chuyển</span>
                   {isShippingCalculating ? (
@@ -1137,6 +1252,11 @@ export const CheckoutStepForm = ({
                       <span className="material-symbols-outlined text-[13px]">warning</span>
                       Chưa lấy được cước
                     </span>
+                  ) : shippingFeeDiscount > 0 ? (
+                    <span className="font-semibold text-[#222222] tabular-nums flex items-center gap-1.5">
+                      <span className="line-through text-neutral-400 font-normal">{formatVND(shippingFee)}</span>
+                      <span className="text-emerald-700">{formatVND(effectiveShippingFee)}</span>
+                    </span>
                   ) : shippingFee > 0 ? (
                     <span className="font-semibold text-[#222222] tabular-nums">
                       {formatVND(shippingFee)}
@@ -1145,15 +1265,35 @@ export const CheckoutStepForm = ({
                     <span className="font-semibold text-emerald-600">0 đ (Miễn phí)</span>
                   )}
                 </div>
+
+                {/* Shipping Voucher Discount */}
+                {appliedShippingVoucher && shippingFeeDiscount > 0 && (
+                  <div className="flex items-center justify-between text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 text-xs">
+                    <span className="flex items-center gap-1 font-medium">
+                      <span className="material-symbols-outlined text-[14px] text-emerald-600">local_shipping</span>
+                      <span>Giảm phí vận chuyển <span>{appliedShippingVoucher.code}</span></span>
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      -{formatVND(shippingFeeDiscount)}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Voucher Promo Code Dropdown Selector */}
               <div className="pt-4 border-t border-[#E5E5E0] mb-5">
                 <VoucherDropdownSelector
                   subtotal={subtotal}
+                  shippingFee={shippingFee}
                   appliedVoucher={appliedVoucher}
+                  appliedOrderVoucher={appliedOrderVoucher}
+                  appliedShippingVoucher={appliedShippingVoucher}
                   onApplyVoucher={handleApplyVoucher}
+                  onApplyOrderVoucher={(v) => handleApplyVoucher(v, 'ORDER')}
+                  onApplyShippingVoucher={(v) => handleApplyVoucher(v, 'SHIPPING')}
                   onRemoveVoucher={handleRemoveVoucher}
+                  onRemoveOrderVoucher={() => handleRemoveVoucher('ORDER')}
+                  onRemoveShippingVoucher={() => handleRemoveVoucher('SHIPPING')}
                   showAppliedPill={false}
                 />
               </div>
@@ -1200,6 +1340,7 @@ export const CheckoutStepForm = ({
           setIsAddModalOpen(true);
         }}
         onEditAddress={handleOpenEditAddress}
+        onDeleteAddress={handleDeleteAddress}
       />
 
       {/* Modal to add new or edit address directly to database (with Interactive Map Picker) */}
@@ -1208,6 +1349,7 @@ export const CheckoutStepForm = ({
         onClose={handleCloseAddModal}
         onAddressAdded={handleAddressAdded}
         onAddressUpdated={handleAddressUpdated}
+        onDeleteAddress={handleDeleteAddress}
         addressToEdit={editingAddress}
         defaultRecipient={addressForm.fullName}
         defaultPhone={addressForm.phone}

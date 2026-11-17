@@ -441,6 +441,10 @@ export const CheckoutPage = () => {
       });
     }
 
+    if (resolvedIds.length === 0) {
+      return { ...baseOptions };
+    }
+
     return {
       ...baseOptions,
       selective: true,
@@ -685,8 +689,15 @@ export const CheckoutPage = () => {
 
             let savedCoupon = null;
             try {
-              const rawVoucher = sessionStorage.getItem('nexus_applied_voucher');
-              if (rawVoucher) savedCoupon = JSON.parse(rawVoucher)?.code || null;
+              const shipV = sessionStorage.getItem('nexus_applied_shipping_voucher');
+              const orderV = sessionStorage.getItem('nexus_applied_order_voucher');
+              const legacyV = sessionStorage.getItem('nexus_applied_voucher');
+              const codes = [
+                shipV ? JSON.parse(shipV)?.code : null,
+                orderV ? JSON.parse(orderV)?.code : null,
+                legacyV ? JSON.parse(legacyV)?.code : null,
+              ].filter(Boolean);
+              savedCoupon = [...new Set(codes)].join(',') || null;
             } catch {
               // ignore
             }
@@ -730,8 +741,15 @@ export const CheckoutPage = () => {
       }
       let savedCoupon = null;
       try {
-        const rawVoucher = sessionStorage.getItem('nexus_applied_voucher');
-        if (rawVoucher) savedCoupon = JSON.parse(rawVoucher)?.code || null;
+        const shipV = sessionStorage.getItem('nexus_applied_shipping_voucher');
+        const orderV = sessionStorage.getItem('nexus_applied_order_voucher');
+        const legacyV = sessionStorage.getItem('nexus_applied_voucher');
+        const codes = [
+          shipV ? JSON.parse(shipV)?.code : null,
+          orderV ? JSON.parse(orderV)?.code : null,
+          legacyV ? JSON.parse(legacyV)?.code : null,
+        ].filter(Boolean);
+        savedCoupon = [...new Set(codes)].join(',') || null;
       } catch {
         // ignore
       }
