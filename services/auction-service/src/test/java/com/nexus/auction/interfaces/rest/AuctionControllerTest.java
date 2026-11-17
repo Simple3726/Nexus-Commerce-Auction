@@ -153,7 +153,11 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.id").value(auctionId.toString()))
                 .andExpect(jsonPath("$.data.minimum_next_bid").value(10500000))
-                .andExpect(jsonPath("$.data.is_participating").value(false));
+                .andExpect(jsonPath("$.data.is_participating").value(false))
+                .andExpect(jsonPath("$.data.unique_bidder_count").exists())
+                .andExpect(jsonPath("$.data.bidder_count").exists())
+                .andExpect(jsonPath("$.data.view_count").exists())
+                .andExpect(jsonPath("$.data.viewer_count").exists());
     }
 
     @Test

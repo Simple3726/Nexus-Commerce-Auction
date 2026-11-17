@@ -23,14 +23,40 @@ public record AuctionRealtimeUpdate(
         int extensionCount,
         boolean antiSnipingExtended,
         String highestBidderMaskedName,
-        LatestBidSnapshot latestBid
+        LatestBidSnapshot latestBid,
+        Integer uniqueBidderCount
 ) {
+    public AuctionRealtimeUpdate(
+            String type,
+            UUID auctionId,
+            String status,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            int bidCount,
+            Instant endTime,
+            long endsInSeconds,
+            int extensionCount,
+            boolean antiSnipingExtended,
+            String highestBidderMaskedName,
+            LatestBidSnapshot latestBid
+    ) {
+        this(
+                type, auctionId, status, currentPrice, minimumNextBid, bidCount,
+                endTime, endsInSeconds, extensionCount, antiSnipingExtended,
+                highestBidderMaskedName, latestBid, null
+        );
+    }
+
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record LatestBidSnapshot(
             UUID id,
             String maskedBidderName,
             BigDecimal amount,
-            Instant placedAt
+            Instant placedAt,
+            UUID bidderId
     ) {
+        public LatestBidSnapshot(UUID id, String maskedBidderName, BigDecimal amount, Instant placedAt) {
+            this(id, maskedBidderName, amount, placedAt, null);
+        }
     }
 }

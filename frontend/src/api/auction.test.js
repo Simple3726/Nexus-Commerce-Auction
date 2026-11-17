@@ -75,6 +75,7 @@ describe('auction API client', () => {
 
     expect(detail.title).toBe('Đồng hồ Aether Chrono-01')
     expect(detail.currentHighestBid).toBe(31250000)
+    expect(detail.bidIncrement).toBe(500000)
     expect(detail.minimumBidIncrement).toBe(500000)
     expect(detail.minimumNextBid).toBe(31750000)
     expect(detail.bidCount).toBe(7)
@@ -218,6 +219,30 @@ describe('auction API client', () => {
     expect(res.data.isWinner).toBe(true)
     expect(res.data.maskedWinnerName).toBe('Ng***an')
     expect(res.data.paymentStatus).toBe('PENDING')
+  })
+
+  it('normalizes unique_bidder_count, view_count and deduplicates (Bạn) suffix in normalizeBid', () => {
+    const detail = normalizeAuctionDetail({
+      ...RAW_DETAIL,
+      bid_count: 14,
+      unique_bidder_count: 3,
+      view_count: 9,
+    })
+    expect(detail.bidCount).toBe(14)
+    expect(detail.uniqueBidderCount).toBe(3)
+    expect(detail.viewCount).toBe(9)
+    expect(detail.bidIncrement).toBe(500000)
+
+    const bid = normalizeBid({
+      id: 'b-mine',
+      bidder_id: 'u-1',
+      masked_bidder_name: 'Le***an (Bạn)',
+      is_mine: true,
+      amount: 32000000,
+    })
+    expect(bid.bidderId).toBe('u-1')
+    expect(bid.baseBidderName).toBe('Le***an')
+    expect(bid.bidderName).toBe('Le***an (Bạn)')
   })
 })
 

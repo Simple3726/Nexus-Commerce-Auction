@@ -105,12 +105,16 @@ export function normalizeBid(raw, index = 0) {
   const isWinning = Boolean(raw.isWinning ?? raw.is_winning);
   const isMine = Boolean(raw.isMine ?? raw.is_mine);
   const placedAt = raw.placedAt ?? raw.placed_at ?? null;
-  const baseName = raw.bidderName ?? raw.masked_bidder_name ?? raw.maskedBidderName ?? 'Ẩn danh';
+  const rawBaseName = raw.bidderName ?? raw.masked_bidder_name ?? raw.maskedBidderName ?? 'Ẩn danh';
+  const cleanBase = String(rawBaseName).replace(/\s*\(Bạn\)\s*$/i, '').trim() || 'Ẩn danh';
+  const bidderId = raw.bidderId ?? raw.bidder_id ?? null;
 
   return {
     ...raw,
     id: raw.id ?? `bid-${index}`,
-    bidderName: isMine ? `${baseName} (Bạn)` : baseName,
+    bidderId,
+    baseBidderName: cleanBase,
+    bidderName: isMine ? `${cleanBase} (Bạn)` : cleanBase,
     amount: toNumber(raw.amount) ?? 0,
     placedAt,
     timestamp: raw.timestamp ?? formatBidTime(placedAt),
@@ -187,10 +191,15 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
     images: normalizedImages,
     status: raw.status,
     currentHighestBid: currentPrice,
+    bidIncrement: increment,
     minimumBidIncrement: increment,
     minimumNextBid: toNumber(raw.minimumNextBid ?? raw.minimum_next_bid),
     startingPrice: toNumber(raw.startingPrice ?? raw.starting_price),
     bidCount: toNumber(raw.bidCount ?? raw.bid_count) ?? 0,
+    uniqueBidderCount: toNumber(
+      raw.uniqueBidderCount ?? raw.unique_bidder_count ?? raw.bidderCount ?? raw.bidder_count
+    ),
+    viewCount: toNumber(raw.viewCount ?? raw.view_count ?? raw.viewerCount ?? raw.viewer_count),
     endTime: raw.endTime ?? raw.end_time ?? null,
     originalEndTime: raw.originalEndTime ?? raw.original_end_time ?? null,
     extensionCount: toNumber(raw.extensionCount ?? raw.extension_count) ?? 0,
