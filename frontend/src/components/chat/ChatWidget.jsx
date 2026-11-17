@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_CHANNEL_TYPES, CHAT_PARTICIPANT_ROLES } from '../../api/chat';
 import { useChat } from '../../context/ChatContext';
 import { getAuthUser } from '../../utils/auth';
@@ -145,14 +145,14 @@ export function ChatWidget() {
     return conversations.filter((c) => recentChattedIds.includes(c.id));
   }, [conversations, recentChattedIds]);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (isClosing) return;
     setIsClosing(true);
     closingTimeoutRef.current = setTimeout(() => {
       setIsMinimized(true);
       setIsClosing(false);
     }, 280);
-  };
+  }, [isClosing, setIsMinimized]);
 
   useEffect(() => {
     return () => {
@@ -173,13 +173,7 @@ export function ChatWidget() {
     return () => {
       document.removeEventListener('mousedown', handlePointerDownOutside);
     };
-  }, [isOpen, isMinimized, isClosing]);
-
-  useEffect(() => {
-    if (activeConversationId) {
-      setMobileView('thread');
-    }
-  }, [activeConversationId]);
+  }, [isOpen, isMinimized, handleClose]);
 
   useEffect(() => {
     if (isOpen && messagesEndRef.current) {

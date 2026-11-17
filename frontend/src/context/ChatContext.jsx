@@ -175,18 +175,42 @@ export function ChatProvider({ children }) {
   );
 
   useEffect(() => {
-    if (!isAuthenticated) return;
-    refreshUnreadCount('ALL');
-  }, [isAuthenticated, refreshUnreadCount]);
+    let active = true;
+    if (isAuthenticated) {
+      getChatUnreadCount({ role: 'ALL' })
+        .then((count) => {
+          if (active) {
+            setTotalUnread(Number.isFinite(count) ? count : 0);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    if (!isAuthenticated || !isOpen) return;
-    refreshConversations({
-      channelType: channelFilter,
-      role: roleFilter,
-      keyword: searchKeyword,
-    });
-  }, [isAuthenticated, isOpen, channelFilter, roleFilter, searchKeyword, refreshConversations]);
+    let active = true;
+    if (!isAuthenticated || !isOpen) return undefined;
+    getConversations({ channelType: channelFilter, role: roleFilter, keyword: searchKeyword })
+      .then((list) => {
+        if (!active) return;
+        const normalized = Array.isArray(list) ? list : [];
+        setConversations(normalized);
+        const unreadSum = normalized.reduce((acc, c) => acc + Number(c.unreadCount || 0), 0);
+        if (channelFilter === 'ALL' && !searchKeyword) {
+          setTotalUnread(unreadSum);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err?.message || 'Không thể tải danh sách hội thoại.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isOpen, channelFilter, roleFilter, searchKeyword]);
 
   const selectConversation = useCallback(
     async (conversationId) => {
@@ -219,7 +243,7 @@ export function ChatProvider({ children }) {
         setIsLoadingMessages(false);
       }
     },
-    [refreshUnreadCount, roleFilter]
+    [markConversationAsChatted, refreshUnreadCount, roleFilter]
   );
 
   const redirectToLogin = useCallback(() => {
@@ -257,7 +281,7 @@ export function ChatProvider({ children }) {
         setIsLoadingList(false);
       }
     },
-    [activeConversationId, selectConversation]
+    [activeConversationId, redirectToLogin, selectConversation]
   );
 
   const openChat = useCallback(
@@ -312,7 +336,7 @@ export function ChatProvider({ children }) {
         return null;
       }
     },
-    [selectConversation]
+    [redirectToLogin, selectConversation]
   );
 
   const sendMessage = useCallback(
@@ -449,6 +473,7 @@ export function ChatProvider({ children }) {
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
 
+/* eslint-disable react-refresh/only-export-components */
 export function useChat() {
   return useContext(ChatContext) || NOOP_CHAT_CONTEXT;
 }

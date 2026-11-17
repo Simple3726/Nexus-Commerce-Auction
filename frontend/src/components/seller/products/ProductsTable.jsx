@@ -1,6 +1,6 @@
 /*  */import { Suspense, lazy, useState, useEffect, Fragment } from 'react'
 import Icon from '../../common/Icon'
-import { Badge, Button, Card, Select } from '../../ui'
+import { Button, Card, Select } from '../../ui'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
 import { getProductVariants } from '../../../api/seller/products'
