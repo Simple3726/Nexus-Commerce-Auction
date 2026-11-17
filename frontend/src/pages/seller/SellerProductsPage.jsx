@@ -351,7 +351,7 @@ export function SellerProductsPage() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs flex items-center gap-2 animate-bounce"
+          className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs flex items-center gap-2 transition-all"
         >
           <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#E46E2E]" />
           <span>{toastMessage}</span>
@@ -380,6 +380,8 @@ export function SellerProductsPage() {
         {/* Hero & Metrics */}
         <ProductsSummaryHero
           stats={stats}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
           onRefresh={handleRefresh}
           onExport={handleExport}
           isLoading={isLoading}

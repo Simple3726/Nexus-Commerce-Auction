@@ -2,7 +2,61 @@ import Icon from '../../common/Icon'
 import { Badge, Button, Card, CardContent } from '../../ui'
 import { navigate } from '../../../utils/navigation'
 
-export function ProductsSummaryHero({ stats, onRefresh, onExport, isLoading = false }) {
+export function ProductsSummaryHero({
+  stats,
+  activeTab = 'ALL',
+  onTabChange,
+  onRefresh,
+  onExport,
+  isLoading = false,
+}) {
+  const kpiCards = [
+    {
+      tabId: 'ALL',
+      label: 'Tổng sản phẩm',
+      ariaLabel: `Xem tất cả sản phẩm (${stats.total})`,
+      value: stats.total,
+      sub: 'Trong kho gian hàng',
+      icon: 'inventory_2',
+      iconClass: 'text-[#52525B]',
+    },
+    {
+      tabId: 'ACTIVE',
+      label: 'Đang bán',
+      ariaLabel: `Lọc sản phẩm đang bán (${stats.active})`,
+      value: stats.active,
+      sub: 'Hiển thị trên sàn',
+      dotClass: 'bg-emerald-600',
+    },
+    {
+      tabId: 'AUCTION',
+      label: 'Đang đấu giá',
+      ariaLabel: `Lọc sản phẩm đang đấu giá (${stats.inAuction})`,
+      value: stats.inAuction,
+      sub: 'Phiên đấu giá trực tiếp',
+      icon: 'gavel',
+      iconClass: 'text-[#E46E2E]',
+    },
+    {
+      tabId: 'LOW_STOCK',
+      label: 'Sắp hết hàng',
+      ariaLabel: `Lọc sản phẩm sắp hết hàng (${stats.lowStock})`,
+      value: stats.lowStock,
+      sub: 'Cần nhập thêm hàng',
+      icon: 'warning',
+      iconClass: 'text-amber-700',
+    },
+    {
+      tabId: 'OUT_OF_STOCK',
+      label: 'Hết hàng',
+      ariaLabel: `Lọc sản phẩm hết hàng (${stats.outOfStock})`,
+      value: stats.outOfStock,
+      sub: 'Tạm ngưng giao dịch',
+      icon: 'block',
+      iconClass: 'text-rose-700',
+    },
+  ]
+
   return (
     <Card className="bg-white border-[#E5E2DA] rounded-xl shadow-xs">
       <CardContent className="p-5 space-y-4">
@@ -76,97 +130,48 @@ export function ProductsSummaryHero({ stats, onRefresh, onExport, isLoading = fa
           aria-label="Thống kê tổng quan sản phẩm"
           className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-1"
         >
-          {/* Total Products */}
-          <Card className="bg-[#FAF9F5] border-[#E5E2DA] rounded-xl shadow-2xs hover:border-[#DDD8CE] transition-colors">
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-[#52525B] block">Tổng sản phẩm</span>
-                <Icon name="inventory_2" aria-hidden="true" className="size-3.5 text-[#52525B]" />
-              </div>
-              {isLoading ? (
-                <div className="mt-2 h-7 w-12 bg-[#E5E2DA] rounded-md animate-pulse" />
-              ) : (
-                <div className="mt-1 text-2xl font-bold tracking-tight text-[#1A1A1A] tabular-nums">
-                  {stats.total}
-                </div>
-              )}
-              <span className="text-[11px] text-[#52525B] mt-0.5 block">Trong kho gian hàng</span>
-            </CardContent>
-          </Card>
-
-          {/* Active Products */}
-          <Card className="bg-emerald-50/60 border-emerald-200/80 rounded-xl shadow-2xs hover:border-emerald-300 transition-colors">
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-emerald-900">Đang bán</span>
-                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
-              </div>
-              {isLoading ? (
-                <div className="mt-2 h-7 w-12 bg-emerald-200/60 rounded-md animate-pulse" />
-              ) : (
-                <div className="mt-1 text-2xl font-bold tracking-tight text-emerald-950 tabular-nums">
-                  {stats.active}
-                </div>
-              )}
-              <span className="text-[11px] text-emerald-800 mt-0.5 block">Hiển thị trên sàn</span>
-            </CardContent>
-          </Card>
-
-          {/* Live Auction */}
-          <Card className="bg-orange-50/60 border-orange-200/80 rounded-xl shadow-2xs hover:border-orange-300 transition-colors">
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-[#B84B14]">Đang đấu giá</span>
-                <Icon name="gavel" aria-hidden="true" className="size-3.5 text-[#E46E2E]" />
-              </div>
-              {isLoading ? (
-                <div className="mt-2 h-7 w-12 bg-orange-200/60 rounded-md animate-pulse" />
-              ) : (
-                <div className="mt-1 text-2xl font-bold tracking-tight text-[#A5400D] tabular-nums">
-                  {stats.inAuction}
-                </div>
-              )}
-              <span className="text-[11px] text-[#B84B14] mt-0.5 block">Phiên đấu giá trực tiếp</span>
-            </CardContent>
-          </Card>
-
-          {/* Low Stock Warning */}
-          <Card className="bg-amber-50/60 border-amber-200/80 rounded-xl shadow-2xs hover:border-amber-300 transition-colors">
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-amber-900">Sắp hết hàng</span>
-                <Icon name="warning" aria-hidden="true" className="size-3.5 text-amber-700" />
-              </div>
-              {isLoading ? (
-                <div className="mt-2 h-7 w-12 bg-amber-200/60 rounded-md animate-pulse" />
-              ) : (
-                <div className="mt-1 text-2xl font-bold tracking-tight text-amber-950 tabular-nums">
-                  {stats.lowStock}
-                </div>
-              )}
-              <span className="text-[11px] text-amber-800 mt-0.5 block">Cần nhập thêm hàng</span>
-            </CardContent>
-          </Card>
-
-          {/* Out of Stock */}
-          <Card className="bg-rose-50/60 border-rose-200/80 rounded-xl shadow-2xs hover:border-rose-300 transition-colors col-span-2 sm:col-span-1">
-            <CardContent className="p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-rose-900">Hết hàng</span>
-                <Badge variant="destructive" className="text-[10px] font-bold px-1.5 py-0">
-                  SL = 0
-                </Badge>
-              </div>
-              {isLoading ? (
-                <div className="mt-2 h-7 w-12 bg-rose-200/60 rounded-md animate-pulse" />
-              ) : (
-                <div className="mt-1 text-2xl font-bold tracking-tight text-rose-950 tabular-nums">
-                  {stats.outOfStock}
-                </div>
-              )}
-              <span className="text-[11px] text-rose-800 mt-0.5 block">Tạm ngưng giao dịch</span>
-            </CardContent>
-          </Card>
+          {kpiCards.map((card, idx) => {
+            const isSelected = activeTab === card.tabId
+            return (
+              <Card
+                key={card.tabId}
+                className={`rounded-xl transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 ${
+                  idx === kpiCards.length - 1 ? 'col-span-2 sm:col-span-1' : ''
+                } ${
+                  isSelected
+                    ? 'bg-white border-[#E46E2E] ring-1 ring-[#E46E2E]/30 shadow-xs'
+                    : 'bg-[#FAF9F5] border-[#E5E2DA] hover:bg-white hover:border-[#CFCAC0] shadow-2xs'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onTabChange?.(card.tabId)}
+                  aria-label={card.ariaLabel}
+                  aria-pressed={isSelected}
+                  className="w-full h-full text-left p-3.5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold tracking-tight text-[#52525B]">
+                      {card.label}
+                    </span>
+                    {card.dotClass ? (
+                      <span aria-hidden="true" className={`w-2 h-2 rounded-full ${card.dotClass}`} />
+                    ) : (
+                      <Icon name={card.icon} aria-hidden="true" className={`size-3.5 ${card.iconClass}`} />
+                    )}
+                  </div>
+                  {isLoading ? (
+                    <div className="mt-2 h-7 w-12 rounded-md bg-[#E5E2DA]" />
+                  ) : (
+                    <div className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[#1A1A1A]">
+                      {card.value}
+                    </div>
+                  )}
+                  <span className="text-[11px] mt-0.5 block text-[#52525B]">{card.sub}</span>
+                </button>
+              </Card>
+            )
+          })}
         </div>
       </CardContent>
     </Card>

@@ -420,14 +420,14 @@ export function ProductsTable({
                                 </span>
                               )
                             })()}
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAF9F5] text-[#3F3F46] border border-[#DCD7CA] whitespace-nowrap">
                               {(() => { const count = product.variantCount || (product.variants?.length > 0 ? product.variants.length : 1); return `${count} biến thể`; })()}
                             </span>
                             <button
                               type="button"
                               aria-expanded={expandedRowIds.includes(product.id)}
                               onClick={() => toggleRowExpanded(product.id)}
-                              className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-0.5 cursor-pointer ml-1 whitespace-nowrap rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                              className="text-xs font-semibold text-[#B84B14] hover:text-[#8E370D] inline-flex items-center gap-0.5 cursor-pointer ml-1 whitespace-nowrap rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                             >
                               <Icon
                                 name={expandedRowIds.includes(product.id) ? 'expand_less' : 'expand_more'}
@@ -640,13 +640,13 @@ export function ProductsTable({
                         <div className="bg-white border border-[#E5E2DA] rounded-xl p-4 shadow-sm">
                           <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#E5E2DA] flex-wrap gap-2">
                             <div className="flex items-center gap-2.5">
-                              <div className="size-6 rounded-md bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200/80">
+                              <div className="size-6 rounded-md bg-[#FAF9F5] text-[#52525B] flex items-center justify-center shrink-0 border border-[#E5E2DA]">
                                 <Icon name="layers" aria-hidden="true" className="size-3.5" />
                               </div>
                               <span className="text-xs sm:text-sm font-bold text-[#1A1A1A]">
                                 Biến thể của &ldquo;{product.name}&rdquo;
                               </span>
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] text-[#3F3F46] border border-[#DCD7CA]">
                                 {(() => {
                                   const count =
                                     (loadedVariantsMap[product.id]?.length > 0
@@ -662,7 +662,7 @@ export function ProductsTable({
                             <button
                               type="button"
                               onClick={() => setManagingVariantProduct(product)}
-                              className="text-xs font-bold text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-1.5 cursor-pointer bg-indigo-50/70 hover:bg-indigo-100/70 px-3 py-1.5 rounded-lg border border-indigo-200/80 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                              className="text-xs font-bold text-[#B84B14] hover:text-[#8E370D] inline-flex items-center gap-1.5 cursor-pointer bg-[#FFF5F0] hover:bg-[#FFEBE0] px-3 py-1.5 rounded-lg border border-[#F3D1BE] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                             >
                               <Icon name="tune" aria-hidden="true" className="size-3.5" />
                               <span>Quản lý biến thể</span>

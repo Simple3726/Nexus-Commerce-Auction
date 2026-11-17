@@ -39,6 +39,7 @@ export function Select({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(side === 'top');
+  const [alignRight, setAlignRight] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
 
@@ -101,31 +102,40 @@ export function Select({
 
   const openMenu = () => {
     if (disabled) return;
-    if (side === 'top') {
+    if (typeof window !== 'undefined' && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+      setAlignRight(vw > 0 && rect.left + 320 > vw && rect.right > 240);
+
+      if (side === 'top') {
+        setOpenUpward(true);
+      } else if (side === 'bottom') {
+        setOpenUpward(false);
+      } else {
+        let boundTop = 0;
+        let boundBottom = window.innerHeight || document.documentElement.clientHeight || 0;
+        let parent = containerRef.current.parentElement;
+        while (parent && parent !== document.body) {
+          const style = window.getComputedStyle(parent);
+          if (/(auto|scroll|hidden|clip)/.test(style.overflowY || style.overflow || '')) {
+            const pRect = parent.getBoundingClientRect();
+            boundTop = Math.max(boundTop, pRect.top);
+            boundBottom = Math.min(boundBottom, pRect.bottom);
+          }
+          parent = parent.parentElement;
+        }
+        const spaceBelow = boundBottom - rect.bottom;
+        const spaceAbove = rect.top - boundTop;
+        const estimatedHeight = Math.min(
+          normalizedOptions.length * 36 + (isSearchEnabled ? 48 : 16),
+          260
+        );
+        setOpenUpward(spaceBelow < estimatedHeight && spaceAbove > spaceBelow);
+      }
+    } else if (side === 'top') {
       setOpenUpward(true);
     } else if (side === 'bottom') {
       setOpenUpward(false);
-    } else if (typeof window !== 'undefined' && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      let boundTop = 0;
-      let boundBottom = window.innerHeight || document.documentElement.clientHeight || 0;
-      let parent = containerRef.current.parentElement;
-      while (parent && parent !== document.body) {
-        const style = window.getComputedStyle(parent);
-        if (/(auto|scroll|hidden|clip)/.test(style.overflowY || style.overflow || '')) {
-          const pRect = parent.getBoundingClientRect();
-          boundTop = Math.max(boundTop, pRect.top);
-          boundBottom = Math.min(boundBottom, pRect.bottom);
-        }
-        parent = parent.parentElement;
-      }
-      const spaceBelow = boundBottom - rect.bottom;
-      const spaceAbove = rect.top - boundTop;
-      const estimatedHeight = Math.min(
-        normalizedOptions.length * 36 + (isSearchEnabled ? 48 : 16),
-        260
-      );
-      setOpenUpward(spaceBelow < estimatedHeight && spaceAbove > spaceBelow);
     }
     const currentIdx = normalizedOptions.findIndex((o) => o.value === stringValue);
     setSearchQuery('');
@@ -353,7 +363,8 @@ export function Select({
           data-slot="select-content"
           data-side={openUpward ? 'top' : 'bottom'}
           className={cn(
-            'absolute left-0 right-0 z-50 rounded-xl border border-line bg-surface-container-lowest shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] overflow-hidden',
+            'absolute min-w-full w-max max-w-[min(360px,calc(100vw-2rem))] z-50 rounded-xl border border-line bg-surface-container-lowest shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] overflow-hidden',
+            alignRight ? 'right-0' : 'left-0',
             openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
             contentClassName
           )}
@@ -461,9 +472,9 @@ export function Select({
                         </span>
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="truncate">{opt.label}</div>
+                        <div className="leading-snug break-words">{opt.label}</div>
                         {opt.description && (
-                          <div className="text-[11px] text-secondary font-normal truncate">
+                          <div className="text-[11px] text-secondary font-normal leading-snug break-words">
                             {opt.description}
                           </div>
                         )}

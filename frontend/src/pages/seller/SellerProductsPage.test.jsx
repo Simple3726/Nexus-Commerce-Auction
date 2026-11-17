@@ -99,7 +99,7 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     // Click on "Đang đấu giá" tab
-    const auctionTab = screen.getByRole('button', { name: /Đang đấu giá/i })
+    const auctionTab = screen.getByRole('button', { name: /^Đang đấu giá/i })
     fireEvent.click(auctionTab)
 
     // Auction product should be visible
