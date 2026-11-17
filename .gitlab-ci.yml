@@ -39,7 +39,7 @@ backend:test:
   before_script:
     - cd services
   script:
-    - mvn --batch-mode --no-transfer-progress -U clean test
+    - mvn --batch-mode --no-transfer-progress -s .mvn/settings.xml clean test
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes:

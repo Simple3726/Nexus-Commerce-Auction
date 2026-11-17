@@ -31,20 +31,18 @@ $ErrorActionPreference = "Continue"
 $Root = $PSScriptRoot
 
 # Configure Java 21 and memory optimization if needed
-if (-not $env:JAVA_HOME -or -not (Test-Path $env:JAVA_HOME)) {
-    $jdkCandidates = @(
-        "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot",
-        "C:\Program Files\Java\jdk-21.0.12",
-        "C:\Program Files\Java\latest",
-        "C:\Users\yen09\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64",
-        "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
-    )
-    foreach ($cand in $jdkCandidates) {
-        if (Test-Path $cand) {
-            $env:JAVA_HOME = $cand
-            $env:Path = "$cand\bin;$env:Path"
-            break
-        }
+$jdkCandidates = @(
+    "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot",
+    "C:\Program Files\Java\jdk-21.0.12",
+    "C:\Program Files\Java\latest",
+    "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64",
+    "C:\Users\yen09\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
+)
+foreach ($cand in $jdkCandidates) {
+    if (Test-Path $cand) {
+        $env:JAVA_HOME = $cand
+        $env:Path = "$cand\bin;$env:Path"
+        break
     }
 }
 $activeJdk21 = if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { $env:JAVA_HOME.TrimEnd('\') } else { "" }
@@ -215,7 +213,11 @@ cd "$svcPath"
 Write-Host '===================================================' -ForegroundColor $($svc.Color)
 Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color)
 Write-Host '===================================================' -ForegroundColor $($svc.Color)
-mvn spring-boot:run
+if (Test-Path '..\mvnw.cmd') {
+    ..\mvnw.cmd spring-boot:run
+} else {
+    mvn spring-boot:run
+}
 "@
             $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
             $encodedCmd = [System.Convert]::ToBase64String($bytes)
@@ -256,7 +258,11 @@ cd "$svcPath"
 Write-Host '===================================================' -ForegroundColor $($svc.Color)
 Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color)
 Write-Host '===================================================' -ForegroundColor $($svc.Color)
-mvn spring-boot:run
+if (Test-Path '..\mvnw.cmd') {
+    ..\mvnw.cmd spring-boot:run
+} else {
+    mvn spring-boot:run
+}
 "@
             $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
             $encodedCmd = [System.Convert]::ToBase64String($bytes)

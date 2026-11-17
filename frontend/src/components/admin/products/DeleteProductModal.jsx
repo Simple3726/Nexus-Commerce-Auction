@@ -1,37 +1,58 @@
+import { useEffect } from 'react'
+import { Button } from '../../ui'
+
 export default function DeleteProductModal({
   isOpen,
   onClose,
   product,
   onConfirmDelete,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
   if (!isOpen || !product) return null
 
   const isAuction = product.type === 'auction'
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 font-nimbus"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
       aria-modal="true"
+      aria-labelledby="delete-product-modal-title"
       role="dialog"
     >
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#FAF9F5]">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[20px] text-rose-600">
+            <span className="material-symbols-outlined text-[20px] text-rose-600" aria-hidden="true">
               delete_forever
             </span>
-            <h2 className="text-base font-bold text-[#222222]">
+            <h2
+              id="delete-product-modal-title"
+              style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+              className="text-base font-bold text-[#222222]"
+            >
               Xác Nhận Xóa Sản Phẩm
             </h2>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+            className="w-8 h-8 text-[#525252] hover:text-[#222222] hover:bg-gray-100 rounded-lg"
           >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </Button>
         </div>
 
         <div className="p-6 space-y-4">
@@ -40,6 +61,8 @@ export default function DeleteProductModal({
               <img
                 src={product.image}
                 alt={product.title}
+                loading="lazy"
+                decoding="async"
                 onError={(e) => {
                   const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=200&q=80'
                   if (e.target.src !== placeholder) {
@@ -55,9 +78,9 @@ export default function DeleteProductModal({
               </strong>
               <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#434343] mt-0.5">
                 <span>{product.sku}</span>
-                <span>•</span>
+                <span aria-hidden="true">•</span>
                 <span>{product.category}</span>
-                <span>•</span>
+                <span aria-hidden="true">•</span>
                 <span className="font-semibold text-[#222222]">{product.priceFormatted}</span>
               </div>
             </div>
@@ -72,7 +95,7 @@ export default function DeleteProductModal({
 
           {isAuction && (
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-              <span className="material-symbols-outlined text-[16px] text-amber-700 shrink-0 mt-0.5">
+              <span className="material-symbols-outlined text-[16px] text-amber-700 shrink-0 mt-0.5" aria-hidden="true">
                 warning
               </span>
               <span>
@@ -82,24 +105,28 @@ export default function DeleteProductModal({
           )}
 
           <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#E5E5E0]">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+              className="rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222]"
             >
               Hủy
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="destructive"
+              size="sm"
               onClick={() => {
                 onConfirmDelete(product.id)
                 onClose()
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white border-transparent gap-1.5 text-xs font-semibold shadow-xs"
             >
-              <span className="material-symbols-outlined text-[16px]">delete</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
               <span>Xóa Vĩnh Viễn</span>
-            </button>
+            </Button>
           </div>
         </div>
       </div>
