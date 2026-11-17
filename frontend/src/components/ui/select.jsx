@@ -324,7 +324,7 @@ export function Select({
         <div
           data-slot="select-content"
           className={cn(
-            'absolute left-0 right-0 z-50 mt-1.5 rounded-xl border border-line bg-surface-container-lowest shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] overflow-hidden',
+            'absolute left-0 min-w-full w-max max-w-[min(320px,90vw)] z-50 mt-1.5 rounded-xl border border-line bg-surface-container-lowest shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] overflow-hidden',
             contentClassName
           )}
         >
@@ -431,9 +431,9 @@ export function Select({
                         </span>
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="truncate">{opt.label}</div>
+                        <div className="whitespace-nowrap">{opt.label}</div>
                         {opt.description && (
-                          <div className="text-[11px] text-secondary font-normal truncate">
+                          <div className="text-[11px] text-secondary font-normal">
                             {opt.description}
                           </div>
                         )}

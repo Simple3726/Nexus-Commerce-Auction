@@ -85,7 +85,7 @@ export default function UserToolbar({
               onValueChange={onRoleFilterChange}
               options={ROLE_OPTIONS}
               size="sm"
-              className="w-full sm:w-[130px]"
+              className="w-full sm:w-auto sm:min-w-[165px]"
               ariaLabel="Filter by role"
             />
 
@@ -95,7 +95,7 @@ export default function UserToolbar({
               onValueChange={onStatusFilterChange}
               options={STATUS_OPTIONS}
               size="sm"
-              className="w-full sm:w-[135px]"
+              className="w-full sm:w-auto sm:min-w-[175px]"
               ariaLabel="Filter by status"
             />
 
@@ -105,7 +105,7 @@ export default function UserToolbar({
               onValueChange={onGenderFilterChange}
               options={GENDER_OPTIONS}
               size="sm"
-              className="w-full sm:w-[130px]"
+              className="w-full sm:w-auto sm:min-w-[165px]"
               ariaLabel="Filter by gender"
             />
 

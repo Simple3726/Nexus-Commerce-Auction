@@ -1,125 +1,146 @@
+import { Button } from '../../ui/button'
+import { Select } from '../../ui/select'
+
+const USER_ROWS_PER_PAGE_OPTIONS = [
+  { value: '10', label: '10' },
+  { value: '25', label: '25' },
+  { value: '50', label: '50' },
+  { value: '100', label: '100' },
+]
 
 export default function UserPagination({
   currentPage = 1,
-  totalPages = 14285,
-  totalItemsCount = '142,850',
-  displayedCount = 8,
+  totalPages = 1,
+  totalItemsCount = 0,
+  displayedCount = 0,
   selectedCount = 0,
   rowsPerPage = 10,
   onRowsPerPageChange,
   onPageChange,
 }) {
+  const numericTotal = Number(totalItemsCount) || 0
+  const startItem = numericTotal === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1
+  const endItem = numericTotal === 0 ? 0 : Math.min(startItem + displayedCount - 1, numericTotal)
+
   return (
     <div className="bg-white border-t border-[#E5E5E0] px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 rounded-b-xl shadow-2xs">
       {/* Left: Status & Selection Counter */}
       <div className="flex items-center gap-2 sm:gap-3 text-xs text-[#434343] flex-wrap justify-center md:justify-start w-full md:w-auto">
         <span className="text-center sm:text-left">
-          Showing <strong className="text-[#222222] font-semibold">1 to {displayedCount}</strong> of{' '}
-          <strong className="text-[#222222] font-semibold">{totalItemsCount}</strong> users
+          Showing <strong className="text-[#222222] font-semibold">{startItem} to {endItem}</strong> of{' '}
+          <strong className="text-[#222222] font-semibold">{numericTotal.toLocaleString('vi-VN')}</strong> users
         </span>
-        <span className="text-[#cfc4c5] hidden sm:inline">•</span>
+        <span className="text-[#cfc4c5] hidden sm:inline" aria-hidden="true">•</span>
         <span className="bg-[#FAF9F5] border border-[#E5E5E0] px-2 py-0.5 rounded text-[11px] font-medium text-[#222222]">
           Selected: {selectedCount} {selectedCount === 1 ? 'user' : 'users'}
         </span>
-        <span className="text-[#cfc4c5] hidden sm:inline">•</span>
+        <span className="text-[#cfc4c5] hidden sm:inline" aria-hidden="true">•</span>
         <div className="flex items-center gap-1.5">
-          <span>Rows:</span>
-          <select
-            value={rowsPerPage}
-            onChange={(e) => onRowsPerPageChange?.(Number(e.target.value))}
-            className="bg-white border border-[#E5E5E0] text-xs font-semibold text-[#222222] rounded px-1.5 sm:px-2 py-1 outline-none cursor-pointer hover:border-[#7e7576] transition-colors"
-          >
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
+          <label htmlFor="user-rows-per-page">Rows:</label>
+          <div className="w-20">
+            <Select
+              id="user-rows-per-page"
+              ariaLabel="Số dòng mỗi trang"
+              size="sm"
+              searchable={false}
+              value={String(rowsPerPage)}
+              onValueChange={(val) => onRowsPerPageChange?.(Number(val))}
+              options={USER_ROWS_PER_PAGE_OPTIONS}
+            />
+          </div>
         </div>
       </div>
 
-      {/* Right: Mobile Compact Pagination (iPhone) */}
+      {/* Right: Mobile Compact Pagination */}
       <div className="flex sm:hidden items-center justify-between w-full pt-2 border-t border-[#E5E5E0]/60">
-        <button
-          type="button"
-          disabled={currentPage === 1}
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={currentPage <= 1}
           onClick={() => onPageChange?.(currentPage - 1)}
-          className="inline-flex items-center justify-center px-3 py-1.5 rounded border border-[#E5E5E0] text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          aria-label="Trang trước"
+          className="h-8 px-3 gap-0.5"
         >
-          <span className="material-symbols-outlined text-[16px] mr-0.5">chevron_left</span>
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_left</span>
           Prev
-        </button>
+        </Button>
 
         <span className="text-xs font-semibold text-[#222222]">
           Page {currentPage} of {totalPages.toLocaleString()}
         </span>
 
-        <button
-          type="button"
-          disabled={currentPage === totalPages}
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={currentPage >= totalPages}
           onClick={() => onPageChange?.(currentPage + 1)}
-          className="inline-flex items-center justify-center px-3 py-1.5 rounded border border-[#E5E5E0] text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          aria-label="Trang sau"
+          className="h-8 px-3 gap-0.5"
         >
           Next
-          <span className="material-symbols-outlined text-[16px] ml-0.5">chevron_right</span>
-        </button>
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span>
+        </Button>
       </div>
 
-      {/* Right: Tablet & Desktop Full Pagination Controls (iPad / Desktop) */}
-      <nav aria-label="Table Pagination" className="hidden sm:flex items-center gap-1">
-        <button
-          type="button"
-          disabled={currentPage === 1}
+      {/* Right: Tablet & Desktop Full Pagination Controls */}
+      <nav aria-label="Phân trang danh sách người dùng" className="hidden sm:flex items-center gap-1">
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={currentPage <= 1}
           onClick={() => onPageChange?.(currentPage - 1)}
-          className="inline-flex items-center justify-center px-2.5 py-1.5 rounded border border-[#E5E5E0] text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          aria-label="Trang trước"
+          className="h-8 px-2.5 gap-1"
         >
-          <span className="material-symbols-outlined text-[16px] mr-1">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             chevron_left
           </span>
           Previous
-        </button>
+        </Button>
 
         {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((p) => (
-          <button
+          <Button
             key={p}
-            type="button"
+            variant={currentPage === p ? 'brand' : 'outline'}
+            size="xs"
             onClick={() => onPageChange?.(p)}
-            className={`w-8 h-8 rounded text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${
-              currentPage === p
-                ? 'bg-[#E46E2E] text-white'
-                : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
-            }`}
+            aria-label={`Trang ${p}`}
+            aria-current={currentPage === p ? 'page' : undefined}
+            className="w-8 h-8 p-0"
           >
             {p}
-          </button>
+          </Button>
         ))}
 
         {totalPages > 5 && (
           <>
-            <span className="px-1 text-xs text-[#434343] select-none">...</span>
-            <button
-              type="button"
+            <span className="px-1 text-xs text-[#434343] select-none" aria-hidden="true">...</span>
+            <Button
+              variant={currentPage === totalPages ? 'brand' : 'outline'}
+              size="xs"
               onClick={() => onPageChange?.(totalPages)}
-              className={`w-8 h-8 rounded text-xs font-medium flex items-center justify-center transition-colors cursor-pointer ${
-                currentPage === totalPages
-                  ? 'bg-[#E46E2E] text-white font-bold'
-                  : 'text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] border border-transparent hover:border-[#E5E5E0]'
-              }`}
+              aria-label={`Trang ${totalPages}`}
+              aria-current={currentPage === totalPages ? 'page' : undefined}
+              className="w-8 h-8 p-0"
             >
               {totalPages}
-            </button>
+            </Button>
           </>
         )}
 
-        <button
-          type="button"
-          disabled={currentPage === totalPages}
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={currentPage >= totalPages}
           onClick={() => onPageChange?.(currentPage + 1)}
-          className="inline-flex items-center justify-center px-2.5 py-1.5 rounded border border-[#E5E5E0] text-xs font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          aria-label="Trang sau"
+          className="h-8 px-2.5 gap-1"
         >
           Next
-          <span className="material-symbols-outlined text-[16px] ml-1">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             chevron_right
           </span>
-        </button>
+        </Button>
       </nav>
     </div>
   )

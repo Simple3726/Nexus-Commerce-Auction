@@ -1,14 +1,15 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, lazy, Suspense } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import UserMetricsOverview from '../../components/admin/users/UserMetricsOverview'
 import UserToolbar from '../../components/admin/users/UserToolbar'
 import UserTable from '../../components/admin/users/UserTable'
 import UserPagination from '../../components/admin/users/UserPagination'
-import CreateUserModal from '../../components/admin/users/CreateUserModal'
-import UserDetailDrawer from '../../components/admin/users/UserDetailDrawer'
 import { request } from '../../api/client'
 import { updateAdminUser } from '../../api/user'
+
+const CreateUserModal = lazy(() => import('../../components/admin/users/CreateUserModal'))
+const UserDetailDrawer = lazy(() => import('../../components/admin/users/UserDetailDrawer'))
 
 function normalizeAdminUser(u) {
   const roleLower = (u.role || 'buyer').toLowerCase()
@@ -400,11 +401,18 @@ export default function AdminUserManagementPage() {
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-['Nimbus_Sans',sans-serif] antialiased"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+    >
       {/* Toast Notification */}
       {notificationToast && (
-        <div className="fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="material-symbols-outlined text-emerald-400 text-[18px]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150"
+        >
+          <span className="material-symbols-outlined text-emerald-400 text-[18px]" aria-hidden="true">
             check_circle
           </span>
           <span>{notificationToast}</span>
@@ -476,22 +484,27 @@ export default function AdminUserManagementPage() {
       {/* Admin Footer */}
       <AdminFooter />
 
-      {/* Create User Modal Dialog */}
-      <CreateUserModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSaveUser={handleSaveUser}
-      />
+      {/* Lazy Modal & Drawer */}
+      <Suspense fallback={null}>
+        {isCreateModalOpen && (
+          <CreateUserModal
+            isOpen={isCreateModalOpen}
+            onClose={() => setIsCreateModalOpen(false)}
+            onSaveUser={handleSaveUser}
+          />
+        )}
 
-      {/* User Dossier Detail Drawer */}
-      <UserDetailDrawer
-        user={selectedUserForDetail}
-        isOpen={isDetailDrawerOpen}
-        onClose={() => setIsDetailDrawerOpen(false)}
-        onResetPassword={handleResetPassword}
-        onToggleSuspend={handleToggleSuspend}
-        onApproveKyc={handleApproveKyc}
-      />
+        {isDetailDrawerOpen && (
+          <UserDetailDrawer
+            user={selectedUserForDetail}
+            isOpen={isDetailDrawerOpen}
+            onClose={() => setIsDetailDrawerOpen(false)}
+            onResetPassword={handleResetPassword}
+            onToggleSuspend={handleToggleSuspend}
+            onApproveKyc={handleApproveKyc}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }
