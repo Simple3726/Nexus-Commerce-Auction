@@ -379,6 +379,7 @@ export function NotificationProvider({ children }) {
       heartbeatIncoming: 4000,
       heartbeatOutgoing: 4000,
       beforeConnect: () => {
+        client.connectHeaders = {}
         return notificationApi
           .getWsTicket()
           .then((res) => {
@@ -386,9 +387,12 @@ export function NotificationProvider({ children }) {
               client.connectHeaders = {
                 Authorization: `Bearer ${res.ticket}`,
               }
+            } else {
+              client.connectHeaders = {}
             }
           })
           .catch(() => {
+            client.connectHeaders = {}
             // notification-service offline in local dev
           })
       },
