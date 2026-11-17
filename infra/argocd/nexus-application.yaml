@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nexus-k3s
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://git.fsoft-academy.edu.vn/hcm26_cpl_java_12_nhom1/nexus-ecommerce-auction.git
+    targetRevision: Deploy-Set_Up
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nexus
+  syncPolicy:
+    # Để manual ở lần đầu để kiểm tra Diff trước khi bấm Sync trên Argo CD UI.
+    # Khi đã khớp và ổn định, có thể bỏ comment phần automated bên dưới (giữ prune: false):
+    # automated:
+    #   prune: false
+    #   selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
