@@ -82,10 +82,14 @@ export const OrdersBidsHistoryPage = () => {
     setError(null);
     try {
       const data = await fetchOrders({
-        status: activeTab === 'ALL' ? undefined : activeTab,
+        status: activeTab === 'ALL' || activeTab === 'REFUNDED' ? undefined : activeTab,
         limit: 50,
       });
-      const list = Array.isArray(data) ? data : [];
+      const rawList = Array.isArray(data) ? data : [];
+      const list =
+        activeTab === 'REFUNDED'
+          ? rawList.filter((o) => o.status === 'REFUNDED' || Boolean(o.refundRequest))
+          : rawList;
       setOrders(list);
       dispatch(setOrdersForTab({ tab: activeTab, items: list }));
     } catch (err) {
@@ -116,11 +120,15 @@ export const OrdersBidsHistoryPage = () => {
 
       try {
         const data = await fetchOrders({
-          status: activeTab === 'ALL' ? undefined : activeTab,
+          status: activeTab === 'ALL' || activeTab === 'REFUNDED' ? undefined : activeTab,
           limit: 50,
         });
         if (active) {
-          const list = Array.isArray(data) ? data : [];
+          const rawList = Array.isArray(data) ? data : [];
+          const list =
+            activeTab === 'REFUNDED'
+              ? rawList.filter((o) => o.status === 'REFUNDED' || Boolean(o.refundRequest))
+              : rawList;
           setOrders(list);
           setLoading(false);
           setError(null);
