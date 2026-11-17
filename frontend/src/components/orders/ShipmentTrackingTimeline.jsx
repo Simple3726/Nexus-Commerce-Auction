@@ -169,6 +169,25 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
   const events = Array.isArray(remoteShipment?.events) ? remoteShipment.events : [];
   const fallbackCheckpoints = Array.isArray(order?.checkpoints) ? order.checkpoints : [];
 
+  const isDelivered = activeStepIdx === 4;
+  const deliveredHistoryAt = Array.isArray(order?.statusHistory)
+    ? [...order.statusHistory]
+        .reverse()
+        .find((h) => String(h.newStatus || h.toStatus || '').toUpperCase() === 'DELIVERED')?.changedAt
+    : null;
+  const deliveredEventAt =
+    events.find(
+      (evt) =>
+        String(evt.internalStatus || '').toUpperCase() === 'DELIVERED' ||
+        String(evt.externalStatus || '').toLowerCase() === 'delivered'
+    )?.occurredAt || null;
+
+  const rawDeliveredAt = isLockedByAdmin
+    ? order?.completedAt || deliveredHistoryAt || remoteShipment?.deliveredAt || deliveredEventAt || order?.updatedAt
+    : remoteShipment?.deliveredAt || order?.completedAt || deliveredHistoryAt || deliveredEventAt || order?.updatedAt;
+
+  const deliveredAtFormatted = rawDeliveredAt ? formatDate(rawDeliveredAt) : 'Đã hoàn tất';
+
   const estimatedArrival =
     remoteShipment?.estimatedDeliveryAt
       ? formatDate(remoteShipment.estimatedDeliveryAt)
@@ -309,13 +328,13 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
           </p>
         </div>
 
-        {/* Estimated Arrival Banner */}
+        {/* Estimated Arrival / Delivered Timestamp Banner */}
         <div className="lg:text-right bg-[#FAF9F5] p-3.5 rounded-xl border border-[#EBE8DF]">
           <div className="text-[10px] uppercase tracking-wider font-semibold text-[#737373]">
-            Dự kiến nhận hàng
+            {isDelivered ? 'Đã giao thành công' : 'Dự kiến nhận hàng'}
           </div>
           <div className="text-sm sm:text-base font-bold text-[#1A1A1A] tabular-nums mt-0.5">
-            {estimatedArrival}
+            {isDelivered ? deliveredAtFormatted : estimatedArrival}
           </div>
           <div className="text-xs text-emerald-700 font-medium mt-0.5 flex items-center lg:justify-end gap-1">
             <span className="material-symbols-outlined text-xs">verified</span>
