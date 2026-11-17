@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Card } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { useChat } from '../../context/ChatContext';
+import { CHAT_CHANNEL_TYPES } from '../../api/chat';
 
 /**
  * StoreHeaderCard Component (Image 1 reference)
@@ -38,7 +40,16 @@ export const StoreHeaderCard = ({
     }
   };
 
+  const { openChat } = useChat();
+
   const handleChat = () => {
+    openChat({
+      channelType: CHAT_CHANNEL_TYPES.COMMERCE,
+      sellerId: store?.sellerId || store?.id,
+      sellerName: store?.name || 'Cửa hàng NEXUS',
+      sellerAvatar: store?.avatar || null,
+      storeId: store?.id || store?.sellerId,
+    });
     setChatToast(`Đang kết nối trò chuyện với ${store?.name || 'Shop'}...`);
     setTimeout(() => {
       setChatToast(null);

@@ -214,16 +214,16 @@ describe('SellerOrdersPage', () => {
     expect(screen.queryByText('#NX-10492')).not.toBeInTheDocument();
   });
 
-  it('opens and closes the slide-over detail drawer', () => {
+  it('opens and closes the slide-over detail drawer', async () => {
     render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
 
-    const detailButtons = screen.getAllByText(/Chi tiết >/i);
+    const detailButtons = screen.getAllByRole('button', { name: /^Chi tiết$/i });
     fireEvent.click(detailButtons[0]);
 
-    expect(screen.getByText('Thông tin khách hàng')).toBeInTheDocument();
+    expect(await screen.findByText('Thông tin khách hàng')).toBeInTheDocument();
     expect(screen.getByText('Chi tiết thanh toán')).toBeInTheDocument();
 
-    const closeBtn = screen.getByRole('button', { name: /Đóng/i });
+    const closeBtn = screen.getByRole('button', { name: /^Đóng$/i });
     fireEvent.click(closeBtn);
   });
 });

@@ -1,4 +1,29 @@
+import { useState } from 'react';
 import Icon from '../../common/Icon';
+import { Badge, Button, Card, Select } from '../../ui';
+
+const PAGE_SIZE_OPTIONS = [
+  { value: '10', label: '10 / trang' },
+  { value: '20', label: '20 / trang' },
+  { value: '50', label: '50 / trang' },
+  { value: '100', label: '100 / trang' },
+];
+
+function buildPageNumbers(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  if (current > 3) pages.push('ellipsis-left');
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p);
+  }
+  if (current < total - 2) pages.push('ellipsis-right');
+  pages.push(total);
+  return pages;
+}
 
 function formatVND(amount) {
   return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
@@ -79,58 +104,87 @@ export function OrdersTable({
   onBatchPrint,
   isLoading = false,
 }) {
-  const isAllSelected = orders.length > 0 && selectedOrderIds.length === orders.length;
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  const totalPages = Math.ceil(orders.length / itemsPerPage) || 1;
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const paginatedOrders = orders.slice(
+    (safeCurrentPage - 1) * itemsPerPage,
+    safeCurrentPage * itemsPerPage
+  );
+
+  const isAllSelected =
+    paginatedOrders.length > 0 &&
+    paginatedOrders.every((o) => selectedOrderIds.includes(o.id));
   const isPartiallySelected =
-    selectedOrderIds.length > 0 && selectedOrderIds.length < orders.length;
+    selectedOrderIds.length > 0 && !isAllSelected;
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden flex flex-col">
+    <Card className="bg-white border-[#E5E2DA] rounded-2xl shadow-sm flex flex-col">
       {/* Batch Floating Action Bar */}
       {selectedOrderIds.length > 0 && (
-        <div className="bg-[#1A1A1A] text-white px-5 py-2.5 flex items-center justify-between gap-4 transition-all">
+        <div
+          role="region"
+          aria-label="Thao tác hàng loạt đơn hàng"
+          className="bg-[#1A1A1A] text-white px-5 py-2.5 rounded-t-2xl flex items-center justify-between gap-4 transition-all"
+        >
           <div className="flex items-center gap-2.5">
-            <span className="w-5 h-5 rounded-full bg-[#E46E2E] flex items-center justify-center text-[11px] font-bold">
+            <Badge
+              variant="default"
+              className="w-5 h-5 p-0 justify-center rounded-full bg-[#E46E2E] text-white text-[11px] font-bold"
+            >
               {selectedOrderIds.length}
-            </span>
+            </Badge>
             <span className="text-xs font-medium">
               đơn hàng đã chọn
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="success"
+              size="xs"
               onClick={onBatchConfirm}
-              className="px-3 py-1 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-md transition-colors cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-500 text-white border-transparent rounded-md"
             >
               Xác nhận hàng loạt
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="brand"
+              size="xs"
               onClick={onBatchPrint}
-              className="px-3 py-1 text-xs font-medium bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-md transition-colors cursor-pointer"
+              className="rounded-md"
             >
               In tem ({selectedOrderIds.length})
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => onSelectAll(false)}
-              className="px-2 py-1 text-xs text-[#999999] hover:text-white transition-colors cursor-pointer"
+              className="text-[#D4D4D8] hover:text-white hover:bg-white/10"
             >
               Bỏ chọn
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {/* Main Table Container */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-sm">
+        <table
+          aria-label="Danh sách đơn hàng của người bán"
+          className="w-full text-left border-collapse text-sm"
+        >
           <thead>
-            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-xs font-semibold text-[#555555] uppercase tracking-wide">
-              <th className="py-4 px-4 w-10 text-center">
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA] text-xs font-semibold text-[#52525B] uppercase tracking-wide">
+              <th scope="col" className="py-4 px-4 w-10 text-center">
                 <input
                   type="checkbox"
+                  aria-label="Chọn tất cả đơn hàng trên trang"
                   checked={isAllSelected}
                   ref={(input) => {
                     if (input) input.indeterminate = isPartiallySelected;
@@ -139,47 +193,51 @@ export function OrdersTable({
                   className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
                 />
               </th>
-              <th className="py-4 px-4 min-w-[175px] whitespace-nowrap">Mã đơn hàng</th>
-              <th className="py-4 px-4 min-w-[220px] whitespace-nowrap">Khách hàng</th>
-              <th className="py-4 px-4 min-w-[270px] whitespace-nowrap">Sản phẩm</th>
-              <th className="py-4 px-4 min-w-[195px] whitespace-nowrap">Tổng thanh toán</th>
-              <th className="py-4 px-4 min-w-[240px] whitespace-nowrap">Trạng thái</th>
-              <th className="py-4 px-4 min-w-[125px] text-right whitespace-nowrap">Thao tác</th>
+              <th scope="col" className="py-4 px-4 min-w-[175px] whitespace-nowrap">Mã đơn hàng</th>
+              <th scope="col" className="py-4 px-4 min-w-[220px] whitespace-nowrap">Khách hàng</th>
+              <th scope="col" className="py-4 px-4 min-w-[270px] whitespace-nowrap">Sản phẩm</th>
+              <th scope="col" className="py-4 px-4 min-w-[195px] whitespace-nowrap">Tổng thanh toán</th>
+              <th scope="col" className="py-4 px-4 min-w-[240px] whitespace-nowrap">Trạng thái</th>
+              <th scope="col" className="py-4 px-4 min-w-[125px] text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EBE8DF]">
             {isLoading && orders.length === 0 ? (
               <tr>
-                <td colSpan="7" className="py-12 text-center text-[#737373]">
-                  <div className="flex flex-col items-center justify-center gap-2">
+                <td colSpan="7" className="py-12 text-center text-[#52525B]">
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex flex-col items-center justify-center gap-2"
+                  >
                     <div className="w-11 h-11 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
-                      <Icon name="sync" className="size-5 animate-spin" />
+                      <Icon name="sync" aria-hidden="true" className="size-5 animate-spin" />
                     </div>
                     <span className="font-semibold text-sm text-[#222222]">
                       Đang tải danh sách đơn hàng...
                     </span>
-                    <span className="text-xs text-[#888888]">
+                    <span className="text-xs text-[#52525B]">
                       Hệ thống đang đồng bộ đơn hàng của shop, vui lòng chờ giây lát.
                     </span>
                   </div>
                 </td>
               </tr>
-            ) : orders.length === 0 ? (
+            ) : paginatedOrders.length === 0 ? (
               <tr>
-                <td colSpan="7" className="py-12 text-center text-[#737373]">
+                <td colSpan="7" className="py-12 text-center text-[#52525B]">
                   <div className="flex flex-col items-center justify-center gap-2">
-                    <Icon name="search_off" className="size-6 text-[#999999]" />
+                    <Icon name="search_off" aria-hidden="true" className="size-6 text-[#52525B]" />
                     <span className="font-medium text-sm text-[#333333]">
                       Không tìm thấy đơn hàng nào
                     </span>
-                    <span className="text-xs text-[#888888]">
+                    <span className="text-xs text-[#52525B]">
                       Hãy thử điều chỉnh lại bộ lọc hoặc từ khóa tìm kiếm.
                     </span>
                   </div>
                 </td>
               </tr>
             ) : (
-              orders.map((order) => {
+              paginatedOrders.map((order) => {
                 const isSelected = selectedOrderIds.includes(order.id);
                 const badge = getStatusBadge(order.status);
 
@@ -194,6 +252,7 @@ export function OrdersTable({
                     <td className="py-4 px-4 text-center align-top">
                       <input
                         type="checkbox"
+                        aria-label={`Chọn đơn hàng ${order.orderNumber}`}
                         checked={isSelected}
                         onChange={(e) => onSelectOrder(order.id, e.target.checked)}
                         className="rounded border-[#DDD8CE] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4 mt-0.5"
@@ -206,20 +265,21 @@ export function OrdersTable({
                         <button
                           type="button"
                           onClick={() => onViewDetail(order)}
-                          className="font-bold text-[#1A1A1A] hover:text-[#E46E2E] cursor-pointer tabular-nums text-sm block text-left whitespace-nowrap"
+                          className="font-bold text-[#1A1A1A] hover:text-[#E46E2E] cursor-pointer tabular-nums text-sm block text-left whitespace-nowrap rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                         >
                           {order.orderNumber}
                         </button>
-                        <span
-                          className={`inline-block px-2 py-0.5 text-xs font-medium rounded-md whitespace-nowrap ${
+                        <Badge
+                          variant="secondary"
+                          className={`rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
                             order.type === 'AUCTION_WIN'
-                              ? 'bg-purple-50 text-purple-800 border border-purple-200'
-                              : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
+                              ? 'bg-purple-50 text-purple-800 border-purple-200'
+                              : 'bg-neutral-100 text-neutral-700 border-neutral-200'
                           }`}
                         >
                           {order.typeLabel || (order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua trực tiếp')}
-                        </span>
-                        <div className="text-xs text-[#666666] tabular-nums whitespace-nowrap">{order.displayTime}</div>
+                        </Badge>
+                        <div className="text-xs text-[#52525B] tabular-nums whitespace-nowrap">{order.displayTime}</div>
                       </div>
                     </td>
 
@@ -233,7 +293,7 @@ export function OrdersTable({
                           {order.buyer.phone}
                         </div>
                         <div
-                          className="text-[13px] leading-snug text-[#555555] line-clamp-2 max-w-[240px]"
+                          className="text-[13px] leading-snug text-[#52525B] line-clamp-2 max-w-[240px]"
                           title={order.buyer.address}
                         >
                           {order.buyer.address}
@@ -260,20 +320,20 @@ export function OrdersTable({
                               }}
                             />
                             <div className="space-y-0.5 min-w-0">
-                              <h4
+                              <p
                                 className="font-semibold text-sm text-[#1A1A1A] line-clamp-1"
                                 title={item.title}
                               >
                                 {item.title}
-                              </h4>
-                              <p className="text-xs text-[#666666] line-clamp-1">
+                              </p>
+                              <p className="text-xs text-[#52525B] line-clamp-1">
                                 {item.variant || item.condition || 'Chính hãng'}
                               </p>
                               <div className="flex items-center gap-2 text-[13px] whitespace-nowrap">
                                 <span className="tabular-nums text-[#E46E2E] font-semibold">
                                   {formatVND(item.unitPrice)}
                                 </span>
-                                <span className="text-xs font-medium text-[#666666]">×{item.quantity}</span>
+                                <span className="text-xs font-medium text-[#52525B]">×{item.quantity}</span>
                               </div>
                             </div>
                           </div>
@@ -287,7 +347,7 @@ export function OrdersTable({
                         <div className="text-[15px] font-bold text-[#1A1A1A] tabular-nums whitespace-nowrap">
                           {formatVND(order.financials?.escrowTotal || order.financials?.totalAmount || 0)}
                         </div>
-                        <div className="text-[13px] text-[#555555] tabular-nums whitespace-nowrap">
+                        <div className="text-[13px] text-[#52525B] tabular-nums whitespace-nowrap">
                           Thực nhận:{' '}
                           <span className="font-semibold text-emerald-700 whitespace-nowrap">
                             {formatVND(order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round((order.financials?.escrowTotal || 0) * 0.95))}
@@ -299,13 +359,13 @@ export function OrdersTable({
                     {/* Status & Carrier */}
                     <td className="py-4 px-4 align-top">
                       <div className="space-y-1.5">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full border whitespace-nowrap ${badge.bg}`}
+                        <Badge
+                          className={`gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full border whitespace-nowrap ${badge.bg}`}
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dot}`}></span>
+                          <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dot}`}></span>
                           <span>{badge.label}</span>
-                        </span>
-                        <div className="text-xs font-medium text-[#555555] whitespace-nowrap">
+                        </Badge>
+                        <div className="text-xs font-medium text-[#52525B] whitespace-nowrap">
                           {order.fulfillment?.carrier || 'Giao Hàng Nhanh (GHN)'}
                         </div>
                         {order.fulfillment?.trackingNumber && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' && (
@@ -321,42 +381,49 @@ export function OrdersTable({
                     <td className="py-4 px-4 align-top text-right">
                       <div className="flex flex-col items-end gap-1.5">
                         {(order.status === 'PAID' || order.status === 'PENDING') && (
-                          <button
+                          <Button
                             type="button"
+                            variant="brand"
+                            size="xs"
                             onClick={() => onConfirmOrder(order)}
-                            className="px-3 py-1.5 text-[13px] font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                            className="h-8 px-3 text-[13px] font-semibold rounded-md shadow-2xs"
                           >
                             Xác nhận đơn
-                          </button>
+                          </Button>
                         )}
 
                         {(order.status === 'CONFIRMED' || order.status === 'READY_TO_SHIP') && (
-                          <button
+                          <Button
                             type="button"
+                            size="xs"
                             onClick={() => onViewDetail(order)}
-                            className="px-3 py-1.5 text-[13px] font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                            className="h-8 px-3 text-[13px] font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-md shadow-2xs border-transparent"
                           >
                             Tạo vận đơn GHN
-                          </button>
+                          </Button>
                         )}
 
                         {order.status === 'PROCESSING' && (
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="xs"
                             onClick={() => onPrintLabel(order)}
-                            className="px-2.5 py-1 text-[13px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                            className="h-8 px-2.5 text-[13px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border-blue-200 rounded-md"
                           >
                             In tem A5
-                          </button>
+                          </Button>
                         )}
 
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           onClick={() => onViewDetail(order)}
-                          className="px-2 py-0.5 text-xs text-[#555555] hover:text-[#1A1A1A] transition-colors cursor-pointer font-medium whitespace-nowrap"
+                          className="h-7 px-2 text-xs text-[#52525B] hover:text-[#1A1A1A] font-medium rounded-md"
                         >
-                          Chi tiết &gt;
-                        </button>
+                          Chi tiết
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -368,28 +435,92 @@ export function OrdersTable({
       </div>
 
       {/* Pagination Footer */}
-      <div className="bg-[#FAF9F5] border-t border-[#E5E2DA] px-4 py-2.5 flex items-center justify-between text-xs text-[#737373]">
-        <div>
-          Tổng cộng: <strong className="text-[#1A1A1A]">{orders.length}</strong> đơn hàng
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled
-            className="px-2 py-1 border border-[#DDD8CE] rounded bg-white text-[#AAAAAA] cursor-not-allowed text-xs"
-          >
-            Trước
-          </button>
-          <span className="text-[#1A1A1A] px-2 font-medium">1 / 1</span>
-          <button
-            type="button"
-            disabled
-            className="px-2 py-1 border border-[#DDD8CE] rounded bg-white text-[#AAAAAA] cursor-not-allowed text-xs"
-          >
-            Sau
-          </button>
-        </div>
-      </div>
-    </div>
+      {orders.length > 0 && (
+        <nav
+          aria-label="Phân trang danh sách đơn hàng"
+          className="bg-[#FAF9F5] border-t border-[#E5E2DA] px-4 py-3 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#52525B]"
+        >
+          <div className="flex items-center gap-3 flex-wrap">
+            <span>
+              Hiển thị{' '}
+              <strong className="text-[#1A1A1A] tabular-nums">
+                {Math.min((safeCurrentPage - 1) * itemsPerPage + 1, orders.length)}
+              </strong>{' '}
+              -{' '}
+              <strong className="text-[#1A1A1A] tabular-nums">
+                {Math.min(safeCurrentPage * itemsPerPage, orders.length)}
+              </strong>{' '}
+              trong tổng số{' '}
+              <strong className="text-[#1A1A1A] tabular-nums">{orders.length}</strong> đơn hàng
+            </span>
+            <div className="w-32">
+              <Select
+                id="seller-orders-page-size"
+                ariaLabel="Số đơn hàng mỗi trang"
+                value={String(itemsPerPage)}
+                onValueChange={(val) => {
+                  const next = Number(val) || 10;
+                  setItemsPerPage(next);
+                  setCurrentPage(1);
+                }}
+                options={PAGE_SIZE_OPTIONS}
+                searchable={false}
+                size="sm"
+                triggerClassName="bg-white border-[#E5E2DA]"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 self-center sm:self-auto flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={safeCurrentPage === 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
+              className="bg-white border-[#E5E2DA] text-[#3F3F46]"
+            >
+              Trước
+            </Button>
+
+            {buildPageNumbers(safeCurrentPage, totalPages).map((entry) =>
+              typeof entry === 'string' ? (
+                <span key={entry} aria-hidden="true" className="px-1.5 text-[#52525B]">
+                  …
+                </span>
+              ) : (
+                <Button
+                  key={entry}
+                  type="button"
+                  variant={safeCurrentPage === entry ? 'brand' : 'outline'}
+                  size="xs"
+                  aria-label={`Trang ${entry}`}
+                  aria-current={safeCurrentPage === entry ? 'page' : undefined}
+                  onClick={() => setCurrentPage(entry)}
+                  className={
+                    safeCurrentPage === entry
+                      ? 'w-7 px-0 font-semibold shadow-xs'
+                      : 'w-7 px-0 border-[#E5E2DA] bg-white hover:bg-[#FAF9F5] text-[#3F3F46]'
+                  }
+                >
+                  {entry}
+                </Button>
+              )
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={safeCurrentPage === totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, Math.max(1, p) + 1))}
+              className="bg-white border-[#E5E2DA] text-[#3F3F46]"
+            >
+              Sau
+            </Button>
+          </div>
+        </nav>
+      )}
+    </Card>
   );
 }

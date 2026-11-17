@@ -28,6 +28,7 @@ const BUTTON_SIZES = {
   xs: 'h-7 px-2.5 py-1 text-[11px] rounded-lg',
   lg: 'h-11 px-6 py-2.5 text-sm rounded-xl',
   icon: 'h-9 w-9 p-0 rounded-xl',
+  'icon-xs': 'h-7 w-7 p-0 rounded-lg',
 };
 
 export const Button = forwardRef(function Button(

@@ -21,4 +21,5 @@ export {
 } from './dialog';
 export { Separator } from './separator';
 export { Select } from './select';
+export { LiquidGlassCard } from './liquid-weather-glass';
 

@@ -916,6 +916,27 @@ export async function fetchSellerOrders(params = {}) {
   return enrichOrderListWithCatalog(normalized)
 }
 
+export async function fetchAllSellerOrders({ status, pageSize = 100, maxPages = 50 } = {}) {
+  const allOrders = []
+  const seenIds = new Set()
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const batch = await fetchSellerOrders({ status, page, limit: pageSize })
+    if (!Array.isArray(batch) || batch.length === 0) break
+
+    for (const order of batch) {
+      const key = order?.id || order?.orderId || order?.orderNumber
+      if (key && seenIds.has(key)) continue
+      if (key) seenIds.add(key)
+      allOrders.push(order)
+    }
+
+    if (batch.length < pageSize) break
+  }
+
+  return allOrders
+}
+
 function toFiniteNumber(value, fallback = 0) {
   const num = Number(value)
   return Number.isFinite(num) ? num : fallback

@@ -5,6 +5,7 @@ import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
 import { getCartCount, getCartProductCount, loadCartFromServer } from '../../utils/cart';
 import { NotificationBell } from '../notifications/NotificationBell';
+import { useChat } from '../../context/ChatContext';
 import {
   getGlobalCategoriesByParent,
   getGlobalCategoryMegaMenuTree,
@@ -91,6 +92,7 @@ export const CatalogHeader = ({
 }) => {
   const dispatch = useDispatch();
   const reduxStore = useStore();
+  const { openInbox, totalUnread: chatUnreadCount } = useChat();
   const initialCatalogState = (!isTestEnvironment() && reduxStore?.getState()?.catalog) || {};
 
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
@@ -1148,6 +1150,24 @@ export const CatalogHeader = ({
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Notification Button */}
           <NotificationBell />
+
+          {/* Chat Inbox Button (only when logged in) */}
+          {syncedUser && (
+            <button
+              type="button"
+              onClick={() => openInbox({ role: 'BUYER' })}
+              className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 relative cursor-pointer"
+              title="Tin nhắn trao đổi"
+              aria-label="Mở hộp thoại tin nhắn"
+            >
+              <span className="material-symbols-outlined text-[1.35rem]">forum</span>
+              {chatUnreadCount > 0 && (
+                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-[#d0011b] text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                  {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Wishlist Button */}
           <button
