@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
-import { fetchSellerOrders } from '../../../api/orders'
+import { fetchAllSellerOrders } from '../../../api/orders'
 import { formatVND } from '../../../utils/currency'
 
 function OrdersOverviewCard({ onProcessOrders }) {
@@ -8,7 +8,7 @@ function OrdersOverviewCard({ onProcessOrders }) {
 
   useEffect(() => {
     let isMounted = true
-    fetchSellerOrders()
+    fetchAllSellerOrders()
       .then((res) => {
         if (isMounted && Array.isArray(res)) {
           setOrders(res)

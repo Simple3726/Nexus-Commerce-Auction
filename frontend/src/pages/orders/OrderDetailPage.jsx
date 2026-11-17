@@ -6,10 +6,10 @@ import { ShipmentTrackingTimeline } from '../../components/orders/ShipmentTracki
 import { OrderItemsCard } from '../../components/orders/OrderItemsCard';
 import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSummary';
 import { OrderInvoiceCard } from '../../components/orders/OrderInvoiceCard';
-import { OrderStatusHistoryCard } from '../../components/orders/OrderStatusHistoryCard';
 import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
 import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
 import { fetchOrderDetail, cancelOrder, canBuyerCancelOrder, canBuyerRequestRefund, canBuyerReviewOrder } from '../../api/orders';
+import { initiatePayment } from '../../api/payments';
 import { addToCart } from '../../utils/cart';
 import {
   useDispatch,
@@ -47,6 +47,7 @@ export const OrderDetailPage = ({ orderId }) => {
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('Tôi muốn thay đổi thông tin nhận hàng');
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
+  const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
   const showToast = (msg) => {
@@ -161,6 +162,41 @@ export const OrderDetailPage = ({ orderId }) => {
   const canCancel =
     order?.canCancel ?? canBuyerCancelOrder(order?.status, order?.statusLockedByAdmin);
 
+  const isAuctionOrder =
+    order?.orderType === 'AUCTION_WIN' ||
+    String(order?.source || '').toUpperCase().includes('AUCTION');
+  const canPayNow =
+    order?.status === 'PENDING_PAYMENT' &&
+    (isAuctionOrder ||
+      order?.paymentMethod === 'VNPAY' ||
+      order?.paymentMethod === 'QR_PAY' ||
+      Boolean(order?.paymentUrl));
+
+  const handlePayNow = async () => {
+    if (!order || isInitiatingPayment) return;
+    if (order.paymentUrl) {
+      window.location.assign(order.paymentUrl);
+      return;
+    }
+    setIsInitiatingPayment(true);
+    try {
+      const payment = await initiatePayment({
+        orderId: order.id || order.orderId,
+        provider: 'VNPAY',
+        amount: order.totalAmount,
+      });
+      if (payment?.paymentUrl) {
+        window.location.assign(payment.paymentUrl);
+        return;
+      }
+      showToast('Không lấy được liên kết thanh toán VNPAY. Vui lòng thử lại.');
+    } catch (err) {
+      showToast(err?.message || 'Không thể khởi tạo thanh toán VNPAY. Vui lòng thử lại.');
+    } finally {
+      setIsInitiatingPayment(false);
+    }
+  };
+
   const latestAdminNote = Array.isArray(order?.statusHistory)
     ? [...order.statusHistory].reverse().find((h) => h.actorRole === 'ADMIN' && h.note)?.note
     : null;
@@ -218,18 +254,20 @@ export const OrderDetailPage = ({ orderId }) => {
             {/* 1. Top-Left Quick Fulfillment Actions (Borderless) */}
             <div className="flex items-center justify-start gap-2.5 flex-wrap">
               {/* Thanh toán ngay khi chờ thanh toán */}
-              {order.status === 'PENDING_PAYMENT' && order.paymentUrl && (
-                <a
-                  href={order.paymentUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex"
+              {canPayNow && (
+                <Button
+                  type="button"
+                  variant="brand"
+                  size="sm"
+                  disabled={isInitiatingPayment}
+                  onClick={handlePayNow}
+                  className="gap-1.5 font-bold border-0 shadow-none cursor-pointer"
                 >
-                  <Button variant="brand" size="sm" className="gap-1.5 font-bold border-0 shadow-none">
-                    <span className="material-symbols-outlined text-[18px]">credit_card</span>
-                    <span>Thanh toán ngay</span>
-                  </Button>
-                </a>
+                  <span className="material-symbols-outlined text-[18px]">
+                    {isInitiatingPayment ? 'progress_activity' : 'credit_card'}
+                  </span>
+                  <span>{isInitiatingPayment ? 'Đang kết nối VNPAY...' : 'Thanh toán ngay'}</span>
+                </Button>
               )}
 
               {/* Hủy đơn hàng trước khi GHN lấy/giao */}
@@ -286,7 +324,60 @@ export const OrderDetailPage = ({ orderId }) => {
             {/* 2. Breadcrumbs & Order Header Bar */}
             <OrderHeaderBar order={order} />
 
-            {/* 2b. Admin Arbitration Lock Banner (inherited from Admin Order Console) */}
+            {/* 2b. Return / Refund Status Card */}
+            {order.refundRequest && (
+              <Card
+                className={`p-4 sm:p-5 rounded-2xl flex items-start gap-3.5 shadow-2xs ${
+                  order.refundRequest.state === 'REFUNDED'
+                    ? 'border-emerald-300 bg-emerald-50/80'
+                    : 'border-rose-300 bg-rose-50/70'
+                }`}
+              >
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                    order.refundRequest.state === 'REFUNDED'
+                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                      : 'bg-rose-100 text-rose-800 border-rose-200'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[22px]">assignment_return</span>
+                </div>
+                <div className="space-y-1 text-xs">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3
+                      className={`text-sm font-bold ${
+                        order.refundRequest.state === 'REFUNDED' ? 'text-emerald-950' : 'text-rose-950'
+                      }`}
+                    >
+                      Yêu cầu Trả hàng / Hoàn tiền: {order.refundRequest.stateLabel}
+                    </h3>
+                    {order.refundRequest.ticketCode && (
+                      <Badge variant="outline" className="text-[10px] font-mono font-bold bg-white">
+                        #{order.refundRequest.ticketCode}
+                      </Badge>
+                    )}
+                  </div>
+                  <p
+                    className={`leading-relaxed ${
+                      order.refundRequest.state === 'REFUNDED' ? 'text-emerald-900/90' : 'text-rose-900/90'
+                    }`}
+                  >
+                    Lý do: {order.refundRequest.reason}
+                    {order.refundRequest.requestedAt
+                      ? ` • Gửi lúc ${new Date(order.refundRequest.requestedAt).toLocaleString('vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })}`
+                      : ''}
+                  </p>
+                </div>
+              </Card>
+            )}
+
+            {/* 2c. Admin Arbitration Lock Banner (inherited from Admin Order Console) */}
             {order.statusLockedByAdmin && (
               <Card className="p-4 sm:p-5 border-amber-300 bg-amber-50/80 rounded-2xl flex items-start gap-3.5 shadow-2xs">
                 <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 border border-amber-200">
@@ -315,14 +406,10 @@ export const OrderDetailPage = ({ orderId }) => {
 
             {/* 4. Two-Column Split Details (7 cols : 5 cols) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left Column: Purchased Lots, Financial Breakdown & Fulfillment Audit Trail */}
+              {/* Left Column: Purchased Lots & Financial Breakdown */}
               <div className="lg:col-span-7 space-y-6">
                 <OrderItemsCard items={order.items} />
                 <OrderFinancialSummary financials={order.financials} />
-                <OrderStatusHistoryCard
-                  statusHistory={order.statusHistory}
-                  statusLockedByAdmin={order.statusLockedByAdmin}
-                />
               </div>
 
               {/* Right Column: Order Invoice & Shipping Summary */}

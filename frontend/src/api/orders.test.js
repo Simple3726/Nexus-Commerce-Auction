@@ -299,4 +299,29 @@ describe('orders API client', () => {
     })
     expect(result.reviewId).toBe('rev-1')
   })
+
+  it('extracts pending refundRequest from buyer statusHistory and blocks duplicate refund requests', () => {
+    const normalized = normalizeOrderDetail({
+      orderId: 'ord-refund-pending',
+      status: 'DELIVERED',
+      completedAt: new Date().toISOString(),
+      statusHistory: [
+        {
+          historyId: 'h-refund-1',
+          actorRole: 'BUYER',
+          note: 'Yêu cầu hoàn tiền & tạo hồ sơ tranh chấp #DSP-1234ABCD: Hàng bị lỗi kỹ thuật',
+          changedAt: '2026-11-17T10:00:00Z',
+        },
+      ],
+    })
+
+    expect(normalized.refundRequest).toEqual({
+      ticketCode: 'DSP-1234ABCD',
+      state: 'PENDING',
+      stateLabel: 'Đang chờ xét duyệt trả hàng / hoàn tiền',
+      reason: 'Hàng bị lỗi kỹ thuật',
+      requestedAt: '2026-11-17T10:00:00Z',
+    })
+    expect(normalized.canRequestRefund).toBeUndefined()
+  })
 })

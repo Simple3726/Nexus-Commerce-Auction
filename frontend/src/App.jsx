@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
 import { extractProductId } from './utils/productSlug'
+import { ChatProvider } from './context/ChatContext'
+import { ChatWidget } from './components/chat/ChatWidget'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -684,9 +686,12 @@ function App() {
 }
 
   return (
-    <Suspense fallback={<PageFallback />}>
-      {renderCurrentRoute()}
-    </Suspense>
+    <ChatProvider>
+      <Suspense fallback={<PageFallback />}>
+        {renderCurrentRoute()}
+      </Suspense>
+      <ChatWidget />
+    </ChatProvider>
   )
 }
 

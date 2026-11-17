@@ -8,24 +8,24 @@ describe('ShipmentTrackingTimeline', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps the 5-step progress bar visible when shipment has not been created yet', async () => {
+  it('keeps the 4-step progress bar visible when shipment has not been created yet', async () => {
     const trackingSpy = vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(null);
 
     render(<ShipmentTrackingTimeline orderId="order-not-shipped" />);
 
     // Hiển thị ngay, không nháy rồi biến mất sau khi API trả về
-    expect(screen.getByText('Đã tạo vận đơn')).toBeInTheDocument();
+    expect(screen.getByText('Tiếp nhận đơn hàng')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(trackingSpy).toHaveBeenCalled();
     });
 
     expect(screen.getByText('Đang chờ cấp mã')).toBeInTheDocument();
-    expect(screen.getByText('Đã tạo vận đơn')).toBeInTheDocument();
+    expect(screen.getByText('Tiếp nhận đơn hàng')).toBeInTheDocument();
     expect(screen.getByText('Chờ lấy hàng')).toBeInTheDocument();
-    expect(screen.getByText('Đang luân chuyển')).toBeInTheDocument();
     expect(screen.getByText('Đang giao hàng')).toBeInTheDocument();
     expect(screen.getByText('Giao thành công')).toBeInTheDocument();
+    expect(screen.queryByText('Đang luân chuyển')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sao chép/i })).not.toBeInTheDocument();
   });
 
@@ -77,12 +77,12 @@ describe('ShipmentTrackingTimeline', () => {
     expect(screen.getByText('GHN Express')).toBeInTheDocument();
     expect(screen.getByText(/Trạng thái: IN_TRANSIT/i)).toBeInTheDocument();
 
-    // Check 5 milestones exist
-    expect(screen.getByText('Đã tạo vận đơn')).toBeInTheDocument();
+    // Check 4 milestones exist and Đang luân chuyển is removed
+    expect(screen.getByText('Tiếp nhận đơn hàng')).toBeInTheDocument();
     expect(screen.getByText('Chờ lấy hàng')).toBeInTheDocument();
-    expect(screen.getByText('Đang luân chuyển')).toBeInTheDocument();
     expect(screen.getByText('Đang giao hàng')).toBeInTheDocument();
     expect(screen.getByText('Giao thành công')).toBeInTheDocument();
+    expect(screen.queryByText('Đang luân chuyển')).not.toBeInTheDocument();
 
     // Check events log
     expect(screen.getByText('Bưu tá đã lấy hàng thành công')).toBeInTheDocument();
@@ -206,6 +206,63 @@ describe('ShipmentTrackingTimeline', () => {
       year: 'numeric',
     });
     expect(screen.getByText(expectedFormatted)).toBeInTheDocument();
+  });
+
+  it('merges order statusHistory (including Admin arbitration notes) with GHN events inside Nhật ký hành trình bưu kiện', async () => {
+    const mockShipment = {
+      trackingNumber: 'LYUFME',
+      status: 'CREATED',
+      events: [
+        {
+          externalStatus: 'ready_to_pick',
+          description: 'GHN waybill LYUFME created',
+          occurredAt: '2026-11-14T04:45:00Z',
+        },
+      ],
+    };
+
+    vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(mockShipment);
+
+    render(
+      <ShipmentTrackingTimeline
+        orderId="order-merged-log"
+        order={{
+          status: 'DELIVERED',
+          statusLockedByAdmin: true,
+          completedAt: '2026-11-17T03:13:00Z',
+          statusHistory: [
+            {
+              id: 'h-1',
+              fromStatusLabel: 'Đang chuẩn bị hàng – chờ GHN lấy',
+              toStatusLabel: 'Đã giao thành công',
+              actorRole: 'ADMIN',
+              actorRoleLabel: 'Trọng tài Admin',
+              note: 'Admin xác nhận đã giao hàng',
+              changedAt: '2026-11-17T03:13:00Z',
+            },
+            {
+              id: 'h-2',
+              fromStatusLabel: 'Đã giao thành công',
+              toStatusLabel: 'Đã giao thành công',
+              actorRole: 'ADMIN',
+              actorRoleLabel: 'Trọng tài Admin',
+              note: 'Cập nhật lại ghi chú',
+              changedAt: '2026-11-17T03:14:00Z',
+            },
+          ],
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('LYUFME')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/Nhật ký hành trình bưu kiện \(3 mốc cập nhật\)/i)).toBeInTheDocument();
+    expect(screen.getByText('Bảo chứng Trọng tài Admin')).toBeInTheDocument();
+    expect(screen.getByText('Cập nhật trạng thái: Đã giao thành công')).toBeInTheDocument();
+    expect(screen.getByText('Ghi chú: Admin xác nhận đã giao hàng')).toBeInTheDocument();
+    expect(screen.getByText('Đã khởi tạo vận đơn GHN (LYUFME) thành công')).toBeInTheDocument();
   });
 });
 

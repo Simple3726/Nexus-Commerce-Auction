@@ -6,6 +6,7 @@ import com.nexus.commerce.application.dto.InventoryReservationResult;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
+import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
 import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
 import com.nexus.commerce.application.dto.response.OrderItemResponse;
 import com.nexus.commerce.application.dto.response.OrderReceiverDto;
@@ -35,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -639,7 +641,8 @@ public class OrderApplicationService {
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
                 paymentUrl,
-                paymentMethod
+                paymentMethod,
+                order.getAuctionId()
         );
     }
 
@@ -669,7 +672,7 @@ public class OrderApplicationService {
         return toResponsesBatch(paginate(orders, page, limit));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public OrderResponse getOrderDetail(UUID requestingUserId, String role, String orderId) {
         Order order = findOrderByIdentifier(orderId);
 
@@ -694,6 +697,148 @@ public class OrderApplicationService {
 
         String paymentUrl = resolvePaymentUrlForExistingOrder(order, "127.0.0.1", "VNPAY");
         return toResponse(order, paymentUrl);
+    }
+
+    public OrderResponse ensureAuctionOrder(UUID buyerId, EnsureAuctionOrderRequest req, String clientIp) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+        if (req == null || req.auctionId() == null) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "auctionId is required");
+        }
+
+        UUID auctionId = req.auctionId();
+        String idempotencyKey = "AUCTION-" + auctionId;
+        String effectiveClientIp = (clientIp != null && !clientIp.isBlank()) ? clientIp : "127.0.0.1";
+
+        Optional<Order> existingOpt = orderRepository.findByAuctionId(auctionId)
+                .or(() -> orderRepository.findByIdempotencyKey(idempotencyKey));
+        if (existingOpt.isPresent()) {
+            Order existing = existingOpt.get();
+            if (existing.getUserId() != null && !buyerId.equals(existing.getUserId())) {
+                throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                        "You do not have permission to access this auction order");
+            }
+            String paymentUrl = resolvePaymentUrlForExistingOrder(existing, effectiveClientIp, "VNPAY");
+            return toResponse(existing, paymentUrl);
+        }
+
+        if (req.finalPrice() == null || req.finalPrice().compareTo(BigDecimal.ZERO) <= 0
+                || req.productId() == null || req.skuId() == null || req.sellerId() == null) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND,
+                    "Đơn hàng cho phiên đấu giá đang được khởi tạo, vui lòng thử lại sau giây lát");
+        }
+
+        Order savedOrder;
+        try {
+            savedOrder = transactionTemplate.execute(status -> {
+                Optional<Order> insideOpt = orderRepository.findByAuctionId(auctionId)
+                        .or(() -> orderRepository.findByIdempotencyKey(idempotencyKey));
+                if (insideOpt.isPresent()) {
+                    return insideOpt.get();
+                }
+
+                Instant now = Instant.now();
+                Instant paymentDeadlineAt = req.paymentDeadlineAt() != null
+                        ? req.paymentDeadlineAt()
+                        : now.plus(Duration.ofHours(24));
+                String productName = (req.productName() != null && !req.productName().isBlank())
+                        ? req.productName().trim()
+                        : "Auction Item #" + auctionId.toString().substring(0, 8);
+
+                UUID orderId = UUID.randomUUID();
+                String orderNumber = generateAuctionOrderNumber(auctionId);
+
+                Order order = Order.builder()
+                        .orderId(orderId)
+                        .orderNumber(orderNumber)
+                        .idempotencyKey(idempotencyKey)
+                        .source("AUCTION")
+                        .checkoutId(null)
+                        .userId(buyerId)
+                        .auctionId(auctionId)
+                        .status(OrderStatus.PENDING_PAYMENT)
+                        .currency("VND")
+                        .subtotal(req.finalPrice())
+                        .taxAmount(BigDecimal.ZERO)
+                        .discountAmount(BigDecimal.ZERO)
+                        .shippingFee(BigDecimal.ZERO)
+                        .totalAmount(req.finalPrice())
+                        .paymentDeadlineAt(paymentDeadlineAt)
+                        .version(0)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .items(new ArrayList<>())
+                        .build();
+
+                OrderItem item = OrderItem.create(
+                        orderId,
+                        req.productId(),
+                        req.skuId(),
+                        req.sellerId(),
+                        productName,
+                        null,
+                        null,
+                        req.imageUrl(),
+                        1,
+                        req.finalPrice(),
+                        BigDecimal.ZERO
+                );
+                if (catalogClientPort != null) {
+                    catalogClientPort.getProductCategory(req.productId()).ifPresent(cat -> {
+                        item.setCategoryId(cat.categoryId());
+                        item.setCategoryName(cat.categoryName());
+                    });
+                }
+                order.addItem(item);
+
+                Order persisted = orderRepository.save(order);
+
+                OrderStatusHistory history = OrderStatusHistory.builder()
+                        .historyId(UUID.randomUUID())
+                        .orderId(persisted.getOrderId())
+                        .oldStatus(null)
+                        .newStatus(OrderStatus.PENDING_PAYMENT.name())
+                        .changedBy(buyerId)
+                        .actorRole("BUYER")
+                        .changedAt(now)
+                        .note("Auction order ensured from settlement view (auctionId=" + auctionId + ")")
+                        .build();
+                orderStatusHistoryRepository.save(history);
+
+                return persisted;
+            });
+        } catch (DataIntegrityViolationException ex) {
+            Order raceOrder = orderRepository.findByAuctionId(auctionId)
+                    .or(() -> orderRepository.findByIdempotencyKey(idempotencyKey))
+                    .orElseThrow(() -> ex);
+            if (raceOrder.getUserId() != null && !buyerId.equals(raceOrder.getUserId())) {
+                throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                        "You do not have permission to access this auction order");
+            }
+            savedOrder = raceOrder;
+        }
+
+        if (savedOrder.getUserId() != null && !buyerId.equals(savedOrder.getUserId())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to access this auction order");
+        }
+
+        String paymentUrl = resolvePaymentUrlForExistingOrder(savedOrder, effectiveClientIp, "VNPAY");
+        return toResponse(savedOrder, paymentUrl);
+    }
+
+    private String generateAuctionOrderNumber(UUID auctionId) {
+        String dateStr = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String cleanAuction = auctionId.toString().replace("-", "").toUpperCase();
+        String shortTail = cleanAuction.length() >= 8 ? cleanAuction.substring(cleanAuction.length() - 8) : cleanAuction;
+        String uniqueSuffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        String candidate = "ORD-AUC-" + dateStr + "-" + shortTail + "-" + uniqueSuffix;
+        while (orderRepository.findByOrderNumber(candidate).isPresent()) {
+            uniqueSuffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+            candidate = "ORD-AUC-" + dateStr + "-" + shortTail + "-" + uniqueSuffix;
+        }
+        return candidate;
     }
 
     @Transactional
@@ -990,6 +1135,9 @@ public class OrderApplicationService {
             }
             if (order.getSource() != null) {
                 payload.put("source", order.getSource());
+            }
+            if (order.getAuctionId() != null) {
+                payload.put("auctionId", order.getAuctionId());
             }
             payload.put("totalAmount", order.getTotalAmount());
             payload.put("provider", "WALLET");

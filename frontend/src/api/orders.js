@@ -66,7 +66,7 @@ export const ORDER_STATUS_TABS = [
   { id: 'SHIPPED', label: ORDER_STATUS_META.SHIPPED.label },
   { id: 'DELIVERED', label: ORDER_STATUS_META.DELIVERED.label },
   { id: 'CANCELLED', label: ORDER_STATUS_META.CANCELLED.label },
-  { id: 'REFUNDED', label: ORDER_STATUS_META.REFUNDED.label },
+  { id: 'REFUNDED', label: 'Trả hàng / Hoàn tiền' },
 ]
 
 export function getOrderStatusMeta(status) {
@@ -108,10 +108,48 @@ export function canBuyerReviewOrder(orderOrStatus, isWithin7Days = true) {
 
 /**
  * Determines whether a buyer can request a return/refund for an order:
- * Only DELIVERED (or COMPLETED) orders within the 7-day return window are eligible.
+ * Only DELIVERED (or COMPLETED) orders within the 7-day return window without an active refund request are eligible.
  */
 export function canBuyerRequestRefund(orderOrStatus, isWithin7Days = true) {
+  if (orderOrStatus && typeof orderOrStatus === 'object' && orderOrStatus.refundRequest) {
+    return false
+  }
   return isDeliveredWithin7Days(orderOrStatus, isWithin7Days)
+}
+
+/**
+ * Extracts buyer return/refund request summary from order status & statusHistory.
+ */
+export function extractOrderRefundRequest(status, statusHistory = []) {
+  const upperStatus = String(status || '').toUpperCase()
+  const history = Array.isArray(statusHistory) ? statusHistory : []
+  const buyerEntry = [...history].reverse().find((h) => {
+    const role = String(h?.actorRole || '').toUpperCase()
+    const note = String(h?.note || '')
+    return (
+      role === 'BUYER' &&
+      /Yêu cầu hoàn tiền|hồ sơ tranh chấp|#DSP-/i.test(note)
+    )
+  })
+
+  if (!buyerEntry && upperStatus !== 'REFUNDED') {
+    return null
+  }
+
+  const rawNote = String(buyerEntry?.note || '').trim()
+  const ticketMatch = rawNote.match(/#(DSP-[A-Z0-9-]+)/i)
+  const reasonMatch = rawNote.match(/:\s*(.+)$/)
+
+  return {
+    ticketCode: ticketMatch ? ticketMatch[1].toUpperCase() : null,
+    state: upperStatus === 'REFUNDED' ? 'REFUNDED' : 'PENDING',
+    stateLabel:
+      upperStatus === 'REFUNDED'
+        ? 'Đã hoàn tiền'
+        : 'Đang chờ xét duyệt trả hàng / hoàn tiền',
+    reason: reasonMatch ? reasonMatch[1].trim() : rawNote || 'Yêu cầu đổi trả / hoàn tiền trong 7 ngày',
+    requestedAt: buyerEntry?.changedAt || buyerEntry?.createdAt || null,
+  }
 }
 
 /**
@@ -560,6 +598,7 @@ export function normalizeOrderDetail(data, fallbackId) {
   const statusHistory = Array.isArray(rawStatusHistory)
     ? rawStatusHistory.map(normalizeStatusHistoryItem)
     : []
+  const refundRequest = data.refundRequest || extractOrderRefundRequest(status, statusHistory)
 
   const source = String(data.source || 'CART').toUpperCase()
   const isAuctionOrder =
@@ -650,6 +689,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     id,
     orderId: id,
     userId: data.userId || data.user_id || null,
+    auctionId: data.auctionId || data.auction_id || null,
     orderNumber,
     source,
     type: orderType,
@@ -664,6 +704,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     carrierServiceCode,
     statusLockedByAdmin,
     statusHistory,
+    refundRequest,
     canCancel,
     currency: data.currency || 'VND',
     createdAt: createdAtVal,
@@ -881,6 +922,57 @@ export async function fetchOrders(params = {}) {
 }
 
 /**
+ * Resolve (or idempotently initialize) the buyer's PENDING_PAYMENT order for a won auction.
+ * Calls POST /api/v1/orders/auction-settlement and falls back to scanning GET /api/v1/orders.
+ */
+export async function ensureAuctionOrder(settlement = {}, auction = {}) {
+  const auctionId = settlement?.auctionId || auction?.id || auction?.auctionId
+  if (!auctionId) return null
+
+  try {
+    const res = await request('/orders/auction-settlement', {
+      method: 'POST',
+      body: JSON.stringify({
+        auctionId,
+        productId: settlement?.productId || auction?.productId || null,
+        skuId: settlement?.skuId || auction?.skuId || null,
+        sellerId: settlement?.sellerId || auction?.sellerId || auction?.seller?.id || null,
+        productName: settlement?.productName || auction?.title || auction?.productName || null,
+        imageUrl:
+          settlement?.imageUrl ||
+          auction?.imageUrl ||
+          (Array.isArray(auction?.images) ? auction.images[0]?.url || auction.images[0] : null) ||
+          null,
+        finalPrice:
+          settlement?.finalPrice ?? auction?.currentHighestBid ?? auction?.currentPrice ?? null,
+        paymentDeadlineAt: settlement?.paymentDeadlineAt || null,
+      }),
+    })
+    const data = res?.data || res
+    if (data && (data.orderId || data.id || data.orderNumber)) {
+      return enrichOrderWithCatalog(normalizeOrderDetail(data, data.orderId || data.id))
+    }
+  } catch (err) {
+    console.warn('ensureAuctionOrder endpoint notice, checking buyer orders:', err?.message || err)
+  }
+
+  try {
+    const orders = await fetchOrders({ limit: 50 })
+    const match = orders.find(
+      (o) =>
+        (o.auctionId && String(o.auctionId) === String(auctionId)) ||
+        (o.orderType === 'AUCTION_WIN' &&
+          settlement?.productId &&
+          o.items?.some((it) => String(it.productId) === String(settlement.productId)))
+    )
+    if (match) return match
+  } catch {
+    // Ignore fallback error so caller can handle navigation gracefully
+  }
+  return null
+}
+
+/**
  * Cancel an order if it is in a cancellable status.
  * Endpoints: PATCH /api/v1/orders/:orderId/cancel
  */
@@ -914,6 +1006,27 @@ export async function fetchSellerOrders(params = {}) {
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
   return enrichOrderListWithCatalog(normalized)
+}
+
+export async function fetchAllSellerOrders({ status, pageSize = 100, maxPages = 50 } = {}) {
+  const allOrders = []
+  const seenIds = new Set()
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const batch = await fetchSellerOrders({ status, page, limit: pageSize })
+    if (!Array.isArray(batch) || batch.length === 0) break
+
+    for (const order of batch) {
+      const key = order?.id || order?.orderId || order?.orderNumber
+      if (key && seenIds.has(key)) continue
+      if (key) seenIds.add(key)
+      allOrders.push(order)
+    }
+
+    if (batch.length < pageSize) break
+  }
+
+  return allOrders
 }
 
 function toFiniteNumber(value, fallback = 0) {

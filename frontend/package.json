@@ -14,6 +14,7 @@
   "dependencies": {
     "@stomp/stompjs": "^7.5.0",
     "@tailwindcss/vite": "^4.3.3",
+    "motion": "^14.14.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-hook-form": "^7.91.0",

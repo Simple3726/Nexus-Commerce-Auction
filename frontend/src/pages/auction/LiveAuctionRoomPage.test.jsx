@@ -2,6 +2,7 @@ import { render, screen, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as auctionApi from '../../api/auction';
 import * as clientApi from '../../api/client';
+import * as ordersApi from '../../api/orders';
 import { LiveAuctionRoomPage } from './LiveAuctionRoomPage';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
@@ -11,7 +12,9 @@ vi.mock('../../components/layout/CatalogFooter', () => ({
   CatalogFooter: () => <footer data-testid="catalog-footer" />,
 }));
 vi.mock('../../components/auction/AuctionMediaViewer', () => ({
-  AuctionMediaViewer: () => <div data-testid="media" />,
+  AuctionMediaViewer: ({ bidderCount, viewerCount }) => (
+    <div data-testid="media" data-bidder-count={bidderCount} data-viewer-count={viewerCount} />
+  ),
 }));
 vi.mock('../../components/auction/AuctionSpecsAndProvenance', () => ({
   AuctionSpecsAndProvenance: () => <div data-testid="specs" />,
@@ -191,13 +194,22 @@ describe('LiveAuctionRoomPage realtime updates', () => {
       totalPages: 1,
     });
 
+    const navSpy = vi.fn();
+    window.nexusNavigate = navSpy;
+    const ensureSpy = vi.spyOn(ordersApi, 'ensureAuctionOrder').mockResolvedValue({
+      id: 'ord-won-123',
+      orderNumber: 'ORD-AUC-123',
+      status: 'PENDING_PAYMENT',
+    });
+
     render(<LiveAuctionRoomPage auctionId="auc-1" />);
 
     expect(
       await screen.findByText(/Chúc mừng! Bạn đã thắng phiên đấu giá/i)
     ).toBeInTheDocument();
     expect(settlementSpy).toHaveBeenCalledWith('auc-1');
-    expect(screen.getByRole('button', { name: /Xem đơn hàng & Thanh toán/i })).toBeInTheDocument();
+    const payOrderBtn = screen.getByRole('button', { name: /Xem đơn hàng & Thanh toán/i });
+    expect(payOrderBtn).toBeInTheDocument();
 
     const myBidsTabBtn = screen.getByRole('button', { name: 'Lịch sử đặt giá' });
     await act(async () => {
@@ -207,6 +219,40 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     expect(myBidsSpy).toHaveBeenCalledWith({ page: 0, size: 100 });
     expect(await screen.findByText('Đã thắng')).toBeInTheDocument();
     expect(screen.queryByText('Sản phẩm khác không thuộc phiên này')).not.toBeInTheDocument();
+
+    await act(async () => {
+      payOrderBtn.click();
+    });
+
+    expect(ensureSpy).toHaveBeenCalledTimes(1);
+    expect(navSpy).toHaveBeenCalledWith('/orders/ord-won-123');
+    delete window.nexusNavigate;
+  });
+
+  it('computes real unique bidderCount and viewerCount instead of falling back to bidCount', async () => {
+    vi.useRealTimers();
+    vi.spyOn(clientApi, 'getAccessToken').mockReturnValue('mock-buyer-jwt');
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({
+        status: 'ACTIVE',
+        currentHighestBid: 3600000,
+        bidCount: 4,
+        uniqueBidderCount: 2,
+        viewCount: 5,
+      })
+    );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      { id: 'b-4', bidderName: 'L***3 #0003 (Bạn)', baseBidderName: 'L***3 #0003', amount: 3600000, isWinning: true },
+      { id: 'b-3', bidderName: 'T***9 #0009', baseBidderName: 'T***9 #0009', amount: 3500000, isWinning: false },
+      { id: 'b-2', bidderName: 'L***3 #0003', baseBidderName: 'L***3 #0003', amount: 3400000, isWinning: false },
+      { id: 'b-1', bidderName: 'L***3 #0003 (Bạn)', baseBidderName: 'L***3 #0003', amount: 3300000, isWinning: false },
+    ]);
+
+    render(<LiveAuctionRoomPage auctionId="auc-1" />);
+
+    const media = await screen.findByTestId('media');
+    expect(media).toHaveAttribute('data-bidder-count', '2');
+    expect(media).toHaveAttribute('data-viewer-count', '5');
   });
 });
 

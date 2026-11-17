@@ -4,6 +4,8 @@ import { getProductSellerInfo, searchProducts } from '../../api/catalog';
 import { getPublicUserProfile } from '../../api/user';
 import { computeStoreReviewSummary, formatRatingNoRound } from '../../api/reviews';
 import { isUuid } from '../../utils/productSlug';
+import { useChat } from '../../context/ChatContext';
+import { CHAT_CHANNEL_TYPES } from '../../api/chat';
 
 const storeReviewStatsCache = new Map();
 
@@ -32,6 +34,9 @@ const mapSellerApiResponse = (res, baseSeller, fallbackSellerId) => {
     storeInfo?.rating?.totalReviews ??
     storeInfo?.rating?.total_reviews ??
     0;
+
+  const hasExplicitProductsCount =
+    storeInfo?.totalProducts != null || storeInfo?.total_products != null;
 
   const totalProducts =
     storeInfo?.totalProducts ??
@@ -72,6 +77,7 @@ const mapSellerApiResponse = (res, baseSeller, fallbackSellerId) => {
     rating: ratingVal,
     reviewCountFormatted: String(totalReviews),
     productsCount: totalProducts,
+    hasExplicitProductsCount,
     responseRate,
     responseTime,
     hasExplicitName: true,
@@ -126,6 +132,7 @@ export const ProductStoreBannerSkeleton = () => (
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
 export const ProductStoreBanner = ({ product, productId: propProductId, initialSellerData, preloadedReviewSummary }) => {
+  const { openChat } = useChat();
   const baseSeller = useMemo(() => resolveSellerInfo(product), [product]);
   const effectiveId = propProductId || product?.id || product?.productId;
   const sellerId = product?.seller_id || product?.sellerId || baseSeller.sellerId;
@@ -148,7 +155,11 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
     data: null,
     settled: false,
   });
-  const [storeReviewStats, setStoreReviewStats] = useState(null);
+  const [storeStatsState, setStoreStatsState] = useState({
+    sellerId: null,
+    data: null,
+    settled: false,
+  });
   const [chatToast, setChatToast] = useState(null);
 
   const liveSeller =
@@ -242,12 +253,19 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
   }, [shouldFetchSeller, fetchTargetKey, targetProductId, fallbackSellerId, sellerId, baseSeller]);
 
   const activeSellerId = resolvedLiveSeller?.sellerId || sellerId;
+  const canRunReviewEffect =
+    !isTestEnv ||
+    (typeof window !== 'undefined' && Boolean(window.__TEST_ENABLE_STORE_BANNER_EFFECT__));
+  const needsStoreStatsFetch =
+    canRunReviewEffect &&
+    Boolean(activeSellerId && isUuid(String(activeSellerId))) &&
+    !storeReviewStatsCache.has(activeSellerId);
+  const isStatsSettled =
+    !needsStoreStatsFetch ||
+    (storeStatsState.sellerId === activeSellerId && storeStatsState.settled);
 
   useEffect(() => {
-    const canRunEffect =
-      !isTestEnv ||
-      (typeof window !== 'undefined' && Boolean(window.__TEST_ENABLE_STORE_BANNER_EFFECT__));
-    if (!canRunEffect) return;
+    if (!canRunReviewEffect) return;
     if (!activeSellerId || !isUuid(String(activeSellerId))) return;
 
     if (storeReviewStatsCache.has(activeSellerId)) {
@@ -258,31 +276,46 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
     searchProducts({ sellerId: activeSellerId, limit: 100 })
       .then((res) => {
         const items = res?.data?.items || res?.items || [];
+        const totalFromPagination = Number(
+          res?.data?.pagination?.total_items ??
+            res?.data?.pagination?.totalElements ??
+            res?.pagination?.total_items ??
+            res?.pagination?.totalElements ??
+            items.length
+        );
         const productIds = items.map((p) => p?.id).filter(Boolean);
-        if (productIds.length === 0) return { averageRating: 0, totalReviews: 0 };
-        return computeStoreReviewSummary(productIds);
+        if (productIds.length === 0) {
+          return { averageRating: 0, totalReviews: 0, productsCount: totalFromPagination || 0 };
+        }
+        return computeStoreReviewSummary(productIds).then((summary) => ({
+          ...summary,
+          productsCount: totalFromPagination || productIds.length,
+        }));
       })
       .then((stats) => {
         if (cancelled || !stats) return;
         storeReviewStatsCache.set(activeSellerId, stats);
-        setStoreReviewStats(stats);
+        setStoreStatsState({ sellerId: activeSellerId, data: stats, settled: true });
       })
       .catch(() => {
-        // ignore and fallback to seller/preloaded stats
+        if (!cancelled) {
+          setStoreStatsState({ sellerId: activeSellerId, data: null, settled: true });
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [activeSellerId]);
+  }, [activeSellerId, canRunReviewEffect]);
 
-  if (isBannerLoading) {
+  if (isBannerLoading || (!isBannerLoading && needsStoreStatsFetch && !isStatsSettled)) {
     return <ProductStoreBannerSkeleton />;
   }
 
   const seller = resolvedLiveSeller || baseSeller;
   const effectiveStoreReviewStats =
-    storeReviewStats || (activeSellerId ? storeReviewStatsCache.get(activeSellerId) : null);
+    (activeSellerId ? storeReviewStatsCache.get(activeSellerId) : null) ||
+    (storeStatsState.sellerId === activeSellerId ? storeStatsState.data : null);
   const effectiveReviewCount =
     effectiveStoreReviewStats && effectiveStoreReviewStats.totalReviews > 0
       ? Number(effectiveStoreReviewStats.totalReviews)
@@ -297,8 +330,38 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
       ? seller.rating
       : preloadedReviewSummary?.averageRating || 0;
   const formattedAverageRating = formatRatingNoRound(rawAverageRating);
+  const effectiveProductsCount = seller.hasExplicitProductsCount
+    ? seller.productsCount
+    : effectiveStoreReviewStats?.productsCount > 0
+      ? effectiveStoreReviewStats.productsCount
+      : seller.productsCount;
 
   const handleChatClick = () => {
+    const productItemId = effectiveId || product?.id || product?.productId;
+    const thumbnail =
+      product?.thumbnail ||
+      product?.imageUrl ||
+      (Array.isArray(product?.images) ? (product.images[0]?.url || product.images[0]) : null);
+
+    openChat({
+      channelType: CHAT_CHANNEL_TYPES.COMMERCE,
+      sellerId: seller.sellerId || sellerId,
+      sellerName: seller.name,
+      sellerAvatar: seller.avatar,
+      storeId: seller.sellerId || sellerId,
+      attachedItem: productItemId
+        ? {
+            itemType: 'PRODUCT',
+            itemId: String(productItemId),
+            title: product?.title || product?.name || 'Sản phẩm NEXUS',
+            thumbnail: typeof thumbnail === 'string' ? thumbnail : null,
+            price: product?.price ?? product?.salePrice ?? null,
+            currency: 'VND',
+            url: `/products/${encodeURIComponent(productItemId)}`,
+          }
+        : null,
+    });
+
     setChatToast(`Đang kết nối trò chuyện với ${seller.name}...`);
     setTimeout(() => {
       setChatToast(null);
@@ -389,7 +452,7 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
             <div className="flex items-center justify-between gap-3">
               <span className="text-secondary whitespace-nowrap">Sản phẩm</span>
               <span className="font-bold text-[#d0011b] whitespace-nowrap">
-                {seller.productsCount}
+                {effectiveProductsCount}
               </span>
             </div>
 

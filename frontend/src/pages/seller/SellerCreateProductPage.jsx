@@ -1339,7 +1339,7 @@ function SellerCreateProductPage() {
 
   if (isLoadingProduct) {
     return (
-      <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">
+      <div className="seller-products-nimbus bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col">
         <SellerHeader
           activeTab={activeTab}
           onTabChange={(tabId) => {
@@ -1350,21 +1350,25 @@ function SellerCreateProductPage() {
             if (tabId === 'inventory') navigate('/seller/inventory')
           }}
         />
-        <div className="flex-1 flex flex-col items-center justify-center p-12">
-          <div className="w-10 h-10 border-4 border-[#E46E2E] border-t-transparent rounded-full animate-spin mb-4" />
-          <p className="text-sm font-semibold text-[#444444]">Đang tải thông tin sản phẩm...</p>
-        </div>
+        <main id="main-content" className="flex-1 flex flex-col items-center justify-center p-12">
+          <div aria-hidden="true" className="w-10 h-10 border-4 border-[#E46E2E] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm font-semibold text-[#52525B]">Đang tải thông tin sản phẩm...</p>
+        </main>
         <SellerFooter />
       </div>
     )
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">
+    <div className="seller-products-nimbus bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-20 right-6 z-50 bg-[#222222] text-white px-4 py-2.5 rounded-lg shadow-xl text-xs flex items-center gap-2 animate-bounce">
-          <span className="w-2 h-2 rounded-full bg-[#E46E2E]" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 right-6 z-50 bg-[#222222] text-white px-4 py-2.5 rounded-lg shadow-xl text-xs flex items-center gap-2 animate-bounce"
+        >
+          <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#E46E2E]" />
           <span>{toast}</span>
         </div>
       )}
