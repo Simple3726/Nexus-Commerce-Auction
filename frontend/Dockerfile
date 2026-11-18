@@ -9,7 +9,7 @@ RUN npm ci
 
 COPY . .
 ARG VITE_API_BASE_URL=/api/v1
-ARG VITE_GOOGLE_CLIENT_ID=551946192972-5g0e8f64tglvg8797cujgdouf75hc54i.apps.googleusercontent.com
+ARG VITE_GOOGLE_CLIENT_ID=551946192972-t45l59s0nc1scgtat1qc5dhmere3bafm.apps.googleusercontent.com
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
 RUN npm run build

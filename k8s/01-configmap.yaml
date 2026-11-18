@@ -47,3 +47,6 @@ data:
   MAIL_PORT: "587"
   MAIL_SMTP_AUTH: "true"
   MAIL_SMTP_STARTTLS: "true"
+
+  # Google OAuth 2.0 Client ID (User Service verification & Frontend parity)
+  GOOGLE_CLIENT_ID: "551946192972-t45l59s0nc1scgtat1qc5dhmere3bafm.apps.googleusercontent.com"
