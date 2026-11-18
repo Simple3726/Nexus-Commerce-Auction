@@ -350,6 +350,7 @@ export async function request(endpoint, options = {}) {
             localStorage.removeItem('nexus_user')
             localStorage.removeItem('nexus_user_profile')
           }
+          window.dispatchEvent(new Event('nexus_auth_changed'))
         }
 
         // Only redirect to /login if NOT on a public page (guests browsing products, auctions, cart are never kicked to /login)

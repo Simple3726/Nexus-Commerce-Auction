@@ -131,7 +131,13 @@ export const ProductStoreBannerSkeleton = () => (
  * - Middle: 2x2 Clear key-value metrics grid (Ratings, Products, Response Rate, Response Time)
  * - Right: Action buttons (Chat & Đến Gian Hàng) in light blue (#38bdf8 / #0284c7)
  */
-export const ProductStoreBanner = ({ product, productId: propProductId, initialSellerData, preloadedReviewSummary }) => {
+export const ProductStoreBanner = ({
+  product,
+  productId: propProductId,
+  selectedVariant,
+  initialSellerData,
+  preloadedReviewSummary,
+}) => {
   const { openChat } = useChat();
   const baseSeller = useMemo(() => resolveSellerInfo(product), [product]);
   const effectiveId = propProductId || product?.id || product?.productId;
@@ -337,11 +343,33 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
       : seller.productsCount;
 
   const handleChatClick = () => {
-    const productItemId = effectiveId || product?.id || product?.productId;
-    const thumbnail =
+    const productItemId =
+      targetProductId ||
+      (isUuid(product?.id) ? product.id : null) ||
+      (isUuid(product?.productId) ? product.productId : null) ||
+      effectiveId;
+    const activeVariant =
+      selectedVariant || (Array.isArray(product?.variants) ? product.variants[0] : null);
+    const resolvedVariantId = isUuid(activeVariant?.id) ? activeVariant.id : null;
+    const resolvedVariantName =
+      activeVariant?.variantName || activeVariant?.variant_name || activeVariant?.name || null;
+    const resolvedPrice =
+      activeVariant?.price != null
+        ? Number(activeVariant.price)
+        : (product?.display_price ??
+          product?.displayPrice ??
+          product?.price ??
+          product?.salePrice ??
+          null);
+    const baseThumbnail =
       product?.thumbnail ||
       product?.imageUrl ||
       (Array.isArray(product?.images) ? (product.images[0]?.url || product.images[0]) : null);
+    const variantThumb =
+      (Array.isArray(activeVariant?.images) && activeVariant.images[0]) ||
+      activeVariant?.image_url ||
+      activeVariant?.thumbnail ||
+      baseThumbnail;
 
     openChat({
       channelType: CHAT_CHANNEL_TYPES.COMMERCE,
@@ -353,9 +381,11 @@ export const ProductStoreBanner = ({ product, productId: propProductId, initialS
         ? {
             itemType: 'PRODUCT',
             itemId: String(productItemId),
+            variantId: resolvedVariantId,
+            variantName: resolvedVariantName,
             title: product?.title || product?.name || 'Sản phẩm NEXUS',
-            thumbnail: typeof thumbnail === 'string' ? thumbnail : null,
-            price: product?.price ?? product?.salePrice ?? null,
+            thumbnail: typeof variantThumb === 'string' ? variantThumb : null,
+            price: resolvedPrice,
             currency: 'VND',
             url: `/products/${encodeURIComponent(productItemId)}`,
           }
