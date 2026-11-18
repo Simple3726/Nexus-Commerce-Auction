@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nexus-k3s
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: ssh://azureuser@172.16.0.4/home/azureuser/nexus-gitops.git
+    targetRevision: production
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nexus
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
