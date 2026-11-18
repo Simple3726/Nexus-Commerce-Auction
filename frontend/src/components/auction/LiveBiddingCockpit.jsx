@@ -128,14 +128,14 @@ export const LiveBiddingCockpit = ({
       id="live-bidding-cockpit"
       className={
         transparent
-          ? 'h-full border-0 bg-transparent shadow-none rounded-none overflow-visible flex flex-col justify-between'
+          ? 'h-auto border-0 bg-transparent shadow-none rounded-none overflow-visible flex flex-col justify-between'
           : 'h-full border-surface-container-high bg-surface-container-lowest shadow-sm rounded-2xl overflow-hidden flex flex-col justify-between'
       }
     >
       <CardContent
         className={
           transparent
-            ? 'p-2 sm:p-4 flex flex-col justify-between h-full gap-6'
+            ? 'p-2 sm:p-4 flex flex-col justify-between h-auto gap-6'
             : 'p-6 sm:p-7 flex flex-col justify-between h-full gap-6'
         }
       >

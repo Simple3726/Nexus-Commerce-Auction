@@ -6,6 +6,7 @@ import { getUserProfile, getStoredAuthUser, getValidAvatar } from '../../api/use
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { getAccessToken } from '../../api/client'
 import { NotificationBell } from '../notifications/NotificationBell'
+import { useChat } from '../../context/ChatContext'
 
 const NAVIGATION_TABS = [
   { id: 'dashboard', label: 'Tổng quan', iconType: 'dashboard' },
@@ -95,6 +96,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const navRef = useRef(null)
   const dropdownRef = useRef(null)
   const hasFetchedProfileRef = useRef(false)
+  const { openInbox, totalUnread: chatUnreadCount } = useChat()
 
   const currentUser = syncedUser || getStoredAuthUser()
 
@@ -304,9 +306,14 @@ const handleLogout = async () => {
               className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
               title="Hỗ trợ & Tin nhắn"
               type="button"
+              onClick={() => openInbox({ role: 'SELLER' })}
             >
               <Icon name="chat" className="size-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full ring-2 ring-[#FAF9F5]"></span>
+              {chatUnreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#d0011b] text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-[#FAF9F5]">
+                  {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                </span>
+              )}
             </button>
 
             <div className="h-6 w-[1px] bg-[#E5E2DA] mx-1"></div>

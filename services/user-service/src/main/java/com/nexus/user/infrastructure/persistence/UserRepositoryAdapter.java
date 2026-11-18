@@ -46,6 +46,11 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
+    public Optional<User> findByIdWithLock(UUID id) {
+        return jpaRepository.findByIdWithLock(id).map(this::toDomain);
+    }
+
+    @Override
     public Optional<User> findByIdNotDeletedWithLock(UUID id) {
         return jpaRepository.findByIdAndDeletedAtIsNullWithLock(id).map(this::toDomain);
     }

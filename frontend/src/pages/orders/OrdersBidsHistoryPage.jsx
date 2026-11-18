@@ -63,7 +63,11 @@ export const OrdersBidsHistoryPage = () => {
 
   // Filter & Search states
   const [activeTab, setActiveTab] = useState('ALL');
-  const [channelFilter, setChannelFilter] = useState('ALL');
+  const [channelFilter, setChannelFilter] = useState(() => {
+    if (typeof window === 'undefined') return 'ALL';
+    const param = new URLSearchParams(window.location.search).get('channel');
+    return param === 'DIRECT' || param === 'AUCTION_WIN' ? param : 'ALL';
+  });
   const [searchTerm, setSearchTerm] = useState('');
 
   // Cancel order modal state
@@ -82,10 +86,14 @@ export const OrdersBidsHistoryPage = () => {
     setError(null);
     try {
       const data = await fetchOrders({
-        status: activeTab === 'ALL' ? undefined : activeTab,
+        status: activeTab === 'ALL' || activeTab === 'REFUNDED' ? undefined : activeTab,
         limit: 50,
       });
-      const list = Array.isArray(data) ? data : [];
+      const rawList = Array.isArray(data) ? data : [];
+      const list =
+        activeTab === 'REFUNDED'
+          ? rawList.filter((o) => o.status === 'REFUNDED' || Boolean(o.refundRequest))
+          : rawList;
       setOrders(list);
       dispatch(setOrdersForTab({ tab: activeTab, items: list }));
     } catch (err) {
@@ -116,11 +124,15 @@ export const OrdersBidsHistoryPage = () => {
 
       try {
         const data = await fetchOrders({
-          status: activeTab === 'ALL' ? undefined : activeTab,
+          status: activeTab === 'ALL' || activeTab === 'REFUNDED' ? undefined : activeTab,
           limit: 50,
         });
         if (active) {
-          const list = Array.isArray(data) ? data : [];
+          const rawList = Array.isArray(data) ? data : [];
+          const list =
+            activeTab === 'REFUNDED'
+              ? rawList.filter((o) => o.status === 'REFUNDED' || Boolean(o.refundRequest))
+              : rawList;
           setOrders(list);
           setLoading(false);
           setError(null);

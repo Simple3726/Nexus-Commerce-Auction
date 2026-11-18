@@ -72,6 +72,60 @@ public enum CommerceErrorCode implements ErrorCode {
             "An active dispute or refund request already exists for this order"
     ),
 
+    CHAT_DISPUTE_LEGACY_PARTICIPANT_UNRESOLVED(
+            "CHAT_DISPUTE_LEGACY_PARTICIPANT_UNRESOLVED",
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Hồ sơ khiếu nại mẫu không có định danh UUID người mua/người bán hợp lệ để mở hội thoại"
+    ),
+
+    COMMERCE_INVALID_INTERNAL_TOKEN(
+            "COMMERCE_INVALID_INTERNAL_TOKEN",
+            HttpStatus.UNAUTHORIZED,
+            "Invalid or missing internal authentication token"
+    ),
+
+    DISPUTE_ASSIGNMENT_SELF_NOT_ALLOWED(
+            "COMMERCE_DISPUTE_ASSIGNMENT_SELF_NOT_ALLOWED",
+            HttpStatus.BAD_REQUEST,
+            "Admin cannot self-assign to a dispute"
+    ),
+
+    DISPUTE_ASSIGNMENT_LIMIT_EXCEEDED(
+            "COMMERCE_DISPUTE_ASSIGNMENT_LIMIT_EXCEEDED",
+            HttpStatus.CONFLICT,
+            "Dispute has reached the maximum of 3 active assigned admins"
+    ),
+
+    DISPUTE_ASSIGNMENT_ALREADY_ACTIVE(
+            "COMMERCE_DISPUTE_ASSIGNMENT_ALREADY_ACTIVE",
+            HttpStatus.CONFLICT,
+            "Admin is already actively assigned to this dispute"
+    ),
+
+    DISPUTE_ASSIGNMENT_NOT_FOUND(
+            "COMMERCE_DISPUTE_ASSIGNMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Active dispute assignment not found"
+    ),
+
+    DISPUTE_ASSIGNMENT_INVALID_TARGET(
+            "COMMERCE_DISPUTE_ASSIGNMENT_INVALID_TARGET",
+            HttpStatus.BAD_REQUEST,
+            "Target user is not an active ADMIN eligible for dispute assignment"
+    ),
+
+    DISPUTE_ASSIGNMENT_FORBIDDEN(
+            "COMMERCE_DISPUTE_ASSIGNMENT_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "Caller lacks verified authority to assign or revoke dispute admins"
+    ),
+
+    USER_SERVICE_UNAVAILABLE(
+            "COMMERCE_USER_SERVICE_UNAVAILABLE",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "User authorization service is temporarily unavailable"
+    ),
+
     ORDER_NOT_ELIGIBLE_FOR_REFUND(
             "COMMERCE_ORDER_NOT_ELIGIBLE_FOR_REFUND",
             HttpStatus.BAD_REQUEST,

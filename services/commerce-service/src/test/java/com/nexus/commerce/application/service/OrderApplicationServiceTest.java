@@ -4,6 +4,7 @@ import com.nexus.commerce.application.dto.InventoryReservationResult;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
+import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
 import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
 import com.nexus.commerce.application.dto.response.OrderResponse;
 import com.nexus.commerce.application.dto.response.RefundOrderResponse;
@@ -1381,5 +1382,39 @@ class OrderApplicationServiceTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.REFUNDED);
         verify(userWalletClientPort).refundBuyer(eq(buyerId), eq(BigDecimal.valueOf(700000)), eq("ORD-666"), anyString());
+    }
+
+    @Test
+    @DisplayName("ensureAuctionOrder creates PENDING_PAYMENT auction order with paymentUrl when absent")
+    void ensureAuctionOrder_createsAndReturnsPaymentUrl() {
+        UUID auctionId = UUID.randomUUID();
+        EnsureAuctionOrderRequest req = new EnsureAuctionOrderRequest(
+                auctionId,
+                productId,
+                skuId,
+                sellerId,
+                "Wireless Noise Cancelling Earbuds",
+                "https://img.example.com/earbuds.jpg",
+                BigDecimal.valueOf(3600000),
+                Instant.now().plus(24, ChronoUnit.HOURS)
+        );
+
+        when(orderRepository.findByAuctionId(auctionId)).thenReturn(Optional.empty());
+        when(orderRepository.findByIdempotencyKey("AUCTION-" + auctionId)).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(paymentApplicationService.initiatePayment(any(Order.class), anyString(), eq("VNPAY")))
+                .thenReturn(PaymentSessionResult.builder()
+                        .provider(PaymentProvider.VNPAY)
+                        .providerRef("ORD-AUC_A1")
+                        .paymentUrl("https://sandbox.vnpayment.vn/pay?ref=auc")
+                        .build());
+
+        OrderResponse res = service.ensureAuctionOrder(buyerId, req, "127.0.0.1");
+
+        assertThat(res.auctionId()).isEqualTo(auctionId);
+        assertThat(res.source()).isEqualTo("AUCTION");
+        assertThat(res.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(res.paymentUrl()).isEqualTo("https://sandbox.vnpayment.vn/pay?ref=auc");
     }
 }

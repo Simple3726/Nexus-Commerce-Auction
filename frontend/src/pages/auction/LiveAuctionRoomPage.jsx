@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
+import { getAuthUser } from '../../utils/auth';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
@@ -15,6 +16,7 @@ import {
   placeBid,
 } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
+import { ensureAuctionOrder } from '../../api/orders';
 import { getProductById } from '../../api/catalog';
 import { AUCTION_POLL_INTERVAL_MS, useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { useAuctionSocket } from '../../hooks/useAuctionSocket';
@@ -26,6 +28,7 @@ import {
   isTestEnvironment,
   selectAuctionById,
   upsertAuctionDetail,
+  upsertOrderDetail,
 } from '../../store';
 
 const AuctionSellerCard = lazy(() =>
@@ -165,6 +168,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const BID_PAGE_STEP = 4;
   const [settlement, setSettlement] = useState(null);
   const [settlementLoading, setSettlementLoading] = useState(false);
+  const [isOpeningWonOrder, setIsOpeningWonOrder] = useState(false);
+  const [wonOrderError, setWonOrderError] = useState(null);
   const [bidHistoryTab, setBidHistoryTab] = useState('LATEST');
   const [bidSize, setBidSize] = useState(BID_PAGE_STEP);
   const [isLoadingBids, setIsLoadingBids] = useState(false);
@@ -405,15 +410,23 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     if (isPreviewMock) return undefined;
 
     let active = true;
+    let retryTimer = null;
+    let attempts = 0;
+
     const fetchSettlement = async () => {
       setSettlementLoading(true);
       try {
         const res = await getAuctionSettlement(auctionId);
         if (active && res?.success && res?.data) {
           setSettlement(res.data);
+          return;
         }
       } catch (err) {
         console.error('Không thể tải thông tin chốt phiên:', err);
+        if (active && !isTestEnvironment() && attempts < 4) {
+          attempts += 1;
+          retryTimer = setTimeout(fetchSettlement, 2500);
+        }
       } finally {
         if (active) setSettlementLoading(false);
       }
@@ -422,6 +435,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     fetchSettlement();
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [auctionId, auctionClosed]);
 
@@ -508,6 +522,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       const nextPrice = Number(update.current_price ?? update.currentPrice);
       const nextMinBid = Number(update.minimum_next_bid ?? update.minimumNextBid);
       const nextBidCount = Number(update.bid_count ?? update.bidCount);
+      const nextUniqueBidders = Number(update.unique_bidder_count ?? update.uniqueBidderCount);
       const nextEndTime = update.end_time ?? update.endTime ?? prev.endTime;
       const nextEndsIn = Number(update.ends_in_seconds ?? update.endsInSeconds);
       const nextExtCount = Number(update.extension_count ?? update.extensionCount);
@@ -521,7 +536,17 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       const latestBidRaw = update.latest_bid ?? update.latestBid;
       let nextBids = prev.bids || [];
       if (latestBidRaw && typeof latestBidRaw === 'object') {
-        const normalizedLatest = normalizeBid({ ...latestBidRaw, is_winning: true });
+        const currentUserId = getAuthUser()?.id;
+        const latestBidderId = latestBidRaw.bidder_id ?? latestBidRaw.bidderId ?? null;
+        const isMineLatest =
+          latestBidRaw.is_mine !== undefined
+            ? Boolean(latestBidRaw.is_mine)
+            : Boolean(currentUserId && latestBidderId && String(currentUserId) === String(latestBidderId));
+        const normalizedLatest = normalizeBid({
+          ...latestBidRaw,
+          is_mine: isMineLatest,
+          is_winning: true,
+        });
         if (normalizedLatest && !nextBids.some((b) => b.id === normalizedLatest.id)) {
           nextBids = [
             normalizedLatest,
@@ -536,6 +561,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         currentHighestBid: Number.isFinite(nextPrice) ? nextPrice : prev.currentHighestBid,
         minimumNextBid: Number.isFinite(nextMinBid) ? nextMinBid : prev.minimumNextBid,
         bidCount: Number.isFinite(nextBidCount) ? nextBidCount : prev.bidCount,
+        uniqueBidderCount: Number.isFinite(nextUniqueBidders)
+          ? nextUniqueBidders
+          : prev.uniqueBidderCount,
         endTime: nextEndTime,
         endsInSeconds: Number.isFinite(nextEndsIn) ? nextEndsIn : prev.endsInSeconds,
         endsAtMs: Number.isFinite(endsAtMs) ? endsAtMs : prev.endsAtMs,
@@ -559,6 +587,45 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     onSnapshot: handleSnapshot,
   });
   const connection = wsConnected ? 'live' : pollConnection;
+
+  useEffect(() => {
+    if (!auction || auctionClosed || isTestEnvironment()) return undefined;
+    const endMs =
+      typeof auction.endsAtMs === 'number' && Number.isFinite(auction.endsAtMs)
+        ? auction.endsAtMs
+        : auction.endTime
+          ? new Date(auction.endTime).getTime()
+          : 0;
+    if (!endMs) return undefined;
+    const delay = Math.max(1200, endMs - Date.now() + 1500);
+    const timer = setTimeout(() => {
+      refresh();
+    }, Math.min(delay, 2147483647));
+    return () => clearTimeout(timer);
+  }, [auction, auctionClosed, refresh]);
+
+  const handleViewAndPayWonOrder = useCallback(
+    async (settlementData) => {
+      if (isOpeningWonOrder) return;
+      setIsOpeningWonOrder(true);
+      setWonOrderError(null);
+      try {
+        const order = await ensureAuctionOrder(settlementData || settlement, auction);
+        if (order?.id) {
+          dispatch(upsertOrderDetail(order));
+          handleNavigate(`/orders/${order.id}`);
+          return;
+        }
+        handleNavigate('/orders?channel=AUCTION_WIN');
+      } catch (err) {
+        setWonOrderError(err?.message || 'Không thể mở đơn hàng đấu giá. Vui lòng thử lại.');
+        handleNavigate('/orders?channel=AUCTION_WIN');
+      } finally {
+        setIsOpeningWonOrder(false);
+      }
+    },
+    [auction, dispatch, isOpeningWonOrder, settlement]
+  );
 
   // Handle Placing a new Bid (Authenticated API: Cần JWT)
   const handlePlaceBid = async (amount) => {
@@ -733,21 +800,35 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const currentHighestPrice =
     auction.currentHighestBid ?? auction.currentBid ?? baseStartingPrice;
   const uniqueBiddersFromHistory = new Set(
-    bidHistory.map((b) => b.bidderId || b.bidderName).filter(Boolean)
+    bidHistory
+      .map((b) => {
+        if (b?.bidderId) return `id:${b.bidderId}`;
+        const base =
+          b?.baseBidderName ||
+          String(b?.bidderName || '')
+            .replace(/\s*\(Bạn\)\s*$/i, '')
+            .trim();
+        return base ? `name:${base}` : null;
+      })
+      .filter(Boolean)
   ).size;
+  const serverUniqueBidders = auction.uniqueBidderCount ?? auction.bidderCount ?? null;
   const bidderCount =
-    auction.bidderCount ??
-    auction.uniqueBidderCount ??
-    (uniqueBiddersFromHistory > 0
-      ? uniqueBiddersFromHistory
-      : auction.bidCount ?? bidHistory.length ?? 0);
-  const viewerCount =
+    serverUniqueBidders !== null && serverUniqueBidders !== undefined
+      ? Math.max(Number(serverUniqueBidders) || 0, uniqueBiddersFromHistory)
+      : uniqueBiddersFromHistory > 0
+        ? uniqueBiddersFromHistory
+        : (auction.bidCount ?? 0) > 0
+          ? 1
+          : 0;
+  const rawViewerCount =
     auction.viewCount ??
     auction.viewsCount ??
     auction.viewerCount ??
     auction.watchersCount ??
     auction.watcherCount ??
     0;
+  const viewerCount = Math.max(Number(rawViewerCount) || 0, bidderCount, 1);
 
   return (
     <div
@@ -886,7 +967,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                 </div>
 
                 {/* Right: Transparent Live Bidding Cockpit + Settlement Card */}
-                <div className="lg:col-span-6 space-y-4">
+                <div className="lg:col-span-6 relative z-20 flex flex-col justify-between space-y-4">
                   <LiveBiddingCockpit
                     auction={auction}
                     onPlaceBid={handlePlaceBid}
@@ -906,6 +987,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                         settlement={settlement}
                         loading={settlementLoading}
                         onNavigate={handleNavigate}
+                        onViewOrder={handleViewAndPayWonOrder}
+                        isOpeningOrder={isOpeningWonOrder}
+                        orderError={wonOrderError}
                       />
                     </Suspense>
                   )}

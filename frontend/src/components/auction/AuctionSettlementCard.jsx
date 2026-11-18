@@ -5,18 +5,31 @@ export function AuctionSettlementCard({
   settlement,
   loading = false,
   onNavigate,
+  onViewOrder,
+  isOpeningOrder = false,
+  orderError = null,
 }) {
   if (!loading && !settlement) return null;
 
   const isWinner = Boolean(settlement?.isWinner);
+  const paymentStatusLabel =
+    settlement?.paymentStatus === 'PAID'
+      ? 'Đã thanh toán'
+      : settlement?.paymentStatus === 'PENDING'
+        ? 'Chờ thanh toán'
+        : settlement?.paymentStatus || '—';
 
   return (
     <Card
       aria-label="Kết quả chốt phiên đấu giá"
-      className={`rounded-2xl backdrop-blur-md border shadow-sm ${
+      style={{
+        backgroundColor: isWinner ? '#064e3b' : '#18181b',
+        color: '#ffffff',
+      }}
+      className={`relative z-20 rounded-2xl backdrop-blur-md border shadow-md ${
         isWinner
-          ? 'bg-emerald-950/75 border-emerald-400/50 text-white'
-          : 'bg-black/50 border-white/15 text-white'
+          ? 'bg-emerald-950 border-emerald-400/60 text-white'
+          : 'bg-zinc-900 border-white/20 text-white'
       }`}
     >
       <CardContent className="p-4 sm:p-5 space-y-3">
@@ -69,7 +82,7 @@ export function AuctionSettlementCard({
               <div>
                 <span className="text-white/70 block">Thanh toán</span>
                 <span className="font-semibold text-white">
-                  {settlement.paymentStatus || '—'}
+                  {paymentStatusLabel}
                 </span>
               </div>
             </div>
@@ -91,26 +104,48 @@ export function AuctionSettlementCard({
             )}
 
             {isWinner && (
-              <div className="pt-1 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="brand"
-                  size="sm"
-                  onClick={() => onNavigate?.('/orders')}
-                  className="text-xs font-bold gap-1.5"
-                >
-                  <span className="material-symbols-outlined text-[16px]">payments</span>
-                  <span>Xem đơn hàng &amp; Thanh toán</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onNavigate?.('/bids')}
-                  className="text-xs font-semibold text-white hover:bg-white/10"
-                >
-                  Lịch sử đặt giá của tôi
-                </Button>
+              <div className="pt-1 space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="brand"
+                    size="sm"
+                    disabled={isOpeningOrder}
+                    onClick={() => {
+                      if (onViewOrder) {
+                        onViewOrder(settlement);
+                      } else {
+                        onNavigate?.('/orders');
+                      }
+                    }}
+                    className="text-xs font-bold gap-1.5 cursor-pointer"
+                  >
+                    <span
+                      className={`material-symbols-outlined text-[16px] ${
+                        isOpeningOrder ? 'animate-spin' : ''
+                      }`}
+                    >
+                      {isOpeningOrder ? 'progress_activity' : 'payments'}
+                    </span>
+                    <span>
+                      {isOpeningOrder ? 'Đang mở đơn hàng...' : 'Xem đơn hàng & Thanh toán'}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onNavigate?.('/bids')}
+                    className="text-xs font-semibold text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    Lịch sử đặt giá của tôi
+                  </Button>
+                </div>
+                {orderError && (
+                  <p role="alert" className="text-[11px] text-rose-200 font-medium">
+                    {orderError}
+                  </p>
+                )}
               </div>
             )}
           </>

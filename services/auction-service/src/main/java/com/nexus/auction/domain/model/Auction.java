@@ -829,7 +829,7 @@ public class Auction {
         }
 
         this.updatedAt = now;
-        return new BidPlaced(id, bidderId, previous, effectiveAmount, now, extended, this.endTime, this.extensionCount);
+        return new BidPlaced(id, bidderId, previous, effectiveAmount, now, extended, this.endTime, this.extensionCount, this.productNameSnapshot);
     }
 
     /**

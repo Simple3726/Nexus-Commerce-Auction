@@ -7,6 +7,8 @@ import com.nexus.user.application.dto.WalletEscrowRequest;
 import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.service.ReputationService;
 import com.nexus.user.application.service.WalletService;
+import com.nexus.user.infrastructure.persistence.UserJpaEntity;
+import com.nexus.user.infrastructure.persistence.UserJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -48,9 +51,13 @@ class InternalUserControllerTest {
     @Mock
     private org.springframework.core.env.Environment environment;
 
+    @Mock
+    private UserJpaRepository userJpaRepository;
+
     @BeforeEach
     void setUp() {
-        InternalUserController controller = new InternalUserController(walletService, reputationService, environment);
+        InternalUserController controller = new InternalUserController(
+                walletService, reputationService, environment, userJpaRepository);
         ReflectionTestUtils.setField(controller, "internalToken", "nexus-internal-secret-token");
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -394,5 +401,31 @@ class InternalUserControllerTest {
         ReflectionTestUtils.setField(controller, "internalToken", "nexus-internal-secret-token");
 
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, controller::validateConfiguration);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/users/{id}/contact returns email and fullName with valid X-Internal-Token")
+    void getUserContact_succeedsWithValidToken() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UserJpaEntity entity = UserJpaEntity.builder()
+                .id(userId)
+                .email("buyer@nexus.vn")
+                .fullName("Nguyen Van A")
+                .role("BUYER")
+                .build();
+        when(userJpaRepository.findByIdAndDeletedAtIsNull(userId)).thenReturn(java.util.Optional.of(entity));
+
+        mockMvc.perform(get("/api/v1/internal/users/{userId}/contact", userId)
+                        .header("X-Internal-Token", "nexus-internal-secret-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.email").value("buyer@nexus.vn"))
+                .andExpect(jsonPath("$.data.fullName").value("Nguyen Van A"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/users/{id}/contact rejects missing X-Internal-Token with 403")
+    void getUserContact_rejectsMissingToken() throws Exception {
+        mockMvc.perform(get("/api/v1/internal/users/{userId}/contact", UUID.randomUUID()))
+                .andExpect(status().isForbidden());
     }
 }

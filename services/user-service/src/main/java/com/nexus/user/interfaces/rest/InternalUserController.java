@@ -3,37 +3,75 @@ package com.nexus.user.interfaces.rest;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
+import com.nexus.user.application.dto.InternalUserAuthorizationResponse;
 import com.nexus.user.application.dto.WalletEscrowRequest;
 import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.service.ReputationService;
+import com.nexus.user.application.service.UserPermissionService;
 import com.nexus.user.application.service.WalletService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
+import com.nexus.user.infrastructure.persistence.UserJpaEntity;
+import com.nexus.user.infrastructure.persistence.UserJpaRepository;
+import com.nexus.user.infrastructure.security.InternalTokenAuthenticationFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.PostConstruct;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/internal")
-@RequiredArgsConstructor
 @Tag(name = "Internal Inter-Service APIs", description = "Internal endpoints for Dual-Wallet Escrow & Domain Event Consumption")
 public class InternalUserController {
 
     private final WalletService walletService;
     private final ReputationService reputationService;
     private final Environment environment;
+    private final UserJpaRepository userJpaRepository;
+    private final UserPermissionService userPermissionService;
+
+    public InternalUserController(
+            WalletService walletService,
+            ReputationService reputationService,
+            Environment environment
+    ) {
+        this(walletService, reputationService, environment, null, null);
+    }
+
+    public InternalUserController(
+            WalletService walletService,
+            ReputationService reputationService,
+            Environment environment,
+            @Nullable UserJpaRepository userJpaRepository
+    ) {
+        this(walletService, reputationService, environment, userJpaRepository, null);
+    }
+
+    @Autowired
+    public InternalUserController(
+            WalletService walletService,
+            ReputationService reputationService,
+            Environment environment,
+            @Nullable UserJpaRepository userJpaRepository,
+            @Nullable UserPermissionService userPermissionService
+    ) {
+        this.walletService = walletService;
+        this.reputationService = reputationService;
+        this.environment = environment;
+        this.userJpaRepository = userJpaRepository;
+        this.userPermissionService = userPermissionService;
+    }
 
     @Value("${nexus.internal.token:nexus-internal-secret-token}")
     private String internalToken;
@@ -144,16 +182,45 @@ public class InternalUserController {
         return ApiResponse.ok(Map.of("handled", false, "eventType", eventType), MDC.get(TraceIdFilter.MDC_KEY));
     }
 
+    @GetMapping("/users/{userId}/contact")
+    @Operation(summary = "Lookup internal user email contact", description = "Used by notification-service to backfill missing user_contact records")
+    public ApiResponse<Map<String, Object>> getUserContact(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId
+    ) {
+        verifyInternalToken(token);
+        if (userJpaRepository == null) {
+            throw new BusinessException(UserErrorCode.USR_USER_NOT_FOUND);
+        }
+        UserJpaEntity user = userJpaRepository.findByIdAndDeletedAtIsNull(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("userId", user.getId().toString());
+        data.put("email", user.getEmail());
+        data.put("fullName", user.getFullName() != null ? user.getFullName() : "");
+        return ApiResponse.ok(data, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/users/{userId}/authorization")
+    @Operation(summary = "Lookup authoritative internal user role, account status, and effective D10 permissions")
+    public ApiResponse<InternalUserAuthorizationResponse> getUserAuthorization(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId
+    ) {
+        verifyInternalToken(token);
+        if (userPermissionService == null) {
+            throw new BusinessException(UserErrorCode.USR_INTERNAL_ERROR, "Authorization lookup service unavailable");
+        }
+        InternalUserAuthorizationResponse response = userPermissionService.getInternalAuthorizationSnapshot(userId);
+        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     private void verifyInternalToken(String token) {
         String expected = (internalToken != null && !internalToken.isBlank())
                 ? internalToken
-                : "nexus-internal-secret-token";
-        if (token == null) {
-            throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Invalid or missing X-Internal-Token");
-        }
-        byte[] expectedBytes = expected.getBytes(StandardCharsets.UTF_8);
-        byte[] actualBytes = token.trim().getBytes(StandardCharsets.UTF_8);
-        if (!MessageDigest.isEqual(expectedBytes, actualBytes)) {
+                : InternalTokenAuthenticationFilter.DEFAULT_LOCAL_TOKEN;
+        if (!InternalTokenAuthenticationFilter.isTokenValid(token, expected)) {
             throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Invalid or missing X-Internal-Token");
         }
     }

@@ -1,5 +1,42 @@
 import { useState, useEffect } from 'react'
 import { updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../../api/orders'
+import { getPublicUserProfile, getAdminUserDetail } from '../../../api/user'
+
+function getInitials(name) {
+  const parts = String(name || 'NX').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'NX';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function ProfileAvatar({ src, name, tone = 'neutral' }) {
+  const [imgError, setImgError] = useState(false);
+
+  const toneClasses =
+    tone === 'seller'
+      ? 'bg-orange-100 text-[#E46E2E] border-orange-200'
+      : 'bg-blue-100 text-blue-700 border-blue-200';
+
+  if (src && !imgError) {
+    return (
+      <img
+        src={src}
+        alt={name || 'Avatar'}
+        onError={() => setImgError(true)}
+        className="w-10 h-10 rounded-full object-cover border border-[#efeeea] shrink-0"
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`w-10 h-10 rounded-full border flex items-center justify-center font-bold text-xs shrink-0 ${toneClasses}`}
+      aria-label={name || 'Avatar'}
+    >
+      {getInitials(name)}
+    </div>
+  );
+}
 
 function formatVND(amount) {
   if (!amount && amount !== 0) return '0 đ';
@@ -31,6 +68,7 @@ export default function OrderDetailDrawer({
   const [resumeCarrierSync, setResumeCarrierSync] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [statusFeedback, setStatusFeedback] = useState(null)
+  const [resolvedProfiles, setResolvedProfiles] = useState({ orderId: null, seller: null, buyer: null })
 
   useEffect(() => {
     if (order?.status) {
@@ -46,7 +84,84 @@ export default function OrderDetailDrawer({
     }
   }, [order?.id, order?.status])
 
+  useEffect(() => {
+    if (!isOpen || !order?.id) return;
+    let active = true;
+    const sellerId = order.seller?.id || order.items?.[0]?.sellerId || null;
+    const buyerId = order.buyer?.id || order.userId || null;
+
+    if (!sellerId && !buyerId) return;
+
+    Promise.all([
+      sellerId
+        ? Promise.allSettled([getPublicUserProfile(sellerId), getAdminUserDetail(sellerId)])
+        : Promise.resolve([]),
+      buyerId
+        ? Promise.allSettled([getPublicUserProfile(buyerId), getAdminUserDetail(buyerId)])
+        : Promise.resolve([]),
+    ]).then(([sellerRes, buyerRes]) => {
+      if (!active) return;
+
+      const spPub = sellerRes[0]?.status === 'fulfilled' ? sellerRes[0].value : null;
+      const spAdmRaw = sellerRes[1]?.status === 'fulfilled' ? sellerRes[1].value : null;
+      const spAdm = spAdmRaw?.data || spAdmRaw || null;
+
+      const bpPub = buyerRes[0]?.status === 'fulfilled' ? buyerRes[0].value : null;
+      const bpAdmRaw = buyerRes[1]?.status === 'fulfilled' ? buyerRes[1].value : null;
+      const bpAdm = bpAdmRaw?.data || bpAdmRaw || null;
+
+      setResolvedProfiles({
+        orderId: order.id,
+        seller:
+          spPub || spAdm
+            ? {
+                name:
+                  spPub?.store_name ||
+                  spPub?.storeName ||
+                  spPub?.full_name ||
+                  spPub?.fullName ||
+                  spAdm?.full_name ||
+                  spAdm?.fullName ||
+                  null,
+                avatar: spPub?.avatar_url || spPub?.avatarUrl || spAdm?.avatar_url || spAdm?.avatarUrl || null,
+                email: spAdm?.email || null,
+                trustScore: spPub?.trust_score ?? spPub?.trustScore ?? spAdm?.trust_score ?? spAdm?.trustScore ?? null,
+              }
+            : null,
+        buyer:
+          bpPub || bpAdm
+            ? {
+                name: bpPub?.full_name || bpPub?.fullName || bpAdm?.full_name || bpAdm?.fullName || null,
+                avatar: bpPub?.avatar_url || bpPub?.avatarUrl || bpAdm?.avatar_url || bpAdm?.avatarUrl || null,
+                email: bpAdm?.email || null,
+              }
+            : null,
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, order?.id, order?.seller?.id, order?.buyer?.id, order?.userId, order?.items]);
+
   if (!isOpen || !order) return null
+
+  const activeResolved = resolvedProfiles.orderId === order.id ? resolvedProfiles : { seller: null, buyer: null };
+  const sellerProfile = {
+    ...order.seller,
+    name: activeResolved.seller?.name || order.seller?.name || 'Đối tác NEXUS',
+    avatar: activeResolved.seller?.avatar || order.seller?.avatar || null,
+    email: activeResolved.seller?.email || order.seller?.email || '',
+    trustScore: activeResolved.seller?.trustScore ?? order.seller?.trustScore ?? null,
+  };
+  const buyerProfile = {
+    ...order.buyer,
+    name: order.buyer?.name && order.buyer.name !== 'Khách hàng'
+      ? order.buyer.name
+      : activeResolved.buyer?.name || order.buyer?.name || 'Khách hàng',
+    avatar: activeResolved.buyer?.avatar || order.buyer?.avatar || null,
+    email: activeResolved.buyer?.email || order.buyer?.email || '',
+  };
 
   const firstItem = order.items?.[0]
   const currentStatusLabel = ORDER_STATUS_LABELS_VI[order.status] || order.statusLabel || order.status
@@ -253,17 +368,19 @@ export default function OrderDetailDrawer({
                   }}
                 />
                 <div className="flex-1 min-w-0">
-                  <h4 className="font-bold text-sm text-[#1b1c1a] leading-tight">
+                  <h4 className="font-bold text-base text-[#1A1A1A] leading-snug">
                     {firstItem?.title}
                   </h4>
-                  <p className="text-[11px] text-[#574239] mt-1 font-mono">
-                    SKU: {firstItem?.sku || 'NEXUS-SKU'} • Phân loại: {firstItem?.condition || 'Chính hãng'}
+                  <p className="text-xs text-[#574239] mt-1.5 font-sans">
+                    SKU: <span className="font-semibold text-[#1A1A1A]">{firstItem?.sku || 'NEXUS-SKU'}</span> • Phân loại:{' '}
+                    <span className="font-medium text-[#1A1A1A]">{firstItem?.condition || 'Chính hãng'}</span>
                   </p>
-                  <div className="flex items-baseline justify-between mt-2 pt-2 border-t border-[#f4f4f0]">
-                    <span className="text-[#574239]">
-                      Số lượng: {firstItem?.quantity} × {formatVND(firstItem?.unitPrice || firstItem?.price)}
+                  <div className="flex items-baseline justify-between mt-2.5 pt-2.5 border-t border-[#f4f4f0]">
+                    <span className="text-sm font-medium text-[#3D332D]">
+                      Số lượng: <strong className="text-[#1A1A1A]">{firstItem?.quantity}</strong> ×{' '}
+                      {formatVND(firstItem?.unitPrice || firstItem?.price)}
                     </span>
-                    <span className="text-sm font-bold text-[#E46E2E]">
+                    <span className="text-base font-bold text-[#E46E2E]">
                       {formatVND((firstItem?.quantity || 1) * (firstItem?.unitPrice || firstItem?.price || order.financials?.totalAmount || 0))}
                     </span>
                   </div>
@@ -284,19 +401,17 @@ export default function OrderDetailDrawer({
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <img
-                    src={order.buyer?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
-                    alt={order.buyer?.name}
-                    className="w-9 h-9 rounded-full object-cover"
-                  />
-                  <div>
-                    <h5 className="font-bold text-[#1b1c1a]">{order.buyer?.name}</h5>
-                    <p className="text-[10px] text-[#574239]">{order.buyer?.email}</p>
+                  <ProfileAvatar key={buyerProfile.avatar || 'buyer'} src={buyerProfile.avatar} name={buyerProfile.name} tone="buyer" />
+                  <div className="min-w-0">
+                    <h5 className="font-bold text-sm text-[#1b1c1a] truncate">{buyerProfile.name}</h5>
+                    {buyerProfile.email ? (
+                      <p className="text-[11px] text-[#574239] truncate">{buyerProfile.email}</p>
+                    ) : null}
                   </div>
                 </div>
-                <div className="pt-2 text-[11px] text-[#574239] space-y-1">
-                  <p><strong>Điện thoại:</strong> {order.buyer?.phone}</p>
-                  <p><strong>Địa chỉ:</strong> {order.buyer?.address}</p>
+                <div className="pt-2 text-xs text-[#574239] space-y-1">
+                  <p><strong>Điện thoại:</strong> {buyerProfile.phone}</p>
+                  <p><strong>Địa chỉ:</strong> {buyerProfile.address}</p>
                 </div>
               </div>
 
@@ -311,19 +426,20 @@ export default function OrderDetailDrawer({
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <img
-                    src={order.seller?.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80'}
-                    alt={order.seller?.name}
-                    className="w-9 h-9 rounded-full object-cover"
-                  />
-                  <div>
-                    <h5 className="font-bold text-[#1b1c1a]">{order.seller?.name || 'Đối tác NEXUS'}</h5>
-                    <p className="text-[10px] text-[#574239]">{order.seller?.email || 'seller@nexus.com'}</p>
+                  <ProfileAvatar key={sellerProfile.avatar || 'seller'} src={sellerProfile.avatar} name={sellerProfile.name} tone="seller" />
+                  <div className="min-w-0">
+                    <h5 className="font-bold text-sm text-[#1b1c1a] truncate">{sellerProfile.name}</h5>
+                    <p className="text-[11px] text-[#574239] truncate">
+                      {sellerProfile.email || (sellerProfile.id ? `ID: ${String(sellerProfile.id).slice(0, 8)}` : 'Đối tác sàn NEXUS')}
+                    </p>
                   </div>
                 </div>
-                <div className="pt-2 text-[11px] text-[#574239] space-y-1">
-                  <p><strong>Cấp bậc:</strong> {order.seller?.tier || 'Đối tác Kim Cương'}</p>
-                  <p><strong>Đánh giá:</strong> 99.8% Tích cực</p>
+                <div className="pt-2 text-xs text-[#574239] space-y-1">
+                  <p><strong>Cấp bậc:</strong> {sellerProfile.tier || 'Đối tác NEXUS'}</p>
+                  <p>
+                    <strong>Uy tín:</strong>{' '}
+                    {sellerProfile.trustScore != null ? `${sellerProfile.trustScore}/100 điểm` : 'Đã xác thực'}
+                  </p>
                 </div>
               </div>
             </div>

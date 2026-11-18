@@ -12,6 +12,7 @@ import InventoryAlertsCard from '../../components/seller/dashboard/InventoryAler
 import RecentActivityFeed from '../../components/seller/dashboard/RecentActivityFeed'
 import QuickActionsBar from '../../components/seller/dashboard/QuickActionsBar'
 import { navigate } from '../../utils/navigation'
+import { toSellerEditProductPath } from '../../utils/productSlug'
 
 function SellerDashboardPage() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -84,7 +85,7 @@ function SellerDashboardPage() {
           data-purpose="top-products-and-auctions"
         >
           <TopProductsTable
-            onEditProduct={(p) => navigate(`/seller/products?edit=${encodeURIComponent(p.id)}`)}
+            onEditProduct={(p) => navigate(toSellerEditProductPath(p))}
             onAddProduct={() => navigate('/seller/product/create')}
           />
           <AuctionPerformanceCard

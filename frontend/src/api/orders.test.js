@@ -3,6 +3,8 @@ import * as clientModule from './client'
 import {
   ORDER_STATUS_TABS,
   canBuyerCancelOrder,
+  canBuyerRequestRefund,
+  canBuyerReviewOrder,
   normalizeStatusHistoryItem,
   normalizeOrderDetail,
   fetchOrderDetail,
@@ -76,6 +78,22 @@ describe('orders API client', () => {
     expect(canBuyerCancelOrder('CONFIRMED', true)).toBe(false)
     expect(canBuyerCancelOrder('SHIPPED', false)).toBe(false)
     expect(canBuyerCancelOrder('DELIVERED', false)).toBe(false)
+
+    expect(canBuyerReviewOrder('PENDING_PAYMENT', true)).toBe(false)
+    expect(canBuyerReviewOrder('PAID', true)).toBe(false)
+    expect(canBuyerReviewOrder('CONFIRMED', true)).toBe(false)
+    expect(canBuyerReviewOrder('PROCESSING', true)).toBe(false)
+    expect(canBuyerReviewOrder('SHIPPED', true)).toBe(false)
+    expect(canBuyerReviewOrder('CANCELLED', true)).toBe(false)
+    expect(canBuyerReviewOrder('DELIVERED', false)).toBe(false)
+    expect(canBuyerReviewOrder('DELIVERED', true)).toBe(true)
+    expect(canBuyerReviewOrder('COMPLETED', true)).toBe(true)
+
+    expect(canBuyerRequestRefund('PROCESSING', true)).toBe(false)
+    expect(canBuyerRequestRefund('SHIPPED', true)).toBe(false)
+    expect(canBuyerRequestRefund('DELIVERED', false)).toBe(false)
+    expect(canBuyerRequestRefund('DELIVERED', true)).toBe(true)
+    expect(canBuyerRequestRefund('COMPLETED', true)).toBe(true)
 
     const hist = normalizeStatusHistoryItem({
       oldStatus: 'SHIPPED',
@@ -280,5 +298,30 @@ describe('orders API client', () => {
       }),
     })
     expect(result.reviewId).toBe('rev-1')
+  })
+
+  it('extracts pending refundRequest from buyer statusHistory and blocks duplicate refund requests', () => {
+    const normalized = normalizeOrderDetail({
+      orderId: 'ord-refund-pending',
+      status: 'DELIVERED',
+      completedAt: new Date().toISOString(),
+      statusHistory: [
+        {
+          historyId: 'h-refund-1',
+          actorRole: 'BUYER',
+          note: 'Yêu cầu hoàn tiền & tạo hồ sơ tranh chấp #DSP-1234ABCD: Hàng bị lỗi kỹ thuật',
+          changedAt: '2026-11-17T10:00:00Z',
+        },
+      ],
+    })
+
+    expect(normalized.refundRequest).toEqual({
+      ticketCode: 'DSP-1234ABCD',
+      state: 'PENDING',
+      stateLabel: 'Đang chờ xét duyệt trả hàng / hoàn tiền',
+      reason: 'Hàng bị lỗi kỹ thuật',
+      requestedAt: '2026-11-17T10:00:00Z',
+    })
+    expect(normalized.canRequestRefund).toBeUndefined()
   })
 })

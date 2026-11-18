@@ -1,12 +1,45 @@
-import { useState, useEffect, Fragment } from 'react'
+/*  */import { Suspense, lazy, useState, useEffect, Fragment } from 'react'
 import Icon from '../../common/Icon'
+import { Button, Card, Select } from '../../ui'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
-import { ManageVariantsModal } from './ManageVariantsModal'
-import { ProductReviewsDetailModal } from './ProductReviewsDetailModal'
 import { getProductVariants } from '../../../api/seller/products'
 import { getProductReviewSummary, formatRatingNoRound } from '../../../api/reviews'
-import { isUuid } from '../../../utils/productSlug'
+import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
+
+const ManageVariantsModal = lazy(() =>
+  import('./ManageVariantsModal').then((m) => ({
+    default: m.ManageVariantsModal,
+  }))
+)
+const ProductReviewsDetailModal = lazy(() =>
+  import('./ProductReviewsDetailModal').then((m) => ({
+    default: m.ProductReviewsDetailModal,
+  }))
+)
+
+const PAGE_SIZE_OPTIONS = [
+  { value: '8', label: '8 / trang' },
+  { value: '10', label: '10 / trang' },
+  { value: '20', label: '20 / trang' },
+  { value: '50', label: '50 / trang' },
+]
+
+function buildPageNumbers(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1)
+  }
+  const pages = [1]
+  if (current > 3) pages.push('ellipsis-left')
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p)
+  }
+  if (current < total - 2) pages.push('ellipsis-right')
+  pages.push(total)
+  return pages
+}
 
 export function ProductsTable({
   products,
@@ -22,13 +55,13 @@ export function ProductsTable({
   isLoading = false,
 }) {
   const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(10)
   const [expandedRowIds, setExpandedRowIds] = useState([])
   const [loadedVariantsMap, setLoadedVariantsMap] = useState({})
   const [managingVariantProduct, setManagingVariantProduct] = useState(null)
   const [reviewSummaryMap, setReviewSummaryMap] = useState({})
   const [reviewDetailProduct, setReviewDetailProduct] = useState(null)
   const [copiedSku, setCopiedSku] = useState(null)
-  const itemsPerPage = 8
 
   const handleCopySku = (sku, e) => {
     e?.stopPropagation?.()
@@ -63,9 +96,10 @@ export function ProductsTable({
   }
 
   const totalPages = Math.ceil(products.length / itemsPerPage) || 1
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
   const paginatedProducts = products.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    (safeCurrentPage - 1) * itemsPerPage,
+    safeCurrentPage * itemsPerPage
   )
 
   useEffect(() => {
@@ -148,10 +182,14 @@ export function ProductsTable({
   }
 
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden flex flex-col">
+    <Card className="bg-white border-[#E5E2DA] rounded-2xl shadow-sm flex flex-col">
       {/* Bulk Selection Action Floating Bar */}
       {selectedIds.length > 0 && (
-        <div className="bg-[#222222] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm animate-fadeIn">
+        <div
+          role="region"
+          aria-label="Thao tác hàng loạt sản phẩm đã chọn"
+          className="bg-[#222222] text-white px-5 py-3 rounded-t-2xl flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm animate-fadeIn"
+        >
           <div className="flex items-center gap-2">
             <span>Đã chọn</span>
             <span className="font-semibold text-[#E46E2E]">
@@ -161,51 +199,58 @@ export function ProductsTable({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
+            <Button
               type="button"
+              size="xs"
               onClick={() => onBulkUpdateStatus(selectedIds, 'ACTIVE')}
-              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-500 text-white"
             >
               Chuyển sang Đang bán
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="xs"
               onClick={() => onBulkUpdateStatus(selectedIds, 'DRAFT')}
-              className="px-3 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-medium transition cursor-pointer"
+              className="bg-amber-600 hover:bg-amber-500 text-white"
             >
               Chuyển sang Bản nháp
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="xs"
               onClick={() => onBulkUpdateStatus(selectedIds, 'INACTIVE')}
-              className="px-3 py-1 bg-stone-600 hover:bg-stone-500 text-white rounded-lg font-medium transition cursor-pointer"
+              className="bg-stone-600 hover:bg-stone-500 text-white"
             >
               Chuyển sang Ngừng bán
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="destructive"
+              size="xs"
               onClick={() => onBulkDelete(selectedIds)}
-              className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium transition cursor-pointer"
+              className="bg-red-600 hover:bg-red-500 text-white"
             >
               Xóa ({selectedIds.length})
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => onSelectAll([])}
-              className="px-2 py-1 text-neutral-400 hover:text-white underline cursor-pointer"
+              className="text-neutral-300 hover:text-white hover:bg-white/10 underline"
             >
               Bỏ chọn
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {/* Main Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm border-collapse">
+        <table aria-label="Danh sách sản phẩm của người bán" className="w-full text-left text-sm border-collapse">
           <thead>
-            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-xs font-semibold text-[#555555] uppercase tracking-wide">
-              <th className="py-4 px-4 w-10 text-center">
+            <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-xs font-semibold text-[#52525B] uppercase tracking-wide">
+              <th scope="col" className="py-4 px-4 w-10 text-center">
                 <input
                   type="checkbox"
                   aria-label="Chọn tất cả sản phẩm trên trang"
@@ -214,13 +259,12 @@ export function ProductsTable({
                   className="rounded border-[#CCCCCC] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
                 />
               </th>
-              <th className="py-4 px-3 min-w-[300px] whitespace-nowrap">Sản phẩm</th>
-              <th className="py-4 px-3 whitespace-nowrap">Hình thức</th>
-              <th className="py-4 px-3 whitespace-nowrap">Giá bán / Giá đấu</th>
-              <th className="py-4 px-3 whitespace-nowrap">Tồn kho</th>
-              <th className="py-4 px-3 whitespace-nowrap">Trạng thái</th>
-              <th className="py-4 px-3 whitespace-nowrap">Đánh giá</th>
-              <th className="py-4 px-4 text-right whitespace-nowrap">Thao tác</th>
+              <th scope="col" className="py-4 px-3 min-w-[300px] whitespace-nowrap">Sản phẩm</th>
+              <th scope="col" className="py-4 px-3 whitespace-nowrap">Giá bán / Giá đấu</th>
+              <th scope="col" className="py-4 px-3 whitespace-nowrap">Tồn kho</th>
+              <th scope="col" className="py-4 px-3 whitespace-nowrap">Trạng thái</th>
+              <th scope="col" className="py-4 px-3 whitespace-nowrap">Đánh giá</th>
+              <th scope="col" className="py-4 px-4 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
 
@@ -228,14 +272,14 @@ export function ProductsTable({
             {isLoading && paginatedProducts.length === 0 ? (
               <tr>
                 <td colSpan="7" className="py-14 px-4 text-center">
-                  <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+                  <div role="status" aria-live="polite" className="flex flex-col items-center justify-center max-w-sm mx-auto">
                     <div className="w-12 h-12 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] mb-3">
-                      <Icon name="sync" className="size-6 animate-spin" />
+                      <Icon name="sync" aria-hidden="true" className="size-6 animate-spin" />
                     </div>
-                    <h3 className="text-base font-bold text-[#222222]">
+                    <h2 className="text-base font-bold text-[#222222]">
                       Đang tải danh sách sản phẩm...
-                    </h3>
-                    <p className="text-xs text-[#777777] mt-1">
+                    </h2>
+                    <p className="text-xs text-[#52525B] mt-1">
                       Hệ thống đang đồng bộ dữ liệu sản phẩm của shop, vui lòng chờ giây lát.
                     </p>
                   </div>
@@ -243,25 +287,26 @@ export function ProductsTable({
               </tr>
             ) : paginatedProducts.length === 0 ? (
               <tr>
-                <td colSpan="8" className="py-14 px-4 text-center">
+                <td colSpan="7" className="py-14 px-4 text-center">
                   <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
-                    <div className="w-12 h-12 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center text-[#888888] mb-3">
-                      <Icon name="inventory_2" className="size-6" />
+                    <div className="w-12 h-12 rounded-full bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center text-[#52525B] mb-3">
+                      <Icon name="inventory_2" aria-hidden="true" className="size-6" />
                     </div>
-                    <h3 className="text-base font-bold text-[#222222]">
+                    <h2 className="text-base font-bold text-[#222222]">
                       Không tìm thấy sản phẩm nào
-                    </h3>
-                    <p className="text-xs text-[#777777] mt-1 mb-4">
+                    </h2>
+                    <p className="text-xs text-[#52525B] mt-1 mb-4">
                       Thử thay đổi từ khóa tìm kiếm hoặc xóa bộ lọc để xem toàn bộ danh sách sản phẩm.
                     </p>
                     {onClearFilters && (
-                      <button
+                      <Button
                         type="button"
+                        size="sm"
                         onClick={onClearFilters}
-                        className="px-4 py-2 text-xs font-semibold bg-[#222222] hover:bg-[#333333] text-white rounded-lg transition cursor-pointer"
+                        className="text-xs font-semibold bg-[#222222] hover:bg-[#333333] text-white"
                       >
                         Xóa tất cả bộ lọc
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </td>
@@ -316,35 +361,36 @@ export function ProductsTable({
                           }}
                         />
                         <div className="flex flex-col min-w-0">
-                          <span
+                          <button
+                            type="button"
                             onClick={() => navigate(`/seller/products/${product.id}`)}
-                            className="text-sm font-semibold text-[#1A1A1A] hover:text-[#E46E2E] line-clamp-1 cursor-pointer transition-colors"
+                            className="text-left text-sm font-semibold text-[#1A1A1A] hover:text-[#E46E2E] line-clamp-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded"
                             title={product.name}
                           >
                             {product.name}
-                          </span>
-                          <div className="flex items-center gap-2 mt-1.5 text-xs text-[#666666] flex-wrap">
+                          </button>
+                          <div className="flex items-center gap-2 mt-1.5 text-xs text-[#52525B] flex-wrap">
                             <span
                               className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-stone-800 bg-[#F4F2EB] hover:bg-[#ECE8DD] px-2.5 py-0.5 rounded-md border border-[#DCD7CA] transition shadow-2xs whitespace-nowrap group/sku"
                               title={copiedSku === product.sku ? 'Đã sao chép!' : 'Mã SKU chính (nhấn để sao chép)'}
                             >
-                              <Icon name="tag" className="size-3 text-stone-500 shrink-0" />
+                              <Icon name="tag" aria-hidden="true" className="size-3 text-stone-500 shrink-0" />
                               <span className="select-all tracking-tight">{product.sku}</span>
                               <button
                                 type="button"
                                 onClick={(e) => handleCopySku(product.sku, e)}
-                                className="opacity-60 group-hover/sku:opacity-100 hover:text-[#E46E2E] transition cursor-pointer p-0.5 ml-0.5"
+                                aria-label={copiedSku === product.sku ? 'Đã sao chép mã SKU' : `Sao chép mã SKU ${product.sku}`}
+                                className="opacity-70 group-hover/sku:opacity-100 hover:text-[#E46E2E] transition cursor-pointer p-0.5 ml-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded"
                                 title={copiedSku === product.sku ? 'Đã sao chép!' : 'Sao chép mã SKU'}
                               >
                                 <Icon
                                   name={copiedSku === product.sku ? 'check' : 'content_copy'}
+                                  aria-hidden="true"
                                   className={`size-3 ${copiedSku === product.sku ? 'text-emerald-600' : 'text-stone-500 hover:text-[#E46E2E]'}`}
                                 />
                               </button>
                             </span>
-                            <span className="text-[#CCCCCC]">•</span>
                             <span className="whitespace-nowrap font-medium text-stone-600">{product.category}</span>
-                            <span className="text-[#CCCCCC]">•</span>
 {(() => {
                               const cond = String(product.condition || 'NEW').toUpperCase().trim()
                               if (cond === 'NEW') {
@@ -374,14 +420,14 @@ export function ProductsTable({
                                 </span>
                               )
                             })()}
-                            <span>•</span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FAF9F5] text-[#3F3F46] border border-[#DCD7CA] whitespace-nowrap">
                               {(() => { const count = product.variantCount || (product.variants?.length > 0 ? product.variants.length : 1); return `${count} biến thể`; })()}
                             </span>
                             <button
                               type="button"
+                              aria-expanded={expandedRowIds.includes(product.id)}
                               onClick={() => toggleRowExpanded(product.id)}
-                              className="text-xs font-semibold text-[#E46E2E] hover:underline inline-flex items-center gap-0.5 cursor-pointer ml-1 whitespace-nowrap"
+                              className="text-xs font-semibold text-[#B84B14] hover:text-[#8E370D] inline-flex items-center gap-0.5 cursor-pointer ml-1 whitespace-nowrap rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                             >
                               <Icon
                                 name={expandedRowIds.includes(product.id) ? 'expand_less' : 'expand_more'}
@@ -394,21 +440,6 @@ export function ProductsTable({
                           </div>
                         </div>
                       </div>
-                    </td>
-
-                    {/* Type Badge */}
-                    <td className="py-4 px-3 whitespace-nowrap">
-                      {product.isAuctionEnabled ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-orange-100 text-[#C85A1B] border border-orange-200">
-                          <Icon name="gavel" className="size-3.5" />
-                          Đấu giá trực tiếp
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#F0EDE6] text-[#444444]">
-                          <Icon name="storefront" className="size-3.5" />
-                          Giá cố định
-                        </span>
-                      )}
                     </td>
 
                     {/* Price / Bidding */}
@@ -523,28 +554,36 @@ export function ProductsTable({
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         {/* View in Storefront */}
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => navigate(`/seller/products/${product.id}`)}
-                          className="p-1.5 text-[#666666] hover:text-[#222222] hover:bg-[#EBE8DF] rounded-lg transition cursor-pointer"
+                          aria-label={`Xem chi tiết sản phẩm ${product.name}`}
                           title="Xem chi tiết sản phẩm"
+                          className="text-[#52525B] hover:text-[#222222] hover:bg-[#EBE8DF]"
                         >
-                          <Icon name="visibility" className="size-4" />
-                        </button>
+                          <Icon name="visibility" aria-hidden="true" className="size-4" />
+                        </Button>
 
                         {/* Manage Variants Button */}
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => setManagingVariantProduct(product)}
-                          className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
+                          aria-label={`Quản lý biến thể ${product.name}`}
                           title="Quản lý biến thể"
+                          className="text-[#52525B] hover:text-[#E46E2E] hover:bg-orange-50"
                         >
-                          <Icon name="tune" className="size-4" />
-                        </button>
+                          <Icon name="tune" aria-hidden="true" className="size-4" />
+                        </Button>
 
                         {/* Edit Product */}
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => {
                             if (typeof window !== 'undefined') {
                               try {
@@ -568,24 +607,28 @@ export function ProductsTable({
                             if (onEditProduct) {
                               onEditProduct(product)
                             } else {
-                              navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+                              navigate(toSellerEditProductPath(product))
                             }
                           }}
-                          className="p-1.5 text-[#666666] hover:text-[#E46E2E] hover:bg-orange-50 rounded-lg transition cursor-pointer"
+                          aria-label={`Chỉnh sửa sản phẩm ${product.name}`}
                           title="Chỉnh sửa sản phẩm"
+                          className="text-[#52525B] hover:text-[#E46E2E] hover:bg-orange-50"
                         >
-                          <Icon name="edit" className="size-4" />
-                        </button>
+                          <Icon name="edit" aria-hidden="true" className="size-4" />
+                        </Button>
 
                         {/* Delete Product */}
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => onDeleteProduct(product)}
-                          className="p-1.5 text-[#888888] hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                          aria-label={`Xóa sản phẩm ${product.name}`}
                           title="Xóa sản phẩm"
+                          className="text-[#52525B] hover:text-red-600 hover:bg-red-50"
                         >
-                          <Icon name="delete" className="size-4" />
-                        </button>
+                          <Icon name="delete" aria-hidden="true" className="size-4" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -593,17 +636,17 @@ export function ProductsTable({
                   {/* Expandable Accordion Sub-table */}
                   {expandedRowIds.includes(product.id) && (
                     <tr className="bg-[#FAF9F5] border-b border-[#E5E2DA]">
-                      <td colSpan="8" className="p-4 pl-10 sm:pl-14">
+                      <td colSpan="7" className="p-4 pl-10 sm:pl-14">
                         <div className="bg-white border border-[#E5E2DA] rounded-xl p-4 shadow-sm">
                           <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#E5E2DA] flex-wrap gap-2">
                             <div className="flex items-center gap-2.5">
-                              <div className="size-6 rounded-md bg-orange-50 text-[#E46E2E] flex items-center justify-center shrink-0 border border-orange-200/60">
-                                <Icon name="layers" className="size-3.5" />
+                              <div className="size-6 rounded-md bg-[#FAF9F5] text-[#52525B] flex items-center justify-center shrink-0 border border-[#E5E2DA]">
+                                <Icon name="layers" aria-hidden="true" className="size-3.5" />
                               </div>
                               <span className="text-xs sm:text-sm font-bold text-[#1A1A1A]">
                                 Biến thể của &ldquo;{product.name}&rdquo;
                               </span>
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-[#E46E2E] border border-orange-200">
+                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] text-[#3F3F46] border border-[#DCD7CA]">
                                 {(() => {
                                   const count =
                                     (loadedVariantsMap[product.id]?.length > 0
@@ -619,9 +662,9 @@ export function ProductsTable({
                             <button
                               type="button"
                               onClick={() => setManagingVariantProduct(product)}
-                              className="text-xs font-bold text-[#E46E2E] hover:text-[#d05d1f] hover:underline inline-flex items-center gap-1.5 cursor-pointer bg-orange-50/60 hover:bg-orange-100/60 px-3 py-1.5 rounded-lg border border-orange-200/60 transition"
+                              className="text-xs font-bold text-[#B84B14] hover:text-[#8E370D] inline-flex items-center gap-1.5 cursor-pointer bg-[#FFF5F0] hover:bg-[#FFEBE0] px-3 py-1.5 rounded-lg border border-[#F3D1BE] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                             >
-                              <Icon name="tune" className="size-3.5" />
+                              <Icon name="tune" aria-hidden="true" className="size-3.5" />
                               <span>Quản lý biến thể</span>
                             </button>
                           </div>
@@ -690,7 +733,7 @@ export function ProductsTable({
 
                                     {/* Price */}
                                     <td className="py-3 px-4 whitespace-nowrap">
-                                      <span className="font-bold text-xs sm:text-[13px] text-[#E46E2E] tabular-nums">
+                                      <span className="font-bold text-xs sm:text-[13px] text-[#1A1A1A] tabular-nums">
                                         {formatVND(v.price)}
                                       </span>
                                     </td>
@@ -743,84 +786,124 @@ export function ProductsTable({
 
       {/* Pagination Bar */}
       {products.length > 0 && (
-        <div className="px-5 py-3.5 border-t border-[#E5E2DA] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#666666]">
-          <span>
-            Hiển thị{' '}
-            <span className="font-semibold text-[#222222]">
-              {Math.min((currentPage - 1) * itemsPerPage + 1, products.length)}
-            </span>{' '}
-            -{' '}
-            <span className="font-semibold text-[#222222]">
-              {Math.min(currentPage * itemsPerPage, products.length)}
-            </span>{' '}
-            trong tổng số{' '}
-            <span className="font-semibold text-[#222222]">
-              {products.length}
-            </span>{' '}
-            sản phẩm
-          </span>
+        <nav
+          aria-label="Phân trang danh sách sản phẩm"
+          className="px-5 py-3.5 rounded-b-2xl border-t border-[#E5E2DA] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#52525B]"
+        >
+          <div className="flex items-center gap-3 flex-wrap">
+            <span>
+              Hiển thị{' '}
+              <span className="font-semibold text-[#222222] tabular-nums">
+                {Math.min((safeCurrentPage - 1) * itemsPerPage + 1, products.length)}
+              </span>{' '}
+              -{' '}
+              <span className="font-semibold text-[#222222] tabular-nums">
+                {Math.min(safeCurrentPage * itemsPerPage, products.length)}
+              </span>{' '}
+              trong tổng số{' '}
+              <span className="font-semibold text-[#222222] tabular-nums">
+                {products.length}
+              </span>{' '}
+              sản phẩm
+            </span>
+            <div className="w-32">
+              <Select
+                id="seller-products-page-size"
+                ariaLabel="Số sản phẩm mỗi trang"
+                value={String(itemsPerPage)}
+                onValueChange={(val) => {
+                  const next = Number(val) || 10
+                  setItemsPerPage(next)
+                  setCurrentPage(1)
+                }}
+                options={PAGE_SIZE_OPTIONS}
+                searchable={false}
+                size="sm"
+                triggerClassName="bg-white border-[#E5E2DA]"
+              />
+            </div>
+          </div>
 
-          <div className="flex items-center gap-1 self-center sm:self-auto">
-            <button
+          <div className="flex items-center gap-1 self-center sm:self-auto flex-wrap">
+            <Button
               type="button"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
+              variant="outline"
+              size="xs"
+              disabled={safeCurrentPage === 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
+              className="bg-white border-[#E5E2DA] text-[#3F3F46]"
             >
               Trước
-            </button>
+            </Button>
 
-            {Array.from({ length: totalPages }).map((_, i) => {
-              const pageNum = i + 1
-              return (
-                <button
-                  key={pageNum}
+            {buildPageNumbers(safeCurrentPage, totalPages).map((entry) =>
+              typeof entry === 'string' ? (
+                <span key={entry} aria-hidden="true" className="px-1.5 text-[#52525B]">
+                  …
+                </span>
+              ) : (
+                <Button
+                  key={entry}
                   type="button"
-                  onClick={() => setCurrentPage(pageNum)}
-                  className={`w-8 h-8 rounded-lg font-semibold transition cursor-pointer ${
-                    currentPage === pageNum
-                      ? 'bg-[#E46E2E] text-white shadow-xs'
-                      : 'border border-[#E5E2DA] bg-white hover:bg-[#FAF9F5] text-[#444444]'
-                  }`}
+                  variant={safeCurrentPage === entry ? 'brand' : 'outline'}
+                  size="icon-xs"
+                  aria-label={`Trang ${entry}`}
+                  aria-current={safeCurrentPage === entry ? 'page' : undefined}
+                  onClick={() => setCurrentPage(entry)}
+                  className={
+                    safeCurrentPage === entry
+                      ? 'font-semibold shadow-xs'
+                      : 'border-[#E5E2DA] bg-white hover:bg-[#FAF9F5] text-[#3F3F46]'
+                  }
                 >
-                  {pageNum}
-                </button>
+                  {entry}
+                </Button>
               )
-            })}
+            )}
 
-            <button
+            <Button
               type="button"
-              disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1.5 border border-[#E5E2DA] rounded-lg bg-white hover:bg-[#FAF9F5] disabled:opacity-40 disabled:cursor-not-allowed transition font-medium cursor-pointer"
+              variant="outline"
+              size="xs"
+              disabled={safeCurrentPage === totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, Math.max(1, p) + 1))}
+              className="bg-white border-[#E5E2DA] text-[#3F3F46]"
             >
               Sau
-            </button>
+            </Button>
           </div>
-        </div>
+        </nav>
       )}
 
       {/* Manage Variants Modal */}
-      <ManageVariantsModal
-        isOpen={Boolean(managingVariantProduct)}
-        product={managingVariantProduct}
-        onClose={() => setManagingVariantProduct(null)}
-        onVariantUpdated={() => {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
-          }
-        }}
-      />
+      {managingVariantProduct && (
+        <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Đang tải quản lý biến thể...</div>}>
+          <ManageVariantsModal
+            isOpen={Boolean(managingVariantProduct)}
+            product={managingVariantProduct}
+            onClose={() => setManagingVariantProduct(null)}
+            onVariantUpdated={() => {
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('nexus_seller_products_updated'))
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Product Reviews Detail Modal */}
-      <ProductReviewsDetailModal
-        isOpen={Boolean(reviewDetailProduct)}
-        product={reviewDetailProduct}
-        initialSummary={
-          reviewDetailProduct ? reviewSummaryMap[reviewDetailProduct.id] || null : null
-        }
-        onClose={() => setReviewDetailProduct(null)}
-      />
-    </div>
+      {reviewDetailProduct && (
+        <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Đang tải đánh giá sản phẩm...</div>}>
+          <ProductReviewsDetailModal
+            isOpen={Boolean(reviewDetailProduct)}
+            product={reviewDetailProduct}
+            initialSummary={
+              reviewDetailProduct ? reviewSummaryMap[reviewDetailProduct.id] || null : null
+            }
+            onClose={() => setReviewDetailProduct(null)}
+          />
+        </Suspense>
+      )}
+    </Card>
   )
 }

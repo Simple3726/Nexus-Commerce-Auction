@@ -99,7 +99,7 @@ describe('SellerProductsPage', () => {
     render(<SellerProductsPage />)
 
     // Click on "Đang đấu giá" tab
-    const auctionTab = screen.getByRole('button', { name: /Đang đấu giá/i })
+    const auctionTab = screen.getByRole('button', { name: /^Đang đấu giá/i })
     fireEvent.click(auctionTab)
 
     // Auction product should be visible
@@ -157,7 +157,7 @@ describe('SellerProductsPage', () => {
     ).toBeGreaterThan(0)
   })
 
-  it('opens delete confirmation modal and confirms product deletion', () => {
+  it('opens delete confirmation modal and confirms product deletion', async () => {
     render(<SellerProductsPage />)
 
     // Find delete button
@@ -167,8 +167,8 @@ describe('SellerProductsPage', () => {
     // Click delete on first product
     fireEvent.click(deleteButtons[0])
 
-    // Modal should appear
-    expect(screen.getByText('Xác nhận xóa sản phẩm?')).toBeInTheDocument()
+    // Modal should appear (lazy-loaded)
+    expect(await screen.findByText('Xác nhận xóa sản phẩm?')).toBeInTheDocument()
     expect(screen.getByText('Xác nhận xóa')).toBeInTheDocument()
 
     // Confirm deletion
@@ -189,8 +189,11 @@ describe('SellerProductsPage', () => {
     expect(pushStateSpy).toHaveBeenCalledWith(
       {},
       '',
-      expect.stringMatching(/\/seller\/product\/create\?id=prod-.*&mode=edit/)
+      expect.stringMatching(/^\/seller\/product\/edit\/[a-z0-9-]+$/)
     )
+    const pushedUrl = pushStateSpy.mock.calls.at(-1)?.[2]
+    expect(pushedUrl).not.toContain('prod-')
+    expect(pushedUrl).not.toContain('mode=edit')
   })
 
   it('renders variant count badge and expands accordion row to show variants sub-table', () => {
@@ -215,7 +218,7 @@ describe('SellerProductsPage', () => {
     expect(screen.queryByText(/Biến thể của/i)).not.toBeInTheDocument()
   })
 
-  it('opens manage variants modal when clicking tune icon button', () => {
+  it('opens manage variants modal when clicking tune icon button', async () => {
     render(<SellerProductsPage />)
 
     const manageButtons = screen.getAllByTitle('Quản lý biến thể')
@@ -223,7 +226,7 @@ describe('SellerProductsPage', () => {
 
     fireEvent.click(manageButtons[0])
 
-    expect(screen.getByText('Quản lý biến thể sản phẩm')).toBeInTheDocument()
+    expect(await screen.findByText('Quản lý biến thể sản phẩm')).toBeInTheDocument()
     expect(screen.getByText('Thêm biến thể mới')).toBeInTheDocument()
   })
 })

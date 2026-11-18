@@ -4,7 +4,7 @@ import { getAuthUser, isSellerWorkspace } from '../../utils/auth';
 import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 import { preventWidow } from '../../utils/text';
-import { toCategoryPath } from '../../utils/productSlug';
+import { toCategoryPath, toSellerEditProductPath } from '../../utils/productSlug';
 import { formatRatingNoRound } from '../../api/reviews';
 
 // Default color palette from e-commerce design specs (Màu Sắc)
@@ -20,6 +20,20 @@ const DEFAULT_PRODUCT_COLORS = [
   { id: 'ghi_sang_premium', name: 'Ghi Sáng Premium', color: '#94a3b8' },
   { id: 'xanh_navy', name: 'Xanh navy', color: '#1e293b' },
 ];
+
+// Helper to split comma-separated attribute values (e.g. "128GB, 256GB, 512GB, 1TB" -> ["128GB", "256GB", "512GB", "1TB"])
+const splitAttributeValues = (rawVal) => {
+  if (rawVal === undefined || rawVal === null) return [];
+  return String(rawVal)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+
+const attributeMatchesValue = (rawVal, target) => {
+  if (target === undefined || target === null || target === '') return false;
+  return splitAttributeValues(rawVal).includes(String(target).trim());
+};
 
 // Helper to detect color attribute groups
 const isColorGroup = (groupName = '') => {
@@ -111,7 +125,7 @@ const getThumbnailForColor = (groupName, val, variants = [], defaultThumbnail = 
       return v.attributes.some((a) => {
         const aName = a.name || a.code || a.attribute_name;
         const aVal = a.value || a.attribute_value;
-        return aName === groupName && String(aVal) === String(val);
+        return aName === groupName && attributeMatchesValue(aVal, val);
       });
     });
     if (matched) {
@@ -192,7 +206,7 @@ export const ProductConfigPanel = ({
       } catch {
         // ignore
       }
-      const targetUrl = `/seller/product/create?id=${product.id}&mode=edit`;
+      const targetUrl = toSellerEditProductPath(product);
       if (window.nexusNavigate) {
         window.nexusNavigate(targetUrl);
       } else {
@@ -239,7 +253,7 @@ export const ProductConfigPanel = ({
             if (!map.has(name)) {
               map.set(name, new Set());
             }
-            map.get(name).add(String(val));
+            splitAttributeValues(val).forEach((item) => map.get(name).add(item));
           }
         });
       }
@@ -267,7 +281,10 @@ export const ProductConfigPanel = ({
       activeVar.attributes.forEach((a) => {
         const name = a.name || a.code || a.attribute_name;
         const val = a.value || a.attribute_value;
-        if (name) defaultAttributes[name] = String(val);
+        if (name) {
+          const parts = splitAttributeValues(val);
+          if (parts.length > 0) defaultAttributes[name] = parts[0];
+        }
       });
     }
   }
@@ -296,7 +313,7 @@ export const ProductConfigPanel = ({
           return v.attributes.some((a) => {
             const name = a.name || a.code || a.attribute_name;
             const val = a.value || a.attribute_value;
-            return name === group.name && String(val) === String(chosen);
+            return name === group.name && attributeMatchesValue(val, chosen);
           });
         });
       });
@@ -314,7 +331,7 @@ export const ProductConfigPanel = ({
             const matched = v.attributes.some((a) => {
               const name = a.name || a.code || a.attribute_name;
               const val = a.value || a.attribute_value;
-              return name === group.name && String(val) === String(chosen);
+              return name === group.name && attributeMatchesValue(val, chosen);
             });
             if (matched) score += 1;
           }
@@ -380,16 +397,16 @@ export const ProductConfigPanel = ({
     product?.inventoryCount;
   const hasOutOfStockFlag = Boolean(
     product?.is_out_of_stock === true ||
-      product?.isOutOfStock === true ||
-      product?.status === 'OUT_OF_STOCK' ||
-      product?.status === 'SOLD_OUT' ||
-      product?.stock === 0 ||
-      product?.stock_quantity === 0 ||
-      product?.stockQuantity === 0 ||
-      product?.total_stock === 0 ||
-      product?.totalStock === 0 ||
-      selectedVariant?.status === 'OUT_OF_STOCK' ||
-      selectedVariant?.status === 'SOLD_OUT'
+    product?.isOutOfStock === true ||
+    product?.status === 'OUT_OF_STOCK' ||
+    product?.status === 'SOLD_OUT' ||
+    product?.stock === 0 ||
+    product?.stock_quantity === 0 ||
+    product?.stockQuantity === 0 ||
+    product?.total_stock === 0 ||
+    product?.totalStock === 0 ||
+    selectedVariant?.status === 'OUT_OF_STOCK' ||
+    selectedVariant?.status === 'SOLD_OUT'
   );
   const effectiveStock = useMemo(() => {
     if (hasOutOfStockFlag) {
@@ -419,11 +436,11 @@ export const ProductConfigPanel = ({
     inventoryState.targetKey === targetKey
       ? inventoryState
       : {
-          quantity_available: effectiveStock,
-          warehouse: product?.warehouse || null,
-          status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
-          loading: false,
-        };
+        quantity_available: effectiveStock,
+        warehouse: product?.warehouse || null,
+        status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+        loading: false,
+      };
 
   const isCatalogOutOfStock = Boolean(
     hasOutOfStockFlag ||
@@ -568,7 +585,7 @@ export const ProductConfigPanel = ({
         return v.attributes.some((a) => {
           const name = a.name || a.code || a.attribute_name;
           const val = a.value || a.attribute_value;
-          return name === group.name && String(val) === String(chosen);
+          return name === group.name && attributeMatchesValue(val, chosen);
         });
       });
     });
@@ -589,7 +606,7 @@ export const ProductConfigPanel = ({
       return v.attributes.some((a) => {
         const name = a.name || a.code || a.attribute_name;
         const val = a.value || a.attribute_value;
-        return name === attrName && String(val) === String(attrValue);
+        return name === attrName && attributeMatchesValue(val, attrValue);
       });
     });
 
@@ -601,7 +618,7 @@ export const ProductConfigPanel = ({
         for (const a of cand.attributes || []) {
           const name = a.name || a.code || a.attribute_name;
           const val = a.value || a.attribute_value;
-          if (name && nextAttrs[name] && String(val) === String(nextAttrs[name])) {
+          if (name && nextAttrs[name] && attributeMatchesValue(val, nextAttrs[name])) {
             score += 1;
           }
         }
@@ -616,7 +633,14 @@ export const ProductConfigPanel = ({
         const name = a.name || a.code || a.attribute_name;
         const val = a.value || a.attribute_value;
         if (name && val !== undefined && val !== null) {
-          syncedAttrs[name] = String(val);
+          if (name === attrName) {
+            syncedAttrs[name] = String(attrValue);
+          } else if (nextAttrs[name] && attributeMatchesValue(val, nextAttrs[name])) {
+            syncedAttrs[name] = String(nextAttrs[name]);
+          } else {
+            const parts = splitAttributeValues(val);
+            if (parts.length > 0) syncedAttrs[name] = parts[0];
+          }
         }
       }
       setUserSelectedAttributes(syncedAttrs);
@@ -1043,11 +1067,10 @@ export const ProductConfigPanel = ({
                             key={val}
                             type="button"
                             onClick={() => handleSelectAttribute(group.name, val)}
-                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-md border text-xs sm:text-sm font-normal transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
-                              isSelected
+                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-md border text-xs sm:text-sm font-normal transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${isSelected
                                 ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
                                 : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                            }`}
+                              }`}
                           >
                             {/* Left Thumbnail (Image or Color Swatch Circle) */}
                             {thumbnail?.type === 'image' && thumbnail?.src ? (
@@ -1080,11 +1103,10 @@ export const ProductConfigPanel = ({
                           key={val}
                           type="button"
                           onClick={() => handleSelectAttribute(group.name, val)}
-                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded-md border text-xs sm:text-sm transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
-                            isSelected
+                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded-md border text-xs sm:text-sm transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${isSelected
                               ? 'border-[#E46E2E] text-[#E46E2E] font-medium shadow-2xs'
                               : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                          }`}
+                            }`}
                         >
                           <span className="select-none">{val}</span>
                           {isSelected && <SelectionCornerBadge />}
@@ -1118,11 +1140,10 @@ export const ProductConfigPanel = ({
                       setDirectVariantId(v.id || v.sku);
                       if (onSelectVariant) onSelectVariant(v);
                     }}
-                    className={`relative overflow-hidden px-3.5 py-2 rounded text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border ${
-                      isSelected
+                    className={`relative overflow-hidden px-3.5 py-2 rounded text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border ${isSelected
                         ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
                         : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                    }`}
+                      }`}
                   >
                     <span>{v.variantName || v.variant_name || v.sku}</span>
                     {isSelected && <SelectionCornerBadge />}
@@ -1158,11 +1179,10 @@ export const ProductConfigPanel = ({
                       key={f.id}
                       type="button"
                       onClick={() => handleFinishClick(f)}
-                      className={`relative overflow-hidden flex items-center gap-2 px-3 py-2 rounded text-left transition-all cursor-pointer bg-white border ${
-                        isSelected
+                      className={`relative overflow-hidden flex items-center gap-2 px-3 py-2 rounded text-left transition-all cursor-pointer bg-white border ${isSelected
                           ? 'border-[#E46E2E] text-[#E46E2E] ring-1 ring-[#E46E2E]/20 shadow-xs'
                           : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                      }`}
+                        }`}
                     >
                       <span
                         className="w-4 h-4 rounded-full border border-black/20 flex items-center justify-center shrink-0"
@@ -1198,11 +1218,10 @@ export const ProductConfigPanel = ({
                       key={c.id}
                       type="button"
                       onClick={() => handleSecondaryClick(c)}
-                      className={`relative overflow-hidden px-3 py-2.5 rounded text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer bg-white border ${
-                        isSelected
+                      className={`relative overflow-hidden px-3 py-2.5 rounded text-xs flex flex-col items-center justify-center text-center transition-all cursor-pointer bg-white border ${isSelected
                           ? 'border-[#E46E2E] text-[#E46E2E] font-semibold shadow-xs'
                           : 'border-[#E5E5E0] text-[#71717A] hover:text-[#222222] hover:border-[#E46E2E]/60'
-                      }`}
+                        }`}
                     >
                       <span className="font-semibold">{c.name}</span>
                       <span className="text-[10px] opacity-80 mt-0.5 truncate max-w-full">{c.note}</span>
