@@ -223,7 +223,12 @@ deploy:production:
     - apk add --no-cache openssh-client git
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
-    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - |
+      if printf '%s' "$SSH_PRIVATE_KEY" | grep -q "BEGIN"; then
+        printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+      else
+        printf '%s' "$SSH_PRIVATE_KEY" | tr -d '\r\n ' | base64 -d | tr -d '\r' > ~/.ssh/id_rsa
+      fi
     - chmod 600 ~/.ssh/id_rsa
     - ssh-keyscan -H "${VPS_HOST:-48.198.116.85}" >> ~/.ssh/known_hosts 2>/dev/null
   script:
