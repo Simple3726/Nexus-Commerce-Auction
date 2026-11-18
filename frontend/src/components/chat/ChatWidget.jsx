@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CHAT_CHANNEL_TYPES, CHAT_PARTICIPANT_ROLES } from '../../api/chat';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  CHAT_CHANNEL_TYPES,
+  CHAT_PARTICIPANT_ROLES,
+  fetchAuthenticatedAttachmentUrl,
+} from '../../api/chat';
 import { useChat } from '../../context/ChatContext';
 import { getAuthUser } from '../../utils/auth';
 import {
@@ -44,6 +48,10 @@ const ROLE_META = {
   },
   [CHAT_PARTICIPANT_ROLES.ADMIN]: {
     label: 'Quản trị viên',
+    className: 'bg-orange-100 text-[#9A3412] border-orange-300',
+  },
+  [CHAT_PARTICIPANT_ROLES.MODERATOR]: {
+    label: 'Điều phối viên',
     className: 'bg-orange-100 text-[#9A3412] border-orange-300',
   },
 };
@@ -93,9 +101,73 @@ function navigateToItem(url) {
 
 function getPartnerDisplay(conv, currentUserId) {
   const participants = conv?.participants || [];
-  const seller = participants.find((p) => p.role === CHAT_PARTICIPANT_ROLES.SELLER);
-  const other = participants.find((p) => p.userId !== currentUserId);
-  return seller || other || participants[0] || { name: 'Hội thoại NEXUS' };
+  const others = currentUserId
+    ? participants.filter((p) => String(p.userId) !== String(currentUserId))
+    : participants;
+  const preferredPartner =
+    others.find((p) => p.role === CHAT_PARTICIPANT_ROLES.BUYER) ||
+    others.find((p) => p.role === CHAT_PARTICIPANT_ROLES.SELLER) ||
+    others[0];
+  return (
+    preferredPartner ||
+    participants.find((p) => p.role === CHAT_PARTICIPANT_ROLES.SELLER) ||
+    participants[0] || { name: 'Hội thoại NEXUS' }
+  );
+}
+
+function ChatAttachmentImage({ attachment }) {
+  const [src, setSrc] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = null;
+    if (!attachment?.fileUrl) return undefined;
+
+    fetchAuthenticatedAttachmentUrl(attachment.fileUrl)
+      .then((resolved) => {
+        if (!active) {
+          if (resolved && resolved.startsWith('blob:')) URL.revokeObjectURL(resolved);
+          return;
+        }
+        objectUrl = resolved;
+        setSrc(resolved);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl && objectUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [attachment?.fileUrl]);
+
+  if (failed) {
+    return (
+      <div className="w-28 h-20 rounded-lg bg-surface-container flex items-center justify-center text-[10px] text-secondary border border-line">
+        Không tải được ảnh
+      </div>
+    );
+  }
+
+  if (!src) {
+    return (
+      <div className="w-28 h-20 rounded-lg bg-surface-container/60 animate-pulse border border-line/50" />
+    );
+  }
+
+  return (
+    <a href={src} target="_blank" rel="noreferrer" className="block">
+      <img
+        src={src}
+        alt={attachment.fileName || 'Ảnh đính kèm'}
+        className="max-w-[180px] max-h-[160px] rounded-lg object-cover border border-white/40 shadow-2xs"
+      />
+    </a>
+  );
 }
 
 export function ChatWidget() {
@@ -105,7 +177,8 @@ export function ChatWidget() {
     isMinimized,
     isLoadingList,
     isLoadingMessages,
-    isSending,
+    isLoadingMoreMessages,
+    hasMoreMessages,
     conversations,
     recentChattedIds = [],
     activeConversation,
@@ -123,22 +196,30 @@ export function ChatWidget() {
     setSearchKeyword,
     clearPendingAttachedItem,
     selectConversation,
+    loadOlderMessages,
     sendMessage,
     refreshConversations,
   } = useChat();
 
   const [draftText, setDraftText] = useState('');
+  const [pendingFiles, setPendingFiles] = useState([]);
   const [isDockHovered, setIsDockHovered] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
   const [showSharedItemsPanel, setShowSharedItemsPanel] = useState(false);
   const [mobileView, setMobileView] = useState('list');
   const containerRef = useRef(null);
+  const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const closingTimeoutRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const messageInputRef = useRef(null);
+  const prependScrollSnapshotRef = useRef(null);
+  const lastBottomMsgIdRef = useRef(null);
+  const lastConvIdRef = useRef(null);
 
   const currentUser = getAuthUser();
-  const currentUserId = currentUser?.id || 'usr-current-buyer';
+  const currentUserId = currentUser?.id || null;
 
   const recentConversations = useMemo(() => {
     if (!recentChattedIds || recentChattedIds.length === 0) return [];
@@ -175,11 +256,50 @@ export function ChatWidget() {
     };
   }, [isOpen, isMinimized, handleClose]);
 
-  useEffect(() => {
-    if (isOpen && messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+  useLayoutEffect(() => {
+    const el = messagesContainerRef.current;
+    const latestBottomId =
+      messages.length > 0
+        ? messages[messages.length - 1]?.id || messages[messages.length - 1]?.clientMessageId
+        : null;
+    const convChanged = lastConvIdRef.current !== activeConversationId;
+    const bottomChanged = lastBottomMsgIdRef.current !== latestBottomId;
+
+    if (prependScrollSnapshotRef.current && el && !convChanged) {
+      const snap = prependScrollSnapshotRef.current;
+      el.scrollTop = el.scrollHeight - snap.scrollHeight + snap.scrollTop;
+      prependScrollSnapshotRef.current = null;
+    } else if (isOpen && messagesEndRef.current && (convChanged || bottomChanged)) {
+      messagesEndRef.current.scrollIntoView({ behavior: convChanged ? 'auto' : 'smooth' });
     }
-  }, [isOpen, messages.length, activeConversationId]);
+
+    lastConvIdRef.current = activeConversationId;
+    lastBottomMsgIdRef.current = latestBottomId;
+  }, [isOpen, messages, activeConversationId]);
+
+  const handleTriggerLoadOlder = useCallback(async () => {
+    if (!hasMoreMessages || isLoadingMoreMessages || isLoadingMessages) return;
+    const el = messagesContainerRef.current;
+    if (el) {
+      prependScrollSnapshotRef.current = {
+        scrollHeight: el.scrollHeight,
+        scrollTop: el.scrollTop,
+      };
+    }
+    await loadOlderMessages();
+  }, [hasMoreMessages, isLoadingMoreMessages, isLoadingMessages, loadOlderMessages]);
+
+  const handleTimelineScroll = (e) => {
+    if (e.currentTarget.scrollTop <= 36) {
+      handleTriggerLoadOlder();
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && !isMinimized && activeConversationId && messageInputRef.current) {
+      messageInputRef.current.focus({ preventScroll: true });
+    }
+  }, [isOpen, isMinimized, activeConversationId]);
 
   if (!isAuthenticated) return null;
 
@@ -189,22 +309,55 @@ export function ChatWidget() {
     ? getPartnerDisplay(activeConversation, currentUserId)
     : null;
 
-  const handleSubmit = async (e) => {
+  const isConversationClosed =
+    activeConversation?.status === 'CLOSED' || activeConversation?.status === 'ARCHIVED';
+
+  const handleFilesSelected = (e) => {
+    const selected = Array.from(e.target.files || []);
+    if (selected.length === 0) return;
+    setPendingFiles((prev) => [...prev, ...selected].slice(0, 6));
+    e.target.value = '';
+  };
+
+  const handleRemovePendingFile = (idx) => {
+    setPendingFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSubmit = (e) => {
     e.preventDefault();
-    if ((!draftText.trim() && !pendingAttachedItem) || isSending) return;
+    if (
+      (!draftText.trim() && !pendingAttachedItem && pendingFiles.length === 0) ||
+      isConversationClosed
+    ) {
+      return;
+    }
     const textToSend = draftText;
+    const filesToSend = pendingFiles;
     setDraftText('');
-    await sendMessage({ content: textToSend });
+    setPendingFiles([]);
+    sendMessage({ content: textToSend, files: filesToSend });
+    messageInputRef.current?.focus({ preventScroll: true });
   };
 
   if (!isOpen || isMinimized) {
-    const avatarListSource = recentConversations.length > 0 ? recentConversations : conversations;
+    const unreadConversations = conversations.filter((c) => Number(c.unreadCount || 0) > 0);
+    const mergedDockCandidates = [];
+    const seenDockIds = new Set();
+    [...unreadConversations, ...recentConversations].forEach((conv) => {
+      if (conv?.id && !seenDockIds.has(conv.id)) {
+        seenDockIds.add(conv.id);
+        mergedDockCandidates.push(conv);
+      }
+    });
+    const avatarListSource =
+      mergedDockCandidates.length > 0 ? mergedDockCandidates : conversations;
     const visibleStacked = avatarListSource.slice(0, 3);
     const extraCount = Math.max(0, avatarListSource.length - 3);
-    const totalUnreadInDock = avatarListSource.reduce(
+    const conversationsUnreadSum = conversations.reduce(
       (sum, c) => sum + Number(c.unreadCount || 0),
       0
     );
+    const dockUnreadCount = Math.max(conversationsUnreadSum, Number(totalUnread || 0));
 
     const handleOpenChat = (convId) => {
       if (convId) {
@@ -229,123 +382,143 @@ export function ChatWidget() {
       >
         {conversations.length > 0 ? (
           /* Avatar Dock replaces the round button after conversations are loaded */
-          <Card
-            role="dialog"
-            aria-label="Hộp thoại tin nhắn thu gọn"
-            data-testid="nexus-chatbox-dialog"
-            onMouseEnter={() => setIsDockHovered(true)}
-            onMouseLeave={() => setIsDockHovered(false)}
-            className={cn(
-              'bg-surface-container-lowest/95 backdrop-blur-xl border border-line rounded-full shadow-lg transition-all overflow-hidden',
-              isDockHovered
-                ? 'duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] min-w-[240px] max-w-[380px] px-3.5 py-1.5'
-                : 'duration-550 ease-[cubic-bezier(0.16,1,0.3,1)] max-w-[96px] px-2.5 py-1.5'
-            )}
-          >
-            {!isDockHovered ? (
-              /* Idle compact state: max width = 2 avatars side-by-side, up to 3 overlapping + "+N" */
-              <button
-                type="button"
-                data-testid="nexus-chatbox-minimized-avatars"
-                onClick={() => handleOpenChat()}
-                title="Mở cuộc trò chuyện gần đây"
-                aria-label="Mở rộng hộp thoại chat"
-                className="relative flex items-center justify-center w-full cursor-pointer focus:outline-none animate-chatbox-stack"
-              >
-                <div className="flex items-center -space-x-3">
-                  {visibleStacked.map((conv, idx) => {
-                    const partner = getPartnerDisplay(conv, currentUserId);
-                    return (
+          <div className="relative">
+            <Card
+              role="dialog"
+              aria-label="Hộp thoại tin nhắn thu gọn"
+              data-testid="nexus-chatbox-dialog"
+              onMouseEnter={() => setIsDockHovered(true)}
+              onMouseLeave={() => setIsDockHovered(false)}
+              className={cn(
+                'bg-surface-container-lowest/95 backdrop-blur-xl border border-line rounded-full shadow-lg transition-all',
+                isDockHovered
+                  ? 'overflow-visible duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] min-w-[240px] max-w-[380px] px-3.5 py-1.5'
+                  : 'overflow-visible duration-550 ease-[cubic-bezier(0.16,1,0.3,1)] max-w-[96px] px-2.5 py-1.5'
+              )}
+            >
+              {!isDockHovered ? (
+                /* Idle compact state: max width = 2 avatars side-by-side, up to 3 overlapping + "+N" */
+                <button
+                  type="button"
+                  data-testid="nexus-chatbox-minimized-avatars"
+                  onClick={() => handleOpenChat()}
+                  title="Mở cuộc trò chuyện gần đây"
+                  aria-label="Mở rộng hộp thoại chat"
+                  className="relative flex items-center justify-center w-full cursor-pointer focus:outline-none animate-chatbox-stack"
+                >
+                  <div className="flex items-center -space-x-3">
+                    {visibleStacked.map((conv, idx) => {
+                      const partner = getPartnerDisplay(conv, currentUserId);
+                      const hasUnread = Number(conv.unreadCount || 0) > 0;
+                      return (
+                        <div
+                          key={conv.id}
+                          style={{ zIndex: 3 - idx }}
+                          className={cn(
+                            'w-9 h-9 rounded-full bg-[#E46E2E] text-white font-bold text-[11px] flex items-center justify-center overflow-hidden shadow-2xs shrink-0 transition-transform duration-300 ease-out',
+                            hasUnread ? 'ring-2 ring-red-500' : 'ring-2 ring-white'
+                          )}
+                        >
+                          {partner.avatar ? (
+                            <img
+                              src={partner.avatar}
+                              alt={partner.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            (partner.name || 'NX').slice(0, 2).toUpperCase()
+                          )}
+                        </div>
+                      );
+                    })}
+                    {extraCount > 0 && (
                       <div
-                        key={conv.id}
-                        style={{ zIndex: 3 - idx }}
-                        className="w-9 h-9 rounded-full bg-[#E46E2E] text-white font-bold text-[11px] flex items-center justify-center overflow-hidden ring-2 ring-white shadow-2xs shrink-0 transition-transform duration-300 ease-out"
+                        style={{ zIndex: 0 }}
+                        className="w-9 h-9 rounded-full bg-orange-100 text-[#C2571D] font-bold text-[11px] flex items-center justify-center ring-2 ring-white shrink-0 transition-transform duration-300 ease-out"
                       >
-                        {partner.avatar ? (
-                          <img
-                            src={partner.avatar}
-                            alt={partner.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          (partner.name || 'NX').slice(0, 2).toUpperCase()
-                        )}
+                        +{extraCount}
                       </div>
+                    )}
+                  </div>
+                </button>
+              ) : (
+                /* Hover expanded horizontal strip: min-width >= 4 avatars, horizontally scrollable */
+                <div
+                  data-testid="nexus-chatbox-minimized-avatars"
+                  className="flex items-center gap-2.5 overflow-x-auto pt-1.5 pb-1 animate-chatbox-expand"
+                >
+                  {conversations.map((conv) => {
+                    const partner = getPartnerDisplay(conv, currentUserId);
+                    const isSelected = conv.id === activeConversationId;
+                    const channelMeta =
+                      CHANNEL_META[conv.channelType] || CHANNEL_META[CHAT_CHANNEL_TYPES.COMMERCE];
+                    return (
+                      <button
+                        key={conv.id}
+                        type="button"
+                        onClick={() => {
+                          handleOpenChat(conv.id);
+                          setMobileView('thread');
+                        }}
+                        title={partner.name}
+                        className="group relative shrink-0 cursor-pointer focus:outline-none py-0.5"
+                      >
+                        <div
+                          className={cn(
+                            'w-10 h-10 rounded-full bg-[#E46E2E] text-white font-bold text-xs flex items-center justify-center overflow-hidden transition-transform duration-150 group-hover:-translate-y-0.5',
+                            isSelected ? 'ring-2 ring-[#E46E2E] ring-offset-2' : 'ring-1 ring-line'
+                          )}
+                        >
+                          {partner.avatar ? (
+                            <img
+                              src={partner.avatar}
+                              alt={partner.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            (partner.name || 'NX').slice(0, 2).toUpperCase()
+                          )}
+                        </div>
+                        <span
+                          className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white text-[#E46E2E] border border-[#F1DACB] flex items-center justify-center shadow-xs"
+                          aria-hidden="true"
+                        >
+                          <span className="material-symbols-outlined text-[10px] leading-none">
+                            {channelMeta.icon}
+                          </span>
+                        </span>
+                        {conv.unreadCount > 0 && (
+                          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white shadow-sm transition-transform duration-300 ease-out">
+                            {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
+                          </span>
+                        )}
+                      </button>
                     );
                   })}
-                  {extraCount > 0 && (
-                    <div
-                      style={{ zIndex: 0 }}
-                      className="w-9 h-9 rounded-full bg-orange-100 text-[#C2571D] font-bold text-[11px] flex items-center justify-center ring-2 ring-white shrink-0 transition-transform duration-300 ease-out"
-                    >
-                      +{extraCount}
-                    </div>
-                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handleOpenChat()}
+                    aria-label="Mở rộng hộp thoại chat"
+                    title="Mở rộng"
+                    className="w-9 h-9 rounded-full shrink-0 text-secondary hover:text-[#E46E2E] hover:bg-orange-50 active:scale-90 transition-all duration-300 ease-out cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">open_in_full</span>
+                  </Button>
                 </div>
-                {totalUnreadInDock > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#E46E2E] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white z-10 transition-transform duration-300 ease-out">
-                    {totalUnreadInDock}
-                  </span>
-                )}
-              </button>
-            ) : (
-              /* Hover expanded horizontal strip: min-width >= 4 avatars, horizontally scrollable */
-              <div
-                data-testid="nexus-chatbox-minimized-avatars"
-                className="flex items-center gap-2.5 overflow-x-auto pb-0.5 animate-chatbox-expand"
+              )}
+            </Card>
+            {!isDockHovered && dockUnreadCount > 0 && (
+              <span
+                data-testid="nexus-chatbox-unread-badge"
+                aria-label={`${dockUnreadCount} tin nhắn chưa đọc`}
+                className="pointer-events-none absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md z-20"
               >
-                {conversations.map((conv) => {
-                  const partner = getPartnerDisplay(conv, currentUserId);
-                  const isSelected = conv.id === activeConversationId;
-                  return (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      onClick={() => {
-                        handleOpenChat(conv.id);
-                        setMobileView('thread');
-                      }}
-                      title={partner.name}
-                      className="group relative shrink-0 cursor-pointer focus:outline-none py-0.5"
-                    >
-                      <div
-                        className={cn(
-                          'w-10 h-10 rounded-full bg-[#E46E2E] text-white font-bold text-xs flex items-center justify-center overflow-hidden transition-transform duration-150 group-hover:-translate-y-0.5',
-                          isSelected ? 'ring-2 ring-[#E46E2E] ring-offset-2' : 'ring-1 ring-line'
-                        )}
-                      >
-                        {partner.avatar ? (
-                          <img
-                            src={partner.avatar}
-                            alt={partner.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          (partner.name || 'NX').slice(0, 2).toUpperCase()
-                        )}
-                      </div>
-                      {conv.unreadCount > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#E46E2E] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white transition-transform duration-300 ease-out">
-                          {conv.unreadCount}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleOpenChat()}
-                  aria-label="Mở rộng hộp thoại chat"
-                  title="Mở rộng"
-                  className="w-9 h-9 rounded-full shrink-0 text-secondary hover:text-[#E46E2E] hover:bg-orange-50 active:scale-90 transition-all duration-300 ease-out cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[18px]">open_in_full</span>
-                </Button>
-              </div>
+                {dockUnreadCount > 99 ? '99+' : dockUnreadCount}
+              </span>
             )}
-          </Card>
+          </div>
         ) : (
           /* Before loading conversations: show the round chat button */
           <button
@@ -358,7 +531,11 @@ export function ChatWidget() {
           >
             <span className="material-symbols-outlined text-[22px]">forum</span>
             {totalUnread > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E46E2E] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white shadow-2xs">
+              <span
+                data-testid="nexus-chatbox-unread-badge"
+                aria-label={`${totalUnread} tin nhắn chưa đọc`}
+                className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md"
+              >
                 {totalUnread > 99 ? '99+' : totalUnread}
               </span>
             )}
@@ -757,15 +934,46 @@ export function ChatWidget() {
 
               {/* Messages Timeline */}
               <div
+                ref={messagesContainerRef}
+                onScroll={handleTimelineScroll}
                 className="flex-1 overflow-y-auto p-4 space-y-3.5 relative"
                 style={{
                   background:
                     'radial-gradient(circle at 15% 20%, rgba(228, 110, 46, 0.22) 0%, transparent 45%), radial-gradient(circle at 85% 75%, rgba(251, 146, 60, 0.24) 0%, transparent 50%), radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.9) 0%, #F7F2EA 100%)',
                 }}
               >
+                {(isLoadingMoreMessages || hasMoreMessages) && messages.length > 0 && (
+                  <div className="flex justify-center pb-1">
+                    {isLoadingMoreMessages ? (
+                      <div
+                        data-testid="chat-load-older-spinner"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/75 backdrop-blur-xs border border-line text-[11px] text-secondary shadow-2xs"
+                      >
+                        <span
+                          className="inline-block w-3 h-3 rounded-full border-[1.5px] border-[#E46E2E]/30 border-t-[#E46E2E] animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Đang tải tin nhắn cũ hơn...</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleTriggerLoadOlder}
+                        className="px-3 py-1 rounded-full bg-white/75 hover:bg-white backdrop-blur-xs border border-line text-[11px] font-medium text-secondary hover:text-[#E46E2E] transition-colors cursor-pointer shadow-2xs"
+                      >
+                        Tải thêm tin nhắn cũ hơn
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {isLoadingMessages && messages.length === 0 ? (
-                  <div className="text-center text-xs text-secondary py-8">
-                    Đang tải tin nhắn...
+                  <div className="flex flex-col items-center justify-center gap-2 text-xs text-secondary py-8">
+                    <span
+                      className="inline-block w-4 h-4 rounded-full border-2 border-[#E46E2E]/30 border-t-[#E46E2E] animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Đang tải tin nhắn...</span>
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="text-center text-xs text-secondary py-8">
@@ -774,14 +982,20 @@ export function ChatWidget() {
                 ) : (
                   messages.map((msg) => {
                     const isMine = msg.senderId === currentUserId;
-                    const isSystem = msg.messageType === 'SYSTEM';
+                    const isSystem =
+                      msg.messageType === 'SYSTEM' || msg.senderRole === 'SYSTEM';
                     const roleMeta = ROLE_META[msg.senderRole] || ROLE_META.BUYER;
+                    const senderParticipant = (activeConversation.participants || []).find(
+                      (p) => p.userId === msg.senderId
+                    );
+                    const displaySenderName =
+                      senderParticipant?.name || msg.senderName || roleMeta.label;
 
                     if (isSystem) {
                       return (
                         <div key={msg.id} className="flex justify-center">
                           <div className="max-w-md px-3.5 py-2 rounded-xl backdrop-blur-md bg-white/40 border border-orange-200/80 text-[11px] text-[#9A3412] text-center shadow-2xs">
-                            <span className="font-semibold">{msg.senderName}: </span>
+                            <span className="font-semibold">{displaySenderName}: </span>
                             <span>{msg.content}</span>
                             <span className="block text-[10px] text-[#C2571D]/80 mt-0.5">
                               {formatDateTime(msg.createdAt)}
@@ -798,7 +1012,7 @@ export function ChatWidget() {
                       >
                         <div className="flex items-center gap-1.5 mb-1 px-1">
                           <span className="text-[11px] font-semibold text-on-surface">
-                            {isMine ? 'Bạn' : msg.senderName}
+                            {isMine ? 'Bạn' : displaySenderName}
                           </span>
                           <Badge
                             variant="outline"
@@ -818,10 +1032,12 @@ export function ChatWidget() {
                           blurIntensity="xl"
                           borderRadius="16px"
                           className={cn(
-                            'max-w-[82%] px-4 py-3 text-xs',
+                            'max-w-[82%] px-4 py-3 text-xs transition-opacity duration-150',
                             isMine
                               ? 'bg-[#E46E2E]/85 text-white'
-                              : 'bg-white/20 text-on-surface'
+                              : 'bg-white/20 text-on-surface',
+                            msg._optimisticStatus === 'sending' && 'opacity-85',
+                            msg._optimisticStatus === 'error' && 'ring-1 ring-red-400/70'
                           )}
                         >
                           <div className="space-y-2">
@@ -861,6 +1077,16 @@ export function ChatWidget() {
                                 >
                                   {msg.attachedItemSnapshot.title}
                                 </p>
+                                {msg.attachedItemSnapshot.variantName && (
+                                  <p
+                                    className={cn(
+                                      'text-[10px] truncate',
+                                      isMine ? 'text-white/80' : 'text-secondary'
+                                    )}
+                                  >
+                                    Phân loại: {msg.attachedItemSnapshot.variantName}
+                                  </p>
+                                )}
                                 {msg.attachedItemSnapshot.price != null && (
                                   <p
                                     className={cn(
@@ -878,11 +1104,43 @@ export function ChatWidget() {
                             </div>
                           )}
 
+                          {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {msg.attachments.map((att, idx) => (
+                                <ChatAttachmentImage
+                                  key={att.attachmentId || att.attachmentToken || idx}
+                                  attachment={att}
+                                />
+                              ))}
+                            </div>
+                          )}
+
                           {msg.content && (
                             <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                           )}
                           </div>
                         </LiquidGlassCard>
+
+                        {msg._optimisticStatus === 'sending' && (
+                          <div
+                            data-testid="chat-msg-sending-spinner"
+                            aria-label="Đang gửi"
+                            title="Đang gửi..."
+                            className="mt-1 px-1 flex items-center justify-end"
+                          >
+                            <span
+                              className="inline-block w-2.5 h-2.5 rounded-full border-[1.5px] border-[#E46E2E]/30 border-t-[#E46E2E] animate-spin"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        )}
+
+                        {msg._optimisticStatus === 'error' && (
+                          <div className="mt-1 px-1 flex items-center gap-1 text-[10px] text-red-600 font-medium">
+                            <span className="material-symbols-outlined text-[12px]">error</span>
+                            <span>{msg._errorText || 'Gửi thất bại'}</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -909,6 +1167,21 @@ export function ChatWidget() {
                       <p className="text-xs font-semibold text-on-surface truncate">
                         {pendingAttachedItem.title}
                       </p>
+                      {(pendingAttachedItem.variantName || pendingAttachedItem.price != null) && (
+                        <p className="text-[11px] text-secondary truncate">
+                          {pendingAttachedItem.variantName && (
+                            <span className="mr-1.5">{pendingAttachedItem.variantName} ·</span>
+                          )}
+                          {pendingAttachedItem.price != null && (
+                            <span className="font-bold text-[#E46E2E]">
+                              {formatCurrency(
+                                pendingAttachedItem.price,
+                                pendingAttachedItem.currency
+                              )}
+                            </span>
+                          )}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <Button
@@ -924,30 +1197,84 @@ export function ChatWidget() {
                 </div>
               )}
 
+              {/* Pending Image Files Preview Bar */}
+              {pendingFiles.length > 0 && (
+                <div className="px-3.5 py-2 bg-surface-container-low border-t border-line flex items-center gap-2 overflow-x-auto shrink-0">
+                  {pendingFiles.map((file, idx) => (
+                    <div
+                      key={`${file.name}-${idx}`}
+                      className="relative flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-line text-[11px] shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">
+                        image
+                      </span>
+                      <span className="max-w-[110px] truncate text-on-surface">{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePendingFile(idx)}
+                        aria-label={`Bỏ ảnh ${file.name}`}
+                        className="text-secondary hover:text-on-surface cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">close</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <Separator />
 
               {/* Message Input Form */}
-              <form
-                onSubmit={handleSubmit}
-                className="p-3 bg-surface-container-lowest flex items-center gap-2 shrink-0"
-              >
-                <Input
-                  type="text"
-                  value={draftText}
-                  onChange={(e) => setDraftText(e.target.value)}
-                  placeholder="Nhập tin nhắn trao đổi..."
-                  className="flex-1 h-9 px-3.5 text-xs bg-surface-container-low border-line rounded-xl focus:border-[#E46E2E] focus:ring-[#E46E2E]/15"
-                />
-                <Button
-                  type="submit"
-                  aria-label="Gửi tin nhắn"
-                  disabled={isSending || (!draftText.trim() && !pendingAttachedItem)}
-                  className="h-9 px-4 rounded-xl bg-[#E46E2E] hover:bg-[#C2571D] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+              {isConversationClosed ? (
+                <div className="p-3 bg-surface-container-low text-center text-xs text-secondary shrink-0">
+                  Hội thoại này đã được đóng, không thể gửi thêm tin nhắn.
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSubmit}
+                  className="p-3 bg-surface-container-lowest flex items-center gap-2 shrink-0"
                 >
-                  <span className="material-symbols-outlined text-[16px]">send</span>
-                  <span>{isSending ? 'Đang gửi' : 'Gửi'}</span>
-                </Button>
-              </form>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={handleFilesSelected}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={pendingFiles.length >= 6}
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label="Đính kèm hình ảnh"
+                    title="Đính kèm hình ảnh (tối đa 6 ảnh)"
+                    className="w-9 h-9 rounded-xl text-secondary hover:text-[#E46E2E] hover:bg-orange-50 cursor-pointer shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      add_photo_alternate
+                    </span>
+                  </Button>
+                  <Input
+                    ref={messageInputRef}
+                    type="text"
+                    value={draftText}
+                    onChange={(e) => setDraftText(e.target.value)}
+                    placeholder="Nhập tin nhắn trao đổi..."
+                    className="flex-1 h-9 px-3.5 text-xs bg-surface-container-low border-line rounded-xl focus:border-[#E46E2E] focus:ring-[#E46E2E]/15"
+                  />
+                  <Button
+                    type="submit"
+                    aria-label="Gửi tin nhắn"
+                    disabled={!draftText.trim() && !pendingAttachedItem && pendingFiles.length === 0}
+                    className="h-9 px-4 rounded-xl bg-[#E46E2E] hover:bg-[#C2571D] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">send</span>
+                    <span>Gửi</span>
+                  </Button>
+                </form>
+              )}
             </>
           )}
         </section>

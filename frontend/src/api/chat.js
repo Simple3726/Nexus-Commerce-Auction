@@ -1,5 +1,4 @@
-import { request } from './client';
-import { getAuthUser } from '../utils/auth';
+import { getAccessToken, request } from './client';
 
 export const CHAT_CHANNEL_TYPES = {
   COMMERCE: 'COMMERCE',
@@ -11,343 +10,142 @@ export const CHAT_PARTICIPANT_ROLES = {
   BUYER: 'BUYER',
   SELLER: 'SELLER',
   ADMIN: 'ADMIN',
-};
-
-const STORAGE_KEY = 'nexus_chat_store_v1';
-
-const isBackendUnavailableError = (err) => {
-  const status = err?.status;
-  return (
-    status === 0 ||
-    status === 404 ||
-    status === 405 ||
-    status === 501 ||
-    status === 502 ||
-    status === 503 ||
-    err?.code === 'NETWORK_ERROR'
-  );
-};
-
-const nowIso = () => new Date().toISOString();
-
-const createSeedStore = () => {
-  const currentUser = getAuthUser();
-  const meId = currentUser?.id || 'usr-current-buyer';
-  const meName = currentUser?.fullName || currentUser?.name || 'Bạn';
-  const meAvatar = currentUser?.avatar || null;
-
-  const t1 = new Date(Date.now() - 1000 * 60 * 145).toISOString();
-  const t2 = new Date(Date.now() - 1000 * 60 * 130).toISOString();
-  const t3 = new Date(Date.now() - 1000 * 60 * 42).toISOString();
-  const t4 = new Date(Date.now() - 1000 * 60 * 18).toISOString();
-
-  const prodSony = {
-    itemType: 'PRODUCT',
-    itemId: 'prod-sony-wh1000xm5',
-    title: 'Sony WH-1000XM5 Wireless Noise Cancelling Headphones',
-    thumbnail:
-      'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?auto=format&fit=crop&w=240&q=80',
-    price: 7490000,
-    currency: 'VND',
-    storeId: 'store-nexus-audio',
-    url: '/products/prod-sony-wh1000xm5',
-  };
-
-  const prodDac = {
-    itemType: 'PRODUCT',
-    itemId: 'prod-fiio-k7-dac',
-    title: 'FiiO K7 Desktop DAC & Headphone Amplifier',
-    thumbnail:
-      'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=240&q=80',
-    price: 5290000,
-    currency: 'VND',
-    storeId: 'store-nexus-audio',
-    url: '/products/prod-fiio-k7-dac',
-  };
-
-  const auctionOmega = {
-    itemType: 'AUCTION',
-    itemId: 'auc-omega-seamaster-1968',
-    title: 'Omega Seamaster Automatic Chronometer 1968 (Full Box)',
-    thumbnail:
-      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=240&q=80',
-    price: 31500000,
-    currency: 'VND',
-    storeId: 'store-horizon-horology',
-    url: '/auctions/auc-omega-seamaster-1968',
-  };
-
-  const conversations = [
-    {
-      id: 'conv-commerce-nexus-audio',
-      channelType: CHAT_CHANNEL_TYPES.COMMERCE,
-      status: 'OPEN',
-      storeId: 'store-nexus-audio',
-      createdAt: t1,
-      lastMessageAt: t2,
-      unreadCount: 1,
-      lastMessagePreview: 'Dạ mẫu WH-1000XM5 bên em còn đủ màu đen và bạc, bảo hành 12 tháng chính hãng ạ.',
-      participants: [
-        {
-          userId: meId,
-          role: CHAT_PARTICIPANT_ROLES.BUYER,
-          name: meName,
-          avatar: meAvatar,
-          joinedAt: t1,
-          lastReadAt: t1,
-        },
-        {
-          userId: 'seller-nexus-audio',
-          role: CHAT_PARTICIPANT_ROLES.SELLER,
-          name: 'Nexus Audio Lab',
-          avatar: null,
-          joinedAt: t1,
-          lastReadAt: t2,
-        },
-      ],
-      complaint: null,
-      sharedItems: [
-        {
-          ...prodSony,
-          firstSharedAt: t1,
-          lastSharedAt: t1,
-          sharedBy: meId,
-          mentionCount: 1,
-        },
-        {
-          ...prodDac,
-          firstSharedAt: t2,
-          lastSharedAt: t2,
-          sharedBy: 'seller-nexus-audio',
-          mentionCount: 1,
-        },
-      ],
-    },
-    {
-      id: 'conv-auction-omega',
-      channelType: CHAT_CHANNEL_TYPES.AUCTION,
-      status: 'OPEN',
-      storeId: 'store-horizon-horology',
-      createdAt: t3,
-      lastMessageAt: t3,
-      unreadCount: 0,
-      lastMessagePreview: 'Chào bạn, lô Omega 1968 có kèm giấy kiểm định máy từ thợ đồng hồ độc lập.',
-      participants: [
-        {
-          userId: meId,
-          role: CHAT_PARTICIPANT_ROLES.BUYER,
-          name: meName,
-          avatar: meAvatar,
-          joinedAt: t3,
-          lastReadAt: t3,
-        },
-        {
-          userId: 'seller-horizon-horology',
-          role: CHAT_PARTICIPANT_ROLES.SELLER,
-          name: 'Horizon Horology',
-          avatar: null,
-          joinedAt: t3,
-          lastReadAt: t3,
-        },
-      ],
-      complaint: null,
-      sharedItems: [
-        {
-          ...auctionOmega,
-          firstSharedAt: t3,
-          lastSharedAt: t3,
-          sharedBy: meId,
-          mentionCount: 1,
-        },
-      ],
-    },
-    {
-      id: 'conv-complaint-dsp-8821',
-      channelType: CHAT_CHANNEL_TYPES.COMPLAINT,
-      status: 'UNDER_REVIEW',
-      storeId: 'store-nexus-audio',
-      createdAt: t3,
-      lastMessageAt: t4,
-      unreadCount: 1,
-      lastMessagePreview: 'Quản trị viên đã tham gia đối soát vận đơn GHN và tạm giữ khoản ký quỹ.',
-      participants: [
-        {
-          userId: meId,
-          role: CHAT_PARTICIPANT_ROLES.BUYER,
-          name: meName,
-          avatar: meAvatar,
-          joinedAt: t3,
-          lastReadAt: t3,
-        },
-        {
-          userId: 'seller-nexus-audio',
-          role: CHAT_PARTICIPANT_ROLES.SELLER,
-          name: 'Nexus Audio Lab',
-          avatar: null,
-          joinedAt: t3,
-          lastReadAt: t4,
-        },
-        {
-          userId: 'admin-mod-01',
-          role: CHAT_PARTICIPANT_ROLES.ADMIN,
-          name: 'Moderator Elena (Khiếu nại)',
-          avatar: null,
-          joinedAt: t4,
-          lastReadAt: t4,
-        },
-      ],
-      complaint: {
-        disputeId: 'dsp-8821-uuid',
-        disputeCode: 'DSP-8821',
-        orderId: 'ORD-2026-8821',
-        complaintType: 'NON_DELIVERY',
-        complaintStatus: 'UNDER_REVIEW',
-        targetItem: {
-          ...prodSony,
-          escrowAmount: 7490000,
-        },
-      },
-      sharedItems: [
-        {
-          ...prodSony,
-          firstSharedAt: t3,
-          lastSharedAt: t3,
-          sharedBy: meId,
-          mentionCount: 1,
-        },
-      ],
-    },
-  ];
-
-  const messages = {
-    'conv-commerce-nexus-audio': [
-      {
-        id: 'msg-101',
-        conversationId: 'conv-commerce-nexus-audio',
-        senderId: meId,
-        senderRole: CHAT_PARTICIPANT_ROLES.BUYER,
-        senderName: meName,
-        messageType: 'TEXT',
-        content: 'Shop ơi, mẫu tai nghe Sony WH-1000XM5 này còn màu bạc và bảo hành chính hãng không ạ?',
-        attachments: [],
-        attachedItemSnapshot: prodSony,
-        createdAt: t1,
-        readAt: t2,
-      },
-      {
-        id: 'msg-102',
-        conversationId: 'conv-commerce-nexus-audio',
-        senderId: 'seller-nexus-audio',
-        senderRole: CHAT_PARTICIPANT_ROLES.SELLER,
-        senderName: 'Nexus Audio Lab',
-        messageType: 'TEXT',
-        content: 'Dạ mẫu WH-1000XM5 bên em còn đủ màu đen và bạc, bảo hành 12 tháng chính hãng ạ. Anh có thể tham khảo thêm DAC FiiO K7 nếu nghe ở bàn làm việc nhé.',
-        attachments: [],
-        attachedItemSnapshot: prodDac,
-        createdAt: t2,
-        readAt: null,
-      },
-    ],
-    'conv-auction-omega': [
-      {
-        id: 'msg-201',
-        conversationId: 'conv-auction-omega',
-        senderId: meId,
-        senderRole: CHAT_PARTICIPANT_ROLES.BUYER,
-        senderName: meName,
-        messageType: 'TEXT',
-        content: 'Cho mình hỏi phiên đấu giá Omega Seamaster 1968 có giấy kiểm định máy zin không?',
-        attachments: [],
-        attachedItemSnapshot: auctionOmega,
-        createdAt: t3,
-        readAt: t3,
-      },
-      {
-        id: 'msg-202',
-        conversationId: 'conv-auction-omega',
-        senderId: 'seller-horizon-horology',
-        senderRole: CHAT_PARTICIPANT_ROLES.SELLER,
-        senderName: 'Horizon Horology',
-        messageType: 'TEXT',
-        content: 'Chào bạn, lô Omega 1968 có kèm giấy kiểm định máy từ thợ đồng hồ độc lập và bảo vệ ký quỹ NEXUS.',
-        attachments: [],
-        attachedItemSnapshot: null,
-        createdAt: t3,
-        readAt: t3,
-      },
-    ],
-    'conv-complaint-dsp-8821': [
-      {
-        id: 'msg-301',
-        conversationId: 'conv-complaint-dsp-8821',
-        senderId: meId,
-        senderRole: CHAT_PARTICIPANT_ROLES.BUYER,
-        senderName: meName,
-        messageType: 'TEXT',
-        content: 'Đơn hàng báo đã giao nhưng mình chưa nhận được sản phẩm Sony WH-1000XM5, nhờ shop và admin kiểm tra giúp.',
-        attachments: [],
-        attachedItemSnapshot: prodSony,
-        createdAt: t3,
-        readAt: t4,
-      },
-      {
-        id: 'msg-302',
-        conversationId: 'conv-complaint-dsp-8821',
-        senderId: 'admin-mod-01',
-        senderRole: CHAT_PARTICIPANT_ROLES.ADMIN,
-        senderName: 'Moderator Elena (Khiếu nại)',
-        messageType: 'SYSTEM',
-        content: 'Quản trị viên đã tham gia đối soát vận đơn GHN và tạm giữ khoản ký quỹ cho mã khiếu nại DSP-8821.',
-        attachments: [],
-        attachedItemSnapshot: null,
-        createdAt: t4,
-        readAt: null,
-      },
-    ],
-  };
-
-  return { conversations, messages };
-};
-
-const readMockStore = () => {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return createSeedStore();
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seeded = createSeedStore();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.conversations)) {
-      const seeded = createSeedStore();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    return parsed;
-  } catch {
-    return createSeedStore();
-  }
-};
-
-const writeMockStore = (store) => {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // ignore storage quota issues
-  }
-};
-
-export const resetMockChatStore = () => {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.removeItem(STORAGE_KEY);
-  }
+  MODERATOR: 'MODERATOR',
 };
 
 const unwrapData = (res) => res?.data ?? res;
+
+export function normalizeParticipant(p) {
+  if (!p) return null;
+  return {
+    ...p,
+    name: p.name || p.displayName || 'Người dùng NEXUS',
+    avatar: p.avatar || p.avatarUrl || null,
+  };
+}
+
+export function normalizeAttachedItemSnapshot(
+  snap,
+  fallbackType = 'PRODUCT',
+  fallbackId = null,
+  fallbackVariantId = null
+) {
+  if (!snap) return null;
+  const itemType = snap.itemType || (snap.auctionId ? 'AUCTION' : fallbackType || 'PRODUCT');
+  const itemId = snap.itemId || snap.productId || snap.auctionId || fallbackId;
+  const variantId = snap.variantId || fallbackVariantId || null;
+  const title = snap.title || snap.productName || snap.itemTitle || 'Sản phẩm NEXUS';
+  const thumbnail = snap.thumbnail || snap.imageUrl || null;
+  const price =
+    snap.price ?? snap.currentPrice ?? snap.startingPrice ?? snap.buyNowPrice ?? null;
+  const currency = snap.currency || 'VND';
+  const storeId = snap.storeId || snap.sellerId || null;
+  const url =
+    snap.url ||
+    (itemId
+      ? itemType === 'AUCTION'
+        ? `/auctions/${itemId}`
+        : `/products/${itemId}`
+      : null);
+
+  return {
+    ...snap,
+    itemType,
+    itemId,
+    variantId,
+    title,
+    thumbnail,
+    price,
+    currency,
+    storeId,
+    url,
+  };
+}
+
+export function normalizeSharedItem(item) {
+  if (!item) return null;
+  const snap = normalizeAttachedItemSnapshot(
+    item.itemSnapshot || item,
+    item.itemType,
+    item.itemId,
+    item.variantId
+  );
+  return {
+    ...snap,
+    firstSharedAt: item.firstSharedAt || null,
+    lastSharedAt: item.lastSharedAt || null,
+    sharedBy: item.sharedBy || null,
+    firstSharedBy: item.firstSharedBy || null,
+    mentionCount: item.mentionCount ?? item.shareCount ?? 1,
+  };
+}
+
+function normalizeComplaint(conv) {
+  if (conv?.complaint) return conv.complaint;
+  const raw = conv?.complaintDetail || conv?.complaintSummary;
+  if (!raw) return null;
+  return {
+    disputeId: raw.disputeId || null,
+    disputeCode: raw.disputeCode || '',
+    orderId: raw.orderId || null,
+    complaintType: raw.reasonTitle || raw.complaintType || 'DISPUTE',
+    complaintStatus: raw.status || 'OPEN',
+    targetItem: raw.itemTitle ? { title: raw.itemTitle } : null,
+  };
+}
+
+export function normalizeConversation(conv) {
+  if (!conv) return null;
+  const id = conv.id || conv.conversationId;
+  const participants = Array.isArray(conv.participants)
+    ? conv.participants.map(normalizeParticipant).filter(Boolean)
+    : [];
+  const complaint = normalizeComplaint(conv);
+  const sharedItems = Array.isArray(conv.sharedItems)
+    ? conv.sharedItems.map(normalizeSharedItem).filter(Boolean)
+    : [];
+
+  return {
+    ...conv,
+    id,
+    conversationId: id,
+    participants,
+    complaint,
+    sharedItems,
+    unreadCount: Number(conv.unreadCount || 0),
+  };
+}
+
+export function normalizeChatMessage(msg, participants = []) {
+  if (!msg) return null;
+  const id = msg.id || msg.messageId;
+  const participant = Array.isArray(participants)
+    ? participants.find((p) => p.userId === msg.senderId)
+    : null;
+  const senderName =
+    msg.senderName ||
+    participant?.name ||
+    participant?.displayName ||
+    (msg.senderRole === 'SYSTEM'
+      ? 'Hệ thống'
+      : msg.senderRole === CHAT_PARTICIPANT_ROLES.SELLER
+        ? 'Người bán'
+        : msg.senderRole === CHAT_PARTICIPANT_ROLES.ADMIN ||
+          msg.senderRole === CHAT_PARTICIPANT_ROLES.MODERATOR
+          ? 'Quản trị viên'
+          : 'Người dùng');
+
+  return {
+    ...msg,
+    id,
+    messageId: id,
+    senderName,
+    attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
+    attachedItemSnapshot: msg.attachedItemSnapshot
+      ? normalizeAttachedItemSnapshot(msg.attachedItemSnapshot)
+      : null,
+  };
+}
 
 /**
  * Mở hoặc lấy hội thoại 1-1 theo ngữ cảnh (COMMERCE / AUCTION / COMPLAINT)
@@ -355,159 +153,26 @@ const unwrapData = (res) => res?.data ?? res;
 export async function openOrGetConversation({
   channelType = CHAT_CHANNEL_TYPES.COMMERCE,
   sellerId,
-  sellerName,
-  sellerAvatar,
-  storeId,
   disputeId,
   disputeCode,
-  complaintInfo,
   attachedItem,
 }) {
-  try {
-    const res = await request('/chat/conversations', {
-      method: 'POST',
-      body: JSON.stringify({
-        channelType,
-        targetSellerId: sellerId,
-        storeId,
-        disputeId,
-        attachedItem: attachedItem
-          ? {
-              itemType: attachedItem.itemType,
-              itemId: attachedItem.itemId,
-              variantId: attachedItem.variantId,
-            }
-          : undefined,
-      }),
-    });
-    return unwrapData(res);
-  } catch (err) {
-    if (!isBackendUnavailableError(err)) throw err;
-
-    const store = readMockStore();
-    const currentUser = getAuthUser();
-    const meId = currentUser?.id || 'usr-current-buyer';
-    const meName = currentUser?.fullName || currentUser?.name || 'Bạn';
-
-    let existing = null;
-    if (channelType === CHAT_CHANNEL_TYPES.COMPLAINT && (disputeId || disputeCode)) {
-      existing = store.conversations.find(
-        (c) =>
-          c.channelType === CHAT_CHANNEL_TYPES.COMPLAINT &&
-          ((disputeId && c.complaint?.disputeId === disputeId) ||
-            (disputeCode && c.complaint?.disputeCode === disputeCode))
-      );
-    } else if (channelType === CHAT_CHANNEL_TYPES.AUCTION && attachedItem?.itemId) {
-      existing = store.conversations.find(
-        (c) =>
-          c.channelType === CHAT_CHANNEL_TYPES.AUCTION &&
-          c.sharedItems?.some((item) => item.itemId === attachedItem.itemId) &&
-          (!sellerId || c.participants?.some((p) => p.userId === sellerId))
-      );
-    } else if (sellerId || storeId) {
-      existing = store.conversations.find(
-        (c) =>
-          c.channelType === CHAT_CHANNEL_TYPES.COMMERCE &&
-          ((sellerId && c.participants?.some((p) => p.userId === sellerId)) ||
-            (storeId && c.storeId === storeId))
-      );
-    }
-
-    if (existing) {
-      return existing;
-    }
-
-    const createdTime = nowIso();
-    const convId = `conv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const resolvedSellerId = sellerId || storeId || `seller-${Date.now()}`;
-    const resolvedSellerName = sellerName || 'Cửa hàng NEXUS';
-
-    const participants = [
-      {
-        userId: meId,
-        role: CHAT_PARTICIPANT_ROLES.BUYER,
-        name: meName,
-        avatar: currentUser?.avatar || null,
-        joinedAt: createdTime,
-        lastReadAt: createdTime,
-      },
-      {
-        userId: resolvedSellerId,
-        role: CHAT_PARTICIPANT_ROLES.SELLER,
-        name: resolvedSellerName,
-        avatar: sellerAvatar || null,
-        joinedAt: createdTime,
-        lastReadAt: null,
-      },
-    ];
-
-    if (channelType === CHAT_CHANNEL_TYPES.COMPLAINT) {
-      participants.push({
-        userId: 'admin-mod-01',
-        role: CHAT_PARTICIPANT_ROLES.ADMIN,
-        name: 'Quản trị viên Khiếu nại',
-        avatar: null,
-        joinedAt: createdTime,
-        lastReadAt: null,
-      });
-    }
-
-    const normalizedItem = attachedItem
-      ? {
-          itemType: attachedItem.itemType || 'PRODUCT',
-          itemId: attachedItem.itemId || `item-${Date.now()}`,
-          title: attachedItem.title || 'Sản phẩm NEXUS',
-          thumbnail: attachedItem.thumbnail || null,
-          price: attachedItem.price ?? null,
-          currency: attachedItem.currency || 'VND',
-          storeId: storeId || resolvedSellerId,
-          url: attachedItem.url || null,
-        }
-      : null;
-
-    const newConversation = {
-      id: convId,
+  const res = await request('/chat/conversations', {
+    method: 'POST',
+    body: JSON.stringify({
       channelType,
-      status: channelType === CHAT_CHANNEL_TYPES.COMPLAINT ? 'UNDER_REVIEW' : 'OPEN',
-      storeId: storeId || resolvedSellerId,
-      createdAt: createdTime,
-      lastMessageAt: createdTime,
-      unreadCount: 0,
-      lastMessagePreview:
-        channelType === CHAT_CHANNEL_TYPES.COMPLAINT
-          ? `Đã mở luồng khiếu nại ${disputeCode || ''}`.trim()
-          : 'Bắt đầu cuộc trò chuyện mới',
-      participants,
-      complaint:
-        channelType === CHAT_CHANNEL_TYPES.COMPLAINT
-          ? {
-              disputeId: disputeId || `dsp-${Date.now()}`,
-              disputeCode: disputeCode || `DSP-${Math.floor(1000 + Math.random() * 9000)}`,
-              orderId: complaintInfo?.orderId || null,
-              complaintType: complaintInfo?.complaintType || 'OTHER',
-              complaintStatus: complaintInfo?.complaintStatus || 'OPEN',
-              targetItem: normalizedItem || complaintInfo?.targetItem || null,
-            }
-          : null,
-      sharedItems: normalizedItem
-        ? [
-            {
-              ...normalizedItem,
-              firstSharedAt: createdTime,
-              lastSharedAt: createdTime,
-              sharedBy: meId,
-              mentionCount: 1,
-            },
-          ]
-        : [],
-    };
-
-    store.conversations = [newConversation, ...store.conversations];
-    store.messages[convId] = [];
-    writeMockStore(store);
-
-    return newConversation;
-  }
+      targetSellerId: sellerId || undefined,
+      disputeId: disputeId || disputeCode || undefined,
+      attachedItem: attachedItem
+        ? {
+          itemType: attachedItem.itemType,
+          itemId: attachedItem.itemId,
+          variantId: attachedItem.variantId || undefined,
+        }
+        : undefined,
+    }),
+  });
+  return normalizeConversation(unwrapData(res));
 }
 
 /**
@@ -527,55 +192,45 @@ export async function getConversations({
   params.set('page', String(page));
   params.set('size', String(size));
 
-  try {
-    const res = await request(`/chat/conversations?${params.toString()}`);
-    const data = unwrapData(res);
-    return Array.isArray(data) ? data : data?.content || [];
-  } catch (err) {
-    if (!isBackendUnavailableError(err)) throw err;
-
-    const store = readMockStore();
-    const q = keyword.trim().toLowerCase();
-    return store.conversations
-      .filter((conv) => {
-        if (channelType && channelType !== 'ALL' && conv.channelType !== channelType) {
-          return false;
-        }
-        if (!q) return true;
-        const partnerHit = conv.participants?.some((p) =>
-          p.name?.toLowerCase().includes(q)
-        );
-        const itemHit = conv.sharedItems?.some((item) =>
-          item.title?.toLowerCase().includes(q)
-        );
-        const complaintHit =
-          conv.complaint?.disputeCode?.toLowerCase().includes(q) ||
-          conv.complaint?.targetItem?.title?.toLowerCase().includes(q);
-        return partnerHit || itemHit || complaintHit;
-      })
-      .sort((a, b) => new Date(b.lastMessageAt) - new Date(a.lastMessageAt));
-  }
+  const res = await request(`/chat/conversations?${params.toString()}`, { noCache: true });
+  const data = unwrapData(res);
+  const items = Array.isArray(data) ? data : data?.items || data?.content || [];
+  return items.map(normalizeConversation).filter(Boolean);
 }
 
 /**
- * Lấy lịch sử tin nhắn của một hội thoại
+ * Lấy một trang lịch sử tin nhắn kèm cursor phân trang (Backend trả DESC, FE sắp xếp lại ASC)
  */
-export async function getConversationMessages(conversationId, { before, page = 0, size = 30 } = {}) {
-  if (!conversationId) return [];
+export async function getConversationMessagesPage(conversationId, { before, size = 10 } = {}) {
+  if (!conversationId) return { items: [], nextCursor: null, hasMore: false };
   const params = new URLSearchParams();
   if (before) params.set('before', before);
-  params.set('page', String(page));
   params.set('size', String(size));
 
-  try {
-    const res = await request(`/chat/conversations/${conversationId}/messages?${params.toString()}`);
-    const data = unwrapData(res);
-    return Array.isArray(data) ? data : data?.content || [];
-  } catch (err) {
-    if (!isBackendUnavailableError(err)) throw err;
-    const store = readMockStore();
-    return store.messages[conversationId] || [];
-  }
+  const res = await request(
+    `/chat/conversations/${conversationId}/messages?${params.toString()}`,
+    { noCache: true }
+  );
+  const data = unwrapData(res);
+  const rawItems = Array.isArray(data) ? data : data?.items || data?.content || [];
+  const items = rawItems
+    .map((m) => normalizeChatMessage(m))
+    .filter(Boolean)
+    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+
+  return {
+    items,
+    nextCursor: data?.nextCursor || null,
+    hasMore: Boolean(data?.hasMore),
+  };
+}
+
+/**
+ * Lấy lịch sử tin nhắn của một hội thoại (mặc định 10 tin gần nhất)
+ */
+export async function getConversationMessages(conversationId, { before, size = 10 } = {}) {
+  const page = await getConversationMessagesPage(conversationId, { before, size });
+  return page.items;
 }
 
 /**
@@ -587,111 +242,39 @@ export async function sendChatMessage(
 ) {
   if (!conversationId) throw new Error('Thiếu conversationId');
 
-  try {
-    const res = await request(`/chat/conversations/${conversationId}/messages`, {
-      method: 'POST',
-      body: JSON.stringify({
-        messageType,
-        content,
-        attachments,
-        attachedItem: attachedItem
-          ? {
-              itemType: attachedItem.itemType,
-              itemId: attachedItem.itemId,
-              variantId: attachedItem.variantId,
-            }
+  const resolvedMessageType =
+    messageType && messageType !== 'TEXT'
+      ? messageType
+      : attachments?.length > 0
+        ? 'IMAGE'
+        : attachedItem
+          ? 'ITEM_SHARE'
+          : 'TEXT';
+
+  const res = await request(`/chat/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({
+      messageType: resolvedMessageType,
+      content: content || undefined,
+      attachments:
+        Array.isArray(attachments) && attachments.length > 0
+          ? attachments.map((att) => ({
+            attachmentToken: att.attachmentToken,
+            fileName: att.fileName,
+          }))
           : undefined,
-        clientMessageId: clientMessageId || `${Date.now()}`,
-      }),
-    });
-    return unwrapData(res);
-  } catch (err) {
-    if (!isBackendUnavailableError(err)) throw err;
-
-    const store = readMockStore();
-    const currentUser = getAuthUser();
-    const meId = currentUser?.id || 'usr-current-buyer';
-    const meName = currentUser?.fullName || currentUser?.name || 'Bạn';
-    const sentAt = nowIso();
-
-    const newMessage = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      conversationId,
-      senderId: meId,
-      senderRole:
-        currentUser?.role === 'SELLER'
-          ? CHAT_PARTICIPANT_ROLES.SELLER
-          : currentUser?.role === 'ADMIN'
-            ? CHAT_PARTICIPANT_ROLES.ADMIN
-            : CHAT_PARTICIPANT_ROLES.BUYER,
-      senderName: meName,
-      messageType,
-      content: content.trim(),
-      attachments: Array.isArray(attachments) ? attachments : [],
-      attachedItemSnapshot: attachedItem
+      attachedItem: attachedItem
         ? {
-            itemType: attachedItem.itemType || 'PRODUCT',
-            itemId: attachedItem.itemId,
-            title: attachedItem.title,
-            thumbnail: attachedItem.thumbnail || null,
-            price: attachedItem.price ?? null,
-            currency: attachedItem.currency || 'VND',
-            storeId: attachedItem.storeId || null,
-            url: attachedItem.url || null,
-          }
-        : null,
-      createdAt: sentAt,
-      readAt: null,
-    };
-
-    const existingList = store.messages[conversationId] || [];
-    store.messages[conversationId] = [...existingList, newMessage];
-
-    store.conversations = store.conversations.map((conv) => {
-      if (conv.id !== conversationId) return conv;
-
-      let nextSharedItems = Array.isArray(conv.sharedItems) ? [...conv.sharedItems] : [];
-      if (newMessage.attachedItemSnapshot) {
-        const snap = newMessage.attachedItemSnapshot;
-        const idx = nextSharedItems.findIndex(
-          (it) => it.itemId === snap.itemId && it.itemType === snap.itemType
-        );
-        if (idx >= 0) {
-          nextSharedItems[idx] = {
-            ...nextSharedItems[idx],
-            ...snap,
-            lastSharedAt: sentAt,
-            mentionCount: (nextSharedItems[idx].mentionCount || 1) + 1,
-          };
-        } else {
-          nextSharedItems = [
-            {
-              ...snap,
-              firstSharedAt: sentAt,
-              lastSharedAt: sentAt,
-              sharedBy: meId,
-              mentionCount: 1,
-            },
-            ...nextSharedItems,
-          ];
+          itemType: attachedItem.itemType,
+          itemId: attachedItem.itemId,
+          variantId: attachedItem.variantId || undefined,
         }
-      }
-
-      return {
-        ...conv,
-        lastMessageAt: sentAt,
-        lastMessagePreview:
-          newMessage.content ||
-          (newMessage.attachedItemSnapshot
-            ? `[Đã gửi] ${newMessage.attachedItemSnapshot.title}`
-            : '[Tin nhắn mới]'),
-        sharedItems: nextSharedItems,
-      };
-    });
-
-    writeMockStore(store);
-    return newMessage;
-  }
+        : undefined,
+      clientMessageId:
+        clientMessageId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    }),
+  });
+  return normalizeChatMessage(unwrapData(res));
 }
 
 /**
@@ -699,16 +282,10 @@ export async function sendChatMessage(
  */
 export async function getConversationSharedItems(conversationId) {
   if (!conversationId) return [];
-  try {
-    const res = await request(`/chat/conversations/${conversationId}/items`);
-    const data = unwrapData(res);
-    return Array.isArray(data) ? data : data?.items || [];
-  } catch (err) {
-    if (!isBackendUnavailableError(err)) throw err;
-    const store = readMockStore();
-    const conv = store.conversations.find((c) => c.id === conversationId);
-    return conv?.sharedItems || [];
-  }
+  const res = await request(`/chat/conversations/${conversationId}/items`, { noCache: true });
+  const data = unwrapData(res);
+  const items = Array.isArray(data) ? data : data?.items || [];
+  return items.map(normalizeSharedItem).filter(Boolean);
 }
 
 /**
@@ -716,49 +293,59 @@ export async function getConversationSharedItems(conversationId) {
  */
 export async function markConversationRead(conversationId, lastReadMessageId = null) {
   if (!conversationId) return null;
-  try {
-    const res = await request(`/chat/conversations/${conversationId}/read`, {
-      method: 'PATCH',
-      body: JSON.stringify({ lastReadMessageId }),
-    });
-    return unwrapData(res);
-  } catch (err) {
-    if (!isBackendUnavailableError(err)) throw err;
-    const store = readMockStore();
-    const readTime = nowIso();
-    const currentUser = getAuthUser();
-    const meId = currentUser?.id || 'usr-current-buyer';
-
-    store.conversations = store.conversations.map((conv) => {
-      if (conv.id !== conversationId) return conv;
-      return {
-        ...conv,
-        unreadCount: 0,
-        participants: (conv.participants || []).map((p) =>
-          p.userId === meId ? { ...p, lastReadAt: readTime } : p
-        ),
-      };
-    });
-    writeMockStore(store);
-    return { conversationId, readAt: readTime };
-  }
+  const res = await request(`/chat/conversations/${conversationId}/read`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lastReadMessageId }),
+  });
+  return unwrapData(res);
 }
 
 /**
- * Tổng số tin nhắn chưa đọc
+ * Tải lên tệp ảnh đính kèm (1..6 ảnh JPEG/PNG/WEBP, <= 10MB)
  */
-export async function getChatUnreadCount({ role = 'ALL' } = {}) {
-  const params = new URLSearchParams();
-  if (role && role !== 'ALL') params.set('role', role);
+export async function uploadChatAttachments(conversationId, files) {
+  if (!conversationId) throw new Error('Thiếu conversationId');
+  const fileList = Array.from(files || []).slice(0, 6);
+  if (fileList.length === 0) return [];
 
-  try {
-    const res = await request(`/chat/unread-count?${params.toString()}`);
-    const data = unwrapData(res);
-    return Number(data?.totalUnread ?? data ?? 0);
-  } catch (err) {
-    if (!isBackendUnavailableError(err)) throw err;
-    const store = readMockStore();
-    return store.conversations.reduce((sum, c) => sum + Number(c.unreadCount || 0), 0);
-  }
+  const formData = new FormData();
+  fileList.forEach((file) => {
+    formData.append('files', file);
+  });
+
+  const res = await request(`/chat/conversations/${conversationId}/attachments`, {
+    method: 'POST',
+    body: formData,
+  });
+  const data = unwrapData(res);
+  return Array.isArray(data) ? data : [];
 }
 
+/**
+ * Tải ảnh đính kèm có bảo mật Bearer JWT trả về Blob URL
+ */
+export async function fetchAuthenticatedAttachmentUrl(fileUrl) {
+  if (!fileUrl) return null;
+  if (fileUrl.startsWith('blob:') || fileUrl.startsWith('data:') || fileUrl.startsWith('http')) {
+    if (!fileUrl.includes('/api/v1/chat/')) return fileUrl;
+  }
+
+  const token = getAccessToken();
+  const response = await fetch(fileUrl, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'omit',
+  });
+  if (!response.ok) {
+    throw new Error(`Không thể tải ảnh đính kèm (${response.status})`);
+  }
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * Tổng số tin nhắn chưa đọc (tính từ danh sách hội thoại)
+ */
+export async function getChatUnreadCount({ role = 'ALL' } = {}) {
+  const list = await getConversations({ channelType: 'ALL', role, page: 0, size: 50 });
+  return list.reduce((sum, c) => sum + Number(c.unreadCount || 0), 0);
+}

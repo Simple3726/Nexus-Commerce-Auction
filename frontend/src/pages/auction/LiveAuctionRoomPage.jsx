@@ -17,7 +17,8 @@ import {
 } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
 import { ensureAuctionOrder } from '../../api/orders';
-import { getProductById } from '../../api/catalog';
+import { getProductById, getProductSellerInfo } from '../../api/catalog';
+import { getPublicUserProfile } from '../../api/user';
 import { AUCTION_POLL_INTERVAL_MS, useAuctionPolling } from '../../hooks/useAuctionPolling';
 import { useAuctionSocket } from '../../hooks/useAuctionSocket';
 import { formatVND } from '../../utils/currency';
@@ -39,11 +40,6 @@ const AuctionSellerCard = lazy(() =>
 const AuctionCertificateCard = lazy(() =>
   import('../../components/auction/AuctionCertificateCard').then((m) => ({
     default: m.AuctionCertificateCard,
-  }))
-);
-const FloatingAuctionChat = lazy(() =>
-  import('../../components/auction/FloatingAuctionChat').then((m) => ({
-    default: m.FloatingAuctionChat,
   }))
 );
 const AuctionSettlementCard = lazy(() =>
@@ -159,6 +155,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     selectAuctionById(reduxStore?.getState(), auctionId)
   );
   const [productGalleryState, setProductGalleryState] = useState({ productId: null, images: [] });
+  const [sellerProfileState, setSellerProfileState] = useState({ key: null, data: null });
   const [isLoading, setIsLoading] = useState(
     () => !selectAuctionById(reduxStore?.getState(), auctionId)
   );
@@ -398,6 +395,71 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       active = false;
     };
   }, [auctionId, auctionProductId, auctionTitleSnapshot]);
+
+  const auctionSellerId = auction?.sellerId ?? auction?.seller_id ?? auction?.seller?.id ?? null;
+  useEffect(() => {
+    const fetchKey = auctionProductId || auctionSellerId;
+    if (!fetchKey || isTestEnvironment()) return undefined;
+    const isPreviewMock =
+      auctionId === 'preview' ||
+      (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('mock') === '1');
+    if (isPreviewMock) return undefined;
+
+    let active = true;
+    const resolveSeller = async () => {
+      try {
+        if (auctionProductId) {
+          const info = await getProductSellerInfo(auctionProductId);
+          if (active && info) {
+            setSellerProfileState({
+              key: fetchKey,
+              data: {
+                id: info.sellerId || info.seller_id || auctionSellerId,
+                sellerId: info.sellerId || info.seller_id || auctionSellerId,
+                storeId: info.storeId || info.store_id || info.sellerId || auctionSellerId,
+                name: info.storeName || info.store_name || info.name || info.fullName || 'Đối tác đấu giá NEXUS',
+                avatar: info.avatarUrl || info.avatar_url || info.avatar || null,
+                location: info.location || info.address || info.province || null,
+                rating: info.rating || info.averageRating || null,
+                reviewCount: info.reviewCount || info.totalReviews || 0,
+              },
+            });
+            return;
+          }
+        }
+        if (auctionSellerId) {
+          const profile = await getPublicUserProfile(auctionSellerId);
+          if (active && profile) {
+            setSellerProfileState({
+              key: fetchKey,
+              data: {
+                id: profile.id || auctionSellerId,
+                sellerId: profile.id || auctionSellerId,
+                storeId: profile.storeId || profile.id || auctionSellerId,
+                name:
+                  profile.store_name ||
+                  profile.storeName ||
+                  profile.fullName ||
+                  profile.full_name ||
+                  profile.name ||
+                  'Đối tác đấu giá NEXUS',
+                avatar: profile.avatarUrl || profile.avatar_url || profile.avatar || null,
+                location: profile.address || profile.province || null,
+              },
+            });
+          }
+        }
+      } catch {
+        // Fallback cleanly to auction.seller if available
+      }
+    };
+
+    resolveSeller();
+    return () => {
+      active = false;
+    };
+  }, [auctionId, auctionProductId, auctionSellerId]);
 
   // Fetch settlement summary khi phiên đấu giá đã kết thúc
   const auctionClosed = isAuctionClosed(auction?.status);
@@ -1313,7 +1375,20 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
 
               <div aria-label="Thông tin người bán">
                 <Suspense fallback={null}>
-                  <AuctionSellerCard seller={auction.seller} auctionId={auction.id} />
+                  <AuctionSellerCard
+                    seller={
+                      (sellerProfileState.key &&
+                        sellerProfileState.key === (auctionProductId || auctionSellerId) &&
+                        sellerProfileState.data) ||
+                      auction.seller ||
+                      null
+                    }
+                    sellerId={auctionSellerId}
+                    auctionId={auction.id}
+                    auctionTitle={auction.title}
+                    auctionThumbnail={effectiveImages?.[0]?.url || auction.imageUrl}
+                    currentPrice={auction.currentHighestBid ?? auction.startingPrice}
+                  />
                 </Suspense>
               </div>
 
@@ -1366,11 +1441,6 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           <CatalogFooter />
         </section>
       </main>
-
-      {/* Floating Messaging Widget at Bottom-Right Corner */}
-      <Suspense fallback={null}>
-        <FloatingAuctionChat seller={auction.seller} auctionId={auction.id} />
-      </Suspense>
     </div>
   );
 };

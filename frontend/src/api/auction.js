@@ -186,6 +186,7 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
   return {
     ...raw,
     productId: raw.productId ?? raw.product_id ?? null,
+    sellerId: raw.sellerId ?? raw.seller_id ?? null,
     title,
     imageUrl,
     images: normalizedImages,

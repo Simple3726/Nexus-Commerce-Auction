@@ -8,85 +8,188 @@ import {
   getConversationSharedItems,
   markConversationRead,
   openOrGetConversation,
-  resetMockChatStore,
   sendChatMessage,
 } from './chat';
+import { request } from './client';
 
 vi.mock('./client', () => ({
-  request: vi.fn().mockRejectedValue({ status: 404, message: 'Not Implemented Yet' }),
+  request: vi.fn(),
+  getAccessToken: vi.fn(() => 'mock-token'),
 }));
 
-describe('chat api (with mock fallback when BE is not deployed)', () => {
+describe('chat api (BE OpenAPI v1 integration)', () => {
   beforeEach(() => {
-    resetMockChatStore();
+    vi.clearAllMocks();
   });
 
-  it('lists seeded conversations across COMMERCE, AUCTION, and COMPLAINT', async () => {
-    const all = await getConversations({ channelType: 'ALL' });
-    expect(all.length).toBeGreaterThanOrEqual(3);
-    expect(all.some((c) => c.channelType === CHAT_CHANNEL_TYPES.COMMERCE)).toBe(true);
-    expect(all.some((c) => c.channelType === CHAT_CHANNEL_TYPES.AUCTION)).toBe(true);
-    expect(all.some((c) => c.channelType === CHAT_CHANNEL_TYPES.COMPLAINT)).toBe(true);
+  it('normalizes ConversationPageResponse, MessageCursorPageResponse (DESC -> ASC), SharedItems, and unread count', async () => {
+    request
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          items: [
+            {
+              conversationId: 'conv-uuid-1',
+              channelType: 'COMPLAINT',
+              status: 'ACTIVE',
+              unreadCount: 3,
+              lastMessagePreview: 'Admin đã tham gia',
+              lastMessageAt: '2026-11-18T03:00:00Z',
+              participants: [
+                {
+                  userId: 'u1',
+                  role: 'BUYER',
+                  displayName: 'Nguyễn Văn A',
+                  avatarUrl: 'https://cdn/a.png',
+                },
+                {
+                  userId: 'u2',
+                  role: 'MODERATOR',
+                  displayName: 'Mod Support',
+                  avatarUrl: null,
+                },
+              ],
+              complaintSummary: {
+                disputeId: 'dsp-1',
+                disputeCode: 'DSP-999',
+                itemTitle: 'Tai nghe Sony',
+                status: 'OPEN',
+              },
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          items: [
+            {
+              messageId: 'msg-2',
+              conversationId: 'conv-uuid-1',
+              senderId: 'u2',
+              senderRole: 'SYSTEM',
+              messageType: 'SYSTEM',
+              content: 'Mod Support đã tham gia',
+              createdAt: '2026-11-18T03:05:00Z',
+            },
+            {
+              messageId: 'msg-1',
+              conversationId: 'conv-uuid-1',
+              senderId: 'u1',
+              senderRole: 'BUYER',
+              messageType: 'ITEM_SHARE',
+              content: 'Kiểm tra giúp mình',
+              attachedItemSnapshot: {
+                productId: 'prod-1',
+                productName: 'Tai nghe Sony',
+                imageUrl: 'https://cdn/sony.png',
+                price: 5000000,
+                currency: 'VND',
+              },
+              createdAt: '2026-11-18T03:01:00Z',
+            },
+          ],
+          hasMore: false,
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            itemType: 'PRODUCT',
+            itemId: 'prod-1',
+            shareCount: 4,
+            itemSnapshot: {
+              productId: 'prod-1',
+              productName: 'Tai nghe Sony',
+              imageUrl: 'https://cdn/sony.png',
+              price: 5000000,
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          items: [
+            { conversationId: 'conv-uuid-1', unreadCount: 3 },
+            { conversationId: 'conv-uuid-2', unreadCount: 2 },
+          ],
+        },
+      });
 
-    const complaints = await getConversations({ channelType: CHAT_CHANNEL_TYPES.COMPLAINT });
-    expect(complaints).toHaveLength(1);
-    expect(complaints[0].complaint.disputeCode).toBe('DSP-8821');
-    expect(complaints[0].complaint.targetItem.title).toContain('Sony WH-1000XM5');
-    expect(complaints[0].participants.map((p) => p.role)).toEqual(
-      expect.arrayContaining([
-        CHAT_PARTICIPANT_ROLES.BUYER,
-        CHAT_PARTICIPANT_ROLES.SELLER,
-        CHAT_PARTICIPANT_ROLES.ADMIN,
-      ])
-    );
+    const convs = await getConversations();
+    expect(convs).toHaveLength(1);
+    expect(convs[0].id).toBe('conv-uuid-1');
+    expect(convs[0].participants[0].name).toBe('Nguyễn Văn A');
+    expect(convs[0].participants[0].avatar).toBe('https://cdn/a.png');
+    expect(convs[0].participants[1].role).toBe(CHAT_PARTICIPANT_ROLES.MODERATOR);
+    expect(convs[0].complaint.disputeCode).toBe('DSP-999');
+    expect(convs[0].complaint.targetItem.title).toBe('Tai nghe Sony');
+
+    const msgs = await getConversationMessages('conv-uuid-1');
+    expect(msgs.map((m) => m.id)).toEqual(['msg-1', 'msg-2']);
+    expect(msgs[0].attachedItemSnapshot.title).toBe('Tai nghe Sony');
+    expect(msgs[0].attachedItemSnapshot.url).toBe('/products/prod-1');
+
+    const shared = await getConversationSharedItems('conv-uuid-1');
+    expect(shared[0].title).toBe('Tai nghe Sony');
+    expect(shared[0].mentionCount).toBe(4);
+
+    const unread = await getChatUnreadCount();
+    expect(unread).toBe(5);
   });
 
-  it('creates a new COMMERCE conversation, sends a product card message, and tracks sharedItems', async () => {
+  it('calls POST /chat/conversations, POST /messages with ITEM_SHARE, and PATCH /read', async () => {
+    request
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          conversationId: 'conv-new',
+          channelType: CHAT_CHANNEL_TYPES.COMMERCE,
+          status: 'ACTIVE',
+          participants: [],
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          messageId: 'msg-new',
+          conversationId: 'conv-new',
+          senderId: 'u1',
+          senderRole: 'BUYER',
+          messageType: 'ITEM_SHARE',
+          content: 'Hỏi giá sản phẩm',
+          createdAt: '2026-11-18T03:10:00Z',
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { conversationId: 'conv-new', unreadCount: 0 },
+      });
+
     const conv = await openOrGetConversation({
       channelType: CHAT_CHANNEL_TYPES.COMMERCE,
-      sellerId: 'seller-new-shop',
-      sellerName: 'Saigon Vintage Camera',
-      storeId: 'store-saigon-cam',
-      attachedItem: {
-        itemType: 'PRODUCT',
-        itemId: 'prod-leica-m6',
-        title: 'Leica M6 TTL 0.72',
-        price: 68000000,
-      },
+      sellerId: 'seller-1',
+      attachedItem: { itemType: 'PRODUCT', itemId: 'prod-1' },
     });
+    expect(conv.id).toBe('conv-new');
 
-    expect(conv.id).toBeTruthy();
-    expect(conv.channelType).toBe(CHAT_CHANNEL_TYPES.COMMERCE);
-
-    const sent = await sendChatMessage(conv.id, {
-      content: 'Máy này view ngắm có bị mốc không shop?',
-      attachedItem: {
-        itemType: 'PRODUCT',
-        itemId: 'prod-leica-m6',
-        title: 'Leica M6 TTL 0.72',
-        price: 68000000,
-      },
+    const msg = await sendChatMessage('conv-new', {
+      content: 'Hỏi giá sản phẩm',
+      attachedItem: { itemType: 'PRODUCT', itemId: 'prod-1' },
     });
+    expect(msg.id).toBe('msg-new');
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      '/chat/conversations/conv-new/messages',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"messageType":"ITEM_SHARE"'),
+      })
+    );
 
-    expect(sent.attachedItemSnapshot.title).toBe('Leica M6 TTL 0.72');
-    expect(sent.createdAt).toBeTruthy();
-
-    const messages = await getConversationMessages(conv.id);
-    expect(messages).toHaveLength(1);
-
-    const sharedItems = await getConversationSharedItems(conv.id);
-    expect(sharedItems).toHaveLength(1);
-    expect(sharedItems[0].itemId).toBe('prod-leica-m6');
-    expect(sharedItems[0].mentionCount).toBe(2);
-  });
-
-  it('marks conversation as read and updates unread count', async () => {
-    const initialUnread = await getChatUnreadCount();
-    expect(initialUnread).toBe(2);
-
-    await markConversationRead('conv-commerce-nexus-audio');
-    const afterUnread = await getChatUnreadCount();
-    expect(afterUnread).toBe(1);
+    const readRes = await markConversationRead('conv-new', 'msg-new');
+    expect(readRes.unreadCount).toBe(0);
   });
 });
-

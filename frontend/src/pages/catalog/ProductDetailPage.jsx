@@ -96,6 +96,7 @@ export const ProductDetailContent = ({
     secondaryOptions[0]?.id || null
   );
   const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedVariant, setSelectedVariant] = useState(null);
   const [prevProductId, setPrevProductId] = useState(product?.id);
   const [isOutOfStock, setIsOutOfStock] = useState(false);
   const hasPreloadedRecommendations =
@@ -135,6 +136,7 @@ export const ProductDetailContent = ({
   if (product?.id !== prevProductId) {
     setPrevProductId(product?.id);
     setSelectedImage(null);
+    setSelectedVariant(null);
     setIsOutOfStock(false);
   }
 
@@ -157,6 +159,7 @@ export const ProductDetailContent = ({
   }, [primaryOptions]);
 
   const handleSelectVariant = useCallback((variant) => {
+    setSelectedVariant(variant || null);
     let variantImg =
       (Array.isArray(variant?.images) && variant.images[0]) ||
       variant?.image_url ||
@@ -290,6 +293,7 @@ export const ProductDetailContent = ({
         <ProductStoreBanner
           product={product}
           productId={product?.id}
+          selectedVariant={selectedVariant}
           initialSellerData={initialSellerData}
           preloadedReviewSummary={preloadedReviewSummary}
         />
