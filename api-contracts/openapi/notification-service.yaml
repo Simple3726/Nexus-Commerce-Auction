@@ -101,21 +101,11 @@ paths:
         - BearerAuth: []
       responses:
         '200':
-          description: Single-use WebSocket ticket
+          description: Single-use WebSocket ticket returned at root JSON level (matches WsTicketController & FE NotificationContext)
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  data:
-                    type: object
-                    properties:
-                      ticket:
-                        type: string
-                      expiresInSeconds:
-                        type: integer
+                $ref: '#/components/schemas/WsTicketResponse'
 
   /api/v1/internal/events:
     post:
@@ -166,6 +156,19 @@ components:
       name: X-Internal-Token
 
   schemas:
+    WsTicketResponse:
+      type: object
+      required:
+        - ticket
+        - expiresInSeconds
+      properties:
+        ticket:
+          type: string
+          description: Single-use Redis WebSocket ticket valid for 60 seconds
+        expiresInSeconds:
+          type: integer
+          example: 60
+
     InternalEventRequest:
       type: object
       required:

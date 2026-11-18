@@ -5,8 +5,15 @@ import { notificationApi } from '../api/notification'
 import * as clientModule from '../api/client'
 import * as authModule from '../utils/auth'
 
+const stompClientInstances = []
+
 vi.mock('@stomp/stompjs', () => ({
   Client: class MockStompClient {
+    constructor(config) {
+      Object.assign(this, config)
+      this.connectHeaders = {}
+      stompClientInstances.push(this)
+    }
     activate() {}
     deactivate() {}
     subscribe() {}
@@ -44,6 +51,7 @@ function TestUnreadConsumer() {
 
 describe('NotificationContext - fetchUnreadCount state updates', () => {
   beforeEach(() => {
+    stompClientInstances.length = 0
     vi.restoreAllMocks()
     localStorage.clear()
     vi.spyOn(clientModule, 'getAccessToken').mockReturnValue('mock-jwt-token')
@@ -91,6 +99,44 @@ describe('NotificationContext - fetchUnreadCount state updates', () => {
     })
 
     expect(screen.getByTestId('unread-count')).toHaveTextContent('1')
+  })
+
+  it('fetches a fresh ws-ticket on reconnect and clears stale connectHeaders on failure (REG-03)', async () => {
+    vi.spyOn(notificationApi, 'getUnreadCount').mockResolvedValue({ unreadCount: 0 })
+    const wsTicketSpy = vi
+      .spyOn(notificationApi, 'getWsTicket')
+      .mockResolvedValueOnce({ ticket: 'ticket-connect-1' })
+      .mockResolvedValueOnce({ ticket: 'ticket-reconnect-2' })
+      .mockRejectedValueOnce(new Error('503 Service Unavailable'))
+
+    render(
+      <NotificationProvider>
+        <TestUnreadConsumer />
+      </NotificationProvider>
+    )
+
+    await waitFor(() => {
+      expect(stompClientInstances.length).toBe(1)
+    })
+
+    const stompClient = stompClientInstances[0]
+    await stompClient.beforeConnect()
+    expect(wsTicketSpy).toHaveBeenCalledTimes(1)
+    expect(stompClient.connectHeaders).toEqual({
+      Authorization: 'Bearer ticket-connect-1',
+    })
+
+    // Simulated STOMP reconnect must request a brand-new single-use ticket
+    await stompClient.beforeConnect()
+    expect(wsTicketSpy).toHaveBeenCalledTimes(2)
+    expect(stompClient.connectHeaders).toEqual({
+      Authorization: 'Bearer ticket-reconnect-2',
+    })
+
+    // If reconnect ticket fetch fails, stale Authorization header must not remain
+    await stompClient.beforeConnect()
+    expect(wsTicketSpy).toHaveBeenCalledTimes(3)
+    expect(stompClient.connectHeaders).toEqual({})
   })
 })
 

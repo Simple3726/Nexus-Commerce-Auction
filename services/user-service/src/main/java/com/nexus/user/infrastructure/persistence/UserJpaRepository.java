@@ -25,6 +25,10 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, UUID> {
     Optional<UserJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserJpaEntity u WHERE u.id = :id")
+    Optional<UserJpaEntity> findByIdWithLock(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM UserJpaEntity u WHERE u.id = :id AND u.deletedAt IS NULL")
     Optional<UserJpaEntity> findByIdAndDeletedAtIsNullWithLock(@Param("id") UUID id);
 
