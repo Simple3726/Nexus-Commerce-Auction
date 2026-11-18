@@ -26,7 +26,7 @@ data:
   S3_REGION: "ap-southeast-1"
   S3_PATH_STYLE: "true"
   S3_AUTO_CREATE_BUCKET: "true"
-  S3_PUBLIC_BASE_URL: "http://48.198.116.85/nexus-product-images"
+  S3_PUBLIC_BASE_URL: "https://nexuscommerce.online/nexus-product-images"
 
   # Internal K8s Service URLs (ClusterIP DNS inside namespace 'nexus')
   JWT_JWK_SET_URI: "http://user-service:8081/.well-known/jwks.json"
@@ -37,6 +37,10 @@ data:
   AUCTION_SERVICE_URL: "http://auction-service:8084"
   NOTIFICATION_SERVICE_URL: "http://notification-service:8085"
   FULFILLMENT_SERVICE_URL: "http://fulfillment-service:8086"
+
+  # Bật relay sự kiện catalog sang notification-service
+  CATALOG_OUTBOX_ROUTE_NOTIFICATION_ENABLED: "true"
+  CATALOG_OUTBOX_NOTIFICATION_CUTOFF: "2026-11-17T00:00:00Z"
 
   # Gmail SMTP Settings
   MAIL_HOST: "smtp.gmail.com"

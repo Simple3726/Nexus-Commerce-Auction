@@ -6,18 +6,16 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://git.fsoft-academy.edu.vn/hcm26_cpl_java_12_nhom1/nexus-ecommerce-auction.git
-    targetRevision: Deploy-Set_Up
+    repoURL: ssh://azureuser@172.16.0.4/home/azureuser/nexus-gitops.git
+    targetRevision: production
     path: k8s
   destination:
     server: https://kubernetes.default.svc
     namespace: nexus
   syncPolicy:
-    # Để manual ở lần đầu để kiểm tra Diff trước khi bấm Sync trên Argo CD UI.
-    # Khi đã khớp và ổn định, có thể bỏ comment phần automated bên dưới (giữ prune: false):
-    # automated:
-    #   prune: false
-    #   selfHeal: true
+    automated:
+      prune: false
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
       - RespectIgnoreDifferences=true

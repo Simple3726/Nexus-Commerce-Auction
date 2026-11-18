@@ -21,6 +21,11 @@ data:
         ""      $request_id;
     }
 
+    map $http_x_forwarded_proto $forwarded_proto {
+        default $http_x_forwarded_proto;
+        ""      $scheme;
+    }
+
     server {
         listen 8080;
         server_name _;
@@ -33,7 +38,7 @@ data:
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
         proxy_set_header X-Trace-Id $trace_id;
 
         proxy_set_header Authorization $http_authorization;
@@ -42,6 +47,7 @@ data:
         proxy_set_header X-User-Id $http_x_user_id;
         proxy_set_header X-Refresh-Token $http_x_refresh_token;
         proxy_set_header Cookie "";
+        proxy_set_header Origin "";
 
         # Centralized CORS for https://nexus.vn (Azure Static Web Apps) -> https://api.nexus.vn
         proxy_hide_header Access-Control-Allow-Origin;
@@ -83,6 +89,7 @@ data:
             proxy_pass http://auction-service:8084;
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Origin $http_origin;
             proxy_read_timeout 3600s;
             proxy_send_timeout 3600s;
         }
@@ -90,6 +97,7 @@ data:
             proxy_pass http://notification-service:8085;
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Origin $http_origin;
             proxy_read_timeout 3600s;
             proxy_send_timeout 3600s;
         }
@@ -202,6 +210,9 @@ data:
         location /api/v1/notifications {
             proxy_pass http://notification-service:8085;
         }
+        location /api/v1/chat {
+            proxy_pass http://notification-service:8085;
+        }
 
         # 7. USER SERVICE (:8081)
         location /api/ {
@@ -277,9 +288,18 @@ kind: Ingress
 metadata:
   name: nexus-backend-ingress
   namespace: nexus
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - nexuscommerce.online
+        - www.nexuscommerce.online
+        - api.nexuscommerce.online
+      secretName: nexuscommerce-tls
   rules:
-    - host: api.nexus.vn
+    - host: api.nexuscommerce.online
       http:
         paths:
           - path: /
@@ -289,6 +309,68 @@ spec:
                 name: nexus-api-gateway
                 port:
                   number: 8080
+    - host: nexuscommerce.online
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-api-gateway
+                port:
+                  number: 8080
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-api-gateway
+                port:
+                  number: 8080
+          - path: /nexus-product-images
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-api-gateway
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-frontend
+                port:
+                  number: 80
+    - host: www.nexuscommerce.online
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-api-gateway
+                port:
+                  number: 8080
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-api-gateway
+                port:
+                  number: 8080
+          - path: /nexus-product-images
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-api-gateway
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-frontend
+                port:
+                  number: 80
     - http:
         paths:
           - path: /api
