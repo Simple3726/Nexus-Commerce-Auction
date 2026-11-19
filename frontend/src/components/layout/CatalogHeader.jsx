@@ -1283,7 +1283,7 @@ export const CatalogHeader = ({
                       <span>Trang Quản Trị (Admin Portal)</span>
                     </a>
                   )}
-                  {currentUser?.role === 'SELLER' && (
+                  {(currentUser?.role === 'SELLER' || Boolean(currentUser?.storeName)) && (
                     <a
                       href="/seller/dashboard"
                       onClick={(e) => {
@@ -1302,7 +1302,7 @@ export const CatalogHeader = ({
                       <span>Kênh Người Bán (Seller Hub)</span>
                     </a>
                   )}
-                  {currentUser?.role !== 'SELLER' && currentUser?.role !== 'ADMIN' && (
+                  {currentUser?.role !== 'SELLER' && !currentUser?.storeName && currentUser?.role !== 'ADMIN' && (
                     <a
                       href="/seller/register"
                       onClick={(e) => {

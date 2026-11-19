@@ -198,10 +198,18 @@ public class AuctionInboxEventService {
         log.info("Auction [{}] marked COMPLETED upon receiving order.paid.v1 (orderId={})", auctionId, orderId);
 
         if (depositService != null && saved.isDepositRequired()) {
+            boolean depositSettled = payload != null && Boolean.TRUE.equals(payload.get("depositSettled"));
+            boolean depositOffsetPending = payload != null && Boolean.TRUE.equals(payload.get("depositOffsetPending"));
             try {
-                depositService.releaseWinnerDepositOnPayment(saved.getId(), saved.getWinnerId());
+                if (depositSettled) {
+                    depositService.markWinnerDepositSettled(saved.getId(), saved.getWinnerId());
+                } else if (depositOffsetPending) {
+                    depositService.settleWinnerDepositOnPayment(saved.getId(), saved.getWinnerId());
+                } else {
+                    depositService.releaseWinnerDepositOnPayment(saved.getId(), saved.getWinnerId());
+                }
             } catch (Exception ex) {
-                log.error("Failed to release winner deposit on order.paid for auction {}: {}", auctionId, ex.getMessage());
+                log.error("Failed to handle winner deposit on order.paid for auction {}: {}", auctionId, ex.getMessage());
             }
         }
     }

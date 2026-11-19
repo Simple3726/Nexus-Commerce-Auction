@@ -33,7 +33,9 @@ public enum AuctionErrorCode implements ErrorCode {
     INVALID_DEPOSIT_CONFIG("AUC_027", HttpStatus.BAD_REQUEST, "Tiền cọc cố định phải lớn hơn 0 và nhỏ hơn 50% giá trị khởi điểm"),
     DEPOSIT_ALREADY_EXISTS("AUC_028", HttpStatus.CONFLICT, "Bạn đã đặt cọc cho phiên đấu giá này rồi"),
     DEPOSIT_FAILED("AUC_029", HttpStatus.UNPROCESSABLE_ENTITY, "Đặt cọc không thành công, vui lòng kiểm tra số dư ví"),
-    WALLET_ESCROW_ERROR("AUC_030", HttpStatus.UNPROCESSABLE_ENTITY, "Lỗi xử lý giao dịch ký quỹ ví");
+    WALLET_ESCROW_ERROR("AUC_030", HttpStatus.UNPROCESSABLE_ENTITY, "Lỗi xử lý giao dịch ký quỹ ví"),
+    INSUFFICIENT_WALLET_BALANCE("AUC_031", HttpStatus.UNPROCESSABLE_ENTITY, "Số dư khả dụng trong Ví Nexus không đủ để đặt giá"),
+    WALLET_VERIFICATION_UNAVAILABLE("AUC_032", HttpStatus.SERVICE_UNAVAILABLE, "Không thể xác thực số dư Ví Nexus lúc này, vui lòng thử lại sau");
 
     private final String code;
     private final HttpStatus status;

@@ -215,6 +215,18 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
         return jpa.findAllById(ids).stream().map(this::toDomain).toList();
     }
 
+    @Override
+    public List<Auction> findActiveWinningByBidderExcluding(UUID bidderId, UUID excludeAuctionId) {
+        if (bidderId == null) {
+            return List.of();
+        }
+        UUID excludeId = excludeAuctionId != null ? excludeAuctionId : new UUID(0L, 0L);
+        return jpa.findByStatusAndHighestBidderIdAndIdNot(AuctionStatus.ACTIVE, bidderId, excludeId)
+                .stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
     public AuctionEntity toEntity(Auction a) {
         AuctionEntity entity = new AuctionEntity(
                 a.getId(),

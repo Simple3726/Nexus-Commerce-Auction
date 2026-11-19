@@ -136,16 +136,22 @@ export function getCartItems() {
     if (!Array.isArray(parsed)) return [];
 
     let hasChanges = false;
-    const sanitized = parsed.map((item) => {
-      if (item && item.thumbnail && (typeof item.thumbnail !== 'string' || item.thumbnail.startsWith('blob:'))) {
-        hasChanges = true;
-        return {
-          ...item,
-          thumbnail: DEFAULT_CART_FALLBACK_IMAGE,
-        };
-      }
-      return item;
-    });
+    const sanitized = parsed
+      .filter((item) => Boolean(item && typeof item === 'object' && (item.id || item.cartItemId || item.productId)))
+      .map((item) => {
+        if (item && item.thumbnail && (typeof item.thumbnail !== 'string' || item.thumbnail.startsWith('blob:'))) {
+          hasChanges = true;
+          return {
+            ...item,
+            thumbnail: DEFAULT_CART_FALLBACK_IMAGE,
+          };
+        }
+        return item;
+      });
+
+    if (sanitized.length !== parsed.length) {
+      hasChanges = true;
+    }
 
     if (hasChanges) {
       try {
@@ -247,7 +253,8 @@ function buildCartItemPayload(product, quantity = 1, options = {}) {
       (product.id ? `NX-${String(product.id).slice(0, 8).toUpperCase()}` : 'NX-ITEM-01'),
     variantDescription,
     variantName: options.variantName || variantDescription,
-    sellerId: product.seller_id || product.sellerId || null,
+    sellerId: product.seller_id || product.sellerId || options.sellerId || null,
+    storeId: product.store_id || product.storeId || options.storeId || product.seller_id || product.sellerId || null,
     stock:
       options.stock ??
       product.quantity_available ??
@@ -262,6 +269,28 @@ function buildCartItemPayload(product, quantity = 1, options = {}) {
       product.sellerName ||
       product.seller?.store_name ||
       product.seller?.storeName ||
+      null,
+    categoryId:
+      options.categoryId ||
+      product.category_id ||
+      product.categoryId ||
+      product.category?.id ||
+      null,
+    categoryName:
+      options.categoryName ||
+      product.category_name ||
+      product.categoryName ||
+      product.category?.name ||
+      null,
+    categorySlug:
+      options.categorySlug ||
+      product.category_slug ||
+      product.categorySlug ||
+      product.category?.slug ||
+      null,
+    category:
+      options.category ||
+      product.category ||
       null,
     weightGrams: Number(options.weightGrams ?? product.weightGrams ?? product.weight_grams ?? 500),
     lengthCm: Number(options.lengthCm ?? product.lengthCm ?? product.length_cm ?? 20),

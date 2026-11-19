@@ -2,15 +2,16 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   getAllActiveVouchers,
   getSavedVoucherCodes,
-  calculateVoucherDiscount,
   calculateShippingDiscount,
   isShippingVoucher,
   findVoucherByCode,
+  checkVoucherApplicability,
 } from '../../utils/vouchers';
 import { getAvailablePromotions } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
 export const VoucherDropdownSelector = ({
+  items = [],
   subtotal = 0,
   shippingFee = 0,
   appliedVoucher = null,
@@ -80,15 +81,58 @@ export const VoucherDropdownSelector = ({
 
   // Dynamic active vouchers (real backend promotions + local/saved promotions)
   const allActiveVouchers = useMemo(() => getAllActiveVouchers(apiVouchers), [apiVouchers]);
+
+  const voucherApplicabilityMap = useMemo(() => {
+    const map = new Map();
+    allActiveVouchers.forEach((voucher) => {
+      const key = voucher.id || voucher.code;
+      const isShip = isShippingVoucher(voucher);
+      const applicability = checkVoucherApplicability(voucher, items, subtotal, shippingFee);
+      const isCurrentApplied = isShip
+        ? effectiveShippingVoucher?.code === voucher.code
+        : effectiveOrderVoucher?.code === voucher.code;
+      map.set(key, {
+        isShip,
+        applicability,
+        isEligible: applicability.isApplicable,
+        discount: applicability.discount || 0,
+        ineligibilityReason: applicability.reason || '',
+        isCurrentApplied,
+      });
+    });
+    return map;
+  }, [allActiveVouchers, items, subtotal, shippingFee, effectiveOrderVoucher, effectiveShippingVoucher]);
+
   const availableVouchers = useMemo(() => {
     return [...allActiveVouchers].sort((a, b) => {
+      const metaA = voucherApplicabilityMap.get(a.id || a.code) || {};
+      const metaB = voucherApplicabilityMap.get(b.id || b.code) || {};
+
+      // 1. Voucher đang được áp dụng lên đầu tiên
+      if (Boolean(metaA.isCurrentApplied) !== Boolean(metaB.isCurrentApplied)) {
+        return metaA.isCurrentApplied ? -1 : 1;
+      }
+
+      // 2. Voucher áp dụng được (đủ điều kiện) luôn hiển thị lên đầu trước voucher chưa đủ điều kiện
+      if (Boolean(metaA.isEligible) !== Boolean(metaB.isEligible)) {
+        return metaA.isEligible ? -1 : 1;
+      }
+
+      // 3. Trong cùng nhóm: ưu tiên voucher đã lưu
       const aSaved = savedVoucherCodes.includes(a.code);
       const bSaved = savedVoucherCodes.includes(b.code);
-      if (aSaved && !bSaved) return -1;
-      if (!aSaved && bSaved) return 1;
+      if (aSaved !== bSaved) {
+        return aSaved ? -1 : 1;
+      }
+
+      // 4. Trong nhóm áp dụng được: ưu tiên mã giảm được nhiều tiền hơn lên đầu
+      if (metaA.isEligible && metaB.isEligible && metaB.discount !== metaA.discount) {
+        return metaB.discount - metaA.discount;
+      }
+
       return 0;
     });
-  }, [allActiveVouchers, savedVoucherCodes]);
+  }, [allActiveVouchers, savedVoucherCodes, voucherApplicabilityMap]);
 
   useEffect(() => {
     const syncSavedVouchers = () => setSavedVoucherCodes(getSavedVoucherCodes());
@@ -134,11 +178,15 @@ export const VoucherDropdownSelector = ({
     return availableVouchers;
   }, [activeCategoryTab, availableVouchers, shippingVouchersList, orderVouchersList]);
 
-  const applyVoucherPayload = (voucher) => {
+  const applyVoucherPayload = (voucher, precalculatedDiscount = null) => {
     const isShip = isShippingVoucher(voucher);
-    const discount = isShip
-      ? calculateShippingDiscount(voucher, shippingFee)
-      : calculateVoucherDiscount(voucher, subtotal);
+    const applicability = checkVoucherApplicability(voucher, items, subtotal, shippingFee);
+    const discount =
+      precalculatedDiscount != null
+        ? precalculatedDiscount
+        : isShip
+          ? calculateShippingDiscount(voucher, shippingFee)
+          : applicability.discount;
 
     const payload = {
       code: voucher.code,
@@ -152,7 +200,11 @@ export const VoucherDropdownSelector = ({
       description: voucher.description || voucher.title,
       type: voucher.type || 'fixed',
       isShipping: isShip,
-      scope: voucher.scope || (isShip ? 'SHIPPING' : 'GLOBAL'),
+      scope: applicability.scope || voucher.scope || (isShip ? 'SHIPPING' : 'GLOBAL'),
+      sellerId: voucher.sellerId || null,
+      storeId: voucher.storeId || null,
+      eligibleAmount: applicability.eligibleAmount,
+      applicableProductIds: applicability.applicableProductIds || [],
     };
 
     if (isShip) {
@@ -212,11 +264,12 @@ export const VoucherDropdownSelector = ({
   };
 
   const handleSelectVoucherFromList = (voucher) => {
-    if (voucher.minOrder && subtotal < voucher.minOrder) {
-      setVoucherError(`Giá trị đơn hàng tối thiểu để áp dụng mã này là ${formatVND(voucher.minOrder)}`);
+    const applicability = checkVoucherApplicability(voucher, items, subtotal, shippingFee);
+    if (!applicability.isApplicable) {
+      setVoucherError(applicability.reason || `Giá trị đơn hàng chưa đủ điều kiện để áp dụng mã này`);
       return;
     }
-    applyVoucherPayload(voucher);
+    applyVoucherPayload(voucher, applicability.discount);
   };
 
   const handleManualApply = async (e) => {
@@ -242,11 +295,12 @@ export const VoucherDropdownSelector = ({
     }
 
     if (matched) {
-      if (matched.minOrder && subtotal < matched.minOrder) {
-        setVoucherError(`Giá trị đơn hàng tối thiểu để áp dụng mã này là ${formatVND(matched.minOrder)}`);
+      const applicability = checkVoucherApplicability(matched, items, subtotal, shippingFee);
+      if (!applicability.isApplicable) {
+        setVoucherError(applicability.reason || 'Mã giảm giá không đủ điều kiện áp dụng cho đơn hàng này.');
         return;
       }
-      applyVoucherPayload(matched);
+      applyVoucherPayload(matched, applicability.discount);
       return;
     }
 
@@ -402,11 +456,18 @@ export const VoucherDropdownSelector = ({
                 </div>
               ) : (
                 displayedVouchers.map((voucher) => {
-                  const isShip = isShippingVoucher(voucher);
-                  const isEligible = !voucher.minOrder || subtotal >= voucher.minOrder;
-                  const isCurrentApplied = isShip
-                    ? effectiveShippingVoucher?.code === voucher.code
-                    : effectiveOrderVoucher?.code === voucher.code;
+                  const meta = voucherApplicabilityMap.get(voucher.id || voucher.code);
+                  const isShip = meta ? meta.isShip : isShippingVoucher(voucher);
+                  const applicability = meta
+                    ? meta.applicability
+                    : checkVoucherApplicability(voucher, items, subtotal, shippingFee);
+                  const isEligible = applicability.isApplicable;
+                  const ineligibilityReason = applicability.reason;
+                  const isCurrentApplied = meta
+                    ? meta.isCurrentApplied
+                    : isShip
+                      ? effectiveShippingVoucher?.code === voucher.code
+                      : effectiveOrderVoucher?.code === voucher.code;
 
                   return (
                     <div
@@ -430,7 +491,7 @@ export const VoucherDropdownSelector = ({
                         <span className="material-symbols-outlined text-white text-[18px] mb-0.5">
                           {isShip ? 'local_shipping' : 'sell'}
                         </span>
-                        <span className="text-[10px] font-black tracking-wider uppercase leading-tight">
+                        <span className="text-[10px] font-black tracking-wider uppercase leading-tight truncate max-w-full px-1" title={isShip ? 'FREESHIP' : voucher.brand || 'NEXUS'}>
                           {isShip ? 'FREESHIP' : voucher.brand || 'NEXUS'}
                         </span>
                         <span className="text-[8px] tracking-widest uppercase opacity-90">
@@ -504,6 +565,12 @@ export const VoucherDropdownSelector = ({
                           <div className="text-[11px] text-[#71717A] mt-0.5">
                             {voucher.subtitle}
                           </div>
+                          {!isEligible && ineligibilityReason && (
+                            <div className="text-[10px] text-rose-600 font-semibold flex items-center gap-1 mt-1">
+                              <span className="material-symbols-outlined text-[13px] text-rose-500 shrink-0">info</span>
+                              <span>{ineligibilityReason}</span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-1 border-t border-neutral-100 mt-0.5">
@@ -531,11 +598,12 @@ export const VoucherDropdownSelector = ({
                               type="button"
                               onClick={() => handleSelectVoucherFromList(voucher)}
                               disabled={!isEligible}
-                              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                              title={!isEligible ? ineligibilityReason : 'Áp dụng mã giảm giá'}
+                              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                                 isEligible
                                   ? isShip
-                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs hover:shadow-xs active:scale-95'
-                                    : 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95'
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer'
+                                    : 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer'
                                   : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
                               }`}
                             >

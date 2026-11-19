@@ -1,5 +1,21 @@
 import { useState } from 'react'
 import { SYSTEM_PERMISSION_MODULES } from '../../../constants/adminRoles'
+import { Select } from '../../ui/select'
+
+const CREATE_ROLE_SCOPE_OPTIONS = [
+  { value: 'admin', label: 'Quản Trị Hệ Thống' },
+  { value: 'commercial', label: 'Thương Mại & Mua Bán' },
+  { value: 'operations', label: 'Vận Hành & Trọng Tài' },
+]
+
+const CREATE_ROLE_COLOR_OPTIONS = [
+  { value: 'purple', label: 'Tím (Cốt lõi / Admin)' },
+  { value: 'blue', label: 'Xanh Dương (Thương mại)' },
+  { value: 'emerald', label: 'Xanh Lá (Khách hàng)' },
+  { value: 'amber', label: 'Hổ Phách (Vận hành)' },
+  { value: 'teal', label: 'Xanh Mòng Két (Tuân thủ)' },
+  { value: 'orange', label: 'Cam (Thương hiệu Nexus)' },
+]
 
 export default function CreateRoleModal({
   isOpen,
@@ -119,7 +135,13 @@ export default function CreateRoleModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 font-['Nimbus_Sans',sans-serif]"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEditing ? 'Chỉnh Sửa Vai Trò & Đặc Quyền' : 'Tạo Vai Trò Phân Quyền Mới'}
+    >
       <div className="w-full max-w-2xl bg-white rounded-2xl border border-[#E5E2DA] shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in duration-150">
         {/* Header */}
         <div className="px-6 py-5 border-b border-[#E5E2DA] flex items-center justify-between bg-[#FAF9F5]">
@@ -194,25 +216,26 @@ export default function CreateRoleModal({
           {/* Row 2: Scope, Badge Label & Color */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
+              <label htmlFor="create-role-scope" className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
                 Phạm Vi Truy Cập
               </label>
-              <select
+              <Select
+                id="create-role-scope"
+                ariaLabel="Phạm Vi Truy Cập"
+                size="sm"
+                searchable={false}
                 value={formData.scope}
-                onChange={(e) => handleInputChange('scope', e.target.value)}
-                className="w-full h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] cursor-pointer"
-              >
-                <option value="admin">Quản Trị Hệ Thống</option>
-                <option value="commercial">Thương Mại &amp; Mua Bán</option>
-                <option value="operations">Vận Hành &amp; Trọng Tài</option>
-              </select>
+                onValueChange={(val) => handleInputChange('scope', val)}
+                options={CREATE_ROLE_SCOPE_OPTIONS}
+              />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
+              <label htmlFor="create-role-badge" className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
                 Nhãn Phân Cấp
               </label>
               <input
+                id="create-role-badge"
                 type="text"
                 placeholder="VD: VAN_HANH"
                 value={formData.badgeType}
@@ -222,21 +245,18 @@ export default function CreateRoleModal({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
+              <label htmlFor="create-role-color" className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-1.5">
                 Màu Sắc Đại Diện
               </label>
-              <select
+              <Select
+                id="create-role-color"
+                ariaLabel="Màu Sắc Đại Diện"
+                size="sm"
+                searchable={false}
                 value={formData.badgeColor}
-                onChange={(e) => handleInputChange('badgeColor', e.target.value)}
-                className="w-full h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] cursor-pointer"
-              >
-                <option value="purple">Tím (Cốt lõi / Admin)</option>
-                <option value="blue">Xanh Dương (Thương mại)</option>
-                <option value="emerald">Xanh Lá (Khách hàng)</option>
-                <option value="amber">Hổ Phách (Vận hành)</option>
-                <option value="teal">Xanh Mòng Két (Tuân thủ)</option>
-                <option value="orange">Cam (Thương hiệu Nexus)</option>
-              </select>
+                onValueChange={(val) => handleInputChange('badgeColor', val)}
+                options={CREATE_ROLE_COLOR_OPTIONS}
+              />
             </div>
           </div>
 

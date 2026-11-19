@@ -66,4 +66,8 @@ public interface AuctionRepository {
     default List<Auction> findAllByIds(Collection<UUID> ids) {
         return List.of();
     }
+
+    default List<Auction> findActiveWinningByBidderExcluding(UUID bidderId, UUID excludeAuctionId) {
+        return List.of();
+    }
 }

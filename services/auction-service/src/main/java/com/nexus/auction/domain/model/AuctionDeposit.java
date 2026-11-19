@@ -56,6 +56,27 @@ public class AuctionDeposit {
         );
     }
 
+    public static AuctionDeposit createWithId(
+            UUID id,
+            UUID auctionId,
+            UUID bidderId,
+            BigDecimal amount,
+            UUID walletTxId,
+            Instant now
+    ) {
+        Instant timestamp = now != null ? now : Instant.now();
+        return new AuctionDeposit(
+                id != null ? id : UUID.randomUUID(),
+                auctionId,
+                bidderId,
+                amount,
+                AuctionDepositStatus.HELD,
+                walletTxId,
+                timestamp,
+                timestamp
+        );
+    }
+
     public void markRefunded(Instant now) {
         this.status = AuctionDepositStatus.REFUNDED;
         this.updatedAt = now != null ? now : Instant.now();
@@ -63,6 +84,11 @@ public class AuctionDeposit {
 
     public void markForfeited(Instant now) {
         this.status = AuctionDepositStatus.FORFEITED;
+        this.updatedAt = now != null ? now : Instant.now();
+    }
+
+    public void markSettled(Instant now) {
+        this.status = AuctionDepositStatus.SETTLED;
         this.updatedAt = now != null ? now : Instant.now();
     }
 
