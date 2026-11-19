@@ -607,6 +607,11 @@ export function normalizeOrderDetail(data, fallbackId) {
   const orderTypeLabel = isAuctionOrder ? 'Đấu giá thắng' : 'Mua trực tiếp'
   const canCancel = canBuyerCancelOrder(status, statusLockedByAdmin)
 
+  const auctionDepositAmount = toNumber(data.auctionDepositAmount ?? data.auction_deposit_amount)
+  const rawPaymentMethod = String(
+    data.paymentMethod || data.payment_method || data.payment?.method || 'COD'
+  ).toUpperCase()
+
   const financials = {
     itemSubtotal: toNumber(data.subtotal),
     shippingTitle:
@@ -617,10 +622,13 @@ export function normalizeOrderDetail(data, fallbackId) {
     escrowFee: 0,
     taxes: toNumber(data.taxAmount ?? data.tax_amount),
     memberCredit: -toNumber(data.discountAmount ?? data.discount_amount),
+    auctionDepositAmount,
     paymentMethod:
-      data.paymentMethod === 'VNPAY'
-        ? 'Cổng VNPAY (ATM/QR/Visa)'
-        : 'Tiền mặt khi nhận hàng (COD)',
+      rawPaymentMethod === 'WALLET'
+        ? 'Ví NEXUS'
+        : rawPaymentMethod === 'VNPAY'
+          ? 'Cổng VNPAY (ATM/QR/Visa)'
+          : 'Tiền mặt khi nhận hàng (COD)',
     totalSettled: toNumber(data.totalAmount ?? data.total_amount),
   }
 
@@ -719,6 +727,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     discountAmount: toNumber(data.discountAmount ?? data.discount_amount),
     taxAmount: toNumber(data.taxAmount ?? data.tax_amount),
     totalAmount: toNumber(data.totalAmount ?? data.total_amount),
+    auctionDepositAmount,
     shippingAddress: recipientAddress,
     destination,
     receiver: {
@@ -982,6 +991,20 @@ export async function cancelOrder(orderId, reason = 'Cancelled by buyer') {
   const res = await request(`/orders/${cleanId}/cancel`, {
     method: 'PATCH',
     body: JSON.stringify({ reason }),
+  })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
+}
+
+/**
+ * Pay a PENDING_PAYMENT order using buyer's NEXUS Wallet (settling held auction deposit when applicable).
+ * Endpoint: POST /api/v1/orders/:orderId/pay-wallet
+ */
+export async function payOrderWithWallet(orderId) {
+  if (!orderId) throw new Error('Order ID is required')
+  const cleanId = String(orderId).replace(/^#/, '')
+  const res = await request(`/orders/${cleanId}/pay-wallet`, {
+    method: 'POST',
   })
   const data = res?.data || res
   return normalizeOrderDetail(data, cleanId)

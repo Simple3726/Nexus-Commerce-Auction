@@ -1417,4 +1417,59 @@ class OrderApplicationServiceTest {
         assertThat(res.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
         assertThat(res.paymentUrl()).isEqualTo("https://sandbox.vnpayment.vn/pay?ref=auc");
     }
+
+    @Test
+    @DisplayName("payOrderWithWallet settles held 10% deposit and debits remaining balance atomically")
+    void payOrderWithWallet_auctionOrderWithHeldDeposit_settlesAndDebitsRemaining() {
+        UUID orderId = UUID.randomUUID();
+        UUID auctionId = UUID.randomUUID();
+        Order auctionOrder = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-AUC-3500")
+                .userId(buyerId)
+                .auctionId(auctionId)
+                .source("AUCTION")
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .totalAmount(new BigDecimal("3500000"))
+                .build();
+
+        var depositClient = mock(com.nexus.commerce.application.port.out.AuctionDepositClientPort.class);
+        var outboxRepo = mock(com.nexus.commerce.domain.repository.OutboxEventRepository.class);
+        service.setAuctionDepositClientPort(depositClient);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "outboxEventRepository", outboxRepo);
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(auctionOrder));
+        when(depositClient.getHeldDepositAmount(auctionId, buyerId)).thenReturn(new BigDecimal("300000"));
+        when(userWalletClientPort.settleAndDebitBuyer(
+                eq(buyerId),
+                eq(new BigDecimal("3500000")),
+                eq(new BigDecimal("300000")),
+                eq("ORD-AUC-3500"),
+                anyString()
+        )).thenReturn(new WalletEscrowResult(
+                UUID.randomUUID(), UUID.randomUUID(), buyerId, "BUYER",
+                "SETTLE_AND_DEBIT_BUYER", "ORD-AUC-3500", "ORDER_PAYMENT",
+                new BigDecimal("3500000"), new BigDecimal("3500000"), BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, "COMPLETED", false, Instant.now()
+        ));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse res = service.payOrderWithWallet(buyerId, orderId.toString());
+
+        assertThat(res.status()).isEqualTo(OrderStatus.PAID);
+        verify(userWalletClientPort).settleAndDebitBuyer(
+                eq(buyerId),
+                eq(new BigDecimal("3500000")),
+                eq(new BigDecimal("300000")),
+                eq("ORD-AUC-3500"),
+                anyString()
+        );
+        verify(userWalletClientPort, never()).debitBuyer(any(), any(), any(), any());
+
+        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxRepo).save(outboxCaptor.capture());
+        assertThat(outboxCaptor.getValue().getEventType()).isEqualTo("order.paid.v1");
+        assertThat(outboxCaptor.getValue().getPayload()).contains("\"depositSettled\":true");
+    }
 }

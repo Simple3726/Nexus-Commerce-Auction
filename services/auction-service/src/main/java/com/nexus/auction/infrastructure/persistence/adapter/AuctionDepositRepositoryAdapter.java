@@ -42,8 +42,25 @@ public class AuctionDepositRepositoryAdapter implements AuctionDepositRepository
     }
 
     @Override
+    public List<AuctionDeposit> findByBidderIdAndStatus(UUID bidderId, AuctionDepositStatus status) {
+        if (bidderId == null || status == null) {
+            return List.of();
+        }
+        return jpa.findByBidderIdAndStatus(bidderId, status).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public boolean hasHeldDeposit(UUID auctionId, UUID bidderId) {
         return jpa.existsByAuctionIdAndBidderIdAndStatus(auctionId, bidderId, AuctionDepositStatus.HELD);
+    }
+
+    @Override
+    public void deleteById(UUID depositId) {
+        if (depositId == null) {
+            return;
+        }
+        jpa.deleteById(depositId);
+        jpa.flush();
     }
 
     private AuctionDepositEntity toEntity(AuctionDeposit d) {

@@ -110,6 +110,8 @@ class SellerAuctionServiceTest {
         assertEquals("Rolex Submariner", response.productName());
         assertEquals(AuctionStatus.SCHEDULED, response.status());
         assertEquals("RES-001", response.reservationId());
+        assertTrue(response.depositRequired());
+        assertEquals(new BigDecimal("1000000"), response.depositAmount());
 
         verify(eventPublisher).publish(eq("Auction"), any(), eq(AuctionCreated.TYPE), any(AuctionCreated.class));
     }

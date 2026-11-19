@@ -6,7 +6,6 @@ import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer'
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
 import { Badge, Button, Tabs, TabsList, TabsTrigger } from '../../components/ui';
 import {
-  depositAuction,
   getAuctionBids,
   getAuctionDetail,
   getAuctionSettlement,
@@ -15,6 +14,7 @@ import {
   normalizeBid,
   placeBid,
 } from '../../api/auction';
+import { getWalletByType, initiateTopUp } from '../../api/wallet';
 import { getAccessToken, getRefreshToken } from '../../api/client';
 import { ensureAuctionOrder } from '../../api/orders';
 import { getProductById, getProductSellerInfo } from '../../api/catalog';
@@ -174,8 +174,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [myBidSize, setMyBidSize] = useState(BID_PAGE_STEP);
   const [isLoadingMyBids, setIsLoadingMyBids] = useState(false);
   const [myBidsError, setMyBidsError] = useState(null);
-  const [isDepositing, setIsDepositing] = useState(false);
-  const [depositError, setDepositError] = useState(null);
+  const [walletBalance, setWalletBalance] = useState(null);
+  const [walletShortfall, setWalletShortfall] = useState(null);
+  const [isToppingUp, setIsToppingUp] = useState(false);
   const mainContentRef = useRef(null);
   const specsSectionRef = useRef(null);
   const scrollAnimRafRef = useRef(null);
@@ -689,6 +690,35 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     [auction, dispatch, isOpeningWonOrder, settlement]
   );
 
+  const refreshWalletBalance = useCallback(async () => {
+    if (!getAccessToken() || isTestEnvironment()) return;
+    try {
+      const wallet = await getWalletByType('BUYER');
+      if (wallet && typeof wallet.availableBalance === 'number') {
+        setWalletBalance(wallet);
+      }
+    } catch {
+      // Keep room resilient if wallet balance endpoint temporarily fails
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!getAccessToken() || isTestEnvironment()) return undefined;
+    let active = true;
+    getWalletByType('BUYER')
+      .then((wallet) => {
+        if (active && wallet && typeof wallet.availableBalance === 'number') {
+          setWalletBalance(wallet);
+        }
+      })
+      .catch(() => {
+        // Keep room resilient if wallet balance endpoint temporarily fails
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Handle Placing a new Bid (Authenticated API: Cần JWT)
   const handlePlaceBid = async (amount) => {
     if (!auction) return;
@@ -704,6 +734,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     }
     setIsPlacingBid(true);
     setBidError(null);
+    setWalletShortfall(null);
     setSuccessFeedback(null);
 
     try {
@@ -722,15 +753,31 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         setTimeout(() => setSuccessFeedback(null), 5000);
       }
     } catch (err) {
-      setBidError(err.message || 'Không thể đặt giá thầu. Vui lòng thử lại.');
+      const msg = err?.message || 'Không thể đặt giá thầu. Vui lòng thử lại.';
+      setBidError(msg);
+      if (
+        err?.code === 'AUC_031' ||
+        /AUC_031|INSUFFICIENT_WALLET_BALANCE|số dư/i.test(String(msg))
+      ) {
+        const currentAvail =
+          walletBalance && typeof walletBalance.availableBalance === 'number'
+            ? walletBalance.availableBalance
+            : 0;
+        const suggestedShortfall = Math.max(10000, Number(amount || 0) - currentAvail);
+        setWalletShortfall({
+          shortfall: suggestedShortfall,
+          message: msg,
+        });
+      }
     } finally {
       setIsPlacingBid(false);
       // Đồng bộ ngay giá/sổ cái/thời gian gia hạn từ server thay vì tự dựng dữ liệu cục bộ
       refresh();
+      refreshWalletBalance();
     }
   };
 
-  const handleDeposit = async () => {
+  const handleQuickTopUp = async (shortfallAmount = 0) => {
     if (!auction) return;
     const token = getAccessToken();
     if (!token) {
@@ -742,23 +789,46 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       }
       return;
     }
-    setIsDepositing(true);
-    setDepositError(null);
+
+    const currentPath =
+      typeof window !== 'undefined' && window.location?.pathname?.startsWith('/auctions/')
+        ? window.location.pathname
+        : `/auctions/${auction.id}`;
     try {
-      await depositAuction(auction.id);
-      setAuction((prev) => (prev ? { ...prev, myDepositStatus: 'HELD' } : prev));
-      setSuccessFeedback('Ký quỹ đặt cọc thành công! Bạn đã đủ điều kiện tham gia đấu giá.');
-      setTimeout(() => setSuccessFeedback(null), 5000);
-      refresh();
-    } catch (err) {
-      const msg = err.message || '';
-      if (msg.includes('insufficient') || msg.includes('số dư') || msg.includes('DEPOSIT_FAILED')) {
-        setDepositError('Số dư ví của bạn không đủ để đặt cọc. Vui lòng nạp thêm tiền vào ví.');
-      } else {
-        setDepositError(msg || 'Không thể đặt cọc. Vui lòng kiểm tra lại ví cá nhân.');
+      sessionStorage.setItem(
+        'nexus_return_to_auction',
+        JSON.stringify({
+          path: currentPath,
+          auctionId: auction.id,
+          title: auction.title || '',
+        })
+      );
+    } catch {
+      // ignore sessionStorage failure
+    }
+
+    const rawAmount = Number(shortfallAmount) || 0;
+    if (rawAmount <= 0) {
+      handleNavigate('/wallet?tab=topup');
+      return;
+    }
+
+    const topUpAmount = Math.max(10000, Math.ceil(rawAmount / 1000) * 1000);
+    setIsToppingUp(true);
+    try {
+      const res = await initiateTopUp({
+        amount: topUpAmount,
+        walletType: 'BUYER',
+      });
+      if (res?.paymentUrl) {
+        window.location.assign(res.paymentUrl);
+        return;
       }
+      handleNavigate('/wallet?tab=topup');
+    } catch {
+      handleNavigate('/wallet?tab=topup');
     } finally {
-      setIsDepositing(false);
+      setIsToppingUp(false);
     }
   };
 
@@ -1034,12 +1104,14 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                     auction={auction}
                     onPlaceBid={handlePlaceBid}
                     onBuyNow={handleBuyNow}
-                    onDeposit={handleDeposit}
                     isPlacingBid={isPlacingBid}
-                    isDepositing={isDepositing}
-                    depositError={depositError}
                     error={bidError}
                     successFeedback={successFeedback}
+                    walletBalance={walletBalance}
+                    walletShortfall={walletShortfall}
+                    onQuickTopUp={handleQuickTopUp}
+                    isToppingUp={isToppingUp}
+                    onClearShortfall={() => setWalletShortfall(null)}
                     transparent
                   />
 

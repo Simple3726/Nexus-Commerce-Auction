@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
 import com.nexus.commerce.application.dto.WebhookVerificationResult;
+import com.nexus.commerce.application.port.out.AuctionDepositClientPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.application.port.out.PaymentGatewayStrategy;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
@@ -16,6 +17,7 @@ import com.nexus.commerce.infrastructure.gateway.PaymentGatewayFactory;
 import com.nexus.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +40,13 @@ public class PaymentApplicationService {
     private final FulfillmentClientPort fulfillmentClientPort;
     private final ObjectMapper objectMapper;
 
+    @Autowired(required = false)
+    private AuctionDepositClientPort auctionDepositClientPort;
+
+    public void setAuctionDepositClientPort(AuctionDepositClientPort auctionDepositClientPort) {
+        this.auctionDepositClientPort = auctionDepositClientPort;
+    }
+
     /**
      * Khởi tạo Payment Attempt và Payment Session qua Payment Gateway cho một đơn hàng.
      */
@@ -55,6 +64,7 @@ public class PaymentApplicationService {
 
         PaymentProvider provider = PaymentProvider.VNPAY;
         PaymentGatewayStrategy strategy = paymentGatewayFactory.getGateway(provider);
+        BigDecimal payableAmount = resolveGatewayPayableAmount(order);
 
         // Kiểm tra attempt trước đó (nếu có)
         Optional<Payment> latestPaymentOpt = paymentRepository.findLatestByOrderId(order.getOrderId());
@@ -65,7 +75,8 @@ public class PaymentApplicationService {
             }
             if (latest.getStatus() == PaymentStatus.PENDING
                     && latest.getExpiresAt() != null
-                    && latest.getExpiresAt().isAfter(Instant.now())) {
+                    && latest.getExpiresAt().isAfter(Instant.now())
+                    && (latest.getAmount() == null || latest.getAmount().compareTo(payableAmount) == 0)) {
                 log.info("Reusing active payment attempt [{}] for order [{}]", latest.getAttemptNo(), order.getOrderNumber());
                 return strategy.createPaymentSession(latest, order.getOrderNumber(), clientIp);
             }
@@ -86,7 +97,7 @@ public class PaymentApplicationService {
                 .method(paymentMethod != null ? paymentMethod : "VNPAY")
                 .attemptNo(nextAttempt)
                 .status(PaymentStatus.PENDING)
-                .amount(order.getTotalAmount())
+                .amount(payableAmount)
                 .currency(order.getCurrency() != null ? order.getCurrency() : "VND")
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
@@ -225,6 +236,19 @@ public class PaymentApplicationService {
             log.warn("Payment [{}] marked as FAILED with code [{}]", payment.getPaymentId(), verification.getResponseCode());
             return Map.of("RspCode", "00", "Message", "Confirm Success");
         }
+    }
+
+    private BigDecimal resolveGatewayPayableAmount(Order order) {
+        BigDecimal total = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
+        if (order.getAuctionId() == null || order.getUserId() == null || auctionDepositClientPort == null) {
+            return total;
+        }
+        BigDecimal held = auctionDepositClientPort.getHeldDepositAmount(order.getAuctionId(), order.getUserId());
+        if (held == null || held.compareTo(BigDecimal.ZERO) <= 0) {
+            return total;
+        }
+        BigDecimal remaining = total.subtract(held);
+        return remaining.compareTo(BigDecimal.ZERO) > 0 ? remaining : total;
     }
 
     private String toJson(Object obj) {

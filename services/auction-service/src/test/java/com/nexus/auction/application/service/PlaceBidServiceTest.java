@@ -5,17 +5,23 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.nexus.auction.application.dto.AuctionDepositResponse;
 import com.nexus.auction.application.dto.BidResult;
 import com.nexus.auction.application.dto.PlaceBidCommand;
+import com.nexus.auction.application.port.in.AuctionDepositUseCase;
+import com.nexus.auction.application.port.out.AuctionDepositRepository;
 import com.nexus.auction.application.port.out.AuctionRepository;
 import com.nexus.auction.application.port.out.BidRepository;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.HighestBidCache;
+import com.nexus.auction.application.port.out.WalletBalancePort;
 import com.nexus.auction.domain.event.AuctionExtended;
 import com.nexus.auction.domain.event.BidOutbid;
 import com.nexus.auction.domain.event.BidPlaced;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.Auction;
+import com.nexus.auction.domain.model.AuctionDeposit;
+import com.nexus.auction.domain.model.AuctionDepositStatus;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.Bid;
 import com.nexus.auction.domain.model.BidStatus;
@@ -370,5 +376,214 @@ class PlaceBidServiceTest {
         String tooLong = "x".repeat(101);
         PlaceBidCommand longKey = new PlaceBidCommand(auctionId, bidderId, new BigDecimal("100"), tooLong);
         assertThrows(BusinessException.class, () -> placeBidService.placeBid(longKey));
+    }
+
+    @Test
+    void walletCheck_firstBidWithSufficientBalance_autoDepositsAndSucceeds() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+
+        WalletBalancePort walletBalancePort = mock(WalletBalancePort.class);
+        AuctionDepositRepository depositRepository = mock(AuctionDepositRepository.class);
+        AuctionDepositUseCase depositService = mock(AuctionDepositUseCase.class);
+        PlaceBidTxExecutor txExecutor = mock(PlaceBidTxExecutor.class);
+
+        PlaceBidService svc = new PlaceBidService(
+                auctionRepository, bidRepository, txExecutor, clock, true,
+                walletBalancePort, depositRepository, depositService
+        );
+
+        Auction activeAuction = new Auction(
+                auctionId, sellerId, AuctionStatus.ACTIVE,
+                new BigDecimal("3000000"), new BigDecimal("100000"), new BigDecimal("3000000"),
+                null, now.minusSeconds(60), now.plusSeconds(3600), 0,
+                null, null, true, new BigDecimal("300000")
+        );
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, bidderId, "idem-w1")).thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(activeAuction));
+        when(depositRepository.findByBidderIdAndStatus(bidderId, AuctionDepositStatus.HELD)).thenReturn(List.of());
+        when(auctionRepository.findActiveWinningByBidderExcluding(bidderId, auctionId)).thenReturn(List.of());
+        when(walletBalancePort.getBuyerBalance(bidderId)).thenReturn(new WalletBalancePort.WalletBalanceSnapshot(
+                new BigDecimal("3100000"), BigDecimal.ZERO, new BigDecimal("3100000"), "ACTIVE"
+        ));
+        when(depositService.placeDeposit(bidderId, auctionId)).thenReturn(new AuctionDepositResponse(
+                UUID.randomUUID(), auctionId, bidderId, new BigDecimal("300000"),
+                AuctionDepositStatus.HELD, UUID.randomUUID(), now
+        ));
+        BidResult expected = new BidResult(UUID.randomUUID(), auctionId, new BigDecimal("3100000"), new BigDecimal("3100000"), now);
+        when(txExecutor.executeBidAttempt(any(), eq(now), eq(true))).thenReturn(expected);
+
+        BidResult result = svc.placeBid(new PlaceBidCommand(auctionId, bidderId, new BigDecimal("3100000"), "idem-w1"));
+
+        assertEquals(expected.bidId(), result.bidId());
+        verify(depositService).placeDeposit(bidderId, auctionId);
+        verify(depositService, never()).rollbackDepositOnFailedBid(any(), any());
+    }
+
+    @Test
+    void walletCheck_insufficientAvailableBalance_rejectsWithoutHoldingDeposit() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+
+        WalletBalancePort walletBalancePort = mock(WalletBalancePort.class);
+        AuctionDepositRepository depositRepository = mock(AuctionDepositRepository.class);
+        AuctionDepositUseCase depositService = mock(AuctionDepositUseCase.class);
+        PlaceBidTxExecutor txExecutor = mock(PlaceBidTxExecutor.class);
+
+        PlaceBidService svc = new PlaceBidService(
+                auctionRepository, bidRepository, txExecutor, clock, true,
+                walletBalancePort, depositRepository, depositService
+        );
+
+        Auction activeAuction = new Auction(
+                auctionId, sellerId, AuctionStatus.ACTIVE,
+                new BigDecimal("3000000"), new BigDecimal("100000"), new BigDecimal("3000000"),
+                null, now.minusSeconds(60), now.plusSeconds(3600), 0,
+                null, null, true, new BigDecimal("300000")
+        );
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, bidderId, "idem-low-w")).thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(activeAuction));
+        when(depositRepository.findByBidderIdAndStatus(bidderId, AuctionDepositStatus.HELD)).thenReturn(List.of());
+        when(auctionRepository.findActiveWinningByBidderExcluding(bidderId, auctionId)).thenReturn(List.of());
+        when(walletBalancePort.getBuyerBalance(bidderId)).thenReturn(new WalletBalancePort.WalletBalanceSnapshot(
+                new BigDecimal("2500000"), BigDecimal.ZERO, new BigDecimal("2500000"), "ACTIVE"
+        ));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> svc.placeBid(new PlaceBidCommand(auctionId, bidderId, new BigDecimal("3100000"), "idem-low-w")));
+
+        assertEquals(AuctionErrorCode.INSUFFICIENT_WALLET_BALANCE, ex.getErrorCode());
+        verify(depositService, never()).placeDeposit(any(), any());
+        verifyNoInteractions(txExecutor);
+    }
+
+    @Test
+    void walletCheck_smartExposureAcrossOtherWinningAuctions_blocksOvercommittedBidder() {
+        UUID auctionId = UUID.randomUUID();
+        UUID otherAuctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+
+        WalletBalancePort walletBalancePort = mock(WalletBalancePort.class);
+        AuctionDepositRepository depositRepository = mock(AuctionDepositRepository.class);
+        AuctionDepositUseCase depositService = mock(AuctionDepositUseCase.class);
+        PlaceBidTxExecutor txExecutor = mock(PlaceBidTxExecutor.class);
+
+        PlaceBidService svc = new PlaceBidService(
+                auctionRepository, bidRepository, txExecutor, clock, true,
+                walletBalancePort, depositRepository, depositService
+        );
+
+        Auction targetAuction = new Auction(
+                auctionId, sellerId, AuctionStatus.ACTIVE,
+                new BigDecimal("3000000"), new BigDecimal("100000"), new BigDecimal("3000000"),
+                null, now.minusSeconds(60), now.plusSeconds(3600), 0,
+                null, null, true, new BigDecimal("300000")
+        );
+        Auction otherWinningAuction = new Auction(
+                otherAuctionId, sellerId, AuctionStatus.ACTIVE,
+                new BigDecimal("2000000"), new BigDecimal("100000"), new BigDecimal("2000000"),
+                bidderId, now.minusSeconds(120), now.plusSeconds(3600), 1,
+                null, null, true, new BigDecimal("200000")
+        );
+        AuctionDeposit otherHeld = AuctionDeposit.create(otherAuctionId, bidderId, new BigDecimal("200000"), UUID.randomUUID(), now);
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, bidderId, "idem-multi")).thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(targetAuction));
+        when(depositRepository.findByBidderIdAndStatus(bidderId, AuctionDepositStatus.HELD)).thenReturn(List.of(otherHeld));
+        when(auctionRepository.findActiveWinningByBidderExcluding(bidderId, auctionId)).thenReturn(List.of(otherWinningAuction));
+        // Total needed = 3_100_000 (new) + (2_000_000 - 200_000) = 4_900_000; buyer only has 4_000_000 available
+        when(walletBalancePort.getBuyerBalance(bidderId)).thenReturn(new WalletBalancePort.WalletBalanceSnapshot(
+                new BigDecimal("4200000"), new BigDecimal("200000"), new BigDecimal("4000000"), "ACTIVE"
+        ));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> svc.placeBid(new PlaceBidCommand(auctionId, bidderId, new BigDecimal("3100000"), "idem-multi")));
+
+        assertEquals(AuctionErrorCode.INSUFFICIENT_WALLET_BALANCE, ex.getErrorCode());
+        verify(depositService, never()).placeDeposit(any(), any());
+    }
+
+    @Test
+    void walletCheck_whenBidExecutionFails_rollsBackAutoDeposit() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+
+        WalletBalancePort walletBalancePort = mock(WalletBalancePort.class);
+        AuctionDepositRepository depositRepository = mock(AuctionDepositRepository.class);
+        AuctionDepositUseCase depositService = mock(AuctionDepositUseCase.class);
+        PlaceBidTxExecutor txExecutor = mock(PlaceBidTxExecutor.class);
+
+        PlaceBidService svc = new PlaceBidService(
+                auctionRepository, bidRepository, txExecutor, clock, true,
+                walletBalancePort, depositRepository, depositService
+        );
+
+        Auction activeAuction = new Auction(
+                auctionId, sellerId, AuctionStatus.ACTIVE,
+                new BigDecimal("3000000"), new BigDecimal("100000"), new BigDecimal("3000000"),
+                null, now.minusSeconds(60), now.plusSeconds(3600), 0,
+                null, null, true, new BigDecimal("300000")
+        );
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, bidderId, "idem-rb")).thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(activeAuction));
+        when(depositRepository.findByBidderIdAndStatus(bidderId, AuctionDepositStatus.HELD)).thenReturn(List.of());
+        when(auctionRepository.findActiveWinningByBidderExcluding(bidderId, auctionId)).thenReturn(List.of());
+        when(walletBalancePort.getBuyerBalance(bidderId)).thenReturn(new WalletBalancePort.WalletBalanceSnapshot(
+                new BigDecimal("4000000"), BigDecimal.ZERO, new BigDecimal("4000000"), "ACTIVE"
+        ));
+        when(txExecutor.executeBidAttempt(any(), eq(now), eq(true)))
+                .thenThrow(new BusinessException(AuctionErrorCode.BID_TOO_LOW));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> svc.placeBid(new PlaceBidCommand(auctionId, bidderId, new BigDecimal("3100000"), "idem-rb")));
+
+        assertEquals(AuctionErrorCode.BID_TOO_LOW, ex.getErrorCode());
+        verify(depositService).placeDeposit(bidderId, auctionId);
+        verify(depositService).rollbackDepositOnFailedBid(auctionId, bidderId);
+    }
+
+    @Test
+    void walletCheck_whenBalanceServiceUnavailable_failsClosed() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+
+        WalletBalancePort walletBalancePort = mock(WalletBalancePort.class);
+        AuctionDepositRepository depositRepository = mock(AuctionDepositRepository.class);
+        AuctionDepositUseCase depositService = mock(AuctionDepositUseCase.class);
+        PlaceBidTxExecutor txExecutor = mock(PlaceBidTxExecutor.class);
+
+        PlaceBidService svc = new PlaceBidService(
+                auctionRepository, bidRepository, txExecutor, clock, true,
+                walletBalancePort, depositRepository, depositService
+        );
+
+        Auction activeAuction = new Auction(
+                auctionId, sellerId, AuctionStatus.ACTIVE,
+                new BigDecimal("3000000"), new BigDecimal("100000"), new BigDecimal("3000000"),
+                null, now.minusSeconds(60), now.plusSeconds(3600), 0,
+                null, null, true, new BigDecimal("300000")
+        );
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, bidderId, "idem-down")).thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(activeAuction));
+        when(depositRepository.findByBidderIdAndStatus(bidderId, AuctionDepositStatus.HELD)).thenReturn(List.of());
+        when(auctionRepository.findActiveWinningByBidderExcluding(bidderId, auctionId)).thenReturn(List.of());
+        when(walletBalancePort.getBuyerBalance(bidderId))
+                .thenThrow(new BusinessException(AuctionErrorCode.WALLET_VERIFICATION_UNAVAILABLE));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> svc.placeBid(new PlaceBidCommand(auctionId, bidderId, new BigDecimal("3100000"), "idem-down")));
+
+        assertEquals(AuctionErrorCode.WALLET_VERIFICATION_UNAVAILABLE, ex.getErrorCode());
+        verify(depositService, never()).placeDeposit(any(), any());
+        verifyNoInteractions(txExecutor);
     }
 }

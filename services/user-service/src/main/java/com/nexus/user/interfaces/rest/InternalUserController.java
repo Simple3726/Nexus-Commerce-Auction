@@ -6,6 +6,7 @@ import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.InternalUserAuthorizationResponse;
 import com.nexus.user.application.dto.WalletEscrowRequest;
 import com.nexus.user.application.dto.WalletEscrowResponse;
+import com.nexus.user.application.dto.WalletResponse;
 import com.nexus.user.application.service.ReputationService;
 import com.nexus.user.application.service.UserPermissionService;
 import com.nexus.user.application.service.WalletService;
@@ -87,8 +88,20 @@ public class InternalUserController {
         }
     }
 
+    @GetMapping("/wallets/{userId}/balance")
+    @Operation(summary = "Lookup internal user wallet balance", description = "Used by auction-service and commerce-service to verify available BUYER/SELLER wallet balance")
+    public ApiResponse<WalletResponse> getWalletBalance(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId,
+            @RequestParam(defaultValue = "BUYER") String type
+    ) {
+        verifyInternalToken(token);
+        WalletResponse response = walletService.getWalletByType(userId, type);
+        return ApiResponse.ok("Wallet balance fetched", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     @PostMapping("/wallets/escrow")
-    @Operation(summary = "Process internal wallet escrow operation", description = "Executes DEBIT_BUYER, HOLD_BUYER, RELEASE_HOLD, CREDIT_SELLER, or REFUND_BUYER idempotently")
+    @Operation(summary = "Process internal wallet escrow operation", description = "Executes DEBIT_BUYER, HOLD_BUYER, RELEASE_HOLD, SETTLE_HOLD, SETTLE_AND_DEBIT_BUYER, CREDIT_SELLER, or REFUND_BUYER idempotently")
     public ApiResponse<WalletEscrowResponse> processWalletEscrow(
             @RequestHeader(value = "X-Internal-Token", required = false) String token,
             @Valid @RequestBody WalletEscrowRequest request
