@@ -770,7 +770,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   if (isLoading) {
     return (
       <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans">
-        <CatalogHeader cartCount={2} />
+        <CatalogHeader />
         <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-20 flex-grow flex flex-col items-center justify-center text-center gap-4">
           <div className="w-12 h-12 rounded-full border-3 border-brand border-t-transparent animate-spin" />
           <p className="text-sm font-semibold text-secondary">Đang tải thông tin phòng đấu giá...</p>
@@ -783,7 +783,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   if (!auction) {
     return (
       <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans">
-        <CatalogHeader cartCount={2} />
+        <CatalogHeader />
         <main className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-20 flex-grow flex items-center justify-center">
           <div className="bg-surface-container-lowest border border-surface-container-high rounded-2xl p-8 sm:p-12 max-w-md w-full text-center space-y-4 shadow-2xs">
             <div className="w-16 h-16 rounded-full bg-surface-container flex items-center justify-center text-secondary mx-auto">
@@ -898,7 +898,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       className="bg-surface text-on-surface h-screen overflow-hidden flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed"
     >
       {/* 1. Top Navigation Bar */}
-      <CatalogHeader cartCount={2} />
+      <CatalogHeader />
 
       {/* 2. Main Live Auction Room Scrollable Canvas (animated smooth section glide below header) */}
       <main

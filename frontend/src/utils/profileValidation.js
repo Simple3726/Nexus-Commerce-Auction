@@ -99,11 +99,15 @@ export function validatePhone(phone, required = true) {
  * Validates Date of Birth (YYYY-MM-DD).
  * User must not be born in future and must be at least 13 years old.
  * @param {string} dobString - Format YYYY-MM-DD
+ * @param {boolean} required - Whether DOB is strictly required
  * @returns {string|null} Error message or null if valid
  */
-export function validateDob(dobString) {
+export function validateDob(dobString, required = true) {
   if (!dobString || String(dobString).trim() === '') {
-    return 'Date of birth is required.';
+    if (required) {
+      return 'Date of birth is required.';
+    }
+    return null;
   }
 
   const str = String(dobString).trim();
@@ -202,10 +206,10 @@ export function validatePersonalInfoForm(formData) {
   const emailError = validateEmail(formData.email);
   if (emailError) errors.email = emailError;
 
-  const phoneError = validatePhone(formData.phone, true);
+  const phoneError = validatePhone(formData.phone, false);
   if (phoneError) errors.phone = phoneError;
 
-  const dobError = validateDob(formData.dob);
+  const dobError = validateDob(formData.dob, true);
   if (dobError) errors.dob = dobError;
 
   const residenceError = validateResidences(formData.residences || formData.address);

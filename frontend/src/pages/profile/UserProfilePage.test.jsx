@@ -77,6 +77,18 @@ vi.mock('../../api/user', () => ({
     if (avatar && typeof avatar === 'string' && !avatar.includes('photo-1507003211169-0a1dd7228f2d')) return avatar;
     return `data:image/svg+xml;utf8,<svg>${name}</svg>`;
   },
+  isPickupAddress: (addr) => {
+    if (!addr) return false;
+    if (addr.addressType === 'PICKUP') return true;
+    const label = String(addr.label || addr.tag || '').toLowerCase();
+    return (
+      label.includes('kho') ||
+      label.includes('lấy hàng') ||
+      label.includes('lay hang') ||
+      label.includes('pickup') ||
+      label.includes('warehouse')
+    );
+  },
   getUserProfile: vi.fn().mockResolvedValue({
     success: true,
     data: testUserProfile,
@@ -159,4 +171,25 @@ describe('UserProfilePage', () => {
     expect(screen.queryByText(/Auctions & Store Purchases/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Bộ lọc đang áp dụng:')).not.toBeInTheDocument();
   }, 15000);
+
+  it('displays seller hub callout instead of register callout when user has an active store', async () => {
+    const { getUserProfile } = await import('../../api/user');
+    vi.mocked(getUserProfile).mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...testUserProfile,
+        storeName: 'Âm thanh Sài Gòn Vintage',
+        role: 'SELLER',
+      },
+    });
+
+    render(<UserProfilePage />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Gian hàng: Âm thanh Sài Gòn Vintage/i).length).toBeGreaterThanOrEqual(2);
+    });
+
+    expect(screen.getByText('Vào Kênh Người Bán')).toBeInTheDocument();
+    expect(screen.queryByText('Đăng ký mở shop ngay')).not.toBeInTheDocument();
+  });
 });

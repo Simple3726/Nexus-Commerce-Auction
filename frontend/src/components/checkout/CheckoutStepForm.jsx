@@ -5,6 +5,7 @@ import {
   persistAddressesToLocalProfile,
   getProfileShippingAddresses,
   getUserProfile,
+  isPickupAddress,
 } from '../../api/user';
 import { CheckoutAddAddressModal } from './CheckoutAddAddressModal';
 import { CheckoutSelectAddressModal } from './CheckoutSelectAddressModal';
@@ -134,6 +135,10 @@ export const CheckoutStepForm = ({
     }
     return [];
   });
+
+  const savedDeliveryAddresses = useMemo(() => {
+    return savedAddressesList.filter((a) => !isPickupAddress(a));
+  }, [savedAddressesList]);
 
   const onRefreshShippingRef = useRef(onRefreshShippingOptions);
   useEffect(() => {
@@ -346,7 +351,9 @@ export const CheckoutStepForm = ({
         const validMapped = mapped.filter((a) => !isMockAddress(a));
         setSavedAddressesList(validMapped);
         dispatch(setSavedAddressesCache(validMapped));
-        const primary = validMapped.find((a) => a.isDefault) || validMapped[0];
+        // Prioritize actual buyer delivery address over seller pickup warehouse
+        const deliveryList = validMapped.filter((a) => !isPickupAddress(a));
+        const primary = deliveryList.find((a) => a.isDefault) || deliveryList[0] || validMapped.find((a) => a.isDefault) || validMapped[0];
         if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current) || selectedAddressRef.current.id === 'addr-primary')) {
           handleSelectAddressRef.current?.(primary);
         }
@@ -356,7 +363,8 @@ export const CheckoutStepForm = ({
           if (fallback.length > 0) {
             setSavedAddressesList(fallback);
             dispatch(setSavedAddressesCache(fallback));
-            const primary = fallback.find((a) => a.isDefault) || fallback[0];
+            const deliveryFallback = fallback.filter((a) => !isPickupAddress(a));
+            const primary = deliveryFallback.find((a) => a.isDefault) || deliveryFallback[0] || fallback.find((a) => a.isDefault) || fallback[0];
             if (primary && (!selectedAddressRef.current || isMockAddress(selectedAddressRef.current))) {
               handleSelectAddressRef.current?.(primary);
             }
@@ -372,9 +380,16 @@ export const CheckoutStepForm = ({
 
   // Also auto-select default address on mount if savedAddressesList already populated from profile cache
   useEffect(() => {
+    const deliveryList = savedAddressesList.filter((a) => !isPickupAddress(a));
     if (isMockAddress(selectedAddress) && savedAddressesList.length > 0) {
-      const primary = savedAddressesList.find((a) => a.isDefault) || savedAddressesList[0];
+      const primary = deliveryList.find((a) => a.isDefault) || deliveryList[0] || savedAddressesList.find((a) => a.isDefault) || savedAddressesList[0];
       if (primary && !isMockAddress(primary)) {
+        handleSelectAddressRef.current?.(primary);
+      }
+    } else if (selectedAddress && isPickupAddress(selectedAddress) && deliveryList.length > 0) {
+      // Prioritize buyer shipping address over pickup warehouse address at checkout
+      const primary = deliveryList.find((a) => a.isDefault) || deliveryList[0];
+      if (primary) {
         handleSelectAddressRef.current?.(primary);
       }
     }
@@ -475,15 +490,11 @@ export const CheckoutStepForm = ({
 
   const effectiveShippingFee = Math.max(0, shippingFee - shippingFeeDiscount);
 
-  // Product/Order voucher discount (applies to subtotal)
+  // Product/Order voucher discount (applies to subtotal according to voucher scope: PLATFORM, SHOP, CATEGORY, PRODUCT)
   const globalDiscountAmount = useMemo(() => {
     if (!appliedOrderVoucher || subtotal <= 0) return 0;
-    if (appliedOrderVoucher.type === 'percentage') {
-      const raw = subtotal * (appliedOrderVoucher.rate || 0);
-      return appliedOrderVoucher.maxDiscount ? Math.min(raw, appliedOrderVoucher.maxDiscount, subtotal) : Math.min(raw, subtotal);
-    }
-    return Math.min(appliedOrderVoucher.discount ?? appliedOrderVoucher.amount ?? 0, subtotal);
-  }, [appliedOrderVoucher, subtotal]);
+    return calculateVoucherDiscount(appliedOrderVoucher, items, subtotal);
+  }, [appliedOrderVoucher, items, subtotal]);
 
   const storeVoucherDiscount = useMemo(() => {
     if (!appliedVouchersByStore || !Array.isArray(items) || items.length === 0 || subtotal <= 0) return 0;
@@ -709,28 +720,39 @@ export const CheckoutStepForm = ({
                     <span className="material-symbols-outlined text-[17px] text-[#E46E2E]">
                       bookmark
                     </span>
-                    <span>Địa chỉ đã lưu ({savedAddressesList.length})</span>
+                    <span>Địa chỉ đã lưu ({savedDeliveryAddresses.length > 0 ? savedDeliveryAddresses.length : savedAddressesList.length})</span>
                   </div>
                 </div>
 
                 {/* Outside Active Delivery Address Banner */}
                 {selectedAddress ? (
-                  <div className="p-4 rounded-xl border border-[#E46E2E] bg-[#FFF8F5] relative transition-all shadow-2xs">
+                  <div className={`p-4 rounded-xl border relative transition-all shadow-2xs ${
+                    isPickupAddress(selectedAddress)
+                      ? 'border-amber-400 bg-amber-50/50'
+                      : 'border-[#E46E2E] bg-[#FFF8F5]'
+                  }`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-bold text-[#222222]">
-                            {selectedAddress.tag || selectedAddress.label || 'Nhà riêng'}
+                            {selectedAddress.tag || selectedAddress.label || (isPickupAddress(selectedAddress) ? 'Kho hàng / Địa chỉ lấy hàng' : 'Nhà riêng')}
                           </span>
+                          {isPickupAddress(selectedAddress) ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                              <span className="material-symbols-outlined text-[13px]">warehouse</span>
+                              <span>Kho hàng / Địa chỉ lấy hàng (Shop)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                              <span className="material-symbols-outlined text-[13px]">home_pin</span>
+                              <span>Địa chỉ giao hàng đã chọn</span>
+                            </span>
+                          )}
                           {selectedAddress.isDefault && (
                             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
                               Mặc định
                             </span>
                           )}
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                            <span className="material-symbols-outlined text-[13px]">check_circle</span>
-                            <span>Địa chỉ giao hàng đã chọn</span>
-                          </span>
                         </div>
                         <p className="text-xs font-medium text-[#222222]">
                           {selectedAddress.fullName || selectedAddress.recipientName} • {selectedAddress.phone || selectedAddress.phoneNumber}
@@ -745,6 +767,23 @@ export const CheckoutStepForm = ({
                               .filter(Boolean)
                               .join(', ')}
                         </p>
+
+                        {isPickupAddress(selectedAddress) && (
+                          <div className="pt-1.5 flex items-center gap-2 text-[11px] text-amber-800 font-medium">
+                            <span className="material-symbols-outlined text-[14px]">info</span>
+                            <span>Lưu ý: Bạn đang dùng địa chỉ kho của shop để nhận hàng.</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingAddress(null);
+                                setIsAddModalOpen(true);
+                              }}
+                              className="text-[#E46E2E] font-bold hover:underline cursor-pointer ml-1"
+                            >
+                              + Thêm địa chỉ nhận hàng cá nhân
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       <button
@@ -1283,6 +1322,7 @@ export const CheckoutStepForm = ({
               {/* Voucher Promo Code Dropdown Selector */}
               <div className="pt-4 border-t border-[#E5E5E0] mb-5">
                 <VoucherDropdownSelector
+                  items={items}
                   subtotal={subtotal}
                   shippingFee={shippingFee}
                   appliedVoucher={appliedVoucher}
@@ -1341,6 +1381,8 @@ export const CheckoutStepForm = ({
         }}
         onEditAddress={handleOpenEditAddress}
         onDeleteAddress={handleDeleteAddress}
+        shippingOnly={true}
+        mode="checkout"
       />
 
       {/* Modal to add new or edit address directly to database (with Interactive Map Picker) */}
@@ -1355,6 +1397,8 @@ export const CheckoutStepForm = ({
         defaultPhone={addressForm.phone}
         defaultCity={addressForm.city}
         defaultAddressLine={addressForm.street}
+        shippingOnly={true}
+        mode="checkout"
       />
     </div>
   );
