@@ -9,7 +9,7 @@ function OrdersAttentionCard() {
 
   useEffect(() => {
     let isMounted = true
-    fetchSellerOrders()
+    fetchSellerOrders({ skipCatalogEnrichment: true })
       .then((res) => {
         if (isMounted && Array.isArray(res)) {
           setOrders(res)

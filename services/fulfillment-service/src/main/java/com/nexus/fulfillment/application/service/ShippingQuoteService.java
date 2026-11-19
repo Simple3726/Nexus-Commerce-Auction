@@ -1,6 +1,7 @@
 package com.nexus.fulfillment.application.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.ShippingDtos.Address;
 import com.nexus.fulfillment.application.dto.ShippingDtos.CarrierQuote;
 import com.nexus.fulfillment.application.dto.ShippingDtos.QuoteRequest;
@@ -78,7 +79,17 @@ public class ShippingQuoteService {
                     destination, request.items(), serviceType, false, null, null, request.orderValue(), null,
                     request.totalWeightGrams(), request.lengthCm(), request.widthCm(), request.heightCm());
 
-            JsonNode data = ghnClient.preview(body).path("data");
+            JsonNode data;
+            try {
+                data = ghnClient.preview(body).path("data");
+            } catch (BusinessException ex) {
+                if (!GhnPayloadFactory.isToAddressConflict(ex)) {
+                    throw ex;
+                }
+                log.warn("GHN preview hit TO_ADDRESS_CONFLICT, retrying with ward+province fallback");
+                data = ghnClient.preview(payloadFactory.withWardProvinceToAddressFallback(body, destination, null))
+                        .path("data");
+            }
             BigDecimal fee = BigDecimal.valueOf(data.path("total_fee").asLong(0));
             if (fee.compareTo(BigDecimal.ZERO) <= 0) {
                 fee = calculateResilientFee(destination, request.totalWeightGrams(), serviceType);
