@@ -18,10 +18,16 @@ vi.mock('../../api/wallet', async () => {
     initiateTopUp: vi.fn(),
     verifyVnPayReturnDirect: vi.fn(),
     requestWithdrawal: vi.fn(),
+    requestWithdrawalOtp: vi.fn(),
+    resendWithdrawalOtp: vi.fn(),
+    verifyWithdrawalOtp: vi.fn(),
     getMyPayouts: vi.fn(),
     getSellerWallet: vi.fn(),
     getSellerTransactions: vi.fn(),
     requestSellerWithdrawal: vi.fn(),
+    requestSellerWithdrawalOtp: vi.fn(),
+    resendSellerWithdrawalOtp: vi.fn(),
+    verifySellerWithdrawalOtp: vi.fn(),
   }
 })
 
@@ -170,6 +176,68 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       expect(screen.queryByText(/Tài khoản của bạn đã được duyệt làm/i)).toBeNull()
       expect(localStorage.getItem('nexus_dismiss_seller_wallet_banner')).toBe('true')
     })
+
+    it('opens OTP modal on withdraw submit and verifies 6-digit OTP for buyer wallet', async () => {
+      walletApi.getWalletByType.mockResolvedValue({
+        id: 'w-buyer-otp',
+        type: 'BUYER',
+        balance: 1000000,
+        availableBalance: 1000000,
+        holdBalance: 0,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+      walletApi.getWalletTransactions.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.requestWithdrawalOtp.mockResolvedValue({
+        walletType: 'BUYER',
+        maskedEmail: 'bu***@example.com',
+        amount: 200000,
+        bankCode: 'VCB',
+        bankAccountNumber: '0123456789',
+        bankAccountHolder: 'NGUYEN VAN A',
+        expiresInSeconds: 300,
+        resendCooldownSeconds: 60,
+      })
+      walletApi.verifyWithdrawalOtp.mockResolvedValue({
+        id: 'po-buyer-1',
+        status: 'COMPLETED',
+        amount: 200000,
+      })
+
+      render(<BuyerWalletPage />)
+      await waitFor(() => {
+        expect(screen.getAllByText(formatVND(1000000)).length).toBeGreaterThanOrEqual(1)
+      })
+
+      fireEvent.click(screen.getByRole('tab', { name: /Rút tiền về Ngân hàng/i }))
+      fireEvent.change(screen.getByPlaceholderText('Nhập số tài khoản ngân hàng...'), { target: { value: '0123456789' } })
+      fireEvent.change(screen.getByPlaceholderText('VÍ DỤ: NGUYEN VAN A'), { target: { value: 'NGUYEN VAN A' } })
+      fireEvent.change(screen.getByPlaceholderText('Tối thiểu 50.000 đ'), { target: { value: '200000' } })
+      fireEvent.click(screen.getByRole('button', { name: /Nhận mã OTP xác nhận rút tiền/i }))
+
+      await waitFor(() => {
+        expect(walletApi.requestWithdrawalOtp).toHaveBeenCalledWith({
+          walletType: 'BUYER',
+          amount: 200000,
+          bankCode: 'VCB',
+          bankAccountNumber: '0123456789',
+          bankAccountHolder: 'NGUYEN VAN A',
+        })
+        expect(screen.getByText('Xác thực OTP rút tiền')).toBeInTheDocument()
+      })
+
+      fireEvent.change(screen.getByLabelText(/Nhập mã OTP 6 chữ số/i), { target: { value: '654321' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Xác nhận rút tiền' }))
+
+      await waitFor(() => {
+        expect(walletApi.verifyWithdrawalOtp).toHaveBeenCalledWith({
+          walletType: 'BUYER',
+          otpCode: '654321',
+        })
+        expect(screen.queryByText('Xác thực OTP rút tiền')).toBeNull()
+      })
+    })
   })
 
   describe('SellerWalletPage', () => {
@@ -222,6 +290,63 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       expect(screen.getByText('Tạo yêu cầu rút doanh thu về Ngân hàng')).toBeInTheDocument()
       expect(screen.getByText(/Doanh thu có thể rút ngay:/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Tất cả \(100%\)/i })).toBeInTheDocument()
+    })
+
+    it('requests and verifies OTP when seller submits withdrawal form', async () => {
+      walletApi.getSellerWallet.mockResolvedValue({
+        id: 'w-seller-otp',
+        type: 'SELLER',
+        balance: 5000000,
+        availableBalance: 5000000,
+        holdBalance: 0,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+      walletApi.getSellerTransactions.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.requestSellerWithdrawalOtp.mockResolvedValue({
+        walletType: 'SELLER',
+        maskedEmail: 'se***@example.com',
+        amount: 500000,
+        bankCode: 'VCB',
+        bankAccountNumber: '9876543210',
+        bankAccountHolder: 'TRAN VAN B',
+        expiresInSeconds: 300,
+        resendCooldownSeconds: 60,
+      })
+      walletApi.verifySellerWithdrawalOtp.mockResolvedValue({
+        id: 'po-sel-otp',
+        status: 'COMPLETED',
+        amount: 500000,
+      })
+
+      render(<SellerWalletPage />)
+      await waitFor(() => {
+        expect(screen.getAllByText(formatVND(5000000)).length).toBeGreaterThanOrEqual(1)
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: /Rút doanh thu về Ngân hàng/i }))
+      fireEvent.change(screen.getByPlaceholderText('Ví dụ: 1,000,000'), { target: { value: '500000' } })
+      fireEvent.change(screen.getByPlaceholderText('Nhập số tài khoản ngân hàng của bạn'), { target: { value: '9876543210' } })
+      fireEvent.change(screen.getByPlaceholderText('Ví dụ: NGUYEN VAN A'), { target: { value: 'TRAN VAN B' } })
+      fireEvent.click(screen.getByRole('button', { name: /Nhận mã OTP rút doanh thu/i }))
+
+      await waitFor(() => {
+        expect(walletApi.requestSellerWithdrawalOtp).toHaveBeenCalledWith({
+          amount: 500000,
+          bankCode: 'VCB',
+          bankAccountNumber: '9876543210',
+          bankAccountHolder: 'TRAN VAN B',
+        })
+        expect(screen.getByText('Xác thực OTP rút tiền')).toBeInTheDocument()
+      })
+
+      fireEvent.change(screen.getByLabelText(/Nhập mã OTP 6 chữ số/i), { target: { value: '123456' } })
+      fireEvent.click(screen.getByRole('button', { name: /Xác nhận rút tiền/i }))
+
+      await waitFor(() => {
+        expect(walletApi.verifySellerWithdrawalOtp).toHaveBeenCalledWith({ otpCode: '123456' })
+      })
     })
   })
 

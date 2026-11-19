@@ -9,9 +9,15 @@ import {
   getWalletTransactions,
   initiateTopUp,
   requestWithdrawal,
+  requestWithdrawalOtp,
+  resendWithdrawalOtp,
+  verifyWithdrawalOtp,
   getSellerWallet,
   getSellerTransactions,
   requestSellerWithdrawal,
+  requestSellerWithdrawalOtp,
+  resendSellerWithdrawalOtp,
+  verifySellerWithdrawalOtp,
 } from './wallet'
 
 describe('wallet API module', () => {
@@ -172,5 +178,67 @@ describe('wallet API module', () => {
     })
     expect(spy).toHaveBeenCalledWith('/seller/wallet/withdraw', expect.objectContaining({ method: 'POST' }))
     expect(res.id).toBe('payout-seller-1')
+  })
+
+  it('buyer OTP withdrawal helpers call request-otp, resend-otp, and verify-otp endpoints', async () => {
+    const challengeRes = {
+      data: {
+        walletType: 'BUYER',
+        maskedEmail: 'bu***@example.com',
+        amount: 300000,
+        bankCode: 'VCB',
+        bankAccountNumber: '0123456789',
+        bankAccountHolder: 'NGUYEN VAN A',
+        expiresInSeconds: 300,
+        resendCooldownSeconds: 60,
+      },
+    }
+    const spy = vi.spyOn(client, 'request').mockResolvedValueOnce(challengeRes)
+
+    const challenge = await requestWithdrawalOtp({
+      walletType: 'BUYER',
+      amount: 300000,
+      bankCode: 'vcb',
+      bankAccountNumber: '0123456789',
+      bankAccountHolder: 'nguyen van a',
+    })
+    expect(spy).toHaveBeenCalledWith('/wallets/withdraw/request-otp', expect.objectContaining({ method: 'POST' }))
+    expect(challenge.maskedEmail).toBe('bu***@example.com')
+
+    spy.mockResolvedValueOnce(challengeRes)
+    await resendWithdrawalOtp('BUYER')
+    expect(spy).toHaveBeenCalledWith('/wallets/withdraw/resend-otp', expect.objectContaining({ method: 'POST' }))
+
+    spy.mockResolvedValueOnce({
+      data: { id: 'po-otp-1', status: 'COMPLETED', amount: 300000, providerPayoutRef: 'WDR-11223344' },
+    })
+    const payout = await verifyWithdrawalOtp({ walletType: 'BUYER', otpCode: '654321' })
+    expect(spy).toHaveBeenCalledWith('/wallets/withdraw/verify-otp', expect.objectContaining({ method: 'POST' }))
+    expect(payout.status).toBe('COMPLETED')
+    expect(payout.providerPayoutRef).toBe('WDR-11223344')
+  })
+
+  it('seller OTP withdrawal helpers call seller withdraw OTP endpoints', async () => {
+    const spy = vi.spyOn(client, 'request').mockResolvedValueOnce({
+      data: { walletType: 'SELLER', maskedEmail: 'se***@example.com', amount: 1000000 },
+    })
+
+    const challenge = await requestSellerWithdrawalOtp({
+      amount: 1000000,
+      bankCode: 'MB',
+      bankAccountNumber: '9876543210',
+      bankAccountHolder: 'STORE OWNER',
+    })
+    expect(spy).toHaveBeenCalledWith('/seller/wallet/withdraw/request-otp', expect.objectContaining({ method: 'POST' }))
+    expect(challenge.walletType).toBe('SELLER')
+
+    spy.mockResolvedValueOnce({ data: { walletType: 'SELLER', resendCooldownSeconds: 60 } })
+    await resendSellerWithdrawalOtp()
+    expect(spy).toHaveBeenCalledWith('/seller/wallet/withdraw/resend-otp', { method: 'POST' })
+
+    spy.mockResolvedValueOnce({ data: { id: 'po-sel-otp', status: 'COMPLETED', amount: 1000000 } })
+    const payout = await verifySellerWithdrawalOtp({ otpCode: '123456' })
+    expect(spy).toHaveBeenCalledWith('/seller/wallet/withdraw/verify-otp', expect.objectContaining({ method: 'POST' }))
+    expect(payout.status).toBe('COMPLETED')
   })
 })

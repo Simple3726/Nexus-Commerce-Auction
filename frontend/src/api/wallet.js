@@ -77,8 +77,10 @@ export function normalizePayout(p) {
   const bankAccountNumber = p.bankAccountNumber || p.bank_account_number || ''
   const bankAccountHolder = p.bankAccountHolder || p.bank_account_holder || ''
   const createdAt = p.createdAt || p.created_at || new Date().toISOString()
-  const reviewedAt = p.reviewedAt || p.reviewed_at || null
+  const reviewedAt = p.reviewedAt || p.reviewed_at || p.processedAt || p.processed_at || null
   const rejectionReason = p.rejectionReason || p.rejection_reason || null
+  const note = p.note || null
+  const providerPayoutRef = p.providerPayoutRef || p.provider_payout_ref || null
 
   return {
     id,
@@ -92,6 +94,8 @@ export function normalizePayout(p) {
     bankAccountNumber,
     bankAccountHolder,
     status,
+    providerPayoutRef,
+    note,
     createdAt,
     reviewedAt,
     rejectionReason,
@@ -288,6 +292,132 @@ export async function requestWithdrawal({
   const res = await request('/wallets/withdraw', {
     method: 'POST',
     body: JSON.stringify(payload),
+  })
+
+  const rawData = res?.data || res
+  return normalizePayout(rawData)
+}
+
+function normalizeWithdrawOtpChallenge(raw) {
+  const data = raw?.data || raw || {}
+  return {
+    walletType: (data.walletType || data.wallet_type || 'BUYER').toUpperCase(),
+    maskedEmail: data.maskedEmail || data.masked_email || '',
+    amount: Number(data.amount ?? 0),
+    bankCode: (data.bankCode || data.bank_code || '').toUpperCase(),
+    bankAccountNumber: data.bankAccountNumber || data.bank_account_number || '',
+    bankAccountHolder: data.bankAccountHolder || data.bank_account_holder || '',
+    expiresInSeconds: Number(data.expiresInSeconds ?? data.expires_in_seconds ?? 300),
+    resendCooldownSeconds: Number(data.resendCooldownSeconds ?? data.resend_cooldown_seconds ?? 60),
+  }
+}
+
+/**
+ * Step 1 of self-service withdrawal: request a 6-digit Email OTP.
+ * Endpoints: POST /api/v1/wallets/withdraw/request-otp
+ */
+export async function requestWithdrawalOtp({
+  walletType = 'BUYER',
+  amount,
+  bankCode,
+  bankAccountNumber,
+  bankAccountHolder,
+}) {
+  const payload = {
+    walletType: walletType.toUpperCase(),
+    amount: Number(amount),
+    bankCode: (bankCode || '').trim().toUpperCase(),
+    bankAccountNumber: String(bankAccountNumber || '').trim(),
+    bankAccountHolder: String(bankAccountHolder || '').trim().toUpperCase(),
+  }
+
+  const res = await request('/wallets/withdraw/request-otp', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+
+  return normalizeWithdrawOtpChallenge(res)
+}
+
+/**
+ * Resend withdrawal Email OTP for an active pending withdrawal session.
+ * Endpoints: POST /api/v1/wallets/withdraw/resend-otp
+ */
+export async function resendWithdrawalOtp(walletType = 'BUYER') {
+  const res = await request('/wallets/withdraw/resend-otp', {
+    method: 'POST',
+    body: JSON.stringify({ walletType: walletType.toUpperCase() }),
+  })
+
+  return normalizeWithdrawOtpChallenge(res)
+}
+
+/**
+ * Step 2 of self-service withdrawal: verify 6-digit Email OTP and execute immediate payout.
+ * Endpoints: POST /api/v1/wallets/withdraw/verify-otp
+ */
+export async function verifyWithdrawalOtp({ walletType = 'BUYER', otpCode }) {
+  const res = await request('/wallets/withdraw/verify-otp', {
+    method: 'POST',
+    body: JSON.stringify({
+      walletType: walletType.toUpperCase(),
+      otpCode: String(otpCode || '').trim(),
+    }),
+  })
+
+  const rawData = res?.data || res
+  return normalizePayout(rawData)
+}
+
+/**
+ * Step 1 of seller self-service withdrawal: request Email OTP.
+ * Endpoints: POST /api/v1/seller/wallet/withdraw/request-otp
+ */
+export async function requestSellerWithdrawalOtp({
+  amount,
+  bankCode,
+  bankAccountNumber,
+  bankAccountHolder,
+}) {
+  const payload = {
+    walletType: 'SELLER',
+    amount: Number(amount),
+    bankCode: (bankCode || '').trim().toUpperCase(),
+    bankAccountNumber: String(bankAccountNumber || '').trim(),
+    bankAccountHolder: String(bankAccountHolder || '').trim().toUpperCase(),
+  }
+
+  const res = await request('/seller/wallet/withdraw/request-otp', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+
+  return normalizeWithdrawOtpChallenge(res)
+}
+
+/**
+ * Resend seller withdrawal Email OTP.
+ * Endpoints: POST /api/v1/seller/wallet/withdraw/resend-otp
+ */
+export async function resendSellerWithdrawalOtp() {
+  const res = await request('/seller/wallet/withdraw/resend-otp', {
+    method: 'POST',
+  })
+
+  return normalizeWithdrawOtpChallenge(res)
+}
+
+/**
+ * Step 2 of seller self-service withdrawal: verify Email OTP.
+ * Endpoints: POST /api/v1/seller/wallet/withdraw/verify-otp
+ */
+export async function verifySellerWithdrawalOtp({ otpCode }) {
+  const res = await request('/seller/wallet/withdraw/verify-otp', {
+    method: 'POST',
+    body: JSON.stringify({
+      walletType: 'SELLER',
+      otpCode: String(otpCode || '').trim(),
+    }),
   })
 
   const rawData = res?.data || res
