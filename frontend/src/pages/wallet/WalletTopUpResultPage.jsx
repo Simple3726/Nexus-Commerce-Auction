@@ -20,9 +20,38 @@ const VNPAY_CODE_MESSAGES = {
   '99': 'Giao dịch nạp tiền không thành công hoặc phát sinh lỗi từ cổng thanh toán.',
 }
 
+function readReturnAuctionFromStorage() {
+  if (typeof window === 'undefined' || !window.sessionStorage) return null
+  try {
+    const raw = sessionStorage.getItem('nexus_return_to_auction')
+    if (!raw) return null
+    const parsed = raw.startsWith('{') ? JSON.parse(raw) : { path: raw, title: '' }
+    const path = String(parsed?.path || '').trim()
+    if (!path.startsWith('/auctions/') || path.startsWith('//')) return null
+    return {
+      path,
+      title: parsed?.title ? String(parsed.title) : '',
+    }
+  } catch {
+    return null
+  }
+}
+
 export default function WalletTopUpResultPage() {
   const [wallet, setWallet] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [returnAuction] = useState(() => readReturnAuctionFromStorage())
+
+  const handleReturnToAuction = () => {
+    if (!returnAuction?.path) return
+    try {
+      sessionStorage.removeItem('nexus_return_to_auction')
+    } catch {
+      // ignore storage cleanup failure
+    }
+    if (window.nexusNavigate) window.nexusNavigate(returnAuction.path)
+    else window.location.assign(returnAuction.path)
+  }
 
   // Parse query params from URL
   const queryParams = useMemo(() => {
@@ -216,7 +245,22 @@ export default function WalletTopUpResultPage() {
           </div>
 
           {/* Action Buttons */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 flex-wrap">
+            {returnAuction && (
+              <button
+                type="button"
+                onClick={handleReturnToAuction}
+                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-base">gavel</span>
+                <span>
+                  {returnAuction.title
+                    ? `Quay lại phòng đấu giá (${returnAuction.title})`
+                    : 'Quay lại phòng đấu giá'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {

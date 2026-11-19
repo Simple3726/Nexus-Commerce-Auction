@@ -8,9 +8,18 @@ import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSum
 import { OrderInvoiceCard } from '../../components/orders/OrderInvoiceCard';
 import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
 import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
-import { fetchOrderDetail, cancelOrder, canBuyerCancelOrder, canBuyerRequestRefund, canBuyerReviewOrder } from '../../api/orders';
+import {
+  fetchOrderDetail,
+  cancelOrder,
+  payOrderWithWallet,
+  canBuyerCancelOrder,
+  canBuyerRequestRefund,
+  canBuyerReviewOrder,
+} from '../../api/orders';
 import { initiatePayment } from '../../api/payments';
+import { getWalletByType } from '../../api/wallet';
 import { addToCart } from '../../utils/cart';
+import { formatVND } from '../../utils/currency';
 import {
   useDispatch,
   useStore,
@@ -48,6 +57,8 @@ export const OrderDetailPage = ({ orderId }) => {
   const [cancelReason, setCancelReason] = useState('Tôi muốn thay đổi thông tin nhận hàng');
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
   const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
+  const [isPayingWithWallet, setIsPayingWithWallet] = useState(false);
+  const [buyerWallet, setBuyerWallet] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
   const showToast = (msg) => {
@@ -172,8 +183,56 @@ export const OrderDetailPage = ({ orderId }) => {
       order?.paymentMethod === 'QR_PAY' ||
       Boolean(order?.paymentUrl));
 
+  const auctionDepositAmount =
+    Number(order?.auctionDepositAmount ?? order?.financials?.auctionDepositAmount) || 0;
+  const remainingToPay = Math.max(0, (Number(order?.totalAmount) || 0) - auctionDepositAmount);
+  const walletAvailable =
+    buyerWallet && typeof buyerWallet.availableBalance === 'number'
+      ? buyerWallet.availableBalance
+      : null;
+  const hasEnoughWallet = walletAvailable === null ? true : walletAvailable >= remainingToPay;
+
+  useEffect(() => {
+    if (!canPayNow) return undefined;
+    let active = true;
+    getWalletByType('BUYER')
+      .then((w) => {
+        if (active && w && typeof w.availableBalance === 'number') {
+          setBuyerWallet(w);
+        }
+      })
+      .catch(() => {
+        // Ignore wallet lookup failures in offline/unit-test environments
+      });
+    return () => {
+      active = false;
+    };
+  }, [canPayNow, order?.id]);
+
+  const handlePayWithWallet = async () => {
+    if (!order || isPayingWithWallet || isInitiatingPayment) return;
+    setIsPayingWithWallet(true);
+    try {
+      await payOrderWithWallet(order.id || order.orderId);
+      dispatch(invalidateOrdersCache());
+      showToast('Thanh toán bằng Ví NEXUS thành công!');
+      await reloadDetail();
+      getWalletByType('BUYER')
+        .then((w) => {
+          if (w && typeof w.availableBalance === 'number') {
+            setBuyerWallet(w);
+          }
+        })
+        .catch(() => {});
+    } catch (err) {
+      showToast(err?.message || 'Thanh toán bằng Ví NEXUS thất bại. Vui lòng kiểm tra số dư ví.');
+    } finally {
+      setIsPayingWithWallet(false);
+    }
+  };
+
   const handlePayNow = async () => {
-    if (!order || isInitiatingPayment) return;
+    if (!order || isInitiatingPayment || isPayingWithWallet) return;
     if (order.paymentUrl) {
       window.location.assign(order.paymentUrl);
       return;
@@ -183,7 +242,7 @@ export const OrderDetailPage = ({ orderId }) => {
       const payment = await initiatePayment({
         orderId: order.id || order.orderId,
         provider: 'VNPAY',
-        amount: order.totalAmount,
+        amount: remainingToPay > 0 ? remainingToPay : order.totalAmount,
       });
       if (payment?.paymentUrl) {
         window.location.assign(payment.paymentUrl);
@@ -251,23 +310,111 @@ export const OrderDetailPage = ({ orderId }) => {
               </div>
             )}
 
+            {/* Auction Deposit-Offset Breakdown Card for Pending Checkout */}
+            {canPayNow && isAuctionOrder && auctionDepositAmount > 0 && (
+              <Card className="p-4 sm:p-5 bg-amber-50/70 border border-amber-200 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 font-bold text-amber-900">
+                    <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
+                      account_balance_wallet
+                    </span>
+                    <span>Chi tiết cấn trừ tiền cọc 10% đơn thắng đấu giá</span>
+                  </div>
+                  {walletAvailable !== null && (
+                    <span className="text-[11px] font-semibold text-neutral-700">
+                      Số dư khả dụng Ví NEXUS:{' '}
+                      <strong className={hasEnoughWallet ? 'text-emerald-700' : 'text-rose-700'}>
+                        {formatVND(walletAvailable)}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white/80 rounded-xl p-3 border border-amber-100">
+                  <div>
+                    <span className="text-[11px] text-neutral-500 block">Tổng giá trị đơn hàng</span>
+                    <span className="font-bold text-neutral-900 tabular-nums">
+                      {formatVND(order.totalAmount)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-neutral-500 block">Đã cấn trừ tiền cọc 10%</span>
+                    <span className="font-bold text-emerald-700 tabular-nums">
+                      -{formatVND(auctionDepositAmount)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-neutral-500 block">Số tiền cần thanh toán thêm</span>
+                    <span className="font-extrabold text-[#E46E2E] tabular-nums text-sm">
+                      {formatVND(remainingToPay)}
+                    </span>
+                  </div>
+                </div>
+                {walletAvailable !== null && !hasEnoughWallet && (
+                  <div className="flex items-center justify-between gap-2 flex-wrap text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                    <span>
+                      Ví NEXUS chưa đủ số dư để thanh toán phần còn lại ({formatVND(remainingToPay)}). Bạn có thể nạp thêm tiền hoặc chọn thanh toán qua VNPAY.
+                    </span>
+                    <a
+                      href="/wallet?tab=topup"
+                      onClick={(e) => {
+                        if (window.nexusNavigate) {
+                          e.preventDefault();
+                          window.nexusNavigate('/wallet?tab=topup');
+                        }
+                      }}
+                      className="font-bold underline text-[#E46E2E] hover:text-[#CE5E20] shrink-0"
+                    >
+                      Nạp thêm vào Ví
+                    </a>
+                  </div>
+                )}
+              </Card>
+            )}
+
             {/* 1. Top-Left Quick Fulfillment Actions (Borderless) */}
             <div className="flex items-center justify-start gap-2.5 flex-wrap">
               {/* Thanh toán ngay khi chờ thanh toán */}
               {canPayNow && (
-                <Button
-                  type="button"
-                  variant="brand"
-                  size="sm"
-                  disabled={isInitiatingPayment}
-                  onClick={handlePayNow}
-                  className="gap-1.5 font-bold border-0 shadow-none cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[18px]">
-                    {isInitiatingPayment ? 'progress_activity' : 'credit_card'}
-                  </span>
-                  <span>{isInitiatingPayment ? 'Đang kết nối VNPAY...' : 'Thanh toán ngay'}</span>
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="brand"
+                    size="sm"
+                    disabled={
+                      isPayingWithWallet ||
+                      isInitiatingPayment ||
+                      (walletAvailable !== null && !hasEnoughWallet)
+                    }
+                    onClick={handlePayWithWallet}
+                    className="gap-1.5 font-bold border-0 shadow-none cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      {isPayingWithWallet ? 'progress_activity' : 'account_balance_wallet'}
+                    </span>
+                    <span>
+                      {isPayingWithWallet ? 'Đang thanh toán Ví...' : 'Thanh toán bằng Ví Nexus'}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isInitiatingPayment || isPayingWithWallet}
+                    onClick={handlePayNow}
+                    className="gap-1.5 font-bold border-[#E46E2E]/40 text-[#E46E2E] hover:bg-amber-50 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      {isInitiatingPayment ? 'progress_activity' : 'credit_card'}
+                    </span>
+                    <span>
+                      {isInitiatingPayment
+                        ? 'Đang kết nối VNPAY...'
+                        : isAuctionOrder || auctionDepositAmount > 0
+                          ? 'Thanh toán qua VNPAY'
+                          : 'Thanh toán ngay'}
+                    </span>
+                  </Button>
+                </>
               )}
 
               {/* Hủy đơn hàng trước khi GHN lấy/giao */}

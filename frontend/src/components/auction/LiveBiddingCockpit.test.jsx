@@ -177,31 +177,85 @@ describe('LiveBiddingCockpit component', () => {
     expect(handleBuyNow).toHaveBeenCalledWith(60000000);
   });
 
-  it('requires deposit before bidding when depositRequired is true and user has not deposited', async () => {
-    const handleDeposit = vi.fn();
+  it('opens 10% first-bid deposit confirmation modal when depositRequired is true and not yet held, then bids after confirm', async () => {
+    const handlePlaceBid = vi.fn();
     const user = userEvent.setup();
 
     render(
       <LiveBiddingCockpit
         auction={{
           ...testAuction,
+          startingPrice: 30000000,
           depositRequired: true,
-          depositAmount: 5000000,
+          depositAmount: 3000000,
           myDepositStatus: 'NONE',
         }}
-        onDeposit={handleDeposit}
+        walletBalance={{ availableBalance: 40000000, holdBalance: 0 }}
+        onPlaceBid={handlePlaceBid}
       />
     );
 
-    expect(screen.getByText(/Yêu cầu ký quỹ đặt cọc để tham gia/i)).toBeInTheDocument();
-    const depositBtn = screen.getByRole('button', { name: /Đặt cọc tham gia • 5\.000\.000/ });
-    expect(depositBtn).toBeInTheDocument();
+    const placeBidBtn = screen.getByRole('button', { name: /Đặt giá thầu/i });
+    expect(placeBidBtn).toBeEnabled();
+    await user.click(placeBidBtn);
 
-    // Place bid button should be disabled with warning text
-    const placeBidBtn = screen.getByRole('button', { name: /Vui lòng đặt cọc để đặt giá/i });
-    expect(placeBidBtn).toBeDisabled();
+    expect(handlePlaceBid).not.toHaveBeenCalled();
+    expect(screen.getByText(/Xác nhận giữ cọc 10% & Đặt giá/i)).toBeInTheDocument();
 
-    await user.click(depositBtn);
-    expect(handleDeposit).toHaveBeenCalledTimes(1);
+    const confirmBtn = screen.getByRole('button', { name: /Xác nhận giữ cọc & Đặt giá/i });
+    await user.click(confirmBtn);
+
+    expect(handlePlaceBid).toHaveBeenCalledTimes(1);
+    expect(handlePlaceBid).toHaveBeenCalledWith(31750000);
+  });
+
+  it('blocks bidding when buyer wallet availableBalance is below 100% bid and offers quick VNPay top-up', async () => {
+    const handlePlaceBid = vi.fn();
+    const handleQuickTopUp = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          startingPrice: 30000000,
+          depositRequired: true,
+          depositAmount: 3000000,
+          myDepositStatus: 'NONE',
+        }}
+        walletBalance={{ availableBalance: 10000000, holdBalance: 0 }}
+        onPlaceBid={handlePlaceBid}
+        onQuickTopUp={handleQuickTopUp}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
+
+    expect(handlePlaceBid).not.toHaveBeenCalled();
+    expect(screen.getByText(/Số dư Ví NEXUS chưa đủ để đặt giá/i)).toBeInTheDocument();
+    expect(screen.getByText(/21\.750\.000 đ/)).toBeInTheDocument();
+
+    const quickTopUpBtn = screen.getByRole('button', { name: /Nạp nhanh qua VNPAY/i });
+    await user.click(quickTopUpBtn);
+    expect(handleQuickTopUp).toHaveBeenCalledWith(21750000);
+  });
+
+  it('disables bidding and displays scheduled notice when auction status is SCHEDULED', () => {
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          status: 'SCHEDULED',
+          startingPrice: 30000000,
+          depositRequired: true,
+          depositAmount: 3000000,
+          myDepositStatus: 'NONE',
+        }}
+      />
+    );
+
+    expect(screen.getByText('Chờ bắt đầu')).toBeInTheDocument();
+    expect(screen.getByText(/Hệ thống không nhận đặt cọc trước/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Phiên chưa bắt đầu/i })).toBeDisabled();
   });
 });
