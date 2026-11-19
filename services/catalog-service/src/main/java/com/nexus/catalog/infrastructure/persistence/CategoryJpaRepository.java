@@ -41,7 +41,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
     @Query(value = PublicCategoryVisibilitySql.PUBLIC_STORE_CATEGORY_CTE + """
             , category_lineage (
                 id, parent_id, name, description, level, status, created_at, updated_at,
-                deleted_at, created_by, updated_by, scope, seller_id,
+                deleted_at, created_by, updated_by, scope, seller_id, domain_type,
                 mapping_public, path, traversal_depth
             ) AS (
                 SELECT c.id,
@@ -57,6 +57,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
                        c.updated_by,
                        c.scope,
                        c.seller_id,
+                       c.domain_type,
                        (CAST(:scope AS varchar) <> 'STORE'
                            OR c.id IN (SELECT store_category_id FROM public_store_categories)),
                        ARRAY[c.id]::uuid[],
@@ -79,6 +80,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
                        parent.updated_by,
                        parent.scope,
                        parent.seller_id,
+                       parent.domain_type,
                        lineage.mapping_public
                            AND (CAST(:scope AS varchar) <> 'STORE'
                                OR parent.id IN (SELECT store_category_id FROM public_store_categories)),
@@ -110,7 +112,8 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
                    created_by,
                    updated_by,
                    scope,
-                   seller_id
+                   seller_id,
+                   domain_type
             FROM category_lineage
             WHERE EXISTS (SELECT 1 FROM valid_mapping_lineage)
             ORDER BY traversal_depth DESC

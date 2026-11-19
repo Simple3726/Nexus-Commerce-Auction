@@ -23,6 +23,7 @@ import com.nexus.catalog.application.security.CategoryManagementActor;
 import com.nexus.catalog.domain.model.CatalogActorRole;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.MappingReviewDecision;
+import com.nexus.catalog.domain.model.ProductDomainType;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryMappingRequestJpaEntity;
@@ -1978,6 +1979,28 @@ class CategoryManagementServiceImplTest {
 
         assertThat(response.status()).isEqualTo(StoreCategoryGlobalMappingStatus.REJECTED);
         assertThat(response.reviewReason()).isEqualTo("Rejecting because global category is inactive");
+    }
+
+    @Test
+    void adminCreatesChildGlobalCategory_inheritsParentDomainType() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        CategoryJpaEntity jobsRoot = CategoryJpaEntity.builder()
+                .id(UUID.fromString("a0000000-0000-4000-8000-000000000001"))
+                .name("Tuyển dụng & Việc làm")
+                .level(1)
+                .scope(CategoryScope.GLOBAL)
+                .status("ACTIVE")
+                .domainType(ProductDomainType.JOBS)
+                .build();
+        categories.put(jobsRoot.getId(), jobsRoot);
+
+        service.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Software Engineering", jobsRoot.getId()));
+
+        ArgumentCaptor<CategoryJpaEntity> captor = ArgumentCaptor.forClass(CategoryJpaEntity.class);
+        verify(categoryRepository).save(captor.capture());
+        assertThat(captor.getValue().getDomainType()).isEqualTo(ProductDomainType.JOBS);
+        assertThat(captor.getValue().getLevel()).isEqualTo(2);
     }
 
     @Test
