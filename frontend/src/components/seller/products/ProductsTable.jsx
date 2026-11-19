@@ -3,7 +3,7 @@ import Icon from '../../common/Icon'
 import { Button, Card, Select } from '../../ui'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
-import { getProductVariants } from '../../../api/seller/products'
+import { getProductVariants, getFulfillmentInventory } from '../../../api/seller/products'
 import { getProductReviewSummary, formatRatingNoRound } from '../../../api/reviews'
 import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
 
@@ -86,7 +86,24 @@ export function ProductsTable({
         try {
           const vars = await getProductVariants(id, { productImages: targetProd.images })
           if (Array.isArray(vars) && vars.length > 0) {
-            setLoadedVariantsMap((prev) => ({ ...prev, [id]: vars }))
+            const liveInvResults = await Promise.allSettled(
+              vars.map((v) =>
+                v.id ? getFulfillmentInventory(v.id) : Promise.resolve(null)
+              )
+            )
+            const syncedVars = vars.map((v, idx) => {
+              const res = liveInvResults[idx]
+              const qty =
+                res?.status === 'fulfilled' && res.value
+                  ? res.value.quantity_available ?? res.value.quantityAvailable
+                  : undefined
+              if (qty !== undefined && qty !== null && !isNaN(Number(qty))) {
+                const liveQty = Math.max(0, Number(qty))
+                return { ...v, stock: liveQty, initialStock: liveQty, quantityAvailable: liveQty }
+              }
+              return v
+            })
+            setLoadedVariantsMap((prev) => ({ ...prev, [id]: syncedVars }))
           }
         } catch {
           // ignore

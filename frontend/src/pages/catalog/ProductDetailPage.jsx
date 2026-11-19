@@ -10,6 +10,7 @@ import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
 import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
+import { getProductReviewSummary } from '../../api/reviews';
 import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
 import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
@@ -545,6 +546,7 @@ export const ProductDetailPage = ({ productId }) => {
         currentCachedProduct?._hasFullDetail &&
         isCacheFresh(currentCachedProduct._updatedAt, CATALOG_TTL_MS) &&
         currentCachedExtras &&
+        currentCachedExtras.reviewSummary !== undefined &&
         isCacheFresh(currentCachedExtras._fetchedAt, CATALOG_TTL_MS)
       ) {
         await Promise.resolve();
@@ -628,11 +630,12 @@ export const ProductDetailPage = ({ productId }) => {
             return;
           }
 
-          // Priority Phase 1: Await Product variants + Store info before rendering product state
-          // so variants, price, and inventory never flash incorrect interim states.
-          const [variantsRes, sellerInfoRes] = await Promise.allSettled([
+          // Priority Phase 1: Await Product variants + Store info + Review summary before rendering product state
+          // so variants, price, rating, and inventory never flash incorrect interim states.
+          const [variantsRes, sellerInfoRes, reviewSummaryRes] = await Promise.allSettled([
             getProductVariants(data.id, { productImages: data.images }),
             isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
+            isUuid(data.id) ? getProductReviewSummary(data.id) : Promise.resolve(null),
           ]);
 
           if (isCancelled) return;
@@ -647,6 +650,8 @@ export const ProductDetailPage = ({ productId }) => {
 
           const resolvedSellerData =
             sellerInfoRes.status === 'fulfilled' ? sellerInfoRes.value : null;
+          const resolvedReviewSummary =
+            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null;
 
           if (!resolvedSellerData && sId && isUuid(sId)) {
             await getPublicUserProfile(sId).catch(() => {});
@@ -654,6 +659,7 @@ export const ProductDetailPage = ({ productId }) => {
           }
 
           setInitialSellerData(resolvedSellerData);
+          setPreloadedReviewSummary(resolvedReviewSummary);
           setProduct({ ...data });
 
           dispatch(
@@ -662,6 +668,7 @@ export const ProductDetailPage = ({ productId }) => {
               isFullDetail: true,
               extras: {
                 sellerInfo: resolvedSellerData,
+                reviewSummary: resolvedReviewSummary,
               },
             })
           );

@@ -16,6 +16,7 @@ import {
   getStoredSellerProducts,
   getSellerProducts,
   getProductVariants,
+  getFulfillmentInventory,
   getActiveSellerId,
   isUuid,
   getProductPricingCache,
@@ -409,9 +410,11 @@ function SellerCreateProductPage() {
                 ? found.variants.map((v) => {
                     const skuUpper = (v.sku || '').trim().toUpperCase()
                     const resolvedVStock =
-                      (skuUpper && initStockMap?.[skuUpper]) ??
+                      v.quantityAvailable ??
+                      v.quantity_available ??
                       v.stock ??
                       v.initialStock ??
+                      (skuUpper && initStockMap?.[skuUpper]) ??
                       0
                     const vAttrs =
                       Array.isArray(v.attributes) && v.attributes.length > 0
@@ -564,6 +567,22 @@ function SellerCreateProductPage() {
           try {
             const vars = await getProductVariants(found.id, { productImages: found.images })
             if (Array.isArray(vars) && vars.length > 0) {
+              const liveInvResults = await Promise.allSettled(
+                vars.map((v) =>
+                  v.id ? getFulfillmentInventory(v.id) : Promise.resolve(null)
+                )
+              )
+              const liveInvMap = new Map()
+              vars.forEach((v, idx) => {
+                const res = liveInvResults[idx]
+                if (res?.status === 'fulfilled' && res.value) {
+                  const qty = res.value.quantity_available ?? res.value.quantityAvailable
+                  if (qty !== undefined && qty !== null && !isNaN(Number(qty))) {
+                    liveInvMap.set(String(v.id), Math.max(0, Number(qty)))
+                  }
+                }
+              })
+
               const prevVarMap = new Map()
               if (Array.isArray(found.variants)) {
                 found.variants.forEach((pv) => {
@@ -593,12 +612,15 @@ function SellerCreateProductPage() {
                     ? prevV.attributes
                     : []
 
+                const liveQty = v.id ? liveInvMap.get(String(v.id)) : undefined
+                const resolvedStock = liveQty ?? v.stock ?? v.initialStock ?? prevV?.stock ?? 0
+
                 return {
                   ...v,
                   images: resolvedImages,
                   image_url: resolvedImages[0] || v.image_url || '',
-                  stock: v.stock ?? v.initialStock ?? prevV?.stock ?? 10,
-                  initialStock: v.stock ?? v.initialStock ?? prevV?.initialStock ?? 10,
+                  stock: resolvedStock,
+                  initialStock: resolvedStock,
                   attributes: (rawVAttrs || []).map((a) => ({
                     ...a,
                     attribute_id: a.attributeId || a.attribute_id,

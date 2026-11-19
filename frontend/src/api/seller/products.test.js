@@ -9,10 +9,9 @@ import {
   deleteProductVariant,
   formatVariantPayload,
   detectProductType,
-  DEFAULT_CATEGORY_UUID,
-  DEFAULT_SELLER_UUID,
   getFulfillmentInventory,
 } from './products'
+import * as productsApi from './products'
 import * as authUtils from '../../utils/auth'
 import * as clientModule from '../client'
 
@@ -105,9 +104,11 @@ describe('seller/products API security and payload resolution', () => {
   })
 
   describe('getActiveSellerId', () => {
-    it('returns DEFAULT_SELLER_UUID when no user is logged in', () => {
+    it('does not export mock default UUIDs and returns null when no user is logged in', () => {
+      expect('DEFAULT_SELLER_UUID' in productsApi).toBe(false)
+      expect('DEFAULT_CATEGORY_UUID' in productsApi).toBe(false)
       const sellerId = getActiveSellerId()
-      expect(sellerId).toBe(DEFAULT_SELLER_UUID)
+      expect(sellerId).toBeNull()
     })
 
     it('resolves authenticated seller UUID from getAuthUser', () => {
@@ -141,19 +142,19 @@ describe('seller/products API security and payload resolution', () => {
   })
 
   describe('resolveCategoryId', () => {
-    it('returns DEFAULT_CATEGORY_UUID when category is undefined or null', () => {
-      expect(resolveCategoryId(null)).toBe(DEFAULT_CATEGORY_UUID)
-      expect(resolveCategoryId(undefined)).toBe(DEFAULT_CATEGORY_UUID)
+    it('returns null when category is undefined or null', () => {
+      expect(resolveCategoryId(null)).toBeNull()
+      expect(resolveCategoryId(undefined)).toBeNull()
     })
 
-    it('replaces mock fake category c1a2b3c4... with active DB category UUID', () => {
+    it('rejects mock fake category c1a2b3c4... and returns null when no store category exists', () => {
       const fakeUuid = 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c'
-      expect(resolveCategoryId(fakeUuid)).toBe(DEFAULT_CATEGORY_UUID)
+      expect(resolveCategoryId(fakeUuid)).toBeNull()
     })
 
-    it('replaces non-UUID strings like cat_real_estate or cat_jobs with active DB category UUID', () => {
-      expect(resolveCategoryId('cat_real_estate')).toBe(DEFAULT_CATEGORY_UUID)
-      expect(resolveCategoryId('cat_jobs')).toBe(DEFAULT_CATEGORY_UUID)
+    it('rejects non-UUID strings like cat_real_estate or cat_jobs and returns null', () => {
+      expect(resolveCategoryId('cat_real_estate')).toBeNull()
+      expect(resolveCategoryId('cat_jobs')).toBeNull()
     })
 
     it('preserves valid real category UUID', () => {

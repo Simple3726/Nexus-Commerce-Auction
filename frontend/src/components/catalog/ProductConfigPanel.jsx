@@ -4,8 +4,13 @@ import { getAuthUser, isSellerWorkspace } from '../../utils/auth';
 import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 import { preventWidow } from '../../utils/text';
-import { toCategoryPath, toSellerEditProductPath } from '../../utils/productSlug';
-import { formatRatingNoRound } from '../../api/reviews';
+import { toCategoryPath, toSellerEditProductPath, isUuid } from '../../utils/productSlug';
+import { formatRatingNoRound, getProductReviewSummary } from '../../api/reviews';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
 
 // Default color palette from e-commerce design specs (Màu Sắc)
 const DEFAULT_PRODUCT_COLORS = [
@@ -240,6 +245,51 @@ export const ProductConfigPanel = ({
   const variants = product?.variants;
   const hasVariants = Array.isArray(variants) && variants.length > 0;
 
+  // Live fulfillment inventory map updated as variants are checked (avoids duplicate fetches)
+  const [variantLiveStockState, setVariantLiveStockState] = useState({ productId: null, stocks: {} });
+  const variantLiveStocks = useMemo(
+    () => (variantLiveStockState.productId === (product?.id || null) ? variantLiveStockState.stocks : {}),
+    [variantLiveStockState, product?.id]
+  );
+
+  const getVariantKnownStock = (v) => {
+    if (!v) return null;
+    const key = String(v.id || v.sku || '');
+    if (key && Object.prototype.hasOwnProperty.call(variantLiveStocks, key)) {
+      return variantLiveStocks[key];
+    }
+    const raw =
+      v.stock_quantity ??
+      v.quantity_available ??
+      v.available_quantity ??
+      v.stock ??
+      v.initialStock ??
+      v.quantity ??
+      v.stockQuantity ??
+      v.inventory_count ??
+      v.inventoryCount;
+    if (raw !== undefined && raw !== null && !isNaN(Number(raw))) {
+      return Math.max(0, Number(raw));
+    }
+    return null;
+  };
+
+  const isVariantOutOfStock = (v) => {
+    if (!v) return false;
+    const st = String(v.status || '').toUpperCase();
+    if (
+      st === 'OUT_OF_STOCK' ||
+      st === 'SOLD_OUT' ||
+      st === 'INACTIVE' ||
+      v.isOutOfStock === true ||
+      v.is_out_of_stock === true
+    ) {
+      return true;
+    }
+    const knownStock = getVariantKnownStock(v);
+    return knownStock !== null && knownStock <= 0;
+  };
+
   // Extract distinct attribute groups from product.variants (e.g., Màu sắc, Kích cỡ, Dung lượng)
   let attributeGroups = [];
   if (hasVariants) {
@@ -271,14 +321,20 @@ export const ProductConfigPanel = ({
     Array.isArray(product?.variant_types?.primary?.options) &&
     product.variant_types.primary.options.length > 0;
 
-  // Dynamic attribute selection: compute defaults from active variant
-  let defaultAttributes = {};
-  if (hasVariants) {
-    const activeVar =
+  // Dynamic attribute selection: compute defaults from first IN-STOCK active variant
+  const firstAvailableVariant = hasVariants
+    ? variants.find(
+        (v) => (v.status || 'ACTIVE').toUpperCase() === 'ACTIVE' && !isVariantOutOfStock(v)
+      ) ||
+      variants.find((v) => !isVariantOutOfStock(v)) ||
       variants.find((v) => (v.status || 'ACTIVE').toUpperCase() === 'ACTIVE') ||
-      variants[0];
-    if (activeVar?.attributes && Array.isArray(activeVar.attributes)) {
-      activeVar.attributes.forEach((a) => {
+      variants[0]
+    : null;
+
+  let defaultAttributes = {};
+  if (hasVariants && firstAvailableVariant) {
+    if (firstAvailableVariant?.attributes && Array.isArray(firstAvailableVariant.attributes)) {
+      firstAvailableVariant.attributes.forEach((a) => {
         const name = a.name || a.code || a.attribute_name;
         const val = a.value || a.attribute_value;
         if (name) {
@@ -301,7 +357,10 @@ export const ProductConfigPanel = ({
   let selectedVariant = null;
   if (hasVariants) {
     if (directVariantId) {
-      selectedVariant = variants.find((v) => (v.id || v.sku) === directVariantId) || null;
+      const matchedDirect = variants.find((v) => (v.id || v.sku) === directVariantId) || null;
+      if (matchedDirect && (!isVariantOutOfStock(matchedDirect) || variants.every((v) => isVariantOutOfStock(v)))) {
+        selectedVariant = matchedDirect;
+      }
     }
 
     if (!selectedVariant && attributeGroups.length > 0) {
@@ -320,7 +379,7 @@ export const ProductConfigPanel = ({
 
       // Smart partial match fallback: pick variant with most matching selected attributes
       if (!selectedVariant) {
-        let bestVar = variants[0];
+        let bestVar = firstAvailableVariant || variants[0];
         let bestScore = -1;
         for (const v of variants) {
           if (!Array.isArray(v.attributes)) continue;
@@ -345,7 +404,7 @@ export const ProductConfigPanel = ({
     }
 
     if (!selectedVariant) {
-      selectedVariant = variants[0];
+      selectedVariant = firstAvailableVariant || variants[0];
     }
   }
 
@@ -504,6 +563,15 @@ export const ProductConfigPanel = ({
             status: res?.status || (fetchedStock !== null && fetchedStock <= 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
             loading: false,
           });
+          if (hasFetchedNumber && targetKey) {
+            setVariantLiveStockState((prev) => ({
+              productId: product?.id || null,
+              stocks: {
+                ...(prev.productId === (product?.id || null) ? prev.stocks : {}),
+                [String(targetKey)]: fetchedStock,
+              },
+            }));
+          }
         }
       } catch {
         if (isMounted) {
@@ -523,7 +591,7 @@ export const ProductConfigPanel = ({
     return () => {
       isMounted = false;
     };
-  }, [targetKey, effectiveStock, product?.warehouse]);
+  }, [targetKey, effectiveStock, product?.id, product?.warehouse]);
 
 
 
@@ -780,6 +848,26 @@ export const ProductConfigPanel = ({
     }
   };
 
+  const [fetchedReviewSummary, setFetchedReviewSummary] = useState(null);
+
+  useEffect(() => {
+    let isCancelled = false;
+    const pId = product?.id;
+    if (isTestEnv || !pId || !isUuid(String(pId)) || preloadedReviewSummary) return;
+
+    getProductReviewSummary(pId)
+      .then((res) => {
+        if (!isCancelled && res) {
+          setFetchedReviewSummary(res);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [product?.id, preloadedReviewSummary]);
+
   const realReviews = useMemo(() => {
     if (typeof window === 'undefined' || !product?.id) return [];
     try {
@@ -790,25 +878,40 @@ export const ProductConfigPanel = ({
     }
   }, [product]);
 
+  const activeReviewSummary = preloadedReviewSummary || fetchedReviewSummary;
+
   const reviewCount = useMemo(() => {
-    const apiTotal = Number(preloadedReviewSummary?.totalReviews ?? 0);
-    const raw = Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);
+    const apiTotal = Number(activeReviewSummary?.totalReviews ?? 0);
+    const raw = Number(
+      product?.review_count ??
+      product?.reviews_count ??
+      product?.reviewsCount ??
+      product?.totalReviews ??
+      product?.total_reviews ??
+      0
+    );
     return Math.max(apiTotal, raw, realReviews.length);
-  }, [preloadedReviewSummary?.totalReviews, product, realReviews]);
+  }, [activeReviewSummary?.totalReviews, product, realReviews]);
 
   const ratingNum = useMemo(() => {
-    if (preloadedReviewSummary && Number(preloadedReviewSummary.totalReviews) > 0) {
-      return Number(preloadedReviewSummary.averageRating || 0);
+    if (activeReviewSummary && Number(activeReviewSummary.totalReviews) > 0) {
+      return Number(activeReviewSummary.averageRating || 0);
     }
-    if (product?.rating !== undefined && product?.rating !== null && Number(product.rating) > 0) {
-      return Number(product.rating);
+    const productRating = Number(
+      product?.rating ??
+      product?.averageRating ??
+      product?.average_rating ??
+      0
+    );
+    if (productRating > 0) {
+      return productRating;
     }
     if (realReviews.length > 0) {
       const sum = realReviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
       return sum / realReviews.length;
     }
     return 0;
-  }, [preloadedReviewSummary, product, realReviews]);
+  }, [activeReviewSummary, product, realReviews]);
 
   const ratingDisplay = useMemo(() => {
     return formatRatingNoRound(ratingNum);
@@ -1047,9 +1150,34 @@ export const ProductConfigPanel = ({
         {/* Case 1: Dynamic variants attribute groups */}
         {attributeGroups.length > 0 && (
           <div className="space-y-3.5">
-            {attributeGroups.map((group) => {
+            {attributeGroups.map((group, groupIndex) => {
               const currentVal = selectedAttributes[group.name];
               const isColor = isColorGroup(group.name);
+              const primaryGroupName = attributeGroups[0]?.name;
+              const primaryChosenVal = primaryGroupName ? selectedAttributes[primaryGroupName] : null;
+
+              const isOptionOutOfStock = (optionVal) => {
+                if (!hasVariants) return false;
+                const matchesAttr = (v, attrName, targetVal) =>
+                  Array.isArray(v.attributes) &&
+                  v.attributes.some((a) => {
+                    const n = a.name || a.code || a.attribute_name;
+                    const valStr = a.value || a.attribute_value;
+                    return n === attrName && attributeMatchesValue(valStr, targetVal);
+                  });
+
+                if (groupIndex > 0 && primaryGroupName && primaryChosenVal) {
+                  const comboMatches = variants.filter(
+                    (v) => matchesAttr(v, primaryGroupName, primaryChosenVal) && matchesAttr(v, group.name, optionVal)
+                  );
+                  if (comboMatches.length > 0) {
+                    return comboMatches.every((v) => isVariantOutOfStock(v));
+                  }
+                }
+
+                const directMatches = variants.filter((v) => matchesAttr(v, group.name, optionVal));
+                return directMatches.length > 0 && directMatches.every((v) => isVariantOutOfStock(v));
+              };
 
               return (
                 <div
@@ -1065,7 +1193,8 @@ export const ProductConfigPanel = ({
                   {/* Options List */}
                   <div className="flex-1 flex flex-wrap gap-2 sm:gap-2.5 items-center">
                     {group.values.map((val) => {
-                      const isSelected = currentVal === val;
+                      const optionOos = isOptionOutOfStock(val);
+                      const isSelected = !optionOos && currentVal === val;
                       const thumbnail = isColor
                         ? getThumbnailForColor(group.name, val, variants, product?.thumbnail)
                         : null;
@@ -1075,11 +1204,20 @@ export const ProductConfigPanel = ({
                           <button
                             key={val}
                             type="button"
-                            onClick={() => handleSelectAttribute(group.name, val)}
-                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-md border text-xs sm:text-sm font-normal transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${isSelected
-                                ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
-                                : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                              }`}
+                            disabled={optionOos}
+                            aria-disabled={optionOos}
+                            title={optionOos ? 'Phân loại này đã hết hàng' : undefined}
+                            onClick={() => {
+                              if (optionOos) return;
+                              handleSelectAttribute(group.name, val);
+                            }}
+                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-md border text-xs sm:text-sm font-normal transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
+                              optionOos
+                                ? 'bg-neutral-100 border-neutral-200 text-neutral-400 opacity-60 cursor-not-allowed line-through'
+                                : isSelected
+                                  ? 'cursor-pointer bg-white border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                                  : 'cursor-pointer bg-white border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
+                            }`}
                           >
                             {/* Left Thumbnail (Image or Color Swatch Circle) */}
                             {thumbnail?.type === 'image' && thumbnail?.src ? (
@@ -1111,11 +1249,20 @@ export const ProductConfigPanel = ({
                         <button
                           key={val}
                           type="button"
-                          onClick={() => handleSelectAttribute(group.name, val)}
-                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded-md border text-xs sm:text-sm transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${isSelected
-                              ? 'border-[#E46E2E] text-[#E46E2E] font-medium shadow-2xs'
-                              : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                            }`}
+                          disabled={optionOos}
+                          aria-disabled={optionOos}
+                          title={optionOos ? 'Phân loại này đã hết hàng' : undefined}
+                          onClick={() => {
+                            if (optionOos) return;
+                            handleSelectAttribute(group.name, val);
+                          }}
+                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded-md border text-xs sm:text-sm transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
+                            optionOos
+                              ? 'bg-neutral-100 border-neutral-200 text-neutral-400 opacity-60 cursor-not-allowed line-through'
+                              : isSelected
+                                ? 'cursor-pointer bg-white border-[#E46E2E] text-[#E46E2E] font-medium shadow-2xs'
+                                : 'cursor-pointer bg-white border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
+                          }`}
                         >
                           <span className="select-none">{val}</span>
                           {isSelected && <SelectionCornerBadge />}
@@ -1140,19 +1287,27 @@ export const ProductConfigPanel = ({
             </div>
             <div className="flex flex-wrap gap-2">
               {product.variants.map((v) => {
-                const isSelected = (selectedVariant?.id || selectedVariant?.sku) === (v.id || v.sku);
+                const variantOos = isVariantOutOfStock(v);
+                const isSelected = !variantOos && (selectedVariant?.id || selectedVariant?.sku) === (v.id || v.sku);
                 return (
                   <button
                     key={v.id || v.sku}
                     type="button"
+                    disabled={variantOos}
+                    aria-disabled={variantOos}
+                    title={variantOos ? 'Phân loại này đã hết hàng' : undefined}
                     onClick={() => {
+                      if (variantOos) return;
                       setDirectVariantId(v.id || v.sku);
                       if (onSelectVariant) onSelectVariant(v);
                     }}
-                    className={`relative overflow-hidden px-3.5 py-2 rounded text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border ${isSelected
-                        ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
-                        : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                      }`}
+                    className={`relative overflow-hidden px-3.5 py-2 rounded text-xs font-semibold transition-all flex items-center gap-1.5 border ${
+                      variantOos
+                        ? 'bg-neutral-100 border-neutral-200 text-neutral-400 opacity-60 cursor-not-allowed line-through'
+                        : isSelected
+                          ? 'cursor-pointer bg-white border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                          : 'cursor-pointer bg-white border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
+                    }`}
                   >
                     <span>{v.variantName || v.variant_name || v.sku}</span>
                     {isSelected && <SelectionCornerBadge />}

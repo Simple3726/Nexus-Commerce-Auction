@@ -1,10 +1,7 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
 import { getStoredSellerCategories, translateViToEn, restoreSellerOriginalName } from './categories'
-import { getSellerInventory } from './inventory'
-
-export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
-export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
+import { getSellerInventory, adjustInventoryStock } from './inventory'
 
 /**
  * Local cache for seller product pricing & extra metadata
@@ -439,35 +436,16 @@ const FAKE_MOCK_CATEGORY_IDS = new Set([
 
 /**
  * Resolves a valid category UUID existing in the database for the current seller.
- * Strictly avoids falling back to DEFAULT_CATEGORY_UUID for other sellers to prevent
- * STORE_CATEGORY_OWNER_MISMATCH errors.
+ * Returns null if no real category UUID can be resolved (never falls back to hardcoded mock UUIDs).
  */
 export function resolveCategoryId(rawCategoryId, sellerId) {
   const activeSellerId = sellerId || getActiveSellerId()
 
   if (rawCategoryId && isUuid(rawCategoryId) && !FAKE_MOCK_CATEGORY_IDS.has(rawCategoryId)) {
-    if (rawCategoryId === DEFAULT_CATEGORY_UUID) {
-      if (!activeSellerId || activeSellerId === DEFAULT_SELLER_UUID) {
-        return DEFAULT_CATEGORY_UUID
-      }
-      try {
-        const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
-        const ownCat = stored.find(
-          (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
-        )
-        if (ownCat) {
-          return ownCat.id
-        }
-      } catch {
-        // continue
-      }
-      return null
-    }
     return rawCategoryId
   }
 
-  // If active seller is NOT the default seed seller, prioritize their own store category
-  if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
+  if (activeSellerId) {
     try {
       const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
       const ownCat = stored.find(
@@ -479,10 +457,9 @@ export function resolveCategoryId(rawCategoryId, sellerId) {
     } catch {
       // continue
     }
-    return null
   }
 
-  return DEFAULT_CATEGORY_UUID
+  return null
 }
 
 /**
@@ -557,8 +534,8 @@ export function getActiveSellerId(overrideSellerId) {
     }
   }
 
-  // 5. Default dev fallback
-  return DEFAULT_SELLER_UUID
+  // 5. No authenticated seller found
+  return null
 }
 
 let sellerProductsState = []
@@ -1526,11 +1503,12 @@ export async function getProductVariants(productId, params = {}) {
       }
 
       const resolvedStock =
-        (skuUpper && dbStockMap?.[skuUpper]) ??
         item.quantityAvailable ??
         item.quantity_available ??
         item.initialStock ??
+        item.stock_quantity ??
         item.stock ??
+        (skuUpper && dbStockMap?.[skuUpper]) ??
         0;
 
       const fallbackAttrs =
@@ -1726,26 +1704,39 @@ export async function syncProductVariants(productId, incomingVariants) {
           }
         } else {
           processedExistingIds.add(targetId);
+          const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
+          const hasNumericStock =
+            stockVal !== undefined && stockVal !== null && stockVal !== '' && !isNaN(Number(stockVal));
+          const parsedStock = hasNumericStock ? Math.max(0, parseInt(stockVal, 10)) : undefined;
           try {
-            const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
             await updateProductVariant(productId, targetId, {
               variantName: variant.variant_name || variant.variantName,
               price: variant.price,
-              initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
+              initialStock: parsedStock,
               status: variant.status || 'ACTIVE',
               attributes: variant.attributes || [],
             });
           } catch {
             try {
-              const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
               await updateProductVariant(productId, targetId, {
                 variantName: variant.variant_name || variant.variantName,
                 price: variant.price,
-                initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
+                initialStock: parsedStock,
                 status: variant.status || 'ACTIVE',
               });
             } catch (patchErr2) {
               console.warn(`Failed to update variant ${targetId}:`, patchErr2?.message || patchErr2);
+            }
+          }
+          if (hasNumericStock && isUuid(targetId)) {
+            try {
+              await adjustInventoryStock({
+                skuId: targetId,
+                newStock: parsedStock,
+                reason: 'Cập nhật tồn kho từ trang chỉnh sửa sản phẩm',
+              });
+            } catch (invErr) {
+              console.warn(`Failed to sync fulfillment inventory for variant ${targetId}:`, invErr?.message || invErr);
             }
           }
         }
@@ -2021,7 +2012,7 @@ export const DEFAULT_CATEGORY_VARIANT_ATTRIBUTES = {
 
 function resolveFallbackCategoryAttributes(categoryId) {
   const cat = String(categoryId || '').toLowerCase()
-  if (cat.includes('audio') || cat.includes('headphone') || cat === DEFAULT_CATEGORY_UUID) {
+  if (cat.includes('audio') || cat.includes('headphone')) {
     return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.audio
   }
   if (cat.includes('phone') || cat.includes('mobile')) {
