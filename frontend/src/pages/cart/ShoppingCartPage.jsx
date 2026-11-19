@@ -133,19 +133,23 @@ export const ShoppingCartPage = () => {
     let active = true;
     const targets = items
       .filter((item) => !item?.isAuction)
-      .map((item) => ({
-        itemKey: getCartItemKey(item) || item.cartItemId || String(item.id || ''),
-        lookupKey: item.variantId || item.skuId || item.sku || item.id,
-        productId: item.id,
-        variantId: item.variantId || item.skuId || null,
-        sku: item.sku || null,
-        fallbackStock:
-          item.stock_quantity ??
-          item.quantity_available ??
-          item.available_quantity ??
-          item.stock ??
-          null,
-      }))
+      .map((item) => {
+        const realSku =
+          item.sku && !/^NX-[0-9A-F]{8}$/i.test(String(item.sku).trim()) ? item.sku : null;
+        return {
+          itemKey: getCartItemKey(item) || item.cartItemId || String(item.id || ''),
+          lookupKey: item.variantId || item.skuId || realSku || item.id,
+          productId: item.id,
+          variantId: item.variantId || item.skuId || null,
+          sku: realSku,
+          fallbackStock:
+            item.stock_quantity ??
+            item.quantity_available ??
+            item.available_quantity ??
+            item.stock ??
+            null,
+        };
+      })
       .filter((entry) => entry.itemKey && entry.lookupKey && !stockByItemKey[entry.itemKey]);
 
     if (targets.length === 0) {

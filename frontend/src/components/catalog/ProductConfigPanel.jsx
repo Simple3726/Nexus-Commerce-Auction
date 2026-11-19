@@ -35,6 +35,34 @@ const attributeMatchesValue = (rawVal, target) => {
   return splitAttributeValues(rawVal).includes(String(target).trim());
 };
 
+// `getProductById` tự sinh SKU giả dạng "NX-<8 ký tự đầu của UUID>" khi product không có `sku` gốc;
+// không được gửi chuỗi này lên `/fulfillment/inventory/{sku}` vì backend sẽ không tìm thấy và trả OUT_OF_STOCK.
+const isPlaceholderProductSku = (sku) =>
+  typeof sku === 'string' && /^NX-[0-9A-F]{8}$/i.test(sku.trim());
+
+const isVariantActive = (v) =>
+  !['OUT_OF_STOCK', 'SOLD_OUT', 'INACTIVE', 'DELETED'].includes(
+    String(v?.status || 'ACTIVE').toUpperCase()
+  );
+
+const getVariantStockNumber = (v) => {
+  if (!v || typeof v !== 'object') return null;
+  const raw =
+    v.quantity_available ??
+    v.quantityAvailable ??
+    v.stock_quantity ??
+    v.available_quantity ??
+    v.stock ??
+    v.initialStock ??
+    v.quantity ??
+    v.stockQuantity ??
+    v.inventory_count ??
+    v.inventoryCount;
+  if (raw === undefined || raw === null || raw === '') return null;
+  const num = Number(raw);
+  return Number.isFinite(num) ? Math.max(0, num) : null;
+};
+
 // Helper to detect color attribute groups
 const isColorGroup = (groupName = '') => {
   const g = groupName.toLowerCase().trim();
@@ -271,12 +299,15 @@ export const ProductConfigPanel = ({
     Array.isArray(product?.variant_types?.primary?.options) &&
     product.variant_types.primary.options.length > 0;
 
-  // Dynamic attribute selection: compute defaults from active variant
+  // Dynamic attribute selection: ưu tiên variant đang bán và còn hàng (> 0)
   let defaultAttributes = {};
   if (hasVariants) {
-    const activeVar =
-      variants.find((v) => (v.status || 'ACTIVE').toUpperCase() === 'ACTIVE') ||
-      variants[0];
+    const activeInStockVar = variants.find((v) => {
+      if (!isVariantActive(v)) return false;
+      const s = getVariantStockNumber(v);
+      return s === null || s > 0;
+    });
+    const activeVar = activeInStockVar || variants.find(isVariantActive) || variants[0];
     if (activeVar?.attributes && Array.isArray(activeVar.attributes)) {
       activeVar.attributes.forEach((a) => {
         const name = a.name || a.code || a.attribute_name;
@@ -345,7 +376,14 @@ export const ProductConfigPanel = ({
     }
 
     if (!selectedVariant) {
-      selectedVariant = variants[0];
+      selectedVariant =
+        variants.find((v) => {
+          if (!isVariantActive(v)) return false;
+          const s = getVariantStockNumber(v);
+          return s === null || s > 0;
+        }) ||
+        variants.find(isVariantActive) ||
+        variants[0];
     }
   }
 
@@ -421,7 +459,9 @@ export const ProductConfigPanel = ({
     return null;
   }, [hasOutOfStockFlag, selectedVariantStock, productStock]);
 
-  const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
+  const realProductSku =
+    product?.sku && !isPlaceholderProductSku(product.sku) ? product.sku : null;
+  const targetKey = selectedVariant?.id || selectedVariant?.sku || realProductSku || product?.id;
 
   // Real-time fulfillment inventory tracking
   const [inventoryState, setInventoryState] = useState({
@@ -442,19 +482,27 @@ export const ProductConfigPanel = ({
         loading: false,
       };
 
-  const isCatalogOutOfStock = Boolean(
-    hasOutOfStockFlag ||
-    (effectiveStock !== null && effectiveStock <= 0)
+  const hasLiveInventory =
+    inventoryState.targetKey === targetKey &&
+    inventoryState.quantity_available !== null &&
+    inventoryState.quantity_available !== undefined;
+  const hasExplicitOutOfStockStatus = Boolean(
+    product?.is_out_of_stock === true ||
+    product?.isOutOfStock === true ||
+    product?.status === 'OUT_OF_STOCK' ||
+    product?.status === 'SOLD_OUT' ||
+    selectedVariant?.status === 'OUT_OF_STOCK' ||
+    selectedVariant?.status === 'SOLD_OUT'
   );
-  const displayStock = isCatalogOutOfStock
+  const displayStock = hasExplicitOutOfStockStatus
     ? 0
-    : (inventory.quantity_available !== null && inventory.quantity_available !== undefined && inventory.quantity_available > 0)
-      ? inventory.quantity_available
-      : (effectiveStock !== null && effectiveStock !== undefined && effectiveStock > 0 ? effectiveStock : inventory.quantity_available ?? effectiveStock);
+    : hasLiveInventory
+      ? Math.max(0, Number(inventoryState.quantity_available))
+      : effectiveStock;
   const isOutOfStock = Boolean(
-    isCatalogOutOfStock ||
-    inventory.status === 'OUT_OF_STOCK' ||
-    (displayStock !== null && displayStock <= 0)
+    hasExplicitOutOfStockStatus ||
+    (hasLiveInventory && inventoryState.status === 'OUT_OF_STOCK') ||
+    (displayStock !== null && displayStock !== undefined && displayStock <= 0)
   );
   const maxStock = displayStock !== null && displayStock > 0 ? displayStock : (effectiveStock !== null && effectiveStock > 0 ? effectiveStock : 99);
   const clampedQuantity = Math.min(Math.max(1, quantity), maxStock);

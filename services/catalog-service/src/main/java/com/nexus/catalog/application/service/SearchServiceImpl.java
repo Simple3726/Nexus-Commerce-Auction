@@ -190,6 +190,14 @@ public class SearchServiceImpl implements SearchService {
         UUID defaultVariantId = variantCount == 1
                 ? activeVariants.iterator().next().getId()
                 : null;
+        Integer totalStock = activeVariants.isEmpty()
+                ? null
+                : activeVariants.stream()
+                        .mapToInt(v -> v.getStockQuantity() != null ? Math.max(0, v.getStockQuantity()) : 0)
+                        .sum();
+        Object availability = totalStock != null
+                ? java.util.Map.of("total_stock", totalStock, "in_stock", totalStock > 0)
+                : null;
         String thumbnail = images.stream()
                 .filter(ProductImageJpaEntity::isPrimary)
                 .findFirst()
@@ -216,7 +224,7 @@ public class SearchServiceImpl implements SearchService {
                 null,
                 null,
                 null,
-                null
+                availability
         );
     }
 }

@@ -478,8 +478,8 @@ export function ProductsTable({
                             : null
                         const effectiveProdStock = varsList
                           ? varsList.reduce((acc, v) => {
-                              const s = v.initialStock ?? v.stock
-                              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 10)
+                              const s = v.quantityAvailable ?? v.stock ?? v.initialStock
+                              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 0)
                             }, 0)
                           : product.stock
                         return getStockBadge(effectiveProdStock, product.lowStockThreshold)
@@ -742,7 +742,7 @@ export function ProductsTable({
                                     <td className="py-3 px-4 whitespace-nowrap">
                                       <div className="text-xs font-semibold text-[#222222]">
                                         <span className="font-bold text-[#1A1A1A]">
-                                          {v.stock ?? v.initialStock ?? 10}
+                                          {v.quantityAvailable ?? v.stock ?? v.initialStock ?? 0}
                                         </span>{' '}
                                         <span className="text-[#666666]">sản phẩm</span>
                                       </div>

@@ -74,6 +74,61 @@ export function normalizeInventoryItem(raw) {
   }
 }
 
+/**
+ * Số lượng thực sự có thể bán cho người mua = tồn thực tế (on-hand) − đang giữ (reserved) − không khả dụng.
+ * Đây chính là con số buyer nhìn thấy (fulfillment `quantity_available`), nên mọi trạng thái
+ * "Còn hàng / Sắp hết / Hết hàng" phía seller phải dựa trên giá trị này thay vì on-hand.
+ */
+export function getAvailableStock(item) {
+  if (!item || typeof item !== 'object') return 0
+  const serverAvailable = toNumber(
+    item.quantityAvailable ?? item.quantity_available ?? item.availableStock ?? item.available_stock
+  )
+  if (serverAvailable !== undefined) return Math.max(0, serverAvailable)
+  const onHand = toNumber(item.quantityOnHand ?? item.quantity_on_hand ?? item.stock, 0)
+  const reserved = toNumber(item.quantityReserved ?? item.quantity_reserved ?? item.reserved, 0)
+  return Math.max(0, onHand - reserved)
+}
+
+/**
+ * Trả về bản sao của item sau khi on-hand thay đổi, giữ `quantityAvailable` đồng bộ
+ * (available mới = available cũ + chênh lệch on-hand).
+ */
+export function withAdjustedOnHand(item, newOnHand) {
+  if (!item || typeof item !== 'object') return item
+  const prevOnHand = toNumber(item.quantityOnHand ?? item.stock, 0)
+  const nextOnHand = Math.max(0, toNumber(newOnHand, prevOnHand))
+  const prevAvailable = getAvailableStock(item)
+  return {
+    ...item,
+    quantityOnHand: nextOnHand,
+    stock: nextOnHand,
+    quantityAvailable: Math.max(0, prevAvailable + (nextOnHand - prevOnHand)),
+  }
+}
+
+/**
+ * Tải toàn bộ tồn kho của seller (tự động duyệt qua mọi trang).
+ * Backend mặc định chỉ trả 10 dòng/trang nên không thể gọi getSellerInventory() trần.
+ */
+export async function fetchAllSellerInventoryPages(fetchPage, { pageSize = 100, maxPages = 50 } = {}) {
+  const all = []
+  const seen = new Set()
+  for (let page = 1; page <= maxPages; page += 1) {
+    const res = await fetchPage({ page, size: pageSize })
+    const items = Array.isArray(res?.items) ? res.items : []
+    for (const it of items) {
+      const key = it?.skuId ?? it?.id
+      if (key && seen.has(String(key))) continue
+      if (key) seen.add(String(key))
+      all.push(it)
+    }
+    const totalPages = Number(res?.totalPages) || 1
+    if (items.length === 0 || page >= totalPages) break
+  }
+  return all
+}
+
 export function normalizeAuditLogEntry(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null
   const previousStock = toNumber(
