@@ -226,4 +226,27 @@ describe('SellerOrdersPage', () => {
     const closeBtn = screen.getByRole('button', { name: /^Đóng$/i });
     fireEvent.click(closeBtn);
   });
+
+  it('requires confirming a PAID order before enabling GHN waybill creation in detail drawer', async () => {
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
+
+    // Open detail drawer for PAID order (#NX-10492)
+    const detailButtons = screen.getAllByRole('button', { name: /^Chi tiết$/i });
+    fireEvent.click(detailButtons[0]);
+
+    const createBtnPaid = await screen.findByRole('button', { name: /Tạo vận đơn GHN ngay/i });
+    expect(createBtnPaid).toBeDisabled();
+    expect(
+      screen.getByText(/Vui lòng bấm "Xác nhận đơn" ở góc dưới trước khi khởi tạo vận đơn GHN\./i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Xác nhận đơn$/i }).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Đóng$/i }));
+
+    // Open detail drawer for CONFIRMED order (#NX-10488)
+    fireEvent.click(screen.getByRole('button', { name: /Tạo vận đơn GHN/i }));
+
+    const createBtnConfirmed = await screen.findByRole('button', { name: /Tạo vận đơn GHN ngay/i });
+    expect(createBtnConfirmed).toBeEnabled();
+  });
 });
