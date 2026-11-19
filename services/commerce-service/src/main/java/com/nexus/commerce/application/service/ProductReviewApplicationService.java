@@ -102,7 +102,26 @@ public class ProductReviewApplicationService {
 
     @Transactional(readOnly = true)
     public ProductReviewSummaryResponse getProductReviewSummary(UUID productId) {
-        ProductReviewSummary summary = reviewRepository.getSummaryByProductId(productId);
+        return toSummaryResponse(reviewRepository.getSummaryByProductId(productId));
+    }
+
+    @Transactional(readOnly = true)
+    public ProductReviewSummaryResponse getSellerReviewSummary(UUID sellerId) {
+        return toSummaryResponse(reviewRepository.getSummaryBySellerId(sellerId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductReviewSummaryResponse> getProductReviewSummariesBatch(List<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> limited = productIds.stream().distinct().limit(100).toList();
+        return reviewRepository.getSummariesByProductIds(limited).stream()
+                .map(this::toSummaryResponse)
+                .toList();
+    }
+
+    private ProductReviewSummaryResponse toSummaryResponse(ProductReviewSummary summary) {
         return ProductReviewSummaryResponse.builder()
                 .productId(summary.getProductId())
                 .averageRating(summary.getAverageRating())

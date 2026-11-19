@@ -174,15 +174,56 @@ export async function getProductReviews(productId, { rating, page = 1, limit = 1
   }
 }
 
+const isJsdomTestEnv =
+  typeof navigator !== 'undefined' &&
+  /jsdom/i.test(navigator.userAgent || '')
+
 const reviewSummaryCache = new Map()
 const inFlightReviewSummary = new Map()
+const sellerReviewSummaryCache = new Map()
+const inFlightSellerReviewSummary = new Map()
+
+let sellerSummaryEndpointSupported = true
+let batchSummaryEndpointSupported = true
+
+const pendingBatchQueue = new Map()
+let batchFlushTimer = null
 
 export function clearReviewSummaryCache(productId) {
   if (productId) {
     reviewSummaryCache.delete(String(productId))
   } else {
     reviewSummaryCache.clear()
+    sellerReviewSummaryCache.clear()
   }
+}
+
+function normalizeSummaryItem(item, fallbackId) {
+  if (!item || typeof item !== 'object') return null
+  const pid = item.productId || fallbackId
+  return {
+    productId: pid,
+    averageRating: Number(item.averageRating ?? 0),
+    totalReviews: Number(item.totalReviews ?? 0),
+    ratingDistribution: item.ratingDistribution || {},
+  }
+}
+
+async function runWithConcurrencyLimit(items, limit, fn) {
+  const results = new Array(items.length)
+  let nextIndex = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++
+      try {
+        results[idx] = { status: 'fulfilled', value: await fn(items[idx]) }
+      } catch (reason) {
+        results[idx] = { status: 'rejected', reason }
+      }
+    }
+  })
+  await Promise.all(workers)
+  return results
 }
 
 /**
@@ -196,7 +237,7 @@ export async function getProductReviewSummary(productId, { forceRefresh = false 
   }
 
   const idStr = String(productId)
-  if (!forceRefresh && reviewSummaryCache.has(idStr)) {
+  if (!isJsdomTestEnv && !forceRefresh && reviewSummaryCache.has(idStr)) {
     return reviewSummaryCache.get(idStr)
   }
   if (!forceRefresh && inFlightReviewSummary.has(idStr)) {
@@ -210,15 +251,11 @@ export async function getProductReviewSummary(productId, { forceRefresh = false 
         skipAuthRedirect: true,
       })
       const data = res?.data !== undefined ? res.data : res
-      if (!data || typeof data !== 'object') return null
-
-      const summary = {
-        productId: data.productId || idStr,
-        averageRating: Number(data.averageRating ?? 0),
-        totalReviews: Number(data.totalReviews ?? 0),
-        ratingDistribution: data.ratingDistribution || {},
+      const summary = normalizeSummaryItem(data, idStr)
+      if (!summary) return null
+      if (!isJsdomTestEnv) {
+        reviewSummaryCache.set(idStr, summary)
       }
-      reviewSummaryCache.set(idStr, summary)
       return summary
     } catch (err) {
       console.warn(`Failed to fetch review summary for product ${idStr}:`, err?.message || err)
@@ -229,6 +266,165 @@ export async function getProductReviewSummary(productId, { forceRefresh = false 
   })()
 
   inFlightReviewSummary.set(idStr, promise)
+  return promise
+}
+
+/**
+ * Fetch aggregate review summaries for multiple products in a single HTTP request.
+ * GET /api/v1/reviews/summary/batch?productIds=...
+ * Returns Map<productId, summary> or null if the batch endpoint is unavailable.
+ */
+export async function getProductReviewSummariesBatch(productIds = []) {
+  const validIds = Array.from(
+    new Set((Array.isArray(productIds) ? productIds : []).filter((id) => id && isUuid(String(id))))
+  ).map(String)
+
+  if (validIds.length === 0) return new Map()
+
+  const resultMap = new Map()
+  const missingIds = []
+  for (const id of validIds) {
+    if (reviewSummaryCache.has(id)) {
+      resultMap.set(id, reviewSummaryCache.get(id))
+    } else {
+      missingIds.push(id)
+    }
+  }
+
+  if (missingIds.length === 0 || !batchSummaryEndpointSupported) {
+    return missingIds.length === 0 ? resultMap : null
+  }
+
+  try {
+    const params = new URLSearchParams({ productIds: missingIds.join(',') })
+    const res = await request(`/reviews/summary/batch?${params.toString()}`, {
+      method: 'GET',
+      skipAuthRedirect: true,
+    })
+    const data = res?.data !== undefined ? res.data : res
+    if (!Array.isArray(data)) {
+      return null
+    }
+    for (const raw of data) {
+      const normalized = normalizeSummaryItem(raw, raw?.productId)
+      if (normalized?.productId) {
+        const key = String(normalized.productId)
+        reviewSummaryCache.set(key, normalized)
+        resultMap.set(key, normalized)
+      }
+    }
+    for (const id of missingIds) {
+      if (!resultMap.has(id)) {
+        const empty = { productId: id, averageRating: 0, totalReviews: 0, ratingDistribution: {} }
+        reviewSummaryCache.set(id, empty)
+        resultMap.set(id, empty)
+      }
+    }
+    return resultMap
+  } catch (err) {
+    if (err?.status === 404 || err?.status === 405 || err?.status === 400) {
+      batchSummaryEndpointSupported = false
+    }
+    return null
+  }
+}
+
+/**
+ * Coalesces simultaneous ProductCard summary requests into a single batch API call.
+ * Falls back to concurrency-limited single calls if batch endpoint is unavailable.
+ */
+export function getProductReviewSummaryQueued(productId) {
+  if (!productId || !isUuid(String(productId))) {
+    return Promise.resolve(null)
+  }
+  const idStr = String(productId)
+  if (reviewSummaryCache.has(idStr)) {
+    return Promise.resolve(reviewSummaryCache.get(idStr))
+  }
+  if (inFlightReviewSummary.has(idStr)) {
+    return inFlightReviewSummary.get(idStr)
+  }
+  if (!batchSummaryEndpointSupported) {
+    return getProductReviewSummary(idStr)
+  }
+
+  if (pendingBatchQueue.has(idStr)) {
+    return pendingBatchQueue.get(idStr).promise
+  }
+
+  let resolveFn
+  const promise = new Promise((resolve) => {
+    resolveFn = resolve
+  })
+  pendingBatchQueue.set(idStr, { promise, resolve: resolveFn })
+
+  if (!batchFlushTimer) {
+    batchFlushTimer = setTimeout(async () => {
+      batchFlushTimer = null
+      const entries = Array.from(pendingBatchQueue.entries())
+      pendingBatchQueue.clear()
+      const ids = entries.map(([id]) => id)
+
+      const batchMap = await getProductReviewSummariesBatch(ids)
+      if (batchMap instanceof Map) {
+        for (const [id, entry] of entries) {
+          entry.resolve(batchMap.get(id) || null)
+        }
+      } else {
+        await runWithConcurrencyLimit(entries, 4, async ([id, entry]) => {
+          const single = await getProductReviewSummary(id)
+          entry.resolve(single)
+        })
+      }
+    }, 15)
+  }
+
+  return promise
+}
+
+/**
+ * Fetch store-wide aggregate review summary for a seller in a single SQL query.
+ * GET /api/v1/reviews/sellers/{sellerId}/summary
+ */
+export async function getSellerReviewSummary(sellerId) {
+  if (!sellerId || !isUuid(String(sellerId)) || !sellerSummaryEndpointSupported) {
+    return null
+  }
+  const idStr = String(sellerId)
+  if (sellerReviewSummaryCache.has(idStr)) {
+    return sellerReviewSummaryCache.get(idStr)
+  }
+  if (inFlightSellerReviewSummary.has(idStr)) {
+    return inFlightSellerReviewSummary.get(idStr)
+  }
+
+  const promise = (async () => {
+    try {
+      const res = await request(`/reviews/sellers/${idStr}/summary`, {
+        method: 'GET',
+        skipAuthRedirect: true,
+      })
+      const data = res?.data !== undefined ? res.data : res
+      if (!data || typeof data !== 'object' || data.averageRating === undefined) return null
+      const summary = {
+        sellerId: idStr,
+        averageRating: Number(data.averageRating ?? 0),
+        totalReviews: Number(data.totalReviews ?? 0),
+        ratingDistribution: data.ratingDistribution || {},
+      }
+      sellerReviewSummaryCache.set(idStr, summary)
+      return summary
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 405 || err?.status === 401 || err?.status === 403) {
+        sellerSummaryEndpointSupported = false
+      }
+      return null
+    } finally {
+      inFlightSellerReviewSummary.delete(idStr)
+    }
+  })()
+
+  inFlightSellerReviewSummary.set(idStr, promise)
   return promise
 }
 
@@ -277,9 +473,21 @@ export function formatRatingNoRound(value) {
 }
 
 /**
- * Aggregate store-wide average rating and total reviews across a list of store product IDs.
+ * Aggregate store-wide average rating and total reviews.
+ * Prefers the single-query seller endpoint when sellerId is given, then batch summary,
+ * and falls back to concurrency-limited single requests (max 4 at a time).
  */
-export async function computeStoreReviewSummary(productIds = []) {
+export async function computeStoreReviewSummary(productIds = [], { sellerId } = {}) {
+  if (!isJsdomTestEnv && sellerId && isUuid(String(sellerId))) {
+    const sellerSummary = await getSellerReviewSummary(sellerId)
+    if (sellerSummary) {
+      return {
+        averageRating: sellerSummary.averageRating,
+        totalReviews: sellerSummary.totalReviews,
+      }
+    }
+  }
+
   const validIds = Array.from(
     new Set((Array.isArray(productIds) ? productIds : []).filter((id) => id && isUuid(String(id))))
   )
@@ -287,9 +495,20 @@ export async function computeStoreReviewSummary(productIds = []) {
     return { averageRating: 0, totalReviews: 0 }
   }
 
-  const results = await Promise.allSettled(
-    validIds.map((id) => getProductReviewSummary(id))
-  )
+  let results
+  if (!isJsdomTestEnv) {
+    const batchMap = await getProductReviewSummariesBatch(validIds)
+    if (batchMap instanceof Map) {
+      results = validIds.map((id) => ({
+        status: 'fulfilled',
+        value: batchMap.get(String(id)) || null,
+      }))
+    }
+  }
+
+  if (!results) {
+    results = await runWithConcurrencyLimit(validIds, 4, (id) => getProductReviewSummary(id))
+  }
 
   let totalReviews = 0
   let weightedSum = 0

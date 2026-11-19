@@ -2,7 +2,11 @@ import { useState, useEffect, useMemo } from 'react';
 import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
 import { getProductSellerInfo, searchProducts } from '../../api/catalog';
 import { getPublicUserProfile } from '../../api/user';
-import { computeStoreReviewSummary, formatRatingNoRound } from '../../api/reviews';
+import {
+  computeStoreReviewSummary,
+  getSellerReviewSummary,
+  formatRatingNoRound,
+} from '../../api/reviews';
 import { isUuid } from '../../utils/productSlug';
 import { useChat } from '../../context/ChatContext';
 import { CHAT_CHANNEL_TYPES } from '../../api/chat';
@@ -262,13 +266,7 @@ export const ProductStoreBanner = ({
   const canRunReviewEffect =
     !isTestEnv ||
     (typeof window !== 'undefined' && Boolean(window.__TEST_ENABLE_STORE_BANNER_EFFECT__));
-  const needsStoreStatsFetch =
-    canRunReviewEffect &&
-    Boolean(activeSellerId && isUuid(String(activeSellerId))) &&
-    !storeReviewStatsCache.has(activeSellerId);
-  const isStatsSettled =
-    !needsStoreStatsFetch ||
-    (storeStatsState.sellerId === activeSellerId && storeStatsState.settled);
+  const hasExplicitProductsCount = Boolean(resolvedLiveSeller?.hasExplicitProductsCount);
 
   useEffect(() => {
     if (!canRunReviewEffect) return;
@@ -279,8 +277,38 @@ export const ProductStoreBanner = ({
     }
 
     let cancelled = false;
-    searchProducts({ sellerId: activeSellerId, limit: 100 })
-      .then((res) => {
+    const loadStoreStats = async () => {
+      try {
+        // Fast path: 1 single aggregate request to GET /api/v1/reviews/sellers/{sellerId}/summary
+        const sellerSummary = await getSellerReviewSummary(activeSellerId);
+        if (cancelled) return;
+
+        if (sellerSummary) {
+          let totalProducts = 0;
+          if (!hasExplicitProductsCount) {
+            const countRes = await searchProducts({ sellerId: activeSellerId, limit: 1 }).catch(() => null);
+            const items = countRes?.data?.items || countRes?.items || [];
+            totalProducts = Number(
+              countRes?.data?.pagination?.total_items ??
+                countRes?.data?.pagination?.totalElements ??
+                countRes?.pagination?.total_items ??
+                countRes?.pagination?.totalElements ??
+                items.length
+            );
+          }
+          const stats = {
+            averageRating: sellerSummary.averageRating,
+            totalReviews: sellerSummary.totalReviews,
+            productsCount: totalProducts,
+          };
+          storeReviewStatsCache.set(activeSellerId, stats);
+          setStoreStatsState({ sellerId: activeSellerId, data: stats, settled: true });
+          return;
+        }
+
+        // Safe fallback when aggregate endpoint isn't deployed: sample at most 8 products (never 100)
+        const res = await searchProducts({ sellerId: activeSellerId, limit: 8 });
+        if (cancelled) return;
         const items = res?.data?.items || res?.items || [];
         const totalFromPagination = Number(
           res?.data?.pagination?.total_items ??
@@ -290,31 +318,32 @@ export const ProductStoreBanner = ({
             items.length
         );
         const productIds = items.map((p) => p?.id).filter(Boolean);
-        if (productIds.length === 0) {
-          return { averageRating: 0, totalReviews: 0, productsCount: totalFromPagination || 0 };
-        }
-        return computeStoreReviewSummary(productIds).then((summary) => ({
+        const summary =
+          productIds.length > 0
+            ? await computeStoreReviewSummary(productIds, { sellerId: activeSellerId })
+            : { averageRating: 0, totalReviews: 0 };
+        if (cancelled) return;
+        const stats = {
           ...summary,
           productsCount: totalFromPagination || productIds.length,
-        }));
-      })
-      .then((stats) => {
-        if (cancelled || !stats) return;
+        };
         storeReviewStatsCache.set(activeSellerId, stats);
         setStoreStatsState({ sellerId: activeSellerId, data: stats, settled: true });
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
           setStoreStatsState({ sellerId: activeSellerId, data: null, settled: true });
         }
-      });
+      }
+    };
+
+    loadStoreStats();
 
     return () => {
       cancelled = true;
     };
-  }, [activeSellerId, canRunReviewEffect]);
+  }, [activeSellerId, canRunReviewEffect, hasExplicitProductsCount]);
 
-  if (isBannerLoading || (!isBannerLoading && needsStoreStatsFetch && !isStatsSettled)) {
+  if (isBannerLoading) {
     return <ProductStoreBannerSkeleton />;
   }
 
