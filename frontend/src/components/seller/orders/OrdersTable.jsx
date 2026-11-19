@@ -98,6 +98,8 @@ export function OrdersTable({
   onSelectOrder,
   onSelectAll,
   onConfirmOrder,
+  onCreateShipment,
+  creatingShipmentId = null,
   onPrintLabel,
   onViewDetail,
   onBatchConfirm,
@@ -396,10 +398,15 @@ export function OrdersTable({
                           <Button
                             type="button"
                             size="xs"
-                            onClick={() => onViewDetail(order)}
+                            disabled={creatingShipmentId === order.id}
+                            onClick={() =>
+                              onCreateShipment
+                                ? Promise.resolve(onCreateShipment(order)).catch(() => {})
+                                : onViewDetail(order)
+                            }
                             className="h-8 px-3 text-[13px] font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-md shadow-2xs border-transparent"
                           >
-                            Tạo vận đơn GHN
+                            {creatingShipmentId === order.id ? 'Đang tạo mã...' : 'Tạo vận đơn GHN'}
                           </Button>
                         )}
 

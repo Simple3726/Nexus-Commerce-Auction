@@ -7,6 +7,7 @@ import {
   syncSellerShipment,
   getSellerShipmentLabel,
   cancelSellerShipment,
+  formatShipmentErrorMessage,
 } from '../../../api/shipping';
 import {
   updateSellerOrderStatus,
@@ -24,6 +25,7 @@ export function OrderDetailDrawer({
   isOpen,
   onClose,
   onConfirmOrder,
+  onCreateShipment,
   onPrintLabel,
   onStatusChanged,
 }) {
@@ -110,13 +112,20 @@ export function OrderDetailDrawer({
     setActionError('');
     setActionSuccess('');
     try {
-      const res = await createSellerShipment(order.id);
-      const data = res?.data || res;
+      let data;
+      if (onCreateShipment) {
+        data = await onCreateShipment(order);
+      } else {
+        const res = await createSellerShipment(order.id);
+        data = res?.data || res;
+        onStatusChanged?.();
+      }
       setRemoteShipment(data);
       setActionSuccess(`Đã tạo vận đơn GHN thành công! Mã: ${data?.trackingNumber || 'Đang cập nhật'}`);
-      onStatusChanged?.();
     } catch (err) {
-      setActionError(err?.message || 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.');
+      setActionError(
+        formatShipmentErrorMessage(err, 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.')
+      );
     } finally {
       setActionLoading(false);
     }
@@ -134,7 +143,7 @@ export function OrderDetailDrawer({
       setActionSuccess(`Đồng bộ GHN thành công! Trạng thái: ${ghnLabel}`);
       onStatusChanged?.();
     } catch (err) {
-      setActionError(err?.message || 'Không thể đồng bộ từ GHN.');
+      setActionError(formatShipmentErrorMessage(err, 'Không thể đồng bộ từ GHN.'));
     } finally {
       setActionLoading(false);
     }
@@ -170,7 +179,26 @@ export function OrderDetailDrawer({
       setActionSuccess('Vận đơn GHN đã được hủy.');
       onStatusChanged?.();
     } catch (err) {
-      setActionError(err?.message || 'Không thể hủy vận đơn GHN.');
+      setActionError(formatShipmentErrorMessage(err, 'Không thể hủy vận đơn GHN.'));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmInsideDrawer = async () => {
+    if (!onConfirmOrder) return;
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const result = await onConfirmOrder(order);
+      if (result && result.ok === false) {
+        setActionError(result.message || 'Không thể xác nhận đơn hàng.');
+      } else {
+        setActionSuccess('Đã xác nhận đơn hàng thành công! Bạn có thể tạo vận đơn GHN ngay.');
+      }
+    } catch (err) {
+      setActionError(err?.message || 'Không thể xác nhận đơn hàng.');
     } finally {
       setActionLoading(false);
     }
@@ -669,10 +697,11 @@ export function OrderDetailDrawer({
                   type="button"
                   variant="brand"
                   size="xs"
-                  onClick={() => onConfirmOrder(order)}
+                  onClick={handleConfirmInsideDrawer}
+                  disabled={actionLoading}
                   className="h-8 px-3.5 text-xs font-semibold rounded-lg shadow-2xs"
                 >
-                  Xác nhận đơn
+                  {actionLoading ? 'Đang xác nhận...' : 'Xác nhận đơn'}
                 </Button>
               )}
 
