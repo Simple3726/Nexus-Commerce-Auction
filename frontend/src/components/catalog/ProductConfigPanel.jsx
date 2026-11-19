@@ -1035,45 +1035,48 @@ export const ProductConfigPanel = ({
 
       {/* Seller Listing Metrics (Owner Only) */}
       {isProductOwner && (
-        <div className="bg-white border border-line rounded-xl p-4 shadow-xs grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+        <div className="bg-white border border-line rounded-xl p-3.5 shadow-xs grid grid-cols-2 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,1.2fr)] gap-2.5">
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60 min-w-0">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
               Mã SKU
             </span>
-            <span className="text-xs sm:text-sm font-bold text-ink font-mono truncate block mt-0.5">
+            <span
+              title={selectedVariant?.sku || product?.sku || 'N/A'}
+              className="text-xs font-bold text-ink font-mono break-all leading-snug block mt-0.5"
+            >
               {selectedVariant?.sku || product?.sku || 'N/A'}
             </span>
           </div>
-          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60 min-w-0">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
               Tình trạng
             </span>
-            <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
+            <span className="text-xs sm:text-[13px] font-bold text-ink whitespace-nowrap block mt-0.5">
               {product?.condition === 'NEW' || !product?.condition ? 'Mới 100%' : product.condition}
             </span>
           </div>
-          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60 min-w-0">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
               Phân loại
             </span>
-            <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
+            <span className="text-xs sm:text-[13px] font-bold text-ink whitespace-nowrap block mt-0.5">
               {variants.length > 0 ? `${variants.length} phân loại` : 'Tiêu chuẩn'}
             </span>
           </div>
-          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60">
+          <div className="bg-surface/60 rounded-lg p-2.5 border border-line/60 min-w-0">
             <span className="text-[11px] font-medium text-secondary uppercase tracking-wider block">
               Kho hàng
             </span>
             {inventory.loading ? (
-              <span className="text-xs font-semibold text-secondary block mt-0.5">Đang kiểm tra...</span>
+              <span className="text-xs font-semibold text-secondary whitespace-nowrap block mt-0.5">Đang kiểm tra...</span>
             ) : isOutOfStock ? (
-              <span className="text-xs sm:text-sm font-bold text-rose-600 block mt-0.5">Hết hàng</span>
+              <span className="text-xs sm:text-[13px] font-bold text-rose-600 whitespace-nowrap block mt-0.5">Hết hàng</span>
             ) : displayStock !== null ? (
-              <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
-                {`${displayStock} sản phẩm có sẵn`}
+              <span className="text-xs sm:text-[13px] font-bold text-emerald-700 whitespace-nowrap block mt-0.5">
+                {`Còn ${displayStock} sản phẩm`}
               </span>
             ) : (
-              <span className="text-xs sm:text-sm font-bold text-ink block mt-0.5">
+              <span className="text-xs sm:text-[13px] font-bold text-ink whitespace-nowrap block mt-0.5">
                 Đang bán
               </span>
             )}
