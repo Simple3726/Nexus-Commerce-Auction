@@ -35,36 +35,21 @@ public class PublicInventoryController {
             UUID activeWhId = resolveActiveWarehouseId();
 
             if (id != null) {
-                // 1. Direct variant UUID lookup in primary active warehouse
-                if (activeWhId != null) {
-                    try {
-                        qty = jdbcTemplate.queryForObject(
-                                "SELECT quantity_available FROM inventory WHERE sku_id = ? AND warehouse_id = ?",
-                                Integer.class,
-                                id,
-                                activeWhId
-                        );
-                    } catch (Exception ignored) {
-                    }
-                }
-
-                // If not found in primary warehouse, check if exists in any inventory row
-                if (qty == null) {
-                    try {
-                        qty = jdbcTemplate.queryForObject(
-                                "SELECT quantity_available FROM inventory WHERE sku_id = ? LIMIT 1",
-                                Integer.class,
-                                id
-                        );
-                    } catch (Exception ignored) {
-                    }
+                // 1. Direct variant UUID lookup across warehouses (matches SellerInventoryService SUM)
+                try {
+                    qty = jdbcTemplate.queryForObject(
+                            "SELECT SUM(quantity_available) FROM inventory WHERE sku_id = ?",
+                            Integer.class,
+                            id
+                    );
+                } catch (Exception ignored) {
                 }
 
                 // If still null, check if this UUID is a variant in catalog_svc.product_variants
                 if (qty == null) {
                     try {
                         qty = jdbcTemplate.queryForObject(
-                                "SELECT stock_quantity FROM catalog_svc.product_variants WHERE id = ?",
+                                "SELECT stock_quantity FROM catalog_svc.product_variants WHERE id = ? AND deleted_at IS NULL",
                                 Integer.class,
                                 id
                         );
@@ -72,13 +57,18 @@ public class PublicInventoryController {
                     }
                 }
 
-                // If not found as variant, check if the UUID passed was product_id (sum all product variants in active warehouse)
-                if (qty == null || qty == 0) {
+                // If not found as variant, check if the UUID passed was product_id (sum live available stock of active variants)
+                if (qty == null) {
                     try {
                         qty = jdbcTemplate.queryForObject(
-                                "SELECT COALESCE(SUM(v.stock_quantity), 0) " +
+                                "SELECT COALESCE(SUM(COALESCE(i.quantity_available, v.stock_quantity, 0)), 0) " +
                                 "FROM catalog_svc.product_variants v " +
-                                "WHERE v.product_id = ?",
+                                "LEFT JOIN ( " +
+                                "    SELECT sku_id, SUM(quantity_available) AS quantity_available " +
+                                "    FROM inventory " +
+                                "    GROUP BY sku_id " +
+                                ") i ON i.sku_id = v.id " +
+                                "WHERE v.product_id = ? AND v.deleted_at IS NULL",
                                 Integer.class,
                                 id
                         );

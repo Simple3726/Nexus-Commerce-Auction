@@ -12,6 +12,9 @@ import {
   adjustInventoryStock,
   batchAdjustInventoryStock,
   getInventoryAuditLogs,
+  getAvailableStock,
+  withAdjustedOnHand,
+  fetchAllSellerInventoryPages,
 } from '../../api/seller/inventory'
 import { navigate } from '../../utils/navigation'
 
@@ -72,8 +75,8 @@ export function SellerInventoryPage() {
     }
     setLoadError(null)
     try {
-      const res = await getSellerInventory()
-      setProducts(Array.isArray(res?.items) ? res.items : [])
+      const items = await fetchAllSellerInventoryPages((pageParams) => getSellerInventory(pageParams))
+      setProducts(items)
     } catch (err) {
       setLoadError(err?.message || 'Không thể tải danh sách tồn kho từ máy chủ.')
     } finally {
@@ -135,21 +138,20 @@ export function SellerInventoryPage() {
     }
   }, [isAuditModalOpen, auditPage, auditType, auditSearch])
 
-  // Calculate live KPI statistics from quantityOnHand & lowStockThreshold
+  // KPI dựa trên số lượng CÓ THỂ BÁN (available = on-hand − reserved), khớp với những gì buyer thấy.
+  // Giá trị tồn kho (valuation) vẫn tính theo tồn thực tế on-hand.
   const stats = useMemo(() => {
     const total = products.length
     const lowStock = products.filter((p) => {
-      const onHand = Number(p.quantityOnHand ?? p.stock) || 0
+      const available = getAvailableStock(p)
       const threshold = Number(p.lowStockThreshold) || 5
-      return onHand > 0 && onHand <= threshold
+      return available > 0 && available <= threshold
     }).length
-    const outOfStock = products.filter(
-      (p) => (Number(p.quantityOnHand ?? p.stock) || 0) === 0
-    ).length
+    const outOfStock = products.filter((p) => getAvailableStock(p) === 0).length
     const inStock = products.filter((p) => {
-      const onHand = Number(p.quantityOnHand ?? p.stock) || 0
+      const available = getAvailableStock(p)
       const threshold = Number(p.lowStockThreshold) || 5
-      return onHand > threshold
+      return available > threshold
     }).length
 
     const totalUnits = products.reduce(
@@ -179,12 +181,12 @@ export function SellerInventoryPage() {
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
-        const onHand = Number(p.quantityOnHand ?? p.stock) || 0
+        const available = getAvailableStock(p)
         const threshold = Number(p.lowStockThreshold) || 5
 
-        if (activeTab === 'IN_STOCK' && onHand <= threshold) return false
-        if (activeTab === 'LOW_STOCK' && !(onHand > 0 && onHand <= threshold)) return false
-        if (activeTab === 'OUT_OF_STOCK' && onHand !== 0) return false
+        if (activeTab === 'IN_STOCK' && available <= threshold) return false
+        if (activeTab === 'LOW_STOCK' && !(available > 0 && available <= threshold)) return false
+        if (activeTab === 'OUT_OF_STOCK' && available !== 0) return false
 
         if (selectedCategory !== ALL_INVENTORY_CATEGORIES && p.category !== selectedCategory) {
           return false
@@ -201,14 +203,16 @@ export function SellerInventoryPage() {
         return true
       })
       .sort((a, b) => {
-        const stockA = Number(a.quantityOnHand ?? a.stock) || 0
-        const stockB = Number(b.quantityOnHand ?? b.stock) || 0
+        const stockA = getAvailableStock(a)
+        const stockB = getAvailableStock(b)
+        const onHandA = Number(a.quantityOnHand ?? a.stock) || 0
+        const onHandB = Number(b.quantityOnHand ?? b.stock) || 0
         const priceA = Number(a.displayPrice || a.price) || 0
         const priceB = Number(b.displayPrice || b.price) || 0
 
         if (sortBy === 'LOWEST_STOCK') return stockA - stockB
         if (sortBy === 'HIGHEST_STOCK') return stockB - stockA
-        if (sortBy === 'HIGHEST_VALUE') return stockB * priceB - stockA * priceA
+        if (sortBy === 'HIGHEST_VALUE') return onHandB * priceB - onHandA * priceA
         if (sortBy === 'NAME_ASC') return (a.name || '').localeCompare(b.name || '')
         if (sortBy === 'SKU_ASC') return (a.sku || '').localeCompare(b.sku || '')
         return 0
@@ -231,11 +235,7 @@ export function SellerInventoryPage() {
     const target = products.find((p) => (p.skuId || p.id) === skuId)
     const prevStock = Number(target?.quantityOnHand ?? target?.stock) || 0
     setProducts((prev) =>
-      prev.map((p) =>
-        (p.skuId || p.id) === skuId
-          ? { ...p, quantityOnHand: newStock, stock: newStock }
-          : p
-      )
+      prev.map((p) => ((p.skuId || p.id) === skuId ? withAdjustedOnHand(p, newStock) : p))
     )
     try {
       const result = await adjustInventoryStock({
@@ -248,22 +248,16 @@ export function SellerInventoryPage() {
       setProducts((prev) =>
         prev.map((p) =>
           (p.skuId || p.id) === skuId
-            ? {
-                ...(result?.item ? { ...p, ...result.item } : p),
-                quantityOnHand: confirmed,
-                stock: confirmed,
-              }
+            ? result?.item
+              ? { ...p, ...result.item, quantityOnHand: confirmed, stock: confirmed }
+              : withAdjustedOnHand(p, confirmed)
             : p
         )
       )
       showToast(`Đã cập nhật tồn kho "${target?.name || 'sản phẩm'}" thành ${confirmed} sản phẩm`)
     } catch (err) {
       setProducts((prev) =>
-        prev.map((p) =>
-          (p.skuId || p.id) === skuId
-            ? { ...p, quantityOnHand: prevStock, stock: prevStock }
-            : p
-        )
+        prev.map((p) => ((p.skuId || p.id) === skuId ? withAdjustedOnHand(p, prevStock) : p))
       )
       showToast(err?.message || 'Không thể cập nhật tồn kho')
     }
@@ -278,11 +272,9 @@ export function SellerInventoryPage() {
     setProducts((prev) =>
       prev.map((p) =>
         (p.skuId || p.id) === skuId
-          ? {
-              ...(result?.item ? { ...p, ...result.item } : p),
-              quantityOnHand: confirmed,
-              stock: confirmed,
-            }
+          ? result?.item
+            ? { ...p, ...result.item, quantityOnHand: confirmed, stock: confirmed }
+            : withAdjustedOnHand(p, confirmed)
           : p
       )
     )
@@ -341,9 +333,10 @@ export function SellerInventoryPage() {
     const rows = products.map((p) => {
       const onHand = Number(p.quantityOnHand ?? p.stock) || 0
       const reserved = Number(p.quantityReserved) || 0
+      const available = getAvailableStock(p)
       const threshold = Number(p.lowStockThreshold) || 5
       const price = Number(p.displayPrice || p.price) || 0
-      const status = onHand === 0 ? 'Hết hàng' : onHand <= threshold ? 'Sắp hết hàng' : 'Còn hàng'
+      const status = available === 0 ? 'Hết hàng' : available <= threshold ? 'Sắp hết hàng' : 'Còn hàng'
       return [
         `"${p.sku || ''}"`,
         `"${(p.name || '').replace(/"/g, '""')}"`,
@@ -412,9 +405,7 @@ export function SellerInventoryPage() {
           onOpenBatchRestock={() => {
             if (selectedIds.length === 0) {
               const needy = products.filter(
-                (p) =>
-                  (Number(p.quantityOnHand ?? p.stock) || 0) <=
-                  (Number(p.lowStockThreshold) || 5)
+                (p) => getAvailableStock(p) <= (Number(p.lowStockThreshold) || 5)
               )
               setSelectedIds(needy.map((p) => p.skuId || p.id))
             }

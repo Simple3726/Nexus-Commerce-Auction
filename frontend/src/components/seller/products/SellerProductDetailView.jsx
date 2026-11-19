@@ -70,12 +70,14 @@ export function SellerProductDetailView({ product }) {
 
     return rawList.map((v) => {
       const skuUpper = (v.sku || '').trim().toUpperCase()
+      // Số liệu từ backend (available/live) luôn ưu tiên hơn số "seller khai báo" trong metadata ảnh.
       const resolvedStock =
-        (skuUpper && dbStockMap?.[skuUpper]) ??
+        v.quantityAvailable ??
         v.initialStock ??
         v.stock ??
+        (skuUpper ? dbStockMap?.[skuUpper] : undefined) ??
         0
-      const numStock = !isNaN(Number(resolvedStock)) ? Number(resolvedStock) : 10
+      const numStock = !isNaN(Number(resolvedStock)) ? Math.max(0, Number(resolvedStock)) : 0
       const resolvedAttrs =
         Array.isArray(v.attributes) && v.attributes.length > 0
           ? v.attributes

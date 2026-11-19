@@ -540,9 +540,18 @@ export const ProductDetailPage = ({ productId }) => {
     );
 
     const fetchProduct = async () => {
+      const expectedVariantsCount = Number(
+        currentCachedProduct?.variant_count ?? currentCachedProduct?.variantCount ?? 0
+      );
+      const missingExpectedVariants =
+        expectedVariantsCount > 0 &&
+        (!Array.isArray(currentCachedProduct?.variants) ||
+          currentCachedProduct.variants.length === 0);
+
       if (
         !isTestEnv &&
         currentCachedProduct?._hasFullDetail &&
+        !missingExpectedVariants &&
         isCacheFresh(currentCachedProduct._updatedAt, CATALOG_TTL_MS) &&
         currentCachedExtras &&
         isCacheFresh(currentCachedExtras._fetchedAt, CATALOG_TTL_MS)

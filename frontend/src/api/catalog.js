@@ -1755,10 +1755,12 @@ export function normalizeProductCardItem(item) {
     total_stock:
       item.total_stock ??
       item.totalStock ??
+      item.availability?.total_stock ??
+      item.availability?.totalStock ??
       item.stock ??
       item.quantity ??
       (Array.isArray(item.variants) && item.variants.length > 0
-        ? item.variants.reduce((acc, v) => acc + Number(v.stock ?? v.quantity ?? 0), 0)
+        ? item.variants.reduce((acc, v) => acc + Number(v.stock ?? v.initialStock ?? v.quantity ?? 0), 0)
         : null),
     sold: item.sold ?? item.sold_count ?? item.orderCount ?? 0,
     created_at: item.created_at || item.createdAt || null,

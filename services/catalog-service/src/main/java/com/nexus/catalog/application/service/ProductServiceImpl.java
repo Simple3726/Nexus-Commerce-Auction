@@ -280,6 +280,14 @@ public class ProductServiceImpl implements ProductService {
 
             int variantCount = variants.size();
             UUID defaultVariantId = variantCount == 1 ? variants.get(0).getId() : null;
+            Integer totalStock = variants.isEmpty()
+                    ? null
+                    : variants.stream()
+                            .mapToInt(v -> v.getStockQuantity() != null ? Math.max(0, v.getStockQuantity()) : 0)
+                            .sum();
+            Object availability = totalStock != null
+                    ? java.util.Map.of("total_stock", totalStock, "in_stock", totalStock > 0)
+                    : null;
 
             BigDecimal minPrice = variants.stream()
                     .map(ProductVariantJpaEntity::getPrice)
@@ -314,7 +322,7 @@ public class ProductServiceImpl implements ProductService {
                     null,
                     null,
                     null,
-                    null
+                    availability
             ));
         }
 
