@@ -34,7 +34,7 @@ export const GHN_STATUS_LABELS_VI = {
 }
 
 export const ACTOR_ROLE_LABELS_VI = {
-  ADMIN: 'Trọng tài Admin',
+  ADMIN: 'CSKH NEXUS',
   SELLER: 'Người bán',
   CARRIER: 'Vận chuyển GHN',
   BUYER: 'Người mua',
@@ -54,6 +54,40 @@ export const ORDER_STATUS_META = {
   DELIVERED: { label: 'Đã giao hàng', tone: 'emerald' },
   CANCELLED: { label: 'Đã hủy', tone: 'rose' },
   REFUNDED: { label: 'Đã hoàn tiền', tone: 'neutral' },
+}
+
+export const PAYMENT_METHOD_META = {
+  COD: {
+    label: 'Thanh toán khi nhận hàng (COD)',
+    shortLabel: 'COD (Thu hộ)',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  VNPAY: {
+    label: 'Cổng thanh toán VNPAY',
+    shortLabel: 'VNPAY',
+    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+  },
+  QR_PAY: {
+    label: 'Thanh toán QR Pay',
+    shortLabel: 'QR Pay',
+    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  },
+  WALLET: {
+    label: 'Ví điện tử NEXUS',
+    shortLabel: 'Ví NEXUS',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+}
+
+export function getPaymentMethodMeta(method) {
+  const key = String(method || 'COD').trim().toUpperCase()
+  return (
+    PAYMENT_METHOD_META[key] || {
+      label: key || 'COD',
+      shortLabel: key || 'COD',
+      badgeClass: 'bg-neutral-100 text-neutral-700 border-neutral-200',
+    }
+  )
 }
 
 /** Status filter tabs available on the buyer "My Orders" page (synchronized with Admin 8-status lifecycle). */
@@ -1088,9 +1122,10 @@ export async function fetchSellerOrders(params = {}) {
 
 export async function fetchAllSellerOrders({
   status,
-  pageSize = 100,
+  pageSize = 500,
   maxPages = 50,
   skipCatalogEnrichment = false,
+  onFirstPageLoaded,
 } = {}) {
   const allOrders = []
   const seenIds = new Set()
@@ -1104,6 +1139,10 @@ export async function fetchAllSellerOrders({
       if (key && seenIds.has(key)) continue
       if (key) seenIds.add(key)
       allOrders.push(order)
+    }
+
+    if (page === 1 && typeof onFirstPageLoaded === 'function') {
+      onFirstPageLoaded([...allOrders])
     }
 
     if (batch.length < pageSize) break
@@ -1328,6 +1367,31 @@ export async function fetchAdminOrders(params = {}) {
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
   return enrichOrderListWithCatalog(normalized)
+}
+
+export async function fetchAllAdminOrders({
+  status,
+  pageSize = 500,
+  maxPages = 50,
+} = {}) {
+  const allOrders = []
+  const seenIds = new Set()
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const batch = await fetchAdminOrders({ status, page, limit: pageSize })
+    if (!Array.isArray(batch) || batch.length === 0) break
+
+    for (const order of batch) {
+      const key = order?.id || order?.orderId || order?.orderNumber
+      if (key && seenIds.has(key)) continue
+      if (key) seenIds.add(key)
+      allOrders.push(order)
+    }
+
+    if (batch.length < pageSize) break
+  }
+
+  return allOrders
 }
 
 export function normalizeAdminOrderAnalytics(raw = {}) {

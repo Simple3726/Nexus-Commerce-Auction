@@ -236,7 +236,7 @@ describe('ShipmentTrackingTimeline', () => {
               fromStatusLabel: 'Đang chuẩn bị hàng – chờ GHN lấy',
               toStatusLabel: 'Đã giao thành công',
               actorRole: 'ADMIN',
-              actorRoleLabel: 'Trọng tài Admin',
+              actorRoleLabel: 'CSKH NEXUS',
               note: 'Admin xác nhận đã giao hàng',
               changedAt: '2026-11-17T03:13:00Z',
             },
@@ -245,7 +245,7 @@ describe('ShipmentTrackingTimeline', () => {
               fromStatusLabel: 'Đã giao thành công',
               toStatusLabel: 'Đã giao thành công',
               actorRole: 'ADMIN',
-              actorRoleLabel: 'Trọng tài Admin',
+              actorRoleLabel: 'CSKH NEXUS',
               note: 'Cập nhật lại ghi chú',
               changedAt: '2026-11-17T03:14:00Z',
             },
@@ -259,7 +259,7 @@ describe('ShipmentTrackingTimeline', () => {
     });
 
     expect(screen.getByText(/Nhật ký hành trình bưu kiện \(3 mốc cập nhật\)/i)).toBeInTheDocument();
-    expect(screen.getByText('Bảo chứng Trọng tài Admin')).toBeInTheDocument();
+    expect(screen.getByText('Hỗ trợ bởi CSKH NEXUS')).toBeInTheDocument();
     expect(screen.getByText('Cập nhật trạng thái: Đã giao thành công')).toBeInTheDocument();
     expect(screen.getByText('Ghi chú: Admin xác nhận đã giao hàng')).toBeInTheDocument();
     expect(screen.getByText('Đã khởi tạo vận đơn GHN (LYUFME) thành công')).toBeInTheDocument();

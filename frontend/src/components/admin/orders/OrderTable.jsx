@@ -1,6 +1,41 @@
+import { useMemo, useState } from 'react'
+import { getPaymentMethodMeta } from '../../../api/orders'
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
+
 function formatVND(amount) {
   if (!amount && amount !== 0) return '0 đ';
   return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
+}
+
+function getEscrowBadge(status) {
+  switch (status) {
+    case 'PENDING_PAYMENT':
+      return {
+        label: 'Chưa thanh toán',
+        icon: 'schedule',
+        className: 'text-amber-700',
+      }
+    case 'CANCELLED':
+    case 'CANCELLED_RETURN':
+      return {
+        label: 'Đã hủy / Không ký quỹ',
+        icon: 'cancel',
+        className: 'text-rose-700',
+      }
+    case 'REFUNDED':
+      return {
+        label: 'Đã hoàn tiền',
+        icon: 'undo',
+        className: 'text-neutral-600',
+      }
+    default:
+      return {
+        label: 'Đã ký quỹ Escrow',
+        icon: 'lock',
+        className: 'text-emerald-700',
+      }
+  }
 }
 
 export default function OrderTable({
@@ -12,6 +47,20 @@ export default function OrderTable({
   onInspectOrder,
   onCopyTracking,
 }) {
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  const totalPages = Math.max(1, Math.ceil(orders.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
+  const paginatedOrders = useMemo(() => {
+    const startIndex = (safeCurrentPage - 1) * pageSize
+    return orders.slice(startIndex, startIndex + pageSize)
+  }, [orders, safeCurrentPage, pageSize])
+
+  const startRow = orders.length === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1
+  const endRow = Math.min(safeCurrentPage * pageSize, orders.length)
+
   const isAllSelected =
     orders.length > 0 && selectedOrderIds.length === orders.length
 
@@ -142,7 +191,7 @@ export default function OrderTable({
                 </td>
               </tr>
             ) : (
-              orders.map((order) => {
+              paginatedOrders.map((order) => {
                 const isSelected = selectedOrderIds.includes(order.id)
                 const firstItem = order.items?.[0]
 
@@ -256,10 +305,24 @@ export default function OrderTable({
                           {formatVND(order.financials?.totalAmount || order.financials?.escrowTotal)}
                         </span>
 
-                        <span className="text-xs font-medium text-emerald-700 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[13px]">lock</span>
-                          <span>Đã ký quỹ Escrow</span>
-                        </span>
+                        {(() => {
+                          const escrow = getEscrowBadge(order.status)
+                          const pm = getPaymentMethodMeta(order.paymentMethod)
+                          return (
+                            <>
+                              <span className={`text-xs font-medium flex items-center gap-1 ${escrow.className}`}>
+                                <span className="material-symbols-outlined text-[13px]">{escrow.icon}</span>
+                                <span>{escrow.label}</span>
+                              </span>
+                              <span
+                                className={`inline-flex items-center w-fit px-1.5 py-0.5 rounded text-[10px] font-semibold border ${pm.badgeClass}`}
+                                title={pm.label}
+                              >
+                                {pm.shortLabel}
+                              </span>
+                            </>
+                          )
+                        })()}
                       </div>
                     </td>
 
@@ -307,9 +370,9 @@ export default function OrderTable({
                           type="button"
                           onClick={() => onInspectOrder(order)}
                           className="px-2.5 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
-                          title="Trọng tài / Can thiệp trạng thái"
+                          title="Xem chi tiết & Xử lý đơn hàng"
                         >
-                          Trọng tài
+                          Xử lý
                         </button>
                       </div>
                     </td>
@@ -320,6 +383,54 @@ export default function OrderTable({
           </tbody>
         </table>
       </div>
+
+      {!isLoading && orders.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#e5e2de] bg-[#faf9f5]/60 text-xs text-[#574239]">
+          <div className="flex items-center gap-3">
+            <span>
+              Hiển thị <strong className="text-[#1b1c1a]">{startRow}–{endRow}</strong> trong{' '}
+              <strong className="text-[#1b1c1a]">{orders.length}</strong> đơn hàng
+            </span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value))
+                setCurrentPage(1)
+              }}
+              aria-label="Số đơn hàng mỗi trang"
+              className="px-2 py-1 bg-white border border-[#e5e2de] rounded-md text-xs font-medium text-[#1b1c1a] focus:outline-none focus:border-[#E46E2E]"
+            >
+              {PAGE_SIZE_OPTIONS.map((size) => (
+                <option key={size} value={size}>
+                  {size} / trang
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safeCurrentPage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
+              className="px-2.5 py-1 rounded-md border border-[#e5e2de] bg-white text-[#1b1c1a] font-medium hover:bg-[#faf9f5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Trước
+            </button>
+            <span className="px-2.5 py-1 font-semibold text-[#1b1c1a]">
+              Trang {safeCurrentPage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safeCurrentPage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, Math.min(p, totalPages) + 1))}
+              className="px-2.5 py-1 rounded-md border border-[#e5e2de] bg-white text-[#1b1c1a] font-medium hover:bg-[#faf9f5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Sau
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

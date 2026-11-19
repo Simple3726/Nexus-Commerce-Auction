@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Icon from '../../common/Icon';
 import { Badge, Button, Card, Select } from '../../ui';
+import { getPaymentMethodMeta } from '../../../api/orders';
 
 const PAGE_SIZE_OPTIONS = [
   { value: '10', label: '10 / trang' },
@@ -355,6 +356,17 @@ export function OrdersTable({
                             {formatVND(order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round((order.financials?.escrowTotal || 0) * 0.95))}
                           </span>
                         </div>
+                        {(() => {
+                          const pm = getPaymentMethodMeta(order.paymentMethod);
+                          return (
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${pm.badgeClass}`}
+                              title={pm.label}
+                            >
+                              {pm.shortLabel}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </td>
 
@@ -382,7 +394,10 @@ export function OrdersTable({
                     {/* Actions Column */}
                     <td className="py-4 px-4 align-top text-right">
                       <div className="flex flex-col items-end gap-1.5">
-                        {(order.status === 'PAID' || order.status === 'PENDING') && (
+                        {(order.status === 'PAID' ||
+                          order.status === 'PENDING' ||
+                          (String(order.paymentMethod || order.payment?.method || '').toUpperCase().includes('COD') &&
+                            order.status === 'PENDING_PAYMENT')) && (
                           <Button
                             type="button"
                             variant="brand"

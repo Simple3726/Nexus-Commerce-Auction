@@ -6,8 +6,9 @@ import OrderToolbar from '../../components/admin/orders/OrderToolbar'
 import OrderTable from '../../components/admin/orders/OrderTable'
 import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
 import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
-import { fetchAdminOrders, updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders'
+import { fetchAllAdminOrders, updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders'
 import { getPublicUserProfile } from '../../api/user'
+import { useOrderRealtimeSync } from '../../hooks/useOrderRealtimeSync'
 
 function normalizeAdminOrder(raw) {
   if (!raw) return null;
@@ -90,6 +91,7 @@ function normalizeAdminOrder(raw) {
       ? new Date(raw.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
       : (raw.placedAt || 'Vừa xong'),
     type: raw.source === 'AUCTION' ? 'auction' : 'retail',
+    paymentMethod: String(raw.paymentMethod || raw.payment_method || 'COD').toUpperCase(),
     status: raw.status || 'PAID',
     statusLabel: raw.statusLabel || ORDER_STATUS_LABELS_VI[raw.status] || raw.status,
     statusLockedByAdmin: Boolean(raw.statusLockedByAdmin),
@@ -139,16 +141,17 @@ export default function AdminOrderManagementPage() {
   const loadOrders = useCallback(async () => {
     setIsLoading(true)
     try {
-      const data = await fetchAdminOrders()
+      const data = await fetchAllAdminOrders()
       const list = Array.isArray(data) ? data : []
       const normalized = list.map(normalizeAdminOrder).filter(Boolean)
       setOrders(normalized)
+      setIsLoading(false)
       setSelectedOrderForDetail((prev) => {
         if (!prev) return null
         return normalized.find((o) => o.id === prev.id) || prev
       })
 
-      // Enrich real seller & buyer profiles (storeName, fullName, avatarUrl, trustScore)
+      // Enrich real seller & buyer profiles in background without blocking table render
       const userIdsToFetch = Array.from(
         new Set(
           normalized
@@ -168,47 +171,47 @@ export default function AdminOrderManagementPage() {
           })
         )
         if (profileMap.size > 0) {
-          const enriched = normalized.map((o) => {
-            const sp = o.seller?.id ? profileMap.get(String(o.seller.id)) : null
-            const bp = o.buyer?.id ? profileMap.get(String(o.buyer.id)) : null
-            if (!sp && !bp) return o
-            return {
-              ...o,
-              seller: sp
-                ? {
-                    ...o.seller,
-                    name:
-                      sp.store_name ||
-                      sp.storeName ||
-                      sp.full_name ||
-                      sp.fullName ||
-                      o.seller.name,
-                    avatar: sp.avatar_url || sp.avatarUrl || o.seller.avatar,
-                    trustScore: sp.trust_score ?? sp.trustScore ?? o.seller.trustScore ?? null,
-                  }
-                : o.seller,
-              buyer: bp
-                ? {
-                    ...o.buyer,
-                    avatar: bp.avatar_url || bp.avatarUrl || o.buyer.avatar,
-                    name:
-                      o.buyer.name && o.buyer.name !== 'Khách hàng'
-                        ? o.buyer.name
-                        : bp.full_name || bp.fullName || o.buyer.name,
-                  }
-                : o.buyer,
-            }
-          })
-          setOrders(enriched)
+          const applyProfiles = (items) =>
+            items.map((o) => {
+              const sp = o.seller?.id ? profileMap.get(String(o.seller.id)) : null
+              const bp = o.buyer?.id ? profileMap.get(String(o.buyer.id)) : null
+              if (!sp && !bp) return o
+              return {
+                ...o,
+                seller: sp
+                  ? {
+                      ...o.seller,
+                      name:
+                        sp.store_name ||
+                        sp.storeName ||
+                        sp.full_name ||
+                        sp.fullName ||
+                        o.seller.name,
+                      avatar: sp.avatar_url || sp.avatarUrl || o.seller.avatar,
+                      trustScore: sp.trust_score ?? sp.trustScore ?? o.seller.trustScore ?? null,
+                    }
+                  : o.seller,
+                buyer: bp
+                  ? {
+                      ...o.buyer,
+                      avatar: bp.avatar_url || bp.avatarUrl || o.buyer.avatar,
+                      name:
+                        o.buyer.name && o.buyer.name !== 'Khách hàng'
+                          ? o.buyer.name
+                          : bp.full_name || bp.fullName || o.buyer.name,
+                    }
+                  : o.buyer,
+              }
+            })
+          setOrders((prev) => applyProfiles(prev))
           setSelectedOrderForDetail((prev) => {
             if (!prev) return null
-            return enriched.find((o) => o.id === prev.id) || prev
+            return applyProfiles([prev])[0] || prev
           })
         }
       }
     } catch (err) {
       console.warn('Cannot load admin orders:', err?.message)
-    } finally {
       setIsLoading(false)
     }
   }, [])
@@ -220,6 +223,65 @@ export default function AdminOrderManagementPage() {
     })
     return () => { active = false }
   }, [loadOrders])
+
+  const handleRealtimeOrderEvent = useCallback(
+    (event) => {
+      const targetId = event?.orderId ? String(event.orderId) : null
+      const nextStatus = String(event?.newStatus || '').toUpperCase()
+      if (!targetId || !nextStatus) return
+      const nextLabel = event.statusLabel || ORDER_STATUS_LABELS_VI[nextStatus] || nextStatus
+      let matched = false
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (String(o.id) === targetId) {
+            matched = true
+            return {
+              ...o,
+              status: nextStatus,
+              statusLabel: nextLabel,
+              trackingNumber: event.trackingNumber ?? o.trackingNumber,
+              statusLockedByAdmin:
+                typeof event.statusLockedByAdmin === 'boolean'
+                  ? event.statusLockedByAdmin
+                  : o.statusLockedByAdmin,
+              fulfillment: {
+                ...(o.fulfillment || {}),
+                trackingNumber: event.trackingNumber ?? o.fulfillment?.trackingNumber,
+              },
+            }
+          }
+          return o
+        })
+      )
+      setSelectedOrderForDetail((prev) => {
+        if (!prev || String(prev.id) !== targetId) return prev
+        return {
+          ...prev,
+          status: nextStatus,
+          statusLabel: nextLabel,
+          trackingNumber: event.trackingNumber ?? prev.trackingNumber,
+          statusLockedByAdmin:
+            typeof event.statusLockedByAdmin === 'boolean'
+              ? event.statusLockedByAdmin
+              : prev.statusLockedByAdmin,
+          fulfillment: {
+            ...(prev.fulfillment || {}),
+            trackingNumber: event.trackingNumber ?? prev.fulfillment?.trackingNumber,
+          },
+        }
+      })
+      if (!matched) {
+        loadOrders()
+      }
+    },
+    [loadOrders]
+  )
+
+  useOrderRealtimeSync({
+    enabled: true,
+    onOrderEvent: handleRealtimeOrderEvent,
+    onSyncFallback: loadOrders,
+  })
 
   const metrics = useMemo(() => {
     const totalCount = orders.length

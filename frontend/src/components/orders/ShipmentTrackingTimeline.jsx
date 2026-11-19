@@ -551,8 +551,8 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
             </span>
             {isLockedByAdmin && (
               <Badge variant="warning" className="gap-1 text-[10px] py-0 px-2">
-                <span className="material-symbols-outlined text-[12px]">gavel</span>
-                <span>Bảo chứng Trọng tài Admin</span>
+                <span className="material-symbols-outlined text-[12px]">support_agent</span>
+                <span>Hỗ trợ bởi CSKH NEXUS</span>
               </Badge>
             )}
           </div>

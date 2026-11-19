@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import SellerHeader from '../../components/layout/SellerHeader';
 import SellerFooter from '../../components/layout/SellerFooter';
 import { OrdersSummaryHero } from '../../components/seller/orders/OrdersSummaryHero';
@@ -12,6 +12,7 @@ import {
   ORDER_STATUS_LABELS_VI,
 } from '../../api/orders';
 import { createSellerShipment, formatShipmentErrorMessage } from '../../api/shipping';
+import { useOrderRealtimeSync } from '../../hooks/useOrderRealtimeSync';
 
 const OrderDetailDrawer = lazy(() =>
   import('../../components/seller/orders/OrderDetailDrawer').then((m) => ({
@@ -181,11 +182,16 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   const [labelOrder, setLabelOrder] = useState(null);
   const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
   const [creatingShipmentId, setCreatingShipmentId] = useState(null);
+  const loadSeqRef = useRef(0);
 
   const loadOrders = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setIsLoading(true);
     try {
-      const data = await fetchAllSellerOrders({ skipCatalogEnrichment: true });
+      const data = await fetchAllSellerOrders({
+        skipCatalogEnrichment: true,
+      });
+      if (seq !== loadSeqRef.current) return;
       const list = Array.isArray(data) ? data : [];
       const normalized = list.map(normalizeSellerOrder).filter(Boolean);
       setOrders(normalized);
@@ -198,15 +204,23 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         return normalized.find((o) => o.id === prev.id) || prev;
       });
 
-      // Bổ sung tên/ảnh sản phẩm bị thiếu ở background để không chặn hiển thị bảng đơn hàng
+      // Bổ sung tên/ảnh sản phẩm bị thiếu ở background (chỉ merge items, không ghi đè status mới nhất)
       enrichOrderListWithCatalog(list)
         .then((enrichedList) => {
+          if (seq !== loadSeqRef.current) return;
           if (!Array.isArray(enrichedList) || enrichedList === list) return;
           const enrichedNormalized = enrichedList.map(normalizeSellerOrder).filter(Boolean);
-          setOrders(enrichedNormalized);
+          const itemsByOrderId = new Map(enrichedNormalized.map((o) => [String(o.id), o.items]));
+          setOrders((prevOrders) =>
+            prevOrders.map((o) => {
+              const enrichedItems = itemsByOrderId.get(String(o.id));
+              return enrichedItems ? { ...o, items: enrichedItems } : o;
+            })
+          );
           setDrawerOrder((prev) => {
             if (!prev) return null;
-            return enrichedNormalized.find((o) => o.id === prev.id) || prev;
+            const enrichedItems = itemsByOrderId.get(String(prev.id));
+            return enrichedItems ? { ...prev, items: enrichedItems } : prev;
           });
         })
         .catch(() => {
@@ -214,7 +228,9 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         });
     } catch (err) {
       console.warn('Cannot fetch seller orders:', err?.message);
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -226,6 +242,59 @@ export function SellerOrdersPage({ initialOrders } = {}) {
     });
     return () => { active = false; };
   }, [initialOrders, loadOrders]);
+
+  const handleRealtimeOrderEvent = useCallback(
+    (event) => {
+      const targetId = event?.orderId ? String(event.orderId) : null;
+      const nextStatus = String(event?.newStatus || '').toUpperCase();
+      if (!targetId || !nextStatus) return;
+      const nextLabel = event.statusLabel || ORDER_STATUS_LABELS_VI[nextStatus] || nextStatus;
+      let matched = false;
+      setOrders((prev) => {
+        const nextList = prev.map((o) => {
+          if (String(o.id) === targetId) {
+            matched = true;
+            return {
+              ...o,
+              status: nextStatus,
+              statusLabel: nextLabel,
+              trackingNumber: event.trackingNumber ?? o.trackingNumber,
+              statusLockedByAdmin:
+                typeof event.statusLockedByAdmin === 'boolean'
+                  ? event.statusLockedByAdmin
+                  : o.statusLockedByAdmin,
+            };
+          }
+          return o;
+        });
+        setStats(calculateSellerOrderStats(nextList));
+        return nextList;
+      });
+      setDrawerOrder((prev) => {
+        if (!prev || String(prev.id) !== targetId) return prev;
+        return {
+          ...prev,
+          status: nextStatus,
+          statusLabel: nextLabel,
+          trackingNumber: event.trackingNumber ?? prev.trackingNumber,
+          statusLockedByAdmin:
+            typeof event.statusLockedByAdmin === 'boolean'
+              ? event.statusLockedByAdmin
+              : prev.statusLockedByAdmin,
+        };
+      });
+      if (!matched) {
+        loadOrders();
+      }
+    },
+    [loadOrders]
+  );
+
+  useOrderRealtimeSync({
+    enabled: !Array.isArray(initialOrders),
+    onOrderEvent: handleRealtimeOrderEvent,
+    onSyncFallback: loadOrders,
+  });
 
   // Filters & Search state
   const [activeTab, setActiveTab] = useState('ALL');
@@ -322,6 +391,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
 
   // Helper: cập nhật trạng thái đơn ngay lập tức trong state cục bộ để tránh delay khi đóng/mở lại drawer
   const applyLocalOrderStatusUpdate = useCallback((orderIds, newStatus, newStatusLabel, extraUpdater) => {
+    loadSeqRef.current += 1;
     const idSet = new Set(orderIds.map(String));
     setOrders((prevOrders) => {
       const updated = prevOrders.map((o) => {
@@ -354,7 +424,6 @@ export function SellerOrdersPage({ initialOrders } = {}) {
       await updateSellerOrderStatus(targetOrder.id, 'CONFIRMED', 'Người bán đã xác nhận đơn hàng');
       applyLocalOrderStatusUpdate([targetOrder.id], 'CONFIRMED', 'Đã xác nhận – chờ tạo vận đơn');
       showToast(`Đã xác nhận đơn hàng ${targetOrder.orderNumber} thành công!`);
-      loadOrders();
       return { ok: true };
     } catch (err) {
       const msg = err?.message || 'Không thể xác nhận đơn hàng';
