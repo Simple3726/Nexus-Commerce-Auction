@@ -1,12 +1,18 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect, useRef, lazy, Suspense, useCallback } from 'react'
 import { request } from '../../api/client'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import CategoryTreeTable from '../../components/admin/categories/CategoryTreeTable'
-import CategoryMappingTable from '../../components/admin/categories/CategoryMappingTable'
-import CreateCategoryModal from '../../components/admin/categories/CreateCategoryModal'
-import DeleteCategoryModal from '../../components/admin/categories/DeleteCategoryModal'
-import CreateProductModal from '../../components/admin/products/CreateProductModal'
+import {
+  Badge,
+  Button,
+  Input,
+  Select,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from '../../components/ui'
 import {
   fetchAdminCategories,
   createAdminCategory,
@@ -18,6 +24,33 @@ import {
   approveAdminCategoryMapping,
   rejectAdminCategoryMapping,
 } from '../../api/adminCategories'
+
+const CategoryMappingTable = lazy(() =>
+  import('../../components/admin/categories/CategoryMappingTable')
+)
+const CreateCategoryModal = lazy(() =>
+  import('../../components/admin/categories/CreateCategoryModal')
+)
+const DeleteCategoryModal = lazy(() =>
+  import('../../components/admin/categories/DeleteCategoryModal')
+)
+const CreateProductModal = lazy(() =>
+  import('../../components/admin/products/CreateProductModal')
+)
+
+const LEVEL_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả cấp độ' },
+  { value: '1', label: 'Cấp 1 - Danh mục gốc' },
+  { value: '2', label: 'Cấp 2 - Nhóm danh mục' },
+  { value: '3', label: 'Cấp 3 - Nhánh chi tiết' },
+]
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả trạng thái' },
+  { value: 'locked', label: 'Đã khóa (Đang bảo vệ)' },
+  { value: 'deletable', label: 'Có thể xóa (Trống)' },
+]
+
 export default function AdminCategoryManagementPage() {
   const [categories, setCategories] = useState([])
   const [products, setProducts] = useState([])
@@ -33,7 +66,7 @@ export default function AdminCategoryManagementPage() {
   // Tree branches state (dynamically opened when loaded)
   const [expandedBranchIds, setExpandedBranchIds] = useState(new Set())
 
-  // Selection
+  // Selection & Pagination
   const [selectedCategoryIds, setSelectedCategoryIds] = useState([])
   const [rowsPerPage, setRowsPerPage] = useState(20)
   const [currentPage, setCurrentPage] = useState(1)
@@ -53,33 +86,49 @@ export default function AdminCategoryManagementPage() {
   const [mappingRequests, setMappingRequests] = useState([])
   const [isLoadingMappings, setIsLoadingMappings] = useState(false)
 
+  const searchInputRef = useRef(null)
+  const toastTimerRef = useRef(null)
+
+  const showToast = useCallback((message, type = 'success') => {
+    const isError =
+      type === 'error' ||
+      String(message).toLowerCase().includes('failed') ||
+      String(message).toLowerCase().includes('error') ||
+      String(message).toLowerCase().includes('thất bại')
+    setNotificationToast({
+      message: typeof message === 'string' ? message : message?.message || 'Thông báo',
+      type: isError ? 'error' : 'success',
+    })
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current)
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setNotificationToast(null)
+    }, 3500)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current)
+      }
+    }
+  }, [])
+
   // Dynamically compute live categories with synchronized SKU counts and store mapping locks
   const liveCategories = useMemo(() => {
     return applyLiveProductCountsToTree(categories, products, mappingRequests)
   }, [categories, products, mappingRequests])
 
-  const searchInputRef = useRef(null)
-
-  const showToast = (message, type = 'success') => {
-    const isError =
-      type === 'error' ||
-      String(message).toLowerCase().includes('failed') ||
-      String(message).toLowerCase().includes('error')
-    setNotificationToast({
-      message: typeof message === 'string' ? message : message?.message || 'Notification',
-      type: isError ? 'error' : 'success',
-    })
-    setTimeout(() => {
-      setNotificationToast(null)
-    }, 3500)
-  }
-
   // Fetch Category Mapping Requests directly from service (No mock data)
-  const loadMappingRequests = async () => {
+  const loadMappingRequests = useCallback(async () => {
     try {
       setIsLoadingMappings(true)
       const res = await fetchAdminCategoryMappings({ status: 'ALL' })
-      const items = res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []))
+      const items =
+        res?.items ||
+        res?.data?.items ||
+        (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
       setMappingRequests(items)
     } catch (err) {
       console.info('Failed to load category mapping requests from service:', err?.message || err)
@@ -87,14 +136,17 @@ export default function AdminCategoryManagementPage() {
     } finally {
       setIsLoadingMappings(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     let isMounted = true
     const initMappings = async () => {
       try {
         const res = await fetchAdminCategoryMappings({ status: 'ALL' })
-        const items = res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []))
+        const items =
+          res?.items ||
+          res?.data?.items ||
+          (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
         if (isMounted) {
           setMappingRequests(items)
         }
@@ -108,13 +160,11 @@ export default function AdminCategoryManagementPage() {
       initMappings()
     }
     window.addEventListener('nexus_seller_categories_updated', handleSync)
-    // Bỏ 'storage' listener — không cần thiết và gây re-fetch khi localStorage thay đổi
 
     return () => {
       isMounted = false
       window.removeEventListener('nexus_seller_categories_updated', handleSync)
     }
-  // Dùng [] thay vì [activeTab] — tránh fetch lại mỗi khi chuyển tab
   }, [])
 
   const pendingMappingCount = useMemo(() => {
@@ -140,7 +190,7 @@ export default function AdminCategoryManagementPage() {
       loadMappingRequests()
     } catch (err) {
       console.error('Failed to quick approve mapping:', err)
-      showToast(`Phê duyệt thất bại: ${err?.message || 'Lỗi'}`)
+      showToast(`Phê duyệt thất bại: ${err?.message || 'Lỗi'}`, 'error')
     }
   }
 
@@ -158,7 +208,10 @@ export default function AdminCategoryManagementPage() {
           required: true,
         })
       } else if (typeof window !== 'undefined' && window.prompt) {
-        reason = window.prompt(`Nhập lý do từ chối cho "${item.name || item.storeCategoryName}":`, defaultReason)
+        reason = window.prompt(
+          `Nhập lý do từ chối cho "${item.name || item.storeCategoryName}":`,
+          defaultReason
+        )
       }
       if (!reason) return
     }
@@ -190,7 +243,6 @@ export default function AdminCategoryManagementPage() {
         setIsLoadingApi(true)
         const [catRes, prodRes] = await Promise.allSettled([
           fetchAdminCategories(),
-          // Giới hạn 50 sản phẩm thay vì 100 để giảm tải lần đầu
           request('/products?limit=50&page=0'),
         ])
 
@@ -200,14 +252,16 @@ export default function AdminCategoryManagementPage() {
           if (Array.isArray(items) && items.length > 0) {
             const tree = buildCategoryTree(items)
             setCategories(tree)
-            // Keep all parent categories closed/collapsed by default on initial page load
             setExpandedBranchIds(new Set())
           }
         }
 
         if (isMounted && prodRes.status === 'fulfilled') {
           const res = prodRes.value
-          const items = res?.data?.items || res?.items || (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+          const items =
+            res?.data?.items ||
+            res?.items ||
+            (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
           if (Array.isArray(items)) {
             setProducts(items)
           }
@@ -274,7 +328,7 @@ export default function AdminCategoryManagementPage() {
       },
       mappedSkus: {
         label: 'Sản Phẩm Đã Phân Loại',
-        count: `${totalSkus.toLocaleString()} SKU`,
+        count: `${totalSkus.toLocaleString('vi-VN')} SKU`,
         accuracy: '100% Đã chuẩn hóa phân loại',
       },
       integrityRules: {
@@ -356,7 +410,6 @@ export default function AdminCategoryManagementPage() {
         const matchName = node.name.toLowerCase().includes(query)
         const matchSlug = node.slug.toLowerCase().includes(query)
 
-        // Check if any child matches
         let matchingChildren = []
         if (node.children && node.children.length > 0) {
           matchingChildren = node.children
@@ -481,7 +534,6 @@ export default function AdminCategoryManagementPage() {
   }
 
   const handleSaveAdminProduct = (newProduct) => {
-    // Cascade SKU counts to the category node and all its ancestors via React state
     setProducts((prev) => [newProduct, ...prev])
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('nexus_admin_products_updated'))
@@ -509,7 +561,11 @@ export default function AdminCategoryManagementPage() {
             const hasChildren = updatedChildren.length > 0
             const currentSkus = n.skus || 0
             const hasStoreMappings = Boolean(n.hasStoreMappings)
-            const isLocked = currentSkus > 0 || hasChildren || hasStoreMappings || Boolean(n.locked && currentSkus > 0)
+            const isLocked =
+              currentSkus > 0 ||
+              hasChildren ||
+              hasStoreMappings ||
+              Boolean(n.locked && currentSkus > 0)
             let ruleText = 'Empty • Deletable'
             if (currentSkus > 0) {
               ruleText = `Locked (${currentSkus.toLocaleString()} SKUs)`
@@ -530,7 +586,7 @@ export default function AdminCategoryManagementPage() {
       showToast('Đã xóa danh mục thành công')
     } catch (err) {
       console.error('Backend category delete failed:', err)
-      showToast(`Xóa danh mục thất bại: ${err?.message || 'Không thể xóa danh mục này'}`)
+      showToast(`Xóa danh mục thất bại: ${err?.message || 'Không thể xóa danh mục này'}`, 'error')
     }
   }
 
@@ -543,11 +599,10 @@ export default function AdminCategoryManagementPage() {
         })
       } catch (err) {
         console.error('Backend category update failed:', err)
-        showToast(`Cập nhật thất bại: ${err?.message || 'Lỗi'}`)
+        showToast(`Cập nhật thất bại: ${err?.message || 'Lỗi'}`, 'error')
         return
       }
 
-      // In-place update of category details
       const updateNode = (nodes) => {
         return nodes.map((n) => {
           if (n.id === newCat.id) {
@@ -602,7 +657,10 @@ export default function AdminCategoryManagementPage() {
                 ...n,
                 children,
                 locked: true,
-                ruleText: n.ruleText && !n.ruleText.includes('Deletable') ? n.ruleText : 'Locked • Has Subcategories',
+                ruleText:
+                  n.ruleText && !n.ruleText.includes('Deletable')
+                    ? n.ruleText
+                    : 'Locked • Has Subcategories',
               }
             }
             if (n.children && n.children.length > 0) {
@@ -632,33 +690,44 @@ export default function AdminCategoryManagementPage() {
       }
     } catch (err) {
       console.info('Manual category API refresh failed:', err?.message || err)
-      showToast('Không thể kết nối API, đang sử dụng dữ liệu cục bộ')
+      showToast('Không thể kết nối API, đang sử dụng dữ liệu cục bộ', 'error')
     } finally {
       setIsLoadingApi(false)
     }
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {/* Toast Notification */}
-      {notificationToast && (
-        <div
-          className={`fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-semibold border backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 ${
-            notificationToast.type === 'error'
-              ? 'bg-rose-950/95 text-rose-100 border-rose-800 shadow-rose-950/30'
-              : 'bg-[#1b1c1a]/95 text-white border-neutral-700 shadow-black/40'
+      <div
+        id="actionToast"
+        role="status"
+        aria-live="polite"
+        className={`fixed bottom-4 sm:bottom-6 right-4 sm:right-6 left-4 sm:left-auto z-50 px-4 py-3 rounded-xl shadow-2xl flex items-center justify-center sm:justify-start gap-2.5 text-xs font-medium border backdrop-blur-md transition-all duration-300 pointer-events-none ${
+          notificationToast
+            ? 'translate-y-0 opacity-100 scale-100'
+            : 'translate-y-24 opacity-0 scale-95'
+        } ${
+          notificationToast?.type === 'error'
+            ? 'bg-rose-950/95 text-rose-100 border-rose-800'
+            : 'bg-[#000000] text-white border-white/10'
+        }`}
+      >
+        <span
+          className={`material-symbols-outlined text-[20px] ${
+            notificationToast?.type === 'error' ? 'text-rose-400' : 'text-emerald-400'
           }`}
+          aria-hidden="true"
         >
-          <span
-            className={`material-symbols-outlined text-[20px] ${
-              notificationToast.type === 'error' ? 'text-rose-400' : 'text-emerald-400'
-            }`}
-          >
-            {notificationToast.type === 'error' ? 'error' : 'check_circle'}
-          </span>
-          <span>{notificationToast.message || notificationToast}</span>
-        </div>
-      )}
+          {notificationToast?.type === 'error' ? 'error' : 'check_circle'}
+        </span>
+        <span className="tracking-wide">
+          {notificationToast?.message || ''}
+        </span>
+      </div>
 
       {/* Admin Top Navigation Header */}
       <AdminHeader activeNav="categories" />
@@ -667,15 +736,21 @@ export default function AdminCategoryManagementPage() {
       <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5]">
         <div className="flex flex-col w-full space-y-6">
           {/* Top Page Head Section */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <section
+            aria-label="Tiêu đề và tổng quan ngành hàng"
+            className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          >
             <div className="space-y-1">
-              <div className="flex items-baseline gap-2.5 pt-0.5">
-                <h1 className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight">
+              <div className="flex items-baseline gap-2.5 pt-0.5 flex-wrap">
+                <h1
+                  style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+                  className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight"
+                >
                   Quản Lý Danh Mục
                 </h1>
-                <span className="px-2 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#434343] rounded-md">
+                <Badge variant="secondary" className="px-2.5 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#222222]">
                   Cây danh mục chuẩn
-                </span>
+                </Badge>
               </div>
               <p className="text-xs text-[#434343] leading-relaxed">
                 Quản lý cấu trúc cây danh mục sản phẩm đa cấp (tối đa Cấp 3) và ánh xạ danh mục gian hàng.
@@ -683,17 +758,17 @@ export default function AdminCategoryManagementPage() {
             </div>
 
             {/* Status Badges */}
-            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap" aria-live="polite">
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
-                <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
+                <span className="w-2 h-2 rounded-full bg-[#E46E2E]" aria-hidden="true"></span>
                 <span className="text-[12px] text-[#434343]">Tổng danh mục:</span>
-                <span className="text-[12px] font-semibold text-[#222222]">
+                <span className="text-[12px] font-semibold text-[#222222] tabular-nums">
                   {metrics.total.count}
                 </span>
               </div>
 
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
-                <span className="material-symbols-outlined text-[16px] text-[#737373]">
+                <span className="material-symbols-outlined text-[16px] text-[#525252]" aria-hidden="true">
                   account_tree
                 </span>
                 <span className="text-[12px] text-[#434343]">
@@ -702,7 +777,7 @@ export default function AdminCategoryManagementPage() {
               </div>
 
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
-                <span className="material-symbols-outlined text-[16px] text-[#E46E2E]">
+                <span className="material-symbols-outlined text-[16px] text-[#E46E2E]" aria-hidden="true">
                   view_stream
                 </span>
                 <span className="text-[12px] text-[#222222] font-semibold">
@@ -710,354 +785,438 @@ export default function AdminCategoryManagementPage() {
                 </span>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* Main Navigation Tabs */}
-          <div className="flex items-center gap-3 border-b border-[#E5E5E0] pb-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('taxonomy')}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 -mb-[5px] cursor-pointer ${
-                activeTab === 'taxonomy'
-                  ? 'border-[#E46E2E] text-[#E46E2E] bg-white shadow-2xs'
-                  : 'border-transparent text-neutral-500 hover:text-neutral-800'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">account_tree</span>
-              <span>Cây Danh Mục Toàn Sàn</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('mappings')
+          <Tabs
+            value={activeTab}
+            onValueChange={(nextTab) => {
+              setActiveTab(nextTab)
+              if (nextTab === 'mappings') {
                 loadMappingRequests()
-              }}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all border-b-2 -mb-[5px] cursor-pointer ${
-                activeTab === 'mappings'
-                  ? 'border-[#E46E2E] text-[#E46E2E] bg-white shadow-2xs'
-                  : 'border-transparent text-neutral-500 hover:text-neutral-800'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">rule_folder</span>
-              <span>Yêu Cầu Ánh Xạ Gian Hàng</span>
-              {pendingMappingCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E46E2E] text-white">
-                  {pendingMappingCount}
+              }
+            }}
+          >
+            <TabsList aria-label="Chuyển đổi chế độ quản lý danh mục" className="bg-[#f4f4f0] border-[#E5E5E0]">
+              <TabsTrigger value="taxonomy" className="text-xs">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  account_tree
                 </span>
-              )}
-            </button>
-          </div>
+                <span>Cây Danh Mục Toàn Sàn</span>
+              </TabsTrigger>
 
-          {activeTab === 'mappings' ? (
-            /* Tab 2: Category Mapping Requests (F33 - F36) */
-            <div className="space-y-4">
-              <div className="bg-white p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex items-center justify-between">
+              <TabsTrigger value="mappings" className="text-xs">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  rule_folder
+                </span>
+                <span>Yêu Cầu Ánh Xạ Gian Hàng</span>
+                {pendingMappingCount > 0 && (
+                  <Badge variant="brand" className="px-2 py-0.5 text-[10px] font-bold bg-[#E46E2E] text-white border-transparent tabular-nums">
+                    {pendingMappingCount}
+                  </Badge>
+                )}
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="taxonomy" className="mt-5 space-y-6">
+              {/* Metric Summary Cards (4-column) */}
+              <section
+                aria-label="Chỉ số cấu trúc danh mục"
+                className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
+              >
+                {/* Card 1: Root Categories */}
+                <article className="bg-white p-4 rounded-2xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+                  <div className="flex items-start justify-between">
+                    <div className="flex flex-col">
+                      <h2 className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                        {metrics.rootCategories.label}
+                      </h2>
+                      <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight tabular-nums">
+                        {metrics.rootCategories.count}
+                      </span>
+                    </div>
+                    <div
+                      className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]"
+                      aria-hidden="true"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">folder_special</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 pt-2 text-[#525252] text-[11px] border-t border-[#F0EFEA] truncate">
+                    {metrics.rootCategories.preview}
+                  </div>
+                </article>
+
+                {/* Card 2: Subcategories */}
+                <article className="bg-white p-4 rounded-2xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+                  <div className="flex items-start justify-between">
+                    <div className="flex flex-col">
+                      <h2 className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                        {metrics.subCategories.label}
+                      </h2>
+                      <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight tabular-nums">
+                        {metrics.subCategories.count}
+                      </span>
+                    </div>
+                    <div
+                      className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]"
+                      aria-hidden="true"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">mediation</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 pt-2 flex items-center justify-between text-[#525252] text-[11px] border-t border-[#F0EFEA] tabular-nums">
+                    <span>{metrics.subCategories.l2Count}</span>
+                    <span aria-hidden="true">•</span>
+                    <span>{metrics.subCategories.l3Count}</span>
+                  </div>
+                </article>
+
+                {/* Card 3: Mapped Catalog Products */}
+                <article className="bg-white p-4 rounded-2xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+                  <div className="flex items-start justify-between">
+                    <div className="flex flex-col">
+                      <h2 className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                        {metrics.mappedSkus.label}
+                      </h2>
+                      <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight tabular-nums">
+                        {metrics.mappedSkus.count}
+                      </span>
+                    </div>
+                    <div
+                      className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]"
+                      aria-hidden="true"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">inventory_2</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 pt-2 flex items-center gap-1.5 text-[#525252] text-[11px] border-t border-[#F0EFEA]">
+                    <span className="material-symbols-outlined text-[15px] text-emerald-600" aria-hidden="true">
+                      verified
+                    </span>
+                    <span>{metrics.mappedSkus.accuracy}</span>
+                  </div>
+                </article>
+
+                {/* Card 4: Integrity & Locks */}
+                <article className="bg-white p-4 rounded-2xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
+                  <div className="flex items-start justify-between">
+                    <div className="flex flex-col">
+                      <h2 className="text-[11px] text-[#434343] uppercase tracking-wider font-semibold">
+                        {metrics.integrityRules.label}
+                      </h2>
+                      <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight tabular-nums">
+                        {metrics.integrityRules.count}
+                      </span>
+                    </div>
+                    <div
+                      className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E] border border-[#E5E5E0]"
+                      aria-hidden="true"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">lock</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 pt-2 flex items-center justify-between text-[#525252] text-[11px] border-t border-[#F0EFEA]">
+                    <span>{metrics.integrityRules.rule}</span>
+                    <Badge variant="success" className="text-[10px] px-1.5 py-0.5 rounded">
+                      {metrics.integrityRules.badge}
+                    </Badge>
+                  </div>
+                </article>
+              </section>
+
+              {/* Content Area Toolbar */}
+              <section
+                aria-label="Tìm kiếm và bộ lọc danh mục"
+                className="bg-white p-3.5 rounded-2xl border border-[#E5E5E0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3"
+              >
+                {/* Left: Search & Filter Controls */}
+                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                  {/* Search with shortcut */}
+                  <div className="relative w-full sm:w-56 md:w-64 shrink-0">
+                    <label htmlFor="category-search-input" className="sr-only">
+                      Tìm kiếm danh mục theo tên hoặc đường dẫn
+                    </label>
+                    <span
+                      className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[17px] text-[#525252] pointer-events-none"
+                      aria-hidden="true"
+                    >
+                      search
+                    </span>
+                    <Input
+                      ref={searchInputRef}
+                      id="category-search-input"
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value)
+                        setCurrentPage(1)
+                      }}
+                      aria-label="Tìm kiếm danh mục theo tên hoặc đường dẫn"
+                      placeholder="Tìm kiếm danh mục..."
+                      className="h-9 pl-9 pr-12 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+                      type="text"
+                    />
+                    <kbd
+                      aria-hidden="true"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-semibold font-mono text-[#434343] bg-[#efeeea] border border-[#E5E5E0] pointer-events-none"
+                    >
+                      ⌘K
+                    </kbd>
+                  </div>
+
+                  {/* Hierarchy Depth Filter */}
+                  <Select
+                    id="category-level-filter"
+                    ariaLabel="Lọc theo cấp độ danh mục"
+                    value={levelFilter}
+                    onValueChange={(val) => {
+                      setLevelFilter(val)
+                      setCurrentPage(1)
+                    }}
+                    options={LEVEL_FILTER_OPTIONS}
+                    searchable={false}
+                    size="sm"
+                    className="w-44 sm:w-48"
+                    triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+                  />
+
+                  {/* Status / Rules Filter */}
+                  <Select
+                    id="category-status-filter"
+                    ariaLabel="Lọc theo trạng thái danh mục"
+                    value={statusFilter}
+                    onValueChange={(val) => {
+                      setStatusFilter(val)
+                      setCurrentPage(1)
+                    }}
+                    options={STATUS_FILTER_OPTIONS}
+                    searchable={false}
+                    size="sm"
+                    className="w-44 sm:w-48"
+                    triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+                  />
+
+                  {/* View Mode Toggle */}
+                  <div
+                    role="group"
+                    aria-label="Chế độ hiển thị danh mục"
+                    className="flex items-center bg-[#FAF9F5] p-1 rounded-xl border border-[#E5E5E0] shrink-0 gap-1"
+                  >
+                    <Button
+                      type="button"
+                      variant={viewMode === 'tree' ? 'outline' : 'ghost'}
+                      size="xs"
+                      aria-pressed={viewMode === 'tree'}
+                      onClick={() => {
+                        setViewMode('tree')
+                        setCurrentPage(1)
+                      }}
+                      className={`h-7 px-2.5 rounded-lg text-xs ${
+                        viewMode === 'tree'
+                          ? 'bg-white text-[#222222] shadow-xs border-[#E5E5E0]'
+                          : 'text-[#525252] hover:text-[#222222]'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        account_tree
+                      </span>
+                      <span>Dạng cây</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={viewMode === 'flat' ? 'outline' : 'ghost'}
+                      size="xs"
+                      aria-pressed={viewMode === 'flat'}
+                      onClick={() => {
+                        setViewMode('flat')
+                        setCurrentPage(1)
+                      }}
+                      className={`h-7 px-2.5 rounded-lg text-xs ${
+                        viewMode === 'flat'
+                          ? 'bg-white text-[#222222] shadow-xs border-[#E5E5E0]'
+                          : 'text-[#525252] hover:text-[#222222]'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        format_list_bulleted
+                      </span>
+                      <span>Danh sách</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Right: Actions */}
+                <div className="flex flex-wrap items-center gap-2 justify-start xl:justify-end shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRefreshFromApi}
+                    disabled={isLoadingApi}
+                    title="Đồng bộ danh mục trực tiếp từ Catalog Service API (/api/v1/categories)"
+                    className="gap-1.5"
+                  >
+                    <span
+                      className={`material-symbols-outlined text-[16px] ${
+                        isLoadingApi ? 'animate-spin text-[#E46E2E]' : ''
+                      }`}
+                      aria-hidden="true"
+                    >
+                      sync
+                    </span>
+                    <span>{isLoadingApi ? 'Đang đồng bộ...' : 'Đồng bộ API'}</span>
+                  </Button>
+
+                  {viewMode === 'tree' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleToggleExpandAll}
+                      className="gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        {isAllExpanded ? 'unfold_less' : 'unfold_more'}
+                      </span>
+                      <span>{isAllExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
+                    </Button>
+                  )}
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportCsv}
+                    className="gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      file_download
+                    </span>
+                    <span>Xuất CSV</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="brand"
+                    size="sm"
+                    onClick={() => {
+                      setCategoryToEdit(null)
+                      setParentCategoryForSub(null)
+                      setIsCreateModalOpen(true)
+                    }}
+                    className="gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      add
+                    </span>
+                    <span>Thêm danh mục</span>
+                  </Button>
+                </div>
+              </section>
+
+              {/* Category Data Table / Tree View Container */}
+              <CategoryTreeTable
+                categories={filteredCategories}
+                viewMode={viewMode}
+                expandedBranchIds={expandedBranchIds}
+                onToggleBranch={handleToggleBranch}
+                selectedCategoryIds={selectedCategoryIds}
+                onToggleSelectAll={handleToggleSelectAll}
+                onToggleSelectOne={handleToggleSelectOne}
+                onAddSubcategory={handleAddSubcategory}
+                onAddProduct={handleAddProduct}
+                onEditCategory={handleEditCategory}
+                onDeleteCategory={handleDeleteCategory}
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setRowsPerPage(val)
+                  setCurrentPage(1)
+                }}
+                currentPage={currentPage}
+                onPageChange={setCurrentPage}
+              />
+            </TabsContent>
+
+            <TabsContent value="mappings" className="mt-5 space-y-4">
+              <div className="bg-white p-4 rounded-2xl border border-[#E5E5E0] shadow-xs flex items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-sm font-bold text-[#222222]">
+                  <h2
+                    style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+                    className="text-sm font-bold text-[#222222]"
+                  >
                     Yêu Cầu Ánh Xạ Danh Mục Từ Gian Hàng
                   </h2>
-                  <p className="text-xs text-[#737373] mt-0.5">
+                  <p className="text-xs text-[#434343] mt-0.5">
                     Xét duyệt, phê duyệt hoặc từ chối các danh mục gian hàng do người bán đề xuất.
                   </p>
                 </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg font-semibold">
-                    {pendingMappingCount} Chờ duyệt
-                  </span>
-                </div>
+                <Badge variant="warning" className="px-3 py-1 text-xs font-semibold tabular-nums shrink-0">
+                  {pendingMappingCount} Chờ duyệt
+                </Badge>
               </div>
 
-              <CategoryMappingTable
-                mappings={mappingRequests}
-                isLoading={isLoadingMappings}
-                onRefresh={loadMappingRequests}
-                onApproveQuick={handleQuickApproveMapping}
-                onRejectQuick={handleQuickRejectMapping}
-              />
-            </div>
-          ) : (
-            <>
-          {/* Metric Summary Cards (4-column) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-            {/* Card 1: Root Categories */}
-            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
-              <div className="flex items-start justify-between">
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
-                    {metrics.rootCategories.label}
-                  </span>
-                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.rootCategories.count}
-                  </span>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[18px]">folder_special</span>
-                </div>
-              </div>
-              <div className="mt-3 pt-2 text-[#737373] text-[11px] border-t border-[#F0EFEA] truncate">
-                {metrics.rootCategories.preview}
-              </div>
-            </div>
-
-            {/* Card 2: Subcategories */}
-            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
-              <div className="flex items-start justify-between">
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
-                    {metrics.subCategories.label}
-                  </span>
-                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.subCategories.count}
-                  </span>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[18px]">mediation</span>
-                </div>
-              </div>
-              <div className="mt-3 pt-2 flex items-center justify-between text-[#737373] text-[11px] border-t border-[#F0EFEA]">
-                <span>{metrics.subCategories.l2Count}</span>
-                <span>•</span>
-                <span>{metrics.subCategories.l3Count}</span>
-              </div>
-            </div>
-
-            {/* Card 3: Mapped Catalog Products */}
-            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
-              <div className="flex items-start justify-between">
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
-                    {metrics.mappedSkus.label}
-                  </span>
-                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.mappedSkus.count}
-                  </span>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[18px]">inventory_2</span>
-                </div>
-              </div>
-              <div className="mt-3 pt-2 flex items-center gap-1.5 text-[#737373] text-[11px] border-t border-[#F0EFEA]">
-                <span className="material-symbols-outlined text-[15px] text-emerald-600">
-                  verified
-                </span>
-                <span>{metrics.mappedSkus.accuracy}</span>
-              </div>
-            </div>
-
-            {/* Card 4: Integrity & Locks */}
-            <div className="bg-[#FFFFFF] p-4 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col justify-between transition-all hover:border-[#cfc4c5]">
-              <div className="flex items-start justify-between">
-                <div className="flex flex-col">
-                  <span className="text-[11px] text-[#737373] uppercase tracking-wider font-semibold">
-                    {metrics.integrityRules.label}
-                  </span>
-                  <span className="text-xl sm:text-2xl font-bold text-[#222222] mt-1 tracking-tight">
-                    {metrics.integrityRules.count}
-                  </span>
-                </div>
-                <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E] border border-[#E5E5E0]">
-                  <span className="material-symbols-outlined text-[18px]">lock</span>
-                </div>
-              </div>
-              <div className="mt-3 pt-2 flex items-center justify-between text-[11px] text-[#737373] border-t border-[#F0EFEA]">
-                <span>{metrics.integrityRules.rule}</span>
-                <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                  {metrics.integrityRules.badge}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Content Area Toolbar */}
-          <div className="bg-[#FFFFFF] p-3 sm:p-3.5 rounded-xl border border-[#E5E5E0] shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2.5">
-            {/* Left: Search & Filter Controls */}
-            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-              {/* Search with shortcut */}
-              <div className="relative w-full sm:w-52 md:w-56 shrink-0">
-                <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[17px] text-[#767777]">
-                  search
-                </span>
-                <input
-                  ref={searchInputRef}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm kiếm danh mục..."
-                  className="w-full pl-8 pr-11 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#222222] placeholder-[#767777] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#222222] border border-[#E5E5E0] transition-all"
-                  type="text"
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="bg-white border border-[#E5E5E0] rounded-2xl p-10 text-center text-xs text-[#434343]"
+                  >
+                    Đang tải bảng yêu cầu ánh xạ danh mục...
+                  </div>
+                }
+              >
+                <CategoryMappingTable
+                  mappings={mappingRequests}
+                  isLoading={isLoadingMappings}
+                  onRefresh={loadMappingRequests}
+                  onApproveQuick={handleQuickApproveMapping}
+                  onRejectQuick={handleQuickRejectMapping}
                 />
-                <kbd className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono text-[#767777] bg-white border border-[#E5E5E0] shadow-2xs">
-                  ⌘K
-                </kbd>
-              </div>
-
-              {/* Hierarchy Depth Filter */}
-              <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
-                <span className="text-xs mr-1.5 font-medium text-[#767777]">Cấp độ:</span>
-                <select
-                  value={levelFilter}
-                  onChange={(e) => setLevelFilter(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-[#222222] focus:outline-none cursor-pointer"
-                >
-                  <option value="all">Tất cả cấp độ</option>
-                  <option value="1">Cấp 1 - Danh mục gốc</option>
-                  <option value="2">Cấp 2 - Nhóm danh mục</option>
-                  <option value="3">Cấp 3 - Nhánh chi tiết</option>
-                </select>
-              </div>
-
-              {/* Status / Rules Filter */}
-              <div className="flex items-center px-2.5 py-1.5 rounded-lg bg-[#FAF9F5] text-xs text-[#434343] border border-[#E5E5E0] hover:border-[#cfc4c5] transition-colors shrink-0">
-                <span className="text-xs mr-1.5 font-medium text-[#767777]">Trạng thái:</span>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-[#222222] focus:outline-none cursor-pointer"
-                >
-                  <option value="all">Tất cả trạng thái</option>
-                  <option value="locked">Đã khóa (Đang bảo vệ)</option>
-                  <option value="deletable">Có thể xóa (Trống)</option>
-                </select>
-              </div>
-
-              {/* View Mode Toggle */}
-              <div className="flex items-center bg-[#FAF9F5] p-0.5 rounded-lg border border-[#E5E5E0] shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('tree')}
-                  className={`px-2 py-1 text-xs font-semibold rounded flex items-center gap-1 transition-all cursor-pointer ${
-                    viewMode === 'tree'
-                      ? 'bg-white text-[#222222] shadow-xs'
-                      : 'text-[#767777] hover:text-[#222222]'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[15px]">account_tree</span>
-                  <span>Dạng cây</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('flat')}
-                  className={`px-2 py-1 text-xs font-semibold rounded flex items-center gap-1 transition-all cursor-pointer ${
-                    viewMode === 'flat'
-                      ? 'bg-white text-[#222222] shadow-xs'
-                      : 'text-[#767777] hover:text-[#222222]'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[15px]">format_list_bulleted</span>
-                  <span>Danh sách</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Right: Actions */}
-            <div className="flex flex-wrap items-center gap-2 justify-start xl:justify-end shrink-0">
-              <button
-                type="button"
-                onClick={handleRefreshFromApi}
-                disabled={isLoadingApi}
-                title="Đồng bộ danh mục trực tiếp từ Catalog Service API (/api/v1/categories)"
-                className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
-              >
-                <span className={`material-symbols-outlined text-[16px] ${isLoadingApi ? 'animate-spin text-[#E46E2E]' : ''}`}>
-                  sync
-                </span>
-                <span>{isLoadingApi ? 'Đang đồng bộ...' : 'Đồng bộ API'}</span>
-              </button>
-
-              {viewMode === 'tree' && (
-                <button
-                  type="button"
-                  onClick={handleToggleExpandAll}
-                  className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">
-                    {isAllExpanded ? 'unfold_less' : 'unfold_more'}
-                  </span>
-                  <span>{isAllExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="px-2.5 py-1.5 text-xs font-semibold text-[#434343] hover:text-[#222222] bg-[#FAF9F5] hover:bg-white rounded-lg transition-colors flex items-center gap-1 border border-[#E5E5E0] cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px]">file_download</span>
-                <span>Xuất CSV</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryToEdit(null)
-                  setParentCategoryForSub(null)
-                  setIsCreateModalOpen(true)
-                }}
-                className="px-3.5 py-1.5 text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-[#FFFFFF] rounded-lg transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px]">add</span>
-                <span>Thêm danh mục</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Category Data Table / Tree View Container */}
-          <CategoryTreeTable
-            categories={filteredCategories}
-            viewMode={viewMode}
-            expandedBranchIds={expandedBranchIds}
-            onToggleBranch={handleToggleBranch}
-            selectedCategoryIds={selectedCategoryIds}
-            onToggleSelectAll={handleToggleSelectAll}
-            onToggleSelectOne={handleToggleSelectOne}
-            onAddSubcategory={handleAddSubcategory}
-            onAddProduct={handleAddProduct}
-            onEditCategory={handleEditCategory}
-            onDeleteCategory={handleDeleteCategory}
-            rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={setRowsPerPage}
-            currentPage={currentPage}
-            onPageChange={setCurrentPage}
-          />
-          </>
-          )}
-
-          
+              </Suspense>
+            </TabsContent>
+          </Tabs>
         </div>
       </main>
 
       {/* Admin Footer */}
       <AdminFooter />
 
-      {/* Create / Edit Category Modal */}
-      <CreateCategoryModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSaveCategory={handleSaveCategory}
-        categoryToEdit={categoryToEdit}
-        parentCategory={parentCategoryForSub}
-        allCategories={liveCategories}
-      />
+      {/* Lazy-loaded Modals */}
+      <Suspense fallback={null}>
+        {isCreateModalOpen && (
+          <CreateCategoryModal
+            isOpen={isCreateModalOpen}
+            onClose={() => setIsCreateModalOpen(false)}
+            onSaveCategory={handleSaveCategory}
+            categoryToEdit={categoryToEdit}
+            parentCategory={parentCategoryForSub}
+            allCategories={liveCategories}
+          />
+        )}
 
-      {/* Delete Category Modal */}
-      <DeleteCategoryModal
-        isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
-        category={categoryToDelete}
-        onConfirmDelete={handleConfirmDelete}
-      />
+        {isDeleteModalOpen && (
+          <DeleteCategoryModal
+            isOpen={isDeleteModalOpen}
+            onClose={() => setIsDeleteModalOpen(false)}
+            category={categoryToDelete}
+            onConfirmDelete={handleConfirmDelete}
+          />
+        )}
 
-      {/* Admin Create Catalog Product Modal */}
-      <CreateProductModal
-        key={targetCategoryForProduct || 'admin-cat-product-modal'}
-        isOpen={isCreateProductModalOpen}
-        onClose={() => {
-          setIsCreateProductModalOpen(false)
-          setTargetCategoryForProduct(null)
-        }}
-        onSave={handleSaveAdminProduct}
-        initialCategory={targetCategoryForProduct}
-      />
+        {isCreateProductModalOpen && (
+          <CreateProductModal
+            key={targetCategoryForProduct || 'admin-cat-product-modal'}
+            isOpen={isCreateProductModalOpen}
+            onClose={() => {
+              setIsCreateProductModalOpen(false)
+              setTargetCategoryForProduct(null)
+            }}
+            onSave={handleSaveAdminProduct}
+            initialCategory={targetCategoryForProduct}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

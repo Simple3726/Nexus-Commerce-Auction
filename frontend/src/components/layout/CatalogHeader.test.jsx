@@ -272,4 +272,36 @@ describe('CatalogHeader Category Mega-Menu', () => {
       expect(screen.getByText('2')).toBeInTheDocument();
     });
   });
+
+  it('shows Đăng Nhập and Đăng Ký when unauthenticated and clears all auth storage on Đăng Xuất', async () => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+
+    const { unmount } = render(<CatalogHeader />);
+    expect(screen.getByRole('link', { name: /Đăng Nhập/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /Đăng Ký/i })).toHaveAttribute('href', '/signup');
+    expect(screen.queryByTitle('Menu tài khoản')).not.toBeInTheDocument();
+    unmount();
+
+    window.localStorage.setItem(
+      'nexus_user',
+      JSON.stringify({ id: 'usr-99', name: 'Test User', email: 'test@example.com', role: 'BUYER' })
+    );
+    window.localStorage.setItem('nexus_user_profile', JSON.stringify({ id: 'usr-99', email: 'test@example.com' }));
+    window.localStorage.setItem('nexus_access_token', 'fake-token');
+    window.sessionStorage.setItem('nexus_user', JSON.stringify({ id: 'usr-99', email: 'test@example.com' }));
+
+    render(<CatalogHeader />);
+    fireEvent.click(screen.getByTitle('Menu tài khoản'));
+    fireEvent.click(screen.getByRole('button', { name: /Đăng Xuất/i }));
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem('nexus_user')).toBeNull();
+      expect(window.localStorage.getItem('nexus_user_profile')).toBeNull();
+      expect(window.localStorage.getItem('nexus_access_token')).toBeNull();
+      expect(window.sessionStorage.getItem('nexus_user')).toBeNull();
+      expect(screen.getByRole('link', { name: /Đăng Nhập/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Đăng Ký/i })).toBeInTheDocument();
+    });
+  });
 });

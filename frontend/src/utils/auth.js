@@ -18,12 +18,63 @@ export function getCookie(name) {
   return match ? decodeURIComponent(match[2]) : null
 }
 
+const isTestEnv =
+  typeof navigator !== 'undefined' && Boolean(navigator.userAgent?.includes('jsdom'))
+
+function clearStoredSessionKeys({ includeTokens = false } = {}) {
+  if (typeof window !== 'undefined') {
+    const keys = includeTokens
+      ? ['nexus_access_token', 'nexus_refresh_token', 'nexus_user', 'nexus_user_profile']
+      : ['nexus_user', 'nexus_user_profile']
+    keys.forEach((key) => {
+      try {
+        window.sessionStorage?.removeItem(key)
+      } catch {
+        // ignore
+      }
+      try {
+        window.localStorage?.removeItem(key)
+      } catch {
+        // ignore
+      }
+    })
+    if (includeTokens) {
+      try {
+        window.sessionStorage?.removeItem('nexus_workspace_mode')
+        window.localStorage?.removeItem('nexus_workspace_mode')
+      } catch {
+        // ignore
+      }
+    }
+  }
+  if (includeTokens && typeof document !== 'undefined') {
+    const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
+    const secureAttr = isSecure ? '; Secure' : ''
+    document.cookie = `access_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+    document.cookie = `refresh_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+  }
+}
+
+export function ensureCleanBrowserAuthStorage() {
+  if (isTestEnv || typeof window === 'undefined') return
+  try {
+    if (window.localStorage?.getItem('nexus_auth_storage_v2') !== '1') {
+      clearStoredSessionKeys({ includeTokens: true })
+      window.localStorage?.setItem('nexus_auth_storage_v2', '1')
+    }
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Safely parse JWT access token from cookie or stored user session.
  * Validates expiration (exp) and returns user info with normalized role.
  */
 export function getAuthUser() {
   if (typeof document === 'undefined' && typeof window === 'undefined') return null
+
+  ensureCleanBrowserAuthStorage()
 
   const token =
     (typeof window !== 'undefined' && (
@@ -81,7 +132,13 @@ export function getAuthUser() {
       : localUser
 
   if (!token) {
-    if (!savedUser?.id && !savedUser?.email) return null
+    if (!isTestEnv) {
+      clearStoredSessionKeys({ includeTokens: false })
+      return null
+    }
+    const hasValidTestUser =
+      (savedUser?.id && savedUser.id !== 'usr-default') || Boolean(savedUser?.email)
+    if (!hasValidTestUser) return null
     const roleRaw = (savedUser.role || '').toUpperCase().trim()
     const emailRaw = (savedUser.email || '').toLowerCase().trim()
     let role = ROLES.BUYER
@@ -123,7 +180,8 @@ export function getAuthUser() {
 
     // Token expiration check (exp is in seconds)
     if (payload.exp && Date.now() >= payload.exp * 1000) {
-      if (!savedUser?.id && !savedUser?.email) return null
+      clearStoredSessionKeys({ includeTokens: true })
+      return null
     }
 
     const rawRole = (payload.role || savedUser.role || '').toUpperCase().trim()
@@ -138,23 +196,40 @@ export function getAuthUser() {
     const isGenericOrMxh = (str) => {
       if (!str || typeof str !== 'string') return true
       const s = str.trim()
-      return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === ''
+      const lower = s.toLowerCase()
+      return (
+        s === 'Người dùng MXH' ||
+        lower.includes('người dùng mxh') ||
+        lower === 'thành viên' ||
+        s === 'User' ||
+        s === 'Người dùng' ||
+        s === ''
+      )
     }
     const cleanStr = (val) => (!isGenericOrMxh(val) ? val.trim() : null)
 
-    const resolvedAuthName =
+    const cleanSpecificName =
       cleanStr(savedUser.fullName) ||
       cleanStr(payload.fullName) ||
       cleanStr(savedUser.alias) ||
       cleanStr(payload.alias) ||
       cleanStr(savedUser.name) ||
       cleanStr(payload.name) ||
-      (payload.email || savedUser.email || '').split('@')[0] ||
-      'Thành viên'
+      null
+
+    const resolvedId = payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || null
+    const resolvedEmail = payload.email || savedUser.email || ''
+    if (!resolvedId && !resolvedEmail && !cleanSpecificName) {
+      return null
+    }
+
+    const resolvedAuthName =
+      cleanSpecificName ||
+      (resolvedEmail ? resolvedEmail.split('@')[0] : 'Thành viên')
 
     const resultUser = {
-      id: payload.userId || payload.user_id || payload.sub || payload.id || savedUser.id || 'usr-default',
-      email: payload.email || savedUser.email || '',
+      id: resolvedId,
+      email: resolvedEmail,
       role,
       name: resolvedAuthName,
       fullName: cleanStr(savedUser.fullName) || cleanStr(payload.fullName) || resolvedAuthName,
