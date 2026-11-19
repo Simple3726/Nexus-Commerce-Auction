@@ -358,14 +358,16 @@ export function Select({
       </div>
 
       {/* Custom Shadcn Popover Content */}
-      {isOpen && !disabled && (
+      {isOpen && !disabled && (() => {
+        const shouldOpenUpward = openUpward || /\bbottom-full\b/.test(contentClassName || '');
+        return (
         <div
           data-slot="select-content"
-          data-side={openUpward ? 'top' : 'bottom'}
+          data-side={shouldOpenUpward ? 'top' : 'bottom'}
           className={cn(
             'absolute min-w-full w-max max-w-[min(360px,calc(100vw-2rem))] z-50 rounded-xl border border-line bg-surface-container-lowest shadow-[0_14px_38px_-8px_rgba(27,28,26,0.18)] overflow-hidden',
             alignRight ? 'right-0' : 'left-0',
-            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
+            shouldOpenUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
             contentClassName
           )}
         >
@@ -492,7 +494,8 @@ export function Select({
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
