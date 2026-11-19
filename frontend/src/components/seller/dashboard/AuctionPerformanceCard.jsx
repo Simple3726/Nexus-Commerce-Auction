@@ -101,9 +101,9 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
               title={`Tổng giá đặt hiện tại: ${stats.currentTotalStr}`}
             ></div>
           </div>
-          <div className="flex items-center justify-between text-[11px] text-[#737373] mt-1.5">
+          <div className="flex items-center justify-between text-xs text-[#666666] mt-2 tabular-nums gap-2">
             <span>Tổng khởi điểm: {stats.startTotalStr}</span>
-            <span className="font-semibold text-[#222222]">Tổng hiện tại: {stats.currentTotalStr}</span>
+            <span className="font-semibold text-[#1b1c1a]">Tổng hiện tại: {stats.currentTotalStr}</span>
           </div>
         </div>
 
@@ -113,13 +113,13 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
             <span className="text-xs font-bold text-[#222222] uppercase tracking-wide">
               Sắp kết thúc
             </span>
-            <span className="text-[11px] text-[#737373]">Đếm ngược trực tiếp</span>
+            <span className="text-xs text-[#737373]">Đếm ngược trực tiếp</span>
           </div>
           {stats.liveLots.length === 0 ? (
-            <div className="py-6 px-4 bg-[#FAF9F5] border border-dashed border-[#E5E2DA] rounded-lg text-center space-y-1">
+            <div className="py-6 px-4 bg-[#FAF9F5] border border-dashed border-[#E5E5E0] rounded-lg text-center space-y-1">
               <Icon name="gavel" className="size-5 text-[#999999] mx-auto" />
-              <p className="text-xs font-semibold text-[#333333]">Chưa có phiên đấu giá đang diễn ra</p>
-              <p className="text-[11px] text-[#737373]">
+              <p className="text-[13px] font-semibold text-[#333333]">Chưa có phiên đấu giá đang diễn ra</p>
+              <p className="text-xs text-[#737373]">
                 Tạo phiên đấu giá trực tiếp để bắt đầu nhận lượt trả giá cạnh tranh theo thời gian thực.
               </p>
             </div>
@@ -128,13 +128,13 @@ function AuctionPerformanceCard({ onLaunchAuction }) {
               {stats.liveLots.map((lot) => (
                 <div
                   key={lot.id}
-                  className="p-2.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg flex items-center justify-between text-xs"
+                  className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 pr-2">
-                    <div className="font-semibold text-[#222222] truncate">{lot.title}</div>
-                    <div className="text-[11px] text-[#737373]">{lot.bidsCount || 0} lượt đặt</div>
+                    <div className="text-[13px] font-semibold text-[#1b1c1a] truncate">{lot.title}</div>
+                    <div className="text-xs text-[#666666] tabular-nums mt-0.5">{lot.bidsCount || 0} lượt đặt</div>
                   </div>
-                  <div className="text-right shrink-0 font-bold text-[#E46E2E]">
+                  <div className="text-right shrink-0 text-sm font-bold text-[#E46E2E] tabular-nums whitespace-nowrap">
                     {formatVND(lot.currentBid || lot.startingPrice || 0)}
                   </div>
                 </div>

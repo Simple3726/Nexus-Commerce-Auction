@@ -19,24 +19,39 @@ export function getCookie(name) {
  */
 export function getAccessToken() {
   if (typeof window !== 'undefined') {
+    let token = null
     if (window.sessionStorage) {
-      const sessionToken = sessionStorage.getItem('nexus_access_token')
-      if (sessionToken) return sessionToken
+      token = sessionStorage.getItem('nexus_access_token')
     }
-    const cookieToken = getCookie('access_token')
-    if (cookieToken) {
+    if (!token) {
+      const cookieToken = getCookie('access_token')
+      if (cookieToken) {
+        token = cookieToken
+        try {
+          sessionStorage?.setItem('nexus_access_token', cookieToken)
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (!token && window.localStorage) {
+      token = localStorage.getItem('nexus_access_token')
+    }
+
+    // Tự động dọn sạch token rác cũ bị nhúng base64 ảnh đại diện > 4KB gây lỗi HTTP 400 / 431
+    if (token && token.length > 4096) {
+      console.warn('[client] Detected oversized token (>4KB) with embedded base64. Auto-clearing legacy token.')
       try {
-        sessionStorage?.setItem('nexus_access_token', cookieToken)
+        sessionStorage?.removeItem('nexus_access_token')
+        localStorage?.removeItem('nexus_access_token')
+        document.cookie = 'access_token=; path=/; max-age=0'
       } catch {
         // ignore
       }
-      return cookieToken
+      return null
     }
-    if (window.localStorage) {
-      const localToken = localStorage.getItem('nexus_access_token')
-      if (localToken) return localToken
-    }
-    return null
+
+    return token
   }
   return getCookie('access_token')
 }
@@ -88,7 +103,7 @@ async function performTokenRefresh() {
       'Content-Type': 'application/json',
       'X-Refresh-Token': refreshToken,
     },
-    credentials: 'include',
+    credentials: 'omit',
   })
 
   const json = await response.json().catch(() => null)
@@ -180,6 +195,18 @@ function isAuthBypassEndpoint(endpoint) {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+const GET_CACHE_TTL_MS = 15000
+const inFlightGetRequests = new Map()
+const getResponseCache = new Map()
+
+export function clearApiCache() {
+  getResponseCache.clear()
+}
+
+function isRuntimeCacheEnabled() {
+  return typeof window !== 'undefined' && import.meta.env?.MODE !== 'test'
+}
+
 function resolveActiveUserId(token) {
   if (typeof window === 'undefined') return null
   if (token) {
@@ -220,7 +247,8 @@ export async function request(endpoint, options = {}) {
       ? endpoint
       : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`
 
-  const { params, headers: customHeaders, skipAuthRedirect, ...fetchOptions } = options
+  const { params, headers: customHeaders, skipAuthRedirect, noCache, ...fetchOptions } = options
+  const method = String(fetchOptions.method || 'GET').toUpperCase()
 
   // Append query parameters if provided
   if (params && typeof params === 'object') {
@@ -241,6 +269,27 @@ export async function request(endpoint, options = {}) {
   const token = isAuthBypass ? null : getAccessToken()
   const activeUserId = isAuthBypass ? null : resolveActiveUserId(token)
 
+  const isReadOnlyCheckoutPost =
+    method === 'POST' &&
+    (endpoint.includes('/shipping-options') || endpoint.includes('/checkout/initialize'))
+
+  if (method !== 'GET' && method !== 'HEAD' && !isReadOnlyCheckoutPost) {
+    getResponseCache.clear()
+  }
+
+  const cacheKey = `${activeUserId || 'anon'}:${url}`
+  const canUseGetCache = method === 'GET' && !noCache && !options._retry && !isAuthBypass && isRuntimeCacheEnabled()
+
+  if (canUseGetCache) {
+    const cached = getResponseCache.get(cacheKey)
+    if (cached && Date.now() - cached.timestamp < GET_CACHE_TTL_MS) {
+      return cached.data
+    }
+    if (inFlightGetRequests.has(cacheKey)) {
+      return inFlightGetRequests.get(cacheKey)
+    }
+  }
+
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
 
   const headers = {
@@ -250,9 +299,10 @@ export async function request(endpoint, options = {}) {
     ...customHeaders,
   }
 
-  try {
+  const runFetch = async () => {
+    try {
     const response = await fetch(url, {
-      credentials: 'include', // Automatically send and receive cookies with requests
+      credentials: options.credentials || 'omit', // Default to 'omit' to prevent sending bloated localhost cookies that cause HTTP 431
       ...fetchOptions,
       headers,
     })
@@ -283,8 +333,8 @@ export async function request(endpoint, options = {}) {
         const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
         const secureAttr = isSecure ? '; Secure' : ''
         if (typeof document !== 'undefined') {
-          document.cookie = `access_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
-          document.cookie = `refresh_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`
+          document.cookie = `access_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
+          document.cookie = `refresh_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`
         }
 
         if (typeof window !== 'undefined') {
@@ -300,6 +350,7 @@ export async function request(endpoint, options = {}) {
             localStorage.removeItem('nexus_user')
             localStorage.removeItem('nexus_user_profile')
           }
+          window.dispatchEvent(new Event('nexus_auth_changed'))
         }
 
         // Only redirect to /login if NOT on a public page (guests browsing products, auctions, cart are never kicked to /login)
@@ -345,7 +396,11 @@ export async function request(endpoint, options = {}) {
     }
 
     // Backend format: { success: true, data: ..., message: ... }
-    return data?.data !== undefined ? data.data : data
+    const result = data?.data !== undefined ? data.data : data
+    if (canUseGetCache) {
+      getResponseCache.set(cacheKey, { data: result, timestamp: Date.now() })
+    }
+    return result
   } catch (error) {
     if (error.code && error.status) {
       throw error
@@ -356,4 +411,15 @@ export async function request(endpoint, options = {}) {
       message: error.message || 'Unable to connect to the server.',
     }
   }
+  }
+
+  if (canUseGetCache) {
+    const promise = runFetch().finally(() => {
+      inFlightGetRequests.delete(cacheKey)
+    })
+    inFlightGetRequests.set(cacheKey, promise)
+    return promise
+  }
+
+  return runFetch()
 }

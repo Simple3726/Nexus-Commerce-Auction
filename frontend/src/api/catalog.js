@@ -1751,6 +1751,17 @@ export function normalizeProductCardItem(item) {
             name: typeof item.category === 'string' ? item.category : 'General',
           },
     seller_id: item.seller_id || item.sellerId,
+    variants: Array.isArray(item.variants) ? item.variants : [],
+    total_stock:
+      item.total_stock ??
+      item.totalStock ??
+      item.stock ??
+      item.quantity ??
+      (Array.isArray(item.variants) && item.variants.length > 0
+        ? item.variants.reduce((acc, v) => acc + Number(v.stock ?? v.quantity ?? 0), 0)
+        : null),
+    sold: item.sold ?? item.sold_count ?? item.orderCount ?? 0,
+    created_at: item.created_at || item.createdAt || null,
     variant_count:
       item.variant_count ??
       item.variantCount ??
@@ -1792,6 +1803,9 @@ export const searchProducts = async (params = {}) => {
     }
     if (params.isAuction !== undefined && params.isAuction !== null) {
       queryParams.append('isAuction', params.isAuction);
+    }
+    if (params.sellerId || params.seller_id) {
+      queryParams.append('sellerId', params.sellerId || params.seller_id);
     }
     if (params.brand) {
       queryParams.append('brand', params.brand.trim());
@@ -1882,6 +1896,7 @@ export const getProducts = async (params = {}) => {
     if (params.page) queryParams.append('page', params.page);
     if (params.limit) queryParams.append('limit', params.limit || 20);
     if (params.sort) queryParams.append('sort', params.sort);
+    if (params.sellerId || params.seller_id) queryParams.append('sellerId', params.sellerId || params.seller_id);
 
     const qs = queryParams.toString();
     const res = await request(`/products${qs ? `?${qs}` : ''}`, { method: 'GET' });
@@ -1918,15 +1933,34 @@ export const getProducts = async (params = {}) => {
 let inMemoryGlobalCategories = null;
 
 export const getCategories = async (params = {}) => {
+  const isCleanCategoryItem = (c) => {
+    if (!c || !c.name || typeof c.name !== 'string') return false;
+    const n = c.name.trim();
+    if (n.includes('?') || n.includes('\uFFFD')) return false;
+    if (/^Test/i.test(n)) return false;
+    if (/Store$/i.test(n)) return false;
+    if (
+      n === 'Haute Horology & Timepieces' ||
+      n === 'Precision Audio & Studio Gear' ||
+      n === 'Bespoke Keyboards & Peripherals' ||
+      n === 'Visual Engineering & Optics' ||
+      n === 'Industrial Artifacts & EDC' ||
+      n === 'Electronic'
+    ) {
+      return false;
+    }
+    return true;
+  };
+
   const isDefaultGlobal =
     (!params.scope || params.scope === 'GLOBAL') &&
     !params.sellerId &&
     !params.parentId &&
     !params.page;
 
-  // Instant response from memory or sessionStorage cache if available
-  if (isDefaultGlobal && !isTestEnv) {
-    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0) {
+  // Instant response from memory or sessionStorage cache only if data is clean and refresh not forced
+  if (isDefaultGlobal && !isTestEnv && !params.refresh) {
+    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0 && inMemoryGlobalCategories.every(isCleanCategoryItem)) {
       return { success: true, data: inMemoryGlobalCategories };
     }
     if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -1935,8 +1969,14 @@ export const getCategories = async (params = {}) => {
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            inMemoryGlobalCategories = parsed;
-            return { success: true, data: parsed };
+            if (parsed.every(isCleanCategoryItem)) {
+              inMemoryGlobalCategories = parsed;
+              return { success: true, data: parsed };
+            } else {
+              // Automatically purge stale/corrupted legacy mock cache
+              sessionStorage.removeItem('nexus_global_categories');
+              inMemoryGlobalCategories = null;
+            }
           }
         }
       } catch {
@@ -2374,3 +2414,94 @@ export const getCompatibleProducts = async (productId, limit = 6) => {
   // In live production browser, return clean empty array without injecting fake products
   return [];
 };
+
+const normalizeNavigationCategory = (item) => ({
+  id: item?.id,
+  parentId: item?.parentId ?? item?.parent_id ?? null,
+  name: item?.name || '',
+  level: item?.level ?? null,
+  scope: item?.scope || 'GLOBAL',
+  sellerId: item?.sellerId ?? item?.seller_id ?? null,
+});
+
+const extractNavigationCategoryItems = (res) => {
+  const rawItems =
+    res?.data?.items ||
+    res?.items ||
+    (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
+  return Array.isArray(rawItems) ? rawItems.map(normalizeNavigationCategory).filter((c) => c.id) : [];
+};
+
+/**
+ * Fetches all GLOBAL categories from the backend catalog API (zero mock fallback).
+ * When parentId is null/undefined, the backend returns Level-1 root categories.
+ * When parentId is provided, returns direct child categories of that parent.
+ */
+export const getGlobalCategoriesByParent = async (parentId = null) => {
+  const items = [];
+  let page = 1;
+
+  while (page <= 10) {
+    const query = new URLSearchParams({
+      scope: 'GLOBAL',
+      page: String(page),
+      limit: '100',
+    });
+    if (parentId) {
+      query.set('parentId', String(parentId));
+    }
+
+    const res = await request(`/categories?${query.toString()}`, { method: 'GET' });
+    const pageItems = extractNavigationCategoryItems(res);
+    items.push(...pageItems);
+
+    const pagination = res?.data?.pagination || res?.pagination;
+    const totalPages = Number(pagination?.totalPages || 1);
+    if (page >= totalPages) break;
+    page += 1;
+  }
+
+  if (!parentId) {
+    return items.filter((cat) => cat.parentId == null && (cat.level == null || Number(cat.level) === 1));
+  }
+  return items;
+};
+
+/**
+ * Fetches Level-2 categories for a selected Level-1 category and their Level-3 children in parallel.
+ * Strictly backed by real API calls with zero mock data.
+ */
+export const getGlobalCategoryMegaMenuTree = async (level1Id) => {
+  if (!level1Id) return [];
+
+  const level2Categories = await getGlobalCategoriesByParent(level1Id);
+  if (level2Categories.length === 0) return [];
+
+  return Promise.all(
+    level2Categories.map(async (level2) => {
+      const level3Children = await getGlobalCategoriesByParent(level2.id);
+      return {
+        ...level2,
+        children: level3Children,
+      };
+    })
+  );
+};
+
+/**
+ * Product Seller and Store Information API
+ * GET /api/v1/products/{productId}/seller
+ * Retrieves seller identity and store metadata (including product count and rating) for a product.
+ */
+export const getProductSellerInfo = async (productId) => {
+  if (!productId) return null;
+
+  try {
+    const res = await request(`/products/${productId}/seller`, { method: 'GET' });
+    return res?.data !== undefined ? res.data : res;
+  } catch (err) {
+    console.warn(`Failed to fetch seller info for product ${productId}:`, err?.message || err);
+    return null;
+  }
+};
+

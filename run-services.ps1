@@ -20,32 +20,35 @@ param(
     [Parameter(Position = 1)]
     [string]$Services = "all",
 
-    [ValidateSet("auto", "tabs", "windows")]
-    [string]$Mode = "auto"
+    [ValidateSet("auto", "tabs", "windows", "hidden")]
+    [string]$Mode = "auto",
+
+    [Alias("fe")]
+    [switch]$WithFrontend
 )
 
 $ErrorActionPreference = "Continue"
 $Root = $PSScriptRoot
 
 # Configure Java 21 and memory optimization if needed
-if (-not $env:JAVA_HOME -or -not (Test-Path $env:JAVA_HOME)) {
-    $jdkCandidates = @(
-        "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot",
-        "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
-    )
-    foreach ($cand in $jdkCandidates) {
-        if (Test-Path $cand) {
-            $env:JAVA_HOME = $cand
-            $env:Path = "$cand\bin;$env:Path"
-            break
-        }
+$jdkCandidates = @(
+    "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot",
+    "C:\Program Files\Java\jdk-21.0.12",
+    "C:\Program Files\Java\latest",
+    "C:\Users\nguye\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64",
+    "C:\Users\yen09\.antigravity-ide\extensions\redhat.java-1.56.0-win32-x64\jre\21.0.12.1-win32-x86_64"
+)
+foreach ($cand in $jdkCandidates) {
+    if (Test-Path $cand) {
+        $env:JAVA_HOME = $cand
+        $env:Path = "$cand\bin;$env:Path"
+        break
     }
 }
-$activeJdk21 = if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { $env:JAVA_HOME } else { "" }
+$activeJdk21 = if ($env:JAVA_HOME -and (Test-Path $env:JAVA_HOME)) { $env:JAVA_HOME.TrimEnd('\') } else { "" }
 if (-not $env:MAVEN_OPTS) {
     $env:MAVEN_OPTS = "-Xms128m -Xmx384m"
 }
-
 $ServiceDefs = @(
     @{ Name = "user-service";         Port = 8081; Dir = "user-service";         Color = "Cyan";    Short = "user" }
     @{ Name = "catalog-service";      Port = 8082; Dir = "catalog-service";      Color = "Green";   Short = "catalog" }
@@ -63,7 +66,7 @@ function Show-Status {
     Write-Host "--------------------------------------------------------------------------" -ForegroundColor DarkGray
 
     foreach ($svc in $ServiceDefs) {
-        $conn = Get-NetTCPConnection -LocalPort $svc.Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+        $conn = Get-NetTCPConnection -LocalPort $svc.Port -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -gt 0 } | Select-Object -First 1
         if ($conn) {
             $pidVal = $conn.OwningProcess
             $statusStr = "RUNNING"
@@ -76,26 +79,39 @@ function Show-Status {
             Write-Host (" http://localhost:{0}" -f $svc.Port) -ForegroundColor DarkGray
         }
     }
+
+    # Frontend status
+    $feConn = Get-NetTCPConnection -LocalPort 5173 -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -gt 0 } | Select-Object -First 1
+    if ($feConn) {
+        Write-Host ("{0,-22} {1,-8} {2,-10} " -f "frontend (vite)", 5173, $feConn.OwningProcess) -NoNewline
+        Write-Host ("{0,-12}" -f "RUNNING") -ForegroundColor Green -NoNewline
+        Write-Host " http://localhost:5173" -ForegroundColor DarkGray
+    } else {
+        Write-Host ("{0,-22} {1,-8} {2,-10} " -f "frontend (vite)", 5173, "-") -NoNewline
+        Write-Host ("{0,-12}" -f "STOPPED") -ForegroundColor Red -NoNewline
+        Write-Host " http://localhost:5173" -ForegroundColor DarkGray
+    }
     Write-Host "==========================================================================`n" -ForegroundColor Cyan
 }
 
 function Stop-AllServices {
-    Write-Host "`n--> Stopping all active Nexus microservices (ports 8081 - 8086)..." -ForegroundColor Yellow
+    Write-Host "`n--> Stopping all active Nexus microservices and frontend..." -ForegroundColor Yellow
     $stoppedCount = 0
-    foreach ($svc in $ServiceDefs) {
-        $conns = Get-NetTCPConnection -LocalPort $svc.Port -State Listen -ErrorAction SilentlyContinue
+    $allPorts = ($ServiceDefs | ForEach-Object { $_.Port }) + @(5173)
+    foreach ($port in $allPorts) {
+        $conns = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -gt 0 }
         foreach ($conn in $conns) {
-            $pId = $conn.OwningProcess
-            if ($pId -and $pId -gt 0) {
+            $processId = $conn.OwningProcess
+            if ($processId -and $processId -gt 0) {
                 try {
-                    $proc = Get-Process -Id $pId -ErrorAction SilentlyContinue
+                    $proc = Get-Process -Id $processId -ErrorAction SilentlyContinue
                     if ($proc) {
-                        Write-Host "  Stopping $($svc.Name) (PID: $pId, Port: $($svc.Port))..." -ForegroundColor Gray
-                        Stop-Process -Id $pId -Force -ErrorAction SilentlyContinue
+                        Write-Host "  Stopping PID $processId (Port $port)..." -ForegroundColor Gray
+                        Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
                         $stoppedCount++
                     }
                 } catch {
-                    Write-Warning "Could not stop PID $pId"
+                    Write-Warning "Could not stop PID $processId"
                 }
             }
         }
@@ -144,11 +160,45 @@ function Start-Services {
     $hasWt = (Get-Command wt -ErrorAction SilentlyContinue) -ne $null
     $useTabs = ($Mode -eq "tabs") -or ($Mode -eq "auto" -and $hasWt)
 
-    if ($useTabs -and $hasWt) {
+    if ($Mode -eq "hidden") {
+        Write-Host "--> Launching microservices silently in the background (hidden)..." -ForegroundColor Green
+
+        foreach ($svc in $selected) {
+            $svcPath = "$Root\services\$($svc.Dir)"
+            $scriptBody = @"
+if ('$activeJdk21') {
+    `$env:JAVA_HOME = '$activeJdk21'
+    `$env:Path = '$activeJdk21\bin;' + `$env:Path
+}
+`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'
+cd "$svcPath"
+if (Test-Path '..\mvnw.cmd') {
+    ..\mvnw.cmd spring-boot:run
+} else {
+    mvn spring-boot:run
+}
+"@
+            $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
+            $encodedCmd = [System.Convert]::ToBase64String($bytes)
+
+            Write-Host "  Launching $($svc.Name) silently (Port: $($svc.Port))..." -ForegroundColor Gray
+            Start-Process powershell -WindowStyle Hidden -ArgumentList "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encodedCmd
+            Start-Sleep -Milliseconds 600
+        }
+
+        if ($WithFrontend) {
+            $fePath = "$Root\frontend"
+            $feScriptBody = @"
+cd "$fePath"
+npm run dev
+"@
+            $feBytes = [System.Text.Encoding]::Unicode.GetBytes($feScriptBody)
+            $feEncoded = [System.Convert]::ToBase64String($feBytes)
+            Write-Host "  Launching frontend silently (Port: 5173)..." -ForegroundColor Gray
+            Start-Process powershell -WindowStyle Hidden -ArgumentList "-ExecutionPolicy", "Bypass", "-EncodedCommand", $feEncoded
+        }
+    } elseif ($useTabs -and $hasWt) {
         Write-Host "--> Launching via Windows Terminal (wt.exe) with tabs..." -ForegroundColor Green
-        
-        $first = $true
-        $wtArgs = @()
 
         foreach ($svc in $selected) {
             $svcPath = "$Root\services\$($svc.Dir)"
@@ -172,15 +222,26 @@ if (Test-Path '..\mvnw.cmd') {
             $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
             $encodedCmd = [System.Convert]::ToBase64String($bytes)
 
-            if ($first) {
-                $wtArgs += @("-w", "nexus-run", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-EncodedCommand", $encodedCmd)
-                $first = $false
-            } else {
-                $wtArgs += @(";", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-EncodedCommand", $encodedCmd)
-            }
+            Write-Host "  Opening tab for $($svc.Name) (Port: $($svc.Port))..." -ForegroundColor Gray
+            Start-Process "wt.exe" -ArgumentList @("-w", "0", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-EncodedCommand", $encodedCmd)
+            Start-Sleep -Milliseconds 600
         }
 
-        Start-Process "wt.exe" -ArgumentList $wtArgs
+        if ($WithFrontend) {
+            $fePath = "$Root\frontend"
+            $feScriptBody = @"
+cd "$fePath"
+`$host.UI.RawUI.WindowTitle = 'frontend [:5173]'
+Write-Host '===================================================' -ForegroundColor Green
+Write-Host ' Starting Nexus Frontend on port 5173...' -ForegroundColor Green
+Write-Host '===================================================' -ForegroundColor Green
+npm run dev
+"@
+            $feBytes = [System.Text.Encoding]::Unicode.GetBytes($feScriptBody)
+            $feEncoded = [System.Convert]::ToBase64String($feBytes)
+            Write-Host "  Opening tab for frontend (Port: 5173)..." -ForegroundColor Gray
+            Start-Process "wt.exe" -ArgumentList @("-w", "0", "new-tab", "--title", "frontend", "powershell", "-NoExit", "-EncodedCommand", $feEncoded)
+        }
     } else {
         Write-Host "--> Launching via separate PowerShell windows..." -ForegroundColor Green
 
@@ -207,8 +268,24 @@ if (Test-Path '..\mvnw.cmd') {
             $encodedCmd = [System.Convert]::ToBase64String($bytes)
             
             Write-Host "  Launching $($svc.Name) (Port: $($svc.Port))..." -ForegroundColor Gray
-            Start-Process powershell -ArgumentList "-NoExit", "-EncodedCommand", $encodedCmd
+            Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encodedCmd
             Start-Sleep -Milliseconds 600
+        }
+
+        if ($WithFrontend) {
+            $fePath = "$Root\frontend"
+            $feScriptBody = @"
+cd "$fePath"
+`$host.UI.RawUI.WindowTitle = 'Frontend [:5173]'
+Write-Host '===================================================' -ForegroundColor Green
+Write-Host ' Starting Nexus Frontend on port 5173...' -ForegroundColor Green
+Write-Host '===================================================' -ForegroundColor Green
+npm run dev
+"@
+            $feBytes = [System.Text.Encoding]::Unicode.GetBytes($feScriptBody)
+            $feEncoded = [System.Convert]::ToBase64String($feBytes)
+            Write-Host "  Launching frontend (Port: 5173)..." -ForegroundColor Gray
+            Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $feEncoded
         }
     }
 
@@ -224,6 +301,7 @@ switch ($Action) {
     "help"   {
         Write-Host "Usage:"
         Write-Host "  .\run-services.ps1               # Start all 6 services"
+        Write-Host "  .\run-services.ps1 -Mode hidden  # Start all services silently in background (no windows)"
         Write-Host "  .\run-services.ps1 -Mode windows # Start in 6 separate windows"
         Write-Host "  .\run-services.ps1 status        # View health and port status (8081-8086)"
         Write-Host "  .\run-services.ps1 stop          # Stop all active services"

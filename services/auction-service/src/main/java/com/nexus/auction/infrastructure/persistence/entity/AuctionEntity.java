@@ -14,7 +14,10 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * JPA Entity ánh xạ đầy đủ 30 cột của bảng auctions (V1 + V2),
@@ -112,6 +115,24 @@ public class AuctionEntity {
     @Column(name = "reservation_id", length = 100)
     private String reservationId;
 
+    @Column(name = "buy_now_price", precision = 19, scale = 2)
+    private BigDecimal buyNowPrice;
+
+    @Column(name = "reserve_price", precision = 19, scale = 2)
+    private BigDecimal reservePrice;
+
+    @Column(name = "deposit_required", nullable = false)
+    private boolean depositRequired = false;
+
+    @Column(name = "deposit_amount", precision = 19, scale = 2)
+    private BigDecimal depositAmount;
+
+    @Column(name = "ended_by_buy_now", nullable = false)
+    private boolean endedByBuyNow = false;
+
+    @Column(name = "fail_reason", length = 50)
+    private String failReason;
+
     @Version
     @Column(name = "version", nullable = false)
     private int version;
@@ -121,6 +142,25 @@ public class AuctionEntity {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "certificate_code", length = 100)
+    private String certificateCode;
+
+    @Column(name = "certificate_inspector", length = 255)
+    private String certificateInspector;
+
+    @Column(name = "certificate_inspection_date")
+    private LocalDate certificateInspectionDate;
+
+    @Column(name = "certificate_status_badge", length = 100)
+    private String certificateStatusBadge;
+
+    @Column(name = "certificate_summary", columnDefinition = "TEXT")
+    private String certificateSummary;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "certificate_findings", columnDefinition = "jsonb")
+    private String certificateFindings;
 
     protected AuctionEntity() {
     }
@@ -197,6 +237,58 @@ public class AuctionEntity {
             Instant createdAt,
             Instant updatedAt
     ) {
+        this(
+                id, productId, skuId, sellerId, productNameSnapshot, imageUrlSnapshot,
+                startingPrice, bidIncrement, visibility, currentPrice, highestBidderId, bidCount,
+                startTime, endTime, originalEndTime, extensionCount, maxExtensions, status,
+                cancelledAt, cancelledBy, cancelReason, cancelledByAdmin, winnerId, finalPrice,
+                settledAt, paymentDeadlineAt, paymentStatus, reservationId, version, createdAt, updatedAt,
+                null, null, false, null, false, null
+        );
+    }
+
+    /**
+     * Full constructor ánh xạ 36 cột của bảng auctions.
+     */
+    public AuctionEntity(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productNameSnapshot,
+            String imageUrlSnapshot,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            BigDecimal currentPrice,
+            UUID highestBidderId,
+            int bidCount,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            Integer maxExtensions,
+            AuctionStatus status,
+            Instant cancelledAt,
+            UUID cancelledBy,
+            String cancelReason,
+            Boolean cancelledByAdmin,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant settledAt,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus,
+            String reservationId,
+            int version,
+            Instant createdAt,
+            Instant updatedAt,
+            BigDecimal buyNowPrice,
+            BigDecimal reservePrice,
+            boolean depositRequired,
+            BigDecimal depositAmount,
+            boolean endedByBuyNow,
+            String failReason
+    ) {
         this.id = id;
         this.productId = productId != null ? productId : id;
         this.skuId = skuId != null ? skuId : id;
@@ -228,6 +320,12 @@ public class AuctionEntity {
         this.version = version;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
         this.updatedAt = updatedAt != null ? updatedAt : this.createdAt;
+        this.buyNowPrice = buyNowPrice;
+        this.reservePrice = reservePrice;
+        this.depositRequired = depositRequired;
+        this.depositAmount = depositAmount;
+        this.endedByBuyNow = endedByBuyNow;
+        this.failReason = failReason;
     }
 
     @PrePersist
@@ -347,4 +445,40 @@ public class AuctionEntity {
 
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+
+    public BigDecimal getBuyNowPrice() { return buyNowPrice; }
+    public void setBuyNowPrice(BigDecimal buyNowPrice) { this.buyNowPrice = buyNowPrice; }
+
+    public BigDecimal getReservePrice() { return reservePrice; }
+    public void setReservePrice(BigDecimal reservePrice) { this.reservePrice = reservePrice; }
+
+    public boolean isDepositRequired() { return depositRequired; }
+    public void setDepositRequired(boolean depositRequired) { this.depositRequired = depositRequired; }
+
+    public BigDecimal getDepositAmount() { return depositAmount; }
+    public void setDepositAmount(BigDecimal depositAmount) { this.depositAmount = depositAmount; }
+
+    public boolean isEndedByBuyNow() { return endedByBuyNow; }
+    public void setEndedByBuyNow(boolean endedByBuyNow) { this.endedByBuyNow = endedByBuyNow; }
+
+    public String getFailReason() { return failReason; }
+    public void setFailReason(String failReason) { this.failReason = failReason; }
+
+    public String getCertificateCode() { return certificateCode; }
+    public void setCertificateCode(String certificateCode) { this.certificateCode = certificateCode; }
+
+    public String getCertificateInspector() { return certificateInspector; }
+    public void setCertificateInspector(String certificateInspector) { this.certificateInspector = certificateInspector; }
+
+    public LocalDate getCertificateInspectionDate() { return certificateInspectionDate; }
+    public void setCertificateInspectionDate(LocalDate certificateInspectionDate) { this.certificateInspectionDate = certificateInspectionDate; }
+
+    public String getCertificateStatusBadge() { return certificateStatusBadge; }
+    public void setCertificateStatusBadge(String certificateStatusBadge) { this.certificateStatusBadge = certificateStatusBadge; }
+
+    public String getCertificateSummary() { return certificateSummary; }
+    public void setCertificateSummary(String certificateSummary) { this.certificateSummary = certificateSummary; }
+
+    public String getCertificateFindings() { return certificateFindings; }
+    public void setCertificateFindings(String certificateFindings) { this.certificateFindings = certificateFindings; }
 }

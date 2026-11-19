@@ -3,6 +3,7 @@ import * as client from './client';
 import {
   isValidUuid,
   buildShippingAddressDto,
+  mapPaymentMethodToBackend,
   getCart,
   addCartItem,
   updateCartItem,
@@ -45,6 +46,29 @@ describe('Commerce API Client (frontend/src/api/commerce.js)', () => {
         city: 'Ho Chi Minh City',
         country: 'Vietnam',
       });
+    });
+
+    it('does not invent a ward when the saved address is incomplete', () => {
+      const dto = buildShippingAddressDto({
+        fullName: 'Nguyen Van A',
+        phone: '0912345678',
+        street: 'Hem 25 Duong So 245',
+        city: 'Dong Nai',
+      });
+
+      expect(dto.ward).toBe('');
+      expect(dto.district).toBe('');
+    });
+
+    it('maps payment methods accurately including WALLET', () => {
+      expect(mapPaymentMethodToBackend('WALLET')).toBe('WALLET');
+      expect(mapPaymentMethodToBackend('NEXUS_WALLET')).toBe('WALLET');
+      expect(mapPaymentMethodToBackend('ESCROW_WALLET')).toBe('WALLET');
+      expect(mapPaymentMethodToBackend('OTP_PAY')).toBe('VNPAY');
+      expect(mapPaymentMethodToBackend('VNPAY')).toBe('VNPAY');
+      expect(mapPaymentMethodToBackend('QR_PAY')).toBe('QR_PAY');
+      expect(mapPaymentMethodToBackend('COD')).toBe('COD');
+      expect(mapPaymentMethodToBackend(null)).toBe('COD');
     });
   });
 
@@ -226,6 +250,35 @@ describe('Commerce API Client (frontend/src/api/commerce.js)', () => {
 
       const latestRes = await getLatestPaymentByOrderId('ord-1');
       expect(latestRes.orderId).toBe('ord-1');
+    });
+  });
+
+  describe('Selective Checkout API payload', () => {
+    it('forwards cartItemIds and selective flag to /checkout/initialize', async () => {
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValueOnce({
+        data: {
+          checkoutId: 'chk-sel-1',
+          status: 'OPEN',
+          subtotal: 500000,
+          totalAmount: 500000,
+          items: [{ productId: 'prod-1', quantity: 1, unitPrice: 500000 }],
+        },
+      });
+
+      const res = await initializeCheckout({
+        cartItemIds: ['item-uuid-1'],
+        selective: true,
+        idempotencyKey: 'chk-key-sel',
+        forceNew: true,
+      });
+
+      expect(res.checkoutId).toBe('chk-sel-1');
+      const [, options] = requestSpy.mock.calls[0];
+      expect(JSON.parse(options.body)).toEqual({
+        cartItemIds: ['item-uuid-1'],
+        selective: true,
+        idempotencyKey: 'chk-key-sel',
+      });
     });
   });
 });

@@ -1,0 +1,248 @@
+openapi: 3.0.3
+info:
+  title: NEXUS Notification Service API
+  version: 1.0.0
+  description: OpenAPI 3.0 specification for In-App Notifications, Real-Time WebSocket Single-Use Ticket Auth, Notification Preferences, and Idempotent Internal Domain Event Ingestion in NEXUS E-Commerce Auction platform.
+servers:
+  - url: http://localhost:8085
+    description: Local Notification Service
+
+paths:
+  /api/v1/notifications:
+    get:
+      summary: List paginated notifications for the authenticated user
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Paginated notifications list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageNotificationResponse'
+
+  /api/v1/notifications/unread-count:
+    get:
+      summary: Get unread notification count for the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Unread count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      unreadCount:
+                        type: integer
+
+  /api/v1/notifications/{id}/read:
+    put:
+      summary: Mark a specific notification as read
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Notification marked as read
+
+  /api/v1/notifications/read-all:
+    put:
+      summary: Mark all notifications as read for the authenticated user
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: All notifications marked as read
+
+  /api/v1/notifications/{id}:
+    delete:
+      summary: Delete a notification by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Notification deleted
+
+  /api/v1/notifications/ws-ticket:
+    post:
+      summary: Issue a short-lived one-time WebSocket connection ticket stored in Redis
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Single-use WebSocket ticket returned at root JSON level (matches WsTicketController & FE NotificationContext)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WsTicketResponse'
+
+  /api/v1/internal/events:
+    post:
+      summary: Ingest domain events from User, Catalog, Auction, Commerce, and Fulfillment services with idempotent inbox deduplication
+      description: |
+        Supported event types include:
+        - `user.registration-otp-requested.v1`, `user.registered.v1`, `user.password-reset-requested.v1`, `user.password-changed.v1`
+        - `auction.bid.placed.v1`, `auction.settled.v1`, `auction.won.v1`, `auction.ended.v1`, `auction.cancelled.v1`, `auction.payment.timeout.v1`
+        - `order.created.v1`, `order.paid.v1`, `order.cancelled.v1`, `commerce.order_cancelled.v1`, `order.refunded.v1`, `order.refund_completed.v1`
+        - `catalog.category_mapping_requested.v1`, `catalog.category_mapping_reviewed.v1`
+        - `user.seller_registration_submitted.v1`, `user.seller_registration_reviewed.v1`, `user.wallet_topup_completed.v1`
+      security:
+        - InternalTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternalEventRequest'
+      responses:
+        '200':
+          description: Event accepted and processed idempotently
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      eventId:
+                        type: string
+                      status:
+                        type: string
+                        example: ACCEPTED
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    InternalTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+
+  schemas:
+    WsTicketResponse:
+      type: object
+      required:
+        - ticket
+        - expiresInSeconds
+      properties:
+        ticket:
+          type: string
+          description: Single-use Redis WebSocket ticket valid for 60 seconds
+        expiresInSeconds:
+          type: integer
+          example: 60
+
+    InternalEventRequest:
+      type: object
+      required:
+        - eventId
+        - eventType
+        - sourceService
+        - payload
+      properties:
+        eventId:
+          type: string
+        eventType:
+          type: string
+        sourceService:
+          type: string
+        payload:
+          type: object
+
+    NotificationItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - WELCOME
+            - REGISTRATION_OTP
+            - PASSWORD_RESET
+            - PASSWORD_CHANGED
+            - OUTBID
+            - AUCTION_WON
+            - AUCTION_ENDED
+            - AUCTION_CANCELLED
+            - ORDER_PAID
+            - ORDER_CANCELLED
+            - ORDER_REFUND
+            - REPUTATION_PENALTY
+            - CATEGORY_MAPPING_REVIEWED
+            - STORE_APPROVED
+            - STORE_REJECTED
+            - WALLET_TOPUP
+        title:
+          type: string
+        content:
+          type: string
+        isRead:
+          type: boolean
+        isMandatory:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    PageNotificationResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/NotificationItem'
+            page:
+              type: integer
+            size:
+              type: integer
+            totalElements:
+              type: integer
+            totalPages:
+              type: integer

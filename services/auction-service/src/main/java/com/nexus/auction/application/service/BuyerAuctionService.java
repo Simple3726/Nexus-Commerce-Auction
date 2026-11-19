@@ -19,7 +19,11 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,12 +54,24 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
     private final AuctionRepository auctions;
     private final BidRepository bids;
     private final Clock clock;
+    private final com.nexus.auction.application.port.out.AuctionDepositRepository depositRepository;
+    private final Map<UUID, Set<String>> auctionViewers = new ConcurrentHashMap<>();
 
     @Autowired
-    public BuyerAuctionService(AuctionRepository auctions, BidRepository bids, Clock clock) {
+    public BuyerAuctionService(
+            AuctionRepository auctions,
+            BidRepository bids,
+            Clock clock,
+            @Autowired(required = false) com.nexus.auction.application.port.out.AuctionDepositRepository depositRepository
+    ) {
         this.auctions = auctions;
         this.bids = bids;
         this.clock = clock;
+        this.depositRepository = depositRepository;
+    }
+
+    public BuyerAuctionService(AuctionRepository auctions, BidRepository bids, Clock clock) {
+        this(auctions, bids, clock, null);
     }
 
     @Override
@@ -116,7 +132,46 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
         boolean isParticipating = viewerId != null && bids.existsByAuctionIdAndBidderId(auctionId, viewerId);
         Instant now = clock.instant();
 
-        return BuyerAuctionDetailResponse.fromDomain(auction, viewerId, isParticipating, recentBids, now);
+        String depositStatus = "NONE";
+        if (auction.isDepositRequired() && viewerId != null && depositRepository != null) {
+            depositStatus = depositRepository.findByAuctionIdAndBidderId(auctionId, viewerId)
+                    .map(d -> d.getStatus().name())
+                    .orElse("NONE");
+        }
+
+        Set<String> viewers = auctionViewers.computeIfAbsent(auctionId, k -> ConcurrentHashMap.newKeySet());
+        if (viewerId != null) {
+            viewers.add("user:" + viewerId);
+        } else {
+            viewers.add("guest");
+        }
+        int recordedViews = viewers.size();
+
+        int uniqueBidderCount = (int) bids.countDistinctBiddersByAuctionId(auctionId);
+        if (uniqueBidderCount == 0) {
+            long fromRecent = recentBidsPage.getContent().stream()
+                    .map(Bid::bidderId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .count();
+            if (fromRecent > 0) {
+                uniqueBidderCount = (int) fromRecent;
+            } else if (auction.getHighestBidderId() != null) {
+                uniqueBidderCount = 1;
+            }
+        }
+        int viewCount = Math.max(recordedViews, Math.max(1, uniqueBidderCount));
+
+        return BuyerAuctionDetailResponse.fromDomain(
+                auction,
+                viewerId,
+                isParticipating,
+                recentBids,
+                depositStatus,
+                now,
+                uniqueBidderCount,
+                viewCount
+        );
     }
 
     @Override

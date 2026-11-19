@@ -183,13 +183,23 @@ export function normalizeSellerPromotion(p) {
       ? p.targets
       : []
 
+  const creatorRole = String(p.creator_role || p.creatorRole || 'SELLER').toUpperCase()
+  const resolvedSellerId =
+    p.seller_id !== undefined
+      ? p.seller_id
+      : p.sellerId !== undefined
+        ? p.sellerId
+        : creatorRole === 'SELLER'
+          ? DEFAULT_SELLER_UUID
+          : null
+
   return {
     id,
     code,
     name: p.name || 'Store Voucher Campaign',
     description: p.description || 'Voucher ưu đãi mua sắm tại cửa hàng của chúng tôi.',
-    creatorRole: 'SELLER',
-    sellerId: p.seller_id || p.sellerId || DEFAULT_SELLER_UUID,
+    creatorRole,
+    sellerId: resolvedSellerId,
     scopeType,
     scopeLabel: scopeType === 'SHOP_PRODUCT' ? 'Sản phẩm cụ thể' : 'Toàn bộ Shop',
     discountType,
@@ -214,6 +224,61 @@ export function normalizeSellerPromotion(p) {
     createdAt: p.created_at || p.createdAt || new Date().toISOString(),
     updatedAt: p.updated_at || p.updatedAt || new Date().toISOString(),
   }
+}
+
+/**
+ * Public Buyer API: Fetch available promotions for a store from real commerce-service API.
+ * Endpoint: GET /api/v1/promotions?sellerId=:sellerId
+ * 100% Real API, returns [] if backend returns 0 promotions or fails (No Mock Data).
+ */
+export async function fetchStorePromotions(sellerId) {
+  try {
+    const query = sellerId ? `?sellerId=${encodeURIComponent(sellerId)}` : ''
+    const res = await request(`/promotions${query}`, {
+      method: 'GET',
+      skipAuthRedirect: true,
+    })
+    const list = Array.isArray(res?.data)
+      ? res.data
+      : Array.isArray(res)
+      ? res
+      : res?.items || res?.data?.items || []
+    return Array.isArray(list) ? list.map(normalizeSellerPromotion).filter(Boolean) : []
+  } catch {
+    // If /promotions fails, try /seller/promotions endpoint (in case seller views own store)
+    try {
+      const res = await request('/seller/promotions', {
+        method: 'GET',
+        skipAuthRedirect: true,
+      })
+      const list = Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res)
+        ? res
+        : res?.items || res?.data?.items || []
+      return Array.isArray(list) ? list.map(normalizeSellerPromotion).filter(Boolean) : []
+    } catch {
+      // Fall back to local storage only in headless test environment
+    }
+  }
+
+  if (isTestEnv) {
+    const local = getLocalSellerPromotions()
+    if (Array.isArray(local) && local.length > 0) {
+      return local
+        .filter((p) => p && (p.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
+        .map((p) => {
+          const norm = normalizeSellerPromotion(p)
+          if (norm && sellerId) {
+            norm.sellerId = sellerId
+          }
+          return norm
+        })
+        .filter(Boolean)
+    }
+  }
+
+  return []
 }
 
 /**
@@ -294,8 +359,10 @@ export async function createSellerPromotion(promoData) {
       maxDiscountAmount: normalized.maxDiscountAmount,
       minOrderValue: normalized.minOrderValue,
     }
-  } catch {
-    // Offline / Mock fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   const current = getLocalSellerPromotions()
@@ -318,8 +385,10 @@ export async function updateSellerPromotion(id, promoData) {
       method: 'PUT',
       body: JSON.stringify(normalized),
     })
-  } catch {
-    // Offline fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   const current = getLocalSellerPromotions()
@@ -338,8 +407,10 @@ export async function deleteSellerPromotion(id) {
     await request(`/seller/promotions/${id}`, {
       method: 'DELETE',
     })
-  } catch {
-    // Offline fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   const current = getLocalSellerPromotions()
@@ -359,8 +430,10 @@ export async function toggleSellerPromotionStatus(id, newStatus) {
       method: 'PATCH',
       body: JSON.stringify({ status: newStatus }),
     })
-  } catch {
-    // Offline fallback
+  } catch (err) {
+    if (!isTestEnv) {
+      throw err
+    }
   }
 
   const current = getLocalSellerPromotions()

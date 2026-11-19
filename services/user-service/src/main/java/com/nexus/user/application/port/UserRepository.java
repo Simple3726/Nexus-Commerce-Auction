@@ -22,6 +22,10 @@ public interface UserRepository {
 
     Optional<User> findByIdNotDeleted(UUID id);
 
+    Optional<User> findByIdWithLock(UUID id);
+
+    Optional<User> findByIdNotDeletedWithLock(UUID id);
+
     Optional<User> findByEmailOrPhone(String identifier);
 
     User save(User user);
@@ -29,4 +33,6 @@ public interface UserRepository {
     Page<User> searchUsers(String keyword, Pageable pageable);
 
     long countActiveAdmins();
+
+    Optional<User> findFirstActiveAdmin();
 }

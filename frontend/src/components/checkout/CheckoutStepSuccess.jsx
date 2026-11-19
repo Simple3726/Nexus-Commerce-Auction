@@ -9,6 +9,7 @@ export const CheckoutStepSuccess = ({
   transactionId = '#TXN-849201'
 }) => {
   const isVnpay = orderData?.paymentMethod === 'VNPAY';
+  const isWallet = orderData?.paymentMethod === 'WALLET';
   const shipping = orderData?.shippingDetails;
   const pricing = orderData?.pricing;
   const items = orderData?.orderItems || [];
@@ -39,7 +40,9 @@ export const CheckoutStepSuccess = ({
             <span>
               {isVnpay
                 ? `Thanh toán qua cổng VNPAY • Mã GD: ${transactionId}`
-                : 'Phương thức thanh toán: Tiền mặt khi nhận hàng (COD)'}
+                : isWallet
+                  ? 'Thanh toán thành công qua Ví NEXUS (Ký quỹ an toàn)'
+                  : 'Phương thức thanh toán: Tiền mặt khi nhận hàng (COD)'}
             </span>
           </Badge>
         </div>

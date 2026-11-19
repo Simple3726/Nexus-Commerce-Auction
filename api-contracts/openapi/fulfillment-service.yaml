@@ -1,0 +1,353 @@
+openapi: 3.0.3
+info:
+  title: NEXUS Fulfillment & Inventory Service API
+  version: 1.0.0
+  description: OpenAPI 3.0 specification for Seller Inventory Management, Audit Trail, Real-DB Inventory Reservations (Order & Auction), GHN Shipping Calculation, and Shipment Lifecycle in NEXUS E-Commerce Auction platform.
+servers:
+  - url: http://localhost:8086
+    description: Local Fulfillment Service
+
+paths:
+  /api/v1/seller/inventory:
+    get:
+      summary: List Seller SKU inventory items with search, stock status filter, and pagination (API 1)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: sellerId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ALL, IN_STOCK, LOW_STOCK, OUT_OF_STOCK]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Paginated seller inventory items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedSellerInventoryResponse'
+
+  /api/v1/seller/inventory/{skuId}/adjust:
+    post:
+      summary: Adjust stock quantity or restock threshold for a single SKU and record audit trail (API 2)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: skuId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustStockRequest'
+      responses:
+        '200':
+          description: Updated SKU inventory state
+        '409':
+          description: Insufficient available stock for negative adjustment
+
+  /api/v1/seller/inventory/batch-adjust:
+    post:
+      summary: Batch-adjust stock quantities across multiple SKUs atomically (API 3)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchAdjustStockRequest'
+      responses:
+        '200':
+          description: Updated SKU inventory items
+
+  /api/v1/seller/inventory/audit-logs:
+    get:
+      summary: Retrieve Seller inventory adjustment and reservation audit history (API 4)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: skuId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Paginated inventory audit trail
+
+  /api/v1/internal/inventory/reservations:
+    post:
+      summary: Create atomic DB inventory reservation for Order cart or Auction listing
+      security:
+        - InternalTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationRequest'
+      responses:
+        '200':
+          description: Reservation created (ACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '409':
+          description: Insufficient available stock (INSUFFICIENT_STOCK)
+
+  /api/v1/internal/inventory/reservations/commit:
+    post:
+      summary: Commit active inventory reservation (deduct on-hand & reserved stock)
+      security:
+        - InternalTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationActionRequest'
+      responses:
+        '200':
+          description: Reservation committed (COMMITTED)
+
+  /api/v1/internal/inventory/reservations/release:
+    post:
+      summary: Release active inventory reservation back to available pool (idempotent)
+      security:
+        - InternalTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationActionRequest'
+      responses:
+        '200':
+          description: Reservation released (RELEASED)
+
+  /api/v1/internal/events:
+    post:
+      summary: Ingest domain events (order.paid.v1, order.cancelled.v1, auction.cancelled.v1, auction.failed.v1, auction.payment.timeout.v1, auction.completed.v1)
+      security:
+        - InternalTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, eventType, payload]
+              properties:
+                eventId:
+                  type: string
+                eventType:
+                  type: string
+                sourceService:
+                  type: string
+                payload:
+                  type: object
+      responses:
+        '200':
+          description: Event processed idempotently
+
+  /api/v1/public/shipping/fee:
+    post:
+      summary: Calculate GHN shipping fee quote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Shipping fee estimate
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    InternalTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+
+  schemas:
+    AdjustStockRequest:
+      type: object
+      properties:
+        delta:
+          type: integer
+          description: Signed quantity change (+ restock, - deduction)
+        newQuantityOnHand:
+          type: integer
+          minimum: 0
+        restockThreshold:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+        skuCode:
+          type: string
+        productName:
+          type: string
+
+    BatchAdjustStockRequest:
+      type: object
+      required: [items]
+      properties:
+        reason:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required: [skuId]
+            properties:
+              skuId:
+                type: string
+                format: uuid
+              delta:
+                type: integer
+              newQuantityOnHand:
+                type: integer
+
+    ReservationRequest:
+      type: object
+      description: Supports both multi-item Commerce Order payload and single-SKU Auction payload
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        reference_id:
+          type: string
+          format: uuid
+        reference_type:
+          type: string
+          enum: [ORDER, AUCTION]
+        sku_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+        ttl_seconds:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              sku_id:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+
+    ReservationActionRequest:
+      type: object
+      properties:
+        reservation_id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        reference_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+
+    ReservationResponse:
+      type: object
+      properties:
+        reservation_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ACTIVE, COMMITTED, RELEASED, EXPIRED]
+        reference_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+
+    PagedSellerInventoryResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              skuId:
+                type: string
+                format: uuid
+              skuCode:
+                type: string
+              productName:
+                type: string
+              quantityOnHand:
+                type: integer
+              quantityReserved:
+                type: integer
+              availableQuantity:
+                type: integer
+              restockThreshold:
+                type: integer
+              stockStatus:
+                type: string
+                enum: [IN_STOCK, LOW_STOCK, OUT_OF_STOCK]
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer

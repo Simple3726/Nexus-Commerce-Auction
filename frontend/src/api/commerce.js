@@ -72,29 +72,31 @@ export function buildShippingAddressDto(raw = {}) {
 
   const fullName = String(
     raw.fullName ||
-      raw.recipientName ||
-      raw.recipient_name ||
-      storedUser?.name ||
-      storedUser?.fullName ||
-      'Khách hàng NEXUS'
+    raw.recipientName ||
+    raw.recipient_name ||
+    storedUser?.name ||
+    storedUser?.fullName ||
+    'Khách hàng NEXUS'
   ).trim();
   const phone = String(
     raw.phone ||
-      raw.phoneNumber ||
-      raw.phone_number ||
-      storedUser?.phone ||
-      storedUser?.phoneNumber ||
-      '0901234567'
+    raw.phoneNumber ||
+    raw.phone_number ||
+    storedUser?.phone ||
+    storedUser?.phoneNumber ||
+    '0901234567'
   ).trim();
   const street = String(
     raw.street ||
-      raw.addressLine ||
-      raw.streetAddress ||
-      raw.street_address ||
-      raw.fullAddress ||
-      'Địa chỉ nhận hàng'
+    raw.addressLine ||
+    raw.streetAddress ||
+    raw.street_address ||
+    raw.fullAddress ||
+    'Địa chỉ nhận hàng'
   ).trim();
-  const ward = String(raw.ward || '').trim() || 'Phường Sài Gòn';
+  // Never invent an administrative unit. A missing ward must be corrected by
+  // the customer, otherwise it can be paired with an unrelated province.
+  const ward = String(raw.ward || '').trim();
 
   const parsed = parseDistrictAndCity(
     raw.city || raw.province || '',
@@ -103,8 +105,8 @@ export function buildShippingAddressDto(raw = {}) {
   );
 
   const district = String(
-    parsed.district || raw.district || ward || 'Quận 1'
-  ).trim() || 'Quận 1';
+    parsed.district || raw.district || ward
+  ).trim();
   const city = String(
     parsed.city || raw.city || raw.province || 'Hồ Chí Minh'
   ).trim() || 'Hồ Chí Minh';
@@ -150,6 +152,8 @@ export async function getCart() {
       quantity: Number(item.qty ?? item.quantity ?? 1),
       price: Number(item.price ?? 0),
       currency: item.currency || data.currency || 'VND',
+      ...(item.sku_id || item.skuId ? { skuId: item.sku_id || item.skuId } : {}),
+      ...(item.sku ? { sku: item.sku } : {}),
     })),
     subtotal: Number(data.subtotal ?? 0),
     currency: data.currency || 'VND',
@@ -280,38 +284,49 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
   }
 
   if (validLocalItems.length === 0) {
-    // When local cart has been emptied, remove any remaining items from backend cart
-    for (const serverItem of serverCart.items || []) {
-      if (serverItem.cartItemId) {
-        try {
-          await removeCartItemApi(serverItem.cartItemId);
-        } catch {
-          // ignore
+    // Only remove backend cart items if caller explicitly requested replacement/clearing
+    if (replaceServerCart) {
+      for (const serverItem of serverCart.items || []) {
+        if (serverItem.cartItemId) {
+          try {
+            await removeCartItemApi(serverItem.cartItemId);
+          } catch {
+            // ignore
+          }
         }
       }
+      return { items: [], subtotal: 0, currency: 'VND' };
     }
-    return { items: [], subtotal: 0, currency: 'VND' };
+    return serverCart;
   }
 
   const localProductIds = new Set(
     validLocalItems.map((li) => String(li.id || li.productId).trim().toLowerCase())
   );
 
-  if (replaceServerCart && Array.isArray(serverCart.items)) {
-    for (const si of serverCart.items) {
-      const spid = String(si.productId || '').toLowerCase();
-      if (si.cartItemId && !localProductIds.has(spid)) {
+  let hasMutations = false;
+
+  // Remove any stale/orphan items from server cart that are no longer in local items
+  if (Array.isArray(serverCart.items) && serverCart.items.length > 0) {
+    const staleItems = serverCart.items.filter((si) => {
+      const spid = String(si.productId || '').trim().toLowerCase();
+      return si.cartItemId && spid && !localProductIds.has(spid);
+    });
+
+    if (staleItems.length > 0) {
+      hasMutations = true;
+      for (const si of staleItems) {
         try {
           await removeCartItemApi(si.cartItemId);
         } catch {
           // ignore removal error
         }
       }
-    }
-    try {
-      serverCart = await getCart();
-    } catch {
-      // keep existing
+      const staleIdSet = new Set(staleItems.map((si) => si.cartItemId));
+      serverCart = {
+        ...serverCart,
+        items: serverCart.items.filter((si) => !staleIdSet.has(si.cartItemId)),
+      };
     }
   }
 
@@ -328,6 +343,7 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
       if (!existingServerItem) {
         const sku = await resolveItemSku(localItem);
         if (sku) {
+          hasMutations = true;
           try {
             await addCartItem({ productId, sku, quantity });
           } catch {
@@ -342,6 +358,7 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
           }
         }
       } else if (existingServerItem.quantity !== quantity && existingServerItem.cartItemId) {
+        hasMutations = true;
         await updateCartItem(existingServerItem.cartItemId, quantity);
       }
     } catch {
@@ -349,16 +366,8 @@ export async function syncLocalCartToBackend(localItems = [], { replaceServerCar
     }
   }
 
-  // Remove any stale/orphan items from server cart that are no longer in local items
-  for (const serverItem of serverCart.items || []) {
-    const sPid = String(serverItem.productId || '').trim().toLowerCase();
-    if (sPid && !localProductIds.has(sPid) && serverItem.cartItemId) {
-      try {
-        await removeCartItemApi(serverItem.cartItemId);
-      } catch {
-        // ignore
-      }
-    }
+  if (!hasMutations) {
+    return serverCart;
   }
 
   try {
@@ -484,16 +493,31 @@ export function clearCachedCheckoutIdempotencyKey() {
  * Initializes a checkout session from the authenticated buyer's active cart.
  * Generates a fresh idempotency key per initialization and deduplicates concurrent in-flight requests.
  */
-export async function initializeCheckout({ cartId = null, idempotencyKey = null, forceNew = false } = {}) {
+export async function initializeCheckout({
+  cartId = null,
+  cartItemIds = null,
+  selective = false,
+  idempotencyKey = null,
+  forceNew = false,
+} = {}) {
   if (inFlightInitializeCheckoutPromise && !forceNew) {
     return inFlightInitializeCheckoutPromise;
   }
 
   clearCachedCheckoutIdempotencyKey();
   const resolvedIdempKey = idempotencyKey || generateIdempotencyKey('chk');
+  const normalizedCartItemIds = Array.isArray(cartItemIds)
+    ? cartItemIds.map((id) => String(id || '').trim()).filter(Boolean)
+    : null;
 
   const payload = {};
   if (cartId) payload.cartId = cartId;
+  if (normalizedCartItemIds !== null) {
+    payload.cartItemIds = normalizedCartItemIds;
+  }
+  if (selective) {
+    payload.selective = true;
+  }
   payload.idempotencyKey = resolvedIdempKey;
 
   inFlightInitializeCheckoutPromise = (async () => {
@@ -508,6 +532,8 @@ export async function initializeCheckout({ cartId = null, idempotencyKey = null,
       if (!idempotencyKey && isCheckoutSessionInvalid(normalized)) {
         const retryPayload = {
           ...(cartId ? { cartId } : {}),
+          ...(normalizedCartItemIds !== null ? { cartItemIds: normalizedCartItemIds } : {}),
+          ...(selective ? { selective: true } : {}),
           idempotencyKey: generateIdempotencyKey('chk'),
         };
         const retryRes = await request('/checkout/initialize', {
@@ -526,6 +552,8 @@ export async function initializeCheckout({ cartId = null, idempotencyKey = null,
 
   return inFlightInitializeCheckoutPromise;
 }
+
+const inFlightShippingOptionsMap = new Map();
 
 /**
  * POST /api/v1/checkout/:checkoutId/shipping-options
@@ -554,14 +582,29 @@ export async function getShippingOptions(checkoutId, shippingAddress, parcelMetr
     payload.heightCm = parcelMetrics.heightCm;
   }
 
-  const res = await request(`/checkout/${checkoutId}/shipping-options`, {
-    method: 'POST',
-    skipAuthRedirect: true,
-    body: JSON.stringify(payload),
-  });
+  const bodyStr = JSON.stringify(payload);
+  const inflightKey = `${checkoutId}:${bodyStr}`;
+  if (inFlightShippingOptionsMap.has(inflightKey)) {
+    return inFlightShippingOptionsMap.get(inflightKey);
+  }
 
-  const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-  return list.map((item, idx) => normalizeShippingOption(item, idx));
+  const reqPromise = (async () => {
+    try {
+      const res = await request(`/checkout/${checkoutId}/shipping-options`, {
+        method: 'POST',
+        skipAuthRedirect: true,
+        body: bodyStr,
+      });
+
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      return list.map((item, idx) => normalizeShippingOption(item, idx));
+    } finally {
+      inFlightShippingOptionsMap.delete(inflightKey);
+    }
+  })();
+
+  inFlightShippingOptionsMap.set(inflightKey, reqPromise);
+  return reqPromise;
 }
 
 /**
@@ -600,13 +643,14 @@ export async function confirmShipping(
 // =========================================================================
 
 /**
- * Maps UI paymentMethod ('OTP_PAY' | 'QR_PAY' | 'COD' | 'VNPAY') to backend-supported value.
- * Backend OrderApplicationService supports: "COD", "VNPAY", "QR_PAY".
+ * Maps UI paymentMethod ('OTP_PAY' | 'QR_PAY' | 'COD' | 'VNPAY' | 'WALLET') to backend-supported value.
+ * Backend OrderApplicationService supports: "COD", "VNPAY", "QR_PAY", "WALLET".
  */
 export function mapPaymentMethodToBackend(uiMethod = 'COD') {
   const clean = String(uiMethod || 'COD').trim().toUpperCase();
   if (clean === 'OTP_PAY' || clean === 'VNPAY') return 'VNPAY';
   if (clean === 'QR_PAY') return 'QR_PAY';
+  if (clean === 'WALLET' || clean === 'NEXUS_WALLET' || clean === 'ESCROW_WALLET') return 'WALLET';
   return 'COD';
 }
 
@@ -740,5 +784,31 @@ export async function getLatestPaymentByOrderId(orderId) {
     skipAuthRedirect: true,
   });
   return res?.data || res;
+}
+
+// =========================================================================
+// 5. BUYER PROMOTIONS / VOUCHERS APIs (/api/v1/promotions) - Commerce Service
+// =========================================================================
+
+/**
+ * GET /api/v1/promotions
+ * Fetches all active, public, non-expired promotions for buyers.
+ */
+export async function getAvailablePromotions({ sellerId = null, scope = null } = {}) {
+  const params = new URLSearchParams();
+  if (sellerId) params.set('sellerId', String(sellerId));
+  if (scope) params.set('scope', String(scope));
+  const query = params.toString() ? `?${params.toString()}` : '';
+
+  const res = await request(`/promotions${query}`, {
+    method: 'GET',
+    skipAuthRedirect: true,
+  });
+  const list = Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res)
+      ? res
+      : res?.items || res?.data?.items || [];
+  return Array.isArray(list) ? list : [];
 }
 

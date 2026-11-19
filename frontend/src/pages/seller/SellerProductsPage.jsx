@@ -1,10 +1,15 @@
-import { useState, useMemo, useEffect } from 'react'
+import { Suspense, lazy, useState, useMemo, useEffect } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
 import { ProductsSummaryHero } from '../../components/seller/products/ProductsSummaryHero'
 import { ProductsFilterToolbar } from '../../components/seller/products/ProductsFilterToolbar'
 import { ProductsTable } from '../../components/seller/products/ProductsTable'
-import { DeleteProductModal } from '../../components/seller/products/DeleteProductModal'
+
+const DeleteProductModal = lazy(() =>
+  import('../../components/seller/products/DeleteProductModal').then((m) => ({
+    default: m.DeleteProductModal,
+  }))
+)
 import {
   getSellerProducts,
   getStoredSellerProducts,
@@ -13,6 +18,7 @@ import {
 } from '../../api/seller/products'
 import { getStoredSellerCategories, getSellerStoreCategories, restoreSellerOriginalName } from '../../api/seller/categories'
 import { navigate } from '../../utils/navigation'
+import { toSellerEditProductPath } from '../../utils/productSlug'
 import { useNotifications } from '../../context/NotificationContext'
 
 export function SellerProductsPage() {
@@ -333,11 +339,22 @@ export function SellerProductsPage() {
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans antialiased">
+    <div className="seller-products-nimbus bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col antialiased">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[110] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#1A1A1A] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Chuyển đến nội dung chính
+      </a>
+
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs flex items-center gap-2 animate-bounce">
-          <span className="w-2 h-2 rounded-full bg-[#E46E2E]" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs flex items-center gap-2 transition-all"
+        >
+          <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#E46E2E]" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -356,10 +373,16 @@ export function SellerProductsPage() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      <main
+        id="main-content"
+        aria-label="Quản lý sản phẩm"
+        className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5"
+      >
         {/* Hero & Metrics */}
         <ProductsSummaryHero
           stats={stats}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
           onRefresh={handleRefresh}
           onExport={handleExport}
           isLoading={isLoading}
@@ -394,7 +417,7 @@ export function SellerProductsPage() {
                 // ignore
               }
             }
-            navigate(`/seller/product/create?id=${product.id}&mode=edit`)
+            navigate(toSellerEditProductPath(product))
           }}
           onDeleteProduct={handleOpenDelete}
           onBulkDelete={handleOpenBulkDelete}
@@ -405,12 +428,16 @@ export function SellerProductsPage() {
       </main>
 
       {/* Confirmation Modal */}
-      <DeleteProductModal
-        isOpen={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
-        onConfirm={handleConfirmDelete}
-        productOrIds={deletingTarget}
-      />
+      {deleteModalOpen && (
+        <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Đang tải hộp thoại xóa sản phẩm...</div>}>
+          <DeleteProductModal
+            isOpen={deleteModalOpen}
+            onClose={() => setDeleteModalOpen(false)}
+            onConfirm={handleConfirmDelete}
+            productOrIds={deletingTarget}
+          />
+        </Suspense>
+      )}
 
       {/* Footer */}
       <SellerFooter />

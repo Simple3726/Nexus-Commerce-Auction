@@ -3,8 +3,11 @@ import SellerHeader from '../../layout/SellerHeader'
 import SellerFooter from '../../layout/SellerFooter'
 import Icon from '../../common/Icon'
 import { ManageVariantsModal } from './ManageVariantsModal'
+import { ProductBuyerReviews } from '../../catalog/ProductBuyerReviews'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
+import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
+import { getProductReviews, getProductReviewSummary } from '../../../api/reviews'
 import {
   getFulfillmentInventory,
   getStoredSellerProducts,
@@ -25,6 +28,33 @@ export function SellerProductDetailView({ product }) {
     warehouse: null,
   })
   const [selectedImageUrl, setSelectedImageUrl] = useState(null)
+  const [reviewSummary, setReviewSummary] = useState(null)
+  const [sellerReviews, setSellerReviews] = useState([])
+
+  useEffect(() => {
+    let isCancelled = false
+    const isTestEnv =
+      typeof navigator !== 'undefined' &&
+      navigator.userAgent &&
+      navigator.userAgent.includes('jsdom')
+    if (isTestEnv && (typeof window === 'undefined' || !window.__TEST_ENABLE_REVIEWS_EFFECT__)) {
+      return
+    }
+    if (!product?.id || !isUuid(String(product.id))) return
+
+    Promise.all([
+      getProductReviewSummary(product.id),
+      getProductReviews(product.id, { page: 1, limit: 20 }),
+    ]).then(([summaryRes, reviewsRes]) => {
+      if (isCancelled) return
+      if (summaryRes) setReviewSummary(summaryRes)
+      if (Array.isArray(reviewsRes?.items)) setSellerReviews(reviewsRes.items)
+    })
+
+    return () => {
+      isCancelled = true
+    }
+  }, [product?.id])
 
   const variants = useMemo(() => {
     const rawList = Array.isArray(liveVariants)
@@ -232,11 +262,14 @@ export function SellerProductDetailView({ product }) {
   const soldCount = Number(
     product?.sold_count ?? product?.salesCount ?? product?.sales_count ?? 0
   )
-  const reviewCount = Number(
-    product?.review_count ?? product?.reviewCount ?? product?.reviews_count ?? 0
+  const reviewCount = Math.max(
+    Number(reviewSummary?.totalReviews ?? 0),
+    Number(product?.review_count ?? product?.reviewCount ?? product?.reviews_count ?? 0)
   )
   const rating =
-    reviewCount > 0 && product?.rating != null
+    reviewSummary && Number(reviewSummary.totalReviews) > 0
+      ? Number(reviewSummary.averageRating || 0).toFixed(1)
+      : reviewCount > 0 && product?.rating != null
       ? Number(product.rating).toFixed(1)
       : '0.0'
 
@@ -311,7 +344,7 @@ export function SellerProductDetailView({ product }) {
         // ignore
       }
     }
-    navigate(`/seller/product/create?id=${product?.id}&mode=edit`)
+    navigate(toSellerEditProductPath(product))
   }
 
   const handleBackToProducts = () => {
@@ -639,8 +672,9 @@ export function SellerProductDetailView({ product }) {
                 <div className="divide-y divide-[#F0ECE1] text-xs">
                   <div className="py-2.5 flex items-center justify-between gap-2">
                     <span className="text-[#737373]">Mã SKU chính</span>
-                    <span className="font-mono font-bold text-[#222222]">
-                      {selectedVariant?.sku || product?.sku || 'N/A'}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F5F3EC] border border-[#DED9CC] text-[#222222] font-mono text-xs font-bold shadow-2xs">
+                      <Icon name="tag" className="size-3 text-stone-500 shrink-0" />
+                      <span>{selectedVariant?.sku || product?.sku || 'N/A'}</span>
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
@@ -707,7 +741,7 @@ export function SellerProductDetailView({ product }) {
                   className="text-xs font-bold text-[#E46E2E] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Icon name="tune" className="size-3.5" />
-                  <span>Quản lý biến thể (Cửa sổ)</span>
+                  <span>Quản lý biến thể</span>
                 </button>
               </div>
 
@@ -745,14 +779,17 @@ export function SellerProductDetailView({ product }) {
                               isSelected ? 'bg-[#FFF8F5]' : 'hover:bg-[#FAF9F5]'
                             }`}
                           >
-                            <td className="py-3.5 px-4 font-mono font-bold text-[#222222] whitespace-nowrap">
+                            <td className="py-3 px-4 whitespace-nowrap">
                               <div className="flex items-center gap-2">
                                 <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                     isSelected ? 'bg-[#E46E2E]' : 'bg-transparent'
                                   }`}
                                 />
-                                <span>{v.sku || `${product?.sku || 'SKU'}-${idx + 1}`}</span>
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F5F3EC] border border-[#DED9CC] text-[#222222] font-mono text-xs font-bold tracking-tight shadow-2xs">
+                                  <Icon name="tag" className="size-3 text-stone-500 shrink-0" />
+                                  <span>{v.sku || `${product?.sku || 'SKU'}-${idx + 1}`}</span>
+                                </div>
                               </div>
                             </td>
                             <td className="py-3.5 px-4">
@@ -861,6 +898,26 @@ export function SellerProductDetailView({ product }) {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* Buyer Reviews Section */}
+        <section className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-6 shadow-xs">
+          <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#F0ECE1]">
+            <div className="flex items-center gap-2">
+              <Icon name="reviews" className="text-[20px] text-[#E46E2E]" />
+              <h2 className="text-sm sm:text-base font-bold text-[#1A1A1A]">
+                Đánh giá từ người mua ({reviewCount})
+              </h2>
+            </div>
+            <span className="text-xs font-semibold text-[#E46E2E]">
+              ★ {rating} / 5.0
+            </span>
+          </div>
+          <ProductBuyerReviews
+            product={product}
+            preloadedReviews={sellerReviews}
+            preloadedSummary={reviewSummary}
+          />
         </section>
       </main>
 

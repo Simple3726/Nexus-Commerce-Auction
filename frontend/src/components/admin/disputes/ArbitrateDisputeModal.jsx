@@ -1,4 +1,13 @@
 import { useState } from 'react'
+import { Select } from '../../ui/select'
+
+const TRUST_PENALTY_OPTIONS = [
+  { value: '0', label: '0 Điểm (Không phạt điểm)' },
+  { value: '5', label: '-5 Điểm (Vi phạm nhẹ / Chậm trễ)' },
+  { value: '10', label: '-10 Điểm (Vi phạm tiêu chuẩn sàn)' },
+  { value: '25', label: '-25 Điểm (Gian lận nghiêm trọng)' },
+  { value: 'ban', label: 'Đình chỉ vĩnh viễn' },
+]
 
 export default function ArbitrateDisputeModal({
   isOpen,
@@ -76,7 +85,7 @@ export default function ArbitrateDisputeModal({
             <div className="text-right shrink-0">
               <p className="text-[11px] text-[#434343]">Quỹ cọc Escrow</p>
               <p className="font-bold text-[#DC2626] font-mono">
-                {dispute?.item?.escrowAmount || '$0.00'}
+                {dispute?.item?.escrowAmount || '0 đ'}
               </p>
             </div>
           </div>
@@ -84,7 +93,7 @@ export default function ArbitrateDisputeModal({
           {/* Ruling Options */}
           <div>
             <label className="block text-xs font-bold text-[#222222] uppercase tracking-wider mb-2">
-              Phương án phán quyết (Outcome)
+              Phương án phán quyết
             </label>
             <div className="space-y-2">
               <label
@@ -104,7 +113,7 @@ export default function ArbitrateDisputeModal({
                 />
                 <div>
                   <span className="font-bold text-[#222222]">
-                    Hoàn tiền toàn bộ cho Người mua ({dispute?.buyer?.name || 'Buyer'})
+                    Hoàn tiền toàn bộ cho Người mua ({dispute?.buyer?.name || 'Người mua'})
                   </span>
                   <p className="text-[11px] text-[#434343] mt-0.5">
                     Giải ngân quỹ ký quỹ Escrow về ví người mua. Yêu cầu hoàn trả sản phẩm.
@@ -129,7 +138,7 @@ export default function ArbitrateDisputeModal({
                 />
                 <div>
                   <span className="font-bold text-[#222222]">
-                    Giải ngân tiền cho Người bán ({dispute?.seller?.name || 'Seller'})
+                    Giải ngân tiền cho Người bán ({dispute?.seller?.name || 'Người bán'})
                   </span>
                   <p className="text-[11px] text-[#434343] mt-0.5">
                     Chứng cứ chứng minh hàng chuẩn / giao thành công. Bác bỏ khiếu nại của người mua.
@@ -154,10 +163,10 @@ export default function ArbitrateDisputeModal({
                 />
                 <div>
                   <span className="font-bold text-[#222222]">
-                    Cảnh cáo vi phạm &amp; Trừ điểm uy tín (Bad Faith Party)
+                    Cảnh cáo vi phạm &amp; Trừ điểm uy tín
                   </span>
                   <p className="text-[11px] text-[#434343] mt-0.5">
-                    Xóa đánh giá tiêu cực ác ý và áp dụng chế tài trừ điểm Trust Score.
+                    Xóa đánh giá tiêu cực ác ý và áp dụng chế tài trừ điểm uy tín.
                   </p>
                 </div>
               </label>
@@ -166,26 +175,24 @@ export default function ArbitrateDisputeModal({
 
           {/* Trust Score Penalty */}
           <div>
-            <label className="block font-semibold text-[#222222] mb-1">
-              Mức độ phạt điểm uy tín (Trust Penalty):
+            <label htmlFor="arbitrate-trust-penalty" className="block font-semibold text-[#222222] mb-1">
+              Mức độ phạt điểm uy tín:
             </label>
-            <select
+            <Select
+              id="arbitrate-trust-penalty"
+              ariaLabel="Mức độ phạt điểm uy tín"
+              size="sm"
+              searchable={false}
               value={trustPenalty}
-              onChange={(e) => setTrustPenalty(e.target.value)}
-              className="w-full bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg p-2 text-xs text-[#222222] focus:outline-none focus:border-[#E46E2E]"
-            >
-              <option value="0">0 Điểm (Không phạt điểm)</option>
-              <option value="5">-5 Điểm (Vi phạm nhẹ / Chậm trễ)</option>
-              <option value="10">-10 Điểm (Vi phạm tiêu chuẩn sàn)</option>
-              <option value="25">-25 Điểm (Gian lận nghiêm trọng)</option>
-              <option value="ban">Đình chỉ vĩnh viễn (Permanent Ban)</option>
-            </select>
+              onValueChange={setTrustPenalty}
+              options={TRUST_PENALTY_OPTIONS}
+            />
           </div>
 
           {/* Admin Justification Notes */}
           <div>
             <label className="block font-semibold text-[#222222] mb-1">
-              Ghi chú căn cứ phán quyết (Audit trail):
+              Ghi chú căn cứ phán quyết:
             </label>
             <textarea
               rows={3}

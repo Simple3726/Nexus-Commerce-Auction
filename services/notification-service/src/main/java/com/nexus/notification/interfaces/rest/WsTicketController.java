@@ -29,6 +29,7 @@ public class WsTicketController {
     @Operation(summary = "Generate a single-use 60s ticket for WebSocket handshake")
     public ResponseEntity<WsTicketResponse> generateTicket(Authentication authentication) {
         UUID userId = CurrentUser.id(authentication);
-        return ResponseEntity.ok(ticketPort.generateTicket(userId));
+        String role = CurrentUser.role(authentication);
+        return ResponseEntity.ok(ticketPort.generateTicket(userId, role));
     }
 }

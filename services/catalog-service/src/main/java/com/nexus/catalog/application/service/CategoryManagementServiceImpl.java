@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -178,6 +179,23 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         .requestReason(reason)
                         .build());
 
+        outboxPublisher.publish(
+                "CATEGORY_MAPPING",
+                "catalog.category_mapping_requested.v1",
+                category.getId(),
+                Map.of(
+                        "requestId", request.getId(),
+                        "storeCategoryId", category.getId(),
+                        "storeCategoryName", category.getName(),
+                        "globalCategoryId", targetGlobalId,
+                        "sellerId", sellerId,
+                        "requestedBy", actor.userId(),
+                        "requestedAt", now.toString(),
+                        "requestReason", reason != null ? reason : "",
+                        "requestedReason", reason != null ? reason : ""
+                )
+        );
+
         return toCategoryResponse(category, toMappingResponse(mapping));
     }
 
@@ -316,12 +334,18 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         CategoryJpaEntity storeCategory = requireValidLineage(
                 mapping.getStoreCategoryId(), CategoryScope.STORE, mappingSource.getSellerId()).getFirst();
 
+        String globalCategoryName = null;
         if (decision == MappingReviewDecision.APPROVE) {
             List<CategoryJpaEntity> globalTargetLineage = requireActiveGlobal
                     ? requireActiveGlobalLineage(mapping.getGlobalCategoryId())
                     : requireValidLineage(mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
             validateStoreParentTargetCompatibility(
                     storeCategory.getParentId(), globalTargetLineage.getFirst().getId(), globalTargetLineage);
+            globalCategoryName = globalTargetLineage.getFirst().getName();
+        } else {
+            globalCategoryName = categoryRepository.findByIdAndDeletedAtIsNull(mapping.getGlobalCategoryId())
+                    .map(CategoryJpaEntity::getName)
+                    .orElse(null);
         }
 
         StoreCategoryGlobalMappingStatus newStatus = decision == MappingReviewDecision.APPROVE
@@ -359,7 +383,9 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
                         newStatus.name(),
                         actor.userId(),
                         now,
-                        reason
+                        reason,
+                        storeCategory.getName(),
+                        globalCategoryName
                 )
         );
     }
@@ -427,6 +453,23 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         mapping.setReviewedBy(null);
         mapping.setReviewedAt(null);
         mapping.setReviewReason(null);
+
+        outboxPublisher.publish(
+                "CATEGORY_MAPPING",
+                "catalog.category_mapping_requested.v1",
+                storeCategoryId,
+                Map.of(
+                        "requestId", newRequest.getId(),
+                        "storeCategoryId", storeCategoryId,
+                        "storeCategoryName", storeCategory.getName(),
+                        "globalCategoryId", newGlobalId,
+                        "sellerId", mappingSource.getSellerId(),
+                        "requestedBy", actor.userId(),
+                        "requestedAt", now.toString(),
+                        "requestReason", reason,
+                        "requestedReason", reason
+                )
+        );
 
         return toMappingResponse(mappingRepository.save(mapping));
     }

@@ -175,13 +175,32 @@ public class ReputationServiceImpl implements ReputationService {
         }
     }
 
+    private static final UUID SYSTEM_ADMIN_ID = UUID.fromString("0c11b6db-53ea-4646-9034-5d327b77553c");
+    private static final int BR14_TIMEOUT_PENALTY_POINTS = 10;
+
     @Override
     @Transactional
-    public void applyAuctionTimeoutPenalty(UUID userId, int penaltyPoints, String auctionId, String reason) {
-        User user = userRepository.findByIdNotDeleted(userId)
+    public boolean applyAuctionTimeoutPenalty(UUID userId, int penaltyPoints, String auctionId, String reason) {
+        User user = userRepository.findByIdNotDeletedWithLock(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
 
-        int effectivePenalty = penaltyPoints != 0 ? -Math.abs(penaltyPoints) : -10;
+        String sanitizedAuctionId = (auctionId != null && !auctionId.isBlank()) ? auctionId.trim() : "UNKNOWN";
+        String deduplicationKey = "[AUCTION_TIMEOUT:" + sanitizedAuctionId + "]";
+
+        if (!"UNKNOWN".equalsIgnoreCase(sanitizedAuctionId)) {
+            boolean alreadyPenalized = historyRepository.existsTimeoutPenaltyForAuction(userId, sanitizedAuctionId);
+
+            if (alreadyPenalized) {
+                log.info("Auction payment timeout penalty already applied for userId={}, auctionId={}. Skipping duplicate penalty.",
+                        userId, sanitizedAuctionId);
+                return false;
+            }
+        }
+
+        if (penaltyPoints != 0 && penaltyPoints != BR14_TIMEOUT_PENALTY_POINTS) {
+            throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED, "BR-14 requires exact 10 penalty points");
+        }
+        int effectivePenalty = -BR14_TIMEOUT_PENALTY_POINTS;
         int oldScore = user.getReputationScore();
         TrustLevel oldLevel = TrustLevel.fromScore(oldScore);
         int newScore = Math.max(0, Math.min(100, oldScore + effectivePenalty));
@@ -189,13 +208,20 @@ public class ReputationServiceImpl implements ReputationService {
         user.setReputationScore(newScore);
         userRepository.save(user);
 
-        String resolvedReason = (reason != null && !reason.isBlank())
-                ? reason.trim()
-                : ("Quá hạn thanh toán phiên đấu giá #" + (auctionId != null ? auctionId : "UNKNOWN"));
+        String resolvedReason;
+        if (reason != null && !reason.isBlank()) {
+            resolvedReason = reason.contains(deduplicationKey)
+                    ? reason.trim()
+                    : (deduplicationKey + " " + reason.trim());
+        } else {
+            resolvedReason = deduplicationKey + " Quá hạn thanh toán phiên đấu giá #" + sanitizedAuctionId;
+        }
+
+        UUID adjustedBy = resolveSystemActor();
 
         ReputationHistory history = ReputationHistory.builder()
                 .userId(userId)
-                .adjustedBy(null)
+                .adjustedBy(adjustedBy)
                 .deltaScore(effectivePenalty)
                 .previousScore(oldScore)
                 .newScore(newScore)
@@ -213,7 +239,7 @@ public class ReputationServiceImpl implements ReputationService {
                         "SYS-AUCTION-SETTLEMENT",
                         "gavel",
                         true,
-                        auctionId != null ? auctionId : "AUC-TIMEOUT"
+                        sanitizedAuctionId
                 );
             } catch (Exception ignored) {}
         }
@@ -226,7 +252,7 @@ public class ReputationServiceImpl implements ReputationService {
         eventPublisher.publish("USER", user.getId().toString(), "user.reputation.penalty.applied.v1",
                 Map.of(
                         "userId", user.getId(),
-                        "auctionId", auctionId != null ? auctionId : "",
+                        "auctionId", sanitizedAuctionId,
                         "penaltyPoints", Math.abs(effectivePenalty),
                         "penalty", effectivePenalty,
                         "newScore", newScore,
@@ -237,6 +263,17 @@ public class ReputationServiceImpl implements ReputationService {
             eventPublisher.publish("USER", user.getId().toString(), "user.trust_level.changed.v1",
                     Map.of("userId", user.getId(), "oldLevel", oldLevel.name(), "newLevel", newLevel.name()));
         }
+
+        return true;
+    }
+
+    private UUID resolveSystemActor() {
+        return userRepository.findById(SYSTEM_ADMIN_ID)
+                .map(User::getId)
+                .orElseThrow(() -> new BusinessException(
+                        UserErrorCode.USR_INTERNAL_ERROR,
+                        "System administrator account (0c11b6db-53ea-4646-9034-5d327b77553c) not found for audit logging"
+                ));
     }
 
     @Override

@@ -85,11 +85,31 @@ export function CreateAuctionModal({
   const [startingPrice, setStartingPrice] = useState(
     () => editingAuction?.startingPrice ?? 50000000
   )
-  const [reservePrice, setReservePrice] = useState(
-    () => editingAuction?.reservePrice ?? 70000000
-  )
   const [bidIncrement, setBidIncrement] = useState(
     () => editingAuction?.bidIncrement ?? 2000000
+  )
+
+  // Advanced Optional Settings
+  const [enableBuyNow, setEnableBuyNow] = useState(
+    () => Boolean(editingAuction?.buyNowPrice)
+  )
+  const [buyNowPrice, setBuyNowPrice] = useState(
+    () => editingAuction?.buyNowPrice ?? ''
+  )
+  const [enableReservePrice, setEnableReservePrice] = useState(
+    () => Boolean(editingAuction?.reservePrice)
+  )
+  const [reservePrice, setReservePrice] = useState(
+    () => editingAuction?.reservePrice ?? ''
+  )
+  const [depositRequired, setDepositRequired] = useState(
+    () => Boolean(editingAuction?.depositRequired)
+  )
+  const [depositAmount, setDepositAmount] = useState(
+    () => editingAuction?.depositAmount ?? ''
+  )
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(
+    () => Boolean(editingAuction?.buyNowPrice || editingAuction?.reservePrice || editingAuction?.depositRequired)
   )
   const [startTime, setStartTime] = useState(() =>
     editingAuction?.startTime
@@ -173,8 +193,16 @@ export function CreateAuctionModal({
       }
       const basePrice = Number(product.displayPrice ?? product.price) || 50000000
       setStartingPrice(basePrice)
-      setReservePrice(Math.round(basePrice * 1.2))
       setBidIncrement(Math.max(500000, Math.round(basePrice * 0.05)))
+      if (enableReservePrice || reservePrice) {
+        setReservePrice(Math.round(basePrice * 1.2))
+      }
+      if (enableBuyNow || buyNowPrice) {
+        setBuyNowPrice(Math.round(basePrice * 1.8))
+      }
+      if (depositRequired || depositAmount) {
+        setDepositAmount(Math.round(basePrice * 0.1)) // 10% khởi điểm (< 50%)
+      }
 
       const directSkuId = product.skuId || product.sku_id
       if (Array.isArray(product.variants) && product.variants.length > 0) {
@@ -227,11 +255,19 @@ export function CreateAuctionModal({
     setIsUploadingImage(true)
     try {
       const uploaded = await uploadProductImages([file])
-      if (Array.isArray(uploaded) && uploaded[0]?.url) {
-        setImage(uploaded[0].url)
+      const first = Array.isArray(uploaded) ? uploaded[0] : null
+      if (first?.url && !first.isLocalFallback && !first.url.startsWith('blob:') && !first.url.startsWith('data:')) {
+        setImage(first.url)
+      } else {
+        setImage('')
+        setImageFileName('')
+        setSubmitError('Không thể tải ảnh lên Object Storage (MinIO/S3). Vui lòng thử lại.')
       }
     } catch (err) {
-      console.warn('Backend Media upload notice (using local image):', err)
+      console.warn('Backend Media upload notice:', err)
+      setImage('')
+      setImageFileName('')
+      setSubmitError('Không thể tải ảnh lên Object Storage (MinIO/S3). Vui lòng thử lại.')
     } finally {
       setIsUploadingImage(false)
     }
@@ -312,15 +348,65 @@ export function CreateAuctionModal({
     const fallbackDefaultImage =
       'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=400&q=80'
 
+    const startNum = Number(startingPrice)
+    if (Number.isNaN(startNum) || startNum <= 0) {
+      setSubmitError('Giá khởi điểm phải lớn hơn 0.')
+      return
+    }
+
+    let finalBuyNowPrice = null
+    if (enableBuyNow) {
+      const bn = Number(buyNowPrice)
+      if (Number.isNaN(bn) || bn <= startNum) {
+        setSubmitError('Giá mua ngay (Buy Now) phải lớn hơn giá khởi điểm.')
+        return
+      }
+      finalBuyNowPrice = bn
+    }
+
+    let finalReservePrice = null
+    if (enableReservePrice) {
+      const rp = Number(reservePrice)
+      if (Number.isNaN(rp) || rp < startNum) {
+        setSubmitError('Giá sàn (Reserve Price) phải lớn hơn hoặc bằng giá khởi điểm.')
+        return
+      }
+      if (finalBuyNowPrice !== null && finalBuyNowPrice < rp) {
+        setSubmitError('Giá mua ngay không được nhỏ hơn giá sàn.')
+        return
+      }
+      finalReservePrice = rp
+    }
+
+    let finalDepositAmount = null
+    if (depositRequired) {
+      const da = Number(depositAmount)
+      const maxAllowedDeposit = startNum * 0.5
+      if (Number.isNaN(da) || da <= 0) {
+        setSubmitError('Vui lòng nhập số tiền đặt cọc hợp lệ (> 0 VNĐ).')
+        return
+      }
+      if (da >= maxAllowedDeposit) {
+        setSubmitError(
+          `Tiền cọc cố định phải nhỏ hơn 50% giá khởi điểm (< ${maxAllowedDeposit.toLocaleString('vi-VN')} đ).`
+        )
+        return
+      }
+      finalDepositAmount = da
+    }
+
     const payload = {
       productId: selectedProductId || editingAuction?.productId || resolvedSkuId,
       skuId: resolvedSkuId,
       productName: title.trim(),
       imageUrl: (image && image.trim()) || fallbackDefaultImage,
       category,
-      startingPrice: Number(startingPrice),
+      startingPrice: startNum,
       bidIncrement: Number(bidIncrement),
-      reservePrice: reservePrice !== '' ? Number(reservePrice) : null,
+      buyNowPrice: finalBuyNowPrice,
+      reservePrice: finalReservePrice,
+      depositRequired: Boolean(depositRequired),
+      depositAmount: finalDepositAmount,
       startTime: startDate.toISOString(),
       endTime: endDate.toISOString(),
       visibilityType,
@@ -341,7 +427,19 @@ export function CreateAuctionModal({
       }
       onClose()
     } catch (err) {
-      setSubmitError(err?.message || 'Không thể lưu phiên đấu giá. Vui lòng kiểm tra lại thông tin.')
+      const rawMsg = err?.message || ''
+      if (
+        rawMsg.includes('FUL_INSUFFICIENT_STOCK') ||
+        rawMsg.includes('out of stock') ||
+        rawMsg.includes('không đủ tồn kho') ||
+        rawMsg.includes('AUC_018')
+      ) {
+        setSubmitError(
+          'Sản phẩm này hiện không đủ tồn kho khả dụng để mở phiên đấu giá (sản phẩm đã hết hàng hoặc đang được giữ bởi đơn hàng khác). Vui lòng thử lại sau.'
+        )
+      } else {
+        setSubmitError(rawMsg || 'Không thể lưu phiên đấu giá. Vui lòng kiểm tra lại thông tin.')
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -517,8 +615,8 @@ export function CreateAuctionModal({
             </div>
           </div>
 
-          {/* Starting Price & Reserve Price & Bid Increment */}
-          <div className="grid grid-cols-3 gap-3">
+          {/* Starting Price & Bid Increment */}
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="auction-starting-price" className="text-xs font-semibold text-[#333333] block mb-1">
                 Giá khởi điểm (VNĐ) *
@@ -531,20 +629,6 @@ export function CreateAuctionModal({
                 required
                 value={startingPrice}
                 onChange={(e) => setStartingPrice(e.target.value)}
-                className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
-              />
-            </div>
-            <div>
-              <label htmlFor="auction-reserve-price" className="text-xs font-semibold text-[#333333] block mb-1">
-                Giá sàn (VNĐ)
-              </label>
-              <input
-                id="auction-reserve-price"
-                type="number"
-                min={startingPrice}
-                step="1000"
-                value={reservePrice}
-                onChange={(e) => setReservePrice(e.target.value)}
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
               />
             </div>
@@ -563,6 +647,180 @@ export function CreateAuctionModal({
                 className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
               />
             </div>
+          </div>
+
+          {/* Cài đặt nâng cao (Collapsible: Mua ngay, Giá sàn, Đặt cọc) */}
+          <div className="border border-[#E5E2DA] rounded-xl overflow-hidden bg-[#FAF9F5]/70">
+            <button
+              type="button"
+              onClick={() => setIsAdvancedOpen((prev) => !prev)}
+              className="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-neutral-100/60 transition cursor-pointer"
+            >
+              <div className="flex items-center gap-2 flex-wrap">
+                <Icon name="tune" className="size-4 text-[#E46E2E]" />
+                <span className="text-xs font-bold text-[#1A1A1A]">
+                  Cài đặt nâng cao (Mua ngay, Giá sàn, Đặt cọc)
+                </span>
+                {(enableBuyNow || enableReservePrice || depositRequired) && (
+                  <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-orange-100 text-[#E46E2E] border border-orange-200">
+                    {[
+                      enableBuyNow && 'Mua ngay',
+                      enableReservePrice && 'Giá sàn',
+                      depositRequired && 'Đặt cọc',
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </span>
+                )}
+              </div>
+              <Icon
+                name={isAdvancedOpen ? 'expand_less' : 'expand_more'}
+                className="size-5 text-[#737373]"
+              />
+            </button>
+
+            {isAdvancedOpen && (
+              <div className="p-4 pt-1 space-y-3.5 border-t border-[#EBE8DF] bg-white">
+                {/* 1. Mua ngay (Buy Now) */}
+                <div className="p-3 bg-[#FAF9F5] border border-[#EBE8DF] rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="text-xs font-bold text-[#1A1A1A] flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={enableBuyNow}
+                          onChange={(e) => {
+                            setEnableBuyNow(e.target.checked)
+                            if (e.target.checked && !buyNowPrice && startingPrice) {
+                              setBuyNowPrice(Math.round(Number(startingPrice) * 1.8))
+                            }
+                          }}
+                          className="size-4 text-[#E46E2E] rounded border-gray-300 focus:ring-[#E46E2E]"
+                        />
+                        Giá mua ngay (Buy Now)
+                      </label>
+                      <p className="text-[11px] text-[#737373] mt-0.5">
+                        Cho phép người mua chốt phiên lập tức khi đặt giá chạm hoặc vượt mức này.
+                      </p>
+                    </div>
+                  </div>
+                  {enableBuyNow && (
+                    <div>
+                      <label htmlFor="auction-buynow-price" className="text-[11px] font-semibold text-[#333333] block mb-1">
+                        Mức giá mua ngay (VNĐ) *
+                      </label>
+                      <input
+                        id="auction-buynow-price"
+                        type="number"
+                        min={startingPrice}
+                        step="1000"
+                        required={enableBuyNow}
+                        value={buyNowPrice}
+                        onChange={(e) => setBuyNowPrice(e.target.value)}
+                        placeholder="VD: 100000000"
+                        className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E]"
+                      />
+                      <p className="text-[10px] text-amber-700 mt-1">
+                        Yêu cầu: Lớn hơn giá khởi điểm{enableReservePrice && reservePrice ? ' và lớn hơn hoặc bằng giá sàn' : ''}.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Giá sàn (Reserve Price) */}
+                <div className="p-3 bg-[#FAF9F5] border border-[#EBE8DF] rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="text-xs font-bold text-[#1A1A1A] flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={enableReservePrice}
+                          onChange={(e) => {
+                            setEnableReservePrice(e.target.checked)
+                            if (e.target.checked && !reservePrice && startingPrice) {
+                              setReservePrice(Math.round(Number(startingPrice) * 1.2))
+                            }
+                          }}
+                          className="size-4 text-[#E46E2E] rounded border-gray-300 focus:ring-[#E46E2E]"
+                        />
+                        Giá sàn bí mật (Reserve Price)
+                      </label>
+                      <p className="text-[11px] text-[#737373] mt-0.5">
+                        Ẩn với người mua. Nếu hết giờ mà mức giá cao nhất chưa đạt giá sàn, phiên sẽ kết thúc không thành công.
+                      </p>
+                    </div>
+                  </div>
+                  {enableReservePrice && (
+                    <div>
+                      <label htmlFor="auction-reserve-price" className="text-[11px] font-semibold text-[#333333] block mb-1">
+                        Mức giá sàn tối thiểu (VNĐ) *
+                      </label>
+                      <input
+                        id="auction-reserve-price"
+                        type="number"
+                        min={startingPrice}
+                        step="1000"
+                        required={enableReservePrice}
+                        value={reservePrice}
+                        onChange={(e) => setReservePrice(e.target.value)}
+                        placeholder="VD: 60000000"
+                        className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E]"
+                      />
+                      <p className="text-[10px] text-amber-700 mt-1">
+                        Yêu cầu: Lớn hơn hoặc bằng giá khởi điểm.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Đặt cọc tham gia (Deposit) */}
+                <div className="p-3 bg-[#FAF9F5] border border-[#EBE8DF] rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="text-xs font-bold text-[#1A1A1A] flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={depositRequired}
+                          onChange={(e) => {
+                            setDepositRequired(e.target.checked)
+                            if (e.target.checked && !depositAmount && startingPrice) {
+                              setDepositAmount(Math.round(Number(startingPrice) * 0.1))
+                            }
+                          }}
+                          className="size-4 text-[#E46E2E] rounded border-gray-300 focus:ring-[#E46E2E]"
+                        />
+                        Yêu cầu đặt cọc (Deposit)
+                      </label>
+                      <p className="text-[11px] text-[#737373] mt-0.5">
+                        Người tham gia phải đặt cọc trước khi trả giá. Tiền cọc của người thắng không thanh toán trong 24h sẽ được chuyển cho người bán.
+                      </p>
+                    </div>
+                  </div>
+                  {depositRequired && (
+                    <div>
+                      <label htmlFor="auction-deposit-amount" className="text-[11px] font-semibold text-[#333333] block mb-1">
+                        Số tiền đặt cọc cố định (VNĐ) *
+                      </label>
+                      <input
+                        id="auction-deposit-amount"
+                        type="number"
+                        min="1000"
+                        step="1000"
+                        required={depositRequired}
+                        value={depositAmount}
+                        onChange={(e) => setDepositAmount(e.target.value)}
+                        placeholder="VD: 5000000"
+                        className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E]"
+                      />
+                      <p className="text-[10px] text-amber-700 mt-1">
+                        Quy định: Tiền cọc là số tiền cố định &lt; 50% giá khởi điểm (tối đa{' '}
+                        {(Number(startingPrice || 0) * 0.5).toLocaleString('vi-VN')} đ).
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Start Time & End Time */}

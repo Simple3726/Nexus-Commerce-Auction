@@ -158,6 +158,27 @@ public class RestInventoryReservationAdapter implements InventoryReservationPort
             }
             throw new BusinessException(AuctionErrorCode.INVENTORY_RESERVATION_FAILED,
                     "Lỗi xác thực hệ thống nội bộ với Fulfillment Service (401)");
+        } catch (HttpClientErrorException.Conflict ce) {
+            log.warn("Fulfillment inventory conflict (409) for skuId={} auctionId={}: {}", skuId, auctionId, ce.getResponseBodyAsString());
+            if (devFallbackEnabled) {
+                String mockRes = "RES-AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                return new ReservationResult(mockRes, true, "Dev fallback reservation OK");
+            }
+            throw new BusinessException(AuctionErrorCode.INVENTORY_RESERVATION_FAILED,
+                    "Sản phẩm này hiện không đủ tồn kho khả dụng (đã hết hàng hoặc đang được giữ bởi đơn hàng khác).");
+        } catch (HttpClientErrorException ex) {
+            log.error("Fulfillment reserveInventory client error for skuId={} auctionId={}: {}", skuId, auctionId, ex.getMessage());
+            if (devFallbackEnabled) {
+                String mockRes = "RES-AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                return new ReservationResult(mockRes, true, "Dev fallback reservation OK");
+            }
+            String responseBody = ex.getResponseBodyAsString();
+            if (responseBody.contains("INSUFFICIENT_STOCK") || responseBody.contains("out of stock")) {
+                throw new BusinessException(AuctionErrorCode.INVENTORY_RESERVATION_FAILED,
+                        "Sản phẩm này hiện không đủ tồn kho khả dụng (đã hết hàng hoặc đang được giữ bởi đơn hàng khác).");
+            }
+            throw new BusinessException(AuctionErrorCode.INVENTORY_RESERVATION_FAILED,
+                    "Không thể khóa tồn kho từ Fulfillment Service: " + ex.getStatusText());
         } catch (Exception ex) {
             log.error("Fulfillment reserveInventory failed for skuId={} auctionId={}: {}", skuId, auctionId, ex.getMessage());
             if (devFallbackEnabled) {

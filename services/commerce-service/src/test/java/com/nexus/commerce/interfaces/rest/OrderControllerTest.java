@@ -2,8 +2,11 @@ package com.nexus.commerce.interfaces.rest;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
+import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
+import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
 import com.nexus.commerce.application.dto.response.OrderItemResponse;
 import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.service.OrderApplicationService;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.OrderStatus;
@@ -316,5 +319,76 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/orders/{orderId}/refund requests refund and creates dispute successfully")
+    void requestRefund_returnsRefundOrderResponse() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        RequestOrderRefundRequest request = new RequestOrderRefundRequest(
+                "Hàng lỗi, không hoạt động",
+                "Sản phẩm vỡ màn hình khi nhận",
+                "NEXUS_ESCROW_WALLET",
+                List.of(),
+                null,
+                List.of("https://res.cloudinary.com/demo/image/upload/sample.jpg")
+        );
+        RefundOrderResponse response = RefundOrderResponse.builder()
+                .ticketId("DSP-REFUND-1234")
+                .orderId(orderId)
+                .orderNumber("ORD-20261103-A1B2")
+                .status("REFUND_REQUESTED")
+                .reason("Hàng lỗi, không hoạt động")
+                .description("Sản phẩm vỡ màn hình khi nhận")
+                .refundMethod("NEXUS_ESCROW_WALLET")
+                .requestedAt(Instant.now())
+                .message("Yêu cầu hoàn tiền đã được tiếp nhận và tạo tranh chấp đối soát.")
+                .build();
+
+        when(orderApplicationService.requestOrderRefund(eq(buyerId), eq(orderId.toString()), any(RequestOrderRefundRequest.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/orders/" + orderId + "/refund")
+                        .with(jwt().jwt(builder -> builder.claim("sub", buyerId.toString()).claim("role", "BUYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.ticketId").value("DSP-REFUND-1234"))
+                .andExpect(jsonPath("$.data.status").value("REFUND_REQUESTED"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/orders/auction-settlement ensures and returns auction order with paymentUrl")
+    void ensureAuctionOrder_returnsOrderResponse() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        UUID auctionId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        EnsureAuctionOrderRequest req = new EnsureAuctionOrderRequest(
+                auctionId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Wireless Noise Cancelling Earbuds", null, BigDecimal.valueOf(3600000), Instant.now().plus(Duration.ofHours(24))
+        );
+        OrderResponse expected = new OrderResponse(
+                orderId, "ORD-AUC-20261117-0001", null, buyerId, "AUCTION",
+                OrderStatus.PENDING_PAYMENT, "Chờ thanh toán", "VND",
+                BigDecimal.valueOf(3600000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(3600000),
+                null, null, null, null, null, false, List.of(), List.of(),
+                Instant.now().plus(Duration.ofHours(24)), null, null, null, null,
+                Instant.now(), Instant.now(), "https://sandbox.vnpayment.vn/pay?ref=auc", "VNPAY", auctionId
+        );
+
+        when(orderApplicationService.ensureAuctionOrder(eq(buyerId), any(EnsureAuctionOrderRequest.class), any()))
+                .thenReturn(expected);
+
+        mockMvc.perform(post("/api/v1/orders/auction-settlement")
+                        .with(jwt().jwt(builder -> builder.claim("sub", buyerId.toString()).claim("role", "BUYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.orderId").value(orderId.toString()))
+                .andExpect(jsonPath("$.data.auctionId").value(auctionId.toString()))
+                .andExpect(jsonPath("$.data.paymentUrl").value("https://sandbox.vnpayment.vn/pay?ref=auc"));
     }
 }

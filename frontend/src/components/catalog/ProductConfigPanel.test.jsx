@@ -216,7 +216,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     await waitFor(() => {
       expect(screen.queryByText(/Chỉ còn 25 sản phẩm/i)).not.toBeInTheDocument();
-      expect(screen.getByText('Còn hàng')).toBeInTheDocument();
+      expect(screen.queryByText('Còn hàng')).not.toBeInTheDocument();
     });
   });
 
@@ -362,5 +362,23 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     });
 
     delete window.nexusNavigate;
+  });
+
+  it('disables cart and buy buttons and shows 0 quantity when product is out of stock via stock_quantity or status', () => {
+    const oosProduct = {
+      id: 'prod-oos-sonnet',
+      name: 'Bàn phím cơ Custom Mode Sonnet 75 High-End',
+      display_price: 8500000,
+      stock_quantity: 0,
+      status: 'OUT_OF_STOCK',
+    };
+
+    render(<ProductConfigPanel product={oosProduct} />);
+
+    expect(screen.getAllByText('Hết hàng').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Tạm thời hết hàng')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thêm vào giỏ hàng/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mua ngay/i })).not.toBeInTheDocument();
   });
 });

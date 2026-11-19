@@ -24,6 +24,7 @@ public enum CommerceErrorCode implements ErrorCode {
     CHECKOUT_EXPIRED("COMMERCE_CHECKOUT_EXPIRED", HttpStatus.BAD_REQUEST, "Checkout session has expired"),
     CHECKOUT_ALREADY_COMPLETED("COMMERCE_CHECKOUT_ALREADY_COMPLETED", HttpStatus.BAD_REQUEST, "Checkout session has already been completed"),
     CART_EMPTY("COMMERCE_CART_EMPTY", HttpStatus.BAD_REQUEST, "Cannot checkout with an empty cart"),
+    NO_ITEMS_SELECTED("COMMERCE_NO_ITEMS_SELECTED", HttpStatus.BAD_REQUEST, "At least one cart item must be selected for checkout"),
     CHECKOUT_NOT_CONFIRMED("COMMERCE_CHECKOUT_NOT_CONFIRMED", HttpStatus.BAD_REQUEST, "Checkout session has not been confirmed"),
     INSUFFICIENT_STOCK("COMMERCE_INSUFFICIENT_STOCK", HttpStatus.BAD_REQUEST, "One or more items in the order are out of stock"),
     FULFILLMENT_SERVICE_UNAVAILABLE("COMMERCE_FULFILLMENT_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, "Fulfillment service is temporarily unavailable"),
@@ -63,6 +64,84 @@ public enum CommerceErrorCode implements ErrorCode {
             "COM_INVALID_REQUEST",
             HttpStatus.BAD_REQUEST,
             "Invalid request parameters"
+    ),
+
+    DISPUTE_ALREADY_EXISTS(
+            "COMMERCE_DISPUTE_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "An active dispute or refund request already exists for this order"
+    ),
+
+    CHAT_DISPUTE_LEGACY_PARTICIPANT_UNRESOLVED(
+            "CHAT_DISPUTE_LEGACY_PARTICIPANT_UNRESOLVED",
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Hồ sơ khiếu nại mẫu không có định danh UUID người mua/người bán hợp lệ để mở hội thoại"
+    ),
+
+    COMMERCE_INVALID_INTERNAL_TOKEN(
+            "COMMERCE_INVALID_INTERNAL_TOKEN",
+            HttpStatus.UNAUTHORIZED,
+            "Invalid or missing internal authentication token"
+    ),
+
+    DISPUTE_ASSIGNMENT_SELF_NOT_ALLOWED(
+            "COMMERCE_DISPUTE_ASSIGNMENT_SELF_NOT_ALLOWED",
+            HttpStatus.BAD_REQUEST,
+            "Admin cannot self-assign to a dispute"
+    ),
+
+    DISPUTE_ASSIGNMENT_LIMIT_EXCEEDED(
+            "COMMERCE_DISPUTE_ASSIGNMENT_LIMIT_EXCEEDED",
+            HttpStatus.CONFLICT,
+            "Dispute has reached the maximum of 3 active assigned admins"
+    ),
+
+    DISPUTE_ASSIGNMENT_ALREADY_ACTIVE(
+            "COMMERCE_DISPUTE_ASSIGNMENT_ALREADY_ACTIVE",
+            HttpStatus.CONFLICT,
+            "Admin is already actively assigned to this dispute"
+    ),
+
+    DISPUTE_ASSIGNMENT_NOT_FOUND(
+            "COMMERCE_DISPUTE_ASSIGNMENT_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Active dispute assignment not found"
+    ),
+
+    DISPUTE_ASSIGNMENT_INVALID_TARGET(
+            "COMMERCE_DISPUTE_ASSIGNMENT_INVALID_TARGET",
+            HttpStatus.BAD_REQUEST,
+            "Target user is not an active ADMIN eligible for dispute assignment"
+    ),
+
+    DISPUTE_ASSIGNMENT_FORBIDDEN(
+            "COMMERCE_DISPUTE_ASSIGNMENT_FORBIDDEN",
+            HttpStatus.FORBIDDEN,
+            "Caller lacks verified authority to assign or revoke dispute admins"
+    ),
+
+    USER_SERVICE_UNAVAILABLE(
+            "COMMERCE_USER_SERVICE_UNAVAILABLE",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "User authorization service is temporarily unavailable"
+    ),
+
+    ORDER_NOT_ELIGIBLE_FOR_REFUND(
+            "COMMERCE_ORDER_NOT_ELIGIBLE_FOR_REFUND",
+            HttpStatus.BAD_REQUEST,
+            "Order is not in an eligible status for refund request"
+    ),
+
+    WALLET_ESCROW_FAILED(
+            "COMMERCE_WALLET_ESCROW_FAILED",
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Failed to process wallet escrow transaction"
+    ),
+
+    INSUFFICIENT_WALLET_BALANCE(
+            "COMMERCE_INSUFFICIENT_WALLET_BALANCE",
+            HttpStatus.BAD_REQUEST,
+            "Insufficient available balance in buyer wallet"
     ),
 
     // Order & Payment
@@ -226,6 +305,68 @@ public enum CommerceErrorCode implements ErrorCode {
             "COM_RE_SELF_BOOKING_NOT_ALLOWED",
             HttpStatus.BAD_REQUEST,
             "Cannot book a viewing appointment for your own property"
+    ),
+
+    // Product Review Operations
+    REVIEW_NOT_FOUND(
+            "COMMERCE_REVIEW_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Không tìm thấy đánh giá sản phẩm"
+    ),
+    REVIEW_ORDER_NOT_DELIVERED(
+            "COMMERCE_REVIEW_ORDER_NOT_DELIVERED",
+            HttpStatus.BAD_REQUEST,
+            "Chỉ có thể đánh giá sản phẩm khi đơn hàng đã giao thành công"
+    ),
+    REVIEW_ALREADY_EXISTS(
+            "COMMERCE_REVIEW_ALREADY_EXISTS",
+            HttpStatus.CONFLICT,
+            "Sản phẩm trong đơn hàng này đã được đánh giá"
+    ),
+    REVIEW_NOT_OWNER(
+            "COMMERCE_REVIEW_NOT_OWNER",
+            HttpStatus.FORBIDDEN,
+            "Bạn không có quyền đánh giá sản phẩm của đơn hàng này"
+    ),
+    REVIEW_ORDER_ITEM_NOT_FOUND(
+            "COMMERCE_REVIEW_ORDER_ITEM_NOT_FOUND",
+            HttpStatus.NOT_FOUND,
+            "Không tìm thấy chi tiết sản phẩm trong đơn hàng"
+    ),
+    REVIEW_INVALID_RATING(
+            "COMMERCE_REVIEW_INVALID_RATING",
+            HttpStatus.BAD_REQUEST,
+            "Điểm đánh giá phải từ 1 đến 5 sao"
+    ),
+    REVIEW_TOO_MANY_IMAGES(
+            "COMMERCE_REVIEW_TOO_MANY_IMAGES",
+            HttpStatus.BAD_REQUEST,
+            "Chỉ được đính kèm tối đa 5 hình ảnh"
+    ),
+    REVIEW_COMMENT_TOO_LONG(
+            "COMMERCE_REVIEW_COMMENT_TOO_LONG",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung đánh giá không được vượt quá 2000 ký tự"
+    ),
+    FORBIDDEN_SELLER_ONLY(
+            "COMMERCE_FORBIDDEN_SELLER_ONLY",
+            HttpStatus.FORBIDDEN,
+            "Chỉ người bán mới có quyền thực hiện thao tác này"
+    ),
+    REVIEW_NOT_SELLER_OWNER(
+            "COMMERCE_REVIEW_NOT_SELLER_OWNER",
+            HttpStatus.FORBIDDEN,
+            "Bạn không có quyền phản hồi đánh giá của cửa hàng khác"
+    ),
+    REVIEW_REPLY_EMPTY(
+            "COMMERCE_REVIEW_REPLY_EMPTY",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung phản hồi không được để trống"
+    ),
+    REVIEW_REPLY_TOO_LONG(
+            "COMMERCE_REVIEW_REPLY_TOO_LONG",
+            HttpStatus.BAD_REQUEST,
+            "Nội dung phản hồi không được vượt quá 2000 ký tự"
     );
 
     private final String code;

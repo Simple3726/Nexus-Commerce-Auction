@@ -4,6 +4,7 @@ import com.nexus.common.exception.BusinessException;
 import com.nexus.notification.application.dto.InternalEventRequest;
 import com.nexus.notification.application.port.EventIngestionUseCase;
 import com.nexus.notification.domain.exception.NotificationErrorCode;
+import com.nexus.notification.infrastructure.security.InternalTokenAuthenticationFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -38,7 +39,7 @@ public class InternalEventController {
             @RequestHeader(value = "X-Internal-Token", required = false) String token,
             @Valid @RequestBody InternalEventRequest request
     ) {
-        if (token == null || !token.equals(internalApiToken)) {
+        if (!InternalTokenAuthenticationFilter.isTokenValid(token, internalApiToken)) {
             throw new BusinessException(NotificationErrorCode.INVALID_INTERNAL_TOKEN);
         }
 

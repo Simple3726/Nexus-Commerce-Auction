@@ -1,11 +1,26 @@
 import { cn } from './cn';
 
-export function Card({ className, children, ...props }) {
+const HAS_BG_REGEX = /(?:^|\s)(?:[a-z-]+:)*bg-/;
+const HAS_TEXT_COLOR_REGEX =
+  /(?:^|\s)(?:[a-z-]+:)*text-(?:white|black|transparent|current|inherit|on-|secondary|tertiary|brand|primary|\[|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-)/;
+const HAS_BORDER_NONE_REGEX = /(?:^|\s)(?:[a-z-]+:)*border-0(?:\s|$)/;
+const HAS_BORDER_COLOR_REGEX =
+  /(?:^|\s)(?:[a-z-]+:)*border-(?:transparent|line|white|black|current|\[|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brand|primary|surface)-)/;
+
+export function Card({ className = '', children, ...props }) {
+  const hasCustomBg = HAS_BG_REGEX.test(className);
+  const hasCustomTextColor = HAS_TEXT_COLOR_REGEX.test(className);
+  const hasBorderZero = HAS_BORDER_NONE_REGEX.test(className);
+  const hasCustomBorderColor = HAS_BORDER_COLOR_REGEX.test(className);
+
   return (
     <div
       data-slot="card"
       className={cn(
-        'bg-surface-container-lowest text-on-surface border border-line rounded-2xl shadow-xs',
+        !hasCustomBg && 'bg-surface-container-lowest',
+        !hasCustomTextColor && 'text-on-surface',
+        !hasBorderZero && (hasCustomBorderColor ? 'border' : 'border border-line'),
+        'rounded-2xl shadow-xs',
         className
       )}
       {...props}

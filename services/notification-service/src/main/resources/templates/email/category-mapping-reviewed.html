@@ -39,7 +39,7 @@
         </div>
 
         <p style="text-align: center; margin-top: 24px;">
-            <a href="http://localhost:5173/seller/products/new" class="button">+ Đăng sản phẩm mới ngay</a>
+            <a th:href="${(frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + '/seller/products/create'}" class="button">+ Đăng sản phẩm mới ngay</a>
         </p>
     </div>
 
@@ -81,7 +81,7 @@
         </p>
 
         <p style="text-align: center; margin-top: 24px;">
-            <a href="http://localhost:5173/seller/categories" class="button">Vào Chỉnh sửa &amp; Gửi lại</a>
+            <a th:href="${(frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + '/seller/categories'}" class="button">Vào Chỉnh sửa &amp; Gửi lại</a>
         </p>
     </div>
 </div>

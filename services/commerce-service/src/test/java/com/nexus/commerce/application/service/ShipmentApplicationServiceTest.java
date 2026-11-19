@@ -1,6 +1,8 @@
 package com.nexus.commerce.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.commerce.application.port.out.CatalogClientPort;
+import com.nexus.commerce.application.port.out.CatalogVariantDetails;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.domain.model.Order;
 import com.nexus.commerce.domain.model.OrderItem;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +32,8 @@ class ShipmentApplicationServiceTest {
     @Mock OrderRepository orderRepository;
     @Mock OrderStatusHistoryRepository historyRepository;
     @Mock FulfillmentClientPort fulfillmentClientPort;
+    @Mock CatalogClientPort catalogClientPort;
+    @Mock OrderApplicationService orderApplicationService;
 
     ShipmentApplicationService service;
     UUID sellerId = UUID.randomUUID();
@@ -36,7 +41,8 @@ class ShipmentApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ShipmentApplicationService(orderRepository, historyRepository, fulfillmentClientPort, new ObjectMapper());
+        service = new ShipmentApplicationService(orderRepository, historyRepository, fulfillmentClientPort, new ObjectMapper(), catalogClientPort);
+        service.setOrderApplicationService(orderApplicationService);
     }
 
     private Order order(OrderStatus status) {
@@ -80,6 +86,7 @@ class ShipmentApplicationServiceTest {
         service.applyShipmentCallback(orderId, "DELIVERED", null);
         assertEquals(OrderStatus.DELIVERED, o.getStatus());
         assertNotNull(o.getCompletedAt());
+        verify(orderApplicationService).disburseOrderToSeller(o);
     }
 
     @Test
@@ -115,6 +122,42 @@ class ShipmentApplicationServiceTest {
         verify(fulfillmentClientPort).createShipment(argThat(p -> {
             @SuppressWarnings("unchecked") Map<String, Object> r = (Map<String, Object>) p.get("receiver");
             return "Phường Sài Gòn".equals(r.get("ward")) && "Hồ Chí Minh".equals(r.get("city")) && !r.containsKey("district");
+        }));
+    }
+
+    @Test
+    void createShipmentResolvesPlaceholderProductNamesFromCatalog() {
+        UUID prodId = UUID.randomUUID();
+        UUID skuId = UUID.randomUUID();
+        OrderItem placeholderItem = OrderItem.builder()
+                .sellerId(sellerId)
+                .productId(prodId)
+                .skuId(skuId)
+                .productName("Product - SKU-123456")
+                .skuCode("SKU-123456")
+                .quantity(1)
+                .build();
+
+        Order o = Order.builder().orderId(orderId).orderNumber("ORD-1").userId(UUID.randomUUID()).status(OrderStatus.PAID)
+                .shippingAddress("{\"fullName\":\"A\",\"phone\":\"0987654321\",\"street\":\"12 Nguyen Hue\",\"ward\":\"Phường Sài Gòn\",\"city\":\"Hồ Chí Minh\"}")
+                .items(List.of(placeholderItem))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(o));
+        when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(fulfillmentClientPort.createShipment(any())).thenReturn(Map.of("trackingNumber", "LYFMFL"));
+        when(catalogClientPort.getVariantDetailsById(prodId, skuId)).thenReturn(Optional.of(new CatalogVariantDetails(
+                prodId, skuId, sellerId, "SKU-123456", BigDecimal.valueOf(100000), "VND", "ACTIVE", "ACTIVE",
+                "Keychron Mechanical Keyboard", "Standard"
+        )));
+
+        Map<String, Object> res = service.createShipment(sellerId, orderId.toString());
+
+        assertEquals("LYFMFL", res.get("trackingNumber"));
+        assertEquals("Keychron Mechanical Keyboard", placeholderItem.getProductName());
+        verify(fulfillmentClientPort).createShipment(argThat(p -> {
+            @SuppressWarnings("unchecked") List<Map<String, Object>> items = (List<Map<String, Object>>) p.get("items");
+            return items != null && items.size() == 1 && "Keychron Mechanical Keyboard".equals(items.get(0).get("name"));
         }));
     }
 }

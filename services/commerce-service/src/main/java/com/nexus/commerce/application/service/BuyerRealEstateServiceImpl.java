@@ -1,6 +1,7 @@
 package com.nexus.commerce.application.service;
 
 import com.nexus.commerce.application.dto.PaymentSessionResult;
+import com.nexus.commerce.application.port.DocumentStorageService;
 import com.nexus.commerce.application.dto.realestate.CounterOfferRequest;
 import com.nexus.commerce.application.dto.realestate.CounterOfferResponse;
 import com.nexus.commerce.application.dto.realestate.CreateDepositRequest;
@@ -46,6 +47,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -71,6 +74,7 @@ public class BuyerRealEstateServiceImpl implements BuyerRealEstateService {
     private final RePropertyTransactionSpringDataRepository transactionRepository;
     private final ReTransactionDocumentSpringDataRepository documentRepository;
     private final VnPayGatewayAdapter vnPayGatewayAdapter;
+    private final DocumentStorageService documentStorageService;
 
     // =========================================================================
     // 07. PropertyOfferPage (5 APIs)
@@ -589,9 +593,21 @@ public class BuyerRealEstateServiceImpl implements BuyerRealEstateService {
             docId = "doc-" + ThreadLocalRandom.current().nextInt(1000, 9999);
         }
 
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Document file is required");
+        }
+
         String fileNameSlug = docId + ".pdf";
-        if (file != null && file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()) {
+        if (file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()) {
             fileNameSlug = docId + "-" + file.getOriginalFilename().replaceAll("[^a-zA-Z0-9._-]", "_");
+        }
+
+        String objectKey = "re-docs/" + transactionId + "/" + fileNameSlug;
+        String storedFileUrl;
+        try (InputStream in = file.getInputStream()) {
+            storedFileUrl = documentStorageService.put(objectKey, in, file.getSize(), file.getContentType());
+        } catch (IOException ex) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Failed to read uploaded document file");
         }
 
         Instant now = Instant.now();
@@ -600,7 +616,7 @@ public class BuyerRealEstateServiceImpl implements BuyerRealEstateService {
                 .transactionId(transactionId)
                 .title(resolvedTitle)
                 .docType(resolvedDocType)
-                .fileUrl("https://cdn.nexus.vn/docs/" + fileNameSlug)
+                .fileUrl(storedFileUrl)
                 .verificationStatus("PENDING_REVIEW")
                 .isSignedByBuyer(false)
                 .isSignedBySeller(false)

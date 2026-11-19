@@ -51,6 +51,19 @@ public class MediaController {
                 .body(ApiResponse.ok("Images uploaded successfully", uploaded, MDC.get(TraceIdFilter.MDC_KEY)));
     }
 
+    @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload user avatar image",
+            description = "Any authenticated user (BUYER, SELLER, ADMIN). Multipart field 'file'. "
+                    + "JPEG/PNG/WEBP only, max 10 MB.")
+    public ResponseEntity<ApiResponse<MediaFileResponse>> uploadAvatar(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            Authentication auth) {
+        Jwt jwt = requireJwt(auth);
+        MediaFileResponse uploaded = mediaService.uploadAvatar(extractUserId(jwt), file);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Avatar uploaded successfully", uploaded, MDC.get(TraceIdFilter.MDC_KEY)));
+    }
+
     @DeleteMapping("/images/{id}")
     @Operation(summary = "Delete uploaded image",
             description = "SELLER or ADMIN. Deletes an uploaded image within caller ownership scope by mediaId or key.")

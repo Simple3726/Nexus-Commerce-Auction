@@ -48,6 +48,18 @@ public class PromotionController {
         return ApiResponse.ok(promotions, traceId());
     }
 
+    @GetMapping("/active")
+    @Operation(summary = "Get active promotions", description = "List all active, public, non-expired promotions for buyers with optional store/scope filter")
+    public ApiResponse<List<PromotionResponse>> getActivePromotions(
+            @RequestParam(required = false) UUID sellerId,
+            @RequestParam(required = false) String scope
+    ) {
+        List<PromotionResponse> promotions = (sellerId == null && (scope == null || scope.isBlank()))
+                ? promotionService.getAvailablePromotions()
+                : promotionService.getAvailablePromotions(sellerId, scope);
+        return ApiResponse.ok(promotions, traceId());
+    }
+
     private String traceId() {
         String traceId = MDC.get(TraceIdFilter.MDC_KEY);
         return traceId != null ? traceId : UUID.randomUUID().toString();

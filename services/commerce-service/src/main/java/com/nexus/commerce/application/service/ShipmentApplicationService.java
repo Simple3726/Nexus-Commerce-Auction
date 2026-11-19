@@ -3,6 +3,7 @@ package com.nexus.commerce.application.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.ShippingAddressDto;
+import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.Order;
@@ -11,12 +12,14 @@ import com.nexus.commerce.domain.model.OrderStatus;
 import com.nexus.commerce.domain.model.OrderStatusHistory;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
+import com.nexus.commerce.domain.repository.PaymentRepository;
 import com.nexus.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,7 +33,6 @@ import java.util.UUID;
  * seller creates waybill / prints label / cancels, buyer & seller track, and fulfillment pushes status updates back.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class ShipmentApplicationService {
 
@@ -45,29 +47,83 @@ public class ShipmentApplicationService {
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final FulfillmentClientPort fulfillmentClientPort;
     private final ObjectMapper objectMapper;
+    private final CatalogClientPort catalogClientPort;
+
+    @Autowired(required = false)
+    private PaymentRepository paymentRepository;
+
+    @Autowired(required = false)
+    private OrderApplicationService orderApplicationService;
+
+    public void setOrderApplicationService(OrderApplicationService orderApplicationService) {
+        this.orderApplicationService = orderApplicationService;
+    }
+
+    public ShipmentApplicationService(OrderRepository orderRepository,
+                                      OrderStatusHistoryRepository orderStatusHistoryRepository,
+                                      FulfillmentClientPort fulfillmentClientPort,
+                                      ObjectMapper objectMapper) {
+        this(orderRepository, orderStatusHistoryRepository, fulfillmentClientPort, objectMapper, null);
+    }
+
+    @Autowired
+    public ShipmentApplicationService(OrderRepository orderRepository,
+                                      OrderStatusHistoryRepository orderStatusHistoryRepository,
+                                      FulfillmentClientPort fulfillmentClientPort,
+                                      ObjectMapper objectMapper,
+                                      @Autowired(required = false) CatalogClientPort catalogClientPort) {
+        this.orderRepository = orderRepository;
+        this.orderStatusHistoryRepository = orderStatusHistoryRepository;
+        this.fulfillmentClientPort = fulfillmentClientPort;
+        this.objectMapper = objectMapper;
+        this.catalogClientPort = catalogClientPort;
+    }
 
     // ------------------------------------------------------------ seller actions
 
     /** Not transactional on purpose: fulfillment calls back into commerce while creating, so we must not hold a stale Order. */
     public Map<String, Object> createShipment(UUID sellerId, String orderId) {
         Order order = requireOwnedBySeller(sellerId, orderId);
-        if (!SHIPPABLE.contains(order.getStatus())) {
+        boolean isCod = isCodOrder(order);
+        boolean canShipCodPending = order.getStatus() == OrderStatus.PENDING_PAYMENT && isCod;
+        if (!SHIPPABLE.contains(order.getStatus()) && !canShipCodPending) {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
                     "Order must be paid before creating a shipment (current status: " + order.getStatus() + ")");
         }
         ShippingAddressDto addr = parseAddress(order.getShippingAddress());
 
         List<Map<String, Object>> items = new ArrayList<>();
+        boolean itemsUpdated = false;
         if (order.getItems() != null) {
             for (OrderItem it : order.getItems()) {
+                String resolvedName = it.getProductName();
+                if (isPlaceholderTitle(resolvedName) && catalogClientPort != null && it.getProductId() != null) {
+                    try {
+                        var variant = catalogClientPort.getVariantDetailsById(it.getProductId(), it.getSkuId());
+                        if (variant.isPresent() && variant.get().productName() != null && !variant.get().productName().isBlank()) {
+                            resolvedName = variant.get().productName();
+                            it.setProductName(resolvedName);
+                            itemsUpdated = true;
+                        }
+                    } catch (Exception ex) {
+                        log.debug("Could not resolve real product name for item {}: {}", it.getProductId(), ex.getMessage());
+                    }
+                }
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("productId", it.getProductId());
                 m.put("skuId", it.getSkuId());
-                m.put("name", it.getProductName());
+                m.put("name", resolvedName != null && !resolvedName.isBlank() ? resolvedName : "San pham");
                 m.put("code", it.getSkuCode());
                 m.put("quantity", it.getQuantity());
                 m.put("price", it.getUnitPrice());
                 items.add(m);
+            }
+        }
+        if (itemsUpdated) {
+            try {
+                orderRepository.save(order);
+            } catch (Exception ex) {
+                log.warn("Could not save enriched item titles to order {}: {}", order.getOrderId(), ex.getMessage());
             }
         }
         Map<String, Object> receiver = new LinkedHashMap<>();
@@ -86,6 +142,13 @@ public class ShipmentApplicationService {
         payload.put("items", items);
         payload.put("serviceTypeCode", order.getCarrierServiceCode());
         payload.put("insuranceValue", order.getSubtotal());
+        if (isCod && order.getStatus() != OrderStatus.PAID) {
+            BigDecimal subtotal = order.getSubtotal() != null ? order.getSubtotal() : BigDecimal.ZERO;
+            BigDecimal tax = order.getTaxAmount() != null ? order.getTaxAmount() : BigDecimal.ZERO;
+            BigDecimal discount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
+            BigDecimal codGoodsAmount = subtotal.add(tax).subtract(discount).max(BigDecimal.ZERO);
+            payload.put("codAmount", codGoodsAmount);
+        }
         payload.put("note", "Nexus order " + order.getOrderNumber());
 
         Map<String, Object> shipment = fulfillmentClientPort.createShipment(payload);
@@ -164,7 +227,12 @@ public class ShipmentApplicationService {
         }
         Integer cur = RANK.get(order.getStatus());
         Integer next = RANK.get(target);
-        if (cur == null || next == null || next <= cur) {
+        boolean allowCodPendingToProcessing =
+                cur == null
+                        && order.getStatus() == OrderStatus.PENDING_PAYMENT
+                        && target == OrderStatus.PROCESSING
+                        && isCodOrder(order);
+        if (!allowCodPendingToProcessing && (cur == null || next == null || next <= cur)) {
             log.debug("Ignoring shipment progress {} -> {} for order {}", order.getStatus(), target, order.getOrderId());
             return;
         }
@@ -185,9 +253,26 @@ public class ShipmentApplicationService {
                 .changedAt(Instant.now())
                 .note(note)
                 .build());
+
+        if (target == OrderStatus.DELIVERED && old != OrderStatus.DELIVERED && orderApplicationService != null) {
+            try {
+                orderApplicationService.disburseOrderToSeller(saved);
+            } catch (Exception ex) {
+                log.warn("Failed to automatically disburse funds to seller for delivered order {}: {}", saved.getOrderId(), ex.getMessage());
+            }
+        }
     }
 
     // ------------------------------------------------------------ helpers
+
+    private boolean isCodOrder(Order order) {
+        if (order == null || order.getOrderId() == null || paymentRepository == null) {
+            return false;
+        }
+        return paymentRepository.findLatestByOrderId(order.getOrderId())
+                .map(p -> "COD".equalsIgnoreCase(p.getMethod()) || "COD".equalsIgnoreCase(p.getProvider()))
+                .orElse(true);
+    }
 
     private Order requireOwnedBySeller(UUID sellerId, String orderId) {
         if (sellerId == null) {
@@ -228,5 +313,11 @@ public class ShipmentApplicationService {
         } catch (Exception e) {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Order has no valid structured shipping address");
         }
+    }
+
+    private boolean isPlaceholderTitle(String name) {
+        if (name == null || name.isBlank()) return true;
+        String s = name.trim();
+        return s.startsWith("Product - ") || s.startsWith("Product ") || s.equalsIgnoreCase("San pham") || s.matches("^[0-9a-fA-F-]{36}$");
     }
 }

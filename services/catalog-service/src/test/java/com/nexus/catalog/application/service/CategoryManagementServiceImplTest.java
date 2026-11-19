@@ -2002,4 +2002,66 @@ class CategoryManagementServiceImplTest {
         assertThat(captor.getValue().getDomainType()).isEqualTo(ProductDomainType.JOBS);
         assertThat(captor.getValue().getLevel()).isEqualTo(2);
     }
+
+    @Test
+    void createStoreCategory_publishesCategoryMappingRequestedOutboxEvent() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity globalTarget = globalRoot("Target Global");
+
+        ManagedCategoryResponse response = service.createStoreCategory(seller,
+                new CreateStoreCategoryCommand("Electronics", null, globalTarget.getId(), null));
+
+        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(outboxPublisher).publish(
+                eq("CATEGORY_MAPPING"),
+                eq("catalog.category_mapping_requested.v1"),
+                eq(response.id()),
+                payloadCaptor.capture()
+        );
+
+        Map<String, Object> payload = payloadCaptor.getValue();
+        assertThat(payload.get("storeCategoryId")).isEqualTo(response.id());
+        assertThat(payload.get("globalCategoryId")).isEqualTo(globalTarget.getId());
+        assertThat(payload.get("sellerId")).isEqualTo(seller.userId());
+        assertThat(payload.get("storeCategoryName")).isEqualTo("Electronics");
+        assertThat(payload.get("requestId")).isNotNull();
+    }
+
+    @Test
+    void resubmitStoreCategoryMapping_publishesCategoryMappingRequestedOutboxEvent() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity originalGlobal = globalRoot("Original Global");
+        CategoryJpaEntity replacementGlobal = globalRoot("Replacement Global");
+        CategoryJpaEntity storeCategory = storeRoot(seller.userId(), "My Store");
+
+        UUID oldRequestId = UUID.randomUUID();
+        StoreCategoryGlobalMappingJpaEntity mapping = StoreCategoryGlobalMappingJpaEntity.builder()
+                .storeCategoryId(storeCategory.getId())
+                .currentRequestId(oldRequestId)
+                .globalCategoryId(originalGlobal.getId())
+                .status(StoreCategoryGlobalMappingStatus.REJECTED)
+                .requestedBy(seller.userId())
+                .reviewReason("Rejected initially")
+                .build();
+
+        when(mappingRepository.findByStoreCategoryIdForUpdate(storeCategory.getId())).thenReturn(Optional.of(mapping));
+
+        StoreCategoryMappingResponse response = service.resubmitStoreCategoryMapping(seller,
+                new ResubmitStoreCategoryMappingCommand(storeCategory.getId(), replacementGlobal.getId(), "Updated proof"));
+
+        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(outboxPublisher).publish(
+                eq("CATEGORY_MAPPING"),
+                eq("catalog.category_mapping_requested.v1"),
+                eq(storeCategory.getId()),
+                payloadCaptor.capture()
+        );
+
+        Map<String, Object> payload = payloadCaptor.getValue();
+        assertThat(payload.get("storeCategoryId")).isEqualTo(storeCategory.getId());
+        assertThat(payload.get("globalCategoryId")).isEqualTo(replacementGlobal.getId());
+        assertThat(payload.get("sellerId")).isEqualTo(seller.userId());
+        assertThat(payload.get("requestReason")).isEqualTo("Updated proof");
+        assertThat(payload.get("requestId")).isEqualTo(response.currentRequestId());
+    }
 }

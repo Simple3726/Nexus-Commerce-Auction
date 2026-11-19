@@ -16,16 +16,16 @@ export default function TicketListPagination({
       {/* Summary Counters */}
       <div className="flex flex-wrap items-center gap-2 text-center sm:text-left">
         <span>
-          Showing <strong className="text-[#222222]">{startItem} to {endItem || currentCount}</strong> of{' '}
-          <strong className="text-[#222222]">{totalItems}</strong> tickets
+          Hiển thị <strong className="text-[#222222]">{startItem} - {endItem || currentCount}</strong> trên tổng số{' '}
+          <strong className="text-[#222222]">{totalItems}</strong> phiếu
         </span>
         <span className="text-[#8b7267]/60">|</span>
         <span id="selected-counter">
-          Selected: <strong className="text-[#222222]">{selectedCount} items</strong>
+          Đã chọn: <strong className="text-[#222222]">{selectedCount} phiếu</strong>
         </span>
         <span className="text-[#8b7267]/60">|</span>
         <div className="flex items-center gap-1.5">
-          <span>Rows per page:</span>
+          <span>Số dòng mỗi trang:</span>
           <select
             value={rowsPerPage}
             onChange={(e) => onRowsPerPageChange && onRowsPerPageChange(Number(e.target.value))}
@@ -48,7 +48,7 @@ export default function TicketListPagination({
           className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E5E5E0] hover:bg-[#efeeea] font-medium text-[#434343] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
         >
           <span className="material-symbols-outlined text-[16px]">chevron_left</span>
-          <span className="hidden sm:inline">Previous</span>
+          <span className="hidden sm:inline">Trước</span>
         </button>
 
         {Array.from({ length: totalPages }, (_, i) => i + 1)
@@ -84,7 +84,7 @@ export default function TicketListPagination({
           onClick={() => onPageChange(currentPage + 1)}
           className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E5E5E0] hover:bg-[#efeeea] font-medium text-[#434343] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
         >
-          <span className="hidden sm:inline">Next</span>
+          <span className="hidden sm:inline">Sau</span>
           <span className="material-symbols-outlined text-[16px]">chevron_right</span>
         </button>
       </div>

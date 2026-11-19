@@ -73,6 +73,9 @@ export const FALLBACK_GHN_WARDS = {
   ],
 };
 
+let inFlightProvincesPromise = null;
+const inFlightWardsMap = new Map();
+
 /**
  * Fetch 2-level provinces / centrally-run cities from fulfillment-service (GHN proxy).
  */
@@ -80,22 +83,31 @@ export async function getShippingProvinces({ useCache = true } = {}) {
   if (useCache && provincesCache && provincesCache.length > 0) {
     return provincesCache;
   }
-
-  try {
-    const res = await request('/api/v1/shipping/master-data/provinces', {
-      method: 'GET',
-      skipAuthRedirect: true,
-    });
-    const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-    if (list.length > 0) {
-      provincesCache = list;
-      return list;
-    }
-  } catch (err) {
-    console.warn('Failed to load GHN provinces from fulfillment-service, using fallback:', err?.message);
+  if (useCache && inFlightProvincesPromise) {
+    return inFlightProvincesPromise;
   }
 
-  return FALLBACK_GHN_PROVINCES;
+  inFlightProvincesPromise = (async () => {
+    try {
+      const res = await request('/api/v1/shipping/master-data/provinces', {
+        method: 'GET',
+        skipAuthRedirect: true,
+      });
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      if (list.length > 0) {
+        provincesCache = list;
+        return list;
+      }
+    } catch (err) {
+      console.warn('Failed to load GHN provinces from fulfillment-service, using fallback:', err?.message);
+    } finally {
+      inFlightProvincesPromise = null;
+    }
+
+    return FALLBACK_GHN_PROVINCES;
+  })();
+
+  return inFlightProvincesPromise;
 }
 
 /**
@@ -108,27 +120,37 @@ export async function getShippingWards(provinceId, { useCache = true } = {}) {
   if (useCache && wardsCache.has(key)) {
     return wardsCache.get(key);
   }
-
-  try {
-    const res = await request(`/api/v1/shipping/master-data/provinces/${provinceId}/wards`, {
-      method: 'GET',
-      skipAuthRedirect: true,
-    });
-    const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-    if (list.length > 0) {
-      wardsCache.set(key, list);
-      return list;
-    }
-  } catch (err) {
-    console.warn(`Failed to load GHN wards for province ${provinceId}, using fallback:`, err?.message);
+  if (useCache && inFlightWardsMap.has(key)) {
+    return inFlightWardsMap.get(key);
   }
 
-  const fallback = FALLBACK_GHN_WARDS[key] || [
-    { id: `${key}01`, name: 'Phường Trung Tâm' },
-    { id: `${key}02`, name: 'Phường 1' },
-    { id: `${key}03`, name: 'Phường 2' },
-  ];
-  return fallback;
+  const reqPromise = (async () => {
+    try {
+      const res = await request(`/api/v1/shipping/master-data/provinces/${provinceId}/wards`, {
+        method: 'GET',
+        skipAuthRedirect: true,
+      });
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      if (list.length > 0) {
+        wardsCache.set(key, list);
+        return list;
+      }
+    } catch (err) {
+      console.warn(`Failed to load GHN wards for province ${provinceId}, using fallback:`, err?.message);
+    } finally {
+      inFlightWardsMap.delete(key);
+    }
+
+    const fallback = FALLBACK_GHN_WARDS[key] || [
+      { id: `${key}01`, name: 'Phường Trung Tâm' },
+      { id: `${key}02`, name: 'Phường 1' },
+      { id: `${key}03`, name: 'Phường 2' },
+    ];
+    return fallback;
+  })();
+
+  inFlightWardsMap.set(key, reqPromise);
+  return reqPromise;
 }
 
 /**

@@ -319,9 +319,9 @@ class AuctionTest {
     // =========================================================================
 
     @Test
-    void br10_antiSniping_bidInLast5Minutes_extendsEndTimeUpToTwoTimesMaximum() {
+    void br10_antiSniping_bidInLast30Seconds_extendsEndTimeUpToTwoTimesMaximum() {
         Instant startTime = now.minus(Duration.ofHours(1));
-        Instant initialEndTime = now.plus(Duration.ofMinutes(4)); // Within last 5 minutes!
+        Instant initialEndTime = now.plus(Duration.ofSeconds(20)); // Within last 30 seconds!
         Auction auction = new Auction(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -335,22 +335,22 @@ class AuctionTest {
                 0
         );
 
-        // 1st bid in last 5 minutes -> extends by +5m (extensionCount = 1)
+        // 1st bid in last 30 seconds -> extends by +5m (extensionCount = 1)
         BidPlaced first = auction.placeBid(UUID.randomUUID(), new BigDecimal("100"), now, true);
         assertTrue(first.antiSnipingExtended());
         assertEquals(1, auction.getExtensionCount());
         assertEquals(initialEndTime.plus(Duration.ofMinutes(5)), auction.getEndTime());
         assertEquals(initialEndTime, auction.getOriginalEndTime());
 
-        // Move time to 4 minutes before the new endTime -> 2nd extension (+5m, extensionCount = 2)
-        Instant secondBidTime = auction.getEndTime().minus(Duration.ofMinutes(4));
+        // Move time to 20 seconds before the new endTime -> 2nd extension (+5m, extensionCount = 2)
+        Instant secondBidTime = auction.getEndTime().minus(Duration.ofSeconds(20));
         BidPlaced second = auction.placeBid(UUID.randomUUID(), new BigDecimal("110"), secondBidTime, true);
         assertTrue(second.antiSnipingExtended());
         assertEquals(2, auction.getExtensionCount());
         assertEquals(initialEndTime.plus(Duration.ofMinutes(10)), auction.getEndTime());
 
-        // 3rd bid in last 5 minutes -> max_extensions (2) reached, NO further extension!
-        Instant thirdBidTime = auction.getEndTime().minus(Duration.ofMinutes(2));
+        // 3rd bid in last 30 seconds -> max_extensions (2) reached, NO further extension!
+        Instant thirdBidTime = auction.getEndTime().minus(Duration.ofSeconds(10));
         BidPlaced third = auction.placeBid(UUID.randomUUID(), new BigDecimal("120"), thirdBidTime, true);
         assertFalse(third.antiSnipingExtended());
         assertEquals(2, auction.getExtensionCount());
@@ -441,5 +441,169 @@ class AuctionTest {
         Bid bid = new Bid(UUID.randomUUID(), UUID.randomUUID(), bidderId, new BigDecimal("200"), "idem-1", now);
         assertEquals(BidStatus.WINNING, bid.status());
         assertEquals(BidStatus.OUTBID, bid.withStatus(BidStatus.OUTBID).status());
+    }
+
+    // =========================================================================
+    // Optional Settings: Buy Now, Reserve Price, Deposit Escrow
+    // =========================================================================
+
+    @Test
+    void optionalSettings_buyNowValidation() {
+        BigDecimal starting = new BigDecimal("100000");
+
+        // Buy now <= starting price should fail
+        BusinessException ex1 = assertThrows(BusinessException.class, () ->
+                Auction.validateOptionalSettings(starting, new BigDecimal("100000"), null, false, null));
+        assertEquals(AuctionErrorCode.INVALID_BUY_NOW_PRICE, ex1.getErrorCode());
+
+        // Buy now < reserve price should fail
+        BusinessException ex2 = assertThrows(BusinessException.class, () ->
+                Auction.validateOptionalSettings(starting, new BigDecimal("150000"), new BigDecimal("180000"), false, null));
+        assertEquals(AuctionErrorCode.INVALID_BUY_NOW_PRICE, ex2.getErrorCode());
+
+        // Reserve price < starting price should fail
+        BusinessException ex3 = assertThrows(BusinessException.class, () ->
+                Auction.validateOptionalSettings(starting, null, new BigDecimal("90000"), false, null));
+        assertEquals(AuctionErrorCode.INVALID_AUCTION_PRICE_CONFIG, ex3.getErrorCode());
+    }
+
+    @Test
+    void optionalSettings_depositValidation() {
+        BigDecimal starting = new BigDecimal("1000000");
+
+        // Required but amount null
+        BusinessException ex1 = assertThrows(BusinessException.class, () ->
+                Auction.validateOptionalSettings(starting, null, null, true, null));
+        assertEquals(AuctionErrorCode.INVALID_DEPOSIT_CONFIG, ex1.getErrorCode());
+
+        // Required but amount <= 0
+        BusinessException ex2 = assertThrows(BusinessException.class, () ->
+                Auction.validateOptionalSettings(starting, null, null, true, BigDecimal.ZERO));
+        assertEquals(AuctionErrorCode.INVALID_DEPOSIT_CONFIG, ex2.getErrorCode());
+
+        // Required but amount >= 50% of starting price (500,000)
+        BusinessException ex3 = assertThrows(BusinessException.class, () ->
+                Auction.validateOptionalSettings(starting, null, null, true, new BigDecimal("500000")));
+        assertEquals(AuctionErrorCode.INVALID_DEPOSIT_CONFIG, ex3.getErrorCode());
+
+        // Valid deposit amount < 50% (490,000)
+        assertDoesNotThrow(() ->
+                Auction.validateOptionalSettings(starting, null, null, true, new BigDecimal("490000")));
+    }
+
+    @Test
+    void buyNow_capsBidAmount_bypassesAntiSniping_andSettlesImmediately() {
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+        BigDecimal starting = new BigDecimal("100000");
+        BigDecimal step = new BigDecimal("10000");
+        BigDecimal buyNow = new BigDecimal("300000");
+
+        Auction a = new Auction(
+                UUID.randomUUID(),
+                sellerId,
+                AuctionStatus.ACTIVE,
+                starting,
+                step,
+                starting,
+                null,
+                now.minusSeconds(3600),
+                now.plusSeconds(30), // inside anti-sniping window (< 120s)
+                0,
+                buyNow,
+                null,
+                false,
+                null
+        );
+
+        // Place bid >= buyNow (e.g. 350,000)
+        BidPlaced event = a.placeBid(bidderId, new BigDecimal("350000"), now);
+
+        assertEquals(new BigDecimal("300000"), event.amount(), "Bid amount must be capped to buyNowPrice");
+        boolean isBuyNow = a.getBuyNowPrice() != null && event.amount().compareTo(a.getBuyNowPrice()) >= 0;
+        assertTrue(isBuyNow, "Event must reach buyNow");
+        assertFalse(event.antiSnipingExtended(), "Anti-sniping must NOT extend auction for Buy Now");
+
+        // Settle by Buy Now
+        a.settleByBuyNow(bidderId, now);
+        assertEquals(AuctionStatus.SETTLED, a.getStatus());
+        assertEquals(bidderId, a.getWinnerId());
+        assertEquals(new BigDecimal("300000"), a.getFinalPrice());
+        assertTrue(a.isEndedByBuyNow());
+        assertEquals(now.plus(Duration.ofHours(24)), a.getPaymentDeadlineAt());
+    }
+
+    @Test
+    void reservePrice_whenReserveNotMet_auctionFails() {
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+        BigDecimal starting = new BigDecimal("100000");
+        BigDecimal step = new BigDecimal("10000");
+        BigDecimal reserve = new BigDecimal("250000");
+
+        Auction a = new Auction(
+                UUID.randomUUID(),
+                sellerId,
+                AuctionStatus.ACTIVE,
+                starting,
+                step,
+                starting,
+                null,
+                now.minusSeconds(3600),
+                now.plusSeconds(10),
+                0,
+                null,
+                reserve,
+                false,
+                null
+        );
+
+        // Highest bid is 200,000 < reserve 250,000
+        a.placeBid(bidderId, new BigDecimal("200000"), now);
+
+        // Settle at end time
+        Instant settleTime = a.getEndTime().plusSeconds(1);
+        a.settle(settleTime);
+
+        assertEquals(AuctionStatus.FAILED, a.getStatus());
+        assertEquals("RESERVE_NOT_MET", a.getFailReason());
+        assertNull(a.getWinnerId());
+    }
+
+    @Test
+    void reservePrice_whenReserveMet_auctionSettlesSuccessfully() {
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+        BigDecimal starting = new BigDecimal("100000");
+        BigDecimal step = new BigDecimal("10000");
+        BigDecimal reserve = new BigDecimal("250000");
+
+        Auction a = new Auction(
+                UUID.randomUUID(),
+                sellerId,
+                AuctionStatus.ACTIVE,
+                starting,
+                step,
+                starting,
+                null,
+                now.minusSeconds(3600),
+                now.plusSeconds(10),
+                0,
+                null,
+                reserve,
+                false,
+                null
+        );
+
+        // Highest bid is 260,000 >= reserve 250,000
+        a.placeBid(bidderId, new BigDecimal("260000"), now);
+
+        Instant settleTime = a.getEndTime().plusSeconds(1);
+        a.settle(settleTime);
+
+        assertEquals(AuctionStatus.SETTLED, a.getStatus());
+        assertEquals(bidderId, a.getWinnerId());
+        assertEquals(new BigDecimal("260000"), a.getFinalPrice());
+        assertNull(a.getFailReason());
     }
 }

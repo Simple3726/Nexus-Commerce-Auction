@@ -70,3 +70,40 @@ export async function deleteUploadedImage(mediaId) {
     return false
   }
 }
+
+/**
+ * Upload a single avatar image (File or Blob) to MinIO/S3 via Backend Media API.
+ * Throws on failure so callers never persist base64/blob URLs into the database.
+ *
+ * @param {File|Blob} fileOrBlob
+ * @param {string} [filename]
+ * @returns {Promise<{ mediaId: string, url: string }>}
+ */
+export async function uploadAvatarImage(fileOrBlob, filename = 'avatar.jpg') {
+  if (!fileOrBlob) {
+    throw new Error('Avatar file is required')
+  }
+
+  const formData = new FormData()
+  if (typeof File !== 'undefined' && fileOrBlob instanceof File) {
+    formData.append('file', fileOrBlob)
+  } else {
+    formData.append('file', fileOrBlob, filename)
+  }
+
+  const res = await request('/media/avatar', {
+    method: 'POST',
+    body: formData,
+  })
+
+  const data = res?.data !== undefined ? res.data : res
+  const url = data?.url || data?.imageUrl || data?.image_url
+  if (!url || url.startsWith('data:') || url.startsWith('blob:')) {
+    throw new Error('Backend did not return a valid object storage URL')
+  }
+
+  return {
+    mediaId: data?.mediaId || data?.id || '',
+    url,
+  }
+}

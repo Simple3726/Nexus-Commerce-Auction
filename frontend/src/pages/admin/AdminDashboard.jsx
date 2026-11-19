@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import { formatVND } from '../../utils/currency'
-import { fetchAdminOrders } from '../../api/orders'
+import { fetchAdminOrders, fetchAdminOrderAnalytics } from '../../api/orders'
 import { fetchAdminAuctions } from '../../api/adminAuctions'
 
 // Initial state template
@@ -37,7 +37,7 @@ const INITIAL_STATS = [
     isCurrency: false,
     unit: 'phiên',
     change: '+0.0%',
-    subtext: '0 phiên đang mở live bidding',
+    subtext: '0 phiên đang mở đấu giá trực tiếp',
     icon: 'gavel',
     iconBg: 'bg-purple-50 text-purple-600 border-purple-100',
     trend: 'neutral',
@@ -55,32 +55,58 @@ const INITIAL_STATS = [
   },
 ]
 
+const CATEGORY_COLORS = [
+  'bg-emerald-500',
+  'bg-[#E46E2E]',
+  'bg-blue-500',
+  'bg-purple-500',
+  'bg-amber-500',
+  'bg-slate-400',
+]
+
 export default function AdminDashboard() {
   const [filterPeriod, setFilterPeriod] = useState('30d')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [stats, setStats] = useState(INITIAL_STATS)
   const [recentOrders, setRecentOrders] = useState([])
   const [liveAuctions, setLiveAuctions] = useState([])
-  const [categoryRevenue] = useState([])
+  const [categoryRevenue, setCategoryRevenue] = useState([])
 
   const loadDashboardData = useCallback(async () => {
     try {
-      const [ordersRes, auctionsRes] = await Promise.allSettled([
+      const [analyticsRes, ordersRes, auctionsRes] = await Promise.allSettled([
+        fetchAdminOrderAnalytics(),
         fetchAdminOrders(),
         fetchAdminAuctions(),
       ])
 
+      const analytics = analyticsRes.status === 'fulfilled' ? analyticsRes.value : null
       const orders = ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value) ? ordersRes.value : []
       const auctions = auctionsRes.status === 'fulfilled' && Array.isArray(auctionsRes.value) ? auctionsRes.value : []
 
-      // Calculate GMV, Escrow, and Orders
-      const totalGmv = orders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
-      const totalOrdersCount = orders.length
+      // Calculate GMV, Escrow, and Orders (prefer aggregated analytics endpoint)
+      const totalGmv = analytics
+        ? analytics.totalGmv
+        : orders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+      const totalOrdersCount = analytics ? analytics.totalOrders : orders.length
       const activeAuctions = auctions.filter((a) => a.status === 'ACTIVE' || a.status === 'RUNNING')
       const escrowOrders = orders.filter((o) =>
         ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(String(o.status || '').toUpperCase())
       )
-      const escrowAmount = escrowOrders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+      const escrowAmount = analytics
+        ? analytics.escrowLocked
+        : escrowOrders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+
+      if (analytics && Array.isArray(analytics.revenueByCategory)) {
+        setCategoryRevenue(
+          analytics.revenueByCategory.map((cat, idx) => ({
+            ...cat,
+            color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+          }))
+        )
+      } else {
+        setCategoryRevenue([])
+      }
 
       setStats([
         {
@@ -88,8 +114,16 @@ export default function AdminDashboard() {
           title: 'Tổng Doanh Thu Sàn (GMV)',
           value: totalGmv,
           isCurrency: true,
-          change: totalOrdersCount > 0 ? `+${totalOrdersCount} đơn` : '+0.0%',
-          subtext: totalOrdersCount > 0 ? `${totalOrdersCount} giao dịch ghi nhận` : 'Chưa có phát sinh kỳ này',
+          change: analytics
+            ? `Hoàn tất ${analytics.completionRate ?? 0}%`
+            : totalOrdersCount > 0
+              ? `+${totalOrdersCount} đơn`
+              : '+0.0%',
+          subtext: analytics
+            ? `Bán lẻ ${formatVND(analytics.directSalesGmv || 0)} • Đấu giá ${formatVND(analytics.auctionGmv || 0)}`
+            : totalOrdersCount > 0
+              ? `${totalOrdersCount} giao dịch ghi nhận`
+              : 'Chưa có phát sinh kỳ này',
           icon: 'payments',
           iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
           trend: totalGmv > 0 ? 'up' : 'neutral',
@@ -100,8 +134,10 @@ export default function AdminDashboard() {
           value: totalOrdersCount,
           isCurrency: false,
           unit: 'đơn',
-          change: `Thành công`,
-          subtext: `${totalOrdersCount} giao dịch sàn`,
+          change: analytics ? `${analytics.completedOrders ?? 0} hoàn tất` : 'Thành công',
+          subtext: analytics
+            ? `Đơn TB: ${formatVND(analytics.averageOrderValue || 0)}`
+            : `${totalOrdersCount} giao dịch sàn`,
           icon: 'shopping_bag',
           iconBg: 'bg-blue-50 text-blue-600 border-blue-100',
           trend: totalOrdersCount > 0 ? 'up' : 'neutral',
@@ -113,7 +149,7 @@ export default function AdminDashboard() {
           isCurrency: false,
           unit: 'phiên',
           change: `${auctions.length} tổng phiên`,
-          subtext: `${activeAuctions.length} phiên đang live bidding`,
+          subtext: `${activeAuctions.length} phiên đang đấu giá trực tiếp`,
           icon: 'gavel',
           iconBg: 'bg-purple-50 text-purple-600 border-purple-100',
           trend: activeAuctions.length > 0 ? 'up' : 'neutral',
@@ -132,14 +168,27 @@ export default function AdminDashboard() {
       ])
 
       // Map recent 5 orders
-      if (orders.length > 0) {
+      const recentSource = analytics?.recentOrders?.length ? analytics.recentOrders : orders
+      if (recentSource.length > 0) {
         setRecentOrders(
-          orders.slice(0, 5).map((o) => ({
+          recentSource.slice(0, 5).map((o) => ({
             id: o.orderNumber || o.id || 'ORD-000',
             date: o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : 'Gần đây',
-            customer: o.shippingAddress?.fullName || o.buyerName || o.customerName || 'Khách hàng',
-            email: o.shippingAddress?.phone || o.buyerEmail || 'nexus@user.com',
+            customer:
+              o.receiver?.fullName ||
+              o.destination?.recipientName ||
+              o.shippingAddress?.fullName ||
+              o.buyerName ||
+              o.customerName ||
+              'Khách hàng',
+            email:
+              o.receiver?.phone ||
+              o.destination?.phone ||
+              o.shippingAddress?.phone ||
+              o.buyerEmail ||
+              'Khách hàng NEXUS',
             product:
+              o.items?.[0]?.title ||
               o.items?.[0]?.productName ||
               o.items?.[0]?.name ||
               o.productName ||
@@ -211,7 +260,7 @@ export default function AdminDashboard() {
               <span>Tổng Quan Vận Hành Hệ Thống</span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Sync
+                Đồng bộ trực tiếp
               </span>
             </h1>
             <p className="text-xs sm:text-sm text-[#71717A] mt-1">
@@ -274,17 +323,17 @@ export default function AdminDashboard() {
               className="bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between"
             >
               <div className="flex items-start justify-between gap-3 mb-3">
-                <span className="text-xs font-semibold text-[#71717A] leading-tight">{stat.title}</span>
+                <span className="text-[13px] font-semibold text-[#52525B] leading-snug">{stat.title}</span>
                 <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${stat.iconBg}`}>
                   <span className="material-symbols-outlined text-[20px]">{stat.icon}</span>
                 </div>
               </div>
               <div>
-                <div className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight">
+                <div className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight tabular-nums whitespace-nowrap">
                   {stat.isCurrency ? formatVND(stat.value) : `${stat.value.toLocaleString()} ${stat.unit || ''}`}
                 </div>
                 <div className="flex items-center gap-1.5 mt-2 text-xs">
-                  <span className="font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 flex items-center gap-0.5">
+                  <span className="font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 flex items-center gap-0.5 whitespace-nowrap tabular-nums">
                     {stat.change}
                   </span>
                   <span className="text-[#71717A] truncate">{stat.subtext}</span>
@@ -354,15 +403,15 @@ export default function AdminDashboard() {
 
             {/* Recent Orders & Transactions Table (Clean Empty State) */}
             <section className="bg-white border border-[#E5E5E0] rounded-2xl p-5 shadow-2xs">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-4 gap-3">
                 <div>
-                  <h2 className="text-sm sm:text-base font-bold text-[#18181B]">Giao Dịch Mới Nhất</h2>
-                  <p className="text-xs text-[#71717A]">Các đơn hàng vừa phát sinh trên toàn sàn thương mại</p>
+                  <h2 className="text-base font-bold text-[#18181B]">Giao Dịch Mới Nhất</h2>
+                  <p className="text-[13px] text-[#71717A]">Các đơn hàng vừa phát sinh trên toàn sàn thương mại</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigateTo('/admin/transactions')}
-                  className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <span>Toàn Bộ Giao Dịch</span>
                   <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
@@ -371,35 +420,51 @@ export default function AdminDashboard() {
 
               {recentOrders.length > 0 ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
+                  <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-[#E5E5E0] text-[#71717A] bg-[#FAFAFA]">
-                        <th className="py-2.5 px-3 font-semibold rounded-l-lg">MÃ ĐƠN HÀNG</th>
-                        <th className="py-2.5 px-3 font-semibold">KHÁCH HÀNG</th>
-                        <th className="py-2.5 px-3 font-semibold">SẢN PHẨM</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">SỐ TIỀN</th>
-                        <th className="py-2.5 px-3 font-semibold text-center rounded-r-lg">TRẠNG THÁI</th>
+                      <tr className="border-b border-[#E5E5E0] text-[11px] font-bold uppercase tracking-wider text-[#574239] bg-[#FAF9F5]">
+                        <th className="py-3 pl-3 pr-2.5 rounded-l-lg whitespace-nowrap">MÃ ĐƠN HÀNG</th>
+                        <th className="py-3 px-2.5 whitespace-nowrap">KHÁCH HÀNG</th>
+                        <th className="py-3 px-2.5 whitespace-nowrap">SẢN PHẨM</th>
+                        <th className="py-3 px-2.5 text-right whitespace-nowrap">SỐ TIỀN</th>
+                        <th className="py-3 pl-2.5 pr-3 text-center rounded-r-lg whitespace-nowrap">TRẠNG THÁI</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F4F4F5]">
+                    <tbody className="divide-y divide-[#F4F4F5] text-[13px]">
                       {recentOrders.map((order) => (
-                        <tr key={order.id} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-3 px-3 font-mono font-semibold text-[#18181B] whitespace-nowrap">
-                            {order.id}
-                            <span className="block text-[10px] text-[#A1A1AA] font-normal">{order.date}</span>
+                        <tr key={order.id} className="hover:bg-[#FAF9F5]/80 transition-colors">
+                          <td className="py-3.5 pl-3 pr-2.5">
+                            <span
+                              className="block font-bold text-[13px] text-[#18181B] tabular-nums truncate max-w-[160px]"
+                              title={order.id}
+                            >
+                              {order.id}
+                            </span>
+                            <span className="block text-xs text-[#71717A] tabular-nums whitespace-nowrap mt-0.5">
+                              {order.date}
+                            </span>
                           </td>
-                          <td className="py-3 px-3">
-                            <span className="font-semibold text-[#27272A] block">{order.customer}</span>
-                            <span className="text-[11px] text-[#71717A]">{order.email}</span>
+                          <td className="py-3.5 px-2.5">
+                            <span className="font-semibold text-[13px] text-[#18181B] block truncate max-w-[130px]" title={order.customer}>
+                              {order.customer}
+                            </span>
+                            <span className="text-xs text-[#666666] block truncate max-w-[130px]" title={order.email}>
+                              {order.email}
+                            </span>
                           </td>
-                          <td className="py-3 px-3 max-w-[200px] truncate text-[#3F3F46]">
-                            {order.product}
+                          <td className="py-3.5 px-2.5">
+                            <span className="block text-[13px] font-medium text-[#27272A] truncate max-w-[165px]" title={order.product}>
+                              {order.product}
+                            </span>
                           </td>
-                          <td className="py-3 px-3 text-right font-bold text-[#18181B] whitespace-nowrap">
+                          <td className="py-3.5 px-2.5 text-right font-bold text-sm text-[#18181B] tabular-nums whitespace-nowrap">
                             {formatVND(order.amount)}
                           </td>
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
-                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-slate-100 text-slate-700">
+                          <td className="py-3.5 pl-2.5 pr-3 text-center whitespace-nowrap">
+                            <span
+                              className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold border border-slate-200 bg-slate-100 text-slate-700 max-w-[185px] truncate align-middle"
+                              title={order.statusLabel}
+                            >
                               {order.statusLabel}
                             </span>
                           </td>
@@ -426,18 +491,18 @@ export default function AdminDashboard() {
           <div className="lg:col-span-4 flex flex-col gap-6">
             {/* Quick Actions Panel */}
             <section className="bg-white border border-[#E5E5E0] rounded-2xl p-5 shadow-2xs">
-              <h2 className="text-sm sm:text-base font-bold text-[#18181B] mb-1">Thao Tác Nhanh Quản Trị</h2>
-              <p className="text-xs text-[#71717A] mb-3.5">Truy cập nhanh các phân hệ nghiệp vụ chính</p>
+              <h2 className="text-base font-bold text-[#18181B] mb-1">Thao Tác Nhanh Quản Trị</h2>
+              <p className="text-[13px] text-[#71717A] mb-3.5">Truy cập nhanh các phân hệ nghiệp vụ chính</p>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => navigateTo('/admin/promotions')}
                   className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-[#E46E2E] hover:bg-[#FFF8F5] transition-all text-left cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px] text-[#E46E2E] mb-1">sell</span>
-                  <span className="text-xs font-bold text-[#18181B]">Tạo Voucher</span>
-                  <span className="text-[10px] text-[#71717A]">Khuyến mãi toàn sàn</span>
+                  <span className="text-[13px] font-bold text-[#18181B]">Tạo Voucher</span>
+                  <span className="text-xs text-[#71717A]">Khuyến mãi toàn sàn</span>
                 </button>
 
                 <button
@@ -446,8 +511,8 @@ export default function AdminDashboard() {
                   className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-rose-400 hover:bg-rose-50/50 transition-all text-left cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px] text-rose-600 mb-1">gavel</span>
-                  <span className="text-xs font-bold text-[#18181B]">Xử Lý Tranh Chấp</span>
-                  <span className="text-[10px] text-[#71717A]">Trọng tài hòa giải</span>
+                  <span className="text-[13px] font-bold text-[#18181B]">Xử Lý Tranh Chấp</span>
+                  <span className="text-xs text-[#71717A]">Trọng tài hòa giải</span>
                 </button>
 
                 <button
@@ -456,8 +521,8 @@ export default function AdminDashboard() {
                   className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-purple-400 hover:bg-purple-50/50 transition-all text-left cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px] text-purple-600 mb-1">local_fire_department</span>
-                  <span className="text-xs font-bold text-[#18181B]">Phiên Đấu Giá</span>
-                  <span className="text-[10px] text-[#71717A]">Duyệt & giám sát</span>
+                  <span className="text-[13px] font-bold text-[#18181B]">Phiên Đấu Giá</span>
+                  <span className="text-xs text-[#71717A]">Duyệt &amp; giám sát</span>
                 </button>
 
                 <button
@@ -466,8 +531,8 @@ export default function AdminDashboard() {
                   className="flex flex-col items-start p-3 rounded-xl border border-[#E5E5E0] hover:border-blue-400 hover:bg-blue-50/50 transition-all text-left cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px] text-blue-600 mb-1">badge</span>
-                  <span className="text-xs font-bold text-[#18181B]">Duyệt Người Dùng</span>
-                  <span className="text-[10px] text-[#71717A]">Xác thực KYC & Role</span>
+                  <span className="text-[13px] font-bold text-[#18181B]">Duyệt Người Dùng</span>
+                  <span className="text-xs text-[#71717A]">Xác thực KYC &amp; Role</span>
                 </button>
               </div>
             </section>
@@ -504,7 +569,7 @@ export default function AdminDashboard() {
                         </div>
                         <div className="text-right">
                           <span className="text-[10px] text-[#71717A] block">Lượt đặt giá</span>
-                          <span className="font-semibold text-[#18181B]">{auc.totalBids} bids</span>
+                          <span className="font-semibold text-[#18181B]">{auc.totalBids} lượt đặt giá</span>
                         </div>
                       </div>
                     </div>

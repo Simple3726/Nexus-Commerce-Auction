@@ -6,6 +6,7 @@ import { getUserProfile, getStoredAuthUser, getValidAvatar } from '../../api/use
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { getAccessToken } from '../../api/client'
 import { NotificationBell } from '../notifications/NotificationBell'
+import { useChat } from '../../context/ChatContext'
 
 const NAVIGATION_TABS = [
   { id: 'dashboard', label: 'Tổng quan', iconType: 'dashboard' },
@@ -60,6 +61,30 @@ const SELLER_TAB_ROUTES = {
   wallet: '/seller/wallet',
 }
 
+const SELLER_TAB_PREFETCHERS = {
+  dashboard: () => import('../../pages/seller/SellerDashboardPage'),
+  products: () => import('../../pages/seller/SellerProductsPage'),
+  inventory: () => import('../../pages/seller/SellerInventoryPage'),
+  categories: () => import('../../pages/seller/SellerCategoriesPage'),
+  orders: () => import('../../pages/seller/SellerOrdersPage'),
+  auctions: () => import('../../pages/seller/SellerAuctionsPage'),
+  promotions: () => import('../../pages/seller/SellerPromotionManagementPage'),
+  wallet: () => import('../../pages/seller/SellerWalletPage'),
+}
+
+const prefetchedSellerTabs = new Set()
+
+function prefetchSellerTab(tabId) {
+  if (import.meta.env?.MODE === 'test') return
+  if (!tabId || prefetchedSellerTabs.has(tabId)) return
+  const loader = SELLER_TAB_PREFETCHERS[tabId]
+  if (!loader) return
+  prefetchedSellerTabs.add(tabId)
+  loader().catch(() => {
+    prefetchedSellerTabs.delete(tabId)
+  })
+}
+
 function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const [currentTab, setCurrentTab] = useState(activeTab)
   const [searchQuery, setSearchQuery] = useState('')
@@ -71,6 +96,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const navRef = useRef(null)
   const dropdownRef = useRef(null)
   const hasFetchedProfileRef = useRef(false)
+  const { openInbox, totalUnread: chatUnreadCount } = useChat()
 
   const currentUser = syncedUser || getStoredAuthUser()
 
@@ -145,6 +171,28 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
     window.addEventListener('resize', updateGlider)
     return () => {
       window.removeEventListener('resize', updateGlider)
+    }
+  }, [resolvedTab])
+
+  // Prefetch sibling seller tab chunks during browser idle time so first tab switch is instant
+  useEffect(() => {
+    if (typeof window === 'undefined' || import.meta.env?.MODE === 'test') return undefined
+    let cancelled = false
+    const schedule = window.requestIdleCallback || ((cb) => window.setTimeout(cb, 800))
+    const cancelSchedule = window.cancelIdleCallback || window.clearTimeout
+    const handle = schedule(() => {
+      if (cancelled) return
+      NAVIGATION_TABS.forEach((tab, index) => {
+        if (tab.id !== resolvedTab) {
+          window.setTimeout(() => {
+            if (!cancelled) prefetchSellerTab(tab.id)
+          }, index * 120)
+        }
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelSchedule(handle)
     }
   }, [resolvedTab])
 
@@ -258,9 +306,14 @@ const handleLogout = async () => {
               className="relative p-2 text-[#434343] hover:text-[#222222] hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition cursor-pointer"
               title="Hỗ trợ & Tin nhắn"
               type="button"
+              onClick={() => openInbox({ role: 'SELLER' })}
             >
               <Icon name="chat" className="size-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full ring-2 ring-[#FAF9F5]"></span>
+              {chatUnreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#d0011b] text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-[#FAF9F5]">
+                  {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                </span>
+              )}
             </button>
 
             <div className="h-6 w-[1px] bg-[#E5E2DA] mx-1"></div>
@@ -397,6 +450,8 @@ const handleLogout = async () => {
                   key={item.id}
                   ref={(el) => (tabsRef.current[item.id] = el)}
                   onClick={(e) => handleTabClick(item.id, e)}
+                  onMouseEnter={() => prefetchSellerTab(item.id)}
+                  onFocus={() => prefetchSellerTab(item.id)}
                   type="button"
                   className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
                     isActive

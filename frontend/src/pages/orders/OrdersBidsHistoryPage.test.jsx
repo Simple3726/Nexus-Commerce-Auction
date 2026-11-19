@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OrdersBidsHistoryPage } from './OrdersBidsHistoryPage';
 import * as ordersApi from '../../api/orders';
+import * as auctionApi from '../../api/auction';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
   CatalogHeader: () => <header data-testid="catalog-header">Header</header>,
@@ -134,19 +135,40 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
     expect(window.nexusNavigate).toHaveBeenCalledWith('/cart');
   });
 
-  it('displays 7-day policy badge and allows opening review and refund modals', async () => {
-    const recentOrder = {
+  it('hides review button for non-delivered orders and allows opening review modal for DELIVERED orders', async () => {
+    const nonDeliveredOrder = {
       ...mockOrders[0],
+      status: 'PROCESSING',
       createdAt: new Date().toISOString(),
       isWithin7Days: true,
       daysRemaining: 7,
     };
-    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([recentOrder]);
+    const deliveredOrder = {
+      ...mockOrders[0],
+      id: 'order-uuid-delivered',
+      orderNumber: 'ORD-2026-0099',
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
+      createdAt: new Date().toISOString(),
+      isWithin7Days: true,
+      daysRemaining: 7,
+    };
+    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([nonDeliveredOrder]);
 
-    render(<OrdersBidsHistoryPage />);
+    const { unmount } = render(<OrdersBidsHistoryPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/Đổi trả 7 ngày/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Xem chi tiết/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /^Đánh giá$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đổi trả \/ Hoàn tiền/i })).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([deliveredOrder]);
+    render(<OrdersBidsHistoryPage />);
+
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: /Đánh giá/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Đổi trả \/ Hoàn tiền/i })).toBeInTheDocument();
     });
@@ -208,6 +230,39 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
         'Tôi muốn thay đổi thông tin nhận hàng'
       );
     });
+  });
+
+  it('switches to personal bid history tab, calls getMyBids, and navigates to auction room', async () => {
+    const getMyBidsSpy = vi.spyOn(auctionApi, 'getMyBids').mockResolvedValue({
+      items: [
+        {
+          id: 'my-bid-1',
+          auctionId: 'auc-99',
+          amount: 45000000,
+          currentPrice: 45000000,
+          status: 'WINNING',
+          isWinning: true,
+          placedAt: '2026-11-11T09:00:00Z',
+          productName: 'Rolex Submariner Vintage',
+        },
+      ],
+      page: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+    });
+
+    render(<OrdersBidsHistoryPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lịch sử đặt giá' }));
+
+    await waitFor(() => {
+      expect(getMyBidsSpy).toHaveBeenCalledWith({ status: undefined, page: 0, size: 10 });
+      expect(screen.getByText('Rolex Submariner Vintage')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Vào phòng đấu giá/i }));
+    expect(window.nexusNavigate).toHaveBeenCalledWith('/auctions/auc-99');
   });
 });
 

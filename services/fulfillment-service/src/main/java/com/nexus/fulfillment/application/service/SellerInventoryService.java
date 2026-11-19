@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import com.nexus.fulfillment.infrastructure.client.CatalogInternalClient;
 import java.util.*;
 
 @Slf4j
@@ -20,6 +21,7 @@ import java.util.*;
 public class SellerInventoryService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final CatalogInternalClient catalogInternalClient;
 
     @Transactional(readOnly = true)
     public PagedResponse<SellerInventoryItemDto> getSellerInventory(
@@ -203,16 +205,8 @@ public class SellerInventoryService {
             """, targetStock, sellerId, skuId, warehouseId);
         }
 
-        // 4. Sync catalog_svc.product_variants.stock_quantity
-        try {
-            jdbcTemplate.update("""
-                UPDATE catalog_svc.product_variants
-                SET stock_quantity = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-            """, targetStock, skuId);
-        } catch (Exception e) {
-            log.warn("Could not sync stock_quantity for SKU [{}] in catalog_svc: {}", skuId, e.getMessage());
-        }
+        // 4. Sync catalog_svc stock_quantity via internal API (decoupled)
+        catalogInternalClient.updateStock(skuId, targetStock);
 
         int delta = targetStock - previousStock;
         String movementType = resolveMovementType(reason, delta);
@@ -343,13 +337,8 @@ public class SellerInventoryService {
                 SET quantity_on_hand = ?, seller_id = ?, updated_at = CURRENT_TIMESTAMP
             """, skuId, warehouseId, newQty, sellerId, threshold, newQty, sellerId);
 
-            try {
-                jdbcTemplate.update("""
-                    UPDATE catalog_svc.product_variants
-                    SET stock_quantity = ?, updated_at = CURRENT_TIMESTAMP
-                    WHERE id = ?
-                """, newQty, skuId);
-            } catch (Exception ignored) {}
+            // Sync catalog stock_quantity via internal API (decoupled)
+            catalogInternalClient.updateStock(skuId, newQty);
 
             String movementType = resolveMovementType(reason, effectiveDelta);
             String idempKey = "BATCH:" + skuId + ":" + UUID.randomUUID();
@@ -508,7 +497,7 @@ public class SellerInventoryService {
 
     private UUID resolveActiveWarehouseId() {
         List<UUID> ids = jdbcTemplate.queryForList(
-                "SELECT warehouse_id FROM fulfillment_svc.warehouse WHERE status = 'ACTIVE' LIMIT 1",
+                "SELECT warehouse_id FROM fulfillment_svc.warehouse WHERE status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1",
                 UUID.class
         );
         if (!ids.isEmpty()) {
@@ -517,7 +506,7 @@ public class SellerInventoryService {
         UUID defaultId = UUID.randomUUID();
         jdbcTemplate.update("""
             INSERT INTO fulfillment_svc.warehouse (warehouse_id, warehouse_code, warehouse_name, status, created_at, updated_at)
-            VALUES (?, 'DEFAULT-WH', 'Default Fulfillment Warehouse', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            VALUES (?, 'WH_001', 'Nexus Main Warehouse', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             ON CONFLICT (warehouse_code) DO NOTHING
         """, defaultId);
         return defaultId;

@@ -59,11 +59,17 @@ export default function CreateAuctionModal({
     setIsUploadingImage(true)
     try {
       const uploaded = await uploadProductImages([file])
-      if (Array.isArray(uploaded) && uploaded[0]?.url) {
-        setFormData((prev) => ({ ...prev, image: uploaded[0].url }))
+      const first = Array.isArray(uploaded) ? uploaded[0] : null
+      if (first?.url && !first.isLocalFallback && !first.url.startsWith('blob:') && !first.url.startsWith('data:')) {
+        setFormData((prev) => ({ ...prev, image: first.url }))
+      } else {
+        setFormData((prev) => ({ ...prev, image: '' }))
+        setImageFileName('')
       }
     } catch (err) {
       console.warn('Media upload notice:', err)
+      setFormData((prev) => ({ ...prev, image: '' }))
+      setImageFileName('')
     } finally {
       setIsUploadingImage(false)
     }

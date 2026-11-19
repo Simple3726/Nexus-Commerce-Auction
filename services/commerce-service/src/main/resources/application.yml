@@ -1,5 +1,6 @@
 server:
   port: 8083
+  max-http-request-header-size: 64KB
 
 spring:
   application:
@@ -21,23 +22,26 @@ spring:
     username: ${COMMERCE_DB_USER:${DB_USER:${DB_USERNAME:commerce_app}}}
     password: ${COMMERCE_DB_PASSWORD:${DB_PASSWORD:local_commerce_pw}}
     hikari:
-      maximum-pool-size: ${COMMERCE_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:3}}
-      minimum-idle: ${COMMERCE_DB_MIN_IDLE:${DB_MIN_IDLE:1}}
+      # Tăng pool size để xử lý đồng thời nhiều request đơn hàng
+      maximum-pool-size: ${COMMERCE_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:10}}
+      minimum-idle: ${COMMERCE_DB_MIN_IDLE:${DB_MIN_IDLE:3}}
       idle-timeout: ${DB_IDLE_TIMEOUT:60000}
       max-lifetime: ${DB_MAX_LIFETIME:600000}
-      connection-timeout: ${DB_CONNECTION_TIMEOUT:50000}
+      # Giảm connection-timeout xuống để fail nhanh thay vì chờ 50 giây
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:10000}
       data-source-properties:
         prepareThreshold: 0
 
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
     open-in-view: false
     show-sql: false
     properties:
       hibernate:
         format_sql: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
+        default_batch_fetch_size: 50
 
   flyway:
     enabled: true
@@ -56,6 +60,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: ${REDIS_TIMEOUT:1500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:1000ms}
 
 vnpay:
   tmn-code: ${VNPAY_TMN_CODE:BJH2AY8O}
@@ -78,6 +84,8 @@ nexus:
   internal:
     token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
   services:
+    user:
+      url: ${USER_SERVICE_URL:http://localhost:8081}
     notification:
       url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
     fulfillment:
@@ -110,3 +118,14 @@ management:
     health:
       probes:
         enabled: true
+
+storage:
+  s3:
+    bucket-name: ${S3_BUCKET:nexus-product-images}
+    region: ${S3_REGION:ap-southeast-1}
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    access-key: ${S3_ACCESS_KEY:minioadmin}
+    secret-key: ${S3_SECRET_KEY:minioadmin}
+    path-style-access: ${S3_PATH_STYLE:true}
+    auto-create-bucket: ${S3_AUTO_CREATE_BUCKET:true}
+    public-base-url: ${S3_PUBLIC_BASE_URL:}

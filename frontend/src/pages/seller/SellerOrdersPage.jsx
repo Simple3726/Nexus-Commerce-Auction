@@ -1,13 +1,23 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import SellerHeader from '../../components/layout/SellerHeader';
 import SellerFooter from '../../components/layout/SellerFooter';
 import { OrdersSummaryHero } from '../../components/seller/orders/OrdersSummaryHero';
 import { OrdersFilterToolbar } from '../../components/seller/orders/OrdersFilterToolbar';
 import { OrdersTable } from '../../components/seller/orders/OrdersTable';
-import { OrderDetailDrawer } from '../../components/seller/orders/OrderDetailDrawer';
-import { PrintShippingLabelModal } from '../../components/seller/orders/PrintShippingLabelModal';
 import { navigate } from '../../utils/navigation';
-import { fetchSellerOrders, updateSellerOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders';
+import { fetchAllSellerOrders, updateSellerOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders';
+
+const OrderDetailDrawer = lazy(() =>
+  import('../../components/seller/orders/OrderDetailDrawer').then((m) => ({
+    default: m.OrderDetailDrawer,
+  }))
+);
+
+const PrintShippingLabelModal = lazy(() =>
+  import('../../components/seller/orders/PrintShippingLabelModal').then((m) => ({
+    default: m.PrintShippingLabelModal,
+  }))
+);
 
 function calculateSellerOrderStats(orders = []) {
   const totalOrders = orders.length;
@@ -111,6 +121,7 @@ function normalizeSellerOrder(raw) {
       : (raw.placedAt || 'Vừa xong'),
     type: raw.source === 'AUCTION' ? 'AUCTION_WIN' : 'RETAIL_BUY',
     typeLabel: raw.source === 'AUCTION' ? 'Đấu giá thắng' : 'Mua trực tiếp',
+    paymentMethod: String(raw.paymentMethod || raw.payment_method || 'COD').toUpperCase(),
     status: sellerStatus,
     statusLabel: raw.statusLabel || ORDER_STATUS_LABELS_VI[sellerStatus] || sellerStatus,
     statusColor: sellerStatus === 'PAID' ? 'sky' : sellerStatus === 'CONFIRMED' ? 'blue' : sellerStatus === 'PROCESSING' ? 'purple' : sellerStatus === 'SHIPPED' ? 'amber' : sellerStatus === 'DELIVERED' ? 'emerald' : 'rose',
@@ -153,19 +164,35 @@ function normalizeSellerOrder(raw) {
 
 export function SellerOrdersPage({ initialOrders } = {}) {
   const [orders, setOrders] = useState(() => (Array.isArray(initialOrders) ? initialOrders : []));
+  const [isLoading, setIsLoading] = useState(() => !Array.isArray(initialOrders));
   const [stats, setStats] = useState(() =>
     calculateSellerOrderStats(Array.isArray(initialOrders) ? initialOrders : [])
   );
 
+  // Modals & Drawer state
+  const [drawerOrder, setDrawerOrder] = useState(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [labelOrder, setLabelOrder] = useState(null);
+  const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
+
   const loadOrders = useCallback(async () => {
+    setIsLoading(true);
     try {
-      const data = await fetchSellerOrders();
+      const data = await fetchAllSellerOrders();
       const list = Array.isArray(data) ? data : [];
       const normalized = list.map(normalizeSellerOrder).filter(Boolean);
       setOrders(normalized);
       setStats(calculateSellerOrderStats(normalized));
+
+      // Cập nhật lại drawerOrder nếu đang mở drawer để tránh hiển thị thông tin cũ
+      setDrawerOrder((prev) => {
+        if (!prev) return null;
+        return normalized.find((o) => o.id === prev.id) || prev;
+      });
     } catch (err) {
       console.warn('Cannot fetch seller orders:', err?.message);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
 
@@ -187,12 +214,6 @@ export function SellerOrdersPage({ initialOrders } = {}) {
 
   // Multi-select state
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
-
-  // Modals & Drawer state
-  const [drawerOrder, setDrawerOrder] = useState(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [labelOrder, setLabelOrder] = useState(null);
-  const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
 
   // Toast notification state
   const [toastMessage, setToastMessage] = useState(null);
@@ -327,11 +348,22 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   };
 
   return (
-    <div className="bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col font-sans">
+    <div className="seller-orders-nimbus bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[110] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#1A1A1A] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Chuyển đến nội dung chính
+      </a>
+
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1A1A1A] text-white px-4 py-2.5 rounded-lg shadow-lg text-xs flex items-center gap-2 border border-neutral-800 transition-all">
-          <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1A1A1A] text-white px-4 py-2.5 rounded-lg shadow-lg text-xs flex items-center gap-2 border border-neutral-800 transition-all"
+        >
+          <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
           <span className="font-medium">{toastMessage}</span>
         </div>
       )}
@@ -350,7 +382,11 @@ export function SellerOrdersPage({ initialOrders } = {}) {
       />
 
       {/* Main Content Workspace Canvas */}
-      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      <main
+        id="main-content"
+        aria-label="Quản lý đơn hàng"
+        className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5"
+      >
         {/* 1. Orders Summary & KPI Hero Module */}
         <OrdersSummaryHero
           stats={stats}
@@ -377,6 +413,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         {/* 3. Orders Master Table & Action Pipeline */}
         <OrdersTable
           orders={filteredOrders}
+          isLoading={isLoading}
           selectedOrderIds={selectedOrderIds}
           onSelectOrder={handleSelectOrder}
           onSelectAll={handleSelectAll}
@@ -389,21 +426,29 @@ export function SellerOrdersPage({ initialOrders } = {}) {
       </main>
 
       {/* Slide-over Order Detail Drawer */}
-      <OrderDetailDrawer
-        order={drawerOrder}
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        onConfirmOrder={handleConfirmOrder}
-        onPrintLabel={handleOpenPrintLabel}
-        onStatusChanged={loadOrders}
-      />
+      {isDrawerOpen && (
+        <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Đang tải chi tiết đơn hàng...</div>}>
+          <OrderDetailDrawer
+            order={drawerOrder}
+            isOpen={isDrawerOpen}
+            onClose={() => setIsDrawerOpen(false)}
+            onConfirmOrder={handleConfirmOrder}
+            onPrintLabel={handleOpenPrintLabel}
+            onStatusChanged={loadOrders}
+          />
+        </Suspense>
+      )}
 
       {/* Printable Shipping Label Modal */}
-      <PrintShippingLabelModal
-        order={labelOrder}
-        isOpen={isLabelModalOpen}
-        onClose={() => setIsLabelModalOpen(false)}
-      />
+      {isLabelModalOpen && (
+        <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Đang tải phiếu gửi hàng...</div>}>
+          <PrintShippingLabelModal
+            order={labelOrder}
+            isOpen={isLabelModalOpen}
+            onClose={() => setIsLabelModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Seller Portal Footer */}
       <SellerFooter />

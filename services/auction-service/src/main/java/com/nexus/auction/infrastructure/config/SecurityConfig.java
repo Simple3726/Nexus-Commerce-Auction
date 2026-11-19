@@ -29,17 +29,20 @@ public class SecurityConfig {
                                 "/actuator/prometheus",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
-                                "/swagger-ui.html"
+                                "/swagger-ui.html",
+                                "/ws/auctions/**"
                         ).permitAll()
                         .requestMatchers("/api/v1/admin/auctions/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/seller/**").hasAnyRole("SELLER", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/auctions/*/inquiries/*/answer").hasRole("SELLER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auctions/*/bids").hasRole("BUYER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me/bids").hasRole("BUYER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auctions",
                                 "/api/v1/auctions/*",
                                 "/api/v1/auctions/*/bids",
-                                "/api/v1/auctions/*/settlement"
+                                "/api/v1/auctions/*/settlement",
+                                "/api/v1/auctions/*/inquiries"
                         ).permitAll()
                         .requestMatchers("/api/v1/auctions/**").authenticated()
                         .anyRequest().denyAll())

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { submitProductReview } from '../../api/orders';
+import { canBuyerReviewOrder, submitProductReview } from '../../api/orders';
 import { Button, Badge } from '../ui';
 
 const RATING_DESCRIPTIONS = {
@@ -63,6 +63,10 @@ export const ProductReviewModal = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!canBuyerReviewOrder(order)) {
+      setErrorMessage('Chỉ có thể viết đánh giá sau khi đơn hàng đã giao thành công.');
+      return;
+    }
     if (!comment.trim() && selectedTags.length === 0) {
       setErrorMessage('Vui lòng nhập nhận xét hoặc chọn ít nhất 1 đặc điểm nổi bật.');
       return;
@@ -74,11 +78,13 @@ export const ProductReviewModal = ({
     try {
       const payload = {
         orderId: order.id || order.orderNumber,
+        orderItemId: activeProduct?.orderItemId || activeProduct?.id,
         productId: activeProduct?.productId,
         productName: activeProduct?.title,
         rating,
         tags: selectedTags,
         comment: comment.trim(),
+        imageUrls: mediaList,
         media: mediaList,
       };
 

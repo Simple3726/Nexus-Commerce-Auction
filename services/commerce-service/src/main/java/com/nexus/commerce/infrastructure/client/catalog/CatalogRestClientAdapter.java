@@ -1,5 +1,6 @@
 package com.nexus.commerce.infrastructure.client.catalog;
 
+import com.nexus.commerce.application.port.out.CatalogCategorySnapshot;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CatalogPropertyDetails;
 import com.nexus.commerce.application.port.out.CatalogVariantDetails;
@@ -119,6 +120,17 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         }
 
         try {
+            ApiResponse<CatalogProductDto> productResp = null;
+            try {
+                productResp = catalogRestClient.get()
+                        .uri("/api/v1/products/{productId}", productId)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<>() {});
+            } catch (Exception ex) {
+                log.warn("Failed to fetch product {} in getVariantDetailsById: {}", productId, ex.getMessage());
+            }
+            final CatalogProductDto product = productResp != null && productResp.success() ? productResp.data() : null;
+
             ApiResponse<List<CatalogVariantDto>> variantsResponse = catalogRestClient.get()
                     .uri("/api/v1/products/{productId}/variants", productId)
                     .retrieve()
@@ -133,13 +145,13 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                     .map(v -> new CatalogVariantDetails(
                             productId,
                             v.id(),
-                            null,
+                            product != null ? product.sellerId() : null,
                             v.sku(),
                             v.price(),
                             "VND",
-                            "ACTIVE",
+                            product != null && product.status() != null ? product.status() : "ACTIVE",
                             v.status(),
-                            null,
+                            product != null ? product.name() : null,
                             v.variantName()
                     ));
 
@@ -149,33 +161,40 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
 
             // Fallback for simple products or when skuId equals productId or variant list is empty
             if (variants.isEmpty() || skuId.equals(productId)) {
-                try {
-                    ApiResponse<CatalogProductDto> productResp = catalogRestClient.get()
-                            .uri("/api/v1/products/{productId}", productId)
-                            .retrieve()
-                            .body(new ParameterizedTypeReference<>() {});
-                    CatalogProductDto p = productResp != null && productResp.success() ? productResp.data() : null;
-                    if (p != null) {
-                        return Optional.of(new CatalogVariantDetails(
-                                productId,
-                                productId,
-                                p.sellerId(),
-                                "SKU-" + productId.toString().substring(0, 8).toUpperCase(),
-                                p.displayPrice() != null ? p.displayPrice() : java.math.BigDecimal.ZERO,
-                                "VND",
-                                p.status() != null ? p.status() : "ACTIVE",
-                                "ACTIVE",
-                                p.name(),
-                                "Standard"
-                        ));
+                CatalogProductDto fallbackProduct = product;
+                if (fallbackProduct == null) {
+                    try {
+                        ApiResponse<CatalogProductDto> fallbackResp = catalogRestClient.get()
+                                .uri("/api/v1/products/{productId}", productId)
+                                .retrieve()
+                                .body(new ParameterizedTypeReference<>() {});
+                        fallbackProduct = fallbackResp != null && fallbackResp.success() ? fallbackResp.data() : null;
+                    } catch (Exception ex) {
+                        log.warn("Failed to fetch product for variant fallback: {}", ex.getMessage());
                     }
-                } catch (Exception ex) {
-                    log.warn("Failed to fetch product for variant fallback: {}", ex.getMessage());
+                }
+                if (fallbackProduct != null) {
+                    return Optional.of(new CatalogVariantDetails(
+                            productId,
+                            productId,
+                            fallbackProduct.sellerId(),
+                            "SKU-" + productId.toString().substring(0, 8).toUpperCase(),
+                            fallbackProduct.displayPrice() != null ? fallbackProduct.displayPrice() : java.math.BigDecimal.ZERO,
+                            "VND",
+                            fallbackProduct.status() != null ? fallbackProduct.status() : "ACTIVE",
+                            "ACTIVE",
+                            fallbackProduct.name(),
+                            "Standard"
+                    ));
                 }
             }
 
             return Optional.empty();
         } catch (RestClientResponseException ex) {
+            if (HttpStatus.NOT_FOUND.value() == ex.getStatusCode().value()) {
+                log.info("Catalog product {} or variant {} not found (404), returning empty", productId, skuId);
+                return Optional.empty();
+            }
             log.warn("Catalog service returned error while fetching variant by id: status={}", ex.getStatusCode());
             throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
         } catch (RestClientException ex) {
@@ -223,7 +242,8 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         } catch (BusinessException ex) {
             throw ex;
         } catch (RestClientResponseException ex) {
-            if (HttpStatus.NOT_FOUND.value() == ex.getStatusCode().value()) {
+            if (HttpStatus.NOT_FOUND.value() == ex.getStatusCode().value()
+                    || HttpStatus.BAD_REQUEST.value() == ex.getStatusCode().value()) {
                 throw new BusinessException(CommerceErrorCode.RE_PROPERTY_NOT_FOUND);
             }
             log.warn("Catalog service returned error while fetching property {}: status={}", trimmedId, ex.getStatusCode());
@@ -232,5 +252,43 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
             log.warn("Catalog service is unavailable while fetching property {}: {}", trimmedId, ex.getMessage());
             throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
         }
+    }
+
+    @Override
+    public Optional<CatalogCategorySnapshot> getProductCategory(UUID productId) {
+        if (productId == null) {
+            return Optional.empty();
+        }
+        try {
+            ApiResponse<CatalogProductDto> productResp = catalogRestClient.get()
+                    .uri("/api/v1/products/{productId}", productId)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            CatalogProductDto product = productResp != null && productResp.success() ? productResp.data() : null;
+            if (product == null || product.categoryId() == null) {
+                return Optional.empty();
+            }
+            UUID categoryId = product.categoryId();
+            String categoryName = null;
+            try {
+                ApiResponse<CatalogCategoryDto> catResp = catalogRestClient.get()
+                        .uri("/api/v1/categories/{id}", categoryId)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<>() {});
+                if (catResp != null && catResp.success() && catResp.data() != null) {
+                    categoryName = catResp.data().name();
+                }
+            } catch (Exception ex) {
+                log.debug("Could not resolve category name for {}: {}", categoryId, ex.getMessage());
+            }
+            return Optional.of(new CatalogCategorySnapshot(categoryId, categoryName));
+        } catch (Exception ex) {
+            log.debug("Could not resolve category for product {}: {}", productId, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    private record CatalogCategoryDto(UUID id, String name) {
     }
 }

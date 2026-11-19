@@ -1,19 +1,67 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect, useRef, lazy, Suspense, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import AdminProductTable from '../../components/admin/products/AdminProductTable'
-import ProductDetailModal from '../../components/admin/products/ProductDetailModal'
-import CreateProductModal from '../../components/admin/products/CreateProductModal'
 import DeleteProductModal from '../../components/admin/products/DeleteProductModal'
 import { request } from '../../api/client'
-import { Badge } from '../../components/ui/badge'
-import { Button } from '../../components/ui/button'
+import { Badge, Button, Input, Select } from '../../components/ui'
+
+const ProductDetailModal = lazy(() => import('../../components/admin/products/ProductDetailModal'))
+const CreateProductModal = lazy(() => import('../../components/admin/products/CreateProductModal'))
 
 const STATUS_DISPLAY = {
   active: 'ĐANG BÁN',
   draft: 'BẢN NHÁP',
   pending: 'CHỜ DUYỆT',
   inactive: 'TẠM NGƯNG',
+}
+
+const DEFAULT_CATEGORIES = [
+  { value: 'Điện tử', label: 'Điện tử & Công nghệ' },
+  { value: 'Đồng hồ', label: 'Đồng hồ cao cấp' },
+  { value: 'Sưu tầm', label: 'Đồ sưu tầm' },
+  { value: 'Thời trang', label: 'Thời trang & Đồ da' },
+  { value: 'Phụ kiện', label: 'Máy tính & Phụ kiện' },
+]
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'Tất cả trạng thái' },
+  { value: 'active', label: 'Đang bán' },
+  { value: 'draft', label: 'Chờ duyệt / Bản nháp' },
+  { value: 'inactive', label: 'Tạm ngưng / Khóa' },
+]
+
+const TYPE_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'Tất cả hình thức' },
+  { value: 'fixed', label: 'Giá cố định' },
+  { value: 'auction', label: 'Lô đấu giá' },
+]
+
+function readFiltersFromUrl() {
+  if (typeof window === 'undefined') {
+    return { status: 'ALL', type: 'ALL', category: 'ALL', search: '' }
+  }
+  const params = new URLSearchParams(window.location.search)
+  const rawStatus = (params.get('status') || '').toLowerCase()
+  const rawType = (params.get('type') || '').toLowerCase()
+  const rawCategory = params.get('category') || 'ALL'
+  const rawSearch = params.get('q') || ''
+
+  let status = 'ALL'
+  if (rawStatus === 'draft' || rawStatus === 'pending') status = 'draft'
+  else if (rawStatus === 'active') status = 'active'
+  else if (rawStatus === 'inactive') status = 'inactive'
+
+  let type = 'ALL'
+  if (rawType === 'fixed') type = 'fixed'
+  else if (rawType === 'auction') type = 'auction'
+
+  return {
+    status,
+    type,
+    category: rawCategory,
+    search: rawSearch,
+  }
 }
 
 function normalizeAdminProduct(p) {
@@ -57,6 +105,7 @@ function normalizeAdminProduct(p) {
 
 export default function AdminProductManagementPage() {
   const [products, setProducts] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
 
   const metrics = useMemo(() => {
     const totalCount = products.length
@@ -101,19 +150,40 @@ export default function AdminProductManagementPage() {
 
   useEffect(() => {
     let isMounted = true
+    const extractItems = (res) =>
+      res?.data?.items ||
+      res?.items ||
+      (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+
     const loadProducts = async () => {
+      if (isMounted) setIsLoading(true)
       try {
-        const res = await request('/products?limit=100')
-        const items =
-          res?.data?.items ||
-          res?.items ||
-          (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
-        if (isMounted && Array.isArray(items)) {
-          const normalized = items.map(normalizeAdminProduct)
-          setProducts(normalized)
+        const firstRes = await request('/products?limit=100&page=1')
+        const firstItems = extractItems(firstRes)
+        const pagination = firstRes?.data?.pagination || firstRes?.pagination
+        const totalPages = Number(pagination?.total_pages || 1)
+
+        let allItems = Array.isArray(firstItems) ? [...firstItems] : []
+        if (totalPages > 1) {
+          const restPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2)
+          const restResponses = await Promise.all(
+            restPages.map((p) => request(`/products?limit=100&page=${p}`).catch(() => null))
+          )
+          for (const res of restResponses) {
+            const pageItems = extractItems(res)
+            if (Array.isArray(pageItems)) {
+              allItems = allItems.concat(pageItems)
+            }
+          }
+        }
+
+        if (isMounted) {
+          setProducts(allItems.map(normalizeAdminProduct))
         }
       } catch (err) {
         console.warn('Could not load products from backend:', err?.message || err)
+      } finally {
+        if (isMounted) setIsLoading(false)
       }
     }
 
@@ -132,12 +202,48 @@ export default function AdminProductManagementPage() {
     }
   }, [])
 
-  const [searchQuery, setSearchQuery] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('ALL')
-  const [statusFilter, setStatusFilter] = useState('ALL')
-  const [typeFilter, setTypeFilter] = useState('ALL')
+  const initialUrlFilters = readFiltersFromUrl()
+  const [searchQuery, setSearchQuery] = useState(initialUrlFilters.search)
+  const [categoryFilter, setCategoryFilter] = useState(initialUrlFilters.category)
+  const [statusFilter, setStatusFilter] = useState(initialUrlFilters.status)
+  const [typeFilter, setTypeFilter] = useState(initialUrlFilters.type)
   const [selectedIds, setSelectedIds] = useState([])
+  const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
+
+  const syncFiltersFromUrl = useCallback(() => {
+    const next = readFiltersFromUrl()
+    setStatusFilter(next.status)
+    setTypeFilter(next.type)
+    setCategoryFilter(next.category)
+    setSearchQuery(next.search)
+    setCurrentPage(1)
+  }, [])
+
+  useEffect(() => {
+    window.addEventListener('popstate', syncFiltersFromUrl)
+    return () => window.removeEventListener('popstate', syncFiltersFromUrl)
+  }, [syncFiltersFromUrl])
+
+  const activeNavId =
+    statusFilter === 'draft'
+      ? 'products_draft'
+      : typeFilter === 'fixed'
+      ? 'products_fixed'
+      : 'products'
+
+  const categoryFilterOptions = useMemo(() => {
+    const optionMap = new Map(DEFAULT_CATEGORIES.map((c) => [c.value, c]))
+    products.forEach((p) => {
+      if (p.category && p.category !== 'Danh mục gian hàng' && !optionMap.has(p.category)) {
+        optionMap.set(p.category, { value: p.category, label: p.category })
+      }
+    })
+    return [
+      { value: 'ALL', label: 'Tất cả danh mục' },
+      ...Array.from(optionMap.values()),
+    ]
+  }, [products])
 
   const [selectedProductForDetail, setSelectedProductForDetail] = useState(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
@@ -188,7 +294,7 @@ export default function AdminProductManagementPage() {
 
       if (statusFilter !== 'ALL') {
         if (statusFilter === 'active' && item.status !== 'active') return false
-        if (statusFilter === 'draft' && item.status !== 'draft') return false
+        if (statusFilter === 'draft' && item.status !== 'draft' && item.status !== 'pending') return false
         if (statusFilter === 'inactive' && item.status !== 'inactive') return false
       }
 
@@ -199,6 +305,23 @@ export default function AdminProductManagementPage() {
       return true
     })
   }, [products, searchQuery, categoryFilter, statusFilter, typeFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / rowsPerPage))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+  const paginatedProducts = useMemo(() => {
+    const start = (safeCurrentPage - 1) * rowsPerPage
+    return filteredProducts.slice(start, start + rowsPerPage)
+  }, [filteredProducts, safeCurrentPage, rowsPerPage])
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) setCurrentPage(1)
+    })
+    return () => {
+      active = false
+    }
+  }, [searchQuery, categoryFilter, statusFilter, typeFilter, rowsPerPage])
 
   const handleToggleSelectAll = () => {
     if (selectedIds.length === filteredProducts.length) {
@@ -224,60 +347,141 @@ export default function AdminProductManagementPage() {
     setIsCreateModalOpen(true)
   }
 
-  const handleToggleSuspend = (product) => {
+  const handleToggleSuspend = async (product) => {
+    if (!product?.id) return
     const isNowInactive = product.status === 'active' || product.status === 'draft'
     const newStatus = isNowInactive ? 'inactive' : 'active'
     const newStatusLabel = isNowInactive ? 'TẠM NGƯNG' : 'ĐANG BÁN'
 
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === product.id
-          ? { ...p, status: newStatus, statusLabel: newStatusLabel }
-          : p
-      )
-    )
-
-    showToast(
-      isNowInactive
-        ? `Đã tạm ngưng hiển thị mã ${product.sku} để rà soát danh mục`
-        : `Đã kích hoạt mở bán lại sản phẩm ${product.sku}`,
-      isNowInactive ? 'block' : 'check_circle'
-    )
-  }
-
-  const handleAuditProduct = (product) => {
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === product.id
-          ? {
-            ...p,
-            status: 'active',
-            statusLabel: 'ĐANG BÁN',
-            statusNotice: null,
+    try {
+      if (isNowInactive) {
+        await request(`/admin/products/${product.id}/hide`, {
+          method: 'POST',
+          body: JSON.stringify({
+            reason: 'Tạm ngưng hiển thị bởi Quản trị viên để rà soát danh mục',
+          }),
+        })
+      } else {
+        try {
+          await request(`/admin/products/${product.id}/unhide`, {
+            method: 'POST',
+            body: JSON.stringify({
+              reason: 'Kích hoạt mở bán lại sản phẩm bởi Quản trị viên',
+            }),
+          })
+        } catch (unhideErr) {
+          if (unhideErr?.status === 409) {
+            await request(`/products/${product.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status: 'ACTIVE' }),
+            })
+          } else {
+            throw unhideErr
           }
-          : p
+        }
+      }
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id
+            ? { ...p, status: newStatus, statusLabel: newStatusLabel }
+            : p
+        )
       )
-    )
-    showToast(`Đã thẩm định và phê duyệt sản phẩm ${product.sku}`, 'verified_user')
+
+      showToast(
+        isNowInactive
+          ? `Đã tạm ngưng hiển thị mã ${product.sku} để rà soát danh mục`
+          : `Đã kích hoạt mở bán lại sản phẩm ${product.sku}`,
+        isNowInactive ? 'block' : 'check_circle'
+      )
+    } catch (err) {
+      showToast(
+        `Không thể cập nhật trạng thái sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
   }
 
-  const handleSaveProduct = (savedProduct, isEdit) => {
-    setProducts((prev) => {
-      if (isEdit) {
-        return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+  const handleAuditProduct = async (product) => {
+    if (!product?.id) return
+    try {
+      try {
+        await request(`/admin/products/${product.id}/unhide`, {
+          method: 'POST',
+          body: JSON.stringify({
+            reason: 'Đã thẩm định và phê duyệt sản phẩm bởi Quản trị viên',
+          }),
+        })
+      } catch (unhideErr) {
+        if (unhideErr?.status === 409) {
+          await request(`/products/${product.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'ACTIVE' }),
+          })
+        } else {
+          throw unhideErr
+        }
       }
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('nexus_admin_products_updated'))
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id
+            ? {
+                ...p,
+                status: 'active',
+                statusLabel: 'ĐANG BÁN',
+                statusNotice: null,
+              }
+            : p
+        )
+      )
+      showToast(`Đã thẩm định và phê duyệt sản phẩm ${product.sku}`, 'verified_user')
+    } catch (err) {
+      showToast(
+        `Không thể phê duyệt sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
+  }
+
+  const handleSaveProduct = async (savedProduct, isEdit) => {
+    try {
+      if (isEdit && savedProduct?.id) {
+        await request(`/products/${savedProduct.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: savedProduct.title,
+            description: savedProduct.description || '',
+            displayPrice: Number(savedProduct.price) || 0,
+            currency: 'VND',
+            isAuctionEnabled: savedProduct.type === 'auction',
+          }),
+        })
       }
-      return [savedProduct, ...prev]
-    })
-    showToast(
-      isEdit
-        ? `Đã cập nhật thông số sản phẩm "${savedProduct.title}"`
-        : `Đã thêm sản phẩm mới vào danh mục: ${savedProduct.title}`,
-      isEdit ? 'edit' : 'add_circle'
-    )
-    setProductToEdit(null)
+
+      setProducts((prev) => {
+        if (isEdit) {
+          return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p))
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('nexus_admin_products_updated'))
+        }
+        return [savedProduct, ...prev]
+      })
+      showToast(
+        isEdit
+          ? `Đã cập nhật thông số sản phẩm "${savedProduct.title}"`
+          : `Đã thêm sản phẩm mới vào danh mục: ${savedProduct.title}`,
+        isEdit ? 'edit' : 'add_circle'
+      )
+      setProductToEdit(null)
+    } catch (err) {
+      showToast(
+        `Không thể lưu thay đổi sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
   }
 
   const handleDeleteProduct = (product) => {
@@ -285,16 +489,27 @@ export default function AdminProductManagementPage() {
     setIsDeleteModalOpen(true)
   }
 
-  const handleConfirmDelete = (productId) => {
-    setProducts((prev) => {
-      const updated = prev.filter((p) => p.id !== productId)
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('nexus_admin_products_updated'))
-      }
-      return updated
-    })
-    setSelectedIds((prev) => prev.filter((id) => id !== productId))
-    showToast(`Đã xóa vĩnh viễn sản phẩm ${productToDelete?.title || productId} khỏi danh mục`, 'delete')
+  const handleConfirmDelete = async (productId) => {
+    if (!productId) return
+    try {
+      await request(`/products/${productId}`, {
+        method: 'DELETE',
+      })
+      setProducts((prev) => {
+        const updated = prev.filter((p) => p.id !== productId)
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('nexus_admin_products_updated'))
+        }
+        return updated
+      })
+      setSelectedIds((prev) => prev.filter((id) => id !== productId))
+      showToast(`Đã xóa vĩnh viễn sản phẩm ${productToDelete?.title || productId} khỏi danh mục`, 'delete')
+    } catch (err) {
+      showToast(
+        `Không thể xóa sản phẩm: ${err?.message || 'Vui lòng thử lại sau'}`,
+        'error'
+      )
+    }
   }
 
   const handleExportCsv = () => {
@@ -326,16 +541,20 @@ export default function AdminProductManagementPage() {
   }
 
   return (
-    <div className="bg-[#FAF9F5] font-sans text-[#1b1c1a] min-h-screen flex flex-col antialiased">
-      <AdminHeader activeNav="products" />
+    <div
+      className="bg-[#FAF9F5] font-nimbus text-[#1b1c1a] min-h-screen flex flex-col antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
+      <AdminHeader activeNav={activeNavId} />
 
       <div
         id="actionToast"
+        role="status"
         aria-live="polite"
         className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
           }`}
       >
-        <span className="material-symbols-outlined text-[20px] text-emerald-400">
+        <span className="material-symbols-outlined text-[20px] text-emerald-400" aria-hidden="true">
           {toast?.icon || 'check_circle'}
         </span>
         <span className="text-xs font-medium tracking-wide">
@@ -345,13 +564,19 @@ export default function AdminProductManagementPage() {
 
       <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5]">
         <div className="flex flex-col w-full space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <section
+            aria-label="Tiêu đề và tổng quan sản phẩm"
+            className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          >
             <div className="space-y-1">
-              <div className="flex items-baseline gap-2.5 pt-0.5">
-                <h1 className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight">
+              <div className="flex items-baseline gap-2.5 pt-0.5 flex-wrap">
+                <h1
+                  style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+                  className="text-2xl sm:text-[26px] leading-8 font-semibold text-[#222222] tracking-tight"
+                >
                   Quản Lý Sản Phẩm Toàn Sàn
                 </h1>
-                <Badge variant="secondary" className="px-2 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#434343]">
+                <Badge variant="secondary" className="px-2.5 py-0.5 text-[11px] font-medium bg-[#efeeea] text-[#222222]">
                   Danh mục trung tâm
                 </Badge>
               </div>
@@ -361,9 +586,9 @@ export default function AdminProductManagementPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap" aria-live="polite">
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
-                <span className="w-2 h-2 rounded-full bg-[#16a34a]"></span>
+                <span className="w-2 h-2 rounded-full bg-[#16a34a]" aria-hidden="true"></span>
                 <span className="text-[12px] text-[#434343]">Tổng niêm yết:</span>
                 <span className="text-[12px] font-semibold text-[#222222]">
                   {products.length} sản phẩm
@@ -371,22 +596,25 @@ export default function AdminProductManagementPage() {
               </div>
 
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E5E5E0] shadow-xs">
-                <span className="w-2 h-2 rounded-full bg-[#E46E2E] animate-pulse"></span>
+                <span className="w-2 h-2 rounded-full bg-[#E46E2E] animate-pulse" aria-hidden="true"></span>
                 <span className="text-[12px] text-[#434343]">Chờ kiểm duyệt:</span>
-                <span className="text-[12px] font-bold text-[#E46E2E]">
-                  {products.filter((p) => p.status === 'draft' || p.status === 'inactive').length} mặt hàng
+                <span className="text-[12px] font-bold text-[#c25419]">
+                  {products.filter((p) => p.status === 'draft' || p.status === 'pending' || p.status === 'inactive').length} mặt hàng
                 </span>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
+          <section
+            aria-label="Chỉ số danh mục sản phẩm"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+          >
+            <article className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#434343] font-medium">
+                <h2 className="text-xs text-[#434343] font-medium">
                   Tổng Danh Mục Sản Phẩm
-                </span>
-                <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222]">
+                </h2>
+                <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222]" aria-hidden="true">
                   <span className="material-symbols-outlined text-[18px]">
                     inventory_2
                   </span>
@@ -397,8 +625,8 @@ export default function AdminProductManagementPage() {
                   <span className="text-2xl font-bold tracking-tight text-[#222222]">
                     {metrics.totalCatalog.count}
                   </span>
-                  <span className="inline-flex items-center text-[12px] font-medium text-[#16a34a]">
-                    <span className="material-symbols-outlined text-[14px]">
+                  <span className="inline-flex items-center text-[12px] font-medium text-[#15803d]">
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                       arrow_upward
                     </span>
                     {metrics.totalCatalog.growth}
@@ -406,23 +634,23 @@ export default function AdminProductManagementPage() {
                 </div>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-[#434343]">
                   <span>{metrics.totalCatalog.activeCount}</span>
-                  <span className="text-[#434343]/70">{metrics.totalCatalog.subText}</span>
+                  <span className="text-[#525252]">{metrics.totalCatalog.subText}</span>
                 </div>
               </div>
-              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden">
+              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden" role="progressbar" aria-label="Tỷ lệ sản phẩm đang bán" aria-valuenow={parseInt(metrics.totalCatalog.progress, 10) || 0} aria-valuemin={0} aria-valuemax={100}>
                 <div
                   className="bg-[#222222] h-full rounded-full"
                   style={{ width: metrics.totalCatalog.progress }}
                 ></div>
               </div>
-            </div>
+            </article>
 
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
+            <article className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#434343] font-medium">
+                <h2 className="text-xs text-[#434343] font-medium">
                   Sản Phẩm Đấu Giá
-                </span>
-                <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E]">
+                </h2>
+                <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#c25419]" aria-hidden="true">
                   <span className="material-symbols-outlined text-[18px]">
                     gavel
                   </span>
@@ -441,25 +669,25 @@ export default function AdminProductManagementPage() {
                   <span className="text-[#222222] font-semibold">
                     {metrics.liveAuctions.escrowReserve}
                   </span>
-                  <span className="text-[#16a34a] font-medium">
+                  <span className="text-[#15803d] font-medium">
                     {metrics.liveAuctions.validatedRate}
                   </span>
                 </div>
               </div>
-              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden">
+              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden" role="progressbar" aria-label="Tỷ lệ sản phẩm đấu giá" aria-valuenow={parseInt(metrics.liveAuctions.progress, 10) || 0} aria-valuemin={0} aria-valuemax={100}>
                 <div
                   className="bg-[#E46E2E] h-full rounded-full"
                   style={{ width: metrics.liveAuctions.progress }}
                 ></div>
               </div>
-            </div>
+            </article>
 
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
+            <article className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#434343] font-medium">
+                <h2 className="text-xs text-[#434343] font-medium">
                   Niêm Yết Giá Cố Định
-                </span>
-                <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222]">
+                </h2>
+                <span className="w-7 h-7 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#222222]" aria-hidden="true">
                   <span className="material-symbols-outlined text-[18px]">
                     shopping_bag
                   </span>
@@ -476,23 +704,23 @@ export default function AdminProductManagementPage() {
                 </div>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-[#434343]">
                   <span>{metrics.fixedPrice.coverage}</span>
-                  <span className="text-[#434343]/70">{metrics.fixedPrice.syncTime}</span>
+                  <span className="text-[#525252]">{metrics.fixedPrice.syncTime}</span>
                 </div>
               </div>
-              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden">
+              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden" role="progressbar" aria-label="Tỷ lệ sản phẩm giá cố định" aria-valuenow={parseInt(metrics.fixedPrice.progress, 10) || 0} aria-valuemin={0} aria-valuemax={100}>
                 <div
                   className="bg-[#222222] h-full rounded-full"
                   style={{ width: metrics.fixedPrice.progress }}
                 ></div>
               </div>
-            </div>
+            </article>
 
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
+            <article className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E5E5E0] flex flex-col justify-between transition-all hover:border-[#cfc4c5] shadow-xs">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#434343] font-medium">
+                <h2 className="text-xs text-[#434343] font-medium">
                   Hàng Đợi Kiểm Duyệt
-                </span>
-                <span className="w-7 h-7 rounded-lg bg-[#ffdad6] flex items-center justify-center text-[#ba1a1a]">
+                </h2>
+                <span className="w-7 h-7 rounded-lg bg-[#ffdad6] flex items-center justify-center text-[#ba1a1a]" aria-hidden="true">
                   <span className="material-symbols-outlined text-[18px]">
                     flip_camera_ios
                   </span>
@@ -511,33 +739,40 @@ export default function AdminProductManagementPage() {
                   <span className="font-medium text-[#ba1a1a]">
                     {metrics.moderationQueue.actionRequired}
                   </span>
-                  <span className="text-[#434343]/70">{metrics.moderationQueue.sla}</span>
+                  <span className="text-[#525252]">{metrics.moderationQueue.sla}</span>
                 </div>
               </div>
-              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden">
+              <div className="w-full bg-[#efeeea] h-1 rounded-full mt-3 overflow-hidden" role="progressbar" aria-label="Tỷ lệ hàng đợi kiểm duyệt" aria-valuenow={parseInt(metrics.moderationQueue.progress, 10) || 0} aria-valuemin={0} aria-valuemax={100}>
                 <div
                   className="bg-[#ba1a1a] h-full rounded-full"
                   style={{ width: metrics.moderationQueue.progress }}
                 ></div>
               </div>
-            </div>
-          </div>
+            </article>
+          </section>
 
-          <div className="bg-white rounded-2xl p-3 border border-[#E5E5E0] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shadow-xs">
-            <div className="relative flex-1 min-w-[280px]">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-[#434343]/70 pointer-events-none">
+          <section
+            aria-label="Tìm kiếm và bộ lọc sản phẩm"
+            className="bg-white rounded-2xl p-3 border border-[#E5E5E0] flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 shadow-xs"
+          >
+            <div className="relative flex-1 min-w-[260px]">
+              <label htmlFor="product-search-input" className="sr-only">
+                Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng
+              </label>
+              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-[#525252] pointer-events-none" aria-hidden="true">
                 search
               </span>
-              <input
+              <Input
                 ref={searchInputRef}
                 id="product-search-input"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng"
                 placeholder="Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng..."
-                className="w-full pl-9 pr-14 py-2 bg-[#FAF9F5] border border-[#E5E5E0] rounded-xl text-xs text-[#222222] placeholder-[#434343]/60 focus:outline-none focus:border-[#222222] transition-colors"
+                className="h-9 pl-9 pr-14 bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#525252]"
               />
-              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none" aria-hidden="true">
                 <kbd className="px-1.5 py-0.5 text-[10px] font-semibold font-mono bg-[#efeeea] text-[#434343] rounded border border-[#E5E5E0]">
                   ⌘K
                 </kbd>
@@ -545,54 +780,38 @@ export default function AdminProductManagementPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] text-xs pl-3 pr-8 py-2 rounded-xl cursor-pointer hover:border-[#222222] focus:outline-none focus:border-[#222222] transition-colors"
-                >
-                  <option value="ALL">Tất cả danh mục</option>
-                  <option value="Điện tử">Điện tử &amp; Công nghệ</option>
-                  <option value="Đồng hồ">Đồng hồ cao cấp</option>
-                  <option value="Sưu tầm">Đồ sưu tầm</option>
-                  <option value="Thời trang">Thời trang &amp; Đồ da</option>
-                  <option value="Phụ kiện">Máy tính &amp; Phụ kiện</option>
-                </select>
-                <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
-                  expand_more
-                </span>
-              </div>
+              <Select
+                id="product-category-filter"
+                ariaLabel="Lọc theo danh mục"
+                value={categoryFilter}
+                onValueChange={setCategoryFilter}
+                options={categoryFilterOptions}
+                size="sm"
+                className="w-44 sm:w-48"
+                triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+              />
 
-              <div className="relative">
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] text-xs pl-3 pr-8 py-2 rounded-xl cursor-pointer hover:border-[#222222] focus:outline-none focus:border-[#222222] transition-colors"
-                >
-                  <option value="ALL">Tất cả trạng thái</option>
-                  <option value="active">Đang bán</option>
-                  <option value="draft">Bản nháp</option>
-                  <option value="inactive">Tạm ngưng / Khóa</option>
-                </select>
-                <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
-                  expand_more
-                </span>
-              </div>
+              <Select
+                id="product-status-filter"
+                ariaLabel="Lọc theo trạng thái"
+                value={statusFilter}
+                onValueChange={setStatusFilter}
+                options={STATUS_FILTER_OPTIONS}
+                size="sm"
+                className="w-44 sm:w-48"
+                triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+              />
 
-              <div className="relative">
-                <select
-                  value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
-                  className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#434343] text-xs pl-3 pr-8 py-2 rounded-xl cursor-pointer hover:border-[#222222] focus:outline-none focus:border-[#222222] transition-colors"
-                >
-                  <option value="ALL">Tất cả hình thức</option>
-                  <option value="fixed">Giá cố định</option>
-                  <option value="auction">Lô đấu giá</option>
-                </select>
-                <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[16px] text-[#434343] pointer-events-none">
-                  expand_more
-                </span>
-              </div>
+              <Select
+                id="product-type-filter"
+                ariaLabel="Lọc theo hình thức"
+                value={typeFilter}
+                onValueChange={setTypeFilter}
+                options={TYPE_FILTER_OPTIONS}
+                size="sm"
+                className="w-40 sm:w-44"
+                triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+              />
 
               <Button
                 variant="outline"
@@ -602,11 +821,14 @@ export default function AdminProductManagementPage() {
                   setCategoryFilter('ALL')
                   setStatusFilter('ALL')
                   setTypeFilter('ALL')
+                  if (typeof window !== 'undefined' && window.location.search) {
+                    window.history.replaceState({}, '', window.location.pathname)
+                  }
                   showToast('Đã đặt lại bộ lọc danh mục sản phẩm', 'tune')
                 }}
                 className="gap-1.5"
               >
-                <span className="material-symbols-outlined text-[16px]">tune</span>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
                 <span>Đặt lại lọc</span>
               </Button>
             </div>
@@ -618,7 +840,7 @@ export default function AdminProductManagementPage() {
                 onClick={handleExportCsv}
                 className="gap-1.5"
               >
-                <span className="material-symbols-outlined text-[16px]">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   download
                 </span>
                 <span>Xuất CSV</span>
@@ -633,14 +855,16 @@ export default function AdminProductManagementPage() {
                 }}
                 className="gap-1.5"
               >
-                <span className="material-symbols-outlined text-[18px]">add</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
                 <span>Thêm Sản Phẩm</span>
               </Button>
             </div>
-          </div>
+          </section>
 
           <AdminProductTable
-            products={filteredProducts}
+            products={paginatedProducts}
+            totalCount={filteredProducts.length}
+            isLoading={isLoading}
             selectedIds={selectedIds}
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectOne={handleToggleSelectOne}
@@ -649,31 +873,41 @@ export default function AdminProductManagementPage() {
             onToggleSuspend={handleToggleSuspend}
             onAuditProduct={handleAuditProduct}
             onDeleteProduct={handleDeleteProduct}
-            currentPage={1}
+            currentPage={safeCurrentPage}
             rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={setRowsPerPage}
+            onPageChange={setCurrentPage}
+            onRowsPerPageChange={(val) => {
+              setRowsPerPage(val)
+              setCurrentPage(1)
+            }}
           />
         </div>
       </main>
 
-      <ProductDetailModal
-        product={selectedProductForDetail}
-        isOpen={isDetailModalOpen}
-        onClose={() => setIsDetailModalOpen(false)}
-        onEdit={handleEditProduct}
-        onDelete={handleDeleteProduct}
-      />
+      <Suspense fallback={null}>
+        {isDetailModalOpen && (
+          <ProductDetailModal
+            product={selectedProductForDetail}
+            isOpen={isDetailModalOpen}
+            onClose={() => setIsDetailModalOpen(false)}
+            onEdit={handleEditProduct}
+            onDelete={handleDeleteProduct}
+          />
+        )}
 
-      <CreateProductModal
-        key={productToEdit ? `edit-${productToEdit.id}` : 'create-new-product'}
-        productToEdit={productToEdit}
-        isOpen={isCreateModalOpen}
-        onClose={() => {
-          setIsCreateModalOpen(false)
-          setProductToEdit(null)
-        }}
-        onSave={handleSaveProduct}
-      />
+        {isCreateModalOpen && (
+          <CreateProductModal
+            key={productToEdit ? `edit-${productToEdit.id}` : 'create-new-product'}
+            productToEdit={productToEdit}
+            isOpen={isCreateModalOpen}
+            onClose={() => {
+              setIsCreateModalOpen(false)
+              setProductToEdit(null)
+            }}
+            onSave={handleSaveProduct}
+          />
+        )}
+      </Suspense>
 
       <DeleteProductModal
         product={productToDelete}

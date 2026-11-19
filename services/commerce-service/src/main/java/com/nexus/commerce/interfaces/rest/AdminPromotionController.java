@@ -55,25 +55,29 @@ public class AdminPromotionController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create Global promotion", description = "Create a new platform-wide promotion campaign")
+    @Operation(summary = "Create Global or Store promotion", description = "Create a new platform-wide or store-scoped promotion campaign")
     public ApiResponse<PromotionResponse> createPromotion(
             @Valid @RequestBody CreatePromotionRequest request,
             Authentication auth
     ) {
         requireAdmin(auth);
-        PromotionResponse created = promotionService.createAdminPromotion(request);
+        PromotionResponse created = ("SELLER".equalsIgnoreCase(request.getCreatorRole()) && request.getSellerId() != null)
+                ? promotionService.createSellerPromotion(request.getSellerId(), request)
+                : promotionService.createAdminPromotion(request);
         return ApiResponse.ok("Promotion saved successfully", created, traceId());
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update Global promotion", description = "Update an existing platform-wide promotion campaign")
+    @Operation(summary = "Update Global or Store promotion", description = "Update an existing platform-wide or store-scoped promotion campaign")
     public ApiResponse<PromotionResponse> updatePromotion(
             @PathVariable UUID id,
             @RequestBody UpdatePromotionRequest request,
             Authentication auth
     ) {
         requireAdmin(auth);
-        PromotionResponse updated = promotionService.updateAdminPromotion(id, request);
+        PromotionResponse updated = ("SELLER".equalsIgnoreCase(request.getCreatorRole()) && request.getSellerId() != null)
+                ? promotionService.updateSellerPromotion(request.getSellerId(), id, request)
+                : promotionService.updateAdminPromotion(id, request);
         return ApiResponse.ok("Promotion updated successfully", updated, traceId());
     }
 

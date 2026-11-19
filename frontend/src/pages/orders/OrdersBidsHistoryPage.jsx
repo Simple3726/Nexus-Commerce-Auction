@@ -1,8 +1,21 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Suspense, lazy, useState, useEffect, useMemo, useCallback } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { OrderCard } from '../../components/orders/history/OrderCard';
 import { fetchOrders, cancelOrder, ORDER_STATUS_TABS } from '../../api/orders';
+import { getMyBids } from '../../api/auction';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  ORDERS_TTL_MS,
+  selectCachedOrdersForTab,
+  setOrdersForTab,
+  invalidateOrdersCache,
+  AUCTION_TTL_MS,
+  selectMyBidsCache,
+  setMyBidsCacheEntry,
+} from '../../store';
 import {
   Button,
   Input,
@@ -17,6 +30,12 @@ import {
   DialogFooter,
 } from '../../components/ui';
 
+const PersonalBidsHistoryPanel = lazy(() =>
+  import('../../components/orders/history/PersonalBidsHistoryPanel').then((m) => ({
+    default: m.PersonalBidsHistoryPanel,
+  }))
+);
+
 const CHANNEL_FILTERS = [
   { id: 'ALL', label: 'Tất cả kênh' },
   { id: 'DIRECT', label: 'Mua trực tiếp' },
@@ -24,13 +43,31 @@ const CHANNEL_FILTERS = [
 ];
 
 export const OrdersBidsHistoryPage = () => {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== 'undefined' && window.location.pathname === '/bids' ? 'BIDS' : 'ORDERS'
+  );
+  const initialOrdersCache = selectCachedOrdersForTab(reduxStore?.getState(), 'ALL');
+  const [orders, setOrders] = useState(() => initialOrdersCache?.items || []);
+  const [loading, setLoading] = useState(() => !initialOrdersCache?.hasCached);
   const [error, setError] = useState(null);
+
+  // Personal Bids state (GET /api/v1/users/me/bids)
+  const [myBids, setMyBids] = useState([]);
+  const [bidsLoading, setBidsLoading] = useState(false);
+  const [bidsError, setBidsError] = useState(null);
+  const [bidStatusTab, setBidStatusTab] = useState('ALL');
+  const [bidPage, setBidPage] = useState(0);
+  const [bidTotalPages, setBidTotalPages] = useState(1);
 
   // Filter & Search states
   const [activeTab, setActiveTab] = useState('ALL');
-  const [channelFilter, setChannelFilter] = useState('ALL');
+  const [channelFilter, setChannelFilter] = useState(() => {
+    if (typeof window === 'undefined') return 'ALL';
+    const param = new URLSearchParams(window.location.search).get('channel');
+    return param === 'DIRECT' || param === 'AUCTION_WIN' ? param : 'ALL';
+  });
   const [searchTerm, setSearchTerm] = useState('');
 
   // Cancel order modal state
@@ -49,49 +86,175 @@ export const OrdersBidsHistoryPage = () => {
     setError(null);
     try {
       const data = await fetchOrders({
-        status: activeTab === 'ALL' ? undefined : activeTab,
+        status: activeTab === 'ALL' || activeTab === 'REFUNDED' ? undefined : activeTab,
         limit: 50,
       });
-      setOrders(Array.isArray(data) ? data : []);
+      const rawList = Array.isArray(data) ? data : [];
+      const list =
+        activeTab === 'REFUNDED'
+          ? rawList.filter((o) => o.status === 'REFUNDED' || Boolean(o.refundRequest))
+          : rawList;
+      setOrders(list);
+      dispatch(setOrdersForTab({ tab: activeTab, items: list }));
     } catch (err) {
       console.error('Error fetching orders:', err);
       setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
     } finally {
       setLoading(false);
     }
-  }, [activeTab]);
+  }, [activeTab, dispatch]);
 
   useEffect(() => {
     let active = true;
-    fetchOrders({
-      status: activeTab === 'ALL' ? undefined : activeTab,
-      limit: 50,
-    })
-      .then((data) => {
+    const cached = selectCachedOrdersForTab(reduxStore?.getState(), activeTab);
+
+    const loadTabOrders = async () => {
+      if (cached?.hasCached) {
+        await Promise.resolve();
+        if (!active) return;
+        setOrders(cached.items);
+        setLoading(false);
+        setError(null);
+        if (isCacheFresh(cached.loadedAt, ORDERS_TTL_MS)) {
+          return;
+        }
+      } else {
+        setLoading(true);
+      }
+
+      try {
+        const data = await fetchOrders({
+          status: activeTab === 'ALL' || activeTab === 'REFUNDED' ? undefined : activeTab,
+          limit: 50,
+        });
         if (active) {
-          setOrders(Array.isArray(data) ? data : []);
+          const rawList = Array.isArray(data) ? data : [];
+          const list =
+            activeTab === 'REFUNDED'
+              ? rawList.filter((o) => o.status === 'REFUNDED' || Boolean(o.refundRequest))
+              : rawList;
+          setOrders(list);
           setLoading(false);
           setError(null);
+          dispatch(setOrdersForTab({ tab: activeTab, items: list }));
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) {
           console.error('Error fetching orders:', err);
-          setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+          if (!cached?.hasCached) {
+            setError(err?.message || 'Không thể tải danh sách đơn hàng. Vui lòng thử lại sau.');
+          }
           setLoading(false);
         }
-      });
+      }
+    };
 
+    loadTabOrders();
     return () => {
       active = false;
     };
-  }, [activeTab]);
+  }, [activeTab, dispatch, reduxStore]);
+
+  const reloadMyBids = useCallback(async () => {
+    setBidsLoading(true);
+    setBidsError(null);
+    try {
+      const data = await getMyBids({
+        status: bidStatusTab === 'ALL' ? undefined : bidStatusTab,
+        page: bidPage,
+        size: 10,
+      });
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const totalPages = Math.max(1, data?.totalPages ?? 1);
+      setMyBids(items);
+      setBidTotalPages(totalPages);
+      dispatch(
+        setMyBidsCacheEntry({
+          key: `${bidStatusTab}:${bidPage}`,
+          items,
+          totalPages,
+        })
+      );
+    } catch (err) {
+      console.error('Error fetching my bids:', err);
+      const msg =
+        err?.status === 403
+          ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+          : err?.message || 'Không thể tải lịch sử đặt giá cá nhân.';
+      setBidsError(msg);
+    } finally {
+      setBidsLoading(false);
+    }
+  }, [bidStatusTab, bidPage, dispatch]);
+
+  useEffect(() => {
+    if (viewMode !== 'BIDS') return undefined;
+    let active = true;
+    const bidCacheKey = `${bidStatusTab}:${bidPage}`;
+    const cachedBids = selectMyBidsCache(reduxStore?.getState(), bidCacheKey);
+
+    const fetchMyBids = async () => {
+      if (cachedBids?.items) {
+        await Promise.resolve();
+        if (!active) return;
+        setMyBids(cachedBids.items);
+        setBidTotalPages(Math.max(1, cachedBids.totalPages ?? 1));
+        setBidsLoading(false);
+        setBidsError(null);
+        if (isCacheFresh(cachedBids.loadedAt, AUCTION_TTL_MS)) {
+          return;
+        }
+      } else {
+        setBidsLoading(true);
+      }
+      setBidsError(null);
+      try {
+        const data = await getMyBids({
+          status: bidStatusTab === 'ALL' ? undefined : bidStatusTab,
+          page: bidPage,
+          size: 10,
+        });
+        if (active) {
+          const items = Array.isArray(data?.items) ? data.items : [];
+          const totalPages = Math.max(1, data?.totalPages ?? 1);
+          setMyBids(items);
+          setBidTotalPages(totalPages);
+          dispatch(
+            setMyBidsCacheEntry({
+              key: bidCacheKey,
+              items,
+              totalPages,
+            })
+          );
+        }
+      } catch (err) {
+        if (active && !cachedBids?.items) {
+          console.error('Error fetching my bids:', err);
+          const msg =
+            err?.status === 403
+              ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+              : err?.message || 'Không thể tải lịch sử đặt giá cá nhân.';
+          setBidsError(msg);
+        }
+      } finally {
+        if (active) {
+          setBidsLoading(false);
+        }
+      }
+    };
+
+    fetchMyBids();
+    return () => {
+      active = false;
+    };
+  }, [viewMode, bidStatusTab, bidPage, dispatch, reduxStore]);
 
   const handleConfirmCancel = async () => {
     if (!cancellingOrder) return;
     setIsSubmittingCancel(true);
     try {
       await cancelOrder(cancellingOrder.id, cancelReason);
+      dispatch(invalidateOrdersCache());
       showToast(`Đã hủy thành công đơn hàng #${cancellingOrder.orderNumber || cancellingOrder.id}`);
       setCancellingOrder(null);
       await reloadOrders();
@@ -131,9 +294,12 @@ export const OrdersBidsHistoryPage = () => {
   }, [orders, channelFilter, searchTerm]);
 
   return (
-    <div className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col font-sans selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
+    <div
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+      className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]"
+    >
       {/* Top Application Bar */}
-      <CatalogHeader cartCount={0} />
+      <CatalogHeader />
 
       {/* Main Orders Container */}
       <main className="flex-grow w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
@@ -147,10 +313,20 @@ export const OrdersBidsHistoryPage = () => {
 
         {/* 1. Header Hero */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5E5E0]">
-          <div>
+          <div className="space-y-2.5">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222] tracking-tight">
-              Đơn hàng của tôi
+              {viewMode === 'BIDS' ? 'Lịch sử đặt giá của tôi' : 'Đơn hàng của tôi'}
             </h1>
+            <Tabs value={viewMode} onValueChange={setViewMode} className="w-auto">
+              <TabsList className="bg-surface-container-low/95 border-line">
+                <TabsTrigger value="ORDERS" className="text-xs font-bold">
+                  Đơn hàng
+                </TabsTrigger>
+                <TabsTrigger value="BIDS" className="text-xs font-bold">
+                  Lịch sử đặt giá
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -158,11 +334,15 @@ export const OrdersBidsHistoryPage = () => {
               type="button"
               variant="outline"
               size="sm"
-              onClick={reloadOrders}
-              disabled={loading}
+              onClick={viewMode === 'BIDS' ? reloadMyBids : reloadOrders}
+              disabled={viewMode === 'BIDS' ? bidsLoading : loading}
               className="gap-1.5 shadow-2xs font-semibold"
             >
-              <span className={`material-symbols-outlined text-[16px] ${loading ? 'animate-spin' : ''}`}>
+              <span
+                className={`material-symbols-outlined text-[16px] ${
+                  (viewMode === 'BIDS' ? bidsLoading : loading) ? 'animate-spin' : ''
+                }`}
+              >
                 refresh
               </span>
               <span>Làm mới</span>
@@ -173,16 +353,49 @@ export const OrdersBidsHistoryPage = () => {
               size="sm"
               onClick={(e) => {
                 e.preventDefault();
-                if (window.nexusNavigate) window.nexusNavigate('/products');
-                else window.location.assign('/products');
+                const target = viewMode === 'BIDS' ? '/auctions' : '/products';
+                if (window.nexusNavigate) window.nexusNavigate(target);
+                else window.location.assign(target);
               }}
               className="gap-1.5 shadow-2xs font-semibold"
             >
-              <span className="material-symbols-outlined text-[16px]">storefront</span>
-              <span>Mua sắm tiếp</span>
+              <span className="material-symbols-outlined text-[16px]">
+                {viewMode === 'BIDS' ? 'gavel' : 'storefront'}
+              </span>
+              <span>{viewMode === 'BIDS' ? 'Khám phá đấu giá' : 'Mua sắm tiếp'}</span>
             </Button>
           </div>
         </div>
+
+        {viewMode === 'BIDS' ? (
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-xs text-[#71717A]">
+                Đang tải lịch sử đặt giá...
+              </div>
+            }
+          >
+            <PersonalBidsHistoryPanel
+              myBids={myBids}
+              bidsLoading={bidsLoading}
+              bidsError={bidsError}
+              bidStatusTab={bidStatusTab}
+              bidPage={bidPage}
+              bidTotalPages={bidTotalPages}
+              onChangeStatusTab={(val) => {
+                setBidStatusTab(val);
+                setBidPage(0);
+              }}
+              onChangePage={setBidPage}
+              onReload={reloadMyBids}
+              onNavigate={(path) => {
+                if (window.nexusNavigate) window.nexusNavigate(path);
+                else window.location.assign(path);
+              }}
+            />
+          </Suspense>
+        ) : (
+          <>
 
         {/* 2. 8-Lifecycle Status Filter Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
@@ -316,6 +529,8 @@ export const OrdersBidsHistoryPage = () => {
               </Button>
             </div>
           </div>
+        )}
+          </>
         )}
       </main>
 

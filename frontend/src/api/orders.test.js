@@ -3,6 +3,8 @@ import * as clientModule from './client'
 import {
   ORDER_STATUS_TABS,
   canBuyerCancelOrder,
+  canBuyerRequestRefund,
+  canBuyerReviewOrder,
   normalizeStatusHistoryItem,
   normalizeOrderDetail,
   fetchOrderDetail,
@@ -12,6 +14,8 @@ import {
   updateSellerOrderStatus,
   fetchAdminOrders,
   updateAdminOrderStatus,
+  requestOrderRefund,
+  submitProductReview,
 } from './orders'
 
 describe('orders API client', () => {
@@ -74,6 +78,22 @@ describe('orders API client', () => {
     expect(canBuyerCancelOrder('CONFIRMED', true)).toBe(false)
     expect(canBuyerCancelOrder('SHIPPED', false)).toBe(false)
     expect(canBuyerCancelOrder('DELIVERED', false)).toBe(false)
+
+    expect(canBuyerReviewOrder('PENDING_PAYMENT', true)).toBe(false)
+    expect(canBuyerReviewOrder('PAID', true)).toBe(false)
+    expect(canBuyerReviewOrder('CONFIRMED', true)).toBe(false)
+    expect(canBuyerReviewOrder('PROCESSING', true)).toBe(false)
+    expect(canBuyerReviewOrder('SHIPPED', true)).toBe(false)
+    expect(canBuyerReviewOrder('CANCELLED', true)).toBe(false)
+    expect(canBuyerReviewOrder('DELIVERED', false)).toBe(false)
+    expect(canBuyerReviewOrder('DELIVERED', true)).toBe(true)
+    expect(canBuyerReviewOrder('COMPLETED', true)).toBe(true)
+
+    expect(canBuyerRequestRefund('PROCESSING', true)).toBe(false)
+    expect(canBuyerRequestRefund('SHIPPED', true)).toBe(false)
+    expect(canBuyerRequestRefund('DELIVERED', false)).toBe(false)
+    expect(canBuyerRequestRefund('DELIVERED', true)).toBe(true)
+    expect(canBuyerRequestRefund('COMPLETED', true)).toBe(true)
 
     const hist = normalizeStatusHistoryItem({
       oldStatus: 'SHIPPED',
@@ -217,6 +237,91 @@ describe('orders API client', () => {
     expect(spy).toHaveBeenCalledWith('/products/30000001-4bea-6000-8000-000000000001', { method: 'GET' })
     expect(detail.items[0].title).toBe('Đồng hồ thông minh NEXUS Watch Series 5')
     expect(detail.items[0].productName).toBe('Đồng hồ thông minh NEXUS Watch Series 5')
+    expect(detail.items[0].orderItemId).toBe('item-1')
     expect(detail.items[0].image).toBe('https://cdn.nexus.io/watch-s5.jpg')
+  })
+
+  it('requestOrderRefund calls POST /orders/:id/refund and propagates backend errors without localStorage fallback', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValueOnce({
+      data: { ticketId: 'DSP-NEW01', orderId: 'ord-1', status: 'OPEN' },
+    })
+
+    const res = await requestOrderRefund('ord-1', {
+      reason: 'Sản phẩm bị hư hỏng',
+      description: 'Vỡ hộp',
+      refundMethod: 'NEXUS_ESCROW_WALLET',
+    })
+
+    expect(spy).toHaveBeenCalledWith('/orders/ord-1/refund', {
+      method: 'POST',
+      body: JSON.stringify({
+        reason: 'Sản phẩm bị hư hỏng',
+        description: 'Vỡ hộp',
+        refundMethod: 'NEXUS_ESCROW_WALLET',
+        items: [],
+        bankDetails: null,
+        proofPhotos: [],
+      }),
+    })
+    expect(res.ticketId).toBe('DSP-NEW01')
+
+    spy.mockRejectedValueOnce(new Error('Đơn hàng không đủ điều kiện hoàn tiền'))
+    await expect(
+      requestOrderRefund('ord-1', { reason: 'Hư hỏng', description: 'Chi tiết' })
+    ).rejects.toThrow('Đơn hàng không đủ điều kiện hoàn tiền')
+  })
+
+  it('submitProductReview calls POST /reviews with CreateReviewRequest schema and validates orderItemId', async () => {
+    await expect(submitProductReview({ rating: 5, comment: 'Tuyệt vời' })).rejects.toThrow(
+      /orderItemId/i
+    )
+
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValueOnce({
+      data: { reviewId: 'rev-1', orderItemId: 'oi-uuid-1', rating: 5 },
+    })
+
+    const result = await submitProductReview({
+      orderItemId: 'oi-uuid-1',
+      rating: 5,
+      tags: ['Đúng mô tả 100%'],
+      comment: 'Hàng đẹp chuẩn chỉnh',
+      media: ['https://cdn.nexus.io/rev1.jpg'],
+    })
+
+    expect(spy).toHaveBeenCalledWith('/reviews', {
+      method: 'POST',
+      body: JSON.stringify({
+        orderItemId: 'oi-uuid-1',
+        rating: 5,
+        comment: '[Đúng mô tả 100%] Hàng đẹp chuẩn chỉnh',
+        imageUrls: ['https://cdn.nexus.io/rev1.jpg'],
+      }),
+    })
+    expect(result.reviewId).toBe('rev-1')
+  })
+
+  it('extracts pending refundRequest from buyer statusHistory and blocks duplicate refund requests', () => {
+    const normalized = normalizeOrderDetail({
+      orderId: 'ord-refund-pending',
+      status: 'DELIVERED',
+      completedAt: new Date().toISOString(),
+      statusHistory: [
+        {
+          historyId: 'h-refund-1',
+          actorRole: 'BUYER',
+          note: 'Yêu cầu hoàn tiền & tạo hồ sơ tranh chấp #DSP-1234ABCD: Hàng bị lỗi kỹ thuật',
+          changedAt: '2026-11-17T10:00:00Z',
+        },
+      ],
+    })
+
+    expect(normalized.refundRequest).toEqual({
+      ticketCode: 'DSP-1234ABCD',
+      state: 'PENDING',
+      stateLabel: 'Đang chờ xét duyệt trả hàng / hoàn tiền',
+      reason: 'Hàng bị lỗi kỹ thuật',
+      requestedAt: '2026-11-17T10:00:00Z',
+    })
+    expect(normalized.canRequestRefund).toBeUndefined()
   })
 })

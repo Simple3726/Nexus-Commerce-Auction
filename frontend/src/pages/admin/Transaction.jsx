@@ -1,11 +1,101 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import Icon from '../../components/common/Icon'
 import { formatVND } from '../../utils/currency'
+import { fetchAdminOrders, updateAdminOrderStatus } from '../../api/orders'
+
+function mapOrderToTransaction(order) {
+  const orderId = order.id || order.orderId
+  const orderCode = order.orderNumber || String(orderId || '')
+  const upperStatus = String(order.status || 'PENDING_PAYMENT').toUpperCase()
+  const amount = Number(order.totalAmount || 0)
+  const shippingFee = Number(order.shippingFee || 0)
+  const platformFee = Math.round(amount * 0.05)
+  const netPayout = Math.max(0, amount - platformFee)
+  const isAuction =
+    order.type === 'AUCTION_WIN' ||
+    String(order.source || '').toUpperCase().includes('AUCTION')
+
+  let txnStatus = 'ESCROW_HELD'
+  let statusLabel = 'Đang giữ Escrow'
+  if (upperStatus === 'DELIVERED') {
+    txnStatus = 'COMPLETED'
+    statusLabel = 'Đã giải ngân cho Người bán'
+  } else if (upperStatus === 'REFUNDED' || upperStatus === 'CANCELLED') {
+    txnStatus = 'REFUNDED'
+    statusLabel = upperStatus === 'REFUNDED' ? 'Đã hoàn tiền' : 'Đã hủy giao dịch'
+  } else if (upperStatus === 'PENDING_PAYMENT') {
+    txnStatus = 'PENDING'
+    statusLabel = 'Chờ xác nhận thanh toán'
+  }
+
+  const type =
+    txnStatus === 'REFUNDED'
+      ? 'REFUND'
+      : isAuction
+        ? 'AUCTION_SETTLEMENT'
+        : 'ORDER_PAYMENT'
+  const typeLabel =
+    type === 'REFUND'
+      ? 'Hoàn tiền'
+      : isAuction
+        ? 'Quyết toán đấu giá'
+        : 'Thanh toán đơn hàng'
+
+  const rawMethod = String(order.paymentMethod || 'COD').toUpperCase()
+  const paymentMethod = rawMethod === 'WALLET' ? 'WALLET_ESCROW' : rawMethod
+
+  const buyerName =
+    order.receiver?.fullName ||
+    order.destination?.recipientName ||
+    'Khách hàng NEXUS'
+  const buyerPhone =
+    order.receiver?.phone || order.destination?.phone || ''
+  const sellerName =
+    order.sellerReview?.sellerName || 'Đối tác NEXUS'
+
+  const latestHistory = Array.isArray(order.statusHistory) && order.statusHistory.length > 0
+    ? order.statusHistory[order.statusHistory.length - 1]
+    : null
+
+  return {
+    id: `TXN-${orderCode.replace(/^#?ORD-/, '')}`,
+    orderId,
+    orderCode,
+    orderStatus: upperStatus,
+    type,
+    typeLabel,
+    paymentMethod,
+    gatewayRef: order.trackingNumber || orderCode,
+    amount,
+    shippingFee,
+    platformFee,
+    netPayout,
+    status: txnStatus,
+    statusLabel,
+    createdAt: order.createdAt || new Date().toISOString(),
+    releasedAt: order.completedAt || null,
+    buyer: {
+      name: buyerName,
+      email: buyerPhone || 'Đã xác thực',
+      phone: buyerPhone,
+    },
+    seller: {
+      name: sellerName,
+      storeName: sellerName,
+      storeId: order.items?.[0]?.sellerId || 'SLR-NEXUS',
+    },
+    note:
+      latestHistory?.note ||
+      `Trạng thái đơn hàng: ${order.statusLabel || upperStatus}`,
+  }
+}
 
 export default function Transaction() {
   const [transactions, setTransactions] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [submittingTxnId, setSubmittingTxnId] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
@@ -20,6 +110,33 @@ export default function Transaction() {
     setToastMessage(msg)
     setTimeout(() => setToastMessage(null), 3000)
   }
+
+  const loadTransactions = useCallback(async () => {
+    setIsLoading(true)
+    try {
+      const orders = await fetchAdminOrders({ limit: 100 })
+      const list = Array.isArray(orders) ? orders : []
+      const mapped = list.map(mapOrderToTransaction)
+      setTransactions(mapped)
+      setSelectedTxn((prev) =>
+        prev ? mapped.find((t) => t.id === prev.id) || prev : null
+      )
+    } catch (err) {
+      console.warn('Cannot load admin transactions:', err?.message)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) loadTransactions()
+    })
+    return () => {
+      active = false
+    }
+  }, [loadTransactions])
 
   // Summary Metrics
   const metrics = useMemo(() => {
@@ -65,62 +182,84 @@ export default function Transaction() {
   }, [transactions, searchQuery, typeFilter, statusFilter, paymentFilter])
 
   // Admin action: Force release escrow to seller
-  const handleReleaseEscrow = (txnId) => {
+  const handleReleaseEscrow = async (txnId) => {
+    const target = transactions.find((t) => t.id === txnId) || (selectedTxn?.id === txnId ? selectedTxn : null)
+    if (!target || submittingTxnId) return
     if (!window.confirm(`Xác nhận giải ngân ký quỹ cho giao dịch ${txnId}? Tiền sẽ được chuyển ngay cho Người bán.`)) {
       return
     }
-    setTransactions((prev) =>
-      prev.map((t) =>
-        t.id === txnId
-          ? {
-              ...t,
-              status: 'COMPLETED',
-              statusLabel: 'Đã giải ngân cho Người bán',
-              releasedAt: new Date().toISOString(),
-              note: 'Quản trị viên can thiệp giải ngân ký quỹ thủ công theo yêu cầu kiểm toán.',
-            }
-          : t
+    setSubmittingTxnId(txnId)
+    try {
+      await updateAdminOrderStatus(
+        target.orderId || target.orderCode,
+        'DELIVERED',
+        'Quản trị viên can thiệp giải ngân ký quỹ thủ công theo yêu cầu kiểm toán.',
+        false
       )
-    )
-    if (selectedTxn?.id === txnId) {
-      setSelectedTxn((prev) => ({
-        ...prev,
-        status: 'COMPLETED',
-        statusLabel: 'Đã giải ngân cho Người bán',
-        releasedAt: new Date().toISOString(),
-      }))
+      await loadTransactions()
+      showToast(`Đã giải ngân thành công giao dịch ${txnId}`)
+    } catch (err) {
+      showToast(`Lỗi giải ngân giao dịch ${txnId}: ${err?.message || 'Vui lòng thử lại sau'}`)
+    } finally {
+      setSubmittingTxnId(null)
     }
-    showToast(`Đã giải ngân thành công giao dịch ${txnId}`)
   }
 
   // Admin action: Force refund to buyer
-  const handleRefund = (txnId) => {
+  const handleRefund = async (txnId) => {
+    const target = transactions.find((t) => t.id === txnId) || (selectedTxn?.id === txnId ? selectedTxn : null)
+    if (!target || submittingTxnId) return
     if (!window.confirm(`Xác nhận hoàn tiền 100% cho Người mua trong giao dịch ${txnId}?`)) {
       return
     }
-    setTransactions((prev) =>
-      prev.map((t) =>
-        t.id === txnId
-          ? {
-              ...t,
-              status: 'REFUNDED',
-              statusLabel: 'Đã hoàn tiền',
-              type: 'REFUND',
-              typeLabel: 'Hoàn tiền cho Người mua',
-              releasedAt: new Date().toISOString(),
-              note: 'Quản trị viên đã thực hiện hoàn tiền trực tiếp qua cổng thanh toán.',
-            }
-          : t
+    setSubmittingTxnId(txnId)
+    try {
+      await updateAdminOrderStatus(
+        target.orderId || target.orderCode,
+        'REFUNDED',
+        'Quản trị viên đã thực hiện hoàn tiền trực tiếp qua cổng thanh toán.',
+        false
       )
-    )
-    if (selectedTxn?.id === txnId) {
-      setSelectedTxn((prev) => ({
-        ...prev,
-        status: 'REFUNDED',
-        statusLabel: 'Đã hoàn tiền',
-      }))
+      await loadTransactions()
+      showToast(`Đã hoàn tiền thành công giao dịch ${txnId}`)
+    } catch (err) {
+      showToast(`Lỗi hoàn tiền giao dịch ${txnId}: ${err?.message || 'Vui lòng thử lại sau'}`)
+    } finally {
+      setSubmittingTxnId(null)
     }
-    showToast(`Đã hoàn tiền thành công giao dịch ${txnId}`)
+  }
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Mã Giao Dịch',
+      'Mã Đơn Hàng',
+      'Loại',
+      'Cổng Thanh Toán',
+      'Số Tiền (VNĐ)',
+      'Phí Sàn (VNĐ)',
+      'Thực Nhận Seller (VNĐ)',
+      'Trạng Thái',
+    ]
+    const rows = filteredTransactions.map((t) => [
+      t.id,
+      t.orderCode,
+      `"${t.typeLabel}"`,
+      t.paymentMethod,
+      t.amount,
+      t.platformFee,
+      t.netPayout,
+      `"${t.statusLabel}"`,
+    ])
+    const csvContent =
+      'data:text/csv;charset=utf-8,\uFEFF' +
+      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n')
+    const link = document.createElement('a')
+    link.setAttribute('href', encodeURI(csvContent))
+    link.setAttribute('download', `nexus_transactions_${Date.now()}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    showToast('Đã xuất danh sách đối soát giao dịch định dạng CSV!')
   }
 
   const handleCopy = (text) => {
@@ -162,7 +301,16 @@ export default function Transaction() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => showToast('Đang xuất danh sách đối soát giao dịch định dạng CSV...')}
+              onClick={loadTransactions}
+              disabled={isLoading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#5A5A5A] hover:text-[#222222] bg-white border border-[#E5E2DA] rounded-xl shadow-2xs hover:bg-[#F4F1EA] transition-all cursor-pointer disabled:opacity-50"
+            >
+              <Icon name="sync" className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Làm Mới</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#5A5A5A] hover:text-[#222222] bg-white border border-[#E5E2DA] rounded-xl shadow-2xs hover:bg-[#F4F1EA] transition-all cursor-pointer"
             >
               <Icon name="file_download" className="size-4" />
@@ -273,6 +421,7 @@ export default function Transaction() {
                 <option value="ALL">Tất cả cổng thanh toán</option>
                 <option value="VNPAY">VNPAY</option>
                 <option value="QR_PAY">VietQR</option>
+                <option value="COD">COD (Nhận hàng)</option>
                 <option value="STRIPE">Stripe Quốc Tế</option>
                 <option value="WALLET_ESCROW">Ví Ký Quỹ Escrow</option>
               </select>
@@ -306,7 +455,14 @@ export default function Transaction() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E2DA] text-xs">
-                {filteredTransactions.length === 0 ? (
+                {isLoading && transactions.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-[#737373]">
+                      <Icon name="sync" className="size-7 mx-auto text-[#E46E2E] animate-spin mb-2" />
+                      <p className="font-semibold text-sm text-[#222222]">Đang đồng bộ sổ cái giao dịch...</p>
+                    </td>
+                  </tr>
+                ) : filteredTransactions.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-[#737373]">
                       <Icon name="receipt_long" className="size-8 mx-auto text-gray-300 mb-2" />
@@ -409,14 +565,26 @@ export default function Transaction() {
                           </button>
 
                           {t.status === 'ESCROW_HELD' && (
-                            <button
-                              type="button"
-                              onClick={() => handleReleaseEscrow(t.id)}
-                              className="px-2.5 py-1 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-2xs transition-colors cursor-pointer"
-                              title="Giải ngân tiền cho người bán"
-                            >
-                              Giải ngân
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={submittingTxnId === t.id}
+                                onClick={() => handleReleaseEscrow(t.id)}
+                                className="px-2.5 py-1 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                                title="Giải ngân tiền cho người bán"
+                              >
+                                Giải ngân
+                              </button>
+                              <button
+                                type="button"
+                                disabled={submittingTxnId === t.id}
+                                onClick={() => handleRefund(t.id)}
+                                className="px-2.5 py-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                                title="Hoàn tiền 100% cho người mua"
+                              >
+                                Hoàn tiền
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -543,20 +711,26 @@ export default function Transaction() {
 
               {/* Drawer Footer Actions */}
               <div className="p-4 border-t border-[#E5E2DA] bg-[#FAF9F5] flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleRefund(selectedTxn.id)}
-                  className="px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
-                >
-                  <Icon name="replay" className="size-4" />
-                  <span>Hoàn Tiền Cho Người Mua</span>
-                </button>
+                {selectedTxn.status !== 'REFUNDED' ? (
+                  <button
+                    type="button"
+                    disabled={submittingTxnId === selectedTxn.id}
+                    onClick={() => handleRefund(selectedTxn.id)}
+                    className="px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 border border-rose-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Icon name="replay" className="size-4" />
+                    <span>Hoàn Tiền Cho Người Mua</span>
+                  </button>
+                ) : (
+                  <span className="text-xs font-semibold text-rose-700">Đã hoàn tiền cho Người mua</span>
+                )}
 
                 {selectedTxn.status === 'ESCROW_HELD' && (
                   <button
                     type="button"
+                    disabled={submittingTxnId === selectedTxn.id}
                     onClick={() => handleReleaseEscrow(selectedTxn.id)}
-                    className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                    className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
                   >
                     <Icon name="check_circle" className="size-4" />
                     <span>Giải Ngân Ngay</span>

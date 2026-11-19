@@ -66,7 +66,7 @@ export const ORDER_STATUS_TABS = [
   { id: 'SHIPPED', label: ORDER_STATUS_META.SHIPPED.label },
   { id: 'DELIVERED', label: ORDER_STATUS_META.DELIVERED.label },
   { id: 'CANCELLED', label: ORDER_STATUS_META.CANCELLED.label },
-  { id: 'REFUNDED', label: ORDER_STATUS_META.REFUNDED.label },
+  { id: 'REFUNDED', label: 'Trả hàng / Hoàn tiền' },
 ]
 
 export function getOrderStatusMeta(status) {
@@ -82,6 +82,74 @@ export function canBuyerCancelOrder(status, statusLockedByAdmin = false) {
   if (statusLockedByAdmin) return false
   const key = String(status || '').toUpperCase()
   return ['PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'PROCESSING'].includes(key)
+}
+
+function isDeliveredWithin7Days(orderOrStatus, isWithin7Days = true) {
+  const status =
+    orderOrStatus && typeof orderOrStatus === 'object'
+      ? orderOrStatus.status
+      : orderOrStatus
+  const withinWindow =
+    orderOrStatus && typeof orderOrStatus === 'object'
+      ? Boolean(orderOrStatus.isWithin7Days)
+      : Boolean(isWithin7Days)
+  if (!withinWindow) return false
+  const key = String(status || '').trim().toUpperCase()
+  return key === 'DELIVERED' || key === 'COMPLETED'
+}
+
+/**
+ * Determines whether a buyer can write a product review for an order:
+ * Only DELIVERED (or COMPLETED) orders within the 7-day review window are eligible.
+ */
+export function canBuyerReviewOrder(orderOrStatus, isWithin7Days = true) {
+  return isDeliveredWithin7Days(orderOrStatus, isWithin7Days)
+}
+
+/**
+ * Determines whether a buyer can request a return/refund for an order:
+ * Only DELIVERED (or COMPLETED) orders within the 7-day return window without an active refund request are eligible.
+ */
+export function canBuyerRequestRefund(orderOrStatus, isWithin7Days = true) {
+  if (orderOrStatus && typeof orderOrStatus === 'object' && orderOrStatus.refundRequest) {
+    return false
+  }
+  return isDeliveredWithin7Days(orderOrStatus, isWithin7Days)
+}
+
+/**
+ * Extracts buyer return/refund request summary from order status & statusHistory.
+ */
+export function extractOrderRefundRequest(status, statusHistory = []) {
+  const upperStatus = String(status || '').toUpperCase()
+  const history = Array.isArray(statusHistory) ? statusHistory : []
+  const buyerEntry = [...history].reverse().find((h) => {
+    const role = String(h?.actorRole || '').toUpperCase()
+    const note = String(h?.note || '')
+    return (
+      role === 'BUYER' &&
+      /Yêu cầu hoàn tiền|hồ sơ tranh chấp|#DSP-/i.test(note)
+    )
+  })
+
+  if (!buyerEntry && upperStatus !== 'REFUNDED') {
+    return null
+  }
+
+  const rawNote = String(buyerEntry?.note || '').trim()
+  const ticketMatch = rawNote.match(/#(DSP-[A-Z0-9-]+)/i)
+  const reasonMatch = rawNote.match(/:\s*(.+)$/)
+
+  return {
+    ticketCode: ticketMatch ? ticketMatch[1].toUpperCase() : null,
+    state: upperStatus === 'REFUNDED' ? 'REFUNDED' : 'PENDING',
+    stateLabel:
+      upperStatus === 'REFUNDED'
+        ? 'Đã hoàn tiền'
+        : 'Đang chờ xét duyệt trả hàng / hoàn tiền',
+    reason: reasonMatch ? reasonMatch[1].trim() : rawNote || 'Yêu cầu đổi trả / hoàn tiền trong 7 ngày',
+    requestedAt: buyerEntry?.changedAt || buyerEntry?.createdAt || null,
+  }
 }
 
 /**
@@ -138,17 +206,21 @@ function toNumber(value, fallback = 0) {
  */
 export function normalizeOrderItem(raw = {}, index = 0) {
   const productId = raw.productId || raw.product_id || null
+  const orderItemId = raw.orderItemId || raw.order_item_id || raw.id || null
+  const productName = raw.productName || raw.product_name || raw.title || 'Sản phẩm'
   const quantity = Math.max(1, toNumber(raw.quantity, 1))
   const unitPrice = toNumber(raw.unitPrice ?? raw.unit_price)
   const discountAmount = toNumber(raw.discountAmount ?? raw.discount_amount)
   const subtotal = raw.subtotal != null ? toNumber(raw.subtotal) : unitPrice * quantity - discountAmount
 
   return {
-    id: raw.orderItemId || raw.order_item_id || `${productId || 'item'}-${index}`,
+    id: orderItemId || `${productId || 'item'}-${index}`,
+    orderItemId,
     productId,
     skuCode: raw.skuCode || raw.sku_code || '',
     sellerId: raw.sellerId || raw.seller_id || null,
-    title: raw.productName || raw.product_name || 'Sản phẩm',
+    title: productName,
+    productName,
     variantName: raw.variantName || raw.variant_name || '',
     image: raw.productImageUrl || raw.product_image_url || null,
     quantity,
@@ -526,6 +598,7 @@ export function normalizeOrderDetail(data, fallbackId) {
   const statusHistory = Array.isArray(rawStatusHistory)
     ? rawStatusHistory.map(normalizeStatusHistoryItem)
     : []
+  const refundRequest = data.refundRequest || extractOrderRefundRequest(status, statusHistory)
 
   const source = String(data.source || 'CART').toUpperCase()
   const isAuctionOrder =
@@ -574,7 +647,12 @@ export function normalizeOrderDetail(data, fallbackId) {
   }
 
   const sellerReview = {
-    sellerName: 'NEXUS Official Store',
+    sellerName:
+      data.sellerName ||
+      data.seller_name ||
+      data.seller?.storeName ||
+      data.seller?.name ||
+      'Đối tác NEXUS',
     sellerScore: '4.95 / 5.0',
     fulfillmentSpeed: 'Xuất kho < 24h',
   }
@@ -610,9 +688,12 @@ export function normalizeOrderDetail(data, fallbackId) {
   return {
     id,
     orderId: id,
+    userId: data.userId || data.user_id || null,
+    auctionId: data.auctionId || data.auction_id || null,
     orderNumber,
     source,
     type: orderType,
+    paymentMethod: String(data.paymentMethod || data.payment_method || data.payment?.method || 'COD').toUpperCase(),
     orderType,
     orderTypeLabel,
     status,
@@ -623,6 +704,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     carrierServiceCode,
     statusLockedByAdmin,
     statusHistory,
+    refundRequest,
     canCancel,
     currency: data.currency || 'VND',
     createdAt: createdAtVal,
@@ -840,6 +922,57 @@ export async function fetchOrders(params = {}) {
 }
 
 /**
+ * Resolve (or idempotently initialize) the buyer's PENDING_PAYMENT order for a won auction.
+ * Calls POST /api/v1/orders/auction-settlement and falls back to scanning GET /api/v1/orders.
+ */
+export async function ensureAuctionOrder(settlement = {}, auction = {}) {
+  const auctionId = settlement?.auctionId || auction?.id || auction?.auctionId
+  if (!auctionId) return null
+
+  try {
+    const res = await request('/orders/auction-settlement', {
+      method: 'POST',
+      body: JSON.stringify({
+        auctionId,
+        productId: settlement?.productId || auction?.productId || null,
+        skuId: settlement?.skuId || auction?.skuId || null,
+        sellerId: settlement?.sellerId || auction?.sellerId || auction?.seller?.id || null,
+        productName: settlement?.productName || auction?.title || auction?.productName || null,
+        imageUrl:
+          settlement?.imageUrl ||
+          auction?.imageUrl ||
+          (Array.isArray(auction?.images) ? auction.images[0]?.url || auction.images[0] : null) ||
+          null,
+        finalPrice:
+          settlement?.finalPrice ?? auction?.currentHighestBid ?? auction?.currentPrice ?? null,
+        paymentDeadlineAt: settlement?.paymentDeadlineAt || null,
+      }),
+    })
+    const data = res?.data || res
+    if (data && (data.orderId || data.id || data.orderNumber)) {
+      return enrichOrderWithCatalog(normalizeOrderDetail(data, data.orderId || data.id))
+    }
+  } catch (err) {
+    console.warn('ensureAuctionOrder endpoint notice, checking buyer orders:', err?.message || err)
+  }
+
+  try {
+    const orders = await fetchOrders({ limit: 50 })
+    const match = orders.find(
+      (o) =>
+        (o.auctionId && String(o.auctionId) === String(auctionId)) ||
+        (o.orderType === 'AUCTION_WIN' &&
+          settlement?.productId &&
+          o.items?.some((it) => String(it.productId) === String(settlement.productId)))
+    )
+    if (match) return match
+  } catch {
+    // Ignore fallback error so caller can handle navigation gracefully
+  }
+  return null
+}
+
+/**
  * Cancel an order if it is in a cancellable status.
  * Endpoints: PATCH /api/v1/orders/:orderId/cancel
  */
@@ -873,6 +1006,27 @@ export async function fetchSellerOrders(params = {}) {
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
   return enrichOrderListWithCatalog(normalized)
+}
+
+export async function fetchAllSellerOrders({ status, pageSize = 100, maxPages = 50 } = {}) {
+  const allOrders = []
+  const seenIds = new Set()
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const batch = await fetchSellerOrders({ status, page, limit: pageSize })
+    if (!Array.isArray(batch) || batch.length === 0) break
+
+    for (const order of batch) {
+      const key = order?.id || order?.orderId || order?.orderNumber
+      if (key && seenIds.has(key)) continue
+      if (key) seenIds.add(key)
+      allOrders.push(order)
+    }
+
+    if (batch.length < pageSize) break
+  }
+
+  return allOrders
 }
 
 function toFiniteNumber(value, fallback = 0) {
@@ -1002,6 +1156,7 @@ export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
   )
 
   return {
+    timeframe: data.timeframe || range,
     range: data.range || data.period || range,
     totalRevenue,
     directRevenue,
@@ -1011,6 +1166,7 @@ export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
     totalOrders,
     pendingOrders,
     completedOrders,
+    completionRate: toFiniteNumber(data.completionRate ?? data.completion_rate ?? 0),
     averageOrderValue: toFiniteNumber(
       data.averageOrderValue ?? data.average_order_value ?? 0
     ),
@@ -1018,14 +1174,25 @@ export function normalizeSellerOrderAnalytics(raw = {}, range = '30d') {
   }
 }
 
+const RANGE_TO_TIMEFRAME = {
+  '7d': '7D',
+  '30d': '30D',
+  '3m': '90D',
+  '90d': '90D',
+  '12m': '1Y',
+  '1y': '1Y',
+}
+
 /**
  * Fetch seller order analytics from BE 3 commerce-service.
- * Endpoints: GET /api/v1/seller/orders/analytics
+ * Endpoints: GET /api/v1/seller/orders/analytics?timeframe=7D|30D|90D|1Y
  */
 export async function fetchSellerOrderAnalytics(params = {}) {
-  const { range = '30d' } = params
+  const { timeframe, range = '30d' } = params
+  const resolvedTimeframe =
+    timeframe || RANGE_TO_TIMEFRAME[String(range || '').toLowerCase()] || '7D'
   const searchParams = new URLSearchParams()
-  if (range) searchParams.append('range', range)
+  searchParams.append('timeframe', resolvedTimeframe)
   const queryString = searchParams.toString()
   const path = `/seller/orders/analytics${queryString ? `?${queryString}` : ''}`
   const res = await request(path, { method: 'GET' })
@@ -1080,6 +1247,51 @@ export async function fetchAdminOrders(params = {}) {
   return enrichOrderListWithCatalog(normalized)
 }
 
+export function normalizeAdminOrderAnalytics(raw = {}) {
+  const data = raw?.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : raw || {}
+  const recentOrders = Array.isArray(data.recentOrders)
+    ? data.recentOrders.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
+    : []
+  const topSellers = Array.isArray(data.topSellers)
+    ? data.topSellers.map((s) => ({
+        sellerId: s.sellerId || '',
+        revenue: toFiniteNumber(s.revenue ?? 0),
+        orders: toFiniteNumber(s.orders ?? 0),
+      }))
+    : []
+  const revenueByCategory = Array.isArray(data.revenueByCategory)
+    ? data.revenueByCategory.map((c) => ({
+        categoryId: c.categoryId || null,
+        name: c.name || 'Khác',
+        revenue: toFiniteNumber(c.revenue ?? 0),
+        percentage: toFiniteNumber(c.percentage ?? 0),
+      }))
+    : []
+
+  return {
+    totalGmv: toFiniteNumber(data.totalGmv ?? 0),
+    directSalesGmv: toFiniteNumber(data.directSalesGmv ?? 0),
+    auctionGmv: toFiniteNumber(data.auctionGmv ?? 0),
+    escrowLocked: toFiniteNumber(data.escrowLocked ?? 0),
+    totalOrders: toFiniteNumber(data.totalOrders ?? 0),
+    completedOrders: toFiniteNumber(data.completedOrders ?? 0),
+    completionRate: toFiniteNumber(data.completionRate ?? 0),
+    averageOrderValue: toFiniteNumber(data.averageOrderValue ?? 0),
+    recentOrders,
+    topSellers,
+    revenueByCategory,
+  }
+}
+
+/**
+ * Fetch platform order & GMV analytics for administrator.
+ * Endpoints: GET /api/v1/admin/orders/analytics
+ */
+export async function fetchAdminOrderAnalytics() {
+  const res = await request('/admin/orders/analytics', { method: 'GET' })
+  return normalizeAdminOrderAnalytics(res)
+}
+
 /**
  * Fetch single order detail for administrator.
  * Endpoints: GET /api/v1/admin/orders/:orderId
@@ -1114,36 +1326,18 @@ export async function updateAdminOrderStatus(orderId, status, note = '', resumeC
 export async function requestOrderRefund(orderId, payload = {}) {
   if (!orderId) throw new Error('Order ID is required')
   const cleanId = String(orderId).replace(/^#/, '')
-  try {
-    const res = await request(`/orders/${cleanId}/refund`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-    return res?.data || res
-  } catch {
-    // Graceful fallback to client-side refund store
-    const refundTicket = {
-      ticketId: `REF-${Math.floor(100000 + Math.random() * 900000)}`,
-      orderId: cleanId,
-      status: 'PENDING_REVIEW',
-      reason: payload.reason || 'Yêu cầu đổi trả trong 7 ngày',
+  const res = await request(`/orders/${cleanId}/refund`, {
+    method: 'POST',
+    body: JSON.stringify({
+      reason: payload.reason || 'Yêu cầu đổi trả / hoàn tiền trong 7 ngày',
       description: payload.description || '',
       refundMethod: payload.refundMethod || 'NEXUS_ESCROW_WALLET',
+      items: Array.isArray(payload.items) ? payload.items : [],
       bankDetails: payload.bankDetails || null,
-      items: payload.items || [],
-      requestedAt: new Date().toISOString(),
-      message: 'Yêu cầu đổi trả & hoàn tiền đã được tiếp nhận thành công. Bộ phận bảo chứng NEXUS sẽ phản hồi trong 24h làm việc.',
-    }
-    try {
-      const key = 'nexus_order_refunds'
-      const existing = JSON.parse(localStorage.getItem(key) || '[]')
-      existing.push(refundTicket)
-      localStorage.setItem(key, JSON.stringify(existing))
-    } catch {
-      // ignore
-    }
-    return refundTicket
-  }
+      proofPhotos: Array.isArray(payload.proofPhotos) ? payload.proofPhotos : [],
+    }),
+  })
+  return res?.data || res
 }
 
 /**
@@ -1151,29 +1345,35 @@ export async function requestOrderRefund(orderId, payload = {}) {
  * Endpoints: POST /api/v1/reviews
  */
 export async function submitProductReview(payload = {}) {
-  try {
-    const res = await request('/reviews', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-    return res?.data || res
-  } catch {
-    const reviewRecord = {
-      reviewId: `REV-${Math.floor(100000 + Math.random() * 900000)}`,
-      ...payload,
-      createdAt: new Date().toISOString(),
-      verifiedBuyer: true,
-      status: 'PUBLISHED',
-      message: 'Cảm ơn bạn đã gửi đánh giá! Đánh giá đã được ghi nhận trên hồ sơ sản phẩm.',
-    }
-    try {
-      const key = 'nexus_product_reviews'
-      const existing = JSON.parse(localStorage.getItem(key) || '[]')
-      existing.push(reviewRecord)
-      localStorage.setItem(key, JSON.stringify(existing))
-    } catch {
-      // ignore
-    }
-    return reviewRecord
+  const orderItemId =
+    payload.orderItemId || payload.order_item_id || payload.itemId || payload.id
+  if (!orderItemId) {
+    throw new Error('Thiếu mã sản phẩm trong đơn hàng (orderItemId) để gửi đánh giá.')
   }
+  const rating = Math.min(5, Math.max(1, Number(payload.rating) || 5))
+  const tagsPrefix =
+    Array.isArray(payload.tags) && payload.tags.length > 0
+      ? `[${payload.tags.join(', ')}] `
+      : ''
+  const rawComment = String(payload.comment || '').trim()
+  const comment = (tagsPrefix + rawComment).trim().slice(0, 2000)
+  const rawImages = Array.isArray(payload.imageUrls)
+    ? payload.imageUrls
+    : Array.isArray(payload.media)
+      ? payload.media
+      : []
+  const imageUrls = rawImages
+    .filter((u) => typeof u === 'string' && u.trim())
+    .slice(0, 5)
+
+  const res = await request('/reviews', {
+    method: 'POST',
+    body: JSON.stringify({
+      orderItemId,
+      rating,
+      comment,
+      imageUrls,
+    }),
+  })
+  return res?.data || res
 }

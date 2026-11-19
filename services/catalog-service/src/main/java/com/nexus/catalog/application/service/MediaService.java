@@ -16,6 +16,12 @@ public interface MediaService {
     List<MediaFileResponse> uploadImages(UUID ownerId, List<MultipartFile> files);
 
     /**
+     * Validates and uploads a single user avatar image under {@code avatars/{ownerId}/...}.
+     * Available to any authenticated user (BUYER, SELLER, ADMIN).
+     */
+    MediaFileResponse uploadAvatar(UUID ownerId, MultipartFile file);
+
+    /**
      * Deletes an uploaded image from object storage and cleans up product_images association if present.
      *
      * @param actorId the authenticated user (JWT subject) requesting deletion

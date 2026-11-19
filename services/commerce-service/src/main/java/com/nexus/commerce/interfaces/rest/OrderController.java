@@ -2,7 +2,10 @@ package com.nexus.commerce.interfaces.rest;
 
 import com.nexus.commerce.application.dto.request.CancelOrderRequest;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
+import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
+import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
 import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.service.OrderApplicationService;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.common.api.ApiResponse;
@@ -46,6 +49,22 @@ public class OrderController {
         String clientIp = resolveClientIp(servletRequest);
         OrderResponse response = orderApplicationService.placeOrder(buyerId, request, clientIp);
         return ApiResponse.ok("Order placed successfully", response, traceId());
+    }
+
+    @PostMapping("/auction-settlement")
+    @Operation(summary = "Ensure auction settlement order", description = "Get or idempotently initialize the buyer's PENDING_PAYMENT order for a won auction")
+    public ApiResponse<OrderResponse> ensureAuctionOrder(
+            @Valid @RequestBody EnsureAuctionOrderRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole,
+            Authentication auth,
+            HttpServletRequest servletRequest
+    ) {
+        requireBuyer(auth, headerRole);
+        UUID buyerId = resolveUserId(auth, headerUserId);
+        String clientIp = resolveClientIp(servletRequest);
+        OrderResponse response = orderApplicationService.ensureAuctionOrder(buyerId, request, clientIp);
+        return ApiResponse.ok(response, traceId());
     }
 
     @GetMapping
@@ -92,6 +111,21 @@ public class OrderController {
         String reason = request != null ? request.reason() : "Cancelled by buyer";
         OrderResponse response = orderApplicationService.cancelOrder(userId, role, orderId, reason);
         return ApiResponse.ok("Order cancelled successfully", response, traceId());
+    }
+
+    @PostMapping("/{orderId}/refund")
+    @Operation(summary = "Request order refund / return", description = "Buyer requests refund or return, registers dispute record and locks order")
+    public ApiResponse<RefundOrderResponse> requestRefund(
+            @PathVariable String orderId,
+            @RequestBody(required = false) RequestOrderRefundRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole,
+            Authentication auth
+    ) {
+        requireBuyer(auth, headerRole);
+        UUID buyerId = resolveUserId(auth, headerUserId);
+        RefundOrderResponse response = orderApplicationService.requestOrderRefund(buyerId, orderId, request);
+        return ApiResponse.ok("Yêu cầu hoàn tiền đã được tiếp nhận thành công", response, traceId());
     }
 
     private void requireBuyer(Authentication auth, String headerRole) {

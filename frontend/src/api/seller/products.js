@@ -1,6 +1,7 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
 import { getStoredSellerCategories, translateViToEn, restoreSellerOriginalName } from './categories'
+import { getSellerInventory } from './inventory'
 
 export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
 export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
@@ -618,7 +619,35 @@ export async function getSellerProducts(params = {}) {
     return sellerProductsState
   }
 
-  const mapped = items.map((p) => {
+  let allRawItems = items
+  const totalPages = Number(
+    res?.data?.pagination?.totalPages ??
+      res?.data?.pagination?.total_pages ??
+      res?.pagination?.totalPages ??
+      res?.pagination?.total_pages ??
+      1
+  )
+  if (params.page === undefined && totalPages > 1) {
+    const pageLimit = params.limit || 50
+    const restPromises = []
+    for (let p = 2; p <= totalPages; p += 1) {
+      const nextParams = new URLSearchParams(queryParams)
+      nextParams.set('page', String(p))
+      nextParams.set('limit', String(pageLimit))
+      restPromises.push(
+        request(`/seller/products?${nextParams.toString()}`, { method: 'GET' })
+          .then((r) => r?.data?.items || r?.items || r?.data || [])
+          .catch(() => [])
+      )
+    }
+    const restPages = await Promise.all(restPromises)
+    allRawItems = [
+      ...items,
+      ...restPages.flatMap((pageItems) => (Array.isArray(pageItems) ? pageItems : [])),
+    ]
+  }
+
+  const mapped = allRawItems.map((p) => {
     const displayPriceNum = Number(p.display_price ?? p.displayPrice ?? p.price ?? 0)
     const cached = typeof window !== 'undefined' ? getProductPricingCache(p.id) : null
     const { pricingMeta: imgPricingMeta } = extractVariantImagesFromProductImages(p.images || [])
@@ -842,27 +871,68 @@ export async function getSellerProducts(params = {}) {
     }
   })
 
+  // Fetch live inventory from fulfillment-service as Single Source of Truth
+  const liveStockMap = new Map()
+  try {
+    const invRes = await getSellerInventory({ page: 1, size: 500 })
+    for (const inv of invRes?.items || []) {
+      const qty = inv.quantityAvailable ?? inv.stock
+      if (qty === undefined || qty === null || isNaN(Number(qty))) continue
+      const numQty = Math.max(0, Number(qty))
+      if (inv.skuId) liveStockMap.set(String(inv.skuId), numQty)
+      if (inv.sku) liveStockMap.set(String(inv.sku).trim().toUpperCase(), numQty)
+    }
+  } catch {
+    // Fallback to catalog stock if fulfillment-service is unavailable
+  }
+
+  const applyLiveStockToVariants = (vars) =>
+    vars.map((v) => {
+      const liveQty =
+        (v.id && liveStockMap.get(String(v.id))) ??
+        (v.sku && liveStockMap.get(String(v.sku).trim().toUpperCase()))
+      if (liveQty !== undefined) {
+        return {
+          ...v,
+          stock: liveQty,
+          quantityAvailable: liveQty,
+          initialStock: liveQty,
+        }
+      }
+      return v
+    })
+
   const enriched = await Promise.all(
     mapped.map(async (item) => {
-      if (isUuid(item.id) && (!Array.isArray(item.variants) || item.variants.length === 0)) {
+      let currentVars = Array.isArray(item.variants) ? item.variants : []
+      if (isUuid(item.id) && currentVars.length === 0) {
         try {
-          const vars = await getProductVariants(item.id, { productImages: item.images })
-          if (Array.isArray(vars) && vars.length > 0) {
-            const totalVarStock = vars.reduce((acc, v) => {
-              const s = v.initialStock ?? v.stock
-              return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 10)
-            }, 0)
-            return {
-              ...item,
-              variants: vars,
-              variantCount: vars.length,
-              sku: vars[0]?.sku || item.sku,
-              stock: totalVarStock,
-            }
-          }
+          currentVars = await getProductVariants(item.id, { productImages: item.images })
         } catch {
-          // ignore
+          currentVars = []
         }
+      }
+
+      if (Array.isArray(currentVars) && currentVars.length > 0) {
+        const syncedVars = applyLiveStockToVariants(currentVars)
+        const totalVarStock = syncedVars.reduce((acc, v) => {
+          const s = v.quantityAvailable ?? v.stock ?? v.initialStock
+          return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 0)
+        }, 0)
+        return {
+          ...item,
+          variants: syncedVars,
+          variantCount: syncedVars.length,
+          sku: syncedVars[0]?.sku || item.sku,
+          stock: totalVarStock,
+        }
+      }
+
+      const liveSingle =
+        (item.id && liveStockMap.get(String(item.id))) ??
+        (item.sku && liveStockMap.get(String(item.sku).trim().toUpperCase()))
+      if (liveSingle !== undefined) {
+        return { ...item, stock: liveSingle }
       }
       return item
     })
@@ -1757,32 +1827,33 @@ export function normalizeCondition(condition) {
  * Fulfillment API: Retrieve real-time available inventory for a specific SKU/Variant.
  * Returns quantity_available.
  */
-export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = 10) {
+export async function getFulfillmentInventory(variantIdOrSku, fallbackStock = null) {
   if (!variantIdOrSku) {
     return { quantity_available: 0, status: 'OUT_OF_STOCK' }
   }
 
-  const safeStock =
-    fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock))
-      ? Number(fallbackStock)
-      : 10;
+  const hasNumericFallback =
+    fallbackStock !== undefined && fallbackStock !== null && fallbackStock !== '' && !isNaN(Number(fallbackStock));
+  const safeStock = hasNumericFallback ? Number(fallbackStock) : null;
 
   try {
     const res = await request(`/fulfillment/inventory/${variantIdOrSku}`, {
       method: 'GET',
+      skipAuthRedirect: true,
     })
     const data = res?.data || res
-    const available = data?.quantity_available ?? data?.quantityAvailable ?? data?.stock ?? safeStock
+    const rawAvailable = data?.quantity_available ?? data?.quantityAvailable ?? data?.stock
+    const available = rawAvailable !== undefined && rawAvailable !== null ? Number(rawAvailable) : safeStock
     return {
-      quantity_available: Number(available),
+      quantity_available: available,
       warehouse: data?.warehouse || 'WH_MAIN',
-      status: Number(available) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+      status: available === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK',
     }
   } catch {
     return {
       quantity_available: safeStock,
       warehouse: 'WH_MAIN',
-      status: safeStock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+      status: safeStock === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK',
     }
   }
 }

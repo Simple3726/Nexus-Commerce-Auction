@@ -1,5 +1,6 @@
 server:
   port: ${SERVER_PORT:8082}
+  max-http-request-header-size: 64KB
 
 spring:
   application:
@@ -26,14 +27,15 @@ spring:
     password: ${CATALOG_DB_PASSWORD:${USER_DB_PASSWORD:${DB_PASSWORD:local_catalog_pw}}}
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: ${CATALOG_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:5}}
-      minimum-idle: ${CATALOG_DB_MIN_IDLE:${DB_MIN_IDLE:1}}
+      # Tăng pool size để xử lý đồng thời nhiều request từ admin/seller pages
+      maximum-pool-size: ${CATALOG_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:10}}
+      minimum-idle: ${CATALOG_DB_MIN_IDLE:${DB_MIN_IDLE:3}}
       idle-timeout: ${DB_IDLE_TIMEOUT:60000}
       max-lifetime: ${DB_MAX_LIFETIME:600000}
-      connection-timeout: ${DB_CONNECTION_TIMEOUT:15000}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:10000}
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
     show-sql: false
     open-in-view: false
     properties:
@@ -47,6 +49,7 @@ spring:
     password: ${CATALOG_DB_PASSWORD:${USER_DB_PASSWORD:${DB_PASSWORD:local_catalog_pw}}}
     schemas: catalog_svc
     default-schema: catalog_svc
+    create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
     baseline-on-migrate: true
@@ -61,6 +64,27 @@ springdoc:
 nexus:
   internal:
     token: ${NEXUS_INTERNAL_TOKEN:${INTERNAL_API_TOKEN:nexus-internal-secret-token}}
+  services:
+    fulfillment:
+      url: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
+      connect-timeout-ms: ${FULFILLMENT_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${FULFILLMENT_READ_TIMEOUT_MS:5000}
+    notification:
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+      connect-timeout-ms: ${NOTIFICATION_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${NOTIFICATION_READ_TIMEOUT_MS:5000}
+  outbox:
+    relay-enabled: ${CATALOG_OUTBOX_RELAY_ENABLED:true}
+    relay-ms: ${CATALOG_OUTBOX_RELAY_MS:2000}
+    batch-size: ${CATALOG_OUTBOX_BATCH_SIZE:50}
+    routes:
+      variant-created:
+        enabled: ${CATALOG_OUTBOX_ROUTE_VARIANT_CREATED_ENABLED:true}
+      variant-updated:
+        enabled: ${CATALOG_OUTBOX_ROUTE_VARIANT_UPDATED_ENABLED:false}
+      notification:
+        enabled: ${CATALOG_OUTBOX_ROUTE_NOTIFICATION_ENABLED:true}
+        cutoff-timestamp: ${CATALOG_OUTBOX_NOTIFICATION_CUTOFF:2026-11-17T00:00:00Z}
   user-service:
     base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
     connect-timeout-ms: ${USER_SERVICE_CONNECT_TIMEOUT_MS:2000}

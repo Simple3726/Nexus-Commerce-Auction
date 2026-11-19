@@ -3,9 +3,24 @@ import { useState, useEffect, useRef } from 'react';
 import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
-import { getCartCount } from '../../utils/cart';
+import { getCartCount, getCartProductCount, loadCartFromServer } from '../../utils/cart';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { getSearchAutocomplete } from '../../api/catalog';
+import {
+  getGlobalCategoriesByParent,
+  getGlobalCategoryMegaMenuTree,
+  getSearchAutocomplete,
+} from '../../api/catalog';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  setUserProfile,
+  syncCartFromStorage,
+  setMegaMenuRoots,
+  setMegaMenuActiveCategory,
+  setMegaMenuTreeForParent,
+} from '../../store';
 import {
   getRecentSearches,
   removeRecentSearch,
@@ -17,25 +32,49 @@ import {
 import { formatVND } from '../../utils/currency';
 import { toProductPath } from '../../utils/productSlug';
 
+function isGenericMxhName(n) {
+  if (!n || typeof n !== 'string') return true;
+  const s = n.trim();
+  return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === '';
+}
+
+function getCleanHeaderDisplayName(u) {
+  if (!u) return 'Người dùng';
+  const clean = (val) => (!isGenericMxhName(val) ? val.trim() : null);
+  return (
+    clean(u.alias) ||
+    clean(u.fullName) ||
+    clean(u.displayName) ||
+    clean(u.name) ||
+    (u.email && u.email !== 'user@nexus.io' ? u.email.split('@')[0] : 'Thành viên')
+  );
+}
+
 function getStoredUser(propUser) {
   if (propUser) {
-    const effectiveName = propUser.alias || propUser.displayName || propUser.name;
     let localEmail = '';
+    let localFullName = '';
+    let localAlias = '';
     if (typeof window !== 'undefined') {
       try {
         const p = JSON.parse(window.sessionStorage?.getItem('nexus_user_profile') || window.localStorage?.getItem('nexus_user_profile') || '{}');
         const u = JSON.parse(window.sessionStorage?.getItem('nexus_user') || window.localStorage?.getItem('nexus_user') || '{}');
         localEmail = p.email || u.email || '';
+        localFullName = p.fullName || u.fullName || '';
+        localAlias = p.alias || u.alias || '';
       } catch {
         localEmail = '';
       }
     }
+    const propName = !isGenericMxhName(propUser.alias) ? propUser.alias : (!isGenericMxhName(propUser.displayName) ? propUser.displayName : (!isGenericMxhName(propUser.name) ? propUser.name : null));
+    const effectiveName = propName || (!isGenericMxhName(localFullName) ? localFullName : null) || (!isGenericMxhName(localAlias) ? localAlias : null) || (propUser.email || localEmail ? (propUser.email || localEmail).split('@')[0] : 'Thành viên');
     const cleanAvatar = getValidAvatar(propUser.avatar, effectiveName);
     return {
       ...propUser,
       name: effectiveName,
-      alias: propUser.alias || propUser.displayName || effectiveName,
+      alias: effectiveName,
       displayName: effectiveName,
+      fullName: localFullName || effectiveName,
       email: propUser.email || localEmail || '',
       avatar: cleanAvatar,
     };
@@ -43,271 +82,37 @@ function getStoredUser(propUser) {
   return typeof getStoredAuthUser === 'function' ? getStoredAuthUser() : null;
 }
 
-const STORE_MEGA_CATEGORIES = [
-  {
-    id: 'laptop',
-    label: 'Laptop & Máy Tính',
-    icon: 'laptop_mac',
-    title: 'Laptop',
-    primaryLink: '/products?q=laptop',
-    columns: [
-      {
-        title: 'Thương hiệu',
-        links: [
-          { label: 'ACER', path: '/products?q=acer' },
-          { label: 'ASUS', path: '/products?q=asus' },
-          { label: 'DELL', path: '/products?q=dell' },
-          { label: 'LENOVO', path: '/products?q=lenovo' },
-          { label: 'MSI', path: '/products?q=msi' },
-        ],
-        subSection: {
-          title: 'Linh phụ kiện Laptop',
-          links: [
-            { label: 'Ram Laptop', path: '/products?q=ram' },
-            { label: 'Ổ cứng SSD', path: '/products?q=ssd' },
-          ],
-        },
-      },
-      {
-        title: 'Giá bán',
-        links: [
-          { label: 'Dưới 15 triệu', path: '/products?maxPrice=15000000' },
-          { label: 'Từ 15 đến 20 triệu', path: '/products?minPrice=15000000&maxPrice=20000000' },
-          { label: 'Trên 20 triệu', path: '/products?minPrice=20000000' },
-        ],
-      },
-      {
-        title: 'ACER',
-        links: [
-          { label: 'Aspire Series', path: '/products?q=aspire' },
-          { label: 'Swift Series', path: '/products?q=swift' },
-          { label: 'Nitro Series', path: '/products?q=nitro' },
-        ],
-      },
-      {
-        title: 'ASUS',
-        links: [
-          { label: 'Vivobook Series', path: '/products?q=vivobook' },
-          { label: 'Zenbook Series', path: '/products?q=zenbook' },
-          { label: 'ROG Gaming Series', path: '/products?q=rog' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'watches',
-    label: 'Đồng Hồ Cao Cấp',
-    icon: 'watch',
-    title: 'Đồng Hồ & Haute Horology',
-    primaryLink: '/products?category=cat_01',
-    columns: [
-      {
-        title: 'Thương hiệu',
-        links: [
-          { label: 'Rolex', path: '/products?q=rolex' },
-          { label: 'Patek Philippe', path: '/products?q=patek' },
-          { label: 'Audemars Piguet', path: '/products?q=audemars' },
-          { label: 'Omega', path: '/products?q=omega' },
-          { label: 'Seiko Grand', path: '/products?q=seiko' },
-        ],
-        subSection: {
-          title: 'Phụ kiện đồng hồ',
-          links: [
-            { label: 'Hộp xoay Winder', path: '/products?q=winder' },
-            { label: 'Dây da cá sấu', path: '/products?q=leather+strap' },
-          ],
-        },
-      },
-      {
-        title: 'Mức giá bán',
-        links: [
-          { label: 'Dưới 50 triệu', path: '/products?maxPrice=50000000' },
-          { label: 'Từ 50 đến 200 triệu', path: '/products?minPrice=50000000&maxPrice=200000000' },
-          { label: 'Trên 200 triệu', path: '/products?minPrice=200000000' },
-        ],
-      },
-      {
-        title: 'Bộ chuyển động',
-        links: [
-          { label: 'Tourbillon Mechanism', path: '/products?q=tourbillon' },
-          { label: 'Chronograph Bấm giờ', path: '/products?q=chronograph' },
-          { label: 'Lịch vạn niên (Perpetual)', path: '/products?q=perpetual' },
-        ],
-      },
-      {
-        title: 'Kiểu dáng & Dòng',
-        links: [
-          { label: 'Dress Watch Cổ điển', path: '/products?q=dress+watch' },
-          { label: 'Đồng hồ lặn (Diver)', path: '/products?q=diver' },
-          { label: 'Pilot Hàng không', path: '/products?q=pilot' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'audio',
-    label: 'Âm Thanh Hi-End',
-    icon: 'headphones',
-    title: 'Thiết Bị Âm Thanh & Studio',
-    primaryLink: '/products?category=cat_03',
-    columns: [
-      {
-        title: 'Thương hiệu',
-        links: [
-          { label: 'Sony', path: '/products?q=sony' },
-          { label: 'Sennheiser', path: '/products?q=sennheiser' },
-          { label: 'Bose', path: '/products?q=bose' },
-          { label: 'Bang & Olufsen', path: '/products?q=bang+olufsen' },
-          { label: 'Devialet', path: '/products?q=devialet' },
-        ],
-        subSection: {
-          title: 'Phụ kiện Audio',
-          links: [
-            { label: 'Dây cáp nâng cấp', path: '/products?q=cable' },
-            { label: 'Đệm tai nghe Earpads', path: '/products?q=earpad' },
-          ],
-        },
-      },
-      {
-        title: 'Mức giá',
-        links: [
-          { label: 'Dưới 5 triệu', path: '/products?maxPrice=5000000' },
-          { label: 'Từ 5 đến 15 triệu', path: '/products?minPrice=5000000&maxPrice=15000000' },
-          { label: 'Trên 15 triệu', path: '/products?minPrice=15000000' },
-        ],
-      },
-      {
-        title: 'Tai nghe',
-        links: [
-          { label: 'Chống ồn ANC', path: '/products?q=anc' },
-          { label: 'Kiểm âm In-Ear', path: '/products?q=iem' },
-          { label: 'Không dây True Wireless', path: '/products?q=tws' },
-        ],
-      },
-      {
-        title: 'Loa & Amplifiers',
-        links: [
-          { label: 'Loa Bluetooth Di Động', path: '/products?q=speaker' },
-          { label: 'DAC / Amp Di Động', path: '/products?q=dac' },
-          { label: 'Dàn âm thanh Home Theater', path: '/products?q=cinema' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'keyboards',
-    label: 'Bàn Phím & Gaming',
-    icon: 'keyboard',
-    title: 'Bàn Phím Cơ & Gear Sưu Tầm',
-    primaryLink: '/products?category=cat_02',
-    columns: [
-      {
-        title: 'Thương hiệu',
-        links: [
-          { label: 'Keychron', path: '/products?q=keychron' },
-          { label: 'Akko', path: '/products?q=akko' },
-          { label: 'Filco', path: '/products?q=filco' },
-          { label: 'Leopold', path: '/products?q=leopold' },
-          { label: 'Razer', path: '/products?q=razer' },
-        ],
-        subSection: {
-          title: 'Keycap & Mod',
-          links: [
-            { label: 'Keycap PBT Doubleshot', path: '/products?q=keycap' },
-            { label: 'Switch Lube & Film', path: '/products?q=switch' },
-          ],
-        },
-      },
-      {
-        title: 'Mức giá',
-        links: [
-          { label: 'Dưới 1 triệu', path: '/products?maxPrice=1000000' },
-          { label: 'Từ 1 đến 3 triệu', path: '/products?minPrice=1000000&maxPrice=3000000' },
-          { label: 'Trên 3 triệu (Custom Kit)', path: '/products?minPrice=3000000' },
-        ],
-      },
-      {
-        title: 'Layout phím',
-        links: [
-          { label: 'Fullsize 100%', path: '/products?q=fullsize' },
-          { label: 'Tenkeyless TKL (87%)', path: '/products?q=tkl' },
-          { label: 'Compact 75% & 65%', path: '/products?q=compact' },
-        ],
-      },
-      {
-        title: 'Kết nối & Tính năng',
-        links: [
-          { label: 'Không dây 3 Modes', path: '/products?q=wireless' },
-          { label: 'Mạch Hotswap 5-pin', path: '/products?q=hotswap' },
-          { label: 'Đèn nền RGB Per-key', path: '/products?q=rgb' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'auctions',
-    label: 'Đấu Giá Trực Tiếp',
-    icon: 'gavel',
-    title: 'Sàn Đấu Giá Trực Tiếp (Live Bidding)',
-    primaryLink: '/auctions',
-    columns: [
-      {
-        title: 'Trạng thái phiên',
-        links: [
-          { label: 'Đang diễn ra (Live Now)', path: '/auctions' },
-          { label: 'Sắp mở sàn hôm nay', path: '/auctions' },
-          { label: 'Phiên đặc biệt cuối tuần', path: '/auctions' },
-        ],
-        subSection: {
-          title: 'Ký quỹ bảo đảm',
-          links: [
-            { label: 'Quy chế Escrow bảo vệ', path: '/auctions' },
-            { label: 'Hạn mức cọc & Hoàn tiền', path: '/auctions' },
-          ],
-        },
-      },
-      {
-        title: 'Khoảng giá khởi điểm',
-        links: [
-          { label: 'Dưới 10 triệu', path: '/auctions' },
-          { label: 'Từ 10 đến 50 triệu', path: '/auctions' },
-          { label: 'Trên 50 triệu (Đồ hiếm)', path: '/auctions' },
-        ],
-      },
-      {
-        title: 'Vật phẩm đấu giá',
-        links: [
-          { label: 'Đồng hồ cơ quý hiếm', path: '/auctions' },
-          { label: 'Máy ảnh phim & Ống kính Leica', path: '/auctions' },
-          { label: 'Tranh & Kỷ vật sưu tầm', path: '/auctions' },
-        ],
-      },
-      {
-        title: 'Hướng dẫn & Quy chế',
-        links: [
-          { label: 'Cách thức đặt giá tự động', path: '/auctions' },
-          { label: 'Chính sách bảo lãnh sản phẩm', path: '/auctions' },
-          { label: 'Quy trình nhận hàng & Nghiệm thu', path: '/auctions' },
-        ],
-      },
-    ],
-  },
-];
-
 export const CatalogHeader = ({
   searchTerm = '',
   onSearchChange,
   onSearchSubmit,
   cartCount: propCartCount,
   user = null,
-  disableCartAnimation = false,
 }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const initialCatalogState = (!isTestEnvironment() && reduxStore?.getState()?.catalog) || {};
+
   const [liveCartCount, setLiveCartCount] = useState(() => getCartCount());
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
-  const [activeCategoryTab, setActiveCategoryTab] = useState('laptop');
-  const [isCartBouncing, setIsCartBouncing] = useState(false);
+  const [activeCategoryId, setActiveCategoryId] = useState(
+    () => initialCatalogState.megaMenuActiveCategoryId || null
+  );
+  const [rootCategories, setRootCategories] = useState(
+    () => initialCatalogState.megaMenuRootCategories || []
+  );
+  const [isRootCategoriesLoading, setIsRootCategoriesLoading] = useState(false);
+  const [rootCategoriesError, setRootCategoriesError] = useState('');
+  const [hasLoadedRoots, setHasLoadedRoots] = useState(
+    () => Boolean(initialCatalogState.megaMenuRootsLoaded)
+  );
+  const [categoryTreeByParent, setCategoryTreeByParent] = useState(
+    () => initialCatalogState.megaMenuTreeByParent || {}
+  );
+  const [loadingTreeParentId, setLoadingTreeParentId] = useState(null);
+  const [treeErrorByParent, setTreeErrorByParent] = useState({});
   const [localSearch, setLocalSearch] = useState(searchTerm || '');
   const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
   const dropdownRef = useRef(null);
@@ -413,6 +218,121 @@ export const CatalogHeader = ({
     }
   };
 
+  const menuCloseTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (menuCloseTimerRef.current) {
+        clearTimeout(menuCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const loadRootCategories = async () => {
+    setIsRootCategoriesLoading(true);
+    setRootCategoriesError('');
+    try {
+      const items = await getGlobalCategoriesByParent();
+      setRootCategories(items);
+      setHasLoadedRoots(true);
+      dispatch(setMegaMenuRoots(items));
+      if (items.length > 0) {
+        const firstId = items[0].id;
+        setActiveCategoryId((prev) => {
+          const next = prev || firstId;
+          dispatch(setMegaMenuActiveCategory(next));
+          return next;
+        });
+        loadCategoryTree(firstId);
+      }
+    } catch {
+      setRootCategoriesError('Không thể tải danh sách ngành hàng.');
+    } finally {
+      setIsRootCategoriesLoading(false);
+    }
+  };
+
+  const loadCategoryTree = async (level1Id, forceRefresh = false) => {
+    if (!level1Id) return;
+    if (!forceRefresh && categoryTreeByParent[level1Id]) return;
+
+    setLoadingTreeParentId(level1Id);
+    setTreeErrorByParent((prev) => {
+      const next = { ...prev };
+      delete next[level1Id];
+      return next;
+    });
+
+    try {
+      const tree = await getGlobalCategoryMegaMenuTree(level1Id);
+      setCategoryTreeByParent((prev) => ({
+        ...prev,
+        [level1Id]: tree,
+      }));
+      dispatch(setMegaMenuTreeForParent({ parentId: level1Id, tree }));
+    } catch {
+      setTreeErrorByParent((prev) => ({
+        ...prev,
+        [level1Id]: 'Không thể tải danh mục con.',
+      }));
+    } finally {
+      setLoadingTreeParentId((prev) => (prev === level1Id ? null : prev));
+    }
+  };
+
+  const handleOpenCategoryMenu = () => {
+    if (menuCloseTimerRef.current) {
+      clearTimeout(menuCloseTimerRef.current);
+      menuCloseTimerRef.current = null;
+    }
+    setIsCategoryMenuOpen(true);
+    if (!hasLoadedRoots && !isRootCategoriesLoading) {
+      loadRootCategories();
+    } else if (rootCategories.length > 0) {
+      const targetId = activeCategoryId || rootCategories[0].id;
+      if (!activeCategoryId) {
+        setActiveCategoryId(targetId);
+      }
+      loadCategoryTree(targetId);
+    }
+  };
+
+  const handleToggleCategoryMenu = () => {
+    if (!isCategoryMenuOpen) {
+      handleOpenCategoryMenu();
+    } else {
+      setIsCategoryMenuOpen(false);
+    }
+  };
+
+  const handleMouseEnterMenu = () => {
+    handleOpenCategoryMenu();
+  };
+
+  const handleMouseLeaveMenu = () => {
+    menuCloseTimerRef.current = setTimeout(() => {
+      setIsCategoryMenuOpen(false);
+    }, 150);
+  };
+
+  const handleSelectLevel1Category = (cat) => {
+    if (!cat?.id) return;
+    if (activeCategoryId === cat.id && categoryTreeByParent[cat.id]) return;
+    setActiveCategoryId(cat.id);
+    dispatch(setMegaMenuActiveCategory(cat.id));
+    loadCategoryTree(cat.id);
+  };
+
+  const navigateToCategory = (categoryId) => {
+    const path = `/products?category=${encodeURIComponent(categoryId)}`;
+    setIsCategoryMenuOpen(false);
+    if (window.nexusNavigate) {
+      window.nexusNavigate(path);
+    } else {
+      window.location.assign(path);
+    }
+  };
+
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -424,10 +344,6 @@ export const CatalogHeader = ({
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
-  const disableCartAnimationRef = useRef(disableCartAnimation);
-  useEffect(() => {
-    disableCartAnimationRef.current = disableCartAnimation;
-  }, [disableCartAnimation]);
 
   const displayCartCount = propCartCount !== undefined ? propCartCount : liveCartCount;
 
@@ -443,6 +359,11 @@ export const CatalogHeader = ({
     : null;
 
   const currentUser = effectivePropUser || syncedUser || getStoredUser(null);
+  const headerDisplayName = getCleanHeaderDisplayName(currentUser);
+  const headerAvatar = getValidAvatar(
+    currentUser?.avatar && !currentUser.avatar.includes('>U</text>') ? currentUser.avatar : null,
+    headerDisplayName
+  );
 
   useEffect(() => {
     const handleUserUpdate = (e) => {
@@ -450,13 +371,17 @@ export const CatalogHeader = ({
       if (detail) {
         setSyncedUser((prev) => {
           const fallback = getStoredUser(null) || {};
-          const effectiveName = detail.alias || detail.displayName || detail.name || prev?.alias || prev?.displayName || prev?.name || fallback.alias || fallback.name;
+          const isGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
+          const cleanDetailName = !isGeneric(detail.alias) ? detail.alias : (!isGeneric(detail.displayName) ? detail.displayName : (!isGeneric(detail.name) ? detail.name : (!isGeneric(detail.fullName) ? detail.fullName : null)));
+          const cleanPrevName = !isGeneric(prev?.alias) ? prev?.alias : (!isGeneric(prev?.displayName) ? prev?.displayName : (!isGeneric(prev?.name) ? prev?.name : null));
+          const cleanFallbackName = !isGeneric(fallback.alias) ? fallback.alias : (!isGeneric(fallback.name) ? fallback.name : null);
+          const effectiveName = cleanDetailName || cleanPrevName || cleanFallbackName || (detail.email || prev?.email || fallback.email ? (detail.email || prev?.email || fallback.email).split('@')[0] : 'Thành viên');
           return {
             ...(prev || fallback),
             ...detail,
             name: effectiveName,
-            fullName: detail.fullName || prev?.fullName || fallback.fullName,
-            alias: detail.alias || prev?.alias || fallback.alias || effectiveName,
+            fullName: detail.fullName || prev?.fullName || fallback.fullName || effectiveName,
+            alias: effectiveName,
             displayName: effectiveName,
             avatar: getValidAvatar(detail.avatar || prev?.avatar || fallback.avatar, effectiveName),
             email: detail.email || prev?.email || fallback.email,
@@ -486,35 +411,53 @@ export const CatalogHeader = ({
     };
 
     const handleCartUpdate = (e) => {
-      if (typeof e?.detail === 'number') {
-        setLiveCartCount(e.detail);
-      } else if (Array.isArray(e?.detail)) {
-        setLiveCartCount(e.detail.reduce((t, i) => t + (Number(i.quantity) || 1), 0));
+      const detail = e?.detail;
+      const items = detail && typeof detail === 'object' && Array.isArray(detail.items)
+        ? detail.items
+        : Array.isArray(detail)
+          ? detail
+          : null;
+
+      if (typeof detail === 'number') {
+        setLiveCartCount(detail);
+      } else if (items) {
+        setLiveCartCount(getCartProductCount(items));
       } else {
         setLiveCartCount(getCartCount());
-      }
-      const isCartPage = disableCartAnimationRef.current || (typeof window !== 'undefined' && (window.location.pathname === '/cart' || window.location.pathname.startsWith('/cart')));
-      if (!isCartPage) {
-        setIsCartBouncing(true);
-        setTimeout(() => setIsCartBouncing(false), 900);
       }
     };
 
     window.addEventListener('nexus_user_updated', handleUserUpdate);
     window.addEventListener('nexus_cart_updated', handleCartUpdate);
-    window.addEventListener('storage', handleUserUpdate);
     window.addEventListener('storage', handleCartUpdate);
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
 
-    // If logged in, fetch profile in the background to ensure fullName & avatar are identical everywhere
+    // If logged in, fetch profile and server cart in the background to ensure consistency
     const token = getAccessToken();
     if (token && !hasFetchedProfileRef.current) {
       hasFetchedProfileRef.current = true;
-      getUserProfile()
-        .then((res) => {
-          if (res?.success && res.data) {
-            setSyncedUser((prev) => {
+      const storeState = reduxStore?.getState() || {};
+      const isCartAlreadyFresh = isCacheFresh(storeState.cart?.serverLoadedAt, 120000);
+      const isProfileAlreadyFresh = isCacheFresh(storeState.user?.profileFetchedAt, 300000);
+
+      if (!isCartAlreadyFresh) {
+        loadCartFromServer()
+          .then((cartItems) => {
+            if (Array.isArray(cartItems)) {
+              setLiveCartCount(getCartProductCount(cartItems));
+              dispatch(syncCartFromStorage(cartItems));
+            }
+          })
+          .catch(() => {});
+      }
+
+      if (!isProfileAlreadyFresh) {
+        getUserProfile()
+          .then((res) => {
+            if (res?.success && res.data) {
+              dispatch(setUserProfile(res.data));
+              setSyncedUser((prev) => {
               const fallback = getStoredUser(null) || {};
               const effectiveRole = (
                 (res.data.role && res.data.role !== 'BUYER' ? res.data.role : null) ||
@@ -523,11 +466,27 @@ export const CatalogHeader = ({
                 res.data.role ||
                 'BUYER'
               ).toUpperCase();
-              const buyerName = res.data.alias || prev?.alias || prev?.name || fallback.alias || fallback.name || res.data.fullName;
-              return {
+              const isGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
+              const cleanAlias = !isGeneric(res.data.alias) ? res.data.alias : null;
+              const cleanFullName = !isGeneric(res.data.fullName) ? res.data.fullName : null;
+              const cleanPrevAlias = !isGeneric(prev?.alias) ? prev?.alias : null;
+              const cleanPrevName = !isGeneric(prev?.name) ? prev?.name : null;
+              const cleanFallbackAlias = !isGeneric(fallback.alias) ? fallback.alias : null;
+              const cleanFallbackName = !isGeneric(fallback.name) ? fallback.name : null;
+
+              const buyerName =
+                cleanAlias ||
+                cleanFullName ||
+                cleanPrevAlias ||
+                cleanPrevName ||
+                cleanFallbackAlias ||
+                cleanFallbackName ||
+                (res.data.email ? res.data.email.split('@')[0] : 'Thành viên');
+
+              const nextUser = {
                 ...(prev || fallback),
                 name: buyerName,
-                fullName: res.data.fullName || prev?.fullName || fallback.fullName,
+                fullName: cleanFullName || prev?.fullName || fallback.fullName || buyerName,
                 alias: buyerName,
                 displayName: buyerName,
                 email: res.data.email || prev?.email || fallback.email,
@@ -535,21 +494,35 @@ export const CatalogHeader = ({
                 role: effectiveRole,
                 storeName: res.data.storeName || prev?.storeName || fallback.storeName,
               };
+
+              // Persist clean profile to storage so subsequent page reloads show the account name instantly
+              if (typeof window !== 'undefined') {
+                try {
+                  window.sessionStorage?.setItem('nexus_user', JSON.stringify(nextUser));
+                  window.localStorage?.setItem('nexus_user', JSON.stringify(nextUser));
+                  window.sessionStorage?.setItem('nexus_user_profile', JSON.stringify(res.data));
+                  window.localStorage?.setItem('nexus_user_profile', JSON.stringify(res.data));
+                } catch {
+                  // ignore
+                }
+              }
+
+              return nextUser;
             });
           }
         })
         .catch(() => {});
+      }
     }
 
     return () => {
       window.removeEventListener('nexus_user_updated', handleUserUpdate);
       window.removeEventListener('nexus_cart_updated', handleCartUpdate);
-      window.removeEventListener('storage', handleUserUpdate);
       window.removeEventListener('storage', handleCartUpdate);
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   const handleNavigateCart = (e) => {
     e.preventDefault();
@@ -904,10 +877,15 @@ export const CatalogHeader = ({
           </a>
 
           {/* Categories Mega-Menu Trigger & Horizontal Flyout */}
-          <div className="relative" ref={categoryMenuRef}>
+          <div
+            className="relative"
+            ref={categoryMenuRef}
+            onMouseEnter={handleMouseEnterMenu}
+            onMouseLeave={handleMouseLeaveMenu}
+          >
             <button
               type="button"
-              onClick={() => setIsCategoryMenuOpen((prev) => !prev)}
+              onClick={handleToggleCategoryMenu}
               className={`font-medium pb-1 text-sm transition-colors duration-150 flex items-center gap-1.5 cursor-pointer ${
                 isCategoryMenuOpen
                   ? 'text-primary border-b-2 border-primary font-semibold'
@@ -932,64 +910,104 @@ export const CatalogHeader = ({
                 aria-label="Danh Mục Sản Phẩm"
                 className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+20px)] z-50 w-[960px] max-w-[95vw] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl overflow-hidden flex animate-in fade-in slide-in-from-top-2 duration-150"
               >
-                {/* Left Sidebar: Category Tabs */}
-                <div className="w-56 shrink-0 bg-[#FAF9F5] border-r border-[#E5E5E0] p-3 flex flex-col gap-1">
+                {/* Left Sidebar: All Level-1 Categories (hover or click selects) */}
+                <div className="w-64 shrink-0 bg-[#FAF9F5] border-r border-[#E5E5E0] p-3 flex flex-col gap-1 max-h-[460px] overflow-y-auto">
                   <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[#888880]">
                     Ngành Hàng
                   </div>
-                  {STORE_MEGA_CATEGORIES.map((cat) => {
-                    const isSelected = activeCategoryTab === cat.id;
-                    return (
+
+                  {isRootCategoriesLoading && rootCategories.length === 0 ? (
+                    <div className="space-y-1.5 px-1 py-1" aria-label="Đang tải ngành hàng">
+                      {[1, 2, 3, 4, 5].map((idx) => (
+                        <div
+                          key={idx}
+                          className="h-9 rounded-xl bg-[#ECEAE4] animate-pulse"
+                        />
+                      ))}
+                    </div>
+                  ) : rootCategoriesError && rootCategories.length === 0 ? (
+                    <div className="px-3 py-4 text-xs text-rose-600 flex flex-col gap-2">
+                      <span>{rootCategoriesError}</span>
                       <button
-                        key={cat.id}
                         type="button"
-                        onMouseEnter={() => setActiveCategoryTab(cat.id)}
-                        onClick={() => setActiveCategoryTab(cat.id)}
-                        className={`flex items-center justify-between w-full px-3 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer text-left ${
-                          isSelected
-                            ? 'bg-white text-[#E46E2E] shadow-xs border border-[#E5E5E0]'
-                            : 'text-[#434343] hover:bg-white/60 hover:text-[#222222]'
-                        }`}
+                        onClick={loadRootCategories}
+                        className="self-start px-2.5 py-1 rounded-lg bg-white border border-[#E5E5E0] text-[#1b1c1a] font-semibold hover:text-[#E46E2E] cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <span className="material-symbols-outlined text-[18px] text-[#888880]">
-                            {cat.icon}
-                          </span>
-                          <span className="truncate">{cat.label}</span>
-                        </div>
-                        <span className="material-symbols-outlined text-[15px] text-[#cfc4c5]">
-                          chevron_right
-                        </span>
+                        Thử lại
                       </button>
-                    );
-                  })}
+                    </div>
+                  ) : rootCategories.length === 0 ? (
+                    <div className="px-3 py-4 text-xs text-[#888880]">
+                      Chưa có ngành hàng nào.
+                    </div>
+                  ) : (
+                    rootCategories.map((cat) => {
+                      const isSelected = activeCategoryId === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => handleSelectLevel1Category(cat)}
+                          onMouseEnter={() => handleSelectLevel1Category(cat)}
+                          aria-pressed={isSelected}
+                          className={`group flex items-center justify-between gap-2 w-full px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer text-left ${
+                            isSelected
+                              ? 'bg-white text-[#E46E2E] shadow-xs border border-[#E5E5E0]'
+                              : 'text-[#434343] hover:bg-[#FFF5EE] hover:text-[#E46E2E]'
+                          }`}
+                        >
+                          <span className="leading-snug whitespace-normal break-words">{cat.name}</span>
+                          <span
+                            className={`material-symbols-outlined text-[15px] shrink-0 transition-colors ${
+                              isSelected
+                                ? 'text-[#E46E2E]'
+                                : 'text-[#cfc4c5] group-hover:text-[#E46E2E]'
+                            }`}
+                          >
+                            chevron_right
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
 
-                {/* Right Content Area: Exact Horizontal Mega Menu (from screenshot) */}
+                {/* Right Content Area: 4-Column Horizontal Grid (Level-2 on top, Level-3 below) */}
                 {(() => {
-                  const activeCat =
-                    STORE_MEGA_CATEGORIES.find((c) => c.id === activeCategoryTab) ||
-                    STORE_MEGA_CATEGORIES[0];
+                  const activeLevel1 = rootCategories.find((c) => c.id === activeCategoryId) || rootCategories[0] || null;
+                  if (!activeLevel1) {
+                    return (
+                      <div className="flex-1 p-6 sm:p-7 bg-white flex flex-col items-center justify-center text-center min-h-[300px]">
+                        <span className="material-symbols-outlined text-[32px] text-[#cfc4c5] mb-2">
+                          category
+                        </span>
+                        <p className="text-sm font-semibold text-[#1b1c1a]">
+                          {isRootCategoriesLoading ? 'Đang tải ngành hàng...' : 'Chưa có ngành hàng nào.'}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  const level2List = categoryTreeByParent[activeLevel1.id];
+                  const isTreeLoading =
+                    loadingTreeParentId === activeLevel1.id && !level2List;
+                  const treeError = treeErrorByParent[activeLevel1.id];
+                  const primaryPath = `/products?category=${encodeURIComponent(activeLevel1.id)}`;
 
                   return (
-                    <div className="flex-1 p-6 sm:p-7 bg-white flex flex-col">
-                      {/* Top Bar with Category Name and 'Xem tất cả >' in Red */}
-                      <div className="flex items-center justify-between pb-4 border-b border-[#f0eee9]">
-                        <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a]">
-                          {activeCat.title}
+                    <div className="flex-1 p-6 sm:p-7 bg-white flex flex-col max-h-[460px] overflow-y-auto">
+                      {/* Top Bar with Active Level-1 Name and 'Xem tất cả >' */}
+                      <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#f0eee9]">
+                        <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a] break-words">
+                          {activeLevel1.name}
                         </h3>
                         <a
-                          href={activeCat.primaryLink}
+                          href={primaryPath}
                           onClick={(e) => {
                             e.preventDefault();
-                            setIsCategoryMenuOpen(false);
-                            if (window.nexusNavigate) {
-                              window.nexusNavigate(activeCat.primaryLink);
-                            } else {
-                              window.location.assign(activeCat.primaryLink);
-                            }
+                            navigateToCategory(activeLevel1.id);
                           }}
-                          className="text-sm font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 transition-colors cursor-pointer group"
+                          className="text-sm font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 shrink-0 whitespace-nowrap mt-1 transition-colors cursor-pointer group"
                         >
                           <span>Xem tất cả</span>
                           <span className="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-0.5">
@@ -998,89 +1016,90 @@ export const CatalogHeader = ({
                         </a>
                       </div>
 
-                      {/* 4 Horizontal Columns Grid */}
-                      <div className="grid grid-cols-4 gap-7 pt-5 flex-1">
-                        {activeCat.columns.map((col) => (
-                          <div key={col.title} className="flex flex-col gap-4">
-                            <div>
-                              <a
-                                href={col.links[0]?.path || activeCat.primaryLink}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  setIsCategoryMenuOpen(false);
-                                  const p = col.links[0]?.path || activeCat.primaryLink;
-                                  if (window.nexusNavigate) window.nexusNavigate(p);
-                                  else window.location.assign(p);
-                                }}
-                                className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
-                              >
-                                <span>{col.title}</span>
-                                <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
-                                  chevron_right
-                                </span>
-                              </a>
-                              <ul className="space-y-2">
-                                {col.links.map((link) => (
-                                  <li key={link.label}>
-                                    <a
-                                      href={link.path}
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        setIsCategoryMenuOpen(false);
-                                        if (window.nexusNavigate) window.nexusNavigate(link.path);
-                                        else window.location.assign(link.path);
-                                      }}
-                                      className="text-sm text-[#434343] hover:text-[#E46E2E] hover:translate-x-1 transition-all block py-0.5 cursor-pointer"
-                                    >
-                                      {link.label}
-                                    </a>
-                                  </li>
-                                ))}
-                              </ul>
+                      {isTreeLoading ? (
+                        <div
+                          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-5 flex-1"
+                          aria-label="Đang tải danh mục con"
+                        >
+                          {[1, 2, 3, 4].map((colIdx) => (
+                            <div key={colIdx} className="space-y-2.5 animate-pulse">
+                              <div className="h-4 w-28 rounded bg-[#ECEAE4]" />
+                              <div className="h-3 w-20 rounded bg-[#F5F4F0]" />
+                              <div className="h-3 w-24 rounded bg-[#F5F4F0]" />
+                              <div className="h-3 w-16 rounded bg-[#F5F4F0]" />
                             </div>
-
-                            {/* Sub Section in the same column (like 'Linh phụ kiện Laptop > Ram Laptop' in screenshot) */}
-                            {col.subSection && (
-                              <div className="mt-1 pt-3 border-t border-[#f7f6f2]">
+                          ))}
+                        </div>
+                      ) : treeError ? (
+                        <div className="pt-8 flex flex-col items-start gap-2 text-sm text-rose-600">
+                          <span>{treeError}</span>
+                          <button
+                            type="button"
+                            onClick={() => loadCategoryTree(activeLevel1.id, true)}
+                            className="px-3 py-1.5 rounded-lg bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#1b1c1a] hover:text-[#E46E2E] cursor-pointer"
+                          >
+                            Thử lại
+                          </button>
+                        </div>
+                      ) : !Array.isArray(level2List) || level2List.length === 0 ? (
+                        <div className="pt-8 text-sm text-[#888880]">
+                          Ngành hàng này chưa có danh mục con.
+                        </div>
+                      ) : (
+                        <div
+                          data-testid="mega-menu-l2-grid"
+                          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-5 flex-1 content-start"
+                        >
+                          {level2List.map((level2) => {
+                            const level2Path = `/products?category=${encodeURIComponent(level2.id)}`;
+                            return (
+                              <div
+                                key={level2.id}
+                                data-testid={`mega-menu-l2-card-${level2.id}`}
+                                className="flex flex-col gap-2 min-w-0"
+                              >
+                                {/* Top: Level-2 Category */}
                                 <a
-                                  href={col.subSection.links[0]?.path || activeCat.primaryLink}
+                                  href={level2Path}
                                   onClick={(e) => {
                                     e.preventDefault();
-                                    setIsCategoryMenuOpen(false);
-                                    const p = col.subSection.links[0]?.path || activeCat.primaryLink;
-                                    if (window.nexusNavigate) window.nexusNavigate(p);
-                                    else window.location.assign(p);
+                                    navigateToCategory(level2.id);
                                   }}
-                                  className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
+                                  className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-start gap-1 transition-colors cursor-pointer group"
                                 >
-                                  <span>{col.subSection.title}</span>
-                                  <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
+                                  <span className="leading-snug whitespace-normal break-words">{level2.name}</span>
+                                  <span className="material-symbols-outlined text-[14px] shrink-0 mt-0.5 text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
                                     chevron_right
                                   </span>
                                 </a>
-                                <ul className="space-y-2">
-                                  {col.subSection.links.map((subLink) => (
-                                    <li key={subLink.label}>
-                                      <a
-                                        href={subLink.path}
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          setIsCategoryMenuOpen(false);
-                                          if (window.nexusNavigate) window.nexusNavigate(subLink.path);
-                                          else window.location.assign(subLink.path);
-                                        }}
-                                        className="text-sm text-[#434343] hover:text-[#E46E2E] hover:translate-x-1 transition-all block py-0.5 cursor-pointer"
-                                      >
-                                        {subLink.label}
-                                      </a>
-                                    </li>
-                                  ))}
-                                </ul>
+
+                                {/* Bottom: Level-3 Categories */}
+                                {Array.isArray(level2.children) && level2.children.length > 0 && (
+                                  <ul className="space-y-1.5">
+                                    {level2.children.map((level3) => {
+                                      const level3Path = `/products?category=${encodeURIComponent(level3.id)}`;
+                                      return (
+                                        <li key={level3.id}>
+                                          <a
+                                            href={level3Path}
+                                            onClick={(e) => {
+                                              e.preventDefault();
+                                              navigateToCategory(level3.id);
+                                            }}
+                                            className="text-sm text-[#434343] hover:text-[#E46E2E] hover:translate-x-1 transition-all block py-0.5 leading-snug whitespace-normal break-words cursor-pointer"
+                                          >
+                                            {level3.name}
+                                          </a>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                )}
                               </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -1143,20 +1162,14 @@ export const CatalogHeader = ({
           <button
             type="button"
             onClick={handleNavigateCart}
-            className={`w-10 h-10 flex items-center justify-center rounded-lg transition-all duration-300 relative cursor-pointer ${
-              isCartBouncing
-                ? 'scale-125 ring-2 ring-emerald-500 bg-emerald-50 text-emerald-700'
-                : 'text-secondary hover:bg-surface-container-low'
-            }`}
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors relative cursor-pointer"
             title="Giỏ hàng"
           >
-            <span className={`material-symbols-outlined text-[1.35rem] ${isCartBouncing ? 'text-emerald-600' : ''}`}>
+            <span className="material-symbols-outlined text-[1.35rem]">
               shopping_bag
             </span>
             {displayCartCount > 0 && (
-              <span className={`absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums transition-transform ${
-                isCartBouncing ? 'scale-125 bg-emerald-600 animate-pulse' : ''
-              }`}>
+              <span className="absolute top-1.5 right-1.5 bg-primary text-on-primary text-[0.6875rem] font-bold h-4 w-4 rounded-full flex items-center justify-center tabular-nums">
                 {displayCartCount}
               </span>
             )}
@@ -1174,16 +1187,16 @@ export const CatalogHeader = ({
                 title="Menu tài khoản"
               >
                 <img
-                  src={getValidAvatar(currentUser.avatar, currentUser.alias || currentUser.displayName || currentUser.name || 'User')}
-                  alt={currentUser.alias || currentUser.displayName || currentUser.name || 'Người dùng'}
+                  src={headerAvatar}
+                  alt={headerDisplayName}
                   className="w-7 h-7 rounded-full object-cover border border-slate-200 ring-1 ring-primary/20 group-hover:ring-primary transition-all duration-150"
                   onError={(e) => {
                     e.target.onerror = null;
-                    e.target.src = getDefaultAvatar(currentUser.alias || currentUser.displayName || currentUser.name || 'User');
+                    e.target.src = getDefaultAvatar(headerDisplayName);
                   }}
                 />
                 <span className="text-sm font-semibold text-on-surface hidden md:inline">
-                  {currentUser.alias || currentUser.displayName || currentUser.name || currentUser.email?.split('@')[0] || 'Người dùng'}
+                  {headerDisplayName}
                 </span>
                 <span
                   className={`material-symbols-outlined text-[1.125rem] text-secondary group-hover:text-on-surface transition-transform duration-150 ${
@@ -1199,7 +1212,7 @@ export const CatalogHeader = ({
                 <div className="absolute right-0 mt-2 w-64 min-w-[250px] bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                   <div className="px-3.5 py-2 border-b border-slate-100">
                     <p className="text-xs font-semibold text-slate-800 truncate">
-                      {currentUser.alias || currentUser.displayName || currentUser.name || currentUser.email?.split('@')[0] || 'Người dùng'}
+                      {headerDisplayName}
                     </p>
                     <p className="text-[11px] text-slate-500 truncate">
                       {currentUser.email && currentUser.email !== 'user@nexus.io'
@@ -1254,14 +1267,14 @@ export const CatalogHeader = ({
                   </a>
                   {currentUser?.role === 'ADMIN' && (
                     <a
-                      href="/admin/users"
+                      href="/admin/dashboard"
                       onClick={(e) => {
                         e.preventDefault();
                         setIsDropdownOpen(false);
                         if (window.nexusNavigate) {
-                          window.nexusNavigate('/admin/users');
+                          window.nexusNavigate('/admin/dashboard');
                         } else {
-                          window.location.assign('/admin/users');
+                          window.location.assign('/admin/dashboard');
                         }
                       }}
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-purple-700 font-semibold hover:bg-purple-50 transition-colors cursor-pointer whitespace-nowrap"

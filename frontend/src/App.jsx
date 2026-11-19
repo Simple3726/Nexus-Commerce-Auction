@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
 import { extractProductId } from './utils/productSlug'
+import { ChatProvider } from './context/ChatContext'
+import { ChatWidget } from './components/chat/ChatWidget'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
@@ -21,6 +23,7 @@ const AccessDeniedPage = lazy(() => import('./pages/auth/AccessDeniedPage'))
 // Catalog & Shopping (Lazy loaded)
 const ProductListPage = lazyNamed(() => import('./pages/catalog/ProductListPage'), 'ProductListPage')
 const ProductDetailPage = lazyNamed(() => import('./pages/catalog/ProductDetailPage'), 'ProductDetailPage')
+const SellerStorePage = lazyNamed(() => import('./pages/store/SellerStorePage'), 'SellerStorePage')
 const ShoppingCartPage = lazyNamed(() => import('./pages/cart/ShoppingCartPage'), 'ShoppingCartPage')
 const CheckoutPage = lazyNamed(() => import('./pages/checkout/CheckoutPage'), 'CheckoutPage')
 const PaymentResultPage = lazyNamed(() => import('./pages/payment/PaymentResultPage'), 'PaymentResultPage')
@@ -347,7 +350,10 @@ function App() {
     currentPath !== '/support/tickets'
   ) {
     const ticketId = currentPath.replace('/support/tickets/', '')
-    return <AdminTicketDetailPage ticketId={ticketId} />
+    if (currentUser?.role === ROLES.ADMIN) {
+      return <AdminTicketDetailPage ticketId={ticketId} />
+    }
+    return <CustomerSupportCreatePage initialTicketId={ticketId} />
   }
 
   if (
@@ -610,6 +616,19 @@ function App() {
     return <OrderDetailPage />
   }
 
+  // Seller Store Front Route
+  if (
+    currentPath.startsWith('/stores/') ||
+    currentPath.startsWith('/store/') ||
+    currentPath.startsWith('/shop/') ||
+    currentPath === '/stores' ||
+    currentPath === '/store' ||
+    currentPath === '/shop'
+  ) {
+    const storeId = currentPath.replace(/^\/(?:stores|store|shop)\/?/, '')
+    return <SellerStorePage sellerId={storeId} />
+  }
+
   // Product Detail Route
   if (currentPath.startsWith('/products/') && currentPath !== '/products') {
     const rawParam = currentPath.replace('/products/', '')
@@ -667,9 +686,12 @@ function App() {
 }
 
   return (
-    <Suspense fallback={<PageFallback />}>
-      {renderCurrentRoute()}
-    </Suspense>
+    <ChatProvider>
+      <Suspense fallback={<PageFallback />}>
+        {renderCurrentRoute()}
+      </Suspense>
+      <ChatWidget />
+    </ChatProvider>
   )
 }
 

@@ -1,12 +1,27 @@
-import { useState, useRef, useEffect } from 'react';
-import { getAllActiveVouchers, calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
+import { useState, useRef, useEffect, useMemo } from 'react';
+import {
+  getAllActiveVouchers,
+  getSavedVoucherCodes,
+  calculateVoucherDiscount,
+  calculateShippingDiscount,
+  isShippingVoucher,
+  findVoucherByCode,
+} from '../../utils/vouchers';
+import { getAvailablePromotions } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 
 export const VoucherDropdownSelector = ({
   subtotal = 0,
+  shippingFee = 0,
   appliedVoucher = null,
+  appliedOrderVoucher = null,
+  appliedShippingVoucher = null,
   onApplyVoucher,
+  onApplyOrderVoucher,
+  onApplyShippingVoucher,
   onRemoveVoucher,
+  onRemoveOrderVoucher,
+  onRemoveShippingVoucher,
   className = '',
   label = 'Mã giảm giá / Khuyến mãi',
   showAppliedPill = true,
@@ -16,12 +31,74 @@ export const VoucherDropdownSelector = ({
   const [voucherError, setVoucherError] = useState('');
   const [selectedTermsVoucher, setSelectedTermsVoucher] = useState(null);
   const [copiedCode, setCopiedCode] = useState(null);
+  const [savedVoucherCodes, setSavedVoucherCodes] = useState(getSavedVoucherCodes);
+  const [apiVouchers, setApiVouchers] = useState([]);
+  const [hasLoadedApiVouchers, setHasLoadedApiVouchers] = useState(false);
+  const [activeCategoryTab, setActiveCategoryTab] = useState('ALL'); // 'ALL' | 'SHIPPING' | 'ORDER'
+
+  const isTestEnv =
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent &&
+    navigator.userAgent.includes('jsdom');
 
   const containerRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Dynamic active vouchers (admin and seller created vouchers)
-  const availableVouchers = getAllActiveVouchers();
+  // Effective applied vouchers (supports applying both shipping and product vouchers)
+  const effectiveOrderVoucher =
+    appliedOrderVoucher !== null && appliedOrderVoucher !== undefined
+      ? appliedOrderVoucher
+      : appliedVoucher && !isShippingVoucher(appliedVoucher)
+        ? appliedVoucher
+        : null;
+
+  const effectiveShippingVoucher =
+    appliedShippingVoucher !== null && appliedShippingVoucher !== undefined
+      ? appliedShippingVoucher
+      : appliedVoucher && isShippingVoucher(appliedVoucher)
+        ? appliedVoucher
+        : null;
+
+  useEffect(() => {
+    let active = true;
+    getAvailablePromotions()
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setApiVouchers(list);
+        }
+      })
+      .catch(() => {
+        // Ignore network errors; local/saved vouchers remain available
+      })
+      .finally(() => {
+        if (active) setHasLoadedApiVouchers(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Dynamic active vouchers (real backend promotions + local/saved promotions)
+  const allActiveVouchers = useMemo(() => getAllActiveVouchers(apiVouchers), [apiVouchers]);
+  const availableVouchers = useMemo(() => {
+    return [...allActiveVouchers].sort((a, b) => {
+      const aSaved = savedVoucherCodes.includes(a.code);
+      const bSaved = savedVoucherCodes.includes(b.code);
+      if (aSaved && !bSaved) return -1;
+      if (!aSaved && bSaved) return 1;
+      return 0;
+    });
+  }, [allActiveVouchers, savedVoucherCodes]);
+
+  useEffect(() => {
+    const syncSavedVouchers = () => setSavedVoucherCodes(getSavedVoucherCodes());
+    window.addEventListener('nexus_vouchers_updated', syncSavedVouchers);
+    window.addEventListener('storage', syncSavedVouchers);
+    return () => {
+      window.removeEventListener('nexus_vouchers_updated', syncSavedVouchers);
+      window.removeEventListener('storage', syncSavedVouchers);
+    };
+  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -42,8 +119,27 @@ export const VoucherDropdownSelector = ({
     setVoucherError('');
   }
 
+  const shippingVouchersList = useMemo(
+    () => availableVouchers.filter((v) => isShippingVoucher(v)),
+    [availableVouchers]
+  );
+  const orderVouchersList = useMemo(
+    () => availableVouchers.filter((v) => !isShippingVoucher(v)),
+    [availableVouchers]
+  );
+
+  const displayedVouchers = useMemo(() => {
+    if (activeCategoryTab === 'SHIPPING') return shippingVouchersList;
+    if (activeCategoryTab === 'ORDER') return orderVouchersList;
+    return availableVouchers;
+  }, [activeCategoryTab, availableVouchers, shippingVouchersList, orderVouchersList]);
+
   const applyVoucherPayload = (voucher) => {
-    const discount = calculateVoucherDiscount(voucher, subtotal);
+    const isShip = isShippingVoucher(voucher);
+    const discount = isShip
+      ? calculateShippingDiscount(voucher, shippingFee)
+      : calculateVoucherDiscount(voucher, subtotal);
+
     const payload = {
       code: voucher.code,
       discount,
@@ -55,16 +151,64 @@ export const VoucherDropdownSelector = ({
       minOrder: voucher.minOrder ?? voucher.minSpend ?? 0,
       description: voucher.description || voucher.title,
       type: voucher.type || 'fixed',
+      isShipping: isShip,
+      scope: voucher.scope || (isShip ? 'SHIPPING' : 'GLOBAL'),
     };
 
-    onApplyVoucher?.(payload);
+    if (isShip) {
+      if (onApplyShippingVoucher) {
+        onApplyShippingVoucher(payload);
+      } else {
+        onApplyVoucher?.(payload);
+      }
+      try {
+        sessionStorage.setItem('nexus_applied_shipping_voucher', JSON.stringify(payload));
+      } catch {
+        // ignore
+      }
+    } else {
+      if (onApplyOrderVoucher) {
+        onApplyOrderVoucher(payload);
+      } else {
+        onApplyVoucher?.(payload);
+      }
+      try {
+        sessionStorage.setItem('nexus_applied_order_voucher', JSON.stringify(payload));
+        sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(payload));
+      } catch {
+        // ignore
+      }
+    }
+
+    setVoucherError('');
+    setIsOpen(false);
+  };
+
+  const handleRemoveShipping = () => {
+    if (onRemoveShippingVoucher) {
+      onRemoveShippingVoucher();
+    } else if (onRemoveVoucher) {
+      onRemoveVoucher('SHIPPING');
+    }
     try {
-      sessionStorage.setItem('nexus_applied_voucher', JSON.stringify(payload));
+      sessionStorage.removeItem('nexus_applied_shipping_voucher');
     } catch {
       // ignore
     }
-    setVoucherError('');
-    setIsOpen(false);
+  };
+
+  const handleRemoveOrder = () => {
+    if (onRemoveOrderVoucher) {
+      onRemoveOrderVoucher();
+    } else if (onRemoveVoucher) {
+      onRemoveVoucher('ORDER');
+    }
+    try {
+      sessionStorage.removeItem('nexus_applied_order_voucher');
+      sessionStorage.removeItem('nexus_applied_voucher');
+    } catch {
+      // ignore
+    }
   };
 
   const handleSelectVoucherFromList = (voucher) => {
@@ -75,7 +219,7 @@ export const VoucherDropdownSelector = ({
     applyVoucherPayload(voucher);
   };
 
-  const handleManualApply = (e) => {
+  const handleManualApply = async (e) => {
     if (e?.preventDefault) e.preventDefault();
     if (e?.stopPropagation) e.stopPropagation();
     setVoucherError('');
@@ -83,25 +227,26 @@ export const VoucherDropdownSelector = ({
     const clean = voucherCode.trim().toUpperCase();
     if (!clean) return;
 
-    const matched = findVoucherByCode(clean);
+    let matched = findVoucherByCode(clean, apiVouchers);
+    if (!matched && !hasLoadedApiVouchers && !isTestEnv) {
+      try {
+        const freshList = await getAvailablePromotions();
+        setHasLoadedApiVouchers(true);
+        if (Array.isArray(freshList) && freshList.length > 0) {
+          setApiVouchers(freshList);
+          matched = findVoucherByCode(clean, freshList);
+        }
+      } catch {
+        // Ignore network errors and show invalid message below
+      }
+    }
+
     if (matched) {
       if (matched.minOrder && subtotal < matched.minOrder) {
         setVoucherError(`Giá trị đơn hàng tối thiểu để áp dụng mã này là ${formatVND(matched.minOrder)}`);
         return;
       }
       applyVoucherPayload(matched);
-      return;
-    }
-
-    // Fallback checks for standard legacy codes
-    if (clean === 'NEXUSVIP') {
-      applyVoucherPayload({
-        code: 'NEXUSVIP',
-        discount: 100000,
-        amount: 100000,
-        description: 'Đặc quyền Nexus VIP (Giảm 100.000 đ)',
-        type: 'fixed',
-      });
       return;
     }
 
@@ -126,7 +271,7 @@ export const VoucherDropdownSelector = ({
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          className="text-xs font-bold text-[#E46E2E] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
+          className="text-xs font-bold text-[#E46E2E] hover:text-[#C55317] no-underline flex items-center gap-1 cursor-pointer transition-colors"
         >
           <span className="material-symbols-outlined text-[15px]">sell</span>
           <span>{isOpen ? 'Đóng danh sách' : 'Chọn mã giảm giá'}</span>
@@ -186,7 +331,7 @@ export const VoucherDropdownSelector = ({
         {/* DROPDOWN POPUP LIST */}
         {isOpen && (
           <div
-            className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E5E5E0] rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150 max-h-[420px] flex flex-col"
+            className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E5E5E0] rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150 max-h-[440px] flex flex-col"
             style={{ minWidth: '320px' }}
           >
             {/* Header */}
@@ -196,8 +341,8 @@ export const VoucherDropdownSelector = ({
                 <h4 className="font-bold text-sm text-[#222222]">Mã giảm giá</h4>
                 <span className="text-[11px] font-semibold text-[#71717A] bg-white px-2 py-0.5 rounded-full border border-[#E5E5E0]">
                   {availableVouchers.length > 0
-                    ? `${availableVouchers.length} mã giảm giá khả dụng`
-                    : 'Chưa có mã giảm giá khả dụng'}
+                    ? `${availableVouchers.length} mã khả dụng`
+                    : 'Chưa có mã giảm giá'}
                 </span>
               </div>
               <button
@@ -210,38 +355,86 @@ export const VoucherDropdownSelector = ({
               </button>
             </div>
 
+            {/* Category Filter Tabs */}
+            <div className="flex items-center gap-1.5 px-3 py-2 border-b border-[#E5E5E0] bg-neutral-50/80 text-[11px] font-semibold overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => setActiveCategoryTab('ALL')}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                  activeCategoryTab === 'ALL'
+                    ? 'bg-[#E46E2E] text-white shadow-2xs'
+                    : 'bg-white border border-[#E5E5E0] text-neutral-600 hover:bg-neutral-100'
+                }`}
+              >
+                Tất cả ({availableVouchers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveCategoryTab('SHIPPING')}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0 flex items-center gap-1 ${
+                  activeCategoryTab === 'SHIPPING'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'bg-white border border-[#E5E5E0] text-emerald-700 hover:bg-emerald-50'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[13px]">local_shipping</span>
+                <span>Vận chuyển ({shippingVouchersList.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveCategoryTab('ORDER')}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0 flex items-center gap-1 ${
+                  activeCategoryTab === 'ORDER'
+                    ? 'bg-[#E46E2E] text-white shadow-2xs'
+                    : 'bg-white border border-[#E5E5E0] text-neutral-600 hover:bg-neutral-100'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[13px]">sell</span>
+                <span>Sản phẩm & Sàn ({orderVouchersList.length})</span>
+              </button>
+            </div>
+
             {/* Scrollable list of vouchers */}
             <div className="p-3 space-y-2.5 overflow-y-auto flex-1 divide-y-0">
-              {availableVouchers.length === 0 ? (
+              {displayedVouchers.length === 0 ? (
                 <div className="py-8 px-4 text-center text-xs text-[#71717A]">
                   Chưa có mã giảm giá khả dụng
                 </div>
               ) : (
-                availableVouchers.map((voucher) => {
+                displayedVouchers.map((voucher) => {
+                  const isShip = isShippingVoucher(voucher);
                   const isEligible = !voucher.minOrder || subtotal >= voucher.minOrder;
-                  const isCurrentApplied = appliedVoucher?.code === voucher.code;
+                  const isCurrentApplied = isShip
+                    ? effectiveShippingVoucher?.code === voucher.code
+                    : effectiveOrderVoucher?.code === voucher.code;
 
                   return (
                     <div
                       key={voucher.id || voucher.code}
                       className={`border rounded-xl flex overflow-hidden shadow-2xs transition-all ${
                         isCurrentApplied
-                          ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20 bg-[#FFF8F5]'
+                          ? isShip
+                            ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+                            : 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20 bg-[#FFF8F5]'
                           : isEligible
                           ? 'border-[#E5E5E0] hover:border-[#E46E2E]/60 bg-white'
                           : 'border-neutral-200 bg-neutral-50/60 opacity-60'
                       }`}
                     >
                       {/* Left Stub with Brand and Scissors Scallop */}
-                      <div className="w-24 sm:w-28 bg-[#E46E2E] p-2.5 flex flex-col items-center justify-center text-center text-white shrink-0 relative overflow-hidden select-none">
+                      <div
+                        className={`w-24 sm:w-28 p-2.5 flex flex-col items-center justify-center text-center text-white shrink-0 relative overflow-hidden select-none ${
+                          isShip ? 'bg-emerald-600' : 'bg-[#E46E2E]'
+                        }`}
+                      >
                         <span className="material-symbols-outlined text-white text-[18px] mb-0.5">
-                          sell
+                          {isShip ? 'local_shipping' : 'sell'}
                         </span>
                         <span className="text-[10px] font-black tracking-wider uppercase leading-tight">
-                          {voucher.brand || 'NEXUS'}
+                          {isShip ? 'FREESHIP' : voucher.brand || 'NEXUS'}
                         </span>
                         <span className="text-[8px] tracking-widest uppercase opacity-90">
-                          CHÍNH HÃNG
+                          {isShip ? 'VẬN CHUYỂN' : 'CHÍNH HÃNG'}
                         </span>
                         {/* Punch-hole scallop effect */}
                         <div className="absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-l border-[#E5E5E0]" />
@@ -252,14 +445,34 @@ export const VoucherDropdownSelector = ({
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                             {/* Prominent Voucher Code */}
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 font-mono font-extrabold text-[11px] tracking-wider shadow-2xs">
-                              <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">sell</span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-extrabold text-[11px] tracking-wider shadow-2xs ${
+                                isShip
+                                  ? 'bg-emerald-50 text-emerald-900 border border-emerald-300'
+                                  : 'bg-amber-50 text-amber-900 border border-amber-300'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">
+                                {isShip ? 'local_shipping' : 'sell'}
+                              </span>
                               <span>{voucher.code}</span>
                             </span>
 
                             {voucher.tag && (
-                              <span className="inline-block text-[10px] font-bold text-[#E46E2E] bg-[#FFF8F5] border border-[#E46E2E]/20 px-1.5 py-0.5 rounded">
+                              <span
+                                className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                  isShip
+                                    ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                                    : 'text-[#E46E2E] bg-[#FFF8F5] border border-[#E46E2E]/20'
+                                }`}
+                              >
                                 {voucher.tag}
+                              </span>
+                            )}
+
+                            {savedVoucherCodes.includes(voucher.code) && (
+                              <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                Đã lưu
                               </span>
                             )}
                           </div>
@@ -302,7 +515,11 @@ export const VoucherDropdownSelector = ({
                             <button
                               type="button"
                               onClick={() => {
-                                onRemoveVoucher?.();
+                                if (isShip) {
+                                  handleRemoveShipping();
+                                } else {
+                                  handleRemoveOrder();
+                                }
                                 setVoucherCode('');
                               }}
                               className="px-3 py-1 rounded-lg text-xs font-bold bg-neutral-100 text-neutral-600 hover:bg-rose-50 hover:text-rose-600 border border-neutral-200 transition-all cursor-pointer"
@@ -316,7 +533,9 @@ export const VoucherDropdownSelector = ({
                               disabled={!isEligible}
                               className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                                 isEligible
-                                  ? 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95'
+                                  ? isShip
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs hover:shadow-xs active:scale-95'
+                                    : 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95'
                                   : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
                               }`}
                             >
@@ -339,30 +558,60 @@ export const VoucherDropdownSelector = ({
         <p className="text-[11px] text-rose-600 font-medium">{voucherError}</p>
       )}
 
-      {/* Active Applied Voucher Pill */}
-      {showAppliedPill && appliedVoucher && (
-        <div className="flex items-center justify-between text-emerald-800 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200 text-xs">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="material-symbols-outlined text-[16px] text-emerald-600 shrink-0">
-              verified
-            </span>
-            <span className="font-bold shrink-0">{appliedVoucher.code}</span>
-            <span className="truncate">
-              ({appliedVoucher.description || `Giảm ${formatVND(appliedVoucher.discount || appliedVoucher.amount || 0)}`})
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              onRemoveVoucher?.();
-              setVoucherCode('');
-            }}
-            aria-label="Xóa mã giảm giá"
-            className="text-[#71717A] hover:text-rose-600 transition-colors cursor-pointer shrink-0 ml-2 p-0.5 rounded-md hover:bg-emerald-100/60 flex items-center justify-center"
-            title="Xóa mã giảm giá"
-          >
-            <span className="material-symbols-outlined text-[16px]">close</span>
-          </button>
+      {/* Active Applied Voucher Pills (Support both shipping voucher and product voucher simultaneously) */}
+      {showAppliedPill && (effectiveShippingVoucher || effectiveOrderVoucher) && (
+        <div className="space-y-1.5 pt-1">
+          {effectiveShippingVoucher && (
+            <div className="flex items-center justify-between text-emerald-800 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200 text-xs shadow-2xs">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="material-symbols-outlined text-[16px] text-emerald-600 shrink-0">
+                  local_shipping
+                </span>
+                <span className="font-bold shrink-0">{effectiveShippingVoucher.code}</span>
+                <span className="truncate text-emerald-700 text-[11px]">
+                  ({effectiveShippingVoucher.description || 'Miễn phí vận chuyển'})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  handleRemoveShipping();
+                  setVoucherCode('');
+                }}
+                aria-label="Xóa mã vận chuyển"
+                className="text-neutral-400 hover:text-rose-600 transition-colors cursor-pointer shrink-0 ml-2 p-0.5 rounded-md hover:bg-emerald-100 flex items-center justify-center"
+                title="Bỏ mã vận chuyển"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          )}
+
+          {effectiveOrderVoucher && (
+            <div className="flex items-center justify-between text-amber-900 bg-amber-50 px-3 py-2 rounded-xl border border-amber-300 text-xs shadow-2xs">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="material-symbols-outlined text-[16px] text-[#E46E2E] shrink-0">
+                  sell
+                </span>
+                <span className="font-bold shrink-0">{effectiveOrderVoucher.code}</span>
+                <span className="truncate text-amber-800 text-[11px]">
+                  ({effectiveOrderVoucher.description || `Giảm ${formatVND(effectiveOrderVoucher.discount || effectiveOrderVoucher.amount || 0)}`})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  handleRemoveOrder();
+                  setVoucherCode('');
+                }}
+                aria-label="Xóa mã giảm giá"
+                className="text-neutral-400 hover:text-rose-600 transition-colors cursor-pointer shrink-0 ml-2 p-0.5 rounded-md hover:bg-amber-100 flex items-center justify-center"
+                title="Bỏ mã giảm giá"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

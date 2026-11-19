@@ -17,9 +17,12 @@ export const CheckoutSelectAddressModal = ({
   onSelectAddress,
   onOpenAddAddressModal,
   onEditAddress,
+  onDeleteAddress,
 }) => {
   const [currentSelectedId, setCurrentSelectedId] = useState(selectedAddressId);
   const [prevSyncState, setPrevSyncState] = useState({ isOpen, selectedAddressId });
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
 
   if (prevSyncState.isOpen !== isOpen || prevSyncState.selectedAddressId !== selectedAddressId) {
     setPrevSyncState({ isOpen, selectedAddressId });
@@ -48,6 +51,44 @@ export const CheckoutSelectAddressModal = ({
     onClose();
   };
 
+  const handleDeleteClick = async (addr) => {
+    let ok = true;
+    const addressName = addr.street || addr.addressLine || addr.fullAddress || 'này';
+    if (window.nexusConfirm) {
+      ok = await window.nexusConfirm({
+        title: 'Xóa địa chỉ nhận hàng',
+        message: `Bạn có chắc chắn muốn xóa địa chỉ "${addressName}" không?`,
+        confirmText: 'Xóa địa chỉ',
+        variant: 'danger',
+      });
+    } else if (typeof window !== 'undefined' && window.confirm) {
+      ok = window.confirm(`Bạn có chắc chắn muốn xóa địa chỉ "${addressName}" không?`);
+    }
+    if (!ok) return;
+
+    try {
+      setDeletingId(addr.id);
+      setDeleteError(null);
+      if (onDeleteAddress) {
+        await onDeleteAddress(addr.id);
+      }
+      if (currentSelectedId === addr.id) {
+        const remaining = (addresses || []).filter((a) => a.id !== addr.id);
+        const nextSelected = remaining.find((a) => a.isDefault) || remaining[0] || null;
+        setCurrentSelectedId(nextSelected ? nextSelected.id : null);
+      }
+    } catch (err) {
+      setDeleteError(err?.message || 'Không thể xóa địa chỉ. Vui lòng thử lại.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const displayAddresses = (addresses || []).filter((addr) => {
+    const street = String(addr?.street || addr?.addressLine || addr?.streetAddress || '');
+    return Boolean(addr && street.trim() && addr.id !== 'addr-primary');
+  });
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent onClose={onClose} size="2xl" className="max-w-2xl sm:max-w-3xl p-5 sm:p-6 space-y-4 max-h-[85vh] my-auto overflow-y-auto">
@@ -65,7 +106,23 @@ export const CheckoutSelectAddressModal = ({
           </DialogDescription>
         </DialogHeader>
 
-        {addresses.length === 0 ? (
+        {deleteError && (
+          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px] text-rose-500">error</span>
+              <span>{deleteError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDeleteError(null)}
+              className="text-rose-500 hover:text-rose-700 text-xs font-bold px-1 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {displayAddresses.length === 0 ? (
           <div className="p-8 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-3">
             <span className="material-symbols-outlined text-neutral-400 text-4xl">location_off</span>
             <p className="text-xs text-neutral-600 font-medium">Bạn chưa lưu địa chỉ giao hàng nào.</p>
@@ -84,7 +141,7 @@ export const CheckoutSelectAddressModal = ({
         ) : (
           <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {addresses.map((addr) => {
+              {displayAddresses.map((addr) => {
                 const isSelected = currentSelectedId === addr.id;
                 const tagLabel = addr.tag || addr.label || 'Nhà riêng';
                 const name = addr.fullName || addr.recipientName || '';
@@ -140,20 +197,37 @@ export const CheckoutSelectAddressModal = ({
                           <span className="text-[11px] font-semibold text-[#E46E2E]">Đã chọn</span>
                         )}
                       </div>
-                      {onEditAddress && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEditAddress(addr);
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E46E2E] hover:text-[#d05d1f] hover:underline cursor-pointer transition-colors px-1.5 py-0.5 rounded"
-                          title="Chỉnh sửa địa chỉ này"
-                        >
-                          <span className="material-symbols-outlined text-[14px]">edit</span>
-                          <span>Chỉnh sửa</span>
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {onEditAddress && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditAddress(addr);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E46E2E] hover:text-[#d05d1f] hover:underline cursor-pointer transition-colors px-1.5 py-0.5 rounded"
+                            title="Chỉnh sửa địa chỉ này"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">edit</span>
+                            <span>Chỉnh sửa</span>
+                          </button>
+                        )}
+                        {onDeleteAddress && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteClick(addr);
+                            }}
+                            disabled={deletingId === addr.id}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer transition-colors px-1.5 py-0.5 rounded disabled:opacity-50"
+                            title="Xóa địa chỉ này"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">delete</span>
+                            <span>{deletingId === addr.id ? 'Đang xóa...' : 'Xóa'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

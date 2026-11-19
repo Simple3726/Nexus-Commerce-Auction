@@ -58,7 +58,8 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
     ],
     items: [
       {
-        id: 'item-1',
+        id: 'oi-uuid-1',
+        orderItemId: 'oi-uuid-1',
         productId: 'prod-leica-11',
         title: 'Leica M11 Rangefinder Camera',
         skuCode: 'SKU-LEICA-01',
@@ -123,23 +124,36 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
     expect(window.nexusNavigate).toHaveBeenCalledWith('/cart');
   });
 
-  it('renders 7-day guarantee actions and opens product review modal', async () => {
+  it('hides review and refund buttons when order is not delivered yet and opens review modal only for DELIVERED orders', async () => {
     render(<OrderDetailPage orderId="ord-uuid-999" />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Đánh giá sản phẩm/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Yêu cầu hoàn tiền \/ Đổi trả/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Mua lại tất cả/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /Đánh giá sản phẩm/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Yêu cầu hoàn tiền \/ Đổi trả/i })).not.toBeInTheDocument();
+
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
     });
 
-    // Open review modal
-    const reviewBtn = screen.getByRole('button', { name: /Đánh giá sản phẩm/i });
+    render(<OrderDetailPage orderId="ord-uuid-delivered" />);
+
+    const reviewBtn = await screen.findByRole('button', { name: /Đánh giá sản phẩm/i });
     fireEvent.click(reviewBtn);
 
     expect(screen.getByText('Đánh giá chất lượng sản phẩm')).toBeInTheDocument();
     expect(screen.getByText('Chính sách 7 ngày: Đánh giá người mua đã xác thực')).toBeInTheDocument();
   });
 
-  it('opens refund/return modal when clicking "Yêu cầu hoàn tiền / Đổi trả"', async () => {
+  it('opens refund/return modal when clicking "Yêu cầu hoàn tiền / Đổi trả" on DELIVERED order', async () => {
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
+    });
     render(<OrderDetailPage orderId="ord-uuid-999" />);
 
     await waitFor(() => {
@@ -186,7 +200,7 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
       expect(
         screen.getAllByText(/Đã xác minh thanh toán hợp lệ cho người mua/i).length
       ).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('Lịch sử xử lý đơn hàng')).toBeInTheDocument();
+      expect(screen.getByText(/Nhật ký hành trình bưu kiện/i)).toBeInTheDocument();
     });
 
     const cancelBtn = screen.getByRole('button', { name: /Hủy đơn hàng/i });
@@ -201,5 +215,102 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
         'Tôi muốn thay đổi thông tin nhận hàng'
       );
     });
+  });
+
+  it('submits product review to backend API with orderItemId and reloads order detail', async () => {
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
+    });
+    const reviewSpy = vi.spyOn(ordersApi, 'submitProductReview').mockResolvedValueOnce({
+      reviewId: 'rev-1',
+      orderItemId: 'oi-uuid-1',
+      rating: 5,
+    });
+
+    render(<OrderDetailPage orderId="ord-uuid-999" />);
+
+    const reviewBtn = await screen.findByRole('button', { name: /Đánh giá sản phẩm/i });
+    fireEvent.click(reviewBtn);
+
+    fireEvent.change(screen.getByLabelText(/Nhận xét chi tiết:/i), {
+      target: { value: 'Rất hài lòng về chất lượng' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi đánh giá/i }));
+
+    await waitFor(() => {
+      expect(reviewSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderItemId: 'oi-uuid-1',
+          rating: 5,
+          comment: 'Rất hài lòng về chất lượng',
+        })
+      );
+      expect(screen.getByText('Đánh giá đã được ghi nhận!')).toBeInTheDocument();
+    });
+  });
+
+  it('submits refund request to backend API and reloads order detail', async () => {
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
+    });
+    const refundSpy = vi.spyOn(ordersApi, 'requestOrderRefund').mockResolvedValueOnce({
+      ticketId: 'DSP-7777',
+      orderId: 'ord-uuid-999',
+      status: 'OPEN',
+      message: 'Đã tiếp nhận hồ sơ hoàn tiền',
+    });
+
+    render(<OrderDetailPage orderId="ord-uuid-999" />);
+
+    const refundBtn = await screen.findByRole('button', { name: /Yêu cầu hoàn tiền \/ Đổi trả/i });
+    fireEvent.click(refundBtn);
+
+    fireEvent.change(screen.getByLabelText(/Mô tả chi tiết tình trạng hàng:/i), {
+      target: { value: 'Kiện hàng bị móp góc' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận gửi yêu cầu/i }));
+
+    await waitFor(() => {
+      expect(refundSpy).toHaveBeenCalledWith(
+        'ord-uuid-999',
+        expect.objectContaining({
+          description: 'Kiện hàng bị móp góc',
+          refundMethod: 'NEXUS_ESCROW_WALLET',
+        })
+      );
+      expect(screen.getByText('Yêu cầu hoàn tiền đã được tiếp nhận')).toBeInTheDocument();
+    });
+  });
+
+  it('displays Return/Refund status card and hides duplicate refund button when order has pending refundRequest', async () => {
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValueOnce({
+      ...mockOrderDetail,
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao hàng',
+      refundRequest: {
+        ticketCode: 'DSP-9988AA11',
+        state: 'PENDING',
+        stateLabel: 'Đang chờ xét duyệt trả hàng / hoàn tiền',
+        reason: 'Sản phẩm bị lỗi kỹ thuật',
+        requestedAt: '2026-11-17T10:00:00Z',
+      },
+    });
+
+    render(<OrderDetailPage orderId="ord-uuid-999" />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Yêu cầu Trả hàng \/ Hoàn tiền: Đang chờ xét duyệt trả hàng \/ hoàn tiền/i)
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText('#DSP-9988AA11')).toBeInTheDocument();
+    expect(screen.getByText(/Lý do: Sản phẩm bị lỗi kỹ thuật/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Yêu cầu hoàn tiền \/ Đổi trả/i })
+    ).not.toBeInTheDocument();
   });
 });

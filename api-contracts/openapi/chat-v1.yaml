@@ -1,0 +1,978 @@
+openapi: 3.0.3
+info:
+  title: NEXUS Chat & Dispute Messaging API
+  version: 1.0.0
+  description: |
+    OpenAPI 3.0 specification for the NEXUS Real-Time Chat System hosted inside `notification-service:8085`
+    (routed externally via API Gateway `:8080` under `/api/v1/chat/**` and `/ws`).
+
+    ### Authorization & Governance Model (D6–D10)
+    - **COMMERCE / AUCTION**: Strictly 1-to-1 private channels between `BUYER` and `SELLER`. System `ADMIN` users are always denied (`403 CHAT_FORBIDDEN`).
+    - **COMPLAINT**: Dispute-scoped channel (`disputeCode` / `disputeId`). `ADMIN` / `MODERATOR` access requires BOTH:
+      1. Live `ACTIVE ADMIN` eligibility from `user-service` (`GET /api/v1/internal/users/{userId}/authorization`).
+      2. Live `ACTIVE` assignment on that dispute from `commerce-service` (`GET /api/v1/internal/commerce/disputes/{identifier}`).
+    - Downstream availability failures during Staff verification **fail closed (`503 CHAT_DOWNSTREAM_UNAVAILABLE`)**.
+
+    ### WebSocket / STOMP Real-Time Protocol (`/ws`)
+    - Obtain single-use ticket via `POST /api/v1/notifications/ws-ticket` (Bearer JWT required).
+    - `STOMP CONNECT /ws` with header `Authorization: Bearer <ticket>` (also supports `ticket` or `passcode`), consumed atomically once (`getAndDelete` in Redis).
+    - `STOMP SUBSCRIBE`:
+      - `/user/queue/chat.messages` -> pushes `ChatMessageWsEvent` (`CHAT_MESSAGE_CREATED`)
+      - `/user/queue/chat.read` -> pushes `ChatReadReceiptWsEvent` (`CHAT_CONVERSATION_READ`)
+      - `/user/queue/notifications` -> preserved notification stream
+    - Client `STOMP SEND` frames are blocked (`AccessDeniedException`); all messages and read receipts flow through REST -> Transactional Outbox (`PENDING -> PROCESSING -> PUBLISHED / FAILED`) -> STOMP relay.
+servers:
+  - url: http://localhost:8080
+    description: Local API Gateway (Nginx)
+  - url: http://localhost:8085
+    description: Direct Notification Service
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/v1/chat/conversations:
+    post:
+      summary: API 1 — Open or reuse a conversation (COMMERCE, AUCTION, COMPLAINT)
+      operationId: openOrGetConversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenConversationRequest'
+      responses:
+        '200':
+          description: Existing conversation reused (and attachedItem upserted if supplied)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiConversationDetailResponse'
+        '201':
+          description: New conversation created cleanly
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiConversationDetailResponse'
+        '400':
+          description: Invalid channel/self-chat/seller mismatch (`CHAT_001`, `CHAT_006`, `CHAT_007`, `CHAT_011`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Unauthorized (missing/invalid JWT)
+        '403':
+          description: Forbidden (`CHAT_003` admin on direct chat, `CHAT_005` non-participant/unassigned admin on COMPLAINT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '404':
+          description: Attached item or dispute not found (`CHAT_008`, `CHAT_010`)
+        '422':
+          description: Legacy dispute seed without verified UUIDs (`CHAT_009`)
+        '503':
+          description: Downstream User/Commerce/Catalog/Auction unavailable (`CHAT_022`)
+
+    get:
+      summary: API 2 — List active conversations for the authenticated user
+      operationId: getMyConversations
+      parameters:
+        - name: channelType
+          in: query
+          schema:
+            type: string
+            enum: [ALL, COMMERCE, AUCTION, COMPLAINT]
+            default: ALL
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [BUYER, SELLER, ADMIN, MODERATOR]
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Paginated conversation summaries sorted by latest activity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiConversationPageResponse'
+        '400':
+          description: Invalid pagination/filter params (`CHAT_001`)
+        '401':
+          description: Unauthorized
+        '503':
+          description: Live Staff verification dependency unavailable (`CHAT_022`)
+
+  /api/v1/chat/conversations/{conversationId}/messages:
+    get:
+      summary: API 3 — Fetch keyset-paginated message history (`created_at DESC, message_id DESC`)
+      operationId: getMessageHistory
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: before
+          in: query
+          required: false
+          description: Opaque Base64URL cursor returned by `nextCursor`
+          schema:
+            type: string
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        '200':
+          description: Cursor page of conversation messages (including historical COMPLAINT messages prior to Staff joinedAt)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiMessageCursorPageResponse'
+        '400':
+          description: Invalid cursor or size (`CHAT_001`, `CHAT_020`)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Not active participant or COMPLAINT Staff assignment revoked (`CHAT_003`, `CHAT_005`)
+        '404':
+          description: Conversation not found (`CHAT_002`)
+        '503':
+          description: Downstream Staff verification unavailable (`CHAT_022`)
+
+    post:
+      summary: API 4 — Send a message (`TEXT`, `IMAGE`, `ITEM_SHARE`) with idempotency and outbox delivery
+      operationId: sendMessage
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '200':
+          description: Idempotent replay of existing message for the same `(conversationId, senderId, clientMessageId)`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiChatMessageResponse'
+        '201':
+          description: New message persisted atomically with PENDING outbox event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiChatMessageResponse'
+        '400':
+          description: Invalid payload, SYSTEM spoofing, or attachment mismatch (`CHAT_016`, `CHAT_017`, `CHAT_018`)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Not active participant or COMPLAINT Staff revoked (`CHAT_003`, `CHAT_005`)
+        '404':
+          description: Conversation or attached item not found (`CHAT_002`, `CHAT_010`)
+        '409':
+          description: Conversation closed or idempotency payload mismatch (`CHAT_012`, `CHAT_023`)
+        '503':
+          description: Downstream service/storage unavailable (`CHAT_022`)
+
+  /api/v1/chat/conversations/{conversationId}/items:
+    get:
+      summary: API 5 — List products and auctions shared in the conversation ordered by `lastSharedAt DESC`
+      operationId: getConversationItems
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Shared items list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSharedItemListResponse'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Not active participant or COMPLAINT Staff revoked (`CHAT_003`, `CHAT_005`)
+        '404':
+          description: Conversation not found (`CHAT_002`)
+        '503':
+          description: Downstream Staff verification unavailable (`CHAT_022`)
+
+  /api/v1/chat/conversations/{conversationId}/read:
+    patch:
+      summary: API 6 — Advance caller read watermark (`GREATEST`) and recompute `unreadCount` atomically
+      operationId: markConversationAsRead
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkConversationReadRequest'
+      responses:
+        '200':
+          description: Updated watermark and remaining unread count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiMarkConversationReadResponse'
+        '400':
+          description: Invalid or foreign `lastReadMessageId` (`CHAT_001`)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Not active participant (`CHAT_003`)
+        '404':
+          description: Conversation not found (`CHAT_002`)
+
+  /api/v1/chat/conversations/{conversationId}/participants:
+    post:
+      summary: API 7 — Add/join an actively assigned ADMIN/MODERATOR into a COMPLAINT conversation
+      operationId: addComplaintParticipant
+      description: |
+        Requires JWT `role=ADMIN` (`CHAT_004` otherwise), active COMPLAINT conversation (`CHAT_014` on COMMERCE/AUCTION),
+        caller actively assigned on this dispute in `commerce-service` + active ADMIN in `user-service`,
+        and target user actively assigned on this dispute in `commerce-service` + active ADMIN in `user-service`.
+        Target `role` (`ADMIN` | `MODERATOR`) is synchronized strictly from Commerce assignment; idempotent when already active;
+        emits 1 `SYSTEM` message and `CHAT_MESSAGE_CREATED` outbox event on new join or reactivation.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddComplaintParticipantRequest'
+      responses:
+        '200':
+          description: Assigned Staff participant joined / synced idempotently
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiConversationParticipantResponse'
+        '400':
+          description: Non-COMPLAINT conversation or non-staff role (`CHAT_013`, `CHAT_014`)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Non-ADMIN caller (`CHAT_004`) or caller/target lacks active User/Commerce assignment (`CHAT_005`)
+        '404':
+          description: Conversation not found (`CHAT_002`)
+        '409':
+          description: Conversation closed (`CHAT_012`)
+        '503':
+          description: User or Commerce downstream unavailable (`CHAT_022`)
+
+  /api/v1/chat/conversations/{conversationId}/attachments:
+    post:
+      summary: Upload 1..6 private image attachments (`JPEG`, `PNG`, `WEBP`, max 10 MB each)
+      operationId: uploadChatAttachments
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Staged uploads stored in private S3/MinIO bucket returning HMAC-SHA256 `attachmentToken`s
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiUploadedAttachmentListResponse'
+        '400':
+          description: Invalid file count, magic bytes, MIME mismatch, or > 10 MB (`CHAT_018`)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Not active participant or COMPLAINT Staff revoked (`CHAT_003`, `CHAT_005`)
+        '409':
+          description: Conversation closed (`CHAT_012`)
+        '503':
+          description: Storage or downstream verification unavailable (`CHAT_022`)
+
+  /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}/download:
+    get:
+      summary: Download a persisted private attachment after active membership & live COMPLAINT authorization checks
+      operationId: downloadChatAttachment
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: attachmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: "Binary image stream (`Cache-Control: private, no-store`)"
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Unauthorized
+        '403':
+          description: Non-member or revoked Staff (`CHAT_003`, `CHAT_005`)
+        '404':
+          description: Conversation or attachment not found (`CHAT_002`, `CHAT_024`)
+        '503':
+          description: Storage or downstream verification unavailable (`CHAT_022`)
+
+  /api/v1/internal/chat/disputes/{disputeCode}/assignments/sync:
+    post:
+      summary: Internal webhook synchronizing revoked COMPLAINT Staff participants when Commerce assignments change
+      operationId: syncComplaintAssignments
+      security:
+        - InternalTokenAuth: []
+      parameters:
+        - name: disputeCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activeAdminIds]
+              properties:
+                activeAdminIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Revoked staff participants deactivated (`is_active=false`)
+        '401':
+          description: Missing internal token
+        '403':
+          description: Invalid `X-Internal-Token`
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    InternalTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+
+  schemas:
+    AttachedItemRef:
+      type: object
+      required: [itemType, itemId]
+      properties:
+        itemType:
+          type: string
+          enum: [PRODUCT, AUCTION]
+        itemId:
+          type: string
+          format: uuid
+        variantId:
+          type: string
+          format: uuid
+          nullable: true
+
+    OpenConversationRequest:
+      type: object
+      required: [channelType]
+      properties:
+        channelType:
+          type: string
+          enum: [COMMERCE, AUCTION, COMPLAINT]
+        targetSellerId:
+          type: string
+          format: uuid
+          nullable: true
+        disputeId:
+          type: string
+          nullable: true
+          description: Dispute UUID or canonical `DSP-...` code for `COMPLAINT` channel
+        attachedItem:
+          $ref: '#/components/schemas/AttachedItemRef'
+
+    SendMessageRequest:
+      type: object
+      required: [messageType, clientMessageId]
+      properties:
+        messageType:
+          type: string
+          enum: [TEXT, IMAGE, ITEM_SHARE]
+        content:
+          type: string
+          maxLength: 4000
+          nullable: true
+        attachments:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [attachmentToken]
+            properties:
+              attachmentToken:
+                type: string
+              fileName:
+                type: string
+                nullable: true
+        attachedItem:
+          $ref: '#/components/schemas/AttachedItemRef'
+        clientMessageId:
+          type: string
+          maxLength: 100
+
+    MarkConversationReadRequest:
+      type: object
+      properties:
+        lastReadMessageId:
+          type: string
+          format: uuid
+          nullable: true
+
+    AddComplaintParticipantRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [ADMIN, MODERATOR]
+          nullable: true
+
+    ConversationParticipantResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [BUYER, SELLER, ADMIN, MODERATOR]
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        joinedAt:
+          type: string
+          format: date-time
+        lastReadAt:
+          type: string
+          format: date-time
+          nullable: true
+        unreadCount:
+          type: integer
+
+    ComplaintDetailResponse:
+      type: object
+      nullable: true
+      properties:
+        disputeId:
+          type: string
+          format: uuid
+        disputeCode:
+          type: string
+        orderId:
+          type: string
+          format: uuid
+          nullable: true
+        itemTitle:
+          type: string
+        reasonTitle:
+          type: string
+        status:
+          type: string
+
+    ConversationDetailResponse:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        channelType:
+          type: string
+          enum: [COMMERCE, AUCTION, COMPLAINT]
+        status:
+          type: string
+          enum: [ACTIVE, CLOSED, ARCHIVED]
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationParticipantResponse'
+        complaintDetail:
+          $ref: '#/components/schemas/ComplaintDetailResponse'
+        lastMessagePreview:
+          type: string
+          nullable: true
+        lastMessageAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ConversationSummaryResponse:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        channelType:
+          type: string
+          enum: [COMMERCE, AUCTION, COMPLAINT]
+        status:
+          type: string
+          enum: [ACTIVE, CLOSED, ARCHIVED]
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationParticipantResponse'
+        lastMessagePreview:
+          type: string
+          nullable: true
+        lastMessageAt:
+          type: string
+          format: date-time
+          nullable: true
+        unreadCount:
+          type: integer
+        complaintSummary:
+          type: object
+          nullable: true
+          properties:
+            disputeId:
+              type: string
+              format: uuid
+            disputeCode:
+              type: string
+            itemTitle:
+              type: string
+            status:
+              type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ConversationPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationSummaryResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        hasNext:
+          type: boolean
+
+    ChatAttachmentResponse:
+      type: object
+      description: Persisted message attachment DTO. Omits internal S3/MinIO object key (`mediaId`).
+      properties:
+        attachmentId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        fileUrl:
+          type: string
+          description: Authenticated backend proxy download endpoint (`/api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}/download`)
+        contentType:
+          type: string
+        fileSizeBytes:
+          type: integer
+          format: int64
+        sortOrder:
+          type: integer
+
+    UploadedAttachmentResponse:
+      type: object
+      properties:
+        attachmentToken:
+          type: string
+        mediaId:
+          type: string
+        fileName:
+          type: string
+        contentType:
+          type: string
+        fileSizeBytes:
+          type: integer
+          format: int64
+
+    ChatMessageResponse:
+      type: object
+      properties:
+        messageId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        senderId:
+          type: string
+          format: uuid
+        senderRole:
+          type: string
+          enum: [BUYER, SELLER, ADMIN, MODERATOR, SYSTEM]
+        messageType:
+          type: string
+          enum: [TEXT, IMAGE, ITEM_SHARE, SYSTEM]
+        content:
+          type: string
+          nullable: true
+        clientMessageId:
+          type: string
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatAttachmentResponse'
+        attachedItemSnapshot:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    MessageCursorPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessageResponse'
+        nextCursor:
+          type: string
+          nullable: true
+        hasMore:
+          type: boolean
+        size:
+          type: integer
+
+    ConversationSharedItemResponse:
+      type: object
+      properties:
+        itemType:
+          type: string
+          enum: [PRODUCT, AUCTION]
+        itemId:
+          type: string
+          format: uuid
+        variantId:
+          type: string
+          format: uuid
+          nullable: true
+        itemSnapshot:
+          type: object
+        firstSharedAt:
+          type: string
+          format: date-time
+        lastSharedAt:
+          type: string
+          format: date-time
+        sharedBy:
+          type: string
+          format: uuid
+        firstSharedBy:
+          type: string
+          format: uuid
+        shareCount:
+          type: integer
+
+    MarkConversationReadResponse:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        lastReadAt:
+          type: string
+          format: date-time
+        lastReadMessageId:
+          type: string
+          format: uuid
+          nullable: true
+        unreadCount:
+          type: integer
+
+    ChatMessageWsEvent:
+      type: object
+      description: STOMP frame pushed to `/user/queue/chat.messages` (`mediaId` & HMAC secrets excluded)
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum: [CHAT_MESSAGE_CREATED]
+        conversationId:
+          type: string
+          format: uuid
+        channelType:
+          type: string
+          enum: [COMMERCE, AUCTION, COMPLAINT]
+        messageId:
+          type: string
+          format: uuid
+        clientMessageId:
+          type: string
+        senderId:
+          type: string
+          format: uuid
+        senderRole:
+          type: string
+          enum: [BUYER, SELLER, ADMIN, MODERATOR, SYSTEM]
+        messageType:
+          type: string
+          enum: [TEXT, IMAGE, ITEM_SHARE, SYSTEM]
+        content:
+          type: string
+          nullable: true
+        attachments:
+          type: array
+          items:
+            type: object
+            properties:
+              attachmentId:
+                type: string
+                format: uuid
+              fileName:
+                type: string
+              fileUrl:
+                type: string
+              contentType:
+                type: string
+              fileSizeBytes:
+                type: integer
+                format: int64
+              sortOrder:
+                type: integer
+        attachedItemSnapshot:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ChatReadReceiptWsEvent:
+      type: object
+      description: STOMP frame pushed to `/user/queue/chat.read`
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum: [CHAT_CONVERSATION_READ]
+        conversationId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        participantRole:
+          type: string
+          enum: [BUYER, SELLER, ADMIN, MODERATOR]
+        lastReadAt:
+          type: string
+          format: date-time
+        lastReadMessageId:
+          type: string
+          format: uuid
+          nullable: true
+
+    ApiConversationDetailResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/ConversationDetailResponse'
+        traceId:
+          type: string
+
+    ApiConversationPageResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/ConversationPageResponse'
+        traceId:
+          type: string
+
+    ApiMessageCursorPageResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/MessageCursorPageResponse'
+        traceId:
+          type: string
+
+    ApiChatMessageResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/ChatMessageResponse'
+        traceId:
+          type: string
+
+    ApiSharedItemListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationSharedItemResponse'
+        traceId:
+          type: string
+
+    ApiMarkConversationReadResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/MarkConversationReadResponse'
+        traceId:
+          type: string
+
+    ApiConversationParticipantResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/ConversationParticipantResponse'
+        traceId:
+          type: string
+
+    ApiUploadedAttachmentListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UploadedAttachmentResponse'
+        traceId:
+          type: string
+
+    ApiErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: CHAT_005
+            message:
+              type: string
+        traceId:
+          type: string
