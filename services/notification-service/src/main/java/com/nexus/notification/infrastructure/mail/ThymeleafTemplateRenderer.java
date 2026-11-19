@@ -26,6 +26,7 @@ public class ThymeleafTemplateRenderer implements TemplateRendererPort {
             Map.entry("outbid", "[Nexus] You have been outbid!"),
             Map.entry("welcome", "[Nexus] Welcome to Nexus Auction & E-Commerce!"),
             Map.entry("registration-otp", "[Nexus] Your Account Registration OTP Code"),
+            Map.entry("withdraw-otp", "[Nexus] Mã xác thực OTP rút tiền Ví NEXUS"),
             Map.entry("order-paid", "[Nexus] Order Payment Confirmation"),
             Map.entry("order-cancelled", "[Nexus] Thông báo hủy đơn hàng"),
             Map.entry("order-refund", "[Nexus] Thông báo hoàn tiền đơn hàng"),
