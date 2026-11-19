@@ -66,6 +66,9 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
     @Autowired(required = false)
     private FulfillmentClientPort fulfillmentClientPort;
 
+    @Autowired(required = false)
+    private OrderStatusEventPublisher orderStatusEventPublisher;
+
     @Override
     @Transactional
     public VnPayIpnResponse handleVnPayIpn(Map<String, String> queryParams) {
@@ -353,6 +356,10 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
                     .note("Payment confirmed via VNPAY IPN (TxnNo: " + transactionNo + ")")
                     .build();
             orderStatusHistoryRepository.save(history);
+
+            if (orderStatusEventPublisher != null) {
+                orderStatusEventPublisher.publish(order, OrderStatus.PENDING_PAYMENT, OrderStatus.PAID, "BUYER", "Thanh toán VNPAY thành công");
+            }
 
             // Sinh Hóa đơn điện tử (Invoice - ISSUED) giữ nguyên tổng giá trị đơn hàng
             BigDecimal invoiceTotal = order.getTotalAmount() != null ? order.getTotalAmount() : payment.getAmount();

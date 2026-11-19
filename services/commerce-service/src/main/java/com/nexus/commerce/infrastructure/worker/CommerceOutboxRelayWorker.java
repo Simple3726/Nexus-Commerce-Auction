@@ -118,7 +118,7 @@ public class CommerceOutboxRelayWorker {
         this.relayEnabled = relayEnabled;
     }
 
-    @Scheduled(fixedDelayString = "${nexus.outbox.relay-ms:2000}")
+    @Scheduled(fixedDelayString = "${nexus.outbox.relay-ms:1000}")
     public void relayPendingEvents() {
         if (!relayEnabled) {
             return;

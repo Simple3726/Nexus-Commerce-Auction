@@ -167,6 +167,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "auction.settled.v1", "auction.ended.v1", "auction.won.v1", "auction.settled" -> handleAuctionSettled(request, payload);
             case "auction.cancelled.v1", "auction.cancelled", "auction.payment.timeout.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1" -> handleOrderCreated(request, payload);
+            case "order.status_changed.v1" -> handleOrderStatusChanged(payload);
             case "order.paid.v1" -> handleOrderPaid(request, payload);
             case "order.cancelled.v1", "order.cancelled", "commerce.order_cancelled.v1" -> handleOrderCancelled(request, payload);
             case "order.refunded.v1", "order.refunded", "order.refund.v1", "order.refund_requested.v1",
@@ -588,6 +589,38 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         dispatchEmail(saved.getId(), userId, "password-reset", Map.of(
                 "otpCode", otpCode
         ));
+    }
+
+    private void handleOrderStatusChanged(Map<String, Object> payload) {
+        if (payload == null) {
+            return;
+        }
+        Object buyerObj = payload.get("buyerId") != null ? payload.get("buyerId") : payload.get("userId");
+        UUID buyerId = buyerObj != null ? parseUuid(buyerObj.toString()) : null;
+        Set<UUID> dispatchedUsers = new java.util.HashSet<>();
+
+        if (buyerId != null) {
+            webSocketPushPort.pushToUserDestination(buyerId, "/queue/orders", payload);
+            dispatchedUsers.add(buyerId);
+        }
+
+        Object sellerIdsObj = payload.get("sellerIds");
+        if (sellerIdsObj instanceof Iterable<?> sellerIterable) {
+            for (Object item : sellerIterable) {
+                if (item == null) {
+                    continue;
+                }
+                try {
+                    UUID sellerId = UUID.fromString(String.valueOf(item).trim());
+                    if (dispatchedUsers.add(sellerId)) {
+                        webSocketPushPort.pushToUserDestination(sellerId, "/queue/orders", payload);
+                    }
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+
+        webSocketPushPort.pushBroadcast("/topic/admin/orders", payload);
     }
 
     private void handleOrderPaid(InternalEventRequest request, Map<String, Object> payload) {

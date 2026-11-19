@@ -30,8 +30,10 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
     private static final String BEARER_PREFIX = "bearer ";
     private static final String ADMIN_NOTIFICATIONS_TOPIC = "/topic/admin/notifications";
+    private static final String ADMIN_ORDERS_TOPIC = "/topic/admin/orders";
     private static final Set<String> USER_ALLOWED_SUBSCRIPTIONS = Set.of(
             "/user/queue/notifications",
+            "/user/queue/orders",
             "/user/queue/chat.messages",
             "/user/queue/chat.read"
     );
@@ -96,11 +98,11 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             return;
         }
 
-        if (ADMIN_NOTIFICATIONS_TOPIC.equals(normalizedDest)) {
+        if (ADMIN_NOTIFICATIONS_TOPIC.equals(normalizedDest) || ADMIN_ORDERS_TOPIC.equals(normalizedDest)) {
             if (principal instanceof WsAuthenticatedPrincipal authPrincipal && authPrincipal.isAdmin()) {
                 return;
             }
-            log.warn("Rejected non-admin STOMP SUBSCRIBE to admin notifications topic for user {}", principal.getName());
+            log.warn("Rejected non-admin STOMP SUBSCRIBE to admin topic [{}] for user {}", normalizedDest, principal.getName());
             throw new MessageDeliveryException(message, "WS_FORBIDDEN_DESTINATION: Admin role required");
         }
 

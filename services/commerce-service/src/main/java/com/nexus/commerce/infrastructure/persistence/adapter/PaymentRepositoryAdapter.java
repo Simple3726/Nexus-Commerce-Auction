@@ -8,6 +8,7 @@ import com.nexus.commerce.infrastructure.persistence.repository.PaymentSpringDat
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +52,16 @@ public class PaymentRepositoryAdapter implements PaymentRepository {
     @Override
     public List<Payment> findAllByOrderId(UUID orderId) {
         return repository.findAllByOrderIdOrderByAttemptNoAsc(orderId).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Payment> findLatestByOrderIds(Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return List.of();
+        }
+        return repository.findLatestByOrderIds(orderIds).stream()
                 .map(this::toDomain)
                 .toList();
     }

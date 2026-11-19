@@ -18,11 +18,20 @@ public final class OrderStatusPolicy {
      * - CONFIRMED -> CANCELLED (Seller cancels order)
      */
     public static boolean canSellerTransition(OrderStatus currentStatus, OrderStatus targetStatus) {
+        return canSellerTransition(currentStatus, targetStatus, false);
+    }
+
+    public static boolean canSellerTransition(OrderStatus currentStatus, OrderStatus targetStatus, boolean isCod) {
         if (currentStatus == null || targetStatus == null) {
             return false;
         }
         if (currentStatus == targetStatus) {
             return true;
+        }
+        if (isCod && currentStatus == OrderStatus.PENDING_PAYMENT) {
+            return targetStatus == OrderStatus.CONFIRMED
+                    || targetStatus == OrderStatus.PROCESSING
+                    || targetStatus == OrderStatus.CANCELLED;
         }
         if (currentStatus == OrderStatus.PAID) {
             return targetStatus == OrderStatus.CONFIRMED

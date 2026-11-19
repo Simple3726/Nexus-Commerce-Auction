@@ -44,7 +44,14 @@ public class VnPayGatewayAdapter implements PaymentGatewayStrategy {
                 orderNumber, payment.getPaymentId(), payment.getAttemptNo());
 
         ZonedDateTime now = ZonedDateTime.now(VIETNAM_ZONE);
-        ZonedDateTime expireAt = now.plusMinutes(15);
+        ZonedDateTime defaultExpireAt = now.plusMinutes(15);
+        ZonedDateTime expireAt = defaultExpireAt;
+        if (payment.getExpiresAt() != null) {
+            ZonedDateTime requestedExpireAt = ZonedDateTime.ofInstant(payment.getExpiresAt(), VIETNAM_ZONE);
+            if (requestedExpireAt.isBefore(defaultExpireAt)) {
+                expireAt = requestedExpireAt.isAfter(now) ? requestedExpireAt : now.plusSeconds(30);
+            }
+        }
 
         String createDate = now.format(VNP_DATE_FORMAT);
         String expireDate = expireAt.format(VNP_DATE_FORMAT);
