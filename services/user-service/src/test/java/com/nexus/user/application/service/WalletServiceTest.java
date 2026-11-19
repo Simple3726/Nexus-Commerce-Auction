@@ -4,6 +4,8 @@ import com.nexus.common.exception.BusinessException;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.UserRepository;
+import com.nexus.user.domain.event.WithdrawOtpRequested;
+import com.nexus.user.domain.model.User;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.gateway.vnpay.VnPayCryptoUtils;
 import com.nexus.user.infrastructure.gateway.vnpay.VnPayProperties;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -330,6 +333,187 @@ class WalletServiceTest {
                         .isEqualTo(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE));
         verify(walletRepository, never()).save(any());
         verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Request withdrawal OTP: stores Redis session without holding balance and publishes email OTP event")
+    void requestWithdrawalOtp_success() {
+        sampleWallet.setBalance(new BigDecimal("500000.00"));
+        sampleWallet.setHoldBalance(new BigDecimal("100000.00"));
+        User user = User.builder()
+                .id(userId)
+                .email("buyer@example.com")
+                .fullName("Nguyen Van A")
+                .build();
+
+        String cooldownKey = "withdraw:otp:cooldown:" + userId + ":BUYER";
+        String pendingKey = "withdraw:otp:pending:" + userId + ":BUYER";
+        String attemptsKey = "withdraw:otp:attempts:" + userId + ":BUYER";
+
+        when(redisTemplate.hasKey(cooldownKey)).thenReturn(false);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        WithdrawRequest req = new WithdrawRequest("BUYER", new BigDecimal("250000.00"), "VCB", "0123456789", "NGUYEN VAN A");
+        WithdrawOtpInitiateResponse res = walletService.requestWithdrawalOtp(userId, req);
+
+        assertThat(res.walletType()).isEqualTo("BUYER");
+        assertThat(res.maskedEmail()).isEqualTo("bu***@example.com");
+        assertThat(res.amount()).isEqualByComparingTo("250000.00");
+        assertThat(res.expiresInSeconds()).isEqualTo(300);
+        assertThat(res.resendCooldownSeconds()).isEqualTo(60);
+
+        verify(walletRepository, never()).save(any());
+        verify(valueOperations).set(eq(pendingKey), any(String.class), eq(Duration.ofMinutes(5)));
+        verify(redisTemplate).delete(attemptsKey);
+        verify(valueOperations).set(eq(cooldownKey), eq("1"), eq(Duration.ofSeconds(60)));
+
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publish(eq("USER"), eq(userId.toString()), eq("user.withdraw-otp-requested.v1"), eventCaptor.capture());
+        WithdrawOtpRequested event = (WithdrawOtpRequested) eventCaptor.getValue();
+        assertThat(event.email()).isEqualTo("buyer@example.com");
+        assertThat(event.amount()).isEqualTo("250,000 VND");
+        assertThat(event.otpCode()).matches("\\d{6}");
+    }
+
+    @Test
+    @DisplayName("Request withdrawal OTP: rejects when resend cooldown is active")
+    void requestWithdrawalOtp_cooldownActive_throws() {
+        String cooldownKey = "withdraw:otp:cooldown:" + userId + ":BUYER";
+        when(redisTemplate.hasKey(cooldownKey)).thenReturn(true);
+
+        WithdrawRequest req = new WithdrawRequest("BUYER", new BigDecimal("100000.00"), "VCB", "0123456789", "NGUYEN VAN A");
+        assertThatThrownBy(() -> walletService.requestWithdrawalOtp(userId, req))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(UserErrorCode.USR_WITHDRAW_OTP_COOLDOWN));
+
+        verify(eventPublisher, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Request withdrawal OTP: rejects when available balance after hold is insufficient")
+    void requestWithdrawalOtp_insufficientAvailableBalance_throws() {
+        sampleWallet.setBalance(new BigDecimal("500000.00"));
+        sampleWallet.setHoldBalance(new BigDecimal("450000.00"));
+        when(redisTemplate.hasKey("withdraw:otp:cooldown:" + userId + ":BUYER")).thenReturn(false);
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+
+        WithdrawRequest req = new WithdrawRequest("BUYER", new BigDecimal("100000.00"), "VCB", "0123456789", "NGUYEN VAN A");
+        assertThatThrownBy(() -> walletService.requestWithdrawalOtp(userId, req))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE));
+    }
+
+    @Test
+    @DisplayName("Verify withdrawal OTP: deducts wallet balance immediately and creates COMPLETED payout & DEBIT tx")
+    void verifyWithdrawalOtp_success() {
+        sampleWallet.setBalance(new BigDecimal("500000.00"));
+        sampleWallet.setHoldBalance(new BigDecimal("50000.00"));
+        String pendingKey = "withdraw:otp:pending:" + userId + ":SELLER";
+        String pendingJson = """
+                {"userId":"%s","walletType":"SELLER","amount":200000.00,"bankCode":"TCB","bankAccountNumber":"99887766","bankAccountHolder":"TRAN THI B","otpCode":"654321"}
+                """.formatted(userId);
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(pendingKey)).thenReturn(pendingJson);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(User.builder().id(userId).email("seller@example.com").build()));
+        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.of(sampleWallet));
+        when(payoutRequestRepository.save(any(PayoutRequestJpaEntity.class))).thenAnswer(inv -> {
+            PayoutRequestJpaEntity entity = inv.getArgument(0);
+            entity.setId(UUID.randomUUID());
+            return entity;
+        });
+
+        PayoutResponse response = walletService.verifyWithdrawalOtp(userId, new VerifyWithdrawOtpRequest("SELLER", "654321"));
+
+        assertThat(response.status()).isEqualTo("COMPLETED");
+        assertThat(response.walletType()).isEqualTo("SELLER");
+        assertThat(response.amount()).isEqualByComparingTo("200000.00");
+        assertThat(response.providerPayoutRef()).startsWith("WDR-");
+        assertThat(response.processedBy()).isEqualTo(userId);
+        assertThat(response.note()).isEqualTo("Tự động rút tiền qua xác thực OTP Email");
+
+        assertThat(sampleWallet.getBalance()).isEqualByComparingTo("300000.00");
+        assertThat(sampleWallet.getHoldBalance()).isEqualByComparingTo("50000.00");
+
+        ArgumentCaptor<WalletTransactionJpaEntity> txCaptor = ArgumentCaptor.forClass(WalletTransactionJpaEntity.class);
+        verify(transactionRepository).save(txCaptor.capture());
+        WalletTransactionJpaEntity savedTx = txCaptor.getValue();
+        assertThat(savedTx.getReferenceType()).isEqualTo("WITHDRAWAL");
+        assertThat(savedTx.getDirection()).isEqualTo("DEBIT");
+        assertThat(savedTx.getStatus()).isEqualTo("COMPLETED");
+        assertThat(savedTx.getBalanceBefore()).isEqualByComparingTo("500000.00");
+        assertThat(savedTx.getBalanceAfter()).isEqualByComparingTo("300000.00");
+
+        verify(redisTemplate).delete(pendingKey);
+        verify(redisTemplate).delete("withdraw:otp:attempts:" + userId + ":SELLER");
+        verify(redisTemplate).delete("withdraw:otp:cooldown:" + userId + ":SELLER");
+    }
+
+    @Test
+    @DisplayName("Verify withdrawal OTP: rejects when pending session is missing or expired")
+    void verifyWithdrawalOtp_expiredSession_throws() {
+        String pendingKey = "withdraw:otp:pending:" + userId + ":BUYER";
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(pendingKey)).thenReturn(null);
+
+        assertThatThrownBy(() -> walletService.verifyWithdrawalOtp(userId, new VerifyWithdrawOtpRequest("BUYER", "123456")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(UserErrorCode.USR_WITHDRAW_OTP_EXPIRED));
+    }
+
+    @Test
+    @DisplayName("Verify withdrawal OTP: deletes session and throws max attempts on 5th wrong code")
+    void verifyWithdrawalOtp_maxAttempts_throwsAndClearsKeys() {
+        String pendingKey = "withdraw:otp:pending:" + userId + ":BUYER";
+        String attemptsKey = "withdraw:otp:attempts:" + userId + ":BUYER";
+        String cooldownKey = "withdraw:otp:cooldown:" + userId + ":BUYER";
+        String pendingJson = """
+                {"userId":"%s","walletType":"BUYER","amount":100000.00,"bankCode":"VCB","bankAccountNumber":"12345","bankAccountHolder":"TEST","otpCode":"654321"}
+                """.formatted(userId);
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(pendingKey)).thenReturn(pendingJson);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(User.builder().id(userId).email("buyer@example.com").build()));
+        when(valueOperations.increment(attemptsKey)).thenReturn(5L);
+
+        assertThatThrownBy(() -> walletService.verifyWithdrawalOtp(userId, new VerifyWithdrawOtpRequest("BUYER", "000000")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(UserErrorCode.USR_WITHDRAW_OTP_MAX_ATTEMPTS));
+
+        verify(redisTemplate).delete(pendingKey);
+        verify(redisTemplate).delete(attemptsKey);
+        verify(redisTemplate).delete(cooldownKey);
+        verify(walletRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Resend withdrawal OTP: reuses pending amount/bank details and publishes new OTP event")
+    void resendWithdrawalOtp_success() {
+        sampleWallet.setBalance(new BigDecimal("500000.00"));
+        String pendingKey = "withdraw:otp:pending:" + userId + ":BUYER";
+        String cooldownKey = "withdraw:otp:cooldown:" + userId + ":BUYER";
+        String pendingJson = """
+                {"userId":"%s","walletType":"BUYER","amount":150000.00,"bankCode":"MB","bankAccountNumber":"88889999","bankAccountHolder":"LE VAN C","otpCode":"111111"}
+                """.formatted(userId);
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(pendingKey)).thenReturn(pendingJson);
+        when(redisTemplate.hasKey(cooldownKey)).thenReturn(false);
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(User.builder().id(userId).email("buyer@nexus.test").fullName("Le Van C").build()));
+
+        WithdrawOtpInitiateResponse res = walletService.resendWithdrawalOtp(userId, "BUYER");
+
+        assertThat(res.amount()).isEqualByComparingTo("150000.00");
+        assertThat(res.bankCode()).isEqualTo("MB");
+        assertThat(res.maskedEmail()).isEqualTo("bu***@nexus.test");
+        verify(eventPublisher).publish(eq("USER"), eq(userId.toString()), eq("user.withdraw-otp-requested.v1"), any(WithdrawOtpRequested.class));
     }
 }
 
