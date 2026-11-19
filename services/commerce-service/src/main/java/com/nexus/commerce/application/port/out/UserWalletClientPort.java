@@ -7,6 +7,16 @@ public interface UserWalletClientPort {
 
     WalletEscrowResult debitBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description);
 
+    default WalletEscrowResult settleAndDebitBuyer(
+            UUID buyerId,
+            BigDecimal totalAmount,
+            BigDecimal settleHoldAmount,
+            String referenceId,
+            String description
+    ) {
+        return debitBuyer(buyerId, totalAmount, referenceId, description);
+    }
+
     WalletEscrowResult creditSeller(UUID sellerId, BigDecimal amount, String referenceId, String description);
 
     WalletEscrowResult refundBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description);
