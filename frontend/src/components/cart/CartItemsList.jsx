@@ -133,14 +133,25 @@ export const CartItemsList = ({
           const itemKey = item.cartItemId || item.id;
           const isSelected = selectedIds.includes(itemKey);
           const inv = stockByItemKey[itemKey];
-          const invQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
-          const itemQty = item.quantity_available ?? item.available_quantity ?? item.stock;
+          const rawInvQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
+          const hasLiveInvQty =
+            rawInvQty !== undefined && rawInvQty !== null && !isNaN(Number(rawInvQty));
+          const rawItemQty =
+            item.stock_quantity ??
+            item.stockQuantity ??
+            item.quantity_available ??
+            item.available_quantity ??
+            item.stock;
+          const hasItemQty =
+            rawItemQty !== undefined && rawItemQty !== null && !isNaN(Number(rawItemQty));
+          const isExplicitOutOfStock = Boolean(
+            item.isOutOfStock || item.status === 'OUT_OF_STOCK' || item.status === 'SOLD_OUT'
+          );
           const isItemOutOfStock = Boolean(
-            item.isOutOfStock ||
-            item.status === 'OUT_OF_STOCK' ||
-            (typeof itemQty === 'number' && itemQty <= 0) ||
-            inv?.status === 'OUT_OF_STOCK' ||
-            (typeof invQty === 'number' && invQty <= 0)
+            isExplicitOutOfStock ||
+            (hasLiveInvQty
+              ? Number(rawInvQty) <= 0
+              : inv?.status === 'OUT_OF_STOCK' || (hasItemQty && Number(rawItemQty) <= 0))
           );
 
           return (

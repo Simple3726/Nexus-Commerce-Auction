@@ -355,29 +355,92 @@ export const ProductConfigPanel = ({
     (product?.warehouse && product.warehouse !== 'WH_MAIN' ? product.warehouse : null);
 
   // Effective variant stock declared by seller or tracked in inventory (no fake fallback)
-  const selectedVariantStock = selectedVariant?.stock ?? selectedVariant?.initialStock ?? selectedVariant?.quantity;
-  const productStock = product?.stock;
+  const selectedVariantStock =
+    selectedVariant?.stock_quantity ??
+    selectedVariant?.quantity_available ??
+    selectedVariant?.available_quantity ??
+    selectedVariant?.stock ??
+    selectedVariant?.initialStock ??
+    selectedVariant?.quantity ??
+    selectedVariant?.stockQuantity ??
+    selectedVariant?.inventory_count ??
+    selectedVariant?.inventoryCount;
+  const productStock =
+    product?.stock_quantity ??
+    product?.quantity_available ??
+    product?.available_quantity ??
+    product?.stock ??
+    product?.stockQuantity ??
+    product?.total_stock ??
+    product?.totalStock ??
+    product?.quantity ??
+    product?.inventory_count ??
+    product?.inventoryCount;
+  const hasNumericVariantStock =
+    selectedVariantStock !== undefined &&
+    selectedVariantStock !== null &&
+    !isNaN(Number(selectedVariantStock));
+  const explicitStatusOutOfStock = Boolean(
+    product?.is_out_of_stock === true ||
+    product?.isOutOfStock === true ||
+    product?.status === 'OUT_OF_STOCK' ||
+    product?.status === 'SOLD_OUT' ||
+    selectedVariant?.status === 'OUT_OF_STOCK' ||
+    selectedVariant?.status === 'SOLD_OUT'
+  );
   const effectiveStock = useMemo(() => {
-    if (selectedVariantStock !== undefined && selectedVariantStock !== null && !isNaN(Number(selectedVariantStock))) {
+    if (explicitStatusOutOfStock) {
+      return 0;
+    }
+    if (hasNumericVariantStock) {
       return Math.max(0, Number(selectedVariantStock));
     }
     if (productStock !== undefined && productStock !== null && !isNaN(Number(productStock))) {
       return Math.max(0, Number(productStock));
     }
     return null;
-  }, [selectedVariantStock, productStock]);
+  }, [explicitStatusOutOfStock, hasNumericVariantStock, selectedVariantStock, productStock]);
 
-  // Real-time fulfillment inventory tracking
-  const [inventory, setInventory] = useState({
+  const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
+
+  // Real-time fulfillment inventory tracking (scoped to current targetKey so switching variants never leaks stale stock)
+  const [inventoryState, setInventoryState] = useState({
+    targetKey: null,
     quantity_available: effectiveStock,
     warehouse: product?.warehouse || null,
-    status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+    status: (effectiveStock !== null && effectiveStock <= 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
     loading: false,
   });
 
-  const displayStock = inventory.quantity_available ?? effectiveStock;
-  const isOutOfStock = displayStock !== null && displayStock === 0;
-  const clampedQuantity = (displayStock !== null && displayStock > 0) ? Math.min(quantity, displayStock) : quantity;
+  const hasLiveInventory =
+    inventoryState.targetKey === targetKey &&
+    inventoryState.quantity_available !== null &&
+    inventoryState.quantity_available !== undefined &&
+    !isNaN(Number(inventoryState.quantity_available));
+
+  const inventory =
+    inventoryState.targetKey === targetKey
+      ? inventoryState
+      : {
+          quantity_available: effectiveStock,
+          warehouse: product?.warehouse || null,
+          status: (effectiveStock !== null && effectiveStock <= 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+          loading: false,
+        };
+
+  const displayStock = explicitStatusOutOfStock
+    ? 0
+    : hasLiveInventory
+      ? Math.max(0, Number(inventoryState.quantity_available))
+      : effectiveStock;
+  const isOutOfStock = Boolean(
+    explicitStatusOutOfStock ||
+    (displayStock !== null && displayStock <= 0)
+  );
+  const clampedQuantity =
+    displayStock !== null && displayStock > 0
+      ? Math.min(Math.max(1, quantity), displayStock)
+      : Math.max(1, quantity);
 
   useEffect(() => {
     onStockStatusChange?.(isOutOfStock);
@@ -385,29 +448,32 @@ export const ProductConfigPanel = ({
 
   useEffect(() => {
     let isMounted = true;
-    const targetKey = selectedVariant?.id || selectedVariant?.sku || product?.sku || product?.id;
     if (!targetKey) return;
 
     const fetchInventory = async () => {
       try {
         const res = await getFulfillmentInventory(targetKey);
         if (isMounted) {
-          const fetchedStock = res?.quantity_available !== undefined && res?.quantity_available !== null
-            ? Number(res.quantity_available)
-            : effectiveStock;
-          setInventory({
+          const hasFetchedNumber =
+            res?.quantity_available !== undefined &&
+            res?.quantity_available !== null &&
+            !isNaN(Number(res.quantity_available));
+          const fetchedStock = hasFetchedNumber ? Math.max(0, Number(res.quantity_available)) : effectiveStock;
+          setInventoryState({
+            targetKey,
             quantity_available: fetchedStock,
             warehouse: res?.warehouse || product?.warehouse || null,
-            status: res?.status || (fetchedStock === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
+            status: res?.status || (fetchedStock !== null && fetchedStock <= 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
             loading: false,
           });
         }
       } catch {
         if (isMounted) {
-          setInventory({
+          setInventoryState({
+            targetKey,
             quantity_available: effectiveStock,
             warehouse: product?.warehouse || null,
-            status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+            status: (effectiveStock !== null && effectiveStock <= 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
             loading: false,
           });
         }
@@ -419,7 +485,7 @@ export const ProductConfigPanel = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedVariant?.id, selectedVariant?.sku, effectiveStock, product?.id, product?.sku, product?.warehouse]);
+  }, [targetKey, effectiveStock, product?.warehouse]);
 
 
 
@@ -1093,12 +1159,17 @@ export const ProductConfigPanel = ({
                 <span className="material-symbols-outlined text-[16px]">remove</span>
               </button>
               <span className="w-10 text-center text-sm font-bold text-ink tabular-nums">
-                {isOutOfStock ? 0 : quantity}
+                {isOutOfStock ? 0 : clampedQuantity}
               </span>
               <button
                 type="button"
-                disabled={isOutOfStock || (effectiveStock !== null && quantity >= effectiveStock)}
-                onClick={() => setQuantity((q) => q + 1)}
+                disabled={isOutOfStock || (displayStock !== null && clampedQuantity >= displayStock)}
+                onClick={() =>
+                  setQuantity((q) => {
+                    const current = displayStock !== null && displayStock > 0 ? Math.min(Math.max(1, q), displayStock) : Math.max(1, q);
+                    return displayStock !== null && displayStock > 0 ? Math.min(current + 1, displayStock) : current + 1;
+                  })
+                }
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                 aria-label="Tăng số lượng"
               >

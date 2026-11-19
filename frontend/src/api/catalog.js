@@ -2179,7 +2179,11 @@ export const getProductById = async (id) => {
         widthCm,
         height_cm: heightCm,
         heightCm,
-        stock: productData.stock ?? cachedPricing?.stock ?? undefined,
+        stock:
+          productData.stock ??
+          productData.stockQuantity ??
+          productData.stock_quantity ??
+          undefined,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',
         status: productData.status || 'ACTIVE',

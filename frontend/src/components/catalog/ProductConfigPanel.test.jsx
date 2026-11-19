@@ -363,4 +363,44 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     delete window.nexusNavigate;
   });
+
+  it('shows out of stock when product has 0 stock or OUT_OF_STOCK status, and stays in stock when variant has positive stock_quantity despite stale total_stock 0', () => {
+    const oosProduct = {
+      id: 'prod-oos-sonnet',
+      name: 'Bàn phím cơ Custom Mode Sonnet 75 High-End',
+      display_price: 8500000,
+      stock_quantity: 0,
+      status: 'OUT_OF_STOCK',
+    };
+
+    const { rerender } = render(<ProductConfigPanel product={oosProduct} />);
+
+    expect(screen.getAllByText('Hết hàng').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Tạm thời hết hàng')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thêm vào giỏ hàng/i })).not.toBeInTheDocument();
+
+    const inStockProductWithStaleTotal = {
+      id: '30000001-0000-4000-8000-000000000001',
+      name: 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm',
+      display_price: 4500000,
+      status: 'ACTIVE',
+      total_stock: 0,
+      variants: [
+        {
+          id: '1b9387e0-d93f-4f89-b75d-c3f2e97247ab',
+          sku: 'SKU-30000001-4353d1-V1',
+          variant_name: 'Phiên bản Tiêu chuẩn (Standard)',
+          price: 4500000,
+          status: 'ACTIVE',
+          stock_quantity: 99,
+        },
+      ],
+    };
+
+    rerender(<ProductConfigPanel product={inStockProductWithStaleTotal} />);
+
+    expect(screen.queryByText('Tạm thời hết hàng')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thêm vào giỏ hàng/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Mua ngay/i })).toBeEnabled();
+  });
 });
