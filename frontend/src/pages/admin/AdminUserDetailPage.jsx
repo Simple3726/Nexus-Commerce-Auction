@@ -1,12 +1,21 @@
 import { useState, useMemo, useEffect } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Select } from '../../components/ui/select'
 import {
   getAdminUserDetail,
   updateAdminUser,
   getAdminUserActivityTrail,
   getAdminUserComplianceLogs,
 } from '../../api/user'
+
+const ACTIVITY_ROWS_PER_PAGE_OPTIONS = [
+  { value: '5', label: '5' },
+  { value: '10', label: '10' },
+  { value: '20', label: '20' },
+]
 
 function translateComplianceBadge(badge, status) {
   if (status === 'suspended' || (badge || '').toLowerCase().includes('suspend')) {
@@ -273,6 +282,9 @@ export default function AdminUserDetailPage({ userId = '' }) {
     }
   }
 
+  const [activityPage, setActivityPage] = useState(1)
+  const [activityRowsPerPage, setActivityRowsPerPage] = useState(5)
+
   const displayedActivities = useMemo(() => {
     const list = activityTrail.length > 0 ? activityTrail : user.activityTrail || []
     if (!searchFilter.trim()) return list
@@ -285,6 +297,14 @@ export default function AdminUserDetailPage({ userId = '' }) {
         (a.environment || '').toLowerCase().includes(q)
     )
   }, [activityTrail, user.activityTrail, searchFilter])
+
+  const totalActivityItems = displayedActivities.length
+  const totalActivityPages = Math.max(1, Math.ceil(totalActivityItems / activityRowsPerPage))
+  const safeActivityPage = Math.min(activityPage, totalActivityPages)
+  const paginatedActivities = useMemo(() => {
+    const start = (safeActivityPage - 1) * activityRowsPerPage
+    return displayedActivities.slice(start, start + activityRowsPerPage)
+  }, [displayedActivities, safeActivityPage, activityRowsPerPage])
 
   // Derive dynamic session health info from actual activity trail telemetry
   const latestActivity = activityTrail[0] || null
@@ -320,13 +340,17 @@ export default function AdminUserDetailPage({ userId = '' }) {
   }, [user.role, user.status])
 
   return (
-    <div className="bg-[#faf9f5] font-sans text-[#1b1c1a] min-h-screen flex flex-col">
+    <div
+      className="bg-[#faf9f5] font-['Nimbus_Sans',sans-serif] text-[#1b1c1a] min-h-screen flex flex-col"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+    >
       {/* Global Admin Header */}
       <AdminHeader activeNav="users" />
 
       {/* Interactive Action Confirmation Toast */}
       <div
         id="actionToast"
+        role="status"
         aria-live="polite"
         className={`fixed bottom-6 right-6 z-50 transform transition-all duration-300 pointer-events-none flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 ${
           toast ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-24 opacity-0 scale-95'
@@ -1062,60 +1086,74 @@ export default function AdminUserDetailPage({ userId = '' }) {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
+                    <Button
+                      variant={isFilterActive ? 'secondary' : 'ghost'}
+                      size="icon"
                       onClick={() => setIsFilterActive(!isFilterActive)}
-                      className={`p-1.5 rounded-lg border text-[#574239] hover:text-[#1b1c1a] hover:bg-[#efeeea] transition-colors cursor-pointer ${
-                        isFilterActive
-                          ? 'bg-[#efeeea] border-[#dec0b4] text-[#1b1c1a]'
-                          : 'border-transparent'
-                      }`}
+                      aria-label="Lọc danh sách sự kiện"
+                      aria-pressed={isFilterActive}
                       title="Lọc danh sách sự kiện"
+                      className="w-8 h-8 rounded-lg"
                     >
-                      <span className="material-symbols-outlined text-[18px]">
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         filter_list
                       </span>
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
                       onClick={handleRefreshAudit}
-                      className="p-1.5 rounded-lg hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer"
+                      aria-label="Làm mới danh sách sự kiện"
                       title="Làm mới danh sách"
+                      className="w-8 h-8 rounded-lg"
                     >
                       <span
+                        aria-hidden="true"
                         className={`material-symbols-outlined text-[18px] ${
                           isRefreshingTrail ? 'animate-spin' : ''
                         }`}
                       >
                         sync
                       </span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
                 {/* Filter Input if Active */}
                 {isFilterActive && (
                   <div className="flex items-center gap-2 p-2 rounded-xl bg-[#f4f4f0] border border-[#efeeea] animate-in fade-in duration-150">
-                    <span className="material-symbols-outlined text-[18px] text-[#574239]">
+                    <label htmlFor="user-activity-search" className="sr-only">
+                      Lọc sự kiện kiểm toán theo hành vi hoặc IP
+                    </label>
+                    <span className="material-symbols-outlined text-[18px] text-[#574239]" aria-hidden="true">
                       search
                     </span>
-                    <input
+                    <Input
+                      id="user-activity-search"
                       type="text"
                       placeholder="Lọc sự kiện kiểm toán theo hành vi hoặc IP..."
                       value={searchFilter}
-                      onChange={(e) => setSearchFilter(e.target.value)}
-                      className="w-full bg-transparent text-xs text-[#1b1c1a] placeholder:text-[#574239]/60 focus:outline-none"
+                      onChange={(e) => {
+                        setSearchFilter(e.target.value)
+                        setActivityPage(1)
+                      }}
+                      className="h-8 bg-transparent border-0 shadow-none text-xs focus-visible:ring-0"
                     />
                     {searchFilter && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchFilter('')}
-                        className="p-0.5 text-[#574239] hover:text-[#1b1c1a]"
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => {
+                          setSearchFilter('')
+                          setActivityPage(1)
+                        }}
+                        aria-label="Xóa từ khóa lọc"
+                        className="w-6 h-6 p-0.5 text-[#574239] hover:text-[#1b1c1a]"
                       >
-                        <span className="material-symbols-outlined text-[16px]">
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                           close
                         </span>
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
@@ -1148,7 +1186,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
                             </td>
                           </tr>
                         ))
-                      ) : displayedActivities.length === 0 ? (
+                      ) : paginatedActivities.length === 0 ? (
                         <tr>
                           <td
                             colSpan={4}
@@ -1158,7 +1196,7 @@ export default function AdminUserDetailPage({ userId = '' }) {
                           </td>
                         </tr>
                       ) : (
-                        displayedActivities.map((act) => (
+                        paginatedActivities.map((act) => (
                           <tr
                             key={act.id}
                             className="hover:bg-[#f4f4f0] transition-colors"
@@ -1204,26 +1242,72 @@ export default function AdminUserDetailPage({ userId = '' }) {
 
                 {/* Card Pagination & Deep Dive Trail */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#efeeea] text-xs">
-                  <span className="text-[#574239]">
-                    Hiển thị{' '}
-                    <span className="font-semibold text-[#1b1c1a]">
-                      {displayedActivities.length} trên{' '}
-                      {activityTrail.length || (user.activityTrail || []).length || displayedActivities.length}
-                    </span>{' '}
-                    sự kiện của tài khoản này
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast('Đang tải toàn bộ dữ liệu kiểm toán...', 'history_edu')
-                    }
-                    className="inline-flex items-center gap-1 font-semibold text-[#000000] hover:underline cursor-pointer self-start sm:self-auto"
-                  >
-                    Xem toàn bộ dấu vết kiểm toán
-                    <span className="material-symbols-outlined text-[16px]">
-                      arrow_forward
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span className="text-[#574239]">
+                      Hiển thị{' '}
+                      <span className="font-semibold text-[#1b1c1a]">
+                        {totalActivityItems === 0 ? 0 : (safeActivityPage - 1) * activityRowsPerPage + 1}–{Math.min(safeActivityPage * activityRowsPerPage, totalActivityItems)}
+                      </span>{' '}
+                      trên{' '}
+                      <span className="font-semibold text-[#1b1c1a]">
+                        {totalActivityItems}
+                      </span>{' '}
+                      sự kiện
                     </span>
-                  </button>
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor="user-activity-rows">Số dòng:</label>
+                      <div className="w-16">
+                        <Select
+                          id="user-activity-rows"
+                          ariaLabel="Số dòng hoạt động mỗi trang"
+                          size="sm"
+                          searchable={false}
+                          value={String(activityRowsPerPage)}
+                          onValueChange={(val) => {
+                            setActivityRowsPerPage(Number(val))
+                            setActivityPage(1)
+                          }}
+                          options={ACTIVITY_ROWS_PER_PAGE_OPTIONS}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <nav aria-label="Phân trang dấu vết kiểm toán" className="flex items-center gap-1">
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={safeActivityPage <= 1}
+                      onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                      aria-label="Trang trước"
+                      className="h-7 px-2"
+                    >
+                      Trước
+                    </Button>
+                    {Array.from({ length: totalActivityPages }, (_, i) => i + 1).map((page) => (
+                      <Button
+                        key={page}
+                        variant={page === safeActivityPage ? 'brand' : 'outline'}
+                        size="xs"
+                        onClick={() => setActivityPage(page)}
+                        aria-label={`Trang ${page}`}
+                        aria-current={page === safeActivityPage ? 'page' : undefined}
+                        className="h-7 w-7 p-0"
+                      >
+                        {page}
+                      </Button>
+                    ))}
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={safeActivityPage >= totalActivityPages}
+                      onClick={() => setActivityPage((p) => Math.min(totalActivityPages, p + 1))}
+                      aria-label="Trang sau"
+                      className="h-7 px-2"
+                    >
+                      Sau
+                    </Button>
+                  </nav>
                 </div>
               </div>
             </div>
@@ -1243,31 +1327,33 @@ export default function AdminUserDetailPage({ userId = '' }) {
             </div>
 
             <div className="flex items-center flex-wrap gap-2.5 w-full md:w-auto justify-end">
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() =>
                   showToast('Đang xuất hồ sơ dữ liệu GDPR/AML...', 'download')
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#f4f4f0] text-[#1b1c1a] font-medium transition-colors shadow-2xs border border-[#e3e2df] cursor-pointer"
+                className="gap-1.5"
               >
-                <span className="material-symbols-outlined text-[16px]">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   download
                 </span>
                 Xuất hồ sơ tuân thủ
-              </button>
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() =>
                   showToast('Đã mở bộ tạo phiếu tranh chấp', 'support')
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#f4f4f0] text-[#1b1c1a] font-medium transition-colors shadow-2xs border border-[#e3e2df] cursor-pointer"
+                className="gap-1.5"
               >
-                <span className="material-symbols-outlined text-[16px]">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   contact_support
                 </span>
                 Mở phiếu khiếu nại nội bộ
-              </button>
+              </Button>
             </div>
           </div>
         </div>
