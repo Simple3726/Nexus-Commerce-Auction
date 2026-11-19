@@ -458,6 +458,26 @@ public class WalletServiceImpl implements WalletService {
                 balanceAfter = balanceBefore.subtract(amount);
                 direction = "DEBIT";
             }
+            case "SETTLE_AND_DEBIT_BUYER" -> {
+                BigDecimal holdToSettle = request.settleHoldAmount() != null
+                        ? request.settleHoldAmount().max(BigDecimal.ZERO)
+                        : BigDecimal.ZERO;
+                if (holdToSettle.compareTo(amount) > 0) {
+                    holdToSettle = amount;
+                }
+                if (holdBefore.compareTo(holdToSettle) < 0) {
+                    throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE,
+                            "Held deposit balance is insufficient to settle order");
+                }
+                BigDecimal extraDebit = amount.subtract(holdToSettle);
+                BigDecimal available = balanceBefore.subtract(holdBefore);
+                if (available.compareTo(extraDebit) < 0) {
+                    throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+                }
+                holdAfter = holdBefore.subtract(holdToSettle);
+                balanceAfter = balanceBefore.subtract(amount);
+                direction = "DEBIT";
+            }
             case "CREDIT_SELLER", "REFUND_BUYER" -> {
                 balanceAfter = balanceBefore.add(amount);
                 direction = "CREDIT";

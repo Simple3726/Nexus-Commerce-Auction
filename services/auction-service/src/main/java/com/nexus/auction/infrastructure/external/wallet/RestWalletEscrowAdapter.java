@@ -84,11 +84,17 @@ public class RestWalletEscrowAdapter implements WalletEscrowPort {
 
     @Override
     public UUID holdDeposit(UUID userId, BigDecimal amount, UUID auctionId, String description) {
+        return holdDeposit(userId, amount, auctionId.toString(), auctionId, description);
+    }
+
+    @Override
+    public UUID holdDeposit(UUID userId, BigDecimal amount, String referenceId, UUID auctionId, String description) {
+        String refId = (referenceId != null && !referenceId.isBlank()) ? referenceId : auctionId.toString();
         Map<String, Object> request = Map.of(
                 "userId", userId,
                 "operation", "HOLD_BUYER",
                 "amount", amount,
-                "referenceId", auctionId.toString(),
+                "referenceId", refId,
                 "referenceType", "AUCTION_DEPOSIT_HOLD",
                 "description", description != null ? description : ("Đặt cọc tham gia đấu giá #" + auctionId)
         );
@@ -130,11 +136,17 @@ public class RestWalletEscrowAdapter implements WalletEscrowPort {
 
     @Override
     public void releaseDeposit(UUID userId, BigDecimal amount, UUID auctionId, String description) {
+        releaseDeposit(userId, amount, auctionId.toString(), auctionId, description);
+    }
+
+    @Override
+    public void releaseDeposit(UUID userId, BigDecimal amount, String referenceId, UUID auctionId, String description) {
+        String refId = (referenceId != null && !referenceId.isBlank()) ? referenceId : auctionId.toString();
         Map<String, Object> request = Map.of(
                 "userId", userId,
                 "operation", "RELEASE_HOLD",
                 "amount", amount,
-                "referenceId", auctionId.toString(),
+                "referenceId", refId,
                 "referenceType", "AUCTION_DEPOSIT_RELEASE",
                 "description", description != null ? description : ("Hoàn tiền cọc đấu giá #" + auctionId)
         );
@@ -147,23 +159,55 @@ public class RestWalletEscrowAdapter implements WalletEscrowPort {
                     .body(request)
                     .retrieve()
                     .toBodilessEntity();
-            log.info("Released deposit for userId={} auctionId={}", userId, auctionId);
+            log.info("Released deposit for userId={} auctionId={} ref={}", userId, auctionId, refId);
         } catch (Exception ex) {
-            log.error("Failed to release deposit for userId={} auctionId={}: {}", userId, auctionId, ex.getMessage());
+            log.error("Failed to release deposit for userId={} auctionId={} ref={}: {}", userId, auctionId, refId, ex.getMessage());
+        }
+    }
+
+    @Override
+    public void settleDeposit(UUID userId, BigDecimal amount, String referenceId, UUID auctionId, String description) {
+        String refId = (referenceId != null && !referenceId.isBlank()) ? referenceId : auctionId.toString();
+        Map<String, Object> request = Map.of(
+                "userId", userId,
+                "operation", "SETTLE_HOLD",
+                "amount", amount,
+                "referenceId", refId,
+                "referenceType", "AUCTION_DEPOSIT_SETTLE",
+                "description", description != null ? description : ("Cấn trừ tiền cọc thanh toán đơn đấu giá #" + auctionId)
+        );
+
+        try {
+            restClient.post()
+                    .uri("/api/v1/internal/wallets/escrow")
+                    .header(INTERNAL_TOKEN_HEADER, internalToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Settled deposit for userId={} auctionId={} ref={}", userId, auctionId, refId);
+        } catch (Exception ex) {
+            log.error("Failed to settle deposit for userId={} auctionId={} ref={}: {}", userId, auctionId, refId, ex.getMessage());
             if (!devFallbackEnabled) {
-                // Log and continue to avoid breaking settlement pipeline
+                throw new BusinessException(AuctionErrorCode.WALLET_ESCROW_ERROR, "Không thể cấn trừ tiền cọc đấu giá: " + ex.getMessage());
             }
         }
     }
 
     @Override
     public void forfeitDeposit(UUID winnerId, UUID sellerId, BigDecimal amount, UUID auctionId) {
+        forfeitDeposit(winnerId, sellerId, amount, auctionId.toString(), auctionId);
+    }
+
+    @Override
+    public void forfeitDeposit(UUID winnerId, UUID sellerId, BigDecimal amount, String referenceId, UUID auctionId) {
+        String refId = (referenceId != null && !referenceId.isBlank()) ? referenceId : auctionId.toString();
         // 1. Settle hold on winner's wallet
         Map<String, Object> settleReq = Map.of(
                 "userId", winnerId,
                 "operation", "SETTLE_HOLD",
                 "amount", amount,
-                "referenceId", auctionId.toString(),
+                "referenceId", refId,
                 "referenceType", "AUCTION_DEPOSIT_FORFEIT_SETTLE",
                 "description", "Khấu trừ tiền cọc vi phạm quá hạn thanh toán đấu giá #" + auctionId
         );
@@ -186,7 +230,7 @@ public class RestWalletEscrowAdapter implements WalletEscrowPort {
                 "userId", sellerId,
                 "operation", "CREDIT_SELLER",
                 "amount", amount,
-                "referenceId", auctionId.toString(),
+                "referenceId", refId,
                 "referenceType", "AUCTION_DEPOSIT_FORFEIT_CREDIT",
                 "description", "Tiền cọc bồi thường từ người thắng vi phạm không thanh toán đấu giá #" + auctionId
         );

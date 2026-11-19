@@ -161,6 +161,52 @@ class PaymentWebhookServiceImplTest {
     }
 
     @Test
+    @DisplayName("handleVnPayIpn: Deposit-offset auction order issues full Invoice and emits depositOffsetPending in order.paid.v1")
+    void shouldIssueFullInvoiceAndEmitDepositOffsetPendingForAuctionVnPayPayment() {
+        Order auctionOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-AUC-OFFSET")
+                .auctionId(UUID.randomUUID())
+                .source("AUCTION")
+                .userId(UUID.randomUUID())
+                .status(OrderStatus.PENDING_PAYMENT)
+                .totalAmount(new BigDecimal("350000.00"))
+                .currency("VND")
+                .build();
+        orderRepository.save(auctionOrder);
+
+        Payment partialGatewayPayment = Payment.builder()
+                .paymentId(UUID.randomUUID())
+                .orderId(auctionOrder.getOrderId())
+                .provider("VNPAY")
+                .providerRef("ORD-AUC-OFFSET_A1")
+                .amount(new BigDecimal("250000.00"))
+                .currency("VND")
+                .status(PaymentStatus.PENDING)
+                .attemptNo(1)
+                .build();
+        paymentRepository.save(partialGatewayPayment);
+
+        Map<String, String> params = new HashMap<>();
+        params.put("vnp_TxnRef", "ORD-AUC-OFFSET_A1");
+        params.put("vnp_ResponseCode", "00");
+        params.put("vnp_TransactionStatus", "00");
+        params.put("vnp_TransactionNo", "14998877");
+        params.put("vnp_Amount", "25000000");
+
+        VnPayIpnResponse response = webhookService.handleVnPayIpn(params);
+
+        assertThat(response.getRspCode()).isEqualTo("00");
+        Invoice invoice = invoiceRepository.findByOrderId(auctionOrder.getOrderId()).orElseThrow();
+        assertThat(invoice.getAmount()).isEqualByComparingTo("350000.00");
+
+        OutboxEvent event = outboxEventRepository.events.get(0);
+        assertThat(event.getEventType()).isEqualTo("order.paid.v1");
+        assertThat(event.getPayload()).contains("\"depositOffsetPending\":true");
+        assertThat(event.getPayload()).contains("\"totalAmount\":350000");
+    }
+
+    @Test
     @DisplayName("handleVnPayIpn: order.paid.v1 outbox event includes sellerIds and item sellerId")
     void shouldIncludeSellerIdsInOutboxPayload() throws Exception {
         UUID seller1 = UUID.randomUUID();

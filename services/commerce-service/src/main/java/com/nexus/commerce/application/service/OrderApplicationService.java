@@ -13,11 +13,13 @@ import com.nexus.commerce.application.dto.response.OrderReceiverDto;
 import com.nexus.commerce.application.dto.response.OrderResponse;
 import com.nexus.commerce.application.dto.response.OrderStatusHistoryResponse;
 import com.nexus.commerce.application.dto.response.RefundOrderResponse;
+import com.nexus.commerce.application.port.out.AuctionDepositClientPort;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.application.port.out.UserWalletClientPort;
+import com.nexus.commerce.application.port.out.WalletEscrowResult;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.*;
 import com.nexus.commerce.domain.repository.OrderRepository;
@@ -80,12 +82,19 @@ public class OrderApplicationService {
     @Autowired(required = false)
     private DisputeJpaRepository disputeRepository;
 
+    @Autowired(required = false)
+    private AuctionDepositClientPort auctionDepositClientPort;
+
     public void setUserWalletClientPort(UserWalletClientPort userWalletClientPort) {
         this.userWalletClientPort = userWalletClientPort;
     }
 
     public void setDisputeRepository(DisputeJpaRepository disputeRepository) {
         this.disputeRepository = disputeRepository;
+    }
+
+    public void setAuctionDepositClientPort(AuctionDepositClientPort auctionDepositClientPort) {
+        this.auctionDepositClientPort = auctionDepositClientPort;
     }
 
     public OrderResponse placeOrder(UUID buyerId, CreateOrderRequest request) {
@@ -610,6 +619,7 @@ public class OrderApplicationService {
         OrderReceiverDto receiver = parseReceiver(order.getShippingAddress());
         String statusLabel = order.getStatus() != null ? order.getStatus().getLabelVi() : null;
         String paymentMethod = resolvePaymentMethod(order);
+        BigDecimal auctionDepositAmount = resolvePendingAuctionDeposit(order);
 
         return new OrderResponse(
                 order.getOrderId(),
@@ -642,8 +652,32 @@ public class OrderApplicationService {
                 order.getUpdatedAt(),
                 paymentUrl,
                 paymentMethod,
-                order.getAuctionId()
+                order.getAuctionId(),
+                auctionDepositAmount
         );
+    }
+
+    private BigDecimal resolvePendingAuctionDeposit(Order order) {
+        if (order == null
+                || order.getAuctionId() == null
+                || order.getUserId() == null
+                || order.getStatus() != OrderStatus.PENDING_PAYMENT
+                || auctionDepositClientPort == null) {
+            return BigDecimal.ZERO;
+        }
+        try {
+            BigDecimal held = auctionDepositClientPort.getHeldDepositAmount(order.getAuctionId(), order.getUserId());
+            if (held == null || held.compareTo(BigDecimal.ZERO) <= 0) {
+                return BigDecimal.ZERO;
+            }
+            if (order.getTotalAmount() != null && held.compareTo(order.getTotalAmount()) > 0) {
+                return order.getTotalAmount();
+            }
+            return held;
+        } catch (Exception ex) {
+            log.warn("Could not resolve pending auction deposit for order {}: {}", order.getOrderId(), ex.getMessage());
+            return BigDecimal.ZERO;
+        }
     }
 
     private String resolvePaymentMethod(Order order) {
@@ -1061,25 +1095,80 @@ public class OrderApplicationService {
         return toResponse(savedOrder, null);
     }
 
+    @Transactional
+    public OrderResponse payOrderWithWallet(UUID buyerId, String orderId) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+        Order order = findOrderByIdentifier(orderId);
+        if (order.getUserId() != null && !buyerId.equals(order.getUserId())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to pay for this order");
+        }
+        if (order.getStatus() == OrderStatus.PAID) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_ALREADY_PAID);
+        }
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_CANCELLED);
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Đơn hàng không ở trạng thái chờ thanh toán");
+        }
+
+        Order paidOrder = executeWalletPaymentForOrder(order, buyerId);
+        return toResponse(paidOrder, null);
+    }
+
     public Order executeWalletPaymentForOrder(Order order, UUID buyerId) {
         if (userWalletClientPort == null) {
             log.warn("userWalletClientPort not available, skipping wallet escrow debit for order {}", order.getOrderId());
             return order;
         }
 
-        log.info("Executing WALLET escrow payment for order {} buyerId {}", order.getOrderNumber(), buyerId);
-        var escrowResult = userWalletClientPort.debitBuyer(
-                buyerId,
-                order.getTotalAmount(),
-                order.getOrderNumber(),
-                "Thanh toán đơn hàng #" + order.getOrderNumber() + " qua Ví NEXUS"
-        );
+        BigDecimal heldDeposit = BigDecimal.ZERO;
+        if (order.getAuctionId() != null && auctionDepositClientPort != null) {
+            heldDeposit = auctionDepositClientPort.getHeldDepositAmount(order.getAuctionId(), buyerId);
+            if (heldDeposit == null || heldDeposit.compareTo(BigDecimal.ZERO) < 0) {
+                heldDeposit = BigDecimal.ZERO;
+            }
+            if (order.getTotalAmount() != null && heldDeposit.compareTo(order.getTotalAmount()) > 0) {
+                heldDeposit = order.getTotalAmount();
+            }
+        }
+
+        log.info("Executing WALLET escrow payment for order {} buyerId {} (total={}, depositOffset={})",
+                order.getOrderNumber(), buyerId, order.getTotalAmount(), heldDeposit);
+
+        WalletEscrowResult escrowResult;
+        if (heldDeposit.compareTo(BigDecimal.ZERO) > 0) {
+            escrowResult = userWalletClientPort.settleAndDebitBuyer(
+                    buyerId,
+                    order.getTotalAmount(),
+                    heldDeposit,
+                    order.getOrderNumber(),
+                    "Thanh toán đơn đấu giá #" + order.getOrderNumber() + " qua Ví NEXUS (đã cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString() + " đ)"
+            );
+        } else {
+            escrowResult = userWalletClientPort.debitBuyer(
+                    buyerId,
+                    order.getTotalAmount(),
+                    order.getOrderNumber(),
+                    "Thanh toán đơn hàng #" + order.getOrderNumber() + " qua Ví NEXUS"
+            );
+        }
 
         Instant now = Instant.now();
         order.setStatus(OrderStatus.PAID);
         order.setPaidAt(now);
         order.setUpdatedAt(now);
         Order paidOrder = orderRepository.save(order);
+
+        String noteText = heldDeposit.compareTo(BigDecimal.ZERO) > 0
+                ? "Thanh toán thành công qua Ví NEXUS (cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString()
+                        + " đ + trả thêm " + order.getTotalAmount().subtract(heldDeposit).stripTrailingZeros().toPlainString()
+                        + " đ; Mã giao dịch ví: " + escrowResult.transactionId() + ")"
+                : "Thanh toán thành công qua Ví NEXUS (Mã giao dịch ví: " + escrowResult.transactionId() + ")";
 
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
@@ -1089,11 +1178,20 @@ public class OrderApplicationService {
                 .changedBy(buyerId)
                 .actorRole("BUYER")
                 .changedAt(now)
-                .note("Thanh toán thành công qua Ví NEXUS (Mã giao dịch ví: " + escrowResult.transactionId() + ")")
+                .note(noteText)
                 .build();
         orderStatusHistoryRepository.save(history);
 
         if (paymentRepository != null) {
+            for (Payment existingPending : paymentRepository.findAllByOrderId(paidOrder.getOrderId())) {
+                if (existingPending.getStatus() == PaymentStatus.PENDING) {
+                    existingPending.setStatus(PaymentStatus.CANCELLED);
+                    existingPending.setFailureCode("SUPERSEDED_BY_WALLET_PAYMENT");
+                    existingPending.setFailureReason("Cancelled because order was paid by Nexus Wallet");
+                    existingPending.setUpdatedAt(now);
+                    paymentRepository.save(existingPending);
+                }
+            }
             Payment payment = Payment.builder()
                     .paymentId(UUID.randomUUID())
                     .orderId(paidOrder.getOrderId())
@@ -1118,11 +1216,15 @@ public class OrderApplicationService {
             log.warn("Fulfillment commitReservation safe notice for order {}: {}", paidOrder.getOrderId(), ex.getMessage());
         }
 
-        emitPaidOrderOutbox(paidOrder, escrowResult.transactionId() != null ? escrowResult.transactionId().toString() : paidOrder.getOrderNumber());
+        emitPaidOrderOutbox(
+                paidOrder,
+                escrowResult.transactionId() != null ? escrowResult.transactionId().toString() : paidOrder.getOrderNumber(),
+                heldDeposit
+        );
         return paidOrder;
     }
 
-    private void emitPaidOrderOutbox(Order order, String transactionRef) {
+    private void emitPaidOrderOutbox(Order order, String transactionRef, BigDecimal settledDepositAmount) {
         if (outboxEventRepository == null) return;
         try {
             Map<String, Object> payload = new HashMap<>();
@@ -1143,6 +1245,10 @@ public class OrderApplicationService {
             payload.put("provider", "WALLET");
             payload.put("transactionNo", transactionRef);
             payload.put("paidAt", order.getPaidAt() != null ? order.getPaidAt().toString() : Instant.now().toString());
+            if (settledDepositAmount != null && settledDepositAmount.compareTo(BigDecimal.ZERO) > 0) {
+                payload.put("depositSettled", true);
+                payload.put("depositSettledAmount", settledDepositAmount);
+            }
 
             OutboxEvent outboxEvent = OutboxEvent.builder()
                     .id(UUID.randomUUID())

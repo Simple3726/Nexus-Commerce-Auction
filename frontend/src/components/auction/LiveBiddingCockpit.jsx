@@ -44,18 +44,22 @@ export const LiveBiddingCockpit = ({
   auction,
   onPlaceBid,
   onBuyNow,
-  onDeposit,
-  isDepositing = false,
-  depositError = null,
   isSubmitting: isSubmittingProp = false,
   isPlacingBid = false,
   bidError: bidErrorProp = null,
   error = null,
   bidSuccess: bidSuccessProp = null,
   successFeedback = null,
+  walletBalance = null,
+  walletShortfall = null,
+  onQuickTopUp = null,
+  isToppingUp = false,
+  onClearShortfall = null,
   transparent = false,
 }) => {
   const [showBuyNowConfirm, setShowBuyNowConfirm] = useState(false);
+  const [pendingFirstBid, setPendingFirstBid] = useState(null);
+  const [localShortfall, setLocalShortfall] = useState(null);
   const endTimestampMs = resolveEndTimestampMs(auction);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const timeLeft = parseTimeRemaining(endTimestampMs, nowMs);
@@ -64,15 +68,17 @@ export const LiveBiddingCockpit = ({
   const bidError = bidErrorProp ?? error;
   const bidSuccess = bidSuccessProp ?? successFeedback;
 
-  const isDepositRequired = Boolean(auction?.depositRequired);
-  const hasDeposited = auction?.myDepositStatus === 'HELD';
-  const depositAmount = auction?.depositAmount || 0;
-  const requiresDeposit = isDepositRequired && !hasDeposited;
-  const hasBuyNow = Boolean(auction?.buyNowPrice);
-  const buyNowPrice = auction?.buyNowPrice || 0;
-
   const currentBid = auction?.currentBid ?? auction?.currentHighestBid ?? 0;
   const startingBid = auction?.startingBid ?? auction?.startingPrice ?? 0;
+  const isScheduled = String(auction?.status || '').toUpperCase() === 'SCHEDULED';
+  const isDepositRequired = Boolean(auction?.depositRequired);
+  const hasDeposited = auction?.myDepositStatus === 'HELD';
+  const depositAmount = auction?.depositAmount || Math.round(startingBid * 0.1);
+  const needsFirstBidDepositConfirm =
+    isDepositRequired && !hasDeposited && depositAmount > 0;
+  const hasBuyNow = Boolean(auction?.buyNowPrice);
+  const buyNowPrice = auction?.buyNowPrice || 0;
+  const activeShortfall = localShortfall || walletShortfall;
   const bidStep =
     auction?.bidStep ?? auction?.minimumBidIncrement ?? auction?.bidIncrement ?? 250000;
   const minValidBid = auction?.minimumNextBid ?? currentBid + bidStep;
@@ -99,7 +105,7 @@ export const LiveBiddingCockpit = ({
   }, []);
 
   const isClosedStatus = CLOSED_STATUSES.includes(String(auction?.status || '').toUpperCase());
-  const isEnded = isClosedStatus || timeLeft.totalMs <= 0;
+  const isEnded = isClosedStatus || (!isScheduled && timeLeft.totalMs <= 0);
   const isExtended = Boolean(auction?.antiSnipingExtended || (auction?.extensionCount ?? 0) > 0);
 
   const handleStep = (multiplier) => {
@@ -117,10 +123,43 @@ export const LiveBiddingCockpit = ({
     setUserBid(raw ? parseInt(raw, 10) : 0);
   };
 
+  const attemptBidOrBuyNow = (targetAmount, actionType) => {
+    setLocalShortfall(null);
+    onClearShortfall?.();
+
+    if (walletBalance && typeof walletBalance.availableBalance === 'number') {
+      const effectiveAvailable =
+        walletBalance.availableBalance + (hasDeposited ? depositAmount : 0);
+      const requiredAmount = Math.max(
+        targetAmount,
+        !hasDeposited && isDepositRequired ? depositAmount : 0
+      );
+      if (effectiveAvailable < requiredAmount) {
+        setLocalShortfall({
+          targetAmount: requiredAmount,
+          effectiveAvailable,
+          shortfall: requiredAmount - effectiveAvailable,
+        });
+        return;
+      }
+    }
+
+    if (needsFirstBidDepositConfirm) {
+      setPendingFirstBid({ amount: targetAmount, actionType });
+      return;
+    }
+
+    if (actionType === 'BUY_NOW') {
+      setShowBuyNowConfirm(true);
+    } else {
+      onPlaceBid?.(targetAmount);
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (isEnded || isSubmitting) return;
-    onPlaceBid(bidAmount || minValidBid);
+    if (isEnded || isScheduled || isSubmitting) return;
+    attemptBidOrBuyNow(bidAmount || minValidBid, 'BID');
   };
 
   return (
@@ -148,6 +187,10 @@ export const LiveBiddingCockpit = ({
             {isEnded ? (
               <Badge variant="outline" className="border-rose-200 bg-rose-50 text-rose-700 text-[11px]">
                 Đã kết thúc
+              </Badge>
+            ) : isScheduled ? (
+              <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700 text-[11px]">
+                Chờ bắt đầu
               </Badge>
             ) : timeLeft.isUrgent ? (
               <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] animate-pulse">
@@ -258,54 +301,62 @@ export const LiveBiddingCockpit = ({
 
         {/* PART 3: Giá muốn trả & Button đặt giá mới */}
         <form onSubmit={handleSubmit} className="space-y-3">
-          {requiresDeposit && !isEnded && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 space-y-2">
-              <div className="flex items-center gap-2 font-bold text-xs text-[#E46E2E]">
-                <span className="material-symbols-outlined text-[18px]">lock</span>
-                <span>Yêu cầu ký quỹ đặt cọc để tham gia</span>
+          {walletBalance && typeof walletBalance.availableBalance === 'number' && (
+            <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high flex items-center justify-between gap-2 flex-wrap text-xs">
+              <div className="flex items-center gap-1.5 text-secondary flex-wrap">
+                <span className="material-symbols-outlined text-[16px] text-brand">
+                  account_balance_wallet
+                </span>
+                <span>Số dư khả dụng Ví NEXUS:</span>
+                <strong className="text-on-surface tabular-nums">
+                  {formatVND(walletBalance.availableBalance)}
+                </strong>
+                {Number(walletBalance.holdBalance) > 0 && (
+                  <span className="text-[11px] text-secondary">
+                    (Đang giữ cọc: {formatVND(walletBalance.holdBalance)})
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-amber-950 leading-relaxed">
-                Phiên này yêu cầu đặt cọc <strong className="font-semibold">{formatVND(depositAmount)}</strong> để tham gia trả giá hoặc mua ngay. Tiền cọc giữ trong ví Escrow và hoàn lại nếu không thắng.
-              </p>
-              {depositError && (
-                <div className="p-2 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                  {depositError}
-                </div>
-              )}
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  onClick={onDeposit}
-                  disabled={isDepositing}
-                  className="flex-1 py-2.5 bg-[#E46E2E] hover:bg-[#D05C1E] text-white font-bold rounded-lg text-xs tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {isDepositing ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                      <span>Đang xử lý đặt cọc ví...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="material-symbols-outlined text-[16px]">account_balance_wallet</span>
-                      <span>Đặt cọc tham gia • {formatVND(depositAmount)}</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.nexusNavigate) {
-                      window.nexusNavigate('/wallet?tab=topup');
-                    } else {
-                      window.location.href = '/wallet?tab=topup';
-                    }
-                  }}
-                  className="py-2.5 px-3.5 bg-white hover:bg-amber-100/70 text-[#E46E2E] border border-[#E46E2E]/40 font-bold rounded-lg text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <span className="material-symbols-outlined text-[16px]">add_card</span>
-                  <span>Nạp thêm tiền vào ví</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onQuickTopUp) {
+                    onQuickTopUp(0);
+                  } else if (window.nexusNavigate) {
+                    window.nexusNavigate('/wallet?tab=topup');
+                  } else {
+                    window.location.assign('/wallet?tab=topup');
+                  }
+                }}
+                className="text-[11px] font-bold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer shrink-0"
+              >
+                Nạp tiền
+              </button>
+            </div>
+          )}
+
+          {isScheduled && !isEnded && (
+            <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex items-start gap-2">
+              <span className="material-symbols-outlined text-[17px] text-sky-600 shrink-0 mt-0.5">
+                schedule
+              </span>
+              <span>
+                Phiên đấu giá đang ở trạng thái <strong>chờ bắt đầu</strong>. Hệ thống không nhận đặt cọc trước; khi phiên mở (ACTIVE), lượt đặt giá đầu tiên sẽ tự động giữ cọc 10% (
+                <strong className="tabular-nums">{formatVND(depositAmount)}</strong>).
+              </span>
+            </div>
+          )}
+
+          {needsFirstBidDepositConfirm && !isEnded && !isScheduled && (
+            <div className="p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs flex items-start gap-2">
+              <span className="material-symbols-outlined text-[17px] text-[#E46E2E] shrink-0 mt-0.5">
+                info
+              </span>
+              <span>
+                Lần đặt giá đầu tiên sẽ tự động giữ cọc 10% (
+                <strong className="tabular-nums">{formatVND(depositAmount)}</strong>) từ Ví NEXUS (hoàn cọc tự động nếu bạn không thắng) và yêu cầu số dư ví{' '}
+                <strong>&gt;= 100% giá đấu</strong>.
+              </span>
             </div>
           )}
 
@@ -313,6 +364,46 @@ export const LiveBiddingCockpit = ({
             <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-1.5 font-medium">
               <span className="material-symbols-outlined text-[16px] text-emerald-600">verified</span>
               <span>Bạn đã đặt cọc {formatVND(depositAmount)} thành công • Đủ điều kiện tham gia trả giá.</span>
+            </div>
+          )}
+
+          {activeShortfall && !isEnded && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-2.5 text-xs"
+            >
+              <div className="flex items-start gap-2">
+                <span className="material-symbols-outlined text-[18px] text-rose-600 shrink-0 mt-0.5">
+                  account_balance_wallet
+                </span>
+                <div className="space-y-0.5">
+                  <p className="font-bold text-rose-800">Số dư Ví NEXUS chưa đủ để đặt giá</p>
+                  <p className="text-rose-700 leading-relaxed">
+                    {activeShortfall.shortfall > 0 ? (
+                      <>
+                        Bạn cần nạp thêm tối thiểu{' '}
+                        <strong className="tabular-nums text-rose-900">
+                          {formatVND(activeShortfall.shortfall)}
+                        </strong>{' '}
+                        để đáp ứng mức giá đặt và cọc 10%.
+                      </>
+                    ) : (
+                      activeShortfall.message
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isToppingUp}
+                onClick={() => onQuickTopUp?.(activeShortfall.shortfall || 0)}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#E46E2E] hover:bg-[#D05C1E] text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[16px]">
+                  {isToppingUp ? 'progress_activity' : 'bolt'}
+                </span>
+                <span>{isToppingUp ? 'Đang chuyển tới VNPAY...' : 'Nạp nhanh qua VNPAY'}</span>
+              </button>
             </div>
           )}
           <div className="flex items-center justify-between text-xs text-secondary">
@@ -337,7 +428,7 @@ export const LiveBiddingCockpit = ({
                   type="button"
                   size="sm"
                   variant={isSelected ? 'default' : 'outline'}
-                  disabled={isEnded || isSubmitting}
+                  disabled={isEnded || isScheduled || isSubmitting}
                   onClick={() => handleQuickChip(chip.steps)}
                   className={
                     isSelected
@@ -358,7 +449,7 @@ export const LiveBiddingCockpit = ({
                 variant="ghost"
                 size="icon"
                 aria-label="Giảm giá đặt"
-                disabled={isEnded || isSubmitting || bidAmount <= minValidBid}
+                disabled={isEnded || isScheduled || isSubmitting || bidAmount <= minValidBid}
                 onClick={() => handleStep(-1)}
                 className="h-9 w-9 shrink-0 rounded-lg text-on-surface hover:bg-surface-container cursor-pointer"
               >
@@ -369,7 +460,7 @@ export const LiveBiddingCockpit = ({
                 type="text"
                 inputMode="numeric"
                 aria-label="Số tiền đặt giá"
-                disabled={isEnded || isSubmitting}
+                disabled={isEnded || isScheduled || isSubmitting}
                 value={bidAmount ? bidAmount.toLocaleString('vi-VN') : ''}
                 onChange={handleInputChange}
                 className="border-0 bg-transparent text-center font-bold tabular-nums text-base text-on-surface shadow-none focus-visible:ring-0 h-9"
@@ -380,7 +471,7 @@ export const LiveBiddingCockpit = ({
                 variant="ghost"
                 size="icon"
                 aria-label="Tăng giá đặt"
-                disabled={isEnded || isSubmitting}
+                disabled={isEnded || isScheduled || isSubmitting}
                 onClick={() => handleStep(1)}
                 className="h-9 w-9 shrink-0 rounded-lg text-on-surface hover:bg-surface-container cursor-pointer"
               >
@@ -390,13 +481,13 @@ export const LiveBiddingCockpit = ({
 
             <Button
               type="submit"
-              disabled={isEnded || isSubmitting || requiresDeposit}
+              disabled={isEnded || isScheduled || isSubmitting}
               className="h-11 px-5 rounded-xl bg-brand hover:bg-brand-hover text-white font-semibold text-sm shadow-xs shrink-0 cursor-pointer disabled:opacity-50"
             >
               {isEnded
                 ? 'Phiên đấu giá đã khép lại'
-                : requiresDeposit
-                  ? 'Vui lòng đặt cọc để đặt giá'
+                : isScheduled
+                  ? 'Phiên chưa bắt đầu'
                   : isSubmitting
                     ? 'Đang đặt giá...'
                     : `Đặt giá thầu • ${formatVND(bidAmount)}`}
@@ -407,14 +498,8 @@ export const LiveBiddingCockpit = ({
             <div className="pt-2 border-t border-surface-container-high/60">
               <button
                 type="button"
-                onClick={() => {
-                  if (requiresDeposit) {
-                    onDeposit?.();
-                  } else {
-                    setShowBuyNowConfirm(true);
-                  }
-                }}
-                disabled={isSubmitting}
+                onClick={() => attemptBidOrBuyNow(buyNowPrice, 'BUY_NOW')}
+                disabled={isScheduled || isSubmitting}
                 className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-[#E46E2E] hover:from-amber-600 hover:to-[#D05C1E] text-white font-bold rounded-xl text-sm tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
@@ -446,6 +531,70 @@ export const LiveBiddingCockpit = ({
             </div>
           )}
         </form>
+
+        {pendingFirstBid && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="first-bid-deposit-modal-title"
+              className="w-full max-w-md bg-white rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4 animate-in zoom-in-95"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-amber-100 text-[#E46E2E] flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[22px]">account_balance_wallet</span>
+                </div>
+                <div>
+                  <h3 id="first-bid-deposit-modal-title" className="text-base font-bold text-on-surface">
+                    Xác nhận giữ cọc 10% &amp; Đặt giá
+                  </h3>
+                  <p className="text-xs text-secondary">Kích hoạt tự động ở lượt trả giá đầu tiên</p>
+                </div>
+              </div>
+              <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3.5 space-y-2 text-xs text-neutral-700">
+                <div className="flex justify-between items-center">
+                  <span>{pendingFirstBid.actionType === 'BUY_NOW' ? 'Giá Mua ngay:' : 'Mức giá bạn đặt:'}</span>
+                  <strong className="text-on-surface tabular-nums text-sm">
+                    {formatVND(pendingFirstBid.amount)}
+                  </strong>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span>Tiền cọc tự động tạm giữ (10%):</span>
+                  <strong className="text-[#E46E2E] tabular-nums text-sm">
+                    {formatVND(depositAmount)}
+                  </strong>
+                </div>
+              </div>
+              <p className="text-xs text-secondary leading-relaxed">
+                Hệ thống sẽ tạm giữ <strong>{formatVND(depositAmount)}</strong> trong Ví NEXUS khi phiên đang mở. Khoản cọc không rút trong khi đang tham gia; nếu bạn không thắng phiên đấu giá, tiền cọc sẽ được hoàn lại tự động, hoặc sẽ được cấn trừ trực tiếp vào hóa đơn khi thắng phiên.
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingFirstBid(null)}
+                  className="px-4 py-2 text-xs font-semibold text-secondary hover:bg-neutral-100 rounded-lg transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pendingFirstBid;
+                    setPendingFirstBid(null);
+                    if (target.actionType === 'BUY_NOW') {
+                      setShowBuyNowConfirm(true);
+                    } else {
+                      onPlaceBid?.(target.amount);
+                    }
+                  }}
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition shadow-xs cursor-pointer"
+                >
+                  Xác nhận giữ cọc &amp; Đặt giá
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {showBuyNowConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">

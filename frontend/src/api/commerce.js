@@ -144,19 +144,30 @@ export function formatShippingAddressString(addr = {}) {
 export async function getCart() {
   const res = await request('/cart', { method: 'GET', skipAuthRedirect: true });
   const data = res?.data || res || {};
-  const rawItems = Array.isArray(data.items) ? data.items : [];
+  const rawItems = Array.isArray(data.items)
+    ? data.items
+    : Array.isArray(data.cart_items)
+      ? data.cart_items
+      : Array.isArray(data.cartItems)
+        ? data.cartItems
+        : Array.isArray(data.lines)
+          ? data.lines
+          : Array.isArray(data)
+            ? data
+            : [];
   return {
     items: rawItems.map((item) => ({
-      cartItemId: item.cart_item_id || item.cartItemId,
+      cartItemId: item.cart_item_id || item.cartItemId || item.id,
       productId: item.product_id || item.productId,
       quantity: Number(item.qty ?? item.quantity ?? 1),
-      price: Number(item.price ?? 0),
+      price: Number(item.price ?? item.unit_price ?? item.unitPrice ?? 0),
       currency: item.currency || data.currency || 'VND',
       ...(item.sku_id || item.skuId ? { skuId: item.sku_id || item.skuId } : {}),
       ...(item.sku ? { sku: item.sku } : {}),
     })),
     subtotal: Number(data.subtotal ?? 0),
     currency: data.currency || 'VND',
+    totalItems: Number(data.total_items ?? data.totalItems ?? rawItems.length),
   };
 }
 

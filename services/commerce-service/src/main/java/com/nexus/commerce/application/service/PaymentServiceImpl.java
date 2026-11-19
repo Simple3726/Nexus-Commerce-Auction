@@ -4,6 +4,7 @@ import com.nexus.commerce.application.dto.PaymentDetailResponse;
 import com.nexus.commerce.application.dto.PaymentInitiateRequest;
 import com.nexus.commerce.application.dto.PaymentInitiateResponse;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
+import com.nexus.commerce.application.port.out.AuctionDepositClientPort;
 import com.nexus.commerce.application.port.out.PaymentGatewayStrategy;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.Order;
@@ -17,6 +18,7 @@ import com.nexus.commerce.infrastructure.gateway.PaymentGatewayFactory;
 import com.nexus.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +39,13 @@ public class PaymentServiceImpl implements PaymentService {
     private final OrderRepository orderRepository;
     private final PaymentRepository paymentRepository;
     private final PaymentGatewayFactory paymentGatewayFactory;
+
+    @Autowired(required = false)
+    private AuctionDepositClientPort auctionDepositClientPort;
+
+    public void setAuctionDepositClientPort(AuctionDepositClientPort auctionDepositClientPort) {
+        this.auctionDepositClientPort = auctionDepositClientPort;
+    }
 
     @Override
     @Transactional
@@ -117,9 +126,10 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
 
-        // 5. Sinh mã tham chiếu duy nhất: {orderNumber}_A{attemptNo}
+        // 5. Sinh mã tham chiếu duy nhất: {orderNumber}_A{attemptNo} & cấn trừ cọc 10% nếu là đơn đấu giá
         String providerRef = String.format("%s_A%d", order.getOrderNumber(), attemptNo);
         String idempotencyKey = String.format("PAY-%s-A%d", order.getOrderNumber(), attemptNo);
+        BigDecimal payableAmount = resolveGatewayPayableAmount(order);
         Instant now = Instant.now();
         Instant expiresAt = now.plus(PAYMENT_EXPIRATION_MINUTES, ChronoUnit.MINUTES);
 
@@ -131,7 +141,7 @@ public class PaymentServiceImpl implements PaymentService {
                 .method("HOSTED_CHECKOUT")
                 .attemptNo(attemptNo)
                 .status(PaymentStatus.PENDING)
-                .amount(order.getTotalAmount())
+                .amount(payableAmount)
                 .currency(order.getCurrency() != null ? order.getCurrency() : "VND")
                 .providerRef(providerRef)
                 .idempotencyKey(idempotencyKey)
@@ -190,6 +200,19 @@ public class PaymentServiceImpl implements PaymentService {
         if (order.getUserId() != null && !currentUserId.equals(order.getUserId())) {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN);
         }
+    }
+
+    private BigDecimal resolveGatewayPayableAmount(Order order) {
+        BigDecimal total = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
+        if (order.getAuctionId() == null || order.getUserId() == null || auctionDepositClientPort == null) {
+            return total;
+        }
+        BigDecimal held = auctionDepositClientPort.getHeldDepositAmount(order.getAuctionId(), order.getUserId());
+        if (held == null || held.compareTo(BigDecimal.ZERO) <= 0) {
+            return total;
+        }
+        BigDecimal remaining = total.subtract(held);
+        return remaining.compareTo(BigDecimal.ZERO) > 0 ? remaining : total;
     }
 }
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { isPickupAddress } from '../../api/user';
 import {
   validateShippingAddressForm,
 } from '../../utils/profileValidation';
@@ -189,6 +190,18 @@ export const ProfileAddressesTab = ({
 
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
+  const [activeSubTab, setActiveSubTab] = useState('delivery'); // 'delivery' | 'pickup'
+  const [addressType, setAddressType] = useState('DELIVERY'); // 'DELIVERY' | 'PICKUP'
+
+  const deliveryAddresses = useMemo(
+    () => addresses.filter((a) => !isPickupAddress(a)),
+    [addresses]
+  );
+  const pickupAddresses = useMemo(
+    () => addresses.filter((a) => isPickupAddress(a)),
+    [addresses]
+  );
+  const currentTabAddresses = activeSubTab === 'pickup' ? pickupAddresses : deliveryAddresses;
 
   const provinceSelectOptions = useMemo(
     () =>
@@ -245,9 +258,11 @@ export const ProfileAddressesTab = ({
     hasManualLabelEditRef.current = false;
     hasManualFullAddressEditRef.current = false;
     setSuggestedPlaceLabel('');
+    const isPickup = activeSubTab === 'pickup';
+    setAddressType(isPickup ? 'PICKUP' : 'DELIVERY');
     setNewAddr({
       label: '',
-      recipientName: profile?.fullName || '',
+      recipientName: isPickup ? (profile?.storeName || profile?.fullName || '') : (profile?.fullName || ''),
       phone: profile?.phone || '',
       addressLine: '',
       ward: '',
@@ -274,6 +289,7 @@ export const ProfileAddressesTab = ({
     hasManualLabelEditRef.current = false;
     hasManualFullAddressEditRef.current = false;
     setSuggestedPlaceLabel('');
+    setAddressType(isPickupAddress(addr) ? 'PICKUP' : 'DELIVERY');
 
     const cityVal = addr.city || addr.province || '';
     const wardVal = addr.ward || addr.district || '';
@@ -596,6 +612,7 @@ export const ProfileAddressesTab = ({
         const updatedItem = {
           id: editingAddressId,
           ...newAddr,
+          addressType: addressType === 'PICKUP' ? 'PICKUP' : 'SHIPPING',
           fullAddress,
         };
         let saved = updatedItem;
@@ -611,13 +628,14 @@ export const ProfileAddressesTab = ({
           })
         );
         handleCloseModal();
-        showToast('Đã cập nhật địa chỉ giao hàng thành công.');
+        showToast('Đã cập nhật địa chỉ thành công.');
         return;
       }
 
       const draft = {
         id: `addr-${Date.now()}`,
         ...newAddr,
+        addressType: addressType === 'PICKUP' ? 'PICKUP' : 'SHIPPING',
         fullAddress,
       };
 
@@ -665,17 +683,57 @@ export const ProfileAddressesTab = ({
         </div>
       )}
 
+      {/* Sub-tab Switcher: Delivery vs Pickup */}
+      <div className="flex items-center gap-2 border-b border-neutral-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('delivery')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'delivery'
+              ? 'bg-primary text-white shadow-xs'
+              : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[16px]">home_pin</span>
+          <span>Địa chỉ nhận hàng (Giao hàng)</span>
+          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeSubTab === 'delivery' ? 'bg-white/20 text-white' : 'bg-neutral-200 text-neutral-700'}`}>
+            {deliveryAddresses.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('pickup')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'pickup'
+              ? 'bg-[#E46E2E] text-white shadow-xs'
+              : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[16px]">warehouse</span>
+          <span>Kho hàng / Địa chỉ lấy hàng của Shop</span>
+          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeSubTab === 'pickup' ? 'bg-white/20 text-white' : 'bg-neutral-200 text-neutral-700'}`}>
+            {pickupAddresses.length}
+          </span>
+        </button>
+      </div>
+
       <Card>
         <CardHeader>
           <div>
             <div className="flex items-center gap-2.5">
-              <CardTitle>Địa chỉ giao hàng đã lưu</CardTitle>
-              <Badge variant="warm" className="tabular-nums">
-                {addresses.length}
+              <CardTitle>
+                {activeSubTab === 'pickup'
+                  ? 'Kho hàng & Địa chỉ lấy hàng của Shop'
+                  : 'Địa chỉ giao hàng đã lưu'}
+              </CardTitle>
+              <Badge variant={activeSubTab === 'pickup' ? 'default' : 'warm'} className="tabular-nums">
+                {currentTabAddresses.length}
               </Badge>
             </div>
             <CardDescription>
-              Quản lý địa chỉ nhận hàng, kho lưu nhận và tọa độ định vị cho các đơn hàng và vật phẩm trúng đấu giá.
+              {activeSubTab === 'pickup'
+                ? 'Quản lý địa chỉ kho để đối tác vận chuyển (GHN, Viettel Post...) đến lấy hàng đi giao cho khách mua.'
+                : 'Quản lý địa chỉ nhận hàng cá nhân cho các đơn mua ngay và vật phẩm trúng đấu giá.'}
             </CardDescription>
           </div>
 
@@ -683,7 +741,7 @@ export const ProfileAddressesTab = ({
             variant="default"
             size="sm"
             onClick={handleOpenModal}
-            className="self-start sm:self-auto"
+            className={`self-start sm:self-auto ${activeSubTab === 'pickup' ? 'bg-[#E46E2E] hover:bg-[#d05d1f]' : ''}`}
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
             <span>Thêm địa chỉ mới</span>
@@ -692,14 +750,22 @@ export const ProfileAddressesTab = ({
 
         <CardContent>
           {/* Addresses Grid */}
-          {addresses.length === 0 ? (
-            <p className="text-xs text-secondary text-center py-6">
-              Chưa có địa chỉ giao hàng nào được lưu.
-            </p>
+          {currentTabAddresses.length === 0 ? (
+            <div className="text-center py-8 space-y-2">
+              <span className="material-symbols-outlined text-4xl text-neutral-300">
+                {activeSubTab === 'pickup' ? 'warehouse' : 'location_off'}
+              </span>
+              <p className="text-xs text-secondary">
+                {activeSubTab === 'pickup'
+                  ? 'Chưa có địa chỉ kho hàng / lấy hàng nào được lưu.'
+                  : 'Chưa có địa chỉ giao hàng nhận hàng nào được lưu.'}
+              </p>
+            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {addresses.map((addr) => {
-                const displayLabel = addr.label || addr.title || 'Nhà riêng';
+              {currentTabAddresses.map((addr) => {
+                const isPickup = isPickupAddress(addr);
+                const displayLabel = addr.label || addr.title || (isPickup ? 'Kho hàng / Địa chỉ lấy hàng' : 'Nhà riêng');
                 const displayStreet = addr.addressLine || addr.streetAddress || addr.street || '';
                 const displayWard = addr.ward || addr.district || '';
                 const displayCity = addr.city || addr.province || '';
@@ -730,9 +796,22 @@ export const ProfileAddressesTab = ({
                   >
                     <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-on-surface leading-snug">
-                          {displayLabel}
-                        </h3>
+                        <div className="space-y-1">
+                          <h3 className="text-sm font-semibold text-on-surface leading-snug">
+                            {displayLabel}
+                          </h3>
+                          {isPickup ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                              <span className="material-symbols-outlined text-[12px]">warehouse</span>
+                              <span>Kho lấy hàng (Shop)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                              <span className="material-symbols-outlined text-[12px]">home_pin</span>
+                              <span>Địa chỉ nhận hàng</span>
+                            </span>
+                          )}
+                        </div>
                         {addr.isDefault && (
                           <Badge variant="default" className="uppercase text-[10px] px-2 py-0.5 rounded-md">
                             Mặc định
@@ -866,6 +945,47 @@ export const ProfileAddressesTab = ({
                     </div>
                   </div>
                 )}
+
+                {/* Address Type Selector */}
+                <div className="space-y-1.5 pb-1">
+                  <Label className="text-xs font-semibold text-neutral-700">Mục đích sử dụng địa chỉ</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddressType('DELIVERY');
+                        if (!newAddr.label || newAddr.label.includes('Kho')) {
+                          handleFieldChange('label', 'Nhà riêng');
+                        }
+                      }}
+                      className={`p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        addressType === 'DELIVERY'
+                          ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary'
+                          : 'border-neutral-200 hover:border-neutral-300 text-neutral-600 bg-white'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">home_pin</span>
+                      <span>Địa chỉ nhận hàng</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddressType('PICKUP');
+                        if (!newAddr.label || newAddr.label === 'Nhà riêng') {
+                          handleFieldChange('label', 'Kho hàng / Địa chỉ lấy hàng');
+                        }
+                      }}
+                      className={`p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        addressType === 'PICKUP'
+                          ? 'border-[#E46E2E] bg-orange-50/70 text-[#E46E2E] ring-1 ring-[#E46E2E]'
+                          : 'border-neutral-200 hover:border-neutral-300 text-neutral-600 bg-white'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">warehouse</span>
+                      <span>Kho hàng của Shop</span>
+                    </button>
+                  </div>
+                </div>
 
                 {/* Address Label */}
                 <div className="space-y-1">

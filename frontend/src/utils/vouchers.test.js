@@ -6,6 +6,8 @@ import {
   isShippingVoucher,
   getAllActiveVouchers,
   PRODUCT_VOUCHERS,
+  checkVoucherApplicability,
+  normalizePromotionToVoucher,
 } from './vouchers';
 
 describe('Tiện ích Mã giảm giá - Khuyến mãi Toàn sàn & Cửa hàng', () => {
@@ -176,6 +178,241 @@ describe('Tiện ích Mã giảm giá - Khuyến mãi Toàn sàn & Cửa hàng',
     expect(finalSubtotal).toBe(4143500);
     expect(finalShipping).toBe(0);
     expect(totalAmount).toBe(4143500);
+  });
+
+  describe('Phân tách 3 phạm vi Scope của Voucher (checkVoucherApplicability & calculateVoucherDiscount)', () => {
+    const sampleItems = [
+      {
+        id: 'item-keyboard',
+        productId: 'prod-keychron-q1',
+        productName: 'Bàn phím cơ Keychron Q1 Pro',
+        sellerId: 'seller-vintage',
+        storeName: 'Âm thanh Sài Gòn Vintage',
+        categoryId: 'cat-keyboard',
+        categorySlug: 'ban-phim-co',
+        categoryName: 'Bàn phím cơ',
+        price: 4850000,
+        quantity: 1,
+      },
+      {
+        id: 'item-mousepad',
+        productId: 'prod-mousepad-desk',
+        productName: 'Lót chuột cỡ lớn',
+        sellerId: 'seller-maivank',
+        storeName: 'Mai Văn K...',
+        categoryId: 'cat-accessory',
+        categorySlug: 'phu-kien',
+        categoryName: 'Phụ kiện',
+        price: 200000,
+        quantity: 1,
+      },
+    ];
+    const totalSubtotal = 4850000 + 200000; // 5.050.000 đ
+
+    // 1. VOUCHER SÀN (PLATFORM / GLOBAL)
+    it('1. Voucher Sàn: áp dụng chung cho toàn bộ sản phẩm và đạt điều kiện khi subtotal >= minOrder', () => {
+      const platformVoucher = {
+        code: 'PLATFORM50K',
+        scope: 'PLATFORM',
+        discountType: 'FIXED',
+        discountValue: 50000,
+        minOrder: 1000000,
+      };
+
+      const result = checkVoucherApplicability(platformVoucher, sampleItems, totalSubtotal);
+      expect(result.isApplicable).toBe(true);
+      expect(result.scope).toBe('PLATFORM');
+      expect(result.eligibleAmount).toBe(totalSubtotal);
+      expect(result.discount).toBe(50000);
+
+      // Khi subtotal thấp hơn minOrder
+      const lowSubtotalResult = checkVoucherApplicability(platformVoucher, sampleItems, 500000);
+      expect(lowSubtotalResult.isApplicable).toBe(false);
+      expect(lowSubtotalResult.reason).toContain('Mua thêm');
+    });
+
+    // 2. VOUCHER SHOP (SELLER / STORE)
+    it('2a. Voucher Shop: vô hiệu hóa nút áp dụng và thông báo rõ khi đơn không có sản phẩm của shop đó', () => {
+      const otherShopVoucher = {
+        code: 'OTHERSHOP20',
+        scope: 'SHOP',
+        sellerId: 'seller-xyz',
+        storeName: 'Shop Công Nghệ Cao',
+        discountType: 'PERCENTAGE',
+        discountValue: 20,
+        minOrder: 100000,
+      };
+
+      const result = checkVoucherApplicability(otherShopVoucher, sampleItems, totalSubtotal);
+      expect(result.isApplicable).toBe(false);
+      expect(result.reason).toBe('Chỉ áp dụng cho sản phẩm của Shop Công Nghệ Cao');
+      expect(calculateVoucherDiscount(otherShopVoucher, sampleItems, totalSubtotal)).toBe(0);
+    });
+
+    it('2b. Voucher Shop: vô hiệu hóa khi tổng tiền riêng của shop đó chưa đạt minOrder', () => {
+      const shopVoucher = {
+        code: 'MVSHOP10',
+        scope: 'SHOP',
+        sellerId: 'seller-maivank',
+        storeName: 'Mai Văn K...',
+        discountType: 'PERCENTAGE',
+        discountValue: 10,
+        minOrder: 500000, // Tiền hàng của Mai Văn K trong đơn chỉ có 200.000 đ
+      };
+
+      const result = checkVoucherApplicability(shopVoucher, sampleItems, totalSubtotal);
+      expect(result.isApplicable).toBe(false);
+      expect(result.reason).toContain('sản phẩm của shop để sử dụng');
+      expect(result.eligibleAmount).toBe(200000);
+      expect(calculateVoucherDiscount(shopVoucher, sampleItems, totalSubtotal)).toBe(0);
+    });
+
+    it('2c. Voucher Shop: tính % giảm giá CHỈ trên tổng tiền của sản phẩm thuộc shop đó', () => {
+      const vintageShopVoucher = {
+        code: 'VINTAGE10',
+        scope: 'SHOP',
+        sellerId: 'seller-vintage',
+        storeName: 'Âm thanh Sài Gòn Vintage',
+        discountType: 'PERCENTAGE',
+        discountValue: 10,
+        minOrder: 1000000,
+        maxDiscount: 1000000,
+      };
+
+      // Sản phẩm của vintage là 4.850.000 đ -> 10% là 485.000 đ (KHÔNG tính trên 5.050.000 đ)
+      const result = checkVoucherApplicability(vintageShopVoucher, sampleItems, totalSubtotal);
+      expect(result.isApplicable).toBe(true);
+      expect(result.eligibleAmount).toBe(4850000);
+      expect(result.discount).toBe(485000);
+      expect(calculateVoucherDiscount(vintageShopVoucher, sampleItems, totalSubtotal)).toBe(485000);
+    });
+
+    // 3. VOUCHER SẢN PHẨM / DANH MỤC (PRODUCT / CATEGORY)
+    it('3a. Voucher Danh mục: vô hiệu hóa khi đơn hàng không chứa sản phẩm khớp danh mục quy định', () => {
+      const audioVoucher = {
+        code: 'AUDIO12',
+        scope: 'CATEGORY',
+        categoryName: 'Thiết bị âm thanh',
+        categories: ['Thiết bị âm thanh', 'audio'],
+        discountType: 'PERCENTAGE',
+        discountValue: 12,
+        minOrder: 300000,
+      };
+
+      // Đơn hàng hiện tại chỉ có Bàn phím cơ và Phụ kiện -> Không khớp
+      const result = checkVoucherApplicability(audioVoucher, sampleItems, totalSubtotal);
+      expect(result.isApplicable).toBe(false);
+      expect(result.reason).toBe('Chỉ áp dụng cho danh mục Thiết bị âm thanh');
+      expect(calculateVoucherDiscount(audioVoucher, sampleItems, totalSubtotal)).toBe(0);
+    });
+
+    it('3b. Voucher Danh mục: hợp lệ và tính tiền giảm giá khi đơn hàng có sản phẩm khớp danh mục', () => {
+      const keyboardVoucher = {
+        code: 'KEYBOARD50K',
+        scope: 'CATEGORY',
+        categoryName: 'Bàn phím cơ',
+        categorySlug: 'ban-phim-co',
+        discountType: 'FIXED',
+        discountValue: 50000,
+        minOrder: 1000000,
+      };
+
+      const result = checkVoucherApplicability(keyboardVoucher, sampleItems, totalSubtotal);
+      expect(result.isApplicable).toBe(true);
+      expect(result.eligibleAmount).toBe(4850000);
+      expect(result.discount).toBe(50000);
+    });
+
+    it('3c. Voucher Sản phẩm cụ thể: đối chiếu productIds quy định', () => {
+      const specificVoucher = {
+        code: 'EXCLUSIVEQ1',
+        scope: 'PRODUCT',
+        productIds: ['prod-keychron-q1'],
+        discountType: 'PERCENTAGE',
+        discountValue: 5,
+        maxDiscount: 300000,
+      };
+
+      const result = checkVoucherApplicability(specificVoucher, sampleItems, totalSubtotal);
+      expect(result.isApplicable).toBe(true);
+      expect(result.eligibleAmount).toBe(4850000);
+      expect(result.discount).toBe(242500);
+
+      // Voucher cho sản phẩm khác không có trong đơn
+      const wrongProductVoucher = {
+        code: 'SONYXM5',
+        scope: 'PRODUCT',
+        productIds: ['prod-sony-xm5'],
+        discountType: 'FIXED',
+        discountValue: 100000,
+      };
+      const wrongResult = checkVoucherApplicability(wrongProductVoucher, sampleItems, totalSubtotal);
+      expect(wrongResult.isApplicable).toBe(false);
+      expect(wrongResult.reason).toBe('Không áp dụng cho sản phẩm trong đơn hàng hiện tại');
+    });
+
+    it('3d. Voucher có categories All Global Categories hoặc Tất cả danh mục toàn sàn không bị biến thành voucher danh mục', () => {
+      // Backend trả về categories: ['All Global Categories'] hoặc ['Tất cả danh mục toàn sàn']
+      const rawPlatformPromotion = {
+        code: 'SUMMER_SALE_2026',
+        scope: 'GLOBAL',
+        categories: ['Tất cả danh mục toàn sàn'],
+        discountType: 'PERCENTAGE',
+        discountValue: 20,
+        minSpendValue: 1000000,
+        maxCapValue: 200000,
+      };
+
+      const normalized = normalizePromotionToVoucher(rawPlatformPromotion, 'ADMIN');
+      expect(normalized.scope).toBe('PLATFORM');
+      expect(normalized.tag).toBe('Toàn sàn');
+
+      // Phải áp dụng được cho đơn 1.650.000 đ
+      const applicability = checkVoucherApplicability(normalized, [
+        {
+          id: 'prod-artisan-mousepad',
+          name: 'Lót chuột Artisan Hayate Otsu',
+          price: 1650000,
+          quantity: 1,
+          sellerId: '18f6fc85-5060-4e71-bfec-7754443e1922',
+        },
+      ], 1650000);
+
+      expect(applicability.isApplicable).toBe(true);
+      expect(applicability.discount).toBe(200000); // 20% capped at 200k
+    });
+
+    it('3e. Voucher Shop có categories All Global Categories vẫn giữ nguyên scope là SHOP', () => {
+      const rawShopPromotion = {
+        code: 'VINTAGE50K',
+        scope: 'SHOP_ALL',
+        creatorRole: 'SELLER',
+        sellerId: '526a5fc8-6d60-40bb-96ba-eb20d25175ba',
+        targetAudience: 'Khách hàng Âm thanh Sài Gòn Vintage',
+        categories: ['All Global Categories'],
+        discountType: 'FIXED_AMOUNT',
+        discountValue: 50000,
+        minSpendValue: 1000000,
+      };
+
+      const normalized = normalizePromotionToVoucher(rawShopPromotion, 'SELLER');
+      expect(normalized.scope).toBe('SHOP');
+      expect(normalized.tag).toBe('Voucher Shop');
+
+      // Khi mua sản phẩm của shop khác (Mai Văn Khánh) -> Báo lỗi đúng shop thay vì lỗi All Global Categories
+      const result = checkVoucherApplicability(normalized, [
+        {
+          id: 'prod-artisan-mousepad',
+          name: 'Lót chuột Artisan Hayate Otsu',
+          price: 1650000,
+          quantity: 1,
+          sellerId: '18f6fc85-5060-4e71-bfec-7754443e1922',
+        },
+      ], 1650000);
+
+      expect(result.isApplicable).toBe(false);
+      expect(result.reason).toContain('Âm thanh Sài Gòn Vintage');
+    });
   });
 });
 

@@ -159,14 +159,11 @@ export function CreateAuctionModal({
   const [reservePrice, setReservePrice] = useState(
     () => editingAuction?.reservePrice ?? ''
   )
-  const [depositRequired, setDepositRequired] = useState(
-    () => Boolean(editingAuction?.depositRequired)
-  )
-  const [depositAmount, setDepositAmount] = useState(
-    () => editingAuction?.depositAmount ?? ''
-  )
+  const depositRequired = true
+  const autoDepositAmount =
+    Number(startingPrice) > 0 ? Math.round(Number(startingPrice) * 0.1) : 0
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(
-    () => Boolean(editingAuction?.buyNowPrice || editingAuction?.reservePrice || editingAuction?.depositRequired)
+    () => Boolean(editingAuction?.buyNowPrice || editingAuction?.reservePrice)
   )
   const [startTime, setStartTime] = useState(() =>
     editingAuction?.startTime
@@ -256,9 +253,6 @@ export function CreateAuctionModal({
       }
       if (enableBuyNow || buyNowPrice) {
         setBuyNowPrice(Math.round(basePrice * 1.8))
-      }
-      if (depositRequired || depositAmount) {
-        setDepositAmount(Math.round(basePrice * 0.1)) // 10% khởi điểm (< 50%)
       }
 
       const directSkuId = product.skuId || product.sku_id
@@ -435,22 +429,7 @@ export function CreateAuctionModal({
       finalReservePrice = rp
     }
 
-    let finalDepositAmount = null
-    if (depositRequired) {
-      const da = Number(depositAmount)
-      const maxAllowedDeposit = startNum * 0.5
-      if (Number.isNaN(da) || da <= 0) {
-        setSubmitError('Vui lòng nhập số tiền đặt cọc hợp lệ (> 0 VNĐ).')
-        return
-      }
-      if (da >= maxAllowedDeposit) {
-        setSubmitError(
-          `Tiền cọc cố định phải nhỏ hơn 50% giá khởi điểm (< ${maxAllowedDeposit.toLocaleString('vi-VN')} đ).`
-        )
-        return
-      }
-      finalDepositAmount = da
-    }
+    const finalDepositAmount = Math.round(startNum * 0.1)
 
     const payload = {
       productId: selectedProductId || editingAuction?.productId || resolvedSkuId,
@@ -462,7 +441,7 @@ export function CreateAuctionModal({
       bidIncrement: Number(bidIncrement),
       buyNowPrice: finalBuyNowPrice,
       reservePrice: finalReservePrice,
-      depositRequired: Boolean(depositRequired),
+      depositRequired,
       depositAmount: finalDepositAmount,
       startTime: startDate.toISOString(),
       endTime: endDate.toISOString(),
@@ -991,7 +970,7 @@ export function CreateAuctionModal({
                     {[
                       enableBuyNow && 'Mua ngay',
                       enableReservePrice && 'Giá sàn',
-                      depositRequired && 'Đặt cọc',
+                      depositRequired && 'Đặt cọc 10%',
                     ]
                       .filter(Boolean)
                       .join(' • ')}
@@ -1098,51 +1077,33 @@ export function CreateAuctionModal({
                   )}
                 </div>
 
-                {/* 3. Đặt cọc tham gia (Deposit) */}
+                {/* 3. Đặt cọc tham gia bắt buộc 10% (Deposit) */}
                 <div className="p-3 bg-[#FAF9F5] border border-[#EBE8DF] rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <label className="text-xs font-bold text-[#1A1A1A] flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={depositRequired}
-                          onChange={(e) => {
-                            setDepositRequired(e.target.checked)
-                            if (e.target.checked && !depositAmount && startingPrice) {
-                              setDepositAmount(Math.round(Number(startingPrice) * 0.1))
-                            }
-                          }}
-                          className="size-4 text-[#E46E2E] rounded border-gray-300 focus:ring-[#E46E2E]"
-                        />
-                        Yêu cầu đặt cọc (Deposit)
-                      </label>
-                      <p className="text-[11px] text-[#737373] mt-0.5">
-                        Người tham gia phải đặt cọc trước khi trả giá. Tiền cọc của người thắng không thanh toán trong 24h sẽ được chuyển cho người bán.
-                      </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Icon name="lock" className="size-4 text-[#E46E2E]" />
+                      <span className="text-xs font-bold text-[#1A1A1A]">
+                        Đặt cọc tham gia (Deposit)
+                      </span>
                     </div>
+                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-orange-100 text-[#E46E2E] border border-orange-200">
+                      Bắt buộc • Tự động 10%
+                    </span>
                   </div>
-                  {depositRequired && (
-                    <div>
-                      <label htmlFor="auction-deposit-amount" className="text-[11px] font-semibold text-[#333333] block mb-1">
-                        Số tiền đặt cọc cố định (VNĐ) *
-                      </label>
-                      <input
-                        id="auction-deposit-amount"
-                        type="number"
-                        min="1000"
-                        step="1000"
-                        required={depositRequired}
-                        value={depositAmount}
-                        onChange={(e) => setDepositAmount(e.target.value)}
-                        placeholder="VD: 5000000"
-                        className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E]"
-                      />
-                      <p className="text-[10px] text-amber-700 mt-1">
-                        Quy định: Tiền cọc là số tiền cố định &lt; 50% giá khởi điểm (tối đa{' '}
-                        {(Number(startingPrice || 0) * 0.5).toLocaleString('vi-VN')} đ).
-                      </p>
-                    </div>
-                  )}
+                  <div className="flex items-center justify-between px-3 py-2 bg-white border border-[#E5E2DA] rounded-lg">
+                    <span className="text-[11px] font-medium text-[#555555]">
+                      Mức ký quỹ tự động (10% giá khởi điểm)
+                    </span>
+                    <span
+                      data-testid="auto-deposit-amount"
+                      className="text-xs font-bold tabular-nums text-[#E46E2E]"
+                    >
+                      {autoDepositAmount.toLocaleString('vi-VN')} đ
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#737373] leading-relaxed">
+                    Hệ thống tự động giữ cọc 10% từ Ví NEXUS khi người mua đặt giá đầu tiên trong phiên đang mở (ACTIVE). Không nhận đặt cọc trước khi phiên đang chờ lịch (SCHEDULED).
+                  </p>
                 </div>
               </div>
             )}

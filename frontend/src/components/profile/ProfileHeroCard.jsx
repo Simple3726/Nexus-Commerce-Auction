@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { DEFAULT_USER_AVATAR, getValidAvatar } from '../../api/user';
+import { DEFAULT_USER_AVATAR, getValidAvatar, isLegacyDefaultAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { uploadAvatarImage } from '../../api/media';
 import {
@@ -217,7 +217,8 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
 
   const exportTransformedImage = () => {
     return new Promise((resolve) => {
-      if (zoom === 1 && aspect === 1 && panX === 0 && panY === 0) {
+      // If user provided a remote URL that isn't a data URL and hasn't transformed it, keep the URL
+      if (tempAvatar && typeof tempAvatar === 'string' && !tempAvatar.startsWith('data:') && zoom === 1 && aspect === 1 && panX === 0 && panY === 0) {
         resolve(tempAvatar);
         return;
       }
@@ -228,7 +229,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
         img.onload = () => {
           try {
             const canvas = document.createElement('canvas');
-            const size = 320;
+            const size = 256;
             canvas.width = size;
             canvas.height = size;
             const ctx = canvas.getContext('2d');
@@ -271,7 +272,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
             ctx.restore();
 
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
             resolve(dataUrl);
           } catch {
             resolve(tempAvatar);
@@ -308,6 +309,7 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
       showToast('Cập nhật ảnh đại diện thành công!');
       setIsModalOpen(false);
     } catch (err) {
+      console.error('Lỗi lưu ảnh đại diện:', err);
       showToast(err?.message || 'Không thể tải ảnh đại diện lên máy chủ lưu trữ. Vui lòng thử lại!');
     } finally {
       setIsProcessing(false);
@@ -364,6 +366,15 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                   className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                   onError={(e) => {
                     e.target.onerror = null;
+                    try {
+                      const localUser = JSON.parse(window.localStorage?.getItem('nexus_user') || '{}');
+                      if (localUser.avatar && !isLegacyDefaultAvatar(localUser.avatar) && localUser.avatar !== currentDisplayAvatar) {
+                        e.target.src = localUser.avatar;
+                        return;
+                      }
+                    } catch {
+                      // ignore
+                    }
                     e.target.src = DEFAULT_USER_AVATAR;
                   }}
                 />
@@ -600,6 +611,15 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                   }`}
                   onError={(e) => {
                     e.target.onerror = null;
+                    try {
+                      const localUser = JSON.parse(window.localStorage?.getItem('nexus_user') || '{}');
+                      if (localUser.avatar && !isLegacyDefaultAvatar(localUser.avatar) && localUser.avatar !== currentDisplayAvatar) {
+                        e.target.src = localUser.avatar;
+                        return;
+                      }
+                    } catch {
+                      // ignore
+                    }
                     e.target.src = DEFAULT_USER_AVATAR;
                   }}
                 />

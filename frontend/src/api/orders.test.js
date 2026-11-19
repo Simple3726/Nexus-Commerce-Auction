@@ -16,6 +16,7 @@ import {
   updateAdminOrderStatus,
   requestOrderRefund,
   submitProductReview,
+  payOrderWithWallet,
 } from './orders'
 
 describe('orders API client', () => {
@@ -323,5 +324,37 @@ describe('orders API client', () => {
       requestedAt: '2026-11-17T10:00:00Z',
     })
     expect(normalized.canRequestRefund).toBeUndefined()
+  })
+
+  it('normalizes auctionDepositAmount and calls POST /orders/:id/pay-wallet via payOrderWithWallet', async () => {
+    const normalized = normalizeOrderDetail({
+      orderId: 'ord-auc-wallet-1',
+      source: 'AUCTION',
+      status: 'PENDING_PAYMENT',
+      totalAmount: 3500000,
+      auctionDepositAmount: 350000,
+      paymentMethod: 'WALLET',
+    })
+
+    expect(normalized.auctionDepositAmount).toBe(350000)
+    expect(normalized.financials.auctionDepositAmount).toBe(350000)
+    expect(normalized.financials.paymentMethod).toBe('Ví NEXUS')
+
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValueOnce({
+      data: {
+        orderId: 'ord-auc-wallet-1',
+        source: 'AUCTION',
+        status: 'PAID',
+        totalAmount: 3500000,
+        paymentMethod: 'WALLET',
+      },
+    })
+
+    const paid = await payOrderWithWallet('ord-auc-wallet-1')
+    expect(spy).toHaveBeenCalledWith('/orders/ord-auc-wallet-1/pay-wallet', {
+      method: 'POST',
+    })
+    expect(paid.status).toBe('PAID')
+    expect(paid.financials.paymentMethod).toBe('Ví NEXUS')
   })
 })
