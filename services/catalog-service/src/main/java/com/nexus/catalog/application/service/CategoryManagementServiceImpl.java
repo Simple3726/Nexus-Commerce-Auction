@@ -84,12 +84,20 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         hierarchyLockManager.acquireHierarchyMutationLock();
 
         ParentContext parent = resolveParent(command.parentId(), CategoryScope.GLOBAL, null);
+        com.nexus.catalog.domain.model.ProductDomainType domainType = com.nexus.catalog.domain.model.ProductDomainType.STANDARD;
+        if (command.parentId() != null) {
+            CategoryJpaEntity parentEntity = categoryRepository.findById(command.parentId()).orElse(null);
+            if (parentEntity != null && parentEntity.getDomainType() != null) {
+                domainType = parentEntity.getDomainType();
+            }
+        }
         CategoryJpaEntity category = categoryRepository.save(CategoryJpaEntity.builder()
                 .name(requireName(command.name()))
                 .parentId(command.parentId())
                 .level(parent.nextLevel())
                 .scope(CategoryScope.GLOBAL)
                 .status(ACTIVE_STATUS)
+                .domainType(domainType)
                 .createdBy(actor.userId())
                 .updatedBy(actor.userId())
                 .build());
