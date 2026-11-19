@@ -17,4 +17,10 @@ public interface AuctionDepositUseCase {
     void releaseAllDeposits(UUID auctionId);
 
     void releaseWinnerDepositOnPayment(UUID auctionId, UUID winnerId);
+
+    default void settleWinnerDepositOnPayment(UUID auctionId, UUID winnerId) {}
+
+    default void markWinnerDepositSettled(UUID auctionId, UUID winnerId) {}
+
+    default void rollbackDepositOnFailedBid(UUID auctionId, UUID bidderId) {}
 }

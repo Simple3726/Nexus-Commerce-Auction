@@ -413,5 +413,69 @@ class AuctionInboxEventServiceTest {
         a.settle(end, Duration.ofHours(24));
         return a;
     }
+
+    @Test
+    @DisplayName("Deposit Offset: order.paid.v1 with depositSettled=true marks winner deposit SETTLED without double refund")
+    void processEvent_whenOrderPaidWithDepositSettled_marksSettledOnly() {
+        var depositService = org.mockito.Mockito.mock(com.nexus.auction.application.port.in.AuctionDepositUseCase.class);
+        AuctionInboxEventService svcWithDeposit = new AuctionInboxEventService(
+                jdbcTemplate, new ObjectMapper(), auctionRepository, eventPublisher, timeProvider, depositService
+        );
+        Auction settled = createSettledAuction();
+        settled.setDepositRequired(true);
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        svcWithDeposit.processEvent(new InternalEventRequest(
+                eventId,
+                "order.paid.v1",
+                "commerce-service",
+                Map.of(
+                        "orderId", UUID.randomUUID().toString(),
+                        "auctionId", settled.getId().toString(),
+                        "depositSettled", true
+                ),
+                "trace-dep-settled"
+        ));
+
+        verify(depositService).markWinnerDepositSettled(settled.getId(), settled.getWinnerId());
+        verify(depositService, never()).settleWinnerDepositOnPayment(any(), any());
+        verify(depositService, never()).releaseWinnerDepositOnPayment(any(), any());
+    }
+
+    @Test
+    @DisplayName("Deposit Offset: order.paid.v1 with depositOffsetPending=true settles held VNPay deposit")
+    void processEvent_whenOrderPaidWithDepositOffsetPending_settlesDeposit() {
+        var depositService = org.mockito.Mockito.mock(com.nexus.auction.application.port.in.AuctionDepositUseCase.class);
+        AuctionInboxEventService svcWithDeposit = new AuctionInboxEventService(
+                jdbcTemplate, new ObjectMapper(), auctionRepository, eventPublisher, timeProvider, depositService
+        );
+        Auction settled = createSettledAuction();
+        settled.setDepositRequired(true);
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        svcWithDeposit.processEvent(new InternalEventRequest(
+                eventId,
+                "order.paid.v1",
+                "commerce-service",
+                Map.of(
+                        "orderId", UUID.randomUUID().toString(),
+                        "auctionId", settled.getId().toString(),
+                        "depositOffsetPending", true
+                ),
+                "trace-dep-vnpay"
+        ));
+
+        verify(depositService).settleWinnerDepositOnPayment(settled.getId(), settled.getWinnerId());
+        verify(depositService, never()).markWinnerDepositSettled(any(), any());
+        verify(depositService, never()).releaseWinnerDepositOnPayment(any(), any());
+    }
 }
 
