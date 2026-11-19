@@ -216,6 +216,7 @@ e2e:full-system:
 # ==========================================
 deploy:production:
   stage: deploy
+  needs: []
   tags:
     - backend
   image: alpine:3.20
