@@ -10,6 +10,7 @@ vi.mock('../../api/user', () => ({
   extractSuggestedAddressLabel: vi.fn().mockReturnValue(null),
   getPlaceDetail: vi.fn().mockResolvedValue(null),
   reverseGeocode: vi.fn().mockResolvedValue(null),
+  isPickupAddress: vi.fn((addr) => Boolean(addr?.tag?.toLowerCase()?.includes('kho') || addr?.label?.toLowerCase()?.includes('kho'))),
 }));
 
 describe('CheckoutAddAddressModal Component', () => {
@@ -184,6 +185,92 @@ describe('CheckoutAddAddressModal Component', () => {
         })
       );
       expect(onAddressUpdated).toHaveBeenCalledWith(mockUpdated);
+      expect(onClose).toHaveBeenCalled();
+    });
+  });
+
+  it('allows toggling address purpose between delivery address and shop warehouse address', async () => {
+    render(
+      <CheckoutAddAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onAddressAdded={vi.fn()}
+      />
+    );
+
+    const deliveryBtn = screen.getByRole('button', { name: /Địa chỉ nhận hàng/i });
+    const warehouseBtn = screen.getByRole('button', { name: /Kho hàng của Shop/i });
+
+    expect(deliveryBtn).toBeInTheDocument();
+    expect(warehouseBtn).toBeInTheDocument();
+
+    // Clicking "Kho hàng của Shop" changes label default to warehouse
+    fireEvent.click(warehouseBtn);
+    expect(screen.getByDisplayValue('Kho hàng / Địa chỉ lấy hàng')).toBeInTheDocument();
+
+    // Clicking "Địa chỉ nhận hàng" changes label default back to home
+    fireEvent.click(deliveryBtn);
+    expect(screen.getByDisplayValue('Nhà riêng')).toBeInTheDocument();
+  });
+
+  it('hides address purpose selector and always saves as SHIPPING when shippingOnly={true} or mode="checkout"', async () => {
+    const mockCreated = {
+      id: 'shipping-addr-id',
+      label: 'Nhà riêng',
+      recipientName: 'Lê Nguyên Ngọc',
+      phone: '0916671227',
+      province: 'Thành phố Hồ Chí Minh',
+      streetAddress: '277 Xô Viết Nghệ Tĩnh',
+      fullAddress: '277 Xô Viết Nghệ Tĩnh, Thành phố Hồ Chí Minh',
+      isDefault: true,
+      addressType: 'SHIPPING',
+    };
+    userApi.addAddress.mockResolvedValueOnce(mockCreated);
+
+    const onAddressAdded = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <CheckoutAddAddressModal
+        isOpen={true}
+        onClose={onClose}
+        onAddressAdded={onAddressAdded}
+        shippingOnly={true}
+        mode="checkout"
+      />
+    );
+
+    // Purpose selector should be hidden
+    expect(screen.queryByText('Mục đích sử dụng địa chỉ')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Kho hàng của Shop/i })).not.toBeInTheDocument();
+
+    // Modal title indicates delivery address
+    expect(screen.getByText('Thêm địa chỉ nhận hàng mới')).toBeInTheDocument();
+
+    const manualBtn = screen.getByRole('button', { name: /Nhập tự do/i });
+    fireEvent.click(manualBtn);
+
+    fireEvent.change(screen.getByPlaceholderText(/Họ và tên đầy đủ/i), { target: { value: 'Lê Nguyên Ngọc' } });
+    fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0916671227' } });
+    fireEvent.change(screen.getByPlaceholderText(/Số nhà, tòa nhà, tên đường/i), {
+      target: { value: '277 Xô Viết Nghệ Tĩnh' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/VD: Thành phố Hồ Chí Minh/i), {
+      target: { value: 'Thành phố Hồ Chí Minh' },
+    });
+
+    const saveBtn = screen.getByRole('button', { name: /Lưu & Sử dụng địa chỉ này/i });
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(userApi.addAddress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          addressType: 'SHIPPING',
+          recipientName: 'Lê Nguyên Ngọc',
+          phone: '0916671227',
+        })
+      );
+      expect(onAddressAdded).toHaveBeenCalledWith(mockCreated);
       expect(onClose).toHaveBeenCalled();
     });
   });

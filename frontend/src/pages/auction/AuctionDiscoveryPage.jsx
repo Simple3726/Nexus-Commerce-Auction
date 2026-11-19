@@ -490,7 +490,7 @@ export function AuctionDiscoveryPage() {
       style={NIMBUS_FONT_STYLE}
       className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col selection:bg-[#E46E2E]/20"
     >
-      <CatalogHeader cartCount={2} />
+      <CatalogHeader />
 
       <main id="main-content" className="w-full flex-grow pt-24 pb-16">
         {/* Editorial Hero Header */}

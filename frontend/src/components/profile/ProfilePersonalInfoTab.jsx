@@ -109,7 +109,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
     fullName: profile?.fullName || '',
     alias: profile?.alias !== undefined && profile?.alias !== '' ? profile.alias : (profile?.fullName || ''),
     storeName: profile?.storeName || '',
-    dob: profile?.dob || '1988-11-14',
+    dob: profile?.dob || '',
     gender: profile?.gender || 'Male',
     phone: profile?.phone || '',
     email: profile?.email || '',
@@ -258,7 +258,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
       fullName: profile?.fullName || '',
       alias: profile?.alias !== undefined && profile?.alias !== '' ? profile.alias : (profile?.fullName || ''),
       storeName: profile?.storeName || '',
-      dob: profile?.dob || '1988-11-14',
+      dob: profile?.dob || '',
       gender: profile?.gender || 'Male',
       phone: profile?.phone || '',
       email: profile?.email || '',
@@ -333,7 +333,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
       fullName: profile?.fullName || '',
       alias: profile?.alias !== undefined && profile?.alias !== '' ? profile.alias : (profile?.fullName || ''),
       storeName: profile?.storeName || '',
-      dob: profile?.dob || '1988-11-14',
+      dob: profile?.dob || '',
       gender: profile?.gender || 'Male',
       phone: profile?.phone || '',
       email: profile?.email || '',
@@ -487,7 +487,7 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                   Ngày sinh
                 </span>
                 <p className="text-sm font-semibold text-on-surface">
-                  {dobDay && dobMonth && dobYear ? `${dobDay}/${dobMonth}/${dobYear}` : (formData.dob || '—')}
+                  {dobDay && dobMonth && dobYear ? `${dobDay}/${dobMonth}/${dobYear}` : (formData.dob || 'Chưa cập nhật')}
                 </p>
               </div>
 
@@ -507,10 +507,16 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                   <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
                     Số điện thoại chính
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                    <span className="material-symbols-outlined text-[13px]">check_circle</span>
-                    <span>Đã xác minh</span>
-                  </span>
+                  {formData.phone ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                      <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                      <span>Đã xác minh</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                      <span>Chưa cập nhật</span>
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm font-semibold text-on-surface tabular-nums">
                   {formData.phone || '—'}
@@ -539,9 +545,15 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
                   <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider block">
                     Số CCCD / Hộ chiếu
                   </span>
-                  <Badge variant="secondary" className="text-[10px] py-0 px-2">
-                    Đã xác minh
-                  </Badge>
+                  {formData.idCardNumber ? (
+                    <Badge variant="secondary" className="text-[10px] py-0 px-2">
+                      Đã xác minh
+                    </Badge>
+                  ) : (
+                    <span className="text-[10px] text-secondary">
+                      Chưa định danh KYC
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm font-mono font-semibold text-on-surface">
                   {formData.idCardNumber || profile?.idCardNumber || 'Chưa cập nhật'}
@@ -717,12 +729,14 @@ export const ProfilePersonalInfoTab = ({ profile, onSave, initialIsEditing = fal
             <div className="space-y-1.5">
               <div className="flex justify-between items-center">
                 <Label>
-                  Số điện thoại chính <span className="text-rose-500">*</span>
+                  Số điện thoại chính
                 </Label>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                  <span className="material-symbols-outlined text-[13px]">check_circle</span>
-                  <span>Đã xác minh</span>
-                </span>
+                {formData.phone ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                    <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                    <span>Đã xác minh</span>
+                  </span>
+                ) : null}
               </div>
               <div className="relative">
                 <Input

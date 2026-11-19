@@ -226,7 +226,13 @@ export const CheckoutPage = () => {
             localMatch?.image ||
             'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=80',
           sku: ci.skuCode || localMatch?.sku,
-          sellerId: ci.sellerId || localMatch?.sellerId,
+          sellerId: ci.sellerId || localMatch?.sellerId || parcelEntry?.sellerId || pricingCache?.sellerId || pricingCache?.seller_id,
+          storeId: ci.storeId || localMatch?.storeId || ci.sellerId || localMatch?.sellerId || parcelEntry?.storeId || parcelEntry?.sellerId,
+          storeName: localMatch?.storeName || parcelEntry?.storeName || pricingCache?.storeName || pricingCache?.store_name || ci.storeName,
+          categoryId: localMatch?.categoryId || parcelEntry?.categoryId || pricingCache?.categoryId || pricingCache?.category?.id,
+          categoryName: localMatch?.categoryName || parcelEntry?.categoryName || pricingCache?.categoryName || pricingCache?.category?.name,
+          categorySlug: localMatch?.categorySlug || parcelEntry?.categorySlug || pricingCache?.categorySlug || pricingCache?.category?.slug,
+          category: localMatch?.category || parcelEntry?.category || pricingCache?.category,
           weightGrams: Number(
             parcelEntry?.weightGrams ??
               pricingCache?.weight_grams ??
@@ -269,6 +275,13 @@ export const CheckoutPage = () => {
       const parcelEntry = productParcelCache[pidKey];
       return {
         ...li,
+        sellerId: li.sellerId || parcelEntry?.sellerId || pricingCache?.sellerId || pricingCache?.seller_id,
+        storeId: li.storeId || li.sellerId || parcelEntry?.storeId || parcelEntry?.sellerId || pricingCache?.storeId || pricingCache?.sellerId,
+        storeName: li.storeName || parcelEntry?.storeName || pricingCache?.storeName || pricingCache?.store_name,
+        categoryId: li.categoryId || parcelEntry?.categoryId || pricingCache?.categoryId || pricingCache?.category?.id,
+        categoryName: li.categoryName || parcelEntry?.categoryName || pricingCache?.categoryName || pricingCache?.category?.name,
+        categorySlug: li.categorySlug || parcelEntry?.categorySlug || pricingCache?.categorySlug || pricingCache?.category?.slug,
+        category: li.category || parcelEntry?.category || pricingCache?.category,
         weightGrams: Number(
           parcelEntry?.weightGrams ??
             pricingCache?.weight_grams ??
@@ -330,6 +343,12 @@ export const CheckoutPage = () => {
             lengthCm: Number(p.lengthCm ?? p.length_cm ?? 20),
             widthCm: Number(p.widthCm ?? p.width_cm ?? 15),
             heightCm: Number(p.heightCm ?? p.height_cm ?? 10),
+            categoryId: p.categoryId || p.category_id || p.category?.id || null,
+            categoryName: p.categoryName || p.category_name || p.category?.name || null,
+            categorySlug: p.categorySlug || p.category_slug || p.category?.slug || null,
+            category: p.category || null,
+            sellerId: p.sellerId || p.seller_id || null,
+            storeName: p.storeName || p.store_name || null,
           };
         } else {
           updates[pidKey] = {

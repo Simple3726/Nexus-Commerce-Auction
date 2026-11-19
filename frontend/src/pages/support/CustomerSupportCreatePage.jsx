@@ -389,7 +389,7 @@ export default function CustomerSupportCreatePage({ initialTicketId = '' }) {
     if (currentUser?.role === ROLES.SELLER) {
       return <SellerHeader />
     }
-    return <CatalogHeader cartCount={0} />
+    return <CatalogHeader />
   }
 
   const renderFooter = () => {

@@ -3,7 +3,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import SellerHeader from '../../components/layout/SellerHeader';
 import SellerFooter from '../../components/layout/SellerFooter';
-import { isSellerWorkspace } from '../../utils/auth';
+import { isSellerWorkspace, setWorkspaceMode, ROLES } from '../../utils/auth';
 import { ProfileHeroCard } from '../../components/profile/ProfileHeroCard';
 import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonalInfoTab';
 import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
@@ -261,35 +261,53 @@ export const UserProfilePage = () => {
     loadData();
   }, [dispatch, reduxStore]);
 
-  const handleUpdateAvatar = (newAvatarUrl) => {
+  const handleUpdateAvatar = async (newAvatarUrl) => {
     if (!profile) return;
-    setProfile((prev) => ({ ...prev, avatar: newAvatarUrl }));
-    updateUserProfile({ avatar: newAvatarUrl });
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
-        const updated = {
-          ...saved,
-          name: profile.fullName || saved.name || profile.alias,
-          fullName: profile.fullName || saved.fullName || saved.name,
-          alias: profile.alias || saved.alias,
-          avatar: newAvatarUrl,
-          email: profile.email || saved.email,
-        };
-        window.localStorage.setItem('nexus_user', JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updated }));
-      } catch {
-        // ignore
+    try {
+      setProfile((prev) => ({ ...prev, avatar: newAvatarUrl }));
+      const res = await updateUserProfile({ avatar: newAvatarUrl });
+      if (res?.success && res?.data) {
+        setProfile((prev) => ({ ...prev, ...res.data, avatar: newAvatarUrl }));
+        dispatch(setUserProfile({ ...res.data, avatar: newAvatarUrl }));
       }
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
+          const updated = {
+            ...saved,
+            name: profile.fullName || saved.name || profile.alias,
+            fullName: profile.fullName || saved.fullName || saved.name,
+            alias: profile.alias || saved.alias,
+            avatar: newAvatarUrl,
+            email: profile.email || saved.email,
+          };
+          window.localStorage.setItem('nexus_user', JSON.stringify(updated));
+          if (window.sessionStorage) {
+            window.sessionStorage.setItem('nexus_user', JSON.stringify(updated));
+          }
+          window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: updated }));
+        } catch {
+          // ignore
+        }
+      }
+      addNotification?.({
+        type: 'PROFILE_UPDATED',
+        category: 'SYSTEM',
+        title: 'Cập nhật ảnh đại diện thành công',
+        content: 'Ảnh đại diện mới đã được lưu vào cơ sở dữ liệu trên toàn hệ thống.',
+        targetUrl: '/profile',
+        targetLabel: 'Xem hồ sơ cá nhân →',
+      });
+    } catch (err) {
+      console.error('Lỗi lưu ảnh đại diện lên máy chủ:', err);
+      addNotification?.({
+        type: 'PROFILE_UPDATE_FAILED',
+        category: 'SYSTEM',
+        title: 'Lỗi đồng bộ ảnh đại diện',
+        content: 'Không thể lưu ảnh đại diện lên máy chủ: ' + (err?.message || 'Vui lòng thử lại'),
+      });
+      throw err;
     }
-    addNotification?.({
-      type: 'PROFILE_UPDATED',
-      category: 'SYSTEM',
-      title: 'Cập nhật ảnh đại diện thành công',
-      content: 'Ảnh đại diện mới của bạn đã được cập nhật trên toàn hệ thống.',
-      targetUrl: '/profile',
-      targetLabel: 'Xem hồ sơ cá nhân →',
-    });
   };
 
   const handleSavePersonalInfo = async (formData) => {
@@ -303,6 +321,7 @@ export const UserProfilePage = () => {
     const res = await updateUserProfile(payload);
     if (res.success && res.data) {
       setProfile((prev) => ({ ...prev, ...res.data }));
+      dispatch(setUserProfile(res.data));
       if (typeof window !== 'undefined' && window.localStorage) {
         try {
           const saved = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
@@ -485,7 +504,7 @@ export const UserProfilePage = () => {
   if (isLoading || !profile) {
     return (
       <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans">
-        {isSellerMode ? <SellerHeader activeTab="" /> : <CatalogHeader user={null} cartCount={0} />}
+        {isSellerMode ? <SellerHeader activeTab="" /> : <CatalogHeader user={null} />}
         <main className="flex-1 flex items-center justify-center p-12">
           {isLoading ? (
             <div className="flex flex-col items-center space-y-3">
@@ -525,7 +544,6 @@ export const UserProfilePage = () => {
             avatar: profile.avatar,
             role: profile.role,
           }}
-          cartCount={3}
         />
       )}
 
@@ -560,35 +578,71 @@ export const UserProfilePage = () => {
             onAvatarUpdate={handleUpdateAvatar}
           />
 
-          {/* Merchant Registration Callout (for Buyers) */}
-          {profile?.role !== 'SELLER' && profile?.role !== 'ADMIN' && (
-            <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#FFF8F5] to-amber-50/50 border border-[#E46E2E]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
+          {/* Merchant Banner: Seller Hub shortcut if store exists, Registration Callout if buyer without store */}
+          {profile?.storeName || profile?.role === 'SELLER' ? (
+            <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-50/80 via-[#FFF8F5] to-orange-50/60 border border-[#E46E2E]/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 rounded-xl bg-[#E46E2E] text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <span className="material-symbols-outlined text-[22px]">store</span>
+                  <span className="material-symbols-outlined text-[22px]">storefront</span>
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-neutral-900">
-                    Bắt đầu kinh doanh trên Sàn Đấu Giá &amp; Thương Mại NEXUS
-                  </h3>
-                  <p className="text-xs text-neutral-500 mt-0.5">
-                    Đăng ký mở gian hàng để tạo các phiên đấu giá trực tuyến, tiếp cận hàng nghìn khách hàng và nhận dòng tiền thanh toán an toàn qua ký quỹ NEXUS.
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-neutral-900">
+                      Gian hàng: {profile?.storeName || 'Kênh Người Bán'}
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[10px]">
+                      Đang hoạt động
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-600 mt-0.5">
+                    Gian hàng của bạn đã sẵn sàng. Quản lý danh mục sản phẩm, theo dõi phiên đấu giá trực tiếp và đối soát thanh toán an toàn.
                   </p>
                 </div>
               </div>
               <a
-                href="/seller/register"
+                href="/seller/products"
                 onClick={(e) => {
                   e.preventDefault();
-                  if (window.nexusNavigate) window.nexusNavigate('/seller/register');
-                  else window.location.assign('/seller/register');
+                  setWorkspaceMode(ROLES.SELLER);
+                  if (window.nexusNavigate) window.nexusNavigate('/seller/products');
+                  else window.location.assign('/seller/products');
                 }}
                 className="shrink-0 px-4 py-2 bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                <span>Đăng ký mở shop ngay</span>
+                <span>Vào Kênh Người Bán</span>
                 <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
               </a>
             </div>
+          ) : (
+            profile?.role !== 'ADMIN' && (
+              <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#FFF8F5] to-amber-50/50 border border-[#E46E2E]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#E46E2E] text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <span className="material-symbols-outlined text-[22px]">store</span>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-neutral-900">
+                      Bắt đầu kinh doanh trên Sàn Đấu Giá &amp; Thương Mại NEXUS
+                    </h3>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Đăng ký mở gian hàng để tạo các phiên đấu giá trực tuyến, tiếp cận hàng nghìn khách hàng và nhận dòng tiền thanh toán an toàn qua ký quỹ NEXUS.
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href="/seller/register"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (window.nexusNavigate) window.nexusNavigate('/seller/register');
+                    else window.location.assign('/seller/register');
+                  }}
+                  className="shrink-0 px-4 py-2 bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Đăng ký mở shop ngay</span>
+                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                </a>
+              </div>
+            )
           )}
 
           {/* Shadcn Tabbed Management Navigation */}
