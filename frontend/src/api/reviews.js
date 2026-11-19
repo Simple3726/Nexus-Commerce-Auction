@@ -174,33 +174,62 @@ export async function getProductReviews(productId, { rating, page = 1, limit = 1
   }
 }
 
+const reviewSummaryCache = new Map()
+const inFlightReviewSummary = new Map()
+
+export function clearReviewSummaryCache(productId) {
+  if (productId) {
+    reviewSummaryCache.delete(String(productId))
+  } else {
+    reviewSummaryCache.clear()
+  }
+}
+
 /**
  * Fetch aggregate rating & distribution summary for a product.
+ * Deduplicates in-flight requests and caches result in-memory to prevent spamming the API.
  * GET /api/v1/products/{productId}/reviews/summary
  */
-export async function getProductReviewSummary(productId) {
+export async function getProductReviewSummary(productId, { forceRefresh = false } = {}) {
   if (!productId || !isUuid(String(productId))) {
     return null
   }
 
-  try {
-    const res = await request(`/products/${productId}/reviews/summary`, {
-      method: 'GET',
-      skipAuthRedirect: true,
-    })
-    const data = res?.data !== undefined ? res.data : res
-    if (!data || typeof data !== 'object') return null
-
-    return {
-      productId: data.productId || productId,
-      averageRating: Number(data.averageRating ?? 0),
-      totalReviews: Number(data.totalReviews ?? 0),
-      ratingDistribution: data.ratingDistribution || {},
-    }
-  } catch (err) {
-    console.warn(`Failed to fetch review summary for product ${productId}:`, err?.message || err)
-    return null
+  const idStr = String(productId)
+  if (!forceRefresh && reviewSummaryCache.has(idStr)) {
+    return reviewSummaryCache.get(idStr)
   }
+  if (!forceRefresh && inFlightReviewSummary.has(idStr)) {
+    return inFlightReviewSummary.get(idStr)
+  }
+
+  const promise = (async () => {
+    try {
+      const res = await request(`/products/${idStr}/reviews/summary`, {
+        method: 'GET',
+        skipAuthRedirect: true,
+      })
+      const data = res?.data !== undefined ? res.data : res
+      if (!data || typeof data !== 'object') return null
+
+      const summary = {
+        productId: data.productId || idStr,
+        averageRating: Number(data.averageRating ?? 0),
+        totalReviews: Number(data.totalReviews ?? 0),
+        ratingDistribution: data.ratingDistribution || {},
+      }
+      reviewSummaryCache.set(idStr, summary)
+      return summary
+    } catch (err) {
+      console.warn(`Failed to fetch review summary for product ${idStr}:`, err?.message || err)
+      return null
+    } finally {
+      inFlightReviewSummary.delete(idStr)
+    }
+  })()
+
+  inFlightReviewSummary.set(idStr, promise)
+  return promise
 }
 
 /**

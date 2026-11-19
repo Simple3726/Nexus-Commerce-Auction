@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
@@ -526,11 +526,16 @@ export const ProductDetailPage = ({ productId }) => {
   );
   const [loading, setLoading] = useState(!initialProduct && Boolean(effectiveProductId));
   const [error, setError] = useState(null);
+  const fetchedProductIdRef = useRef(null);
 
   useEffect(() => {
     let isCancelled = false;
 
     if (!effectiveProductId || (isTestEnv && initialProduct)) {
+      return;
+    }
+
+    if (fetchedProductIdRef.current === effectiveProductId && product?.id) {
       return;
     }
 
@@ -661,6 +666,7 @@ export const ProductDetailPage = ({ productId }) => {
           setInitialSellerData(resolvedSellerData);
           setPreloadedReviewSummary(resolvedReviewSummary);
           setProduct({ ...data });
+          fetchedProductIdRef.current = effectiveProductId;
 
           dispatch(
             upsertSingleProduct({
@@ -694,7 +700,8 @@ export const ProductDetailPage = ({ productId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [dispatch, reduxStore, effectiveProductId, initialProduct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, reduxStore, effectiveProductId]);
 
   useEffect(() => {
     if (product?.name && typeof document !== 'undefined') {
