@@ -446,6 +446,7 @@ export default function AdminDisputeManagementPage() {
                   ariaLabel="Số dòng mỗi trang"
                   size="sm"
                   searchable={false}
+                  contentClassName="top-auto bottom-full mb-1.5 mt-0"
                   value={String(rowsPerPage)}
                   onValueChange={(val) => {
                     setRowsPerPage(Number(val))
