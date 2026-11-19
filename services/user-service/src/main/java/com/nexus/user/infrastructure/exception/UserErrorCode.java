@@ -380,6 +380,30 @@ public enum UserErrorCode implements ErrorCode {
             "USR_PERMISSION_NOT_FOUND",
             HttpStatus.NOT_FOUND,
             "Active permission grant not found for target user"
+    ),
+
+    USR_WITHDRAW_OTP_INVALID(
+            "USR_WITHDRAW_OTP_INVALID",
+            HttpStatus.BAD_REQUEST,
+            "Invalid withdrawal OTP code"
+    ),
+
+    USR_WITHDRAW_OTP_EXPIRED(
+            "USR_WITHDRAW_OTP_EXPIRED",
+            HttpStatus.BAD_REQUEST,
+            "Withdrawal OTP session has expired or does not exist. Please request a new code."
+    ),
+
+    USR_WITHDRAW_OTP_MAX_ATTEMPTS(
+            "USR_WITHDRAW_OTP_MAX_ATTEMPTS",
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Too many failed withdrawal OTP attempts. Please initiate a new withdrawal request."
+    ),
+
+    USR_WITHDRAW_OTP_COOLDOWN(
+            "USR_WITHDRAW_OTP_COOLDOWN",
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Please wait 60 seconds before requesting a new withdrawal OTP code."
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

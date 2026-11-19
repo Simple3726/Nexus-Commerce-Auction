@@ -180,6 +180,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                  "user.store_approved.v1", "user.store_rejected.v1", "user.store_registration_reviewed.v1"
                     -> handleSellerRegistrationReviewed(request, payload);
             case "user.wallet_topup_completed.v1" -> handleWalletTopupCompleted(request, payload);
+            case "user.withdraw-otp-requested.v1" -> handleWithdrawOtpRequested(request, payload);
             case "catalog.product_created.v1", "product_created"
                     -> handleDataChangeEvent(request, payload, NotificationType.PRODUCT_CREATED, "Sản phẩm mới đã được tạo", "Sản phẩm của bạn đã được tạo thành công.");
             case "catalog.product_updated.v1", "product_updated"
@@ -253,6 +254,64 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         dispatchEmail(saved.getId(), userId, "registration-otp", Map.of(
                 "fullName", fullName,
+                "otpCode", otpCode
+        ));
+    }
+
+    private void handleWithdrawOtpRequested(InternalEventRequest request, Map<String, Object> payload) {
+        Object userObj = payload.get("userId");
+        UUID userId = userObj != null ? parseUuid(userObj.toString()) : null;
+        String email = payload.get("email") != null ? payload.get("email").toString().trim() : null;
+        String fullName = payload.get("fullName") != null ? payload.get("fullName").toString().trim() : "";
+        String walletType = payload.get("walletType") != null ? payload.get("walletType").toString().trim() : "BUYER";
+        String amount = payload.get("amount") != null ? payload.get("amount").toString().trim() : "";
+        String bankCode = payload.get("bankCode") != null ? payload.get("bankCode").toString().trim() : "";
+        String bankAccountNumber = payload.get("bankAccountNumber") != null ? payload.get("bankAccountNumber").toString().trim() : "";
+        String bankAccountHolder = payload.get("bankAccountHolder") != null ? payload.get("bankAccountHolder").toString().trim() : "";
+        Object codeObj = payload.get("otpCode") != null ? payload.get("otpCode") : payload.get("code");
+        String otpCode = codeObj != null ? codeObj.toString().trim() : "";
+
+        if (userId == null || email == null || email.isBlank() || otpCode.isBlank()) {
+            return;
+        }
+
+        UserContact contact = userContactRepository.findByUserId(userId).orElse(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .fullName(fullName)
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        );
+        contact.setEmail(email);
+        if (!fullName.isBlank()) {
+            contact.setFullName(fullName);
+        }
+        contact.setUpdatedAt(Instant.now());
+        userContactRepository.save(contact);
+
+        Notification otpNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.WITHDRAW_OTP)
+                .audience(NotificationAudience.SYSTEM)
+                .title("Mã xác thực OTP rút tiền Ví NEXUS")
+                .content("Mã OTP xác thực rút " + amount + " về " + bankCode + " (" + bankAccountNumber + ") là: " + otpCode + ". Hiệu lực trong 5 phút.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(true)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = notificationRepository.save(otpNotif);
+
+        dispatchEmail(saved.getId(), userId, "withdraw-otp", Map.of(
+                "fullName", fullName,
+                "walletType", walletType,
+                "amount", amount,
+                "bankCode", bankCode,
+                "bankAccountNumber", bankAccountNumber,
+                "bankAccountHolder", bankAccountHolder,
                 "otpCode", otpCode
         ));
     }
