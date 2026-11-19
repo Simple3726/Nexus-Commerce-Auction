@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import {
   AUCTION_CATEGORIES,
@@ -38,6 +38,17 @@ function toLocalDateTimeInput(isoOrDate) {
   )}:${pad(d.getMinutes())}`
 }
 
+function getProductThumbnail(p) {
+  if (!p) return null
+  if (p.image) return p.image
+  if (p.thumbnail) return p.thumbnail
+  if (Array.isArray(p.images) && p.images.length > 0) {
+    const first = p.images[0]
+    return typeof first === 'string' ? first : first?.url || first?.imageUrl
+  }
+  return null
+}
+
 function defaultWindow() {
   const start = new Date(Date.now() + 15 * 60 * 1000)
   const end = new Date(start.getTime() + 24 * 60 * 60 * 1000)
@@ -62,6 +73,52 @@ export function CreateAuctionModal({
   const [selectedProductId, setSelectedProductId] = useState(
     () => editingAuction?.productId || ''
   )
+  const [isProductDropdownOpen, setIsProductDropdownOpen] = useState(false)
+  const [productSearchQuery, setProductSearchQuery] = useState('')
+  const productDropdownRef = useRef(null)
+  const searchInputRef = useRef(null)
+
+  const selectedProduct = useMemo(
+    () => inventoryProducts.find((p) => String(p.id) === String(selectedProductId)) || null,
+    [inventoryProducts, selectedProductId]
+  )
+
+  const filteredInventoryProducts = useMemo(() => {
+    if (!productSearchQuery.trim()) return inventoryProducts
+    const q = productSearchQuery.toLowerCase().trim()
+    return inventoryProducts.filter((p) => {
+      const name = (p.title || p.name || '').toLowerCase()
+      const sku = (p.sku || '').toLowerCase()
+      const cat = (p.category || '').toLowerCase()
+      return name.includes(q) || sku.includes(q) || cat.includes(q)
+    })
+  }, [inventoryProducts, productSearchQuery])
+
+  useEffect(() => {
+    if (!isProductDropdownOpen) return
+    const handleClickOutside = (e) => {
+      if (productDropdownRef.current && !productDropdownRef.current.contains(e.target)) {
+        setIsProductDropdownOpen(false)
+      }
+    }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsProductDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isProductDropdownOpen])
+
+  useEffect(() => {
+    if (isProductDropdownOpen && searchInputRef.current) {
+      searchInputRef.current.focus()
+    }
+  }, [isProductDropdownOpen])
   // Tự sinh mã SKU (UUID & Code) mặc định khi mở form tạo mới
   const [skuId, setSkuId] = useState(() => editingAuction?.skuId || generateUuid())
   const [skuCode, setSkuCode] = useState(
@@ -485,19 +542,31 @@ export function CreateAuctionModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
           {/* Select from Inventory (chỉ khi tạo mới) */}
           {!isEditMode && inventoryProducts.length > 0 && (
-            <div className="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl space-y-2">
-              <label
-                htmlFor="auction-product-select"
-                className="text-xs font-bold text-amber-900 flex items-center gap-1.5"
-              >
-                <Icon name="inventory_2" className="size-4 text-[#E46E2E]" />
-                Chọn sản phẩm có sẵn từ kho
-              </label>
+            <div className="p-3.5 bg-gradient-to-b from-amber-50/80 to-orange-50/40 border border-amber-200/90 rounded-2xl space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="auction-product-select"
+                  className="text-xs font-bold text-amber-950 flex items-center gap-1.5"
+                >
+                  <Icon name="inventory_2" className="size-4 text-[#E46E2E]" />
+                  <span>Chọn sản phẩm có sẵn từ kho ({inventoryProducts.length})</span>
+                </label>
+                {selectedProduct && (
+                  <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                    <Icon name="check_circle" className="size-3 text-emerald-600" />
+                    Đã liên kết kho
+                  </span>
+                )}
+              </div>
+
+              {/* Hidden Synchronized Native Select (preserves accessibility & tests) */}
               <select
                 id="auction-product-select"
                 value={selectedProductId}
                 onChange={(e) => handleSelectProduct(e.target.value)}
-                className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
               >
                 <option value="">-- Chọn từ kho của bạn (hoặc tạo lô đấu giá mới) --</option>
                 {inventoryProducts.map((p) => (
@@ -508,14 +577,232 @@ export function CreateAuctionModal({
                 ))}
               </select>
 
+              {/* Custom Searchable Inventory Combobox */}
+              <div ref={productDropdownRef} className="relative">
+                {/* Trigger */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setIsProductDropdownOpen((prev) => !prev)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setIsProductDropdownOpen((prev) => !prev)
+                    }
+                  }}
+                  className={`w-full min-h-[46px] px-3 py-2 border rounded-xl bg-white transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
+                    isProductDropdownOpen
+                      ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/15 shadow-sm'
+                      : selectedProduct
+                        ? 'border-amber-300 hover:border-[#E46E2E] shadow-2xs'
+                        : 'border-[#E5E2DA] hover:border-[#E46E2E]/70 shadow-2xs'
+                  }`}
+                >
+                  {selectedProduct ? (
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      {getProductThumbnail(selectedProduct) ? (
+                        <img
+                          src={getProductThumbnail(selectedProduct)}
+                          alt=""
+                          className="size-8 rounded-lg object-cover border border-neutral-200 shrink-0 bg-neutral-100"
+                        />
+                      ) : (
+                        <div className="size-8 rounded-lg bg-orange-50 text-[#E46E2E] flex items-center justify-center shrink-0 border border-orange-200/50">
+                          <Icon name="inventory_2" className="size-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-xs text-[#222222] truncate">
+                          {selectedProduct.title || selectedProduct.name}
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-neutral-500 mt-0.5">
+                          <span className="font-mono bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded text-[10px] font-medium">
+                            {selectedProduct.sku || 'Chưa có SKU'}
+                          </span>
+                          <span>•</span>
+                          <span className="font-bold text-[#E46E2E]">
+                            {Number(selectedProduct.displayPrice ?? selectedProduct.price ?? 0).toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 min-w-0 flex-1 text-neutral-400">
+                      <Icon name="search" className="size-4 text-neutral-400 shrink-0" />
+                      <span className="truncate text-xs text-neutral-500">
+                        Chọn từ kho của bạn (hoặc tạo lô đấu giá mới)...
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {selectedProduct && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleSelectProduct('')
+                          setIsProductDropdownOpen(false)
+                        }}
+                        className="p-1 rounded-md text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition"
+                        title="Bỏ chọn sản phẩm"
+                      >
+                        <Icon name="close" className="size-3.5" />
+                      </button>
+                    )}
+                    <div className="w-px h-4 bg-neutral-200 mx-0.5" />
+                    <Icon
+                      name="expand_more"
+                      className={`size-4 text-neutral-400 transition-transform duration-200 ${
+                        isProductDropdownOpen ? 'rotate-180 text-[#E46E2E]' : ''
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                {/* Dropdown Menu */}
+                {isProductDropdownOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white rounded-xl border border-[#E5E2DA] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                    {/* Search Field */}
+                    <div className="p-2 border-b border-neutral-100 bg-[#FAF9F5]">
+                      <div className="relative flex items-center">
+                        <Icon name="search" className="size-4 text-neutral-400 absolute left-2.5 pointer-events-none" />
+                        <input
+                          ref={searchInputRef}
+                          type="text"
+                          value={productSearchQuery}
+                          onChange={(e) => setProductSearchQuery(e.target.value)}
+                          placeholder="Tìm theo tên sản phẩm hoặc mã SKU..."
+                          className="w-full text-xs pl-8 pr-7 py-2 bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition placeholder:text-neutral-400"
+                        />
+                        {productSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setProductSearchQuery('')}
+                            className="absolute right-2 text-neutral-400 hover:text-neutral-600 p-0.5"
+                          >
+                            <Icon name="close" className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Default Option: Create standalone lot without warehouse item */}
+                    <div
+                      onClick={() => {
+                        handleSelectProduct('')
+                        setIsProductDropdownOpen(false)
+                      }}
+                      className={`px-3 py-2.5 flex items-center gap-2.5 border-b border-neutral-100 transition-colors cursor-pointer group ${
+                        !selectedProductId
+                          ? 'bg-amber-50/70 text-[#E46E2E]'
+                          : 'hover:bg-[#FAF9F5] text-neutral-700'
+                      }`}
+                    >
+                      <div className="size-8 rounded-lg bg-neutral-100 text-neutral-600 group-hover:text-[#E46E2E] group-hover:bg-amber-100/60 flex items-center justify-center shrink-0 transition-colors">
+                        <Icon name="add_circle" className="size-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-xs text-[#222222] group-hover:text-[#E46E2E] transition-colors">
+                          Tạo mới hoàn toàn (nhập thủ công)
+                        </div>
+                        <div className="text-[11px] text-neutral-500">
+                          Tự nhập tiêu đề, hình ảnh và giá mà không liên kết sản phẩm kho
+                        </div>
+                      </div>
+                      {!selectedProductId && (
+                        <Icon name="check" className="size-4 text-[#E46E2E] shrink-0" />
+                      )}
+                    </div>
+
+                    {/* Product Items List */}
+                    <div className="max-h-64 sm:max-h-72 overflow-y-auto divide-y divide-neutral-100">
+                      {filteredInventoryProducts.length > 0 ? (
+                        filteredInventoryProducts.map((p) => {
+                          const isSelected = String(p.id) === String(selectedProductId)
+                          const img = getProductThumbnail(p)
+                          const price = Number(p.displayPrice ?? p.price ?? 0)
+                          return (
+                            <div
+                              key={p.id}
+                              onClick={() => {
+                                handleSelectProduct(p.id)
+                                setIsProductDropdownOpen(false)
+                              }}
+                              className={`px-3 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer group ${
+                                isSelected ? 'bg-amber-50/80' : 'hover:bg-[#FAF9F5]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                {img ? (
+                                  <img
+                                    src={img}
+                                    alt=""
+                                    className="size-9 rounded-lg object-cover border border-neutral-200 shrink-0 bg-neutral-50"
+                                  />
+                                ) : (
+                                  <div className="size-9 rounded-lg bg-orange-50 text-[#E46E2E] flex items-center justify-center shrink-0 border border-orange-200/50">
+                                    <Icon name="inventory_2" className="size-4" />
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div
+                                    className={`font-medium text-xs line-clamp-1 transition-colors ${
+                                      isSelected
+                                        ? 'text-[#E46E2E] font-semibold'
+                                        : 'text-[#222222] group-hover:text-[#E46E2E]'
+                                    }`}
+                                  >
+                                    {p.title || p.name}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[11px] text-neutral-500 mt-0.5">
+                                    <span className="font-mono bg-neutral-100 text-neutral-700 px-1.5 py-0.2 rounded text-[10px] font-medium">
+                                      {p.sku || 'Chưa có SKU'}
+                                    </span>
+                                    {p.category && (
+                                      <>
+                                        <span>•</span>
+                                        <span className="truncate max-w-[120px]">{p.category}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-xs font-bold text-[#E46E2E] bg-orange-50 px-2 py-0.5 rounded-md border border-orange-200/40">
+                                  {price.toLocaleString('vi-VN')} đ
+                                </span>
+                                {isSelected && (
+                                  <Icon name="check" className="size-4 text-[#E46E2E]" />
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })
+                      ) : (
+                        <div className="p-6 text-center text-neutral-500 text-xs">
+                          <Icon name="search_off" className="size-7 mx-auto text-neutral-300 mb-1.5" />
+                          Không tìm thấy sản phẩm nào khớp với &quot;{productSearchQuery}&quot;
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Variant Selector */}
               {variants.length > 0 && (
-                <div>
-                  <label
-                    htmlFor="auction-variant-select"
-                    className="text-[11px] font-semibold text-amber-900 block mb-1"
-                  >
-                    Chọn biến thể SKU:
-                  </label>
+                <div className="pt-2 border-t border-amber-200/60">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="auction-variant-select"
+                      className="text-[11px] font-bold text-amber-950 flex items-center gap-1"
+                    >
+                      <span>Chọn biến thể SKU ({variants.length} phân loại):</span>
+                    </label>
+                  </div>
+
+                  {/* Hidden Synchronized Native Select */}
                   <select
                     id="auction-variant-select"
                     value={skuId}
@@ -525,7 +812,9 @@ export function CreateAuctionModal({
                       const matched = variants.find((v) => String(v.id) === String(vId))
                       if (matched) setSkuCode(matched.sku || matched.variantName || vId)
                     }}
-                    className="w-full text-xs px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden="true"
                   >
                     {variants.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -533,6 +822,42 @@ export function CreateAuctionModal({
                       </option>
                     ))}
                   </select>
+
+                  {/* Visual Variant Chips */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {variants.map((v) => {
+                      const isSelected = String(v.id) === String(skuId)
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setSkuId(v.id)
+                            setSkuCode(v.sku || v.variantName || v.id)
+                          }}
+                          className={`text-left px-3 py-2 rounded-xl border text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                            isSelected
+                              ? 'bg-white border-[#E46E2E] ring-2 ring-[#E46E2E]/15 text-[#E46E2E] font-semibold shadow-2xs'
+                              : 'bg-white border-[#E5E2DA] text-[#333333] hover:border-[#E46E2E]/60'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-medium text-xs">
+                              {v.variantName || v.sku || v.id}
+                            </div>
+                            <div className="text-[10px] font-mono text-neutral-500 mt-0.5">
+                              {v.sku || 'SKU'}
+                            </div>
+                          </div>
+                          {isSelected ? (
+                            <Icon name="check_circle" className="size-4 text-[#E46E2E] shrink-0" />
+                          ) : (
+                            <div className="size-4 rounded-full border border-neutral-300 shrink-0" />
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
             </div>
