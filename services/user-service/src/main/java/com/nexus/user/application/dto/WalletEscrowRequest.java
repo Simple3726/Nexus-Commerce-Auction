@@ -13,7 +13,7 @@ public record WalletEscrowRequest(
         @NotNull(message = "userId is required")
         UUID userId,
 
-        @NotBlank(message = "operation is required (DEBIT_BUYER, HOLD_BUYER, RELEASE_HOLD, SETTLE_HOLD, CREDIT_SELLER, REFUND_BUYER)")
+        @NotBlank(message = "operation is required (DEBIT_BUYER, HOLD_BUYER, RELEASE_HOLD, SETTLE_HOLD, SETTLE_AND_DEBIT_BUYER, CREDIT_SELLER, REFUND_BUYER)")
         String operation,
 
         @NotNull(message = "amount is required")
@@ -25,5 +25,18 @@ public record WalletEscrowRequest(
 
         String referenceType,
 
-        String description
-) {}
+        String description,
+
+        BigDecimal settleHoldAmount
+) {
+    public WalletEscrowRequest(
+            UUID userId,
+            String operation,
+            BigDecimal amount,
+            String referenceId,
+            String referenceType,
+            String description
+    ) {
+        this(userId, operation, amount, referenceId, referenceType, description, null);
+    }
+}
