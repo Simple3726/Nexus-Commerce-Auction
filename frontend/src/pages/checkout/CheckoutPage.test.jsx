@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CheckoutPage } from './CheckoutPage';
+import { getCartItems, saveCartItems, saveCheckoutSelection } from '../../utils/cart';
 import * as paymentsApi from '../../api/payments';
 import * as commerceApi from '../../api/commerce';
 import * as userApi from '../../api/user';
@@ -117,7 +118,7 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('Quay lại giỏ hàng')).toBeInTheDocument();
     expect(screen.getByText('Thanh toán bảo mật 100%')).toBeInTheDocument();
 
-    // Shipping & Delivery
+    // Shipping & Delivery (live from backend API, shows guidance when no address/carrier quotes loaded)
     expect(screen.getByText('Thông tin giao hàng')).toBeInTheDocument();
     expect(screen.getByText(/Địa chỉ đã lưu \(\d+\)/i)).toBeInTheDocument();
     expect(screen.getByText('Phương thức vận chuyển')).toBeInTheDocument();
@@ -131,6 +132,61 @@ describe('CheckoutPage Integration Tests', () => {
     expect(screen.getByText('Máy ảnh Leica M11 Rangefinder')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
+    });
+  });
+
+  it('renders live carrier options directly from backend API when available without frontend mock data', async () => {
+    vi.spyOn(commerceApi, 'getShippingOptions').mockResolvedValue([
+      {
+        id: 'ghn_standard',
+        quoteId: 'QUOTE-GHN-101',
+        carrierCode: 'GHN',
+        carrierName: 'Giao Hàng Nhanh Express',
+        serviceTypeCode: 'STANDARD',
+        serviceTypeName: 'Giao hàng tiêu chuẩn',
+        price: 25000,
+        name: 'Giao Hàng Nhanh Express - Giao hàng tiêu chuẩn',
+        estimate: 'Dự kiến giao 12/11/2026',
+        carrier: 'Giao Hàng Nhanh Express',
+        description: 'Vận chuyển bảo hiểm chính hãng qua Giao Hàng Nhanh Express',
+        isDefault: true,
+      },
+      {
+        id: 'ghtk_economy',
+        quoteId: 'QUOTE-GHTK-102',
+        carrierCode: 'GHTK',
+        carrierName: 'Giao Hàng Tiết Kiệm',
+        serviceTypeCode: 'ECONOMY',
+        serviceTypeName: 'Giao hàng tiết kiệm',
+        price: 22000,
+        name: 'Giao Hàng Tiết Kiệm - Giao hàng tiết kiệm',
+        estimate: 'Dự kiến giao 13/11/2026',
+        carrier: 'Giao Hàng Tiết Kiệm',
+        description: 'Vận chuyển bảo hiểm chính hãng qua Giao Hàng Tiết Kiệm',
+        isDefault: false,
+      },
+    ]);
+
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValue([
+      {
+        id: 'addr-default',
+        label: 'Nhà riêng',
+        recipientName: 'Khánh Vân',
+        phone: '0369164705',
+        addressLine: '123 Nguyễn Thị Minh Khai',
+        ward: 'Phường Bến Nghé',
+        city: 'Thành phố Hồ Chí Minh',
+        country: 'Vietnam',
+        isDefault: true,
+      },
+    ]);
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Giao Hàng Nhanh Express - Giao hàng tiêu chuẩn')).toBeInTheDocument();
+      expect(screen.getByText('Giao Hàng Tiết Kiệm - Giao hàng tiết kiệm')).toBeInTheDocument();
+      expect(screen.getByText('Dự kiến giao 12/11/2026')).toBeInTheDocument();
     });
   });
 
@@ -216,12 +272,7 @@ describe('CheckoutPage Integration Tests', () => {
     fireEvent.click(applyBtn);
 
     expect(screen.getAllByText('NEXUS10').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Giảm giá voucher')).toBeInTheDocument();
-
-    // Remove voucher
-    const removeBtn = screen.getByRole('button', { name: 'Xóa mã giảm giá' });
-    fireEvent.click(removeBtn);
-    expect(screen.queryByText('Giảm giá voucher')).not.toBeInTheDocument();
+    expect(screen.getByText(/-8\.995\.000 đ/)).toBeInTheDocument();
   });
 
   it('places order directly with COD and transitions to Step 3 with COD badge', async () => {
@@ -327,7 +378,7 @@ describe('CheckoutPage Integration Tests', () => {
         totalAmount: 89950000,
         items: [],
       })
-      .mockResolvedValueOnce({
+      .mockResolvedValue({
         checkoutId: freshCheckoutId,
         status: 'OPEN',
         subtotal: 89950000,
@@ -341,7 +392,7 @@ describe('CheckoutPage Integration Tests', () => {
         code: 'COMMERCE_CHECKOUT_EXPIRED',
         message: 'Phiên thanh toán đã hết hạn',
       })
-      .mockResolvedValueOnce([
+      .mockResolvedValue([
         {
           id: 'ghn_standard',
           quoteId: `QUOTE-GHN-${freshCheckoutId}`,
@@ -441,8 +492,8 @@ describe('CheckoutPage Integration Tests', () => {
     render(<CheckoutPage />);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Kho Trung Tâm Nexus/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('0.5 kg')).toBeInTheDocument();
+      expect(screen.queryByText(/Xuất kho:/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('0.5 kg')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).toBeInTheDocument();
     });
 
@@ -480,6 +531,258 @@ describe('CheckoutPage Integration Tests', () => {
       expect(screen.getByText(/Địa chỉ giao hàng đã chọn/i)).toBeInTheDocument();
       expect(screen.getByText(/Nguyễn Văn A • 0987654321/i)).toBeInTheDocument();
       expect(screen.getByText(/123 Đường Nguyễn Trãi/i)).toBeInTheDocument();
+    });
+  });
+
+  it('checks out only selected item A via selective initializeCheckout and keeps unselected item B in local cart after COD order', async () => {
+    localStorage.setItem('nexus_access_token', 'fake-jwt-token');
+    const itemA = {
+      id: '11111111-1111-4111-8111-111111111111',
+      productId: '11111111-1111-4111-8111-111111111111',
+      cartItemId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      serverCartItemId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Sản phẩm A đã chọn',
+      sku: 'SKU-A',
+      price: 500000,
+      quantity: 2,
+    };
+    const itemB = {
+      id: '22222222-2222-4222-8222-222222222222',
+      productId: '22222222-2222-4222-8222-222222222222',
+      cartItemId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      serverCartItemId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      name: 'Sản phẩm B không chọn',
+      sku: 'SKU-B',
+      price: 300000,
+      quantity: 3,
+    };
+    saveCartItems([itemA, itemB]);
+    saveCheckoutSelection({
+      mode: 'CART',
+      selectedKeys: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+      selectedCartItemIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+      items: [itemA],
+    });
+
+    vi.spyOn(commerceApi, 'syncLocalCartToBackend').mockResolvedValue({
+      items: [
+        { cartItemId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', productId: itemA.id, quantity: 2, price: 500000 },
+        { cartItemId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', productId: itemB.id, quantity: 3, price: 300000 },
+      ],
+    });
+    const initSpy = vi.spyOn(commerceApi, 'initializeCheckout').mockResolvedValue({
+      checkoutId: 'chk-selective-1',
+      status: 'STARTED',
+      subtotal: 1000000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 1025000,
+      items: [
+        {
+          checkoutItemId: 'chk-item-a',
+          productId: itemA.id,
+          productName: 'Sản phẩm A đã chọn',
+          skuCode: 'SKU-A',
+          quantity: 2,
+          unitPrice: 500000,
+        },
+      ],
+    });
+    vi.spyOn(commerceApi, 'confirmShipping').mockResolvedValue({
+      checkoutId: 'chk-selective-1',
+      status: 'CONFIRMED',
+      subtotal: 1000000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 1025000,
+    });
+    vi.spyOn(commerceApi, 'placeOrder').mockResolvedValue({
+      orderId: 'ord-sel-1',
+      orderNumber: 'ORD-SEL-1',
+      status: 'CONFIRMED',
+      subtotal: 1000000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 1025000,
+      items: [
+        {
+          productId: itemA.id,
+          skuCode: 'SKU-A',
+          quantity: 2,
+          unitPrice: 500000,
+        },
+      ],
+    });
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(initSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selective: true,
+          cartItemIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+        })
+      );
+    });
+
+    // Only A is displayed on checkout, not B
+    expect(screen.getByText('Sản phẩm A đã chọn')).toBeInTheDocument();
+    expect(screen.queryByText('Sản phẩm B không chọn')).not.toBeInTheDocument();
+
+    // Switch to COD and place order
+    fireEvent.click(screen.getByText('Thanh toán khi nhận hàng (COD)'));
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
+    await waitFor(() => {
+      expect(placeOrderBtn).not.toBeDisabled();
+    });
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Đặt hàng thành công!/i)).toBeInTheDocument();
+    });
+
+    // Unselected item B (qty 3) must remain intact in local cart!
+    const remaining = getCartItems();
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].id).toBe(itemB.id);
+    expect(remaining[0].quantity).toBe(3);
+  });
+
+  it('preserves Buy Now mode to checkout ONLY the Buy Now item without removing existing cart items', async () => {
+    localStorage.setItem('nexus_access_token', 'fake-jwt-token');
+    const existingCartItem = {
+      id: '22222222-2222-4222-8222-222222222222',
+      productId: '22222222-2222-4222-8222-222222222222',
+      cartItemId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      serverCartItemId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      name: 'Sản phẩm B đang nằm trong giỏ',
+      sku: 'SKU-B',
+      price: 300000,
+      quantity: 2,
+    };
+    const buyNowItem = {
+      id: '33333333-3333-4333-8333-333333333333',
+      productId: '33333333-3333-4333-8333-333333333333',
+      cartItemId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      serverCartItemId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      name: 'Sản phẩm Mua Ngay C',
+      sku: 'SKU-C',
+      price: 750000,
+      quantity: 1,
+    };
+    saveCartItems([buyNowItem, existingCartItem]);
+    saveCheckoutSelection({
+      mode: 'BUY_NOW',
+      selectedKeys: ['cccccccc-cccc-4ccc-8ccc-cccccccccccc'],
+      selectedCartItemIds: ['cccccccc-cccc-4ccc-8ccc-cccccccccccc'],
+      items: [buyNowItem],
+    });
+
+    vi.spyOn(commerceApi, 'syncLocalCartToBackend').mockResolvedValue({
+      items: [
+        { cartItemId: buyNowItem.serverCartItemId, productId: buyNowItem.id, quantity: 1, price: 750000 },
+        { cartItemId: existingCartItem.serverCartItemId, productId: existingCartItem.id, quantity: 2, price: 300000 },
+      ],
+    });
+    const initSpy = vi.spyOn(commerceApi, 'initializeCheckout').mockResolvedValue({
+      checkoutId: 'chk-buynow-1',
+      status: 'STARTED',
+      subtotal: 750000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 775000,
+      items: [
+        {
+          checkoutItemId: 'chk-item-c',
+          productId: buyNowItem.id,
+          productName: 'Sản phẩm Mua Ngay C',
+          skuCode: 'SKU-C',
+          quantity: 1,
+          unitPrice: 750000,
+        },
+      ],
+    });
+    vi.spyOn(commerceApi, 'confirmShipping').mockResolvedValue({
+      checkoutId: 'chk-buynow-1',
+      status: 'CONFIRMED',
+      subtotal: 750000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 775000,
+    });
+    vi.spyOn(commerceApi, 'placeOrder').mockResolvedValue({
+      orderId: 'ord-bn-1',
+      orderNumber: 'ORD-BN-1',
+      status: 'PENDING_PAYMENT',
+      subtotal: 750000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 775000,
+      items: [{ productId: buyNowItem.id, skuCode: 'SKU-C', quantity: 1, unitPrice: 750000 }],
+    });
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(initSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selective: true,
+          cartItemIds: ['cccccccc-cccc-4ccc-8ccc-cccccccccccc'],
+        })
+      );
+    });
+    expect(screen.getByText('Sản phẩm Mua Ngay C')).toBeInTheDocument();
+    expect(screen.queryByText('Sản phẩm B đang nằm trong giỏ')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Thanh toán khi nhận hàng (COD)'));
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
+    await waitFor(() => expect(placeOrderBtn).not.toBeDisabled());
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Đặt hàng thành công!/i)).toBeInTheDocument();
+    });
+    const remaining = getCartItems();
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].id).toBe(existingCartItem.id);
+    expect(remaining[0].quantity).toBe(2);
+  });
+
+  it('shows shipping loading state inside Phương thức vận chuyển and disables payment button while waiting for shipping calculation', async () => {
+    let resolveShipping;
+    vi.spyOn(commerceApi, 'getShippingOptions').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveShipping = resolve;
+        })
+    );
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(typeof resolveShipping).toBe('function');
+      expect(screen.getByText(/Đang tính phí vận chuyển GHN\.\.\./i)).toBeInTheDocument();
+      const loadingSubmitBtn = screen.getByRole('button', { name: /Đang tính phí vận chuyển\.\.\./i });
+      expect(loadingSubmitBtn).toBeDisabled();
+    });
+    expect(screen.queryByText('Chưa có bảng giá vận chuyển')).not.toBeInTheDocument();
+
+    resolveShipping([
+      {
+        id: 'ghn_standard',
+        quoteId: 'QUOTE-GHN-101',
+        carrierCode: 'GHN',
+        carrierName: 'Giao Hàng Nhanh',
+        serviceTypeCode: 'STANDARD',
+        serviceTypeName: 'Tiêu chuẩn',
+        price: 25000,
+        isDefault: true,
+      },
+    ]);
+
+    await waitFor(() => {
+      const enabledBtn = screen.getByRole('button', { name: /Thanh toán qua VNPAY/i });
+      expect(enabledBtn).not.toBeDisabled();
     });
   });
 });

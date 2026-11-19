@@ -1,6 +1,8 @@
 import { render, screen, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as auctionApi from '../../api/auction';
+import * as clientApi from '../../api/client';
+import * as ordersApi from '../../api/orders';
 import { LiveAuctionRoomPage } from './LiveAuctionRoomPage';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
@@ -10,7 +12,9 @@ vi.mock('../../components/layout/CatalogFooter', () => ({
   CatalogFooter: () => <footer data-testid="catalog-footer" />,
 }));
 vi.mock('../../components/auction/AuctionMediaViewer', () => ({
-  AuctionMediaViewer: () => <div data-testid="media" />,
+  AuctionMediaViewer: ({ bidderCount, viewerCount }) => (
+    <div data-testid="media" data-bidder-count={bidderCount} data-viewer-count={viewerCount} />
+  ),
 }));
 vi.mock('../../components/auction/AuctionSpecsAndProvenance', () => ({
   AuctionSpecsAndProvenance: () => <div data-testid="specs" />,
@@ -50,6 +54,7 @@ describe('LiveAuctionRoomPage realtime updates', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.spyOn(clientApi, 'getAccessToken').mockReturnValue('mock-buyer-jwt');
   });
 
   it('polls the server and shows the new price, bids and anti-sniping extension', async () => {
@@ -107,6 +112,7 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     render(<LiveAuctionRoomPage auctionId="auc-1" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
     });
 
     await act(async () => {
@@ -117,16 +123,136 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     expect(screen.getByText(price('31.250.000'))).toBeInTheDocument();
   });
 
-  it('shows the real certificate card empty state when the auction has no certificate', async () => {
+  it('renders the redesigned specs table, transparent bid history, and certificate card', async () => {
     vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(detail());
     vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([]);
 
     render(<LiveAuctionRoomPage auctionId="auc-1" />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
     });
 
     expect(screen.getByText('Chưa có chứng chỉ kiểm định')).toBeInTheDocument();
+    expect(screen.getByText('Thông số kỹ thuật chi tiết')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Lịch sử đặt giá' })).toBeInTheDocument();
+    expect(screen.getByText(/Tiêu chuẩn ký quỹ bảo chứng & Đấu giá NEXUS/i)).toBeInTheDocument();
+  });
+
+  it('loads and displays settlement summary when auction is closed and supports bid history sorting', async () => {
+    vi.useRealTimers();
+    vi.spyOn(clientApi, 'getAccessToken').mockReturnValue('mock-buyer-jwt');
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({ status: 'SETTLED', currentHighestBid: 35000000 })
+    );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      {
+        id: 'b-10',
+        bidderName: 'Ng***an (Bạn)',
+        amount: 35000000,
+        timestamp: '16:10:00',
+        isWinning: true,
+      },
+    ]);
+    const settlementSpy = vi.spyOn(auctionApi, 'getAuctionSettlement').mockResolvedValue({
+      success: true,
+      data: {
+        auctionId: 'auc-1',
+        status: 'SETTLED',
+        finalPrice: 35000000,
+        maskedWinnerName: 'Ng***an',
+        isWinner: true,
+        bidCount: 5,
+        paymentStatus: 'PENDING',
+        settledAt: '2026-11-11T10:00:00Z',
+        paymentDeadlineAt: '2026-11-12T10:00:00Z',
+      },
+    });
+
+    const myBidsSpy = vi.spyOn(auctionApi, 'getMyBids').mockResolvedValue({
+      items: [
+        {
+          id: 'my-b-1',
+          auctionId: 'auc-1',
+          productName: 'Aether Chrono-01',
+          amount: 35000000,
+          status: 'WON',
+          placedAt: '2026-11-11T09:55:00Z',
+        },
+        {
+          id: 'my-bid-other',
+          auctionId: 'auc-other',
+          productName: 'Sản phẩm khác không thuộc phiên này',
+          amount: 12000000,
+          status: 'OUTBID',
+          placedAt: '2026-11-11T09:40:00Z',
+        },
+      ],
+      page: 0,
+      size: 100,
+      totalElements: 2,
+      totalPages: 1,
+    });
+
+    const navSpy = vi.fn();
+    window.nexusNavigate = navSpy;
+    const ensureSpy = vi.spyOn(ordersApi, 'ensureAuctionOrder').mockResolvedValue({
+      id: 'ord-won-123',
+      orderNumber: 'ORD-AUC-123',
+      status: 'PENDING_PAYMENT',
+    });
+
+    render(<LiveAuctionRoomPage auctionId="auc-1" />);
+
+    expect(
+      await screen.findByText(/Chúc mừng! Bạn đã thắng phiên đấu giá/i)
+    ).toBeInTheDocument();
+    expect(settlementSpy).toHaveBeenCalledWith('auc-1');
+    const payOrderBtn = screen.getByRole('button', { name: /Xem đơn hàng & Thanh toán/i });
+    expect(payOrderBtn).toBeInTheDocument();
+
+    const myBidsTabBtn = screen.getByRole('button', { name: 'Lịch sử đặt giá' });
+    await act(async () => {
+      myBidsTabBtn.click();
+    });
+
+    expect(myBidsSpy).toHaveBeenCalledWith({ page: 0, size: 100 });
+    expect(await screen.findByText('Đã thắng')).toBeInTheDocument();
+    expect(screen.queryByText('Sản phẩm khác không thuộc phiên này')).not.toBeInTheDocument();
+
+    await act(async () => {
+      payOrderBtn.click();
+    });
+
+    expect(ensureSpy).toHaveBeenCalledTimes(1);
+    expect(navSpy).toHaveBeenCalledWith('/orders/ord-won-123');
+    delete window.nexusNavigate;
+  });
+
+  it('computes real unique bidderCount and viewerCount instead of falling back to bidCount', async () => {
+    vi.useRealTimers();
+    vi.spyOn(clientApi, 'getAccessToken').mockReturnValue('mock-buyer-jwt');
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({
+        status: 'ACTIVE',
+        currentHighestBid: 3600000,
+        bidCount: 4,
+        uniqueBidderCount: 2,
+        viewCount: 5,
+      })
+    );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      { id: 'b-4', bidderName: 'L***3 #0003 (Bạn)', baseBidderName: 'L***3 #0003', amount: 3600000, isWinning: true },
+      { id: 'b-3', bidderName: 'T***9 #0009', baseBidderName: 'T***9 #0009', amount: 3500000, isWinning: false },
+      { id: 'b-2', bidderName: 'L***3 #0003', baseBidderName: 'L***3 #0003', amount: 3400000, isWinning: false },
+      { id: 'b-1', bidderName: 'L***3 #0003 (Bạn)', baseBidderName: 'L***3 #0003', amount: 3300000, isWinning: false },
+    ]);
+
+    render(<LiveAuctionRoomPage auctionId="auc-1" />);
+
+    const media = await screen.findByTestId('media');
+    expect(media).toHaveAttribute('data-bidder-count', '2');
+    expect(media).toHaveAttribute('data-viewer-count', '5');
   });
 });
 

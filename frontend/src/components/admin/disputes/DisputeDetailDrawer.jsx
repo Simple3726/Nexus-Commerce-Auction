@@ -52,16 +52,23 @@ export default function DisputeDetailDrawer({
                       ? 'bg-[#FEE2E2] text-[#DC2626]'
                       : dispute.status === 'RESOLVED'
                       ? 'bg-[#DCFCE7] text-[#16A34A]'
-                      : dispute.status === 'UNDER REVIEW'
+                      : dispute.status === 'UNDER REVIEW' || dispute.status === 'UNDER_REVIEW'
                       ? 'bg-[#EFF6FF] text-[#2563EB]'
                       : 'bg-[#F4F4F0] text-[#6B7280]'
                   }`}
                 >
-                  {dispute.status}
+                  {dispute.statusLabel ||
+                    (dispute.status === 'OPEN'
+                      ? 'ĐANG MỞ'
+                      : dispute.status === 'RESOLVED'
+                      ? 'ĐÃ GIẢI QUYẾT'
+                      : dispute.status === 'UNDER REVIEW' || dispute.status === 'UNDER_REVIEW'
+                      ? 'ĐANG XEM XÉT'
+                      : 'ĐÃ ĐÓNG')}
                 </span>
               </div>
               <p className="text-xs text-[#434343] mt-0.5">
-                Filed {dispute.createdTime} • Type:{' '}
+                Tiếp nhận: {dispute.createdTime} • Phân loại:{' '}
                 <span className="font-semibold">{dispute.typeBadge}</span>
               </p>
             </div>
@@ -71,7 +78,7 @@ export default function DisputeDetailDrawer({
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-[#434343] hover:text-[#222222] hover:bg-[#E5E2E1] transition-colors cursor-pointer"
-            aria-label="Close details"
+            aria-label="Đóng chi tiết"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
@@ -82,7 +89,7 @@ export default function DisputeDetailDrawer({
           {/* Dispute Reason Card */}
           <div className="bg-[#FAF9F5] p-4 rounded-xl border border-[#E5E5E0]">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#434343]">
-              Claim Summary
+              Tóm tắt nội dung khiếu nại
             </span>
             <h3 className="text-sm font-bold text-[#222222] mt-1">
               {dispute.reason.title}
@@ -105,7 +112,7 @@ export default function DisputeDetailDrawer({
           {/* Reference Item & Escrow Vault Card */}
           <div className="p-4 rounded-xl border border-[#E5E5E0] bg-white">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#434343]">
-              Reference Asset &amp; Escrow
+              Sản phẩm &amp; Quỹ ký quỹ Escrow
             </span>
             <div className="flex items-center gap-3 mt-3">
               {dispute.item.image ? (
@@ -131,7 +138,7 @@ export default function DisputeDetailDrawer({
                     <span className="material-symbols-outlined text-[14px]">
                       lock_clock
                     </span>
-                    {dispute.item.escrowAmount}
+                    {dispute.item.escrowAmount || '0 đ'}
                   </span>
                 </div>
               </div>
@@ -144,10 +151,10 @@ export default function DisputeDetailDrawer({
             <div className="p-4 rounded-xl border border-[#E5E5E0] bg-[#FAF9F5]">
               <div className="flex items-center justify-between pb-2 border-b border-[#E5E5E0]">
                 <span className="text-[10px] uppercase font-bold text-[#434343] tracking-wider">
-                  Complainant / Buyer
+                  Người khiếu nại / Người mua
                 </span>
                 <span className="text-xs font-semibold text-emerald-700">
-                  Trust: {dispute.buyer.trustScore}/100
+                  Uy tín: {dispute.buyer.trustScore}/100
                 </span>
               </div>
               <div className="flex items-center gap-2.5 mt-3">
@@ -171,10 +178,10 @@ export default function DisputeDetailDrawer({
             <div className="p-4 rounded-xl border border-[#E5E5E0] bg-[#FAF9F5]">
               <div className="flex items-center justify-between pb-2 border-b border-[#E5E5E0]">
                 <span className="text-[10px] uppercase font-bold text-[#434343] tracking-wider">
-                  Respondent / Seller
+                  Bên bị khiếu nại / Người bán
                 </span>
                 <span className="text-xs font-semibold text-emerald-700">
-                  Trust: {dispute.seller.trustScore}/100
+                  Uy tín: {dispute.seller.trustScore}/100
                 </span>
               </div>
               <div className="flex items-center gap-2.5 mt-3">
@@ -199,10 +206,10 @@ export default function DisputeDetailDrawer({
           <div>
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-bold uppercase tracking-wider text-[#222222]">
-                Certified Evidence Dossier
+                Hồ sơ bằng chứng xác thực
               </span>
               <span className="text-xs text-[#434343]">
-                {dispute.evidence?.length || 0} Files Attached
+                {dispute.evidence?.length || 0} tệp đính kèm
               </span>
             </div>
 
@@ -224,14 +231,14 @@ export default function DisputeDetailDrawer({
                           {file.name}
                         </p>
                         <p className="text-[11px] text-[#434343]">
-                          {file.size} • Uploaded by {file.uploader}
+                          {file.size} • Tải lên bởi {file.uploader}
                         </p>
                       </div>
                     </div>
                     <button
                       type="button"
                       className="p-1.5 hover:bg-[#FAF9F5] text-[#434343] hover:text-[#222222] rounded transition-colors cursor-pointer"
-                      title="Download Evidence"
+                      title="Tải xuống bằng chứng"
                     >
                       <span className="material-symbols-outlined text-[18px]">
                         download
@@ -241,7 +248,7 @@ export default function DisputeDetailDrawer({
                 ))
               ) : (
                 <p className="text-xs text-[#6B7280] italic">
-                  No evidentiary files uploaded yet.
+                  Chưa có tệp bằng chứng nào được tải lên.
                 </p>
               )}
             </div>
@@ -250,7 +257,7 @@ export default function DisputeDetailDrawer({
           {/* Audit Trail Timeline */}
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#222222] mb-3 block">
-              Arbitration Event Timeline
+              Lịch sử phân xử trọng tài
             </span>
 
             <div className="relative pl-5 border-l-2 border-[#E5E5E0] space-y-4 text-xs">
@@ -260,7 +267,7 @@ export default function DisputeDetailDrawer({
                     <span className="absolute -left-[27px] top-0.5 w-3 h-3 rounded-full bg-[#E46E2E] border-2 border-white"></span>
                     <p className="text-[#222222] font-semibold">{item.event}</p>
                     <p className="text-[11px] text-[#434343] mt-0.5">
-                      {item.time} • Actor:{' '}
+                      {item.time} • Thực hiện bởi:{' '}
                       <span className="font-mono">{item.actor}</span>
                     </p>
                   </div>
@@ -278,7 +285,7 @@ export default function DisputeDetailDrawer({
               className="px-3 py-2 border border-[#E5E5E0] hover:bg-white text-[#222222] rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[16px]">shield</span>
-              Adjust Trust
+              Đánh giá uy tín
             </button>
             <button
               type="button"
@@ -288,7 +295,7 @@ export default function DisputeDetailDrawer({
               <span className="material-symbols-outlined text-[16px]">
                 currency_exchange
               </span>
-              Override Escrow
+              Giải ngân Escrow
             </button>
           </div>
 
@@ -298,7 +305,7 @@ export default function DisputeDetailDrawer({
             className="px-4 py-2 bg-[#E46E2E] hover:bg-[#D35F20] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[16px]">gavel</span>
-            Arbitrate Ruling
+            Phán quyết trọng tài
           </button>
         </div>
       </div>

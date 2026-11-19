@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as client from './client'
 import {
+  parseDisputeEscrowToVnd,
   normalizeAdminDispute,
   fetchAdminDisputes,
   arbitrateAdminDispute,
@@ -11,19 +12,31 @@ describe('Admin Disputes API', () => {
     vi.restoreAllMocks()
   })
 
-  describe('normalizeAdminDispute', () => {
+  describe('parseDisputeEscrowToVnd & normalizeAdminDispute', () => {
     it('returns null for nullish input', () => {
       expect(normalizeAdminDispute(null)).toBeNull()
       expect(normalizeAdminDispute(undefined)).toBeNull()
     })
 
-    it('normalizes dispute object into standard schema', () => {
+    it('converts legacy USD seed strings and VND values to VND properly', () => {
+      expect(parseDisputeEscrowToVnd('$349.00 USD')).toBe(8725000)
+      expect(parseDisputeEscrowToVnd('$1,250.00')).toBe(31250000)
+      expect(parseDisputeEscrowToVnd('$185000000.00 USD')).toBe(185000000)
+      expect(parseDisputeEscrowToVnd(500000)).toBe(500000)
+    })
+
+    it('normalizes dispute object into standard schema with VND currency', () => {
       const raw = {
         id: 'DSP-9001',
         priority: 'high',
         status: 'RESOLVED',
         resolutionType: 'refund_buyer',
         trustPenalty: '15',
+        item: {
+          title: 'Sony WH-1000XM5',
+          escrowAmount: '$349.00 USD',
+          escrowState: 'locked',
+        },
       }
 
       const dispute = normalizeAdminDispute(raw)
@@ -32,6 +45,8 @@ describe('Admin Disputes API', () => {
       expect(dispute.status).toBe('RESOLVED')
       expect(dispute.resolutionType).toBe('refund_buyer')
       expect(dispute.trustPenalty).toBe('15')
+      expect(dispute.item.escrowAmountValue).toBe(8725000)
+      expect(dispute.item.escrowAmount).toContain('8.725.000')
     })
   })
 

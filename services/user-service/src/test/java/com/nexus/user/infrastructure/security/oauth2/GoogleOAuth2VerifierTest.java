@@ -106,4 +106,30 @@ class GoogleOAuth2VerifierTest {
         BusinessException ex = assertThrows(BusinessException.class, () -> verifier.verify("bad-token"));
         assertEquals(UserErrorCode.USR_INVALID_OAUTH2_TOKEN, ex.getErrorCode());
     }
+
+    @Test
+    @DisplayName("Valid Google OAuth2 Access Token (ya29...) -> Returns OAuth2UserInfo via userinfo endpoint")
+    @SuppressWarnings("unchecked")
+    void verify_ValidAccessToken_ReturnsUserInfo() {
+        Map<String, Object> body = new HashMap<>();
+        body.put("sub", "google-sub-access-123");
+        body.put("email", "popup_user@gmail.com");
+        body.put("name", "Popup User");
+        body.put("picture", "https://avatar.png/popup");
+        body.put("email_verified", true);
+
+        ResponseEntity<Map<String, Object>> response = ResponseEntity.ok(body);
+        when(restTemplate.exchange(eq("https://www.googleapis.com/oauth2/v3/userinfo"), eq(HttpMethod.GET), any(org.springframework.http.HttpEntity.class), any(ParameterizedTypeReference.class)))
+                .thenReturn(response);
+
+        OAuth2UserInfo info = verifier.verify("ya29.a0AcM612345");
+
+        assertNotNull(info);
+        assertEquals(AuthProvider.GOOGLE, info.provider());
+        assertEquals("google-sub-access-123", info.providerUserId());
+        assertEquals("popup_user@gmail.com", info.email());
+        assertEquals("Popup User", info.name());
+        assertEquals("https://avatar.png/popup", info.avatarUrl());
+        assertTrue(info.emailVerified());
+    }
 }

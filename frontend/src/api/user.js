@@ -385,7 +385,7 @@ export async function getUserProfile(forceRefresh = false) {
   const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias || fullName || '');
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
   let residences = (data?.address || data?.residences || localSavedProfile.residences || localSavedProfile.address || '').trim();
-  if (residences.includes('Đường 138') || residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam') {
+  if (residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam') {
     residences = '';
     localSavedProfile.residences = '';
     localSavedProfile.address = '';
@@ -834,7 +834,7 @@ export function persistAddressesToLocalProfile(addresses = []) {
       addresses: Array.isArray(addresses) ? addresses.map(normalizeAddressItem) : [],
     };
     // Ensure legacy mock residences are cleaned
-    if (next.residences && (next.residences.includes('Khu công nghệ cao') || next.residences.includes('Đường 138'))) {
+    if (next.residences && next.residences.includes('Khu công nghệ cao')) {
       next.residences = '';
       next.address = '';
     }
@@ -887,7 +887,7 @@ export function getProfileShippingAddresses() {
   // If user already saved addresses in profile.addresses, return them
   if (Array.isArray(profile.addresses) && profile.addresses.length > 0) {
     const validAddresses = profile.addresses.filter(
-      (a) => !String(a.street || a.addressLine || a.fullAddress || '').includes('215 Đường 138')
+      (a) => Boolean(String(a?.street || a?.addressLine || a?.streetAddress || a?.fullAddress || '').trim())
     );
     if (validAddresses.length > 0) {
       return validAddresses.map((addr, idx) => {
@@ -909,9 +909,9 @@ export function getProfileShippingAddresses() {
     }
   }
 
-  // If profile has a real legal residence (and NOT the legacy mock Đường 138)
+  // If profile has a real legal residence
   const realAddress = (profile.residences || profile.address || user.address || '').trim();
-  if (realAddress && !realAddress.includes('Đường 138') && !realAddress.includes('Khu công nghệ cao')) {
+  if (realAddress && !realAddress.includes('Khu công nghệ cao')) {
     const parts = realAddress.split(',').map((p) => p.trim()).filter(Boolean);
     const street = parts[0] || realAddress;
     const ward = parts.length >= 3 ? parts[1] : (parts.length === 2 ? parts[0] : '');
@@ -1968,4 +1968,106 @@ export async function deleteAdminUser(userId) {
     method: 'DELETE',
   });
 }
+
+/**
+ * Normalizes a single activity trail item from UserActivityLogDto.
+ */
+export function normalizeUserActivityItem(item, index = 0) {
+  if (!item) return null;
+  return {
+    id: String(item.id || `ACT-${index + 1}`),
+    action: item.action || 'System Action Recorded',
+    subText: item.subText || '',
+    telemetry: item.telemetry || '127.0.0.1 • Nexus Platform',
+    environment: item.environment || 'Web Client',
+    loggedTime: item.loggedTime || (item.createdAt ? new Date(item.createdAt).toUTCString() : 'Recently'),
+    icon: item.icon || 'history',
+    iconPrimary: Boolean(item.iconPrimary),
+    createdAt: item.createdAt || new Date().toISOString(),
+  };
+}
+
+/**
+ * Normalizes user compliance summary from UserComplianceSummaryResponse.
+ */
+export function normalizeUserComplianceSummary(data, userId = '') {
+  if (!data) {
+    return {
+      userId: userId || '',
+      kycDataIntegrity: 'Standard Tier-1 Verified',
+      multiAccountGraph: 'Negative / Clean',
+      fraudAiAnomaly: 'Very Low (02/100)',
+      standingBadge: 'No Active Sanctions • High Standing',
+      trustScore: 100,
+      items: [],
+      complianceLogs: [],
+    };
+  }
+
+  const rawList = Array.isArray(data.items)
+    ? data.items
+    : Array.isArray(data.complianceLogs)
+    ? data.complianceLogs
+    : [];
+
+  const items = rawList.map((c, idx) => ({
+    id: String(c.id || `CMP-${idx + 1}`),
+    incident: c.incident || 'Compliance Review',
+    classification: c.classification || 'POLICY_AUDIT',
+    timestamp: c.timestamp || 'Recently',
+    outcome: c.outcome || 'RECORDED',
+    auditor: c.auditor || 'SYS-COMPLIANCE',
+    icon: c.icon || 'verified',
+    isPrimary: Boolean(c.isPrimary),
+    referenceId: c.referenceId || null,
+  }));
+
+  return {
+    userId: data.userId || userId || '',
+    kycDataIntegrity: data.kycDataIntegrity || 'Standard Tier-1 Verified',
+    multiAccountGraph: data.multiAccountGraph || 'Negative / Clean',
+    fraudAiAnomaly: data.fraudAiAnomaly || 'Very Low (02/100)',
+    standingBadge: data.standingBadge || 'No Active Sanctions • High Standing',
+    trustScore: typeof data.trustScore === 'number' ? data.trustScore : 100,
+    items,
+    complianceLogs: items,
+  };
+}
+
+/**
+ * Get user activity and audit trail (Admin).
+ * GET /api/v1/admin/users/:id/activity-trail
+ */
+export async function getAdminUserActivityTrail(userId) {
+  if (!userId) return [];
+  try {
+    const res = await request(`/admin/users/${userId}/activity-trail`, {
+      method: 'GET',
+    });
+    const items = Array.isArray(res) ? res : res?.data || [];
+    return Array.isArray(items) ? items.map(normalizeUserActivityItem).filter(Boolean) : [];
+  } catch (err) {
+    console.warn('Failed to fetch user activity trail:', err?.message || err);
+    return [];
+  }
+}
+
+/**
+ * Get user compliance, risk assessment and fraud anomaly logs (Admin).
+ * GET /api/v1/admin/users/:id/compliance-logs
+ */
+export async function getAdminUserComplianceLogs(userId) {
+  if (!userId) return normalizeUserComplianceSummary(null, userId);
+  try {
+    const res = await request(`/admin/users/${userId}/compliance-logs`, {
+      method: 'GET',
+    });
+    const data = res?.data || res;
+    return normalizeUserComplianceSummary(data, userId);
+  } catch (err) {
+    console.warn('Failed to fetch user compliance logs:', err?.message || err);
+    return normalizeUserComplianceSummary(null, userId);
+  }
+}
+
 

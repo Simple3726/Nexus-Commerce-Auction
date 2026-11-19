@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import ClassificationSection from '../../components/admin/tickets/ClassificationSection'
@@ -7,31 +7,57 @@ import DescriptionSection from '../../components/admin/tickets/DescriptionSectio
 import AuditComplianceNotice from '../../components/admin/tickets/AuditComplianceNotice'
 import TicketSidebar from '../../components/admin/tickets/TicketSidebar'
 import { INITIAL_TICKET_STATE } from '../../constants/supportTickets'
-import { createAdminTicket } from '../../api/adminTickets'
+import { createAdminTicket, fetchAdminTickets } from '../../api/adminTickets'
 
 export default function AdminCreateTicketPage({
   initialData = null,
   routingInfo,
   policies,
-  tickets,
+  tickets: initialTicketsProp,
 }) {
   const [formData, setFormData] = useState(() => initialData || INITIAL_TICKET_STATE)
+  const [recentTickets, setRecentTickets] = useState(() =>
+    Array.isArray(initialTicketsProp) ? initialTicketsProp : []
+  )
   const [toastMessage, setToastMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const showToast = (message, type = 'info') => {
+  const showToast = useCallback((message, type = 'info') => {
     setToastMessage({ message, type })
     setTimeout(() => {
       setToastMessage(null)
     }, 4000)
-  }
+  }, [])
+
+  useEffect(() => {
+    if (Array.isArray(initialTicketsProp)) return
+    let isCancelled = false
+    fetchAdminTickets()
+      .then((list) => {
+        if (!isCancelled && Array.isArray(list)) {
+          const mapped = list.slice(0, 5).map((t) => ({
+            id: t.ticketNumber || t.id,
+            status: t.status,
+            title: t.subject,
+            meta: `${t.date} • ${t.assignedTo || 'Chưa phân công'}`,
+          }))
+          setRecentTickets(mapped)
+        }
+      })
+      .catch(() => {
+        // Keep empty list when unreachable
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [initialTicketsProp])
 
   const handleAddAttachment = (attachment) => {
     setFormData((prev) => ({
       ...prev,
       attachments: [...(prev.attachments || []), attachment],
     }))
-    showToast(`File "${attachment.name}" uploaded and hash verified.`, 'success')
+    showToast(`Đã tải lên tệp "${attachment.name}" và xác thực chữ ký.`, 'success')
   }
 
   const handleRemoveAttachment = (id) => {
@@ -39,22 +65,22 @@ export default function AdminCreateTicketPage({
       ...prev,
       attachments: (prev.attachments || []).filter((a) => a.id !== id),
     }))
-    showToast('Attachment removed from ticket draft.', 'info')
+    showToast('Đã gỡ tệp đính kèm khỏi bản nháp phiếu.', 'info')
   }
 
   const handleSaveDraft = () => {
     showToast(
-      'Ticket draft saved locally with cryptographic fingerprint.',
+      'Đã lưu bản nháp phiếu hỗ trợ cục bộ.',
       'success'
     )
   }
 
   const handleCancel = () => {
-    if (window.confirm('Are you sure you want to discard your changes?')) {
+    if (window.confirm('Bạn có chắc chắn muốn hủy bỏ các thay đổi hiện tại không?')) {
       setFormData(INITIAL_TICKET_STATE)
-      showToast('Ticket form reset to default state.', 'info')
+      showToast('Đã đặt lại biểu mẫu phiếu hỗ trợ về mặc định.', 'info')
       if (window.nexusNavigate) {
-        window.nexusNavigate('/admin/users')
+        window.nexusNavigate('/admin/tickets')
       }
     }
   }
@@ -62,30 +88,38 @@ export default function AdminCreateTicketPage({
   const handleSubmit = (e) => {
     e.preventDefault()
     if (!formData.subject.trim()) {
-      showToast('Please provide a ticket subject.', 'error')
+      showToast('Vui lòng nhập tiêu đề cho phiếu hỗ trợ.', 'error')
       return
     }
 
     setIsSubmitting(true)
     createAdminTicket(formData)
       .then((created) => {
+        const createdCode = created?.ticketNumber || created?.id || 'NEW'
         showToast(
-          `Ticket ${created.ticketNumber || '#TCK-10493'} created and assigned to Marcus Kane. Escrow lock registered in audit ledger.`,
+          `Đã tạo phiếu hỗ trợ ${createdCode} thành công và đồng bộ lên hệ thống.`,
           'success'
         )
+        setRecentTickets((prev) => [
+          {
+            id: createdCode,
+            status: created?.status || 'OPEN',
+            title: created?.subject || formData.subject.trim(),
+            meta: `Vừa tạo • ${created?.assignedTo || 'Chưa phân công'}`,
+          },
+          ...prev.slice(0, 4),
+        ])
         setFormData(INITIAL_TICKET_STATE)
       })
       .catch((err) => {
-        console.warn('createAdminTicket API call failed, falling back:', err)
+        console.warn('createAdminTicket API call failed:', err)
         showToast(
-          'Ticket #TCK-10493 created and assigned to Marcus Kane. Escrow lock registered in audit ledger.',
-          'success'
+          err?.message || 'Không thể tạo phiếu hỗ trợ trên máy chủ. Vui lòng thử lại.',
+          'error'
         )
       })
       .finally(() => {
-        setTimeout(() => {
-          setIsSubmitting(false)
-        }, 400)
+        setIsSubmitting(false)
       })
   }
 
@@ -124,11 +158,10 @@ export default function AdminCreateTicketPage({
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
               <div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#222222]">
-                  Create New Support Ticket
+                  Tạo phiếu hỗ trợ mới
                 </h1>
                 <p className="text-sm text-[#434343] mt-1 max-w-3xl leading-relaxed">
-                  Manually log customer inquiries, buyer-seller auction disputes, or
-                  escrow settlement issues with automatic audit trail compliance.
+                  Ghi nhận thủ công các yêu cầu hỗ trợ khách hàng, tranh chấp đấu giá giữa người mua - người bán hoặc sự cố ký quỹ với nhật ký kiểm toán tự động.
                 </p>
               </div>
 
@@ -137,7 +170,7 @@ export default function AdminCreateTicketPage({
                 <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f4f4f0] border border-[#E5E5E0] shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                   <span className="text-xs text-[#434343] font-medium">
-                    Audit Logging: Active (RFC-842)
+                    Nhật ký kiểm toán: Đang bật (RFC-842)
                   </span>
                 </div>
                 <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f4f4f0] border border-[#E5E5E0] shadow-2xs">
@@ -145,7 +178,7 @@ export default function AdminCreateTicketPage({
                     verified_user
                   </span>
                   <span className="text-xs text-[#434343] font-medium">
-                    Escrow Lock Protocol Ready
+                    Giao thức khóa ký quỹ sẵn sàng
                   </span>
                 </div>
               </div>
@@ -220,7 +253,7 @@ export default function AdminCreateTicketPage({
                   className="w-full sm:w-auto px-5 h-11 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#efeeea] text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px]">close</span>
-                  Cancel &amp; Discard
+                  Hủy &amp; Quay lại
                 </button>
 
                 <div className="w-full sm:w-auto flex items-center gap-3 flex-wrap sm:flex-nowrap">
@@ -232,7 +265,7 @@ export default function AdminCreateTicketPage({
                     <span className="material-symbols-outlined text-[18px]">
                       draft
                     </span>
-                    Save Draft
+                    Lưu bản nháp
                   </button>
 
                   <button
@@ -243,7 +276,7 @@ export default function AdminCreateTicketPage({
                     <span className="material-symbols-outlined text-[18px]">
                       {isSubmitting ? 'sync' : 'add_task'}
                     </span>
-                    {isSubmitting ? 'Creating...' : 'Create & Assign Ticket'}
+                    {isSubmitting ? 'Đang tạo...' : 'Tạo & Giao phiếu hỗ trợ'}
                   </button>
                 </div>
               </div>
@@ -251,13 +284,18 @@ export default function AdminCreateTicketPage({
 
             {/* Contextual Sidebar (Col 4) */}
             <TicketSidebar
-              userName={formData.associatedUser?.name || 'Customer'}
+              userName={formData.associatedUser?.name || formData.userSearch || 'Chưa chọn'}
               routingInfo={routingInfo}
               policies={policies}
-              tickets={tickets}
-              onTicketClick={(t) =>
-                showToast(`Viewing historical ticket record ${t.id}`, 'info')
-              }
+              tickets={recentTickets}
+              onTicketClick={(t) => {
+                const code = String(t.id || '').replace(/^#/, '')
+                if (code && window.nexusNavigate) {
+                  window.nexusNavigate(`/admin/tickets/${code}`)
+                } else {
+                  showToast(`Đang xem phiếu ${t.id}`, 'info')
+                }
+              }}
             />
           </div>
         </div>

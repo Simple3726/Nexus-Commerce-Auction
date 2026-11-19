@@ -1,4 +1,23 @@
 import Icon from '../../common/Icon'
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  Select,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from '../../ui'
+
+const SORT_OPTIONS = [
+  { value: 'NEWEST', label: 'Mới nhất' },
+  { value: 'PRICE_DESC', label: 'Giá: Cao đến Thấp' },
+  { value: 'PRICE_ASC', label: 'Giá: Thấp đến Cao' },
+  { value: 'STOCK_DESC', label: 'Tồn kho: Nhiều đến Ít' },
+  { value: 'STOCK_ASC', label: 'Tồn kho: Ít đến Nhiều' },
+  { value: 'BEST_SELLING', label: 'Bán chạy nhất' },
+]
 
 export function ProductsFilterToolbar({
   activeTab,
@@ -18,136 +37,162 @@ export function ProductsFilterToolbar({
       id: 'ACTIVE',
       label: 'Đang bán',
       count: stats.active,
-      badgeColor: 'bg-emerald-100 text-emerald-800',
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-200',
     },
     {
       id: 'AUCTION',
       label: 'Đang đấu giá',
       count: stats.inAuction,
-      badgeColor: 'bg-orange-100 text-[#E46E2E]',
+      badgeClass: 'bg-orange-100 text-[#B84B14] border-orange-200',
     },
     {
       id: 'LOW_STOCK',
       label: 'Sắp hết hàng',
       count: stats.lowStock,
-      badgeColor: 'bg-amber-100 text-amber-800',
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-200',
     },
     {
       id: 'OUT_OF_STOCK',
       label: 'Hết hàng',
       count: stats.outOfStock,
-      badgeColor: 'bg-red-100 text-red-700',
+      badgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
     },
     {
       id: 'DRAFT',
       label: 'Bản nháp',
       count: stats.draft,
-      badgeColor: 'bg-amber-100 text-amber-800',
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-200',
     },
     {
       id: 'INACTIVE',
       label: 'Ngừng bán',
       count: stats.inactive || 0,
-      badgeColor: 'bg-stone-100 text-stone-700',
+      badgeClass: 'bg-stone-100 text-stone-800 border-stone-200',
     },
   ]
 
+  const categoryOptions = categories.map((cat) => ({
+    value: cat,
+    label: cat === 'All Categories' ? 'Tất cả danh mục' : cat,
+  }))
+
   return (
-    <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden">
-      {/* Primary Status Tabs */}
-      <div className="flex items-center overflow-x-auto scrollbar-none border-b border-[#E5E2DA] px-4 pt-2">
-        <div className="flex gap-1 sm:gap-2">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onTabChange(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
-                  isActive
-                    ? 'border-[#E46E2E] text-[#E46E2E]'
-                    : 'border-transparent text-[#737373] hover:text-[#222222] hover:border-[#DDD8CE]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold transition-colors ${
-                    isActive
-                      ? 'bg-[#E46E2E] text-white shadow-xs'
-                      : tab.badgeColor || 'bg-[#F2EFE9] text-[#666666]'
-                  }`}
+    <Card className="bg-white border-[#E5E2DA] rounded-2xl shadow-sm overflow-visible">
+      {/* Primary Status Tabs (shadcn Tabs) */}
+      <div className="border-b border-[#E5E2DA] px-4 py-2.5">
+        <Tabs value={activeTab} onValueChange={onTabChange} className="w-full">
+          <TabsList
+            aria-label="Lọc theo trạng thái sản phẩm"
+            className="bg-transparent border-0 p-0 gap-1 sm:gap-2 overflow-x-auto scrollbar-none"
+          >
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id
+              return (
+                <TabsTrigger
+                  key={tab.id}
+                  value={tab.id}
+                  className="text-xs sm:text-sm font-semibold gap-2"
                 >
-                  {tab.count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+                  <span>{tab.label}</span>
+                  <Badge
+                    variant={isActive ? 'default' : 'secondary'}
+                    className={
+                      isActive
+                        ? 'bg-[#E46E2E] text-white border-transparent text-[11px] px-2 py-0'
+                        : `${tab.badgeClass || 'bg-[#FAF9F5] border-[#E5E2DA] text-[#52525B]'} text-[11px] px-2 py-0`
+                    }
+                  >
+                    {tab.count}
+                  </Badge>
+                </TabsTrigger>
+              )
+            })}
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* Filter and Search Bar Controls */}
-      <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#FCFBF8]">
+      <div
+        role="search"
+        aria-label="Tìm kiếm và lọc sản phẩm"
+        className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#FCFBF8] rounded-b-2xl"
+      >
         {/* Search Input Box */}
         <div className="relative flex-1 max-w-md">
+          <label htmlFor="seller-product-search" className="sr-only">
+            Tìm kiếm sản phẩm theo tên hoặc mã SKU
+          </label>
           <Icon
             name="search"
-            className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#888888]"
+            aria-hidden="true"
+            className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[#52525B] pointer-events-none"
           />
-          <input
-            type="text"
+          <Input
+            id="seller-product-search"
+            type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm kiếm theo tên sản phẩm, mã SKU..."
-            className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#222222] placeholder:text-[#999999] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
+            className="pl-9 pr-9 text-xs sm:text-sm bg-white border-[#E5E2DA] text-[#222222] placeholder:text-[#71717A]"
           />
           {searchQuery && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => onSearchChange('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#999999] hover:text-[#444444] p-1 cursor-pointer"
+              aria-label="Xóa tìm kiếm"
+              title="Xóa tìm kiếm"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#52525B] hover:text-[#1A1A1A]"
             >
-              <Icon name="close" className="size-3.5" />
-            </button>
+              <Icon name="close" className="size-4" aria-hidden="true" />
+            </Button>
           )}
         </div>
 
-        {/* Dropdowns Row: Category & Sort */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Category Dropdown */}
-          <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-            <span className="font-medium hidden sm:inline">Danh mục:</span>
-            <select
-              value={selectedCategory}
-              onChange={(e) => onCategoryChange(e.target.value)}
-              className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
+        {/* Dropdowns Row: Category & Sort (Project Select Component) */}
+        <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 min-w-[210px]">
+            <label
+              htmlFor="seller-product-category"
+              className="text-xs text-[#52525B] font-medium whitespace-nowrap hidden sm:inline"
             >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat === 'All Categories' ? 'Tất cả danh mục' : cat}
-                </option>
-              ))}
-            </select>
+              Danh mục:
+            </label>
+            <Select
+              id="seller-product-category"
+              ariaLabel="Lọc theo danh mục sản phẩm"
+              value={selectedCategory}
+              onValueChange={onCategoryChange}
+              options={categoryOptions}
+              searchable={categoryOptions.length >= 10}
+              size="sm"
+              className="flex-1"
+              triggerClassName="bg-white border-[#E5E2DA]"
+            />
           </div>
 
-          {/* Sort By Dropdown */}
-          <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-            <span className="font-medium hidden sm:inline">Sắp xếp:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => onSortChange(e.target.value)}
-              className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
+          <div className="flex items-center gap-2 min-w-[220px]">
+            <label
+              htmlFor="seller-product-sort"
+              className="text-xs text-[#52525B] font-medium whitespace-nowrap hidden sm:inline"
             >
-              <option value="NEWEST">Mới nhất</option>
-              <option value="PRICE_DESC">Giá: Cao đến Thấp</option>
-              <option value="PRICE_ASC">Giá: Thấp đến Cao</option>
-              <option value="STOCK_DESC">Tồn kho: Nhiều đến Ít</option>
-              <option value="STOCK_ASC">Tồn kho: Ít đến Nhiều</option>
-              <option value="BEST_SELLING">Bán chạy nhất</option>
-            </select>
+              Sắp xếp:
+            </label>
+            <Select
+              id="seller-product-sort"
+              ariaLabel="Sắp xếp danh sách sản phẩm"
+              value={sortBy}
+              onValueChange={onSortChange}
+              options={SORT_OPTIONS}
+              searchable={false}
+              size="sm"
+              className="flex-1"
+              triggerClassName="bg-white border-[#E5E2DA]"
+            />
           </div>
         </div>
       </div>
-    </div>
+    </Card>
   )
 }

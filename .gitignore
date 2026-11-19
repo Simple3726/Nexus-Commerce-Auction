@@ -23,6 +23,7 @@
 **/.env.*
 **/.env.properties
 !**/.env.example
+k8s/02-secret.yaml
 
 # Package Manager locks / logs
 npm-debug.log*

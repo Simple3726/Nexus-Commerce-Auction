@@ -1,5 +1,86 @@
+import { useCallback, useEffect, useState } from 'react'
+import { getAuctionBids } from '../../../api/auction'
+import { useAuctionSocket } from '../../../hooks/useAuctionSocket'
+import { formatVND } from '../../../utils/currency'
+
 export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
+  const [liveBids, setLiveBids] = useState([])
+  const [livePrice, setLivePrice] = useState(null)
+  const [liveBidCount, setLiveBidCount] = useState(null)
+
+  useEffect(() => {
+    if (!isOpen || !auction?.id) return undefined
+    let cancelled = false
+
+    const loadBids = async () => {
+      setLiveBids(Array.isArray(auction.bidHistory) ? auction.bidHistory : [])
+      setLivePrice(null)
+      setLiveBidCount(null)
+
+      try {
+        const bids = await getAuctionBids(auction.id, { sort: 'TIME_DESC', size: 20 })
+        if (!cancelled && Array.isArray(bids)) {
+          setLiveBids(
+            bids.map((b) => ({
+              id: b.id,
+              bidder: b.bidderName,
+              amount: formatVND(b.amount),
+              time: b.timestamp,
+              verified: Boolean(b.isWinning),
+            }))
+          )
+        }
+      } catch {
+        // Fallback to auction.bidHistory passed in props
+      }
+    }
+
+    queueMicrotask(() => {
+      if (!cancelled) loadBids()
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isOpen, auction?.id, auction?.bidHistory])
+
+  const handleSocketUpdate = useCallback((update) => {
+    if (!update || typeof update !== 'object') return
+    const nextPrice = Number(update.current_price ?? update.currentPrice)
+    const nextCount = Number(update.bid_count ?? update.bidCount)
+    if (Number.isFinite(nextPrice)) setLivePrice(formatVND(nextPrice))
+    if (Number.isFinite(nextCount)) setLiveBidCount(nextCount)
+
+    const latest = update.latest_bid ?? update.latestBid
+    if (latest && typeof latest === 'object') {
+      const nextEntry = {
+        id: latest.id || `ws-${Date.now()}`,
+        bidder: latest.masked_bidder_name ?? latest.maskedBidderName ?? 'Ẩn danh',
+        amount: formatVND(Number(latest.amount ?? 0)),
+        time: latest.placed_at
+          ? new Date(latest.placed_at).toLocaleTimeString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            })
+          : 'Vừa xong',
+        verified: true,
+      }
+      setLiveBids((prev) => [nextEntry, ...prev.filter((b) => b.id !== nextEntry.id)])
+    }
+  }, [])
+
+  const { connected: wsConnected } = useAuctionSocket({
+    auctionId: auction?.id,
+    enabled: isOpen && Boolean(auction?.id),
+    onUpdate: handleSocketUpdate,
+  })
+
   if (!isOpen || !auction) return null
+
+  const displayedBids = liveBids.length > 0 ? liveBids : auction.bidHistory || []
+  const displayedPrice = livePrice ?? auction.currentBidFormatted
+  const displayedBidCount = liveBidCount ?? auction.bidCount ?? 0
 
   return (
     <div
@@ -47,13 +128,13 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
                 <div>
                   <span className="text-[#434343] text-[11px]">Giá cao nhất hiện tại:</span>{' '}
                   <strong className="text-emerald-700 font-mono font-bold">
-                    {auction.currentBidFormatted}
+                    {displayedPrice}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[#434343] text-[11px]">Tổng lượt trả giá:</span>{' '}
                   <strong className="text-[#222222] font-mono">
-                    {auction.bidCount || 0}
+                    {displayedBidCount}
                   </strong>
                 </div>
               </div>
@@ -66,11 +147,11 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
                 timelapse
               </span>
               <span>
-                Bảo vệ chống săn phút chót: <strong>Tự động gia hạn cuốn chiếu 2 phút</strong>
+                Bảo vệ chống săn phút chót: <strong>Tự động gia hạn 5 phút trong 30 giây cuối (tối đa 2 lần)</strong>
               </span>
             </div>
             <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-amber-300 text-amber-800">
-              RFC-AUC-402
+              {wsConnected ? 'WS LIVE' : 'SYNC'}
             </span>
           </div>
 
@@ -79,8 +160,8 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
               Luồng tín hiệu trả giá gần nhất (WebSocket)
             </span>
             <div className="border border-[#E5E5E0] rounded-xl overflow-hidden divide-y divide-[#E5E5E0] max-h-48 overflow-y-auto">
-              {(auction.bidHistory && auction.bidHistory.length > 0 ? (
-                auction.bidHistory.map((bid) => (
+              {(displayedBids.length > 0 ? (
+                displayedBids.map((bid) => (
                   <div
                     key={bid.id}
                     className="flex items-center justify-between p-2.5 hover:bg-[#FAF9F5] text-xs"

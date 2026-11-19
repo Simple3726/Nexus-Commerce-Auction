@@ -885,6 +885,57 @@ class CheckoutApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("confirmShipping applies FREE_SHIPPING coupon with zero value up to shippingFee")
+    void confirmShipping_withFreeShippingCoupon_appliesFullShippingDiscount() {
+        Checkout checkout = createCheckoutWithItem(CheckoutStatus.STARTED, Instant.now().plus(15, ChronoUnit.MINUTES));
+        UUID checkoutId = checkout.getCheckoutId();
+        ShippingAddressDto addressDto = createShippingAddressDto();
+
+        GetShippingOptionsRequest optionsRequest = new GetShippingOptionsRequest(addressDto);
+        CarrierShippingQuote standardQuote = CarrierShippingQuote.builder()
+                .quoteId("QUOTE-GHN-001")
+                .carrierCode("GHN")
+                .carrierName("Giao Hàng Nhanh")
+                .serviceTypeCode("STANDARD")
+                .serviceTypeName("Standard Delivery")
+                .carrierCost(BigDecimal.valueOf(25000))
+                .estimatedDeliveryDays(3)
+                .estimatedDeliveryAt(Instant.now().plus(3, ChronoUnit.DAYS))
+                .build();
+
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.getShippingQuotes(eq("WH_001"), any(), any())).thenReturn(List.of(standardQuote));
+        when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.getShippingOptions(buyerId, checkoutId, optionsRequest);
+
+        CouponJpaEntity coupon = CouponJpaEntity.builder()
+                .couponId(UUID.randomUUID())
+                .code("FREESHIP_FULL")
+                .name("Free 100% Shipping")
+                .discountType("FREE_SHIPPING")
+                .discountValue(BigDecimal.ZERO)
+                .minSpend(BigDecimal.valueOf(50000))
+                .status("ACTIVE")
+                .build();
+
+        when(couponJpaRepository.findByCodeIgnoreCase("FREESHIP_FULL")).thenReturn(Optional.of(coupon));
+
+        ConfirmShippingRequest confirmRequest = new ConfirmShippingRequest(
+                "QUOTE-GHN-001", "GHN", "STANDARD", addressDto, "FREESHIP_FULL"
+        );
+
+        CheckoutResponse response = service.confirmShipping(buyerId, checkoutId, confirmRequest);
+
+        assertThat(response).isNotNull();
+        assertThat(response.status()).isEqualTo(CheckoutStatus.CONFIRMED);
+        assertThat(response.shippingFee()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        assertThat(response.discountAmount()).isEqualByComparingTo(BigDecimal.valueOf(25000));
+        // subtotal (100000) + shippingFee (25000) - discount (25000) = 100000
+        assertThat(response.totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(100000));
+    }
+
+    @Test
     @DisplayName("confirmShipping throws COUPON_MIN_SPEND_NOT_MET when subtotal is below coupon minSpend")
     void confirmShipping_couponMinSpendNotMet_throwsCouponMinSpendNotMet() {
         Checkout checkout = createCheckoutWithItem(CheckoutStatus.STARTED, Instant.now().plus(15, ChronoUnit.MINUTES));
@@ -926,6 +977,204 @@ class CheckoutApplicationServiceTest {
         );
 
         assertThatThrownBy(() -> service.confirmShipping(buyerId, checkoutId, confirmRequest))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET);
+    }
+
+    @Test
+    @DisplayName("initializeCheckout with selected cartItemIds includes ONLY selected items and selected subtotal")
+    void initializeCheckout_selectiveCartItemIds_includesOnlySelectedItems() {
+        UUID productId2 = UUID.randomUUID();
+        UUID skuId2 = UUID.randomUUID();
+        CartItem itemA = createCartItem(productId1, skuId1, 2, BigDecimal.valueOf(100000));
+        CartItem itemB = createCartItem(productId2, skuId2, 3, BigDecimal.valueOf(300000));
+        Cart cart = createActiveCart(List.of(itemA, itemB));
+
+        when(cartRepositoryPort.findActiveByUserIdWithLock(buyerId)).thenReturn(Optional.of(cart));
+        when(checkoutRepositoryPort.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findOpenByCartId(cartId)).thenReturn(Optional.empty());
+        when(catalogClientPort.getVariantDetailsById(productId1, skuId1)).thenReturn(Optional.of(
+                new CatalogVariantDetails(productId1, skuId1, sellerId, "SKU-A", BigDecimal.valueOf(100000), "VND", "ACTIVE", "ACTIVE")
+        ));
+        when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InitializeCheckoutRequest request = new InitializeCheckoutRequest(
+                null, "idemp-selective-a", List.of(itemA.getCartItemId()), true
+        );
+        CheckoutResponse response = service.initializeCheckout(buyerId, request);
+
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().get(0).productId()).isEqualTo(productId1);
+        assertThat(response.subtotal()).isEqualByComparingTo(BigDecimal.valueOf(200000));
+        assertThat(response.totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(200000));
+    }
+
+    @Test
+    @DisplayName("initializeCheckout rejects empty selection or selective=true without cartItemIds (no fallback to full cart)")
+    void initializeCheckout_emptySelection_throwsNoItemsSelected() {
+        CartItem itemA = createCartItem(productId1, skuId1, 1, BigDecimal.valueOf(100000));
+        Cart cart = createActiveCart(List.of(itemA));
+        when(cartRepositoryPort.findActiveByUserIdWithLock(buyerId)).thenReturn(Optional.of(cart));
+
+        assertThatThrownBy(() -> service.initializeCheckout(
+                buyerId, new InitializeCheckoutRequest(null, "k1", List.of(), true)
+        ))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.NO_ITEMS_SELECTED);
+
+        assertThatThrownBy(() -> service.initializeCheckout(
+                buyerId, new InitializeCheckoutRequest(null, "k2", null, true)
+        ))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.NO_ITEMS_SELECTED);
+    }
+
+    @Test
+    @DisplayName("initializeCheckout rejects duplicate or foreign/non-existent cartItemIds")
+    void initializeCheckout_duplicateOrMissingCartItemIds_throwsException() {
+        CartItem itemA = createCartItem(productId1, skuId1, 1, BigDecimal.valueOf(100000));
+        Cart cart = createActiveCart(List.of(itemA));
+        when(cartRepositoryPort.findActiveByUserIdWithLock(buyerId)).thenReturn(Optional.of(cart));
+
+        assertThatThrownBy(() -> service.initializeCheckout(
+                buyerId, new InitializeCheckoutRequest(null, "k-dup", List.of(itemA.getCartItemId(), itemA.getCartItemId()), true)
+        ))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.COM_INVALID_REQUEST);
+
+        assertThatThrownBy(() -> service.initializeCheckout(
+                buyerId, new InitializeCheckoutRequest(null, "k-foreign", List.of(UUID.randomUUID()), true)
+        ))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CART_ITEM_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("initializeCheckout expires previous open checkout when selected cart items change")
+    void initializeCheckout_changedSelection_expiresPreviousOpenSession() {
+        UUID productId2 = UUID.randomUUID();
+        UUID skuId2 = UUID.randomUUID();
+        CartItem itemA = createCartItem(productId1, skuId1, 1, BigDecimal.valueOf(100000));
+        CartItem itemB = createCartItem(productId2, skuId2, 1, BigDecimal.valueOf(250000));
+        Cart cart = createActiveCart(List.of(itemA, itemB));
+
+        Checkout openCheckoutForA = Checkout.createNew(cartId, buyerId, "old-key", Instant.now().plusSeconds(900));
+        openCheckoutForA.addItem(CheckoutItem.create(
+                openCheckoutForA.getCheckoutId(), productId1, skuId1, sellerId,
+                "Product A", "SKU-A", "Default", 1, BigDecimal.valueOf(100000)
+        ));
+
+        when(cartRepositoryPort.findActiveByUserIdWithLock(buyerId)).thenReturn(Optional.of(cart));
+        when(checkoutRepositoryPort.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findOpenByCartId(cartId)).thenReturn(Optional.of(openCheckoutForA));
+        when(catalogClientPort.getVariantDetailsById(productId2, skuId2)).thenReturn(Optional.of(
+                new CatalogVariantDetails(productId2, skuId2, sellerId, "SKU-B", BigDecimal.valueOf(250000), "VND", "ACTIVE", "ACTIVE")
+        ));
+        when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CheckoutResponse response = service.initializeCheckout(
+                buyerId, new InitializeCheckoutRequest(null, "new-key-b", List.of(itemB.getCartItemId()), true)
+        );
+
+        assertThat(openCheckoutForA.getStatus()).isEqualTo(CheckoutStatus.EXPIRED);
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().get(0).productId()).isEqualTo(productId2);
+        assertThat(response.subtotal()).isEqualByComparingTo(BigDecimal.valueOf(250000));
+    }
+
+    @Test
+    @DisplayName("initializeCheckout expires open session when same item unit price changed in cart")
+    void initializeCheckout_openCheckoutSameIdsButPriceChanged_expiresAndRefreshes() {
+        CartItem cartItem = createCartItem(productId1, skuId1, 2, BigDecimal.valueOf(120000));
+        Cart cart = createActiveCart(List.of(cartItem));
+
+        Checkout openCheckout = Checkout.createNew(cartId, buyerId, "old-price-key", Instant.now().plusSeconds(900));
+        openCheckout.addItem(CheckoutItem.create(
+                openCheckout.getCheckoutId(), productId1, skuId1, sellerId,
+                "Product A", "SKU-A", "Default", 2, BigDecimal.valueOf(100000)
+        ));
+
+        when(cartRepositoryPort.findActiveByUserIdWithLock(buyerId)).thenReturn(Optional.of(cart));
+        when(checkoutRepositoryPort.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findOpenByCartId(cartId)).thenReturn(Optional.of(openCheckout));
+        when(catalogClientPort.getVariantDetailsById(productId1, skuId1)).thenReturn(Optional.of(
+                new CatalogVariantDetails(productId1, skuId1, sellerId, "SKU-A", BigDecimal.valueOf(120000), "VND", "ACTIVE", "ACTIVE")
+        ));
+        when(checkoutRepositoryPort.saveAndFlush(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CheckoutResponse response = service.initializeCheckout(
+                buyerId, new InitializeCheckoutRequest(null, "new-price-key", List.of(cartItem.getCartItemId()), true)
+        );
+
+        assertThat(openCheckout.getStatus()).isEqualTo(CheckoutStatus.EXPIRED);
+        assertThat(response.subtotal()).isEqualByComparingTo(BigDecimal.valueOf(240000));
+    }
+
+    @Test
+    @DisplayName("multi-seller selective checkout with 2 SKUs of same product quotes & validates coupon strictly on selected SKU")
+    @SuppressWarnings("unchecked")
+    void selectiveCheckout_multiSellerAndMultiSku_calculatesQuotesAndCouponFromSelectedOnly() {
+        UUID skuId2SameProduct = UUID.randomUUID();
+        UUID sellerBProduct = UUID.randomUUID();
+        UUID sellerBSku = UUID.randomUUID();
+        UUID sellerB = UUID.randomUUID();
+
+        CartItem sku1SellerA = createCartItem(productId1, skuId1, 1, BigDecimal.valueOf(150000));
+        CartItem sku2SellerA = createCartItem(productId1, skuId2SameProduct, 1, BigDecimal.valueOf(200000));
+        CartItem itemSellerB = new CartItem(
+                UUID.randomUUID(), cartId, sellerBProduct, sellerBSku, sellerB,
+                1, BigDecimal.valueOf(400000), BigDecimal.valueOf(400000), Instant.now(), Instant.now()
+        );
+        Cart cart = createActiveCart(List.of(sku1SellerA, sku2SellerA, itemSellerB));
+
+        when(cartRepositoryPort.findActiveByUserIdWithLock(buyerId)).thenReturn(Optional.of(cart));
+        when(checkoutRepositoryPort.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findOpenByCartId(cartId)).thenReturn(Optional.empty());
+        when(catalogClientPort.getVariantDetailsById(productId1, skuId1)).thenReturn(Optional.of(
+                new CatalogVariantDetails(productId1, skuId1, sellerId, "SKU-A1", BigDecimal.valueOf(150000), "VND", "ACTIVE", "ACTIVE")
+        ));
+        when(checkoutRepositoryPort.save(any(Checkout.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CheckoutResponse initRes = service.initializeCheckout(
+                buyerId, new InitializeCheckoutRequest(null, "multi-seller-key", List.of(sku1SellerA.getCartItemId()), true)
+        );
+        assertThat(initRes.items()).hasSize(1);
+        assertThat(initRes.items().get(0).skuId()).isEqualTo(skuId1);
+        assertThat(initRes.subtotal()).isEqualByComparingTo(BigDecimal.valueOf(150000));
+
+        Checkout persistedCheckout = Checkout.createNew(cartId, buyerId, "multi-seller-key", Instant.now().plusSeconds(900));
+        persistedCheckout.setCheckoutId(initRes.checkoutId());
+        persistedCheckout.addItem(CheckoutItem.create(
+                initRes.checkoutId(), productId1, skuId1, sellerId,
+                "Product A", "SKU-A1", "Red", 1, BigDecimal.valueOf(150000)
+        ));
+        persistedCheckout.recalculateTotals();
+
+        ShippingAddressDto addr = ShippingAddressDto.builder()
+                .fullName("Buyer").phone("0901234567").street("123 Le Loi").district("Q1").city("HCMC").build();
+        when(checkoutRepositoryPort.findByIdWithLock(initRes.checkoutId())).thenReturn(Optional.of(persistedCheckout));
+        when(fulfillmentClientPort.getShippingQuotes(any(), any(), any())).thenReturn(List.of(
+                CarrierShippingQuote.builder().quoteId("Q1").carrierCode("GHN").carrierName("GHN")
+                        .serviceTypeCode("STANDARD").serviceTypeName("Standard").carrierCost(BigDecimal.valueOf(25000)).build()
+        ));
+
+        service.getShippingOptions(buyerId, initRes.checkoutId(), new GetShippingOptionsRequest(addr));
+
+        ArgumentCaptor<List<CheckoutItem>> quotedItemsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(fulfillmentClientPort).getShippingQuotes(any(), any(), quotedItemsCaptor.capture());
+        assertThat(quotedItemsCaptor.getValue()).hasSize(1);
+        assertThat(quotedItemsCaptor.getValue().get(0).getSkuId()).isEqualTo(skuId1);
+
+        CouponJpaEntity coupon = CouponJpaEntity.builder()
+                .couponId(UUID.randomUUID()).code("SAVE300K").name("Min 300k")
+                .discountType("FIXED").discountValue(BigDecimal.valueOf(30000))
+                .minSpend(BigDecimal.valueOf(300000)).status("ACTIVE").build();
+        when(couponJpaRepository.findByCodeIgnoreCase("SAVE300K")).thenReturn(Optional.of(coupon));
+
+        assertThatThrownBy(() -> service.confirmShipping(
+                buyerId, initRes.checkoutId(), new ConfirmShippingRequest("Q1", "GHN", "STANDARD", addr, "SAVE300K")
+        ))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET);
     }

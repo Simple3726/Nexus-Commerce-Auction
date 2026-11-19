@@ -33,6 +33,12 @@ public class OrderItemJpaEntity {
     @Column(name = "seller_id", nullable = false)
     private UUID sellerId;
 
+    @Column(name = "category_id")
+    private UUID categoryId;
+
+    @Column(name = "category_name", length = 255)
+    private String categoryName;
+
     @Column(name = "product_name", length = 255, nullable = false)
     private String productName;
 

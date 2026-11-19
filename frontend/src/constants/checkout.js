@@ -1,25 +1,10 @@
 /**
- * Cấu hình phương thức vận chuyển mặc định & tài khoản nhận thanh toán VietQR ký quỹ của Sàn NEXUS
+ * Cấu hình tài khoản nhận thanh toán VietQR ký quỹ của Sàn NEXUS.
+ * Biểu phí và phương thức vận chuyển được lấy trực tiếp từ Backend API (Commerce & Fulfillment Service),
+ * không lưu mock data hay phương thức vận chuyển cố định tại Frontend.
  */
 
-export const DELIVERY_OPTIONS = [
-  {
-    id: 'standard',
-    name: 'Giao hàng tiêu chuẩn có bảo hiểm',
-    estimate: '3–5 ngày làm việc',
-    price: 25000,
-    carrier: 'Giao Hàng Nhanh (GHN Express)',
-    description: 'Xuất kho Trung tâm Nexus (WH_001) với niêm phong bảo hiểm & bảo vệ ký quỹ (Escrow) 100%.',
-  },
-  {
-    id: 'express',
-    name: 'Giao hàng hỏa tốc ưu tiên',
-    estimate: '1–2 ngày làm việc',
-    price: 65000,
-    carrier: 'Giao Hàng Nhanh (GHN Express)',
-    description: 'Vận chuyển nhanh GHN ưu tiên từ Kho Trung Tâm Nexus tới tận tay người nhận.',
-  },
-]
+export const DELIVERY_OPTIONS = [];
 
 export const ESCROW_BANK_CONFIG = {
   bankName: 'Techcombank',

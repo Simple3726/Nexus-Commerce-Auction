@@ -1,7 +1,21 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import AdminTicketDetailPage from './AdminTicketDetailPage'
+import * as adminTicketsApi from '../../api/adminTickets'
+import * as authUtils from '../../utils/auth'
+
+vi.mock('../../api/adminTickets', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    fetchAdminTicketById: vi.fn(),
+    assignAdminTicket: vi.fn(),
+    updateAdminTicketStatus: vi.fn(),
+    replyToAdminTicket: vi.fn(),
+  }
+})
+
 const MOCK_TICKET_DETAIL = {
   id: '#TCK-9428',
   rawId: 'TCK-9428',
@@ -23,23 +37,21 @@ const MOCK_TICKET_DETAIL = {
     initials: 'SJ',
   },
   queueRouting: 'Payment & Escrow Operations',
-  tags: ['#escrow-hold', '#3ds-timeout', '#vip-collector', '#lot-409'],
+  tags: ['#escrow-hold', '#3ds-timeout', '#vip-collector'],
 
   timelineMessages: [
     {
       id: 'msg-1',
       type: 'customer',
       author: {
-        name: 'Jonathan Vance',
+        name: 'Minh Tuấn',
         role: 'COLLECTOR VIP',
         id: '#USR-84920',
         clientSince: 'Client since May 2021',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
       },
       timeAgo: '8 minutes ago',
       content: [
-        'Hello Support, I was attempting to complete payment for Auction Lot #409 (Leica M3 Rangefinder) for $4,850.00. The 3D Secure verification modal froze at 99%, but my banking app immediately debited the funds ($4,850.00).',
-        'However, the NEXUS checkout screen shows "Payment Failed - Session Expired" and the lot is still listed as awaiting payment. Can you please check the escrow transaction log and confirm my payment so the seller doesn\'t cancel the win? Screenshot attached.',
+        'Hello Support, I was attempting to complete payment for Order #TX-994182.',
       ],
       attachment: {
         name: 'checkout_error_3ds_timeout.png',
@@ -51,7 +63,7 @@ const MOCK_TICKET_DETAIL = {
       id: 'msg-2',
       type: 'system',
       title: 'System Audit Event:',
-      text: 'Escrow Webhook received with status PENDING_CONFIRMATION from Stripe at 14:23:05 UTC. Auth ID: auth_3ds_881920',
+      text: 'Escrow Webhook received with status PENDING_CONFIRMATION.',
       timeAgo: '6m ago',
     },
     {
@@ -63,7 +75,7 @@ const MOCK_TICKET_DETAIL = {
         initials: 'SJ',
       },
       badge: 'Staff Only Note',
-      text: 'Checked Stripe dashboard. Funds are indeed pre-authorized in escrow holding account vault_escrow_882. Payment intent pi_3N4x99 needs manual capture or re-sync webhook to mark the order as funded. Pinging @DavidNguyen from Escrow Engineering to flush the lock.',
+      text: 'Checked Stripe dashboard.',
       timeAgo: 'Logged 5m ago',
     },
     {
@@ -73,14 +85,11 @@ const MOCK_TICKET_DETAIL = {
         name: 'Elena Rostova',
         role: 'Tier 1 Support Agent',
         desk: 'NEXUS Escrow Desk',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
       },
       statusText: 'Delivered',
       timeAgo: '2 minutes ago',
       content: [
-        'Hello Mr. Vance, thank you for reaching out promptly.',
-        'We have located your transaction in our escrow holding vault ($4,850.00 is safely bonded and protected). Our engineering team is currently synchronizing the 3D Secure receipt with Auction Lot #409. Your winning bid is 100% secured and the seller has been notified not to release or cancel the lot.',
-        'We will update you with the finalized Order ID and escrow release receipt within 15 minutes.',
+        'Hello, thank you for reaching out promptly.',
       ],
     },
   ],
@@ -88,36 +97,33 @@ const MOCK_TICKET_DETAIL = {
   quickTemplates: [
     {
       id: 'macro-1',
-      label: 'VIP Payment Assurance (Applied)',
-      text: "Hi Jonathan, Escrow Engineering has manually settled transaction auth_3ds_881920. Lot #409 is now officially marked as 'Paid & Escrow Verified'. You will receive the shipping authorization notice shortly.",
+      label: 'VIP Payment Assurance',
+      text: 'Payment settled and verified.',
     },
   ],
 
   customer360: {
-    name: 'Jonathan Vance',
-    email: 'j.vance@vancetech.io',
-    phone: '+1 (555) 234-8901',
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'Minh Tuấn',
+    email: 'tuan.minh@example.com',
+    phone: '0901234567',
     tier: 'VIP TIER',
     trustScore: 98,
     kycLevel: 'KYC Level 2 Complete • Bonded Identity',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
     stats: [
       { label: 'Lifetime Spent', value: '$148,500.00' },
       { label: 'Completed Orders', value: '42 Lots' },
-      { label: 'Won Auctions', value: '18 Successful' },
-      { label: 'Open Disputes', value: '1 (This Ticket)' },
     ],
   },
 
   lotContext: {
-    lotNumber: 'Lot #409',
-    itemTitle: 'Leica M3 Rangefinder (1956)',
-    itemMeta: 'Single Stroke • Serial #821092',
+    lotNumber: '#TX-994182',
+    itemTitle: 'Order #TX-994182',
+    itemMeta: 'Single Stroke',
     price: '$4,850.00 USD',
     escrowStatus: 'Bonded in Vault',
     sellerEntity: 'Vintage Vault Ltd',
-    merchantStatus: 'Merchant VIP (#USR-2018)',
-    image: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=600&q=80',
+    merchantStatus: 'Merchant VIP',
   },
 
   slaPerformance: {
@@ -125,25 +131,54 @@ const MOCK_TICKET_DETAIL = {
     milestones: [
       {
         label: 'First Response SLA',
-        sub: 'Met in 4m 12s (Target: ≤ 15m)',
+        sub: 'Met in 4m 12s',
         icon: 'check_circle',
         color: 'text-emerald-600',
-      },
-      {
-        label: 'Next Resolution SLA',
-        sub: '1h 45m remaining (Target: ≤ 2h 00m)',
-        icon: 'timelapse',
-        color: 'text-[#E46E2E]',
       },
     ],
   },
 }
 
 describe('AdminTicketDetailPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(authUtils, 'getAuthUser').mockReturnValue({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'System Admin',
+      role: 'ADMIN',
+      email: 'admin@nexus.com',
+    })
+  })
+
+  it('fetches ticket detail from GET /api/v1/admin/tickets/{id} when ticketId is given without initialTicket', async () => {
+    adminTicketsApi.fetchAdminTicketById.mockResolvedValueOnce(
+      adminTicketsApi.normalizeTicketDetail({
+        ticketNumber: 'TCK-3301',
+        subject: 'Yêu cầu đối soát đơn hàng thực tế',
+        priority: 'HIGH',
+        status: 'OPEN',
+        category: 'DISPUTE_ESCROW',
+        assignedTo: 'Unassigned',
+        referenceCode: '#ORD-7788',
+        user: { name: 'Trần Văn Khách', email: 'khach@nexus.vn', role: 'BUYER' },
+        description: 'Tôi cần kiểm tra hoàn tiền cho đơn hàng #ORD-7788.',
+      })
+    )
+
+    render(<AdminTicketDetailPage ticketId="TCK-3301" />)
+
+    await waitFor(() => {
+      expect(adminTicketsApi.fetchAdminTicketById).toHaveBeenCalledWith('TCK-3301')
+    })
+
+    expect(await screen.findByText(/#TCK-3301: Yêu cầu đối soát đơn hàng thực tế/i)).toBeInTheDocument()
+    expect(screen.getAllByText('Trần Văn Khách').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('#ORD-7788').length).toBeGreaterThanOrEqual(1)
+  })
+
   it('renders ticket header, SLA widget, conversation timeline, and context cards', () => {
     render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
-    // Header & Title
     expect(screen.getAllByText(/#TCK-9428/i).length).toBeGreaterThan(0)
     expect(
       screen.getByRole('heading', {
@@ -151,69 +186,103 @@ describe('AdminTicketDetailPage', () => {
       })
     ).toBeInTheDocument()
 
-    // Action buttons
-    expect(screen.getByRole('button', { name: /Assign to Me/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Escalate Tier 2/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Mark as Resolved/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Tiếp nhận xử lý/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Chuyển cấp xử lý/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Đánh dấu hoàn tất/i })).toBeInTheDocument()
 
-    // SLA Meter
     expect(screen.getByText('82%')).toBeInTheDocument()
-    expect(screen.getByText('Tier-1 Escalation SLA')).toBeInTheDocument()
-    expect(screen.getByText('Critical Window Active')).toBeInTheDocument()
-
-    // Messages
-    expect(screen.getByText('COLLECTOR VIP')).toBeInTheDocument()
+    expect(screen.getByText('Thành viên VIP')).toBeInTheDocument()
     expect(screen.getByText(/checkout_error_3ds_timeout\.png/i)).toBeInTheDocument()
-    expect(screen.getByText(/System Audit Event:/i)).toBeInTheDocument()
-    expect(screen.getByText('Staff Only Note')).toBeInTheDocument()
-    expect(screen.getByText('Delivered')).toBeInTheDocument()
+    expect(screen.getAllByText('Ghi chú nội bộ').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Đã gửi')).toBeInTheDocument()
 
-    // Right Column Context Cards
-    expect(screen.getByText('Ticket Properties')).toBeInTheDocument()
-    expect(screen.getByText('Customer 360')).toBeInTheDocument()
-    expect(screen.getByText('Escrow & Lot Context')).toBeInTheDocument()
-    expect(screen.getByText('Leica M3 Rangefinder (1956)')).toBeInTheDocument()
-    expect(screen.getByText('SLA Performance')).toBeInTheDocument()
+    expect(screen.getByText('Thuộc tính phiếu hỗ trợ')).toBeInTheDocument()
+    expect(screen.getByText('Hồ sơ khách hàng 360')).toBeInTheDocument()
+    expect(screen.getByText('Thông tin giao dịch & Ký quỹ')).toBeInTheDocument()
+    expect(screen.getByText('Hiệu suất cam kết SLA')).toBeInTheDocument()
   })
 
-  it('switches between Public Reply and Internal Note mode', async () => {
+  it('switches between Public Reply and Internal Note and submits reply to POST /admin/tickets/{id}/reply', async () => {
     const user = userEvent.setup()
+    adminTicketsApi.replyToAdminTicket.mockResolvedValueOnce({
+      ...MOCK_TICKET_DETAIL,
+      status: 'IN_PROGRESS',
+      timelineMessages: [
+        ...MOCK_TICKET_DETAIL.timelineMessages,
+        {
+          id: 'msg-new',
+          type: 'agent',
+          author: { name: 'System Admin', role: 'ADMIN', desk: 'Nexus', initials: 'SA' },
+          statusText: 'Đã gửi',
+          timeAgo: 'Vừa xong',
+          content: ['Đã hoàn tất xử lý giao dịch.'],
+        },
+      ],
+    })
+
     render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
-    const internalNoteTab = screen.getByRole('button', { name: /Internal Note/i })
+    const internalNoteTab = screen.getByRole('button', { name: /Ghi chú nội bộ/i })
     await user.click(internalNoteTab)
+    expect(screen.getByRole('button', { name: /Lưu ghi chú nội bộ/i })).toBeInTheDocument()
 
-    expect(
-      screen.getByRole('button', { name: /Save Staff Note/i })
-    ).toBeInTheDocument()
-
-    const publicReplyTab = screen.getByRole('button', { name: /Public Reply/i })
+    const publicReplyTab = screen.getByRole('button', { name: /Phản hồi công khai/i })
     await user.click(publicReplyTab)
 
-    expect(
-      screen.getByRole('button', { name: /Send Reply & Set In Progress/i })
-    ).toBeInTheDocument()
+    const textarea = screen.getByPlaceholderText(/Nhập phản hồi gửi tới Minh Tuấn/i)
+    await user.type(textarea, 'Đã hoàn tất xử lý giao dịch.')
+
+    const sendBtn = screen.getByRole('button', { name: /Gửi phản hồi & Chuyển đang xử lý/i })
+    await user.click(sendBtn)
+
+    await waitFor(() => {
+      expect(adminTicketsApi.replyToAdminTicket).toHaveBeenCalledWith('TCK-9428', expect.objectContaining({
+        mode: 'public',
+        text: 'Đã hoàn tất xử lý giao dịch.',
+      }))
+    })
   })
 
-  it('assigns ticket to current admin', async () => {
+  it('calls assignAdminTicket when clicking Assign to Me', async () => {
     const user = userEvent.setup()
+    adminTicketsApi.assignAdminTicket.mockResolvedValueOnce(
+      adminTicketsApi.normalizeTicketDetail({
+        ...MOCK_TICKET_DETAIL,
+        assignedTo: 'System Admin',
+        assignedSpecialist: { name: 'System Admin', role: 'Chuyên viên phụ trách', initials: 'SA' },
+      })
+    )
+
     render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
-    const assignBtn = screen.getByRole('button', { name: /Assign to Me/i })
+    const assignBtn = screen.getByRole('button', { name: /Tiếp nhận xử lý/i })
     await user.click(assignBtn)
 
-    expect(screen.getAllByText('System Admin').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('Superuser Triage')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(adminTicketsApi.assignAdminTicket).toHaveBeenCalledWith('TCK-9428', {
+        assigneeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        assignedTo: 'System Admin',
+      })
+      expect(screen.getAllByText('System Admin').length).toBeGreaterThanOrEqual(1)
+    })
   })
 
-  it('resolves the ticket and updates status badge', async () => {
+  it('calls updateAdminTicketStatus with RESOLVED when clicking Mark as Resolved', async () => {
     const user = userEvent.setup()
+    adminTicketsApi.updateAdminTicketStatus.mockResolvedValueOnce({
+      ...MOCK_TICKET_DETAIL,
+      status: 'RESOLVED',
+    })
+
     render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
-    const resolveBtn = screen.getByRole('button', { name: /Mark as Resolved/i })
+    const resolveBtn = screen.getByRole('button', { name: /Đánh dấu hoàn tất/i })
     await user.click(resolveBtn)
 
-    expect(screen.getAllByText('RESOLVED').length).toBeGreaterThan(0)
+    await waitFor(() => {
+      expect(adminTicketsApi.updateAdminTicketStatus).toHaveBeenCalledWith('TCK-9428', 'RESOLVED')
+      expect(screen.getAllByText(/Đã giải quyết/i).length).toBeGreaterThan(0)
+    })
   })
 
   it('navigates back to ticket list when Back to Tickets is clicked', async () => {
@@ -223,7 +292,7 @@ describe('AdminTicketDetailPage', () => {
 
     render(<AdminTicketDetailPage initialTicket={MOCK_TICKET_DETAIL} />)
 
-    const backBtn = screen.getByRole('button', { name: /Back to Tickets/i })
+    const backBtn = screen.getByRole('button', { name: /Quay lại danh sách phiếu/i })
     await user.click(backBtn)
 
     expect(navigateMock).toHaveBeenCalledWith('/admin/tickets')

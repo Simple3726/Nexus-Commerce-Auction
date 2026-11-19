@@ -6,13 +6,103 @@
 import { formatVND, parseVNDAmount } from './currency';
 import { formatToDDMMYYYY } from './date';
 
+export const DEFAULT_STORE_VOUCHERS = [];
+
 export const PRODUCT_VOUCHERS = [];
+const SAVED_VOUCHERS_KEY = 'nexus_saved_voucher_codes';
+
+export function getSavedVoucherCodes() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SAVED_VOUCHERS_KEY) || '[]');
+    return Array.isArray(saved)
+      ? [...new Set(saved.map((code) => String(code || '').trim().toUpperCase()).filter(Boolean))]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveVoucherCode(code) {
+  const clean = String(code || '').trim().toUpperCase();
+  const saved = clean ? [...new Set([...getSavedVoucherCodes(), clean])] : getSavedVoucherCodes();
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(SAVED_VOUCHERS_KEY, JSON.stringify(saved));
+    window.dispatchEvent(new CustomEvent('nexus_vouchers_updated', { detail: saved }));
+  }
+  return saved;
+}
+
+export function removeSavedVoucherCode(code) {
+  const clean = String(code || '').trim().toUpperCase();
+  const saved = getSavedVoucherCodes().filter((savedCode) => savedCode !== clean);
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(SAVED_VOUCHERS_KEY, JSON.stringify(saved));
+    window.dispatchEvent(new CustomEvent('nexus_vouchers_updated', { detail: saved }));
+  }
+  return saved;
+}
 
 /**
- * Tính số tiền giảm giá chính xác cho một voucher theo tổng tiền hàng tạm tính.
+ * Kiểm tra xem một voucher có phải là mã giảm phí vận chuyển (Freeship) hay không.
+ */
+export function isShippingVoucher(voucher) {
+  if (!voucher) return false;
+  const scope = String(voucher.scope || voucher.scopeType || voucher.scope_type || '').toUpperCase();
+  const type = String(voucher.type || voucher.discountType || voucher.discount_type || '').toUpperCase();
+  const tag = String(voucher.tag || '').toLowerCase();
+  const code = String(voucher.code || '').toUpperCase();
+  return (
+    scope === 'SHIPPING' ||
+    type.includes('SHIP') ||
+    type === 'FREE_SHIPPING' ||
+    tag === 'freeship' ||
+    tag.includes('vận chuyển') ||
+    code.startsWith('FREESHIP') ||
+    Boolean(voucher.isShipping)
+  );
+}
+
+/**
+ * Tính số tiền giảm giá cước vận chuyển (chỉ trừ vào phí vận chuyển, không trừ vào tiền hàng).
+ * Số tiền giảm không bao giờ vượt quá cước vận chuyển thực tế.
+ */
+export function calculateShippingDiscount(voucher, shippingFee = 0) {
+  if (!voucher || !isShippingVoucher(voucher)) return 0;
+  const numShipping = Math.max(0, Number(shippingFee) || 0);
+  if (numShipping <= 0) return 0;
+
+  const type = String(voucher.type || voucher.discountType || '').toLowerCase();
+  let rawDiscount;
+  if (type === 'percentage' || type === 'percent' || voucher.rate || voucher.percent) {
+    const percent = voucher.percent || (voucher.rate ? voucher.rate * 100 : 0) || 100;
+    rawDiscount = (numShipping * percent) / 100;
+  } else {
+    rawDiscount =
+      voucher.discountAmount ||
+      voucher.amount ||
+      voucher.discount ||
+      Number(voucher.discountValue) ||
+      numShipping;
+  }
+
+  const maxCap = voucher.maxDiscount ?? voucher.maxDiscountAmount ?? voucher.maxCap ?? null;
+  if (maxCap && Number(maxCap) > 0) {
+    rawDiscount = Math.min(rawDiscount, Number(maxCap));
+  }
+
+  return Math.min(rawDiscount, numShipping);
+}
+
+/**
+ * Tính số tiền giảm giá chính xác cho một voucher sản phẩm/đơn hàng theo tổng tiền hàng tạm tính.
+ * Nếu là mã vận chuyển, hàm này trả về 0 vì mã vận chuyển chỉ giảm tiền ship, không giảm vào tiền sản phẩm.
  */
 export function calculateVoucherDiscount(voucher, subtotal = 0) {
   if (!voucher) return 0;
+  if (isShippingVoucher(voucher)) {
+    return 0;
+  }
   const numSubtotal = Number(subtotal) || 0;
 
   const minSpend = voucher.minOrder ?? voucher.minSpend ?? voucher.minOrderAmount ?? 0;
@@ -41,9 +131,13 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
   const clean = String(match.code || '').trim().toUpperCase();
   if (!clean) return null;
 
-  const isSeller = source === 'SELLER';
+  const creatorRole = String(match.creatorRole || match.creator_role || '').toUpperCase();
+  const sellerId = match.sellerId || match.seller_id || null;
+  const isSeller = creatorRole ? creatorRole === 'SELLER' : Boolean(sellerId) || source === 'SELLER';
   const rawType = String(match.discount_type || match.discountType || match.type || 'PERCENTAGE').toUpperCase();
-  const isPercent = rawType.includes('PERCENT');
+  const rawScope = String(match.scope || match.scopeType || match.scope_type || '').toUpperCase();
+  const isShip = rawType.includes('SHIP') || rawScope === 'SHIPPING' || String(clean).startsWith('FREESHIP');
+  const isPercent = !isShip && rawType.includes('PERCENT');
 
   const discountValue = isPercent
     ? Number(match.discount_value ?? match.discountValue ?? match.percent ?? 0)
@@ -76,17 +170,33 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
   const defaultName = isSeller ? 'Mã giảm giá Cửa hàng' : 'Mã giảm giá Toàn sàn Nexus';
 
   return {
-    id: match.id || `${isSeller ? 'seller' : 'admin'}-${clean}`,
+    id: match.id || match.couponId || `${isSeller ? 'seller' : 'admin'}-${clean}`,
     code: clean,
     name: match.name || match.description || defaultName,
+    creatorRole: isSeller ? 'SELLER' : 'ADMIN',
+    sellerId,
+    isShipping: isShip,
+    scope: match.scope || match.scopeType || match.scope_type || null,
     brand: match.brand || (isSeller ? 'CỬA HÀNG' : 'NEXUS'),
     brandBadge: match.brandBadge || (isSeller ? 'SHOP' : 'SÀN'),
-    tag: match.tag || (isSeller ? 'Voucher Shop' : 'Toàn sàn'),
+    tag:
+      match.tag ||
+      (isSeller
+        ? 'Voucher Shop'
+        : isShip
+          ? 'Freeship'
+          : rawScope === 'CATEGORY'
+            ? 'Theo danh mục'
+            : 'Toàn sàn'),
     title:
       match.title ||
-      (isPercent
-        ? `Giảm ${discountValue}%${maxCap ? ` tối đa ${formatVND(maxCap)}` : ''}`
-        : `Giảm ${formatVND(discountValue)}`),
+      (isShip
+        ? discountValue > 0
+          ? `Miễn phí vận chuyển tối đa ${formatVND(discountValue)}`
+          : 'Miễn phí vận chuyển'
+        : isPercent
+          ? `Giảm ${discountValue}%${maxCap ? ` tối đa ${formatVND(maxCap)}` : ''}`
+          : `Giảm ${formatVND(discountValue)}`),
     subtitle:
       match.subtitle ||
       (minOrder > 0 ? `Đơn tối thiểu ${formatVND(minOrder)}` : 'Áp dụng cho mọi đơn hàng'),
@@ -104,9 +214,11 @@ export function normalizePromotionToVoucher(match, source = 'ADMIN') {
       : [
           `Mã ưu đãi: ${clean}`,
           minOrder > 0 ? `Giá trị đơn hàng tối thiểu: ${formatVND(minOrder)}` : 'Không yêu cầu giá trị đơn tối thiểu',
-          isPercent && maxCap
-            ? `Mức giảm tối đa: ${formatVND(maxCap)}`
-            : 'Giảm trực tiếp vào tổng giá trị đơn hàng',
+          isShip
+            ? `Hỗ trợ phí vận chuyển tối đa ${formatVND(discountValue)}`
+            : isPercent && maxCap
+              ? `Mức giảm tối đa: ${formatVND(maxCap)}`
+              : 'Giảm trực tiếp vào tổng giá trị đơn hàng',
         ],
   };
 }
@@ -171,6 +283,9 @@ export function findVoucherByCode(code, extraVouchers = []) {
     }
   }
 
+  const defaultMatch = DEFAULT_STORE_VOUCHERS.find((v) => v.code === clean);
+  if (defaultMatch) return defaultMatch;
+
   return null;
 }
 
@@ -230,6 +345,16 @@ export function getAllActiveVouchers(extraVouchers = []) {
     } catch {
       // ignore
     }
+  }
+
+  if (typeof window !== 'undefined') {
+    const savedCodes = getSavedVoucherCodes();
+    DEFAULT_STORE_VOUCHERS.forEach((dv) => {
+      if (savedCodes.includes(dv.code) && !seenCodes.has(dv.code)) {
+        seenCodes.add(dv.code);
+        vouchers.push(dv);
+      }
+    });
   }
 
   return vouchers;

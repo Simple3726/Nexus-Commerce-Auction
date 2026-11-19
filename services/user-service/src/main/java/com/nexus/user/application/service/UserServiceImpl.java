@@ -52,6 +52,9 @@ public class UserServiceImpl implements UserService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AdminAuditLogService auditLogService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UserPermissionService userPermissionService;
+
     private String resolveStoreName(User user) {
         if (user == null || user.getId() == null) return null;
         if (storeRepository != null) {
@@ -463,6 +466,16 @@ if (request.phone() != null) {
 
         userRepository.save(user);
 
+        if (userPermissionService != null && !UserPermissionServiceImpl.isEligibleActiveAdmin(user)) {
+            userPermissionService.revokeAllActivePermissions(
+                    adminId,
+                    user.getId(),
+                    "Account became ineligible for ADMIN permissions (role=" + user.getRole()
+                            + ", status=" + user.getStatus() + ", active=" + user.getActive() + ")",
+                    "ADMIN_USER_UPDATED"
+            );
+        }
+
         eventPublisher.publish("USER", user.getId().toString(), "user.updated.v1",
                 Map.of(
                         "userId", user.getId(),
@@ -515,6 +528,15 @@ if (request.phone() != null) {
         user.setActive(false);
         user.setStatus("DELETED");
         userRepository.save(user);
+
+        if (userPermissionService != null) {
+            userPermissionService.revokeAllActivePermissions(
+                    adminId,
+                    user.getId(),
+                    "Account soft deleted",
+                    "ADMIN_USER_SOFT_DELETED"
+            );
+        }
 
         // Phát tán Outbox event UserDeleted (SRS 2.8, UC-US-05)
         eventPublisher.publish("USER", user.getId().toString(), "user.deleted.v1",

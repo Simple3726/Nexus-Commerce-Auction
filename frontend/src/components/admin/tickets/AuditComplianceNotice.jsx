@@ -14,15 +14,14 @@ export default function AuditComplianceNotice() {
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2 flex-wrap">
           <h3 className="text-xs font-bold tracking-wider text-[#222222] uppercase">
-            Immutable Audit Trail Compliance (RFC-AUD-109)
+            Tuân thủ Nhật ký Kiểm toán Bất biến (RFC-AUD-109)
           </h3>
           <span className="text-[10px] font-mono text-[#E46E2E] bg-[#E46E2E]/10 px-1.5 py-0.5 rounded font-bold">
             SEC-256K1
           </span>
         </div>
         <p className="text-xs text-[#434343] leading-relaxed">
-          All manually submitted administrative support tickets and override actions
-          are cryptographically signed and immediately registered to the{' '}
+          Mọi phiếu hỗ trợ tạo thủ công và thao tác quản trị đều được ký mật mã và ghi nhận ngay lập tức vào sổ cái{' '}
           <a
             href="/admin/audit-logs"
             onClick={handleAuditLinkClick}
@@ -30,11 +29,11 @@ export default function AuditComplianceNotice() {
           >
             /admin/audit-logs
           </a>{' '}
-          ledger under your authenticated admin identity (
+          dưới danh tính quản trị viên đã xác thực (
           <strong className="text-[#222222]">
-            System Admin / Superuser #USR-001
+            Quản trị viên hệ thống
           </strong>
-          ). Changes cannot be erased, rewritten, or backdated.
+          ). Dữ liệu sau khi ghi nhận không thể xóa hoặc chỉnh sửa.
         </p>
       </div>
     </div>

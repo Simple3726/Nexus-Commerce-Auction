@@ -38,6 +38,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
@@ -46,6 +47,7 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
 
     private static final String VNPAY_PROVIDER = "VNPAY";
     private static final Duration LOCK_TTL = Duration.ofSeconds(30);
+    private final Map<String, Instant> localLockStore = new ConcurrentHashMap<>();
 
     private final PaymentRepository paymentRepository;
     private final OrderRepository orderRepository;
@@ -90,10 +92,9 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             return VnPayIpnResponse.orderNotFound();
         }
 
-        // 2. Khóa phân tán Redis ngắn hạn (SETNX, TTL 30s) chống Race Condition
+        // 2. Khóa phân tán Redis ngắn hạn (SETNX, TTL 30s) chống Race Condition, fallback in-memory khi Redis offline
         String lockKey = "lock:payment:ipn:" + providerRef;
-        Boolean lockAcquired = stringRedisTemplate.opsForValue().setIfAbsent(lockKey, "LOCKED", LOCK_TTL);
-        if (Boolean.FALSE.equals(lockAcquired)) {
+        if (!acquireDistributedLock(lockKey)) {
             log.warn("Concurrent IPN request detected for providerRef [{}], lock already held", providerRef);
             return VnPayIpnResponse.orderAlreadyConfirmed();
         }
@@ -132,8 +133,35 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
         } catch (Exception e) {
             log.error("Error processing VNPAY IPN for providerRef [{}]: {}", providerRef, e.getMessage(), e);
             // Catch-block eviction: Xóa khóa Redis để cho phép VNPAY có thể retry gửi lại sau khi DB rollback
-            stringRedisTemplate.delete(lockKey);
+            releaseDistributedLock(lockKey);
             return VnPayIpnResponse.unknownError(e.getMessage());
+        }
+    }
+
+    private boolean acquireDistributedLock(String lockKey) {
+        if (stringRedisTemplate != null) {
+            try {
+                Boolean lockAcquired = stringRedisTemplate.opsForValue().setIfAbsent(lockKey, "LOCKED", LOCK_TTL);
+                return !Boolean.FALSE.equals(lockAcquired);
+            } catch (Exception ex) {
+                log.warn("Redis unavailable for payment lock [{}], falling back to in-memory lock: {}",
+                        lockKey, ex.getMessage());
+            }
+        }
+        Instant now = Instant.now();
+        Instant expiresAt = now.plus(LOCK_TTL);
+        Instant existing = localLockStore.compute(lockKey, (k, prev) -> (prev == null || prev.isBefore(now)) ? expiresAt : prev);
+        return expiresAt.equals(existing);
+    }
+
+    private void releaseDistributedLock(String lockKey) {
+        localLockStore.remove(lockKey);
+        if (stringRedisTemplate != null) {
+            try {
+                stringRedisTemplate.delete(lockKey);
+            } catch (Exception ex) {
+                log.debug("Redis unavailable while releasing lock [{}]: {}", lockKey, ex.getMessage());
+            }
         }
     }
 

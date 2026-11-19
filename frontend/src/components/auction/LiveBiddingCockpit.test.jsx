@@ -74,11 +74,11 @@ describe('LiveBiddingCockpit component', () => {
   it('shows the anti-sniping extension banner only when the server reports a new extension', () => {
     const { rerender } = render(
       <LiveBiddingCockpit
-        auction={{ ...testAuction, endsInSeconds: 45, extensionCount: 0, maxExtensions: 2 }}
+        auction={{ ...testAuction, endsInSeconds: 25, extensionCount: 0, maxExtensions: 2 }}
       />
     );
 
-    expect(screen.getByText(/60 giây quyết định/i)).toBeInTheDocument();
+    expect(screen.getByText(/30 giây quyết định/i)).toBeInTheDocument();
     expect(screen.queryByText(/Cảnh báo gia hạn chống giật thầu/i)).not.toBeInTheDocument();
 
     // Polling trả về end_time mới + extension_count tăng
@@ -86,8 +86,8 @@ describe('LiveBiddingCockpit component', () => {
       <LiveBiddingCockpit
         auction={{
           ...testAuction,
-          endsInSeconds: 165,
-          endsAtMs: Date.now() + 165 * 1000,
+          endsInSeconds: 325,
+          endsAtMs: Date.now() + 325 * 1000,
           extensionCount: 1,
           maxExtensions: 2,
         }}
@@ -96,7 +96,7 @@ describe('LiveBiddingCockpit component', () => {
 
     expect(screen.getByText(/Cảnh báo gia hạn chống giật thầu/i)).toBeInTheDocument();
     expect(screen.getByText(/Đã gia hạn \(lần 1\/2\)/)).toBeInTheDocument();
-    expect(screen.queryByText(/60 giây quyết định/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/30 giây quyết định/i)).not.toBeInTheDocument();
   });
 
   it('does not locally extend the countdown when a bid is placed', async () => {
@@ -141,5 +141,67 @@ describe('LiveBiddingCockpit component', () => {
     );
 
     expect(screen.getByRole('button', { name: /Phiên đấu giá đã khép lại/i })).toBeDisabled();
+  });
+
+  it('renders "Chưa đạt giá sàn" when server indicates reserve is not met', () => {
+    render(
+      <LiveBiddingCockpit
+        auction={{ ...testAuction, reserveMet: false }}
+      />
+    );
+    expect(screen.getByText('Chưa đạt giá sàn')).toBeInTheDocument();
+  });
+
+  it('renders Buy Now button and triggers callback upon confirmation', async () => {
+    const handleBuyNow = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{ ...testAuction, buyNowPrice: 60000000 }}
+        onBuyNow={handleBuyNow}
+      />
+    );
+
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay • 60\.000\.000/ });
+    expect(buyNowBtn).toBeInTheDocument();
+
+    await user.click(buyNowBtn);
+
+    // Modal confirmation opens
+    expect(screen.getByText('Xác nhận Mua ngay')).toBeInTheDocument();
+    const confirmBtn = screen.getByRole('button', { name: 'Xác nhận mua ngay' });
+    await user.click(confirmBtn);
+
+    expect(handleBuyNow).toHaveBeenCalledTimes(1);
+    expect(handleBuyNow).toHaveBeenCalledWith(60000000);
+  });
+
+  it('requires deposit before bidding when depositRequired is true and user has not deposited', async () => {
+    const handleDeposit = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          depositRequired: true,
+          depositAmount: 5000000,
+          myDepositStatus: 'NONE',
+        }}
+        onDeposit={handleDeposit}
+      />
+    );
+
+    expect(screen.getByText(/Yêu cầu ký quỹ đặt cọc để tham gia/i)).toBeInTheDocument();
+    const depositBtn = screen.getByRole('button', { name: /Đặt cọc tham gia • 5\.000\.000/ });
+    expect(depositBtn).toBeInTheDocument();
+
+    // Place bid button should be disabled with warning text
+    const placeBidBtn = screen.getByRole('button', { name: /Vui lòng đặt cọc để đặt giá/i });
+    expect(placeBidBtn).toBeDisabled();
+
+    await user.click(depositBtn);
+    expect(handleDeposit).toHaveBeenCalledTimes(1);
   });
 });

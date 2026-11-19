@@ -27,7 +27,7 @@ export default function TicketListToolbar({
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search tickets by ticket ID, subject, or customer email..."
+          placeholder="Tìm kiếm theo mã phiếu, tiêu đề hoặc email khách hàng..."
           className="w-full pl-10 pr-14 py-2 bg-[#f4f4f0] rounded-lg text-xs text-[#222222] placeholder:text-[#434343]/70 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E46E2E]/20 border border-transparent focus:border-[#E46E2E] transition-all"
         />
         <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 bg-[#efeeea] rounded text-[11px] text-[#434343] font-semibold select-none border border-[#E5E5E0]">
@@ -46,7 +46,7 @@ export default function TicketListToolbar({
           >
             {TICKET_FILTER_OPTIONS.statuses.map((s) => (
               <option key={s} value={s}>
-                {s === 'All Statuses' ? 'Status: All Statuses' : s}
+                {s}
               </option>
             ))}
           </select>
@@ -64,7 +64,7 @@ export default function TicketListToolbar({
           >
             {TICKET_FILTER_OPTIONS.priorities.map((p) => (
               <option key={p} value={p}>
-                {p === 'All Priorities' ? 'Priority: All Priorities' : p}
+                {p}
               </option>
             ))}
           </select>
@@ -82,7 +82,7 @@ export default function TicketListToolbar({
           >
             {TICKET_FILTER_OPTIONS.categories.map((c) => (
               <option key={c} value={c}>
-                {c === 'All Categories' ? 'Category: All Categories' : c}
+                {c}
               </option>
             ))}
           </select>
@@ -100,7 +100,7 @@ export default function TicketListToolbar({
           >
             {TICKET_FILTER_OPTIONS.agents.map((a) => (
               <option key={a} value={a}>
-                {a === 'All Agents' ? 'Agent: All Agents' : a}
+                {a}
               </option>
             ))}
           </select>
@@ -136,7 +136,7 @@ export default function TicketListToolbar({
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] transition-colors text-xs font-semibold text-[#222222] border border-[#E5E5E0] cursor-pointer"
         >
           <span className="material-symbols-outlined text-[18px]">download</span>
-          <span>Export CSV</span>
+          <span>Xuất CSV</span>
         </button>
 
         <button
@@ -145,7 +145,7 @@ export default function TicketListToolbar({
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] transition-all text-xs font-semibold text-white shadow-xs cursor-pointer focus:ring-2 focus:ring-offset-1 focus:ring-[#E46E2E]"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
-          <span>Create Ticket</span>
+          <span>Tạo phiếu mới</span>
         </button>
       </div>
     </div>

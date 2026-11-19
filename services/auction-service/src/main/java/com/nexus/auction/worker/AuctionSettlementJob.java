@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -43,7 +44,15 @@ public class AuctionSettlementJob {
     private final DatabaseTimeProvider timeProvider;
     private final TransactionTemplate transactionTemplate;
     private final Duration paymentDeadlineWindow;
+    private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
+    private com.nexus.auction.application.port.out.AuctionRealtimePublisher realtimePublisher;
 
+    @Autowired(required = false)
+    public void setRealtimePublisher(com.nexus.auction.application.port.out.AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
+
+    @Autowired
     public AuctionSettlementJob(
             AuctionJpaRepository auctionJpaRepository,
             AuctionRepository auctionRepository,
@@ -51,7 +60,8 @@ public class AuctionSettlementJob {
             DomainEventPublisher eventPublisher,
             DatabaseTimeProvider timeProvider,
             TransactionTemplate transactionTemplate,
-            @Value("${nexus.auction.payment-deadline-hours:24}") long paymentDeadlineHours
+            @Value("${nexus.auction.payment-deadline-hours:24}") long paymentDeadlineHours,
+            @Autowired(required = false) com.nexus.auction.application.port.in.AuctionDepositUseCase depositService
     ) {
         this.auctionJpaRepository = auctionJpaRepository;
         this.auctionRepository = auctionRepository;
@@ -60,6 +70,19 @@ public class AuctionSettlementJob {
         this.timeProvider = timeProvider;
         this.transactionTemplate = transactionTemplate;
         this.paymentDeadlineWindow = Duration.ofHours(Math.max(1L, paymentDeadlineHours));
+        this.depositService = depositService;
+    }
+
+    public AuctionSettlementJob(
+            AuctionJpaRepository auctionJpaRepository,
+            AuctionRepository auctionRepository,
+            BidJpaRepository bidJpaRepository,
+            DomainEventPublisher eventPublisher,
+            DatabaseTimeProvider timeProvider,
+            TransactionTemplate transactionTemplate,
+            long paymentDeadlineHours
+    ) {
+        this(auctionJpaRepository, auctionRepository, bidJpaRepository, eventPublisher, timeProvider, transactionTemplate, paymentDeadlineHours, null);
     }
 
     @Scheduled(fixedDelayString = "${nexus.worker.settlement-ms:2000}")
@@ -136,6 +159,14 @@ public class AuctionSettlementJob {
             eventPublisher.publish("AUCTION", saved.getId().toString(), AuctionSettled.TYPE, settledEvent);
             log.info("Settled auction [{}] with winner [{}] at finalPrice [{}], paymentDeadline [{}]",
                     saved.getId(), saved.getWinnerId(), saved.getFinalPrice(), saved.getPaymentDeadlineAt());
+
+            if (depositService != null && saved.isDepositRequired()) {
+                try {
+                    depositService.releaseNonWinnerDeposits(saved.getId(), saved.getWinnerId());
+                } catch (Exception ex) {
+                    log.error("Failed to release non-winner deposits for settled auction {}: {}", saved.getId(), ex.getMessage());
+                }
+            }
         } else if (saved.getStatus() == AuctionStatus.FAILED) {
             AuctionFailed failedEvent = new AuctionFailed(
                     saved.getId(),
@@ -146,8 +177,33 @@ public class AuctionSettlementJob {
                     saved.getSettledAt()
             );
             eventPublisher.publish("AUCTION", saved.getId().toString(), AuctionFailed.TYPE, failedEvent);
-            log.info("Auction [{}] ended with 0 bids -> status FAILED, inventory reservation [{}] marked for release",
-                    saved.getId(), saved.getReservationId());
+            log.info("Auction [{}] ended with status FAILED (reason: {}), inventory reservation [{}] marked for release",
+                    saved.getId(), saved.getFailReason(), saved.getReservationId());
+
+            if (depositService != null && saved.isDepositRequired()) {
+                try {
+                    depositService.releaseAllDeposits(saved.getId());
+                } catch (Exception ex) {
+                    log.error("Failed to release deposits for failed auction {}: {}", saved.getId(), ex.getMessage());
+                }
+            }
+        }
+
+        if (realtimePublisher != null) {
+            realtimePublisher.publishAuctionUpdate(new com.nexus.auction.application.dto.AuctionRealtimeUpdate(
+                    saved.getStatus() == AuctionStatus.SETTLED ? "AUCTION_SETTLED" : "AUCTION_FAILED",
+                    saved.getId(),
+                    saved.getStatus().name(),
+                    saved.getCurrentPrice(),
+                    saved.minimumNextBid(),
+                    saved.getBidCount(),
+                    saved.getEndTime(),
+                    0L,
+                    saved.getExtensionCount(),
+                    false,
+                    null,
+                    null
+            ));
         }
 
         return true;

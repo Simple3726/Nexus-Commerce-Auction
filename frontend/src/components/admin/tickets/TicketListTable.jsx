@@ -1,5 +1,6 @@
 export default function TicketListTable({
   tickets = [],
+  isLoading = false,
   selectedIds = [],
   onToggleSelectAll,
   onToggleSelectRow,
@@ -22,7 +23,7 @@ export default function TicketListTable({
                 <input
                   id="select-all-tickets"
                   type="checkbox"
-                  aria-label="Select all tickets"
+                  aria-label="Chọn tất cả phiếu hỗ trợ"
                   checked={isAllSelected}
                   ref={(input) => {
                     if (input) input.indeterminate = isIndeterminate
@@ -32,30 +33,48 @@ export default function TicketListTable({
                 />
               </th>
               <th className="py-3 px-4 font-semibold text-[#434343] w-44">
-                TICKET ID / DATE
+                MÃ PHIẾU / NGÀY TẠO
               </th>
               <th className="py-3 px-4 font-semibold text-[#434343]">
-                SUBJECT &amp; SUMMARY
+                TIÊU ĐỀ &amp; NỘI DUNG TÓM TẮT
               </th>
               <th className="py-3 px-4 font-semibold text-[#434343] w-52">
-                CUSTOMER / USER
+                KHÁCH HÀNG / NGƯỜI DÙNG
               </th>
               <th className="py-3 px-4 font-semibold text-[#434343] w-32">
-                PRIORITY
+                MỨC ĐỘ ƯU TIÊN
               </th>
               <th className="py-3 px-4 font-semibold text-[#434343] w-36">
-                STATUS
+                TRẠNG THÁI
               </th>
               <th className="py-3 px-4 font-semibold text-[#434343] w-48">
-                ASSIGNED AGENT
+                CHUYÊN VIÊN PHỤ TRÁCH
               </th>
               <th className="py-3 px-4 font-semibold text-[#434343] text-right w-28">
-                ACTIONS
+                THAO TÁC
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#efeeea] text-xs">
-            {tickets.length === 0 ? (
+            {isLoading && tickets.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-[#434343]">
+                  <div className="flex flex-col items-center justify-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                      <span className="material-symbols-outlined text-[22px] animate-spin">
+                        sync
+                      </span>
+                    </div>
+                    <span className="font-semibold text-sm text-[#1b1c1a]">
+                      Đang tải danh sách phiếu hỗ trợ...
+                    </span>
+                    <span className="text-xs text-[#737373]">
+                      Hệ thống đang đồng bộ dữ liệu ticket, vui lòng chờ giây lát.
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ) : tickets.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-12 text-center text-[#434343]">
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -63,10 +82,10 @@ export default function TicketListTable({
                       inbox
                     </span>
                     <span className="font-medium text-sm">
-                      No support tickets found
+                      Không tìm thấy phiếu hỗ trợ nào
                     </span>
                     <span className="text-xs text-[#574239]">
-                      Try adjusting your search query or filter selections.
+                      Vui lòng thử thay đổi từ khóa tìm kiếm hoặc bộ lọc.
                     </span>
                   </div>
                 </td>
@@ -120,7 +139,7 @@ export default function TicketListTable({
                       <div className="flex flex-col gap-1 max-w-[420px]">
                         <div className="flex items-center gap-2">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#efeeea] text-[#222222] tracking-wide uppercase">
-                            {t.category}
+                            {t.categoryLabel || t.category}
                           </span>
                           {t.urgencyDot && (
                             <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]"></span>
@@ -152,16 +171,16 @@ export default function TicketListTable({
                       <div className="flex flex-col">
                         <div className="flex items-center gap-1.5">
                           <span className="font-semibold text-[#222222]">
-                            {t.customer?.name || t.user?.name || 'Customer User'}
+                            {t.customer?.name || t.user?.name || 'Khách hàng'}
                           </span>
                           <span
                             className={`px-1.5 py-0.2 text-[10px] font-bold rounded ${t.customer?.roleColor || 'bg-[#efeeea] text-[#434343]'}`}
                           >
-                            {t.customer?.roleBadge || 'User'}
+                            {t.customer?.roleBadge || 'Người dùng'}
                           </span>
                         </div>
                         <span className="text-[#434343] text-[11px]">
-                          {t.customer?.id || t.id} • {t.customer?.email || t.user?.email || 'N/A'}
+                          {t.customer?.id || t.id} • {t.customer?.email || t.user?.email || 'Chưa cung cấp'}
                         </span>
                       </div>
                     </td>
@@ -174,7 +193,7 @@ export default function TicketListTable({
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${t.dotColor || 'bg-[#EA580C]'}`}
                         ></span>
-                        {t.priority || 'Medium'}
+                        {t.priorityLabel || t.priority || 'Trung bình'}
                       </span>
                     </td>
 
@@ -183,7 +202,7 @@ export default function TicketListTable({
                       <span
                         className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider ${t.statusClass || 'bg-[#efeeea] text-[#434343]'}`}
                       >
-                        {t.status || 'OPEN'}
+                        {t.statusLabel || t.status || 'Đang mở'}
                       </span>
                     </td>
 
@@ -194,7 +213,7 @@ export default function TicketListTable({
                           <span className="material-symbols-outlined text-[14px]">
                             person_off
                           </span>
-                          Unassigned (Queue)
+                          Chưa phân công
                         </span>
                       ) : (
                         <div className="flex items-center gap-2">
@@ -202,7 +221,7 @@ export default function TicketListTable({
                             {t.assignedAgent?.initials || 'AG'}
                           </div>
                           <span className="text-[#222222] font-medium">
-                            {t.assignedAgent?.name || t.assignedTo || 'Assigned'}
+                            {t.assignedAgent?.name || t.assignedTo || 'Đã phân công'}
                           </span>
                         </div>
                       )}
@@ -215,7 +234,7 @@ export default function TicketListTable({
                           type="button"
                           onClick={() => onViewTicket && onViewTicket(t)}
                           className="p-1 hover:text-[#222222] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
-                          title="View Ticket"
+                          title="Xem nhanh phiếu"
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             visibility
@@ -225,7 +244,7 @@ export default function TicketListTable({
                           type="button"
                           onClick={() => onQuickReply && onQuickReply(t)}
                           className="p-1 hover:text-[#E46E2E] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
-                          title="Quick Reply"
+                          title="Phản hồi nhanh"
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             chat_bubble_outline
@@ -235,7 +254,7 @@ export default function TicketListTable({
                           type="button"
                           onClick={() => onReassign && onReassign(t)}
                           className="p-1 hover:text-[#222222] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
-                          title="Reassign"
+                          title="Tiếp nhận / Phân công"
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             how_to_reg

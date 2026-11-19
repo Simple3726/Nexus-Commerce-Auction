@@ -16,26 +16,27 @@ export default function DisputeTable({
       case 'OPEN':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FEE2E2] text-[#DC2626]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]"></span> OPEN
+            <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]"></span> ĐANG MỞ
           </span>
         )
       case 'UNDER REVIEW':
+      case 'UNDER_REVIEW':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EFF6FF] text-[#2563EB]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]"></span> UNDER REVIEW
+            <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]"></span> ĐANG XEM XÉT
           </span>
         )
       case 'RESOLVED':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#DCFCE7] text-[#16A34A]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]"></span> RESOLVED
+            <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]"></span> ĐÃ GIẢI QUYẾT
           </span>
         )
       case 'CLOSED':
       default:
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F4F4F0] text-[#6B7280]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#6B7280]"></span> CLOSED
+            <span className="w-1.5 h-1.5 rounded-full bg-[#6B7280]"></span> ĐÃ ĐÓNG
           </span>
         )
     }
@@ -90,7 +91,7 @@ export default function DisputeTable({
                 type="checkbox"
                 checked={isAllSelected}
                 onChange={onToggleSelectAll}
-                aria-label="Select all disputes"
+                aria-label="Chọn tất cả khiếu nại"
                 className="rounded border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] h-4 w-4 cursor-pointer"
               />
             </th>
@@ -129,13 +130,13 @@ export default function DisputeTable({
                 >
                   {/* Select Checkbox */}
                   <td className="py-3.5 px-4 text-center align-top">
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => onToggleSelectRow(dispute.id)}
-                      aria-label={`Select dispute ${dispute.id}`}
-                      className="rounded border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] h-4 w-4 cursor-pointer mt-1"
-                    />
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => onToggleSelectRow(dispute.id)}
+                          aria-label={`Chọn khiếu nại ${dispute.id}`}
+                          className="rounded border-[#E5E5E0] text-[#E46E2E] focus:ring-[#E46E2E] h-4 w-4 cursor-pointer mt-1"
+                        />
                   </td>
 
                   {/* Dispute ID & Date */}
@@ -174,7 +175,7 @@ export default function DisputeTable({
                               {dispute.buyer.name}
                             </span>
                             <span className="text-[10px] uppercase font-bold bg-[#E2DFDE] text-[#434343] px-1 rounded">
-                              Buyer
+                              Người mua
                             </span>
                           </div>
                           <div className="text-[11px] text-[#434343] flex items-center gap-1">
@@ -186,7 +187,7 @@ export default function DisputeTable({
                                   : 'text-[#DC2626]'
                               }`}
                             >
-                              ★ Trust: {dispute.buyer.trustScore}
+                              ★ Uy tín: {dispute.buyer.trustScore}
                             </span>
                           </div>
                         </div>
@@ -205,7 +206,7 @@ export default function DisputeTable({
                               {dispute.seller.name}
                             </span>
                             <span className="text-[10px] uppercase font-bold bg-[#F4F4F0] text-[#434343] px-1 rounded">
-                              Seller
+                              Người bán
                             </span>
                           </div>
                           <div className="text-[11px] text-[#434343] flex items-center gap-1">
@@ -217,7 +218,7 @@ export default function DisputeTable({
                                   : 'text-[#DC2626]'
                               }`}
                             >
-                              • ★ Trust: {dispute.seller.trustScore}
+                              • ★ Uy tín: {dispute.seller.trustScore}
                             </span>
                           </div>
                         </div>

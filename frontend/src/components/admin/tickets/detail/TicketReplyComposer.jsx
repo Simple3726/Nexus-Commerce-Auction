@@ -1,22 +1,16 @@
 import { useState, useRef } from 'react'
 
 export default function TicketReplyComposer({
-  customerName = 'Jonathan Vance',
+  customerName = 'Khách hàng',
   templates = [],
   onSendReply,
   onSaveDraft,
 }) {
   const [mode, setMode] = useState('public') // 'public' | 'internal'
-  const [selectedMacro, setSelectedMacro] = useState(
-    templates[0]?.label || 'VIP Payment Assurance (Applied)'
-  )
-  const [replyText, setReplyText] = useState(
-    templates[0]?.text ||
-      "Hi Jonathan, Escrow Engineering has manually settled transaction auth_3ds_881920. Lot #409 is now officially marked as 'Paid & Escrow Verified'. You will receive the shipping authorization notice shortly."
-  )
-  const [attachments, setAttachments] = useState([
-    { name: 'escrow_receipt_bonded.pdf', size: '320 KB' },
-  ])
+  const [selectedMacro, setSelectedMacro] = useState('')
+  const [replyText, setReplyText] = useState('')
+  const [attachments, setAttachments] = useState([])
+  const [isSending, setIsSending] = useState(false)
   const fileInputRef = useRef(null)
 
   const handleMacroChange = (label) => {
@@ -34,7 +28,7 @@ export default function TicketReplyComposer({
       code: '`code_snippet`',
       list: '\n- Item',
       link: '[Link text](https://)',
-      proof: '\n[ESCROW-PROOF-BOND: Multi-Sig Tx #0x82104-CONFIRMED]',
+      proof: '\n[XÁC NHẬN KIỂM TOÁN TỪ HỆ THỐNG NEXUS]',
     }
     const snippet = snippets[type]
     if (snippet) {
@@ -54,7 +48,7 @@ export default function TicketReplyComposer({
           ...prev,
           {
             name: f.name,
-            size: `${(f.size / 1024).toFixed(0)} KB`,
+            size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
           },
         ])
       })
@@ -62,14 +56,24 @@ export default function TicketReplyComposer({
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const handleSend = () => {
-    if (!replyText.trim()) return
-    onSendReply &&
-      onSendReply({
-        mode,
-        text: replyText,
-        attachments,
-      })
+  const handleSend = async () => {
+    if (!replyText.trim() || isSending) return
+    setIsSending(true)
+    try {
+      await Promise.resolve(
+        onSendReply &&
+          onSendReply({
+            mode,
+            text: replyText.trim(),
+            attachments,
+          })
+      )
+      setReplyText('')
+      setAttachments([])
+      setSelectedMacro('')
+    } finally {
+      setIsSending(false)
+    }
   }
 
   return (
@@ -87,7 +91,7 @@ export default function TicketReplyComposer({
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">reply</span>
-            Public Reply
+            Phản hồi công khai
           </button>
           <button
             type="button"
@@ -99,7 +103,7 @@ export default function TicketReplyComposer({
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">lock</span>
-            Internal Note
+            Ghi chú nội bộ
           </button>
         </div>
 
@@ -114,6 +118,7 @@ export default function TicketReplyComposer({
               onChange={(e) => handleMacroChange(e.target.value)}
               className="bg-transparent font-medium text-[#1b1c1a] cursor-pointer outline-none text-xs"
             >
+              <option value="">Chọn mẫu phản hồi nhanh...</option>
               {templates.map((tpl) => (
                 <option key={tpl.id} value={tpl.label}>
                   {tpl.label}
@@ -131,7 +136,7 @@ export default function TicketReplyComposer({
             type="button"
             onClick={() => handleToolbarFormat('bold')}
             className="p-1 rounded hover:bg-[#efeeea] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-            title="Bold"
+            title="In đậm"
           >
             <span className="material-symbols-outlined text-[18px]">
               format_bold
@@ -141,7 +146,7 @@ export default function TicketReplyComposer({
             type="button"
             onClick={() => handleToolbarFormat('italic')}
             className="p-1 rounded hover:bg-[#efeeea] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-            title="Italic"
+            title="In nghiêng"
           >
             <span className="material-symbols-outlined text-[18px]">
               format_italic
@@ -151,7 +156,7 @@ export default function TicketReplyComposer({
             type="button"
             onClick={() => handleToolbarFormat('code')}
             className="p-1 rounded hover:bg-[#efeeea] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-            title="Code"
+            title="Mã nguồn"
           >
             <span className="material-symbols-outlined text-[18px]">code</span>
           </button>
@@ -162,7 +167,7 @@ export default function TicketReplyComposer({
             type="button"
             onClick={() => handleToolbarFormat('list')}
             className="p-1 rounded hover:bg-[#efeeea] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-            title="List"
+            title="Danh sách"
           >
             <span className="material-symbols-outlined text-[18px]">
               format_list_bulleted
@@ -172,7 +177,7 @@ export default function TicketReplyComposer({
             type="button"
             onClick={() => handleToolbarFormat('link')}
             className="p-1 rounded hover:bg-[#efeeea] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-            title="Insert Link"
+            title="Chèn liên kết"
           >
             <span className="material-symbols-outlined text-[18px]">link</span>
           </button>
@@ -180,7 +185,7 @@ export default function TicketReplyComposer({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="p-1 rounded hover:bg-[#efeeea] hover:text-[#1b1c1a] transition-colors cursor-pointer"
-            title="Attach Document"
+            title="Đính kèm tài liệu"
           >
             <span className="material-symbols-outlined text-[18px]">
               attach_file
@@ -204,7 +209,7 @@ export default function TicketReplyComposer({
             <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">
               verified
             </span>
-            Insert Escrow Proof
+            Chèn dấu xác nhận
           </button>
         </div>
       </div>
@@ -217,8 +222,8 @@ export default function TicketReplyComposer({
           onChange={(e) => setReplyText(e.target.value)}
           placeholder={
             mode === 'internal'
-              ? 'Type an internal staff note (visible only to agents & officers)...'
-              : `Type your reply to ${customerName} (Markdown supported)...`
+              ? 'Nhập ghi chú nội bộ (chỉ nhân sự Admin nhìn thấy)...'
+              : `Nhập phản hồi gửi tới ${customerName}...`
           }
           className="w-full bg-transparent resize-y outline-none text-sm text-[#222222] placeholder:text-[#574239]/60 leading-relaxed font-sans"
         />
@@ -255,35 +260,26 @@ export default function TicketReplyComposer({
             onClick={() => onSaveDraft && onSaveDraft(replyText)}
             className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#efeeea] text-[#1b1c1a] text-xs font-medium border border-[#E5E5E0] transition-colors cursor-pointer"
           >
-            Save Draft
+            Lưu bản nháp
           </button>
 
           <div className="inline-flex rounded-lg shadow-xs">
             <button
               type="button"
+              disabled={isSending || !replyText.trim()}
               onClick={handleSend}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-l-lg text-white text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                 mode === 'internal'
                   ? 'bg-[#8A5B00] hover:bg-[#724a00]'
                   : 'bg-[#E46E2E] hover:bg-[#d46123]'
               }`}
             >
-              <span className="material-symbols-outlined text-[16px]">send</span>
-              {mode === 'internal'
-                ? 'Save Staff Note'
-                : 'Send Reply & Set In Progress'}
-            </button>
-            <button
-              type="button"
-              className={`px-2 py-2 rounded-r-lg text-white transition-colors cursor-pointer border-l ${
-                mode === 'internal'
-                  ? 'bg-[#724a00] border-[#5e3d00]'
-                  : 'bg-[#cc5f24] hover:bg-[#b8521c] border-[#b8521c]'
-              }`}
-            >
               <span className="material-symbols-outlined text-[16px]">
-                arrow_drop_down
+                {isSending ? 'sync' : 'send'}
               </span>
+              {mode === 'internal'
+                ? 'Lưu ghi chú nội bộ'
+                : 'Gửi phản hồi & Chuyển đang xử lý'}
             </button>
           </div>
         </div>

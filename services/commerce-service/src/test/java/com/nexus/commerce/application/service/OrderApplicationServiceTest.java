@@ -4,10 +4,17 @@ import com.nexus.commerce.application.dto.InventoryReservationResult;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
+import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
+import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
 import com.nexus.commerce.application.dto.response.OrderResponse;
+import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.application.port.out.UserWalletClientPort;
+import com.nexus.commerce.application.port.out.WalletEscrowResult;
+import com.nexus.commerce.infrastructure.persistence.DisputeJpaEntity;
+import com.nexus.commerce.infrastructure.persistence.DisputeJpaRepository;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.*;
 import com.nexus.commerce.domain.repository.OrderRepository;
@@ -66,6 +73,12 @@ class OrderApplicationServiceTest {
     @Mock
     private TransactionTemplate transactionTemplate;
 
+    @Mock
+    private UserWalletClientPort userWalletClientPort;
+
+    @Mock
+    private DisputeJpaRepository disputeRepository;
+
     @InjectMocks
     private OrderApplicationService service;
 
@@ -84,6 +97,9 @@ class OrderApplicationServiceTest {
         productId = UUID.randomUUID();
         skuId = UUID.randomUUID();
         sellerId = UUID.randomUUID();
+
+        service.setUserWalletClientPort(userWalletClientPort);
+        service.setDisputeRepository(disputeRepository);
 
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv -> {
             TransactionCallback<?> callback = inv.getArgument(0);
@@ -135,7 +151,7 @@ class OrderApplicationServiceTest {
         when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
         when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
         when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
                 .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
         when(paymentApplicationService.initiatePayment(any(), any(), any()))
@@ -205,7 +221,7 @@ class OrderApplicationServiceTest {
         when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
         when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
         when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
                 .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
 
@@ -633,7 +649,7 @@ class OrderApplicationServiceTest {
         when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
         when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
         when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
                 .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
         when(paymentApplicationService.initiatePayment(any(), any(), any()))
@@ -668,7 +684,7 @@ class OrderApplicationServiceTest {
         when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
         when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(cartRepositoryPort.findById(cartId)).thenReturn(Optional.of(cart));
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
         when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
                 .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
         when(paymentApplicationService.initiatePayment(any(), any(), any()))
@@ -979,5 +995,426 @@ class OrderApplicationServiceTest {
         OrderResponse res = service.updateAdminOrderStatus(adminId, orderId.toString(), "SHIPPED", "Carrier picked up after dispute resolved", true);
 
         assertThat(res.statusLockedByAdmin()).isFalse();
+    }
+
+    @Test
+    @DisplayName("placeOrder on selective checkout removes ONLY purchased item A and keeps unselected item B in ACTIVE cart")
+    void placeOrder_partialSelectiveCheckout_removesOnlyPurchasedItemAndKeepsCartActive() {
+        Checkout checkout = createValidCheckout(); // contains item (productId, skuId, qty 2 @ 150000)
+
+        UUID otherProductId = UUID.randomUUID();
+        UUID otherSkuId = UUID.randomUUID();
+        Cart cart = new Cart(
+                cartId, buyerId, null, CartStatus.ACTIVE, "VND",
+                BigDecimal.valueOf(900000), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.valueOf(900000), null, Instant.now(), Instant.now(), new ArrayList<>()
+        );
+        CartItem purchasedItemInCart = cart.addItem(productId, skuId, sellerId, 2, BigDecimal.valueOf(150000));
+        CartItem unselectedItemInCart = cart.addItem(otherProductId, otherSkuId, sellerId, 3, BigDecimal.valueOf(200000));
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-selective-partial", "{\"street\":\"123 Nguyen Trai\"}", "COD", null
+        );
+        OrderResponse response = service.placeOrder(buyerId, request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.items().get(0).productId()).isEqualTo(productId);
+
+        // Only purchased item A deleted; unselected item B (qty 3) stays in ACTIVE cart with recalculated subtotal
+        verify(cartRepositoryPort).deleteCartItem(purchasedItemInCart.getCartItemId());
+        verify(cartRepositoryPort, never()).deleteCartItem(unselectedItemInCart.getCartItemId());
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.ACTIVE);
+        assertThat(cart.getItems()).hasSize(1);
+        assertThat(cart.getItems().get(0).getCartItemId()).isEqualTo(unselectedItemInCart.getCartItemId());
+        assertThat(cart.getItems().get(0).getQuantity()).isEqualTo(3);
+        assertThat(cart.getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(600000));
+        verify(cartRepositoryPort).save(cart);
+    }
+
+    @Test
+    @DisplayName("placeOrder failure during inventory reservation keeps cart and all items untouched")
+    void placeOrder_inventoryFailure_keepsCartAndAllItemsIntact() {
+        Checkout checkout = createValidCheckout();
+        Cart cart = createActiveCart();
+        CartItem cartItem = cart.addItem(productId, skuId, sellerId, 2, BigDecimal.valueOf(150000));
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenThrow(new BusinessException(CommerceErrorCode.INSUFFICIENT_STOCK));
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-fail-inv", "{\"street\":\"123 Nguyen Trai\"}", "COD", null
+        );
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.INSUFFICIENT_STOCK);
+
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.ACTIVE);
+        assertThat(cart.getItems()).hasSize(1);
+        assertThat(cart.getItems().get(0).getCartItemId()).isEqualTo(cartItem.getCartItemId());
+        verify(cartRepositoryPort, never()).deleteCartItem(any());
+        verify(cartRepositoryPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder rejects stale checkout when buyer increased cart item quantity after checkout snapshot")
+    void placeOrder_cartQuantityIncreasedAfterCheckout_rejectsStaleCheckoutAndPreservesCart() {
+        Checkout checkout = createValidCheckout(); // snapshot has qty 2
+        Cart cart = createActiveCart();
+        CartItem modifiedCartItem = cart.addItem(productId, skuId, sellerId, 5, BigDecimal.valueOf(150000));
+        UUID reservationId = UUID.randomUUID();
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findById(checkoutId)).thenReturn(Optional.of(checkout));
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(reservationId, "ACTIVE", Instant.now().plusSeconds(900)));
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-stale-qty", "{\"street\":\"123 Nguyen Trai\"}", "COD", null
+        );
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CHECKOUT_EXPIRED);
+
+        assertThat(modifiedCartItem.getQuantity()).isEqualTo(5);
+        verify(fulfillmentClientPort).releaseReservation(eq(reservationId), eq("ord-stale-qty"));
+        verify(orderRepository, never()).save(any());
+        verify(cartRepositoryPort, never()).deleteCartItem(any());
+    }
+
+    @Test
+    @DisplayName("placeOrder multi-seller + multi-SKU removes only purchased SKU and passes exact Order total to VNPAY")
+    void placeOrder_multiSellerAndTwoSkusSameProduct_removesOnlyPurchasedSku() {
+        Checkout checkout = createValidCheckout(); // buys productId + skuId (qty 2 @ 150000, shipping 25000 => 325000)
+
+        UUID secondSkuSameProduct = UUID.randomUUID();
+        UUID secondSellerId = UUID.randomUUID();
+        UUID secondSellerProductId = UUID.randomUUID();
+        UUID secondSellerSkuId = UUID.randomUUID();
+
+        Cart cart = new Cart(
+                cartId, buyerId, null, CartStatus.ACTIVE, "VND",
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, null, Instant.now(), Instant.now(), new ArrayList<>()
+        );
+        CartItem boughtSku = cart.addItem(productId, skuId, sellerId, 2, BigDecimal.valueOf(150000));
+        CartItem keptSecondSku = cart.addItem(productId, secondSkuSameProduct, sellerId, 1, BigDecimal.valueOf(180000));
+        CartItem keptOtherSeller = cart.addItem(secondSellerProductId, secondSellerSkuId, secondSellerId, 2, BigDecimal.valueOf(250000));
+
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findById(checkoutId)).thenReturn(Optional.of(checkout));
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+        when(paymentApplicationService.initiatePayment(any(), any(), any()))
+                .thenReturn(PaymentSessionResult.builder()
+                        .paymentUrl("https://sandbox.vnpayment.vn/pay")
+                        .provider(PaymentProvider.VNPAY)
+                        .providerRef("REF-MULTI-1")
+                        .expiresAt(Instant.now().plusSeconds(900))
+                        .build());
+
+        OrderResponse res = service.placeOrder(
+                buyerId, new CreateOrderRequest(checkoutId, "ord-multi-sku", "{\"street\":\"123 Le Loi\"}", "VNPAY", null)
+        );
+
+        assertThat(res.totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(325000));
+        verify(paymentApplicationService).initiatePayment(
+                argThat(order -> order.getTotalAmount().compareTo(BigDecimal.valueOf(325000)) == 0
+                        && order.getItems().size() == 1
+                        && order.getItems().get(0).getSkuId().equals(skuId)),
+                any(),
+                eq("VNPAY")
+        );
+        verify(cartRepositoryPort).deleteCartItem(boughtSku.getCartItemId());
+        verify(cartRepositoryPort, never()).deleteCartItem(keptSecondSku.getCartItemId());
+        verify(cartRepositoryPort, never()).deleteCartItem(keptOtherSeller.getCartItemId());
+        assertThat(cart.getStatus()).isEqualTo(CartStatus.ACTIVE);
+        assertThat(cart.getCartCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("placeOrder with WALLET payment debits buyer wallet and marks order PAID")
+    void placeOrder_withWalletPayment_success() {
+        Checkout checkout = createValidCheckout();
+        Cart cart = createActiveCart();
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            if (o.getOrderId() == null) {
+                o.setOrderId(UUID.randomUUID());
+            }
+            return o;
+        });
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+
+        when(userWalletClientPort.debitBuyer(eq(buyerId), any(BigDecimal.class), anyString(), anyString()))
+                .thenReturn(WalletEscrowResult.success(buyerId, BigDecimal.valueOf(325000), "ORD-wallet"));
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-wallet-1", "{\"street\":\"123 Le Loi\"}", "WALLET", null
+        );
+
+        OrderResponse res = service.placeOrder(buyerId, request);
+
+        assertThat(res.status()).isEqualTo(OrderStatus.PAID);
+        verify(userWalletClientPort).debitBuyer(eq(buyerId), any(BigDecimal.class), anyString(), anyString());
+        verify(fulfillmentClientPort).commitReservation(any(), any(), any());
+        verifyNoInteractions(paymentApplicationService);
+    }
+
+    @Test
+    @DisplayName("placeOrder with WALLET fails when debitBuyer throws insufficient balance")
+    void placeOrder_withWalletPayment_insufficientBalance_throwsException() {
+        Checkout checkout = createValidCheckout();
+        Cart cart = createActiveCart();
+        when(orderRepository.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(orderRepository.findByCheckoutId(checkoutId)).thenReturn(Optional.empty());
+        when(checkoutRepositoryPort.findByIdWithLock(checkoutId)).thenReturn(Optional.of(checkout));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            if (o.getOrderId() == null) {
+                o.setOrderId(UUID.randomUUID());
+            }
+            return o;
+        });
+        when(cartRepositoryPort.findByIdWithLock(cartId)).thenReturn(Optional.of(cart));
+        when(fulfillmentClientPort.reserveInventory(any(), any(), any(), any()))
+                .thenReturn(new InventoryReservationResult(UUID.randomUUID(), "ACTIVE", Instant.now().plusSeconds(900)));
+
+        when(userWalletClientPort.debitBuyer(eq(buyerId), any(BigDecimal.class), anyString(), anyString()))
+                .thenThrow(new BusinessException(CommerceErrorCode.INSUFFICIENT_WALLET_BALANCE, "Số dư ví không đủ để thanh toán"));
+
+        CreateOrderRequest request = new CreateOrderRequest(
+                checkoutId, "ord-wallet-fail", "{\"street\":\"123 Le Loi\"}", "WALLET", null
+        );
+
+        assertThatThrownBy(() -> service.placeOrder(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Số dư ví không đủ");
+    }
+
+    @Test
+    @DisplayName("requestOrderRefund creates dispute case and locks order status")
+    void requestOrderRefund_success() {
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-20261103-DELIV")
+                .userId(buyerId)
+                .status(OrderStatus.DELIVERED)
+                .totalAmount(BigDecimal.valueOf(325000))
+                .items(List.of(OrderItem.builder()
+                        .orderItemId(UUID.randomUUID())
+                        .orderId(orderId)
+                        .productId(productId)
+                        .skuId(skuId)
+                        .sellerId(sellerId)
+                        .productName("Mechanical Keyboard")
+                        .subtotal(BigDecimal.valueOf(300000))
+                        .build()))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(disputeRepository.findByOrderId(orderId)).thenReturn(Optional.empty());
+        when(disputeRepository.save(any(DisputeJpaEntity.class))).thenAnswer(inv -> {
+            DisputeJpaEntity d = inv.getArgument(0);
+            d.setDisputeId(UUID.randomUUID());
+            return d;
+        });
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RequestOrderRefundRequest request = new RequestOrderRefundRequest(
+                "Sản phẩm lỗi kỹ thuật",
+                "Phím space không nảy",
+                "NEXUS_ESCROW_WALLET",
+                List.of(),
+                null,
+                List.of("https://example.com/photo.jpg")
+        );
+
+        RefundOrderResponse response = service.requestOrderRefund(buyerId, orderId.toString(), request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.orderId()).isEqualTo(orderId);
+        assertThat(response.ticketId()).startsWith("DSP-");
+        assertThat(order.isStatusLockedByAdmin()).isTrue();
+        verify(disputeRepository).save(any(DisputeJpaEntity.class));
+        verify(orderStatusHistoryRepository).save(any(OrderStatusHistory.class));
+    }
+
+    @Test
+    @DisplayName("requestOrderRefund fails if order is not delivered or completed")
+    void requestOrderRefund_ineligibleStatus_throwsException() {
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-20261103-PEND")
+                .userId(buyerId)
+                .status(OrderStatus.PENDING_PAYMENT)
+                .totalAmount(BigDecimal.valueOf(325000))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+
+        RequestOrderRefundRequest request = new RequestOrderRefundRequest(
+                "Hủy", "Muốn hủy", "NEXUS_ESCROW_WALLET", List.of(), null, List.of()
+        );
+
+        assertThatThrownBy(() -> service.requestOrderRefund(buyerId, orderId.toString(), request))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("disburseOrderToSeller credits seller wallet for delivered order")
+    void disburseOrderToSeller_creditsSellerWallet() {
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-999")
+                .status(OrderStatus.DELIVERED)
+                .totalAmount(BigDecimal.valueOf(500000))
+                .items(List.of(OrderItem.builder()
+                        .orderItemId(UUID.randomUUID())
+                        .sellerId(sellerId)
+                        .subtotal(BigDecimal.valueOf(500000))
+                        .build()))
+                .build();
+
+        service.disburseOrderToSeller(order);
+
+        verify(userWalletClientPort).creditSeller(
+                eq(sellerId),
+                eq(BigDecimal.valueOf(500000)),
+                eq("ORD-999:" + sellerId),
+                anyString()
+        );
+    }
+
+    @Test
+    @DisplayName("refundOrderToBuyer refunds buyer wallet for refunded order")
+    void refundOrderToBuyer_refundsBuyerWallet() {
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-888")
+                .userId(buyerId)
+                .status(OrderStatus.REFUNDED)
+                .totalAmount(BigDecimal.valueOf(450000))
+                .build();
+
+        service.refundOrderToBuyer(order, "Hàng hỏng hoàn trả");
+
+        verify(userWalletClientPort).refundBuyer(
+                eq(buyerId),
+                eq(BigDecimal.valueOf(450000)),
+                eq("ORD-888"),
+                eq("Hàng hỏng hoàn trả")
+        );
+    }
+
+    @Test
+    @DisplayName("updateAdminOrderStatus to DELIVERED triggers seller escrow disbursement")
+    void updateAdminOrderStatus_delivered_triggersDisburse() {
+        UUID orderId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-777")
+                .status(OrderStatus.PROCESSING)
+                .totalAmount(BigDecimal.valueOf(600000))
+                .items(List.of(OrderItem.builder()
+                        .orderItemId(UUID.randomUUID())
+                        .sellerId(sellerId)
+                        .subtotal(BigDecimal.valueOf(600000))
+                        .build()))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.updateAdminOrderStatus(adminId, orderId.toString(), "DELIVERED", "Admin delivered override", false);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.DELIVERED);
+        verify(userWalletClientPort).creditSeller(eq(sellerId), eq(BigDecimal.valueOf(600000)), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("updateAdminOrderStatus to REFUNDED triggers buyer wallet refund")
+    void updateAdminOrderStatus_refunded_triggersRefund() {
+        UUID orderId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-666")
+                .userId(buyerId)
+                .status(OrderStatus.DELIVERED)
+                .totalAmount(BigDecimal.valueOf(700000))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.updateAdminOrderStatus(adminId, orderId.toString(), "REFUNDED", "Admin refund override", false);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REFUNDED);
+        verify(userWalletClientPort).refundBuyer(eq(buyerId), eq(BigDecimal.valueOf(700000)), eq("ORD-666"), anyString());
+    }
+
+    @Test
+    @DisplayName("ensureAuctionOrder creates PENDING_PAYMENT auction order with paymentUrl when absent")
+    void ensureAuctionOrder_createsAndReturnsPaymentUrl() {
+        UUID auctionId = UUID.randomUUID();
+        EnsureAuctionOrderRequest req = new EnsureAuctionOrderRequest(
+                auctionId,
+                productId,
+                skuId,
+                sellerId,
+                "Wireless Noise Cancelling Earbuds",
+                "https://img.example.com/earbuds.jpg",
+                BigDecimal.valueOf(3600000),
+                Instant.now().plus(24, ChronoUnit.HOURS)
+        );
+
+        when(orderRepository.findByAuctionId(auctionId)).thenReturn(Optional.empty());
+        when(orderRepository.findByIdempotencyKey("AUCTION-" + auctionId)).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(paymentApplicationService.initiatePayment(any(Order.class), anyString(), eq("VNPAY")))
+                .thenReturn(PaymentSessionResult.builder()
+                        .provider(PaymentProvider.VNPAY)
+                        .providerRef("ORD-AUC_A1")
+                        .paymentUrl("https://sandbox.vnpayment.vn/pay?ref=auc")
+                        .build());
+
+        OrderResponse res = service.ensureAuctionOrder(buyerId, req, "127.0.0.1");
+
+        assertThat(res.auctionId()).isEqualTo(auctionId);
+        assertThat(res.source()).isEqualTo("AUCTION");
+        assertThat(res.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(res.paymentUrl()).isEqualTo("https://sandbox.vnpayment.vn/pay?ref=auc");
     }
 }

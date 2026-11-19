@@ -6,6 +6,10 @@ import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSe
 import { calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
 import {
   getCartItems,
+  getCartItemKey,
+  getUnselectedCartKeys,
+  saveUnselectedCartKeys,
+  saveCheckoutSelection,
   loadCartFromServer,
   updateCartQuantity,
   removeCartItem,
@@ -13,20 +17,54 @@ import {
   clearCart,
 } from '../../utils/cart';
 import { getAccessToken } from '../../api/client';
-import { syncLocalCartToBackend } from '../../api/commerce';
+import { syncLocalCartToBackend, isValidUuid } from '../../api/commerce';
+import { getAddresses } from '../../api/user';
+import { getShippingProvinces } from '../../api/shipping';
 import { getFulfillmentInventory } from '../../api/seller/products';
+import { getProductById } from '../../api/catalog';
+import { getPublicUserProfile } from '../../api/user';
+import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
 import { formatVND } from '../../utils/currency';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  selectCartStockMap,
+  syncCartFromStorage,
+  mergeCartStockMap,
+  SHIPPING_ADDRESSES_TTL_MS,
+  SHIPPING_GEO_TTL_MS,
+  selectCachedSavedAddresses,
+  setSavedAddressesCache,
+  selectCachedProvinces,
+  setProvincesCache,
+} from '../../store';
 
 export const ShoppingCartPage = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+
   // Cart items: rendered instantly from the local cache, then replaced by the database cart
   const [items, setItems] = useState(() => getCartItems());
-  const [isLoadingCart, setIsLoadingCart] = useState(() => Boolean(getAccessToken()));
-  const [stockByItemKey, setStockByItemKey] = useState({});
+  const [unselectedKeys, setUnselectedKeys] = useState(() => getUnselectedCartKeys());
+  const [isLoadingCart, setIsLoadingCart] = useState(
+    () =>
+      Boolean(getAccessToken()) &&
+      !isCacheFresh(reduxStore?.getState()?.cart?.serverLoadedAt, 120000)
+  );
+  const [isProceedingToCheckout, setIsProceedingToCheckout] = useState(false);
+  const [stockByItemKey, setStockByItemKey] = useState(
+    () => selectCartStockMap(reduxStore?.getState()) || {}
+  );
+  const [storeNameBySellerId, setStoreNameBySellerId] = useState({});
 
   // Listen for storage / cart update events across components/tabs
   useEffect(() => {
     const handleCartSync = () => {
-      setItems(getCartItems());
+      const next = getCartItems();
+      setItems(next);
+      dispatch(syncCartFromStorage(next));
     };
     window.addEventListener('nexus_cart_updated', handleCartSync);
     window.addEventListener('storage', handleCartSync);
@@ -34,7 +72,7 @@ export const ShoppingCartPage = () => {
       window.removeEventListener('nexus_cart_updated', handleCartSync);
       window.removeEventListener('storage', handleCartSync);
     };
-  }, []);
+  }, [dispatch]);
 
   // Load the buyer's cart from commerce-service (GET /api/v1/cart) when authenticated
   useEffect(() => {
@@ -43,7 +81,10 @@ export const ShoppingCartPage = () => {
 
     loadCartFromServer()
       .then((serverItems) => {
-        if (active) setItems(serverItems);
+        if (active) {
+          setItems(serverItems);
+          dispatch(syncCartFromStorage(serverItems));
+        }
       })
       .catch(() => {
         // Keep the locally cached cart if the backend cannot be reached
@@ -55,18 +96,57 @@ export const ShoppingCartPage = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch]);
 
-  // Fetch real-time inventory for cart items to surface out-of-stock watermarks
+  // Warm up shipping addresses and GHN master data in the background while viewing the cart
+  useEffect(() => {
+    if (isTestEnvironment() || !getAccessToken()) return;
+    let active = true;
+    const state = reduxStore?.getState();
+    const cachedAddrEntry = selectCachedSavedAddresses(state);
+    if (!cachedAddrEntry || !isCacheFresh(cachedAddrEntry.loadedAt, SHIPPING_ADDRESSES_TTL_MS)) {
+      getAddresses(false)
+        .then((list) => {
+          if (active && Array.isArray(list) && list.length > 0) {
+            dispatch(setSavedAddressesCache(list));
+          }
+        })
+        .catch(() => {});
+    }
+    const cachedProvEntry = selectCachedProvinces(state);
+    if (!cachedProvEntry || !isCacheFresh(cachedProvEntry.loadedAt, SHIPPING_GEO_TTL_MS)) {
+      getShippingProvinces()
+        .then((provs) => {
+          if (active && Array.isArray(provs) && provs.length > 0) {
+            dispatch(setProvincesCache(provs));
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [dispatch, reduxStore]);
+
+  // Fetch real-time inventory only for cart items not yet cached in stockByItemKey
   useEffect(() => {
     let active = true;
     const targets = items
       .filter((item) => !item?.isAuction)
       .map((item) => ({
-        itemKey: item.cartItemId || item.id,
-        lookupKey: item.variantId || item.sku || item.id,
+        itemKey: getCartItemKey(item) || item.cartItemId || String(item.id || ''),
+        lookupKey: item.variantId || item.skuId || item.sku || item.id,
+        productId: item.id,
+        variantId: item.variantId || item.skuId || null,
+        sku: item.sku || null,
+        fallbackStock:
+          item.stock_quantity ??
+          item.quantity_available ??
+          item.available_quantity ??
+          item.stock ??
+          null,
       }))
-      .filter((entry) => entry.itemKey && entry.lookupKey);
+      .filter((entry) => entry.itemKey && entry.lookupKey && !stockByItemKey[entry.itemKey]);
 
     if (targets.length === 0) {
       return () => {
@@ -75,8 +155,59 @@ export const ShoppingCartPage = () => {
     }
 
     Promise.allSettled(
-      targets.map(async ({ itemKey, lookupKey }) => {
-        const inv = await getFulfillmentInventory(lookupKey);
+      targets.map(async ({ itemKey, lookupKey, productId, variantId, sku, fallbackStock }) => {
+        let inv = await getFulfillmentInventory(lookupKey, fallbackStock);
+        if (productId) {
+          try {
+            const product = await getProductById(productId);
+            if (product) {
+              const variants = Array.isArray(product?.variants) ? product.variants : [];
+              const matchedVariant = variants.find(
+                (v) =>
+                  (variantId && String(v.id) === String(variantId)) ||
+                  (sku && v.sku && String(v.sku) === String(sku))
+              );
+              const catalogStock =
+                matchedVariant?.stock_quantity ??
+                matchedVariant?.quantity_available ??
+                matchedVariant?.available_quantity ??
+                matchedVariant?.stock ??
+                matchedVariant?.initialStock ??
+                matchedVariant?.quantity ??
+                product?.stock_quantity ??
+                product?.quantity_available ??
+                product?.available_quantity ??
+                product?.stock ??
+                null;
+              const isCatalogOut =
+                product?.status === 'OUT_OF_STOCK' ||
+                matchedVariant?.status === 'OUT_OF_STOCK' ||
+                (catalogStock !== null && catalogStock !== undefined && !isNaN(Number(catalogStock)) && Number(catalogStock) <= 0);
+
+              if (isCatalogOut) {
+                inv = {
+                  ...inv,
+                  quantity_available: 0,
+                  status: 'OUT_OF_STOCK',
+                };
+              } else if (
+                (inv?.quantity_available === null || inv?.quantity_available === undefined) &&
+                catalogStock !== null &&
+                catalogStock !== undefined &&
+                !isNaN(Number(catalogStock))
+              ) {
+                const qtyNum = Math.max(0, Number(catalogStock));
+                inv = {
+                  ...inv,
+                  quantity_available: qtyNum,
+                  status: qtyNum === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK',
+                };
+              }
+            }
+          } catch {
+            // keep existing inv
+          }
+        }
         return { itemKey, inv };
       })
     ).then((results) => {
@@ -87,13 +218,70 @@ export const ShoppingCartPage = () => {
           nextMap[res.value.itemKey] = res.value.inv;
         }
       });
-      setStockByItemKey(nextMap);
+      if (Object.keys(nextMap).length > 0) {
+        setStockByItemKey((prev) => ({ ...prev, ...nextMap }));
+        dispatch(mergeCartStockMap(nextMap));
+      }
     });
 
     return () => {
       active = false;
     };
-  }, [items]);
+  }, [dispatch, items, stockByItemKey]);
+
+  // Resolve store names for sellerIds in cart when not explicitly stored on item
+  useEffect(() => {
+    let active = true;
+    const sellerIdsToFetch = Array.from(
+      new Set(
+        items
+          .map((item) => (item?.sellerId ? String(item.sellerId) : ''))
+          .filter((sid) => {
+            if (!sid || storeNameBySellerId[sid]) return false;
+            const resolved = resolveSellerInfo({ seller_id: sid });
+            return !resolved?.hasExplicitName;
+          })
+      )
+    );
+
+    if (sellerIdsToFetch.length === 0) return () => { active = false; };
+
+    Promise.allSettled(
+      sellerIdsToFetch.map(async (sid) => {
+        const res = await getPublicUserProfile(sid);
+        const profile = res?.data || res;
+        const name =
+          profile?.store_name ||
+          profile?.storeName ||
+          profile?.name ||
+          profile?.fullName ||
+          null;
+        if (name) {
+          cacheSellerProfile(sid, {
+            sellerId: sid,
+            name,
+            hasExplicitName: true,
+          });
+        }
+        return { sid, name };
+      })
+    ).then((results) => {
+      if (!active) return;
+      const updates = {};
+      results.forEach((r) => {
+        if (r.status === 'fulfilled' && r.value?.name) {
+          updates[r.value.sid] = r.value.name;
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        setStoreNameBySellerId((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [items, storeNameBySellerId]);
 
   // Voucher State
   const [appliedVoucher, setAppliedVoucher] = useState(() => {
@@ -124,14 +312,94 @@ export const ShoppingCartPage = () => {
     }
   });
 
-  // Subtotal Calculation
-  const subtotal = useMemo(() => {
-    return items.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
-  }, [items]);
+  const [appliedVouchersByStore, setAppliedVouchersByStore] = useState(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = sessionStorage.getItem('nexus_applied_store_vouchers');
+      return saved ? JSON.parse(saved) || {} : {};
+    } catch {
+      return {};
+    }
+  });
 
-  // Discount Calculation
-  const discountAmount = useMemo(() => {
-    if (!appliedVoucher) return 0;
+  const getItemSelectionKey = useCallback(
+    (item) => getCartItemKey(item) || item?.cartItemId || String(item?.id || ''),
+    []
+  );
+
+  const isCartItemOutOfStock = useCallback(
+    (item) => {
+      const itemKey = getItemSelectionKey(item);
+      const inv = stockByItemKey[itemKey];
+      const invQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
+      const itemQty =
+        item?.stock_quantity ??
+        item?.quantity_available ??
+        item?.available_quantity ??
+        item?.stock;
+      return Boolean(
+        item?.isOutOfStock ||
+        item?.status === 'OUT_OF_STOCK' ||
+        (typeof itemQty === 'number' && itemQty <= 0) ||
+        inv?.status === 'OUT_OF_STOCK' ||
+        (typeof invQty === 'number' && invQty <= 0)
+      );
+    },
+    [getItemSelectionKey, stockByItemKey]
+  );
+
+  const selectedItems = useMemo(() => {
+    const unselectedSet = new Set(unselectedKeys);
+    return items.filter(
+      (item) => !isCartItemOutOfStock(item) && !unselectedSet.has(getItemSelectionKey(item))
+    );
+  }, [items, unselectedKeys, getItemSelectionKey, isCartItemOutOfStock]);
+
+  const selectedKeys = useMemo(
+    () => selectedItems.map((item) => getItemSelectionKey(item)),
+    [selectedItems, getItemSelectionKey]
+  );
+
+  const handleTogglePurchaseSelect = useCallback((itemKey) => {
+    setUnselectedKeys((prev) => {
+      const next = prev.includes(itemKey)
+        ? prev.filter((k) => k !== itemKey)
+        : [...prev, itemKey];
+      saveUnselectedCartKeys(next);
+      return next;
+    });
+  }, []);
+
+  const handleTogglePurchaseSelectAll = useCallback(() => {
+    setUnselectedKeys((prev) => {
+      const allItemKeys = items.map((item) => getItemSelectionKey(item)).filter(Boolean);
+      const allSelected =
+        allItemKeys.length > 0 && allItemKeys.every((k) => !prev.includes(k));
+      const next = allSelected ? allItemKeys : [];
+      saveUnselectedCartKeys(next);
+      return next;
+    });
+  }, [items, getItemSelectionKey]);
+
+  const handleToggleSelectStore = useCallback((storeItemKeys = [], shouldSelect = true) => {
+    setUnselectedKeys((prev) => {
+      const storeKeySet = new Set(storeItemKeys);
+      const next = shouldSelect
+        ? prev.filter((k) => !storeKeySet.has(k))
+        : Array.from(new Set([...prev, ...storeItemKeys]));
+      saveUnselectedCartKeys(next);
+      return next;
+    });
+  }, []);
+
+  // Subtotal Calculation (strictly from checked/selected items)
+  const subtotal = useMemo(() => {
+    return selectedItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1), 0);
+  }, [selectedItems]);
+
+  // Global Discount Calculation
+  const globalDiscountAmount = useMemo(() => {
+    if (!appliedVoucher || selectedItems.length === 0 || subtotal <= 0) return 0;
     const fullVoucher = findVoucherByCode(appliedVoucher.code);
     const merged = {
       ...appliedVoucher,
@@ -151,7 +419,43 @@ export const ShoppingCartPage = () => {
     }
     const calculated = calculateVoucherDiscount(merged, subtotal);
     return Math.min(calculated, subtotal);
-  }, [appliedVoucher, subtotal]);
+  }, [appliedVoucher, selectedItems.length, subtotal]);
+
+  // Store-level Voucher Discount Calculation
+  const storeVoucherDiscount = useMemo(() => {
+    if (!appliedVouchersByStore || selectedItems.length === 0 || subtotal <= 0) return 0;
+    const subtotalByStore = new Map();
+    selectedItems.forEach((item) => {
+      const sellerId = String(item?.sellerId || item?.seller_id || '').trim();
+      const explicitStoreName = String(item?.storeName || item?.store_name || item?.sellerName || '').trim();
+      const resolved = resolveSellerInfo({
+        seller_id: sellerId || undefined,
+        storeName: explicitStoreName || undefined,
+      });
+      const storeName =
+        explicitStoreName ||
+        (sellerId && storeNameBySellerId[sellerId]) ||
+        resolved?.name ||
+        'Cửa hàng Nexus';
+      const storeKey = sellerId || `store:${storeName.toLowerCase()}`;
+      const lineTotal = (Number(item?.price) || 0) * (Number(item?.quantity) || 1);
+      subtotalByStore.set(storeKey, (subtotalByStore.get(storeKey) || 0) + lineTotal);
+    });
+
+    let totalStoreDiscount = 0;
+    subtotalByStore.forEach((storeSubtotal, storeKey) => {
+      const voucher = appliedVouchersByStore[storeKey];
+      if (!voucher || storeSubtotal <= 0) return;
+      const calculated = calculateVoucherDiscount(voucher, storeSubtotal);
+      totalStoreDiscount += Math.min(calculated, storeSubtotal);
+    });
+    return totalStoreDiscount;
+  }, [appliedVouchersByStore, selectedItems, storeNameBySellerId, subtotal]);
+
+  // Combined Discount Calculation
+  const discountAmount = useMemo(() => {
+    return Math.min(globalDiscountAmount + storeVoucherDiscount, subtotal);
+  }, [globalDiscountAmount, storeVoucherDiscount, subtotal]);
 
   // Total Payment Calculation
   const totalAmount = useMemo(() => {
@@ -160,6 +464,7 @@ export const ShoppingCartPage = () => {
 
   // Debounced synchronization to backend when quantity is incremented/decremented rapidly
   const syncDebounceTimerRef = useRef(null);
+  const inFlightSyncPromiseRef = useRef(null);
 
   const debouncedSyncCart = useCallback((cartSnapshot) => {
     if (!getAccessToken()) return;
@@ -167,7 +472,15 @@ export const ShoppingCartPage = () => {
       clearTimeout(syncDebounceTimerRef.current);
     }
     syncDebounceTimerRef.current = setTimeout(() => {
-      syncLocalCartToBackend(cartSnapshot).catch(() => {});
+      syncDebounceTimerRef.current = null;
+      const p = syncLocalCartToBackend(cartSnapshot)
+        .catch(() => null)
+        .finally(() => {
+          if (inFlightSyncPromiseRef.current === p) {
+            inFlightSyncPromiseRef.current = null;
+          }
+        });
+      inFlightSyncPromiseRef.current = p;
     }, 350);
   }, []);
 
@@ -190,6 +503,12 @@ export const ShoppingCartPage = () => {
     if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItem(itemId);
     setItems(updated);
+    setUnselectedKeys((prev) => {
+      const remainingKeys = new Set(updated.map((i) => getItemSelectionKey(i)));
+      const next = prev.filter((k) => remainingKeys.has(k));
+      saveUnselectedCartKeys(next);
+      return next;
+    });
     if (getAccessToken()) {
       syncLocalCartToBackend(updated).catch(() => {});
     }
@@ -199,6 +518,12 @@ export const ShoppingCartPage = () => {
     if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
     const updated = removeCartItems(itemIds);
     setItems(updated);
+    setUnselectedKeys((prev) => {
+      const remainingKeys = new Set(updated.map((i) => getItemSelectionKey(i)));
+      const next = prev.filter((k) => remainingKeys.has(k));
+      saveUnselectedCartKeys(next);
+      return next;
+    });
     if (getAccessToken()) {
       syncLocalCartToBackend(updated).catch(() => {});
     }
@@ -220,6 +545,8 @@ export const ShoppingCartPage = () => {
       if (syncDebounceTimerRef.current) clearTimeout(syncDebounceTimerRef.current);
       const updated = clearCart();
       setItems(updated);
+      saveUnselectedCartKeys([]);
+      setUnselectedKeys([]);
       if (getAccessToken()) {
         syncLocalCartToBackend(updated).catch(() => {});
       }
@@ -236,9 +563,136 @@ export const ShoppingCartPage = () => {
     }
   };
 
-  // Navigation to checkout page
-  const handleProceedToCheckout = () => {
-    if (items.length === 0) return;
+  const handleApplyStoreVoucher = (storeKey, voucher) => {
+    setAppliedVouchersByStore((prev) => {
+      const next = { ...prev, [storeKey]: voucher };
+      try {
+        sessionStorage.setItem('nexus_applied_store_vouchers', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleRemoveStoreVoucher = (storeKey) => {
+    setAppliedVouchersByStore((prev) => {
+      const next = { ...prev };
+      delete next[storeKey];
+      try {
+        sessionStorage.setItem('nexus_applied_store_vouchers', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  // Navigation to checkout page (flush any pending debounced cart sync first)
+  const handleProceedToCheckout = async () => {
+    if (selectedItems.length === 0 || isProceedingToCheckout) return;
+    const hadPendingQuantitySync = Boolean(syncDebounceTimerRef.current);
+    if (syncDebounceTimerRef.current) {
+      clearTimeout(syncDebounceTimerRef.current);
+      syncDebounceTimerRef.current = null;
+    }
+
+    const resolveSelectedServerIds = (serverCart) => {
+      const serverItems = Array.isArray(serverCart?.items) ? serverCart.items : [];
+      const usedServerIds = new Set();
+      const matchedIds = [];
+
+      selectedItems.forEach((selected) => {
+        const directId =
+          selected.serverCartItemId ||
+          (isValidUuid(selected.cartItemId) ? selected.cartItemId : null);
+
+        if (serverItems.length === 0) {
+          if (directId) matchedIds.push(directId);
+          return;
+        }
+
+        const sPid = String(selected.id || selected.productId || '').trim().toLowerCase();
+        const sSkuId = String(selected.skuId || '').trim().toLowerCase();
+        const sSku = String(selected.sku || selected.variantId || '').trim().toLowerCase();
+
+        const serverMatch =
+          (directId && serverItems.find((si) => String(si.cartItemId).toLowerCase() === String(directId).toLowerCase() && !usedServerIds.has(si.cartItemId))) ||
+          serverItems.find((si) => {
+            if (!si.cartItemId || usedServerIds.has(si.cartItemId)) return false;
+            const pidMatch = String(si.productId || '').trim().toLowerCase() === sPid;
+            if (!pidMatch) return false;
+            const siSkuId = String(si.skuId || '').trim().toLowerCase();
+            const siSku = String(si.sku || '').trim().toLowerCase();
+            return (sSkuId && siSkuId && sSkuId === siSkuId) || (sSku && siSku && sSku === siSku);
+          }) ||
+          serverItems.find(
+            (si) =>
+              si.cartItemId &&
+              !usedServerIds.has(si.cartItemId) &&
+              String(si.productId || '').trim().toLowerCase() === sPid
+          );
+
+        if (serverMatch?.cartItemId) {
+          usedServerIds.add(serverMatch.cartItemId);
+          matchedIds.push(serverMatch.cartItemId);
+        } else if (directId) {
+          matchedIds.push(directId);
+        }
+      });
+
+      return matchedIds;
+    };
+
+    let selectedCartItemIds = resolveSelectedServerIds(null);
+    if (inFlightSyncPromiseRef.current && !hadPendingQuantitySync) {
+      setIsProceedingToCheckout(true);
+      try {
+        const inFlightResult = await inFlightSyncPromiseRef.current;
+        if (inFlightResult && Array.isArray(inFlightResult.items)) {
+          selectedCartItemIds = resolveSelectedServerIds(inFlightResult);
+        }
+      } catch {
+        // ignore
+      } finally {
+        setIsProceedingToCheckout(false);
+      }
+    }
+
+    const allSelectedAlreadyHaveServerIds =
+      !hadPendingQuantitySync &&
+      selectedCartItemIds.length === selectedItems.length &&
+      selectedItems.length > 0;
+
+    if (getAccessToken() && !allSelectedAlreadyHaveServerIds) {
+      setIsProceedingToCheckout(true);
+      try {
+        const syncedCart = await Promise.race([
+          syncLocalCartToBackend(items, { replaceServerCart: true }),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+        const effectiveServerCart =
+          syncedCart && Array.isArray(syncedCart.items)
+            ? syncedCart
+            : null;
+        if (effectiveServerCart) {
+          selectedCartItemIds = resolveSelectedServerIds(effectiveServerCart);
+        }
+      } catch {
+        // CheckoutPage will retry sync and resolve cartItemIds on mount
+      } finally {
+        setIsProceedingToCheckout(false);
+      }
+    }
+
+    saveCheckoutSelection({
+      mode: 'CART',
+      selectedKeys,
+      selectedCartItemIds,
+      items: selectedItems,
+      syncedAt: Date.now(),
+    });
+
     if (window.nexusNavigate) {
       window.nexusNavigate('/checkout');
     } else {
@@ -333,10 +787,18 @@ export const ShoppingCartPage = () => {
               <CartItemsList
                 items={items}
                 stockByItemKey={stockByItemKey}
+                storeNameBySellerId={storeNameBySellerId}
+                selectedKeys={selectedKeys}
+                onToggleSelect={handleTogglePurchaseSelect}
+                onToggleSelectAll={handleTogglePurchaseSelectAll}
+                onToggleSelectStore={handleToggleSelectStore}
                 onUpdateQuantity={handleUpdateQuantity}
                 onRemoveItem={handleRemoveItem}
                 onRemoveSelected={handleRemoveSelected}
                 onClearCart={handleClearCart}
+                appliedVouchersByStore={appliedVouchersByStore}
+                onApplyStoreVoucher={handleApplyStoreVoucher}
+                onRemoveStoreVoucher={handleRemoveStoreVoucher}
               />
             </div>
 
@@ -348,7 +810,7 @@ export const ShoppingCartPage = () => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-base sm:text-lg font-bold text-[#222222]">Tóm tắt đơn hàng</h3>
                     <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
-                      {items.length} sản phẩm
+                      {selectedItems.length} sản phẩm
                     </span>
                   </div>
                   <p className="text-xs text-[#71717A] mt-0.5">
@@ -366,24 +828,22 @@ export const ShoppingCartPage = () => {
                   </div>
 
                   {appliedVoucher && (
-                    <div className="flex items-center justify-between text-emerald-600 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200">
-                      <div className="flex items-center gap-1.5">
-                        <span className="material-symbols-outlined text-[16px]">sell</span>
-                        <span className="font-bold">{appliedVoucher.code}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold tabular-nums text-rose-600">
-                          -{formatVND(discountAmount)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleRemoveVoucher}
-                          className="text-[#71717A] hover:text-rose-600 transition-colors cursor-pointer"
-                          title="Xóa mã giảm giá"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">close</span>
-                        </button>
-                      </div>
+                    <div className="flex items-center justify-between text-[#71717A]">
+                      <span>
+                        Mã giảm giá <span>{appliedVoucher.code}</span>
+                      </span>
+                      <span className="font-semibold tabular-nums text-rose-600">
+                        -{formatVND(globalDiscountAmount)}
+                      </span>
+                    </div>
+                  )}
+
+                  {storeVoucherDiscount > 0 && (
+                    <div className="flex items-center justify-between text-[#71717A]">
+                      <span>Voucher cửa hàng</span>
+                      <span className="font-semibold tabular-nums text-rose-600">
+                        -{formatVND(storeVoucherDiscount)}
+                      </span>
                     </div>
                   )}
 
@@ -422,13 +882,19 @@ export const ShoppingCartPage = () => {
                 </div>
 
                 {/* Confirm Order / Proceed to Checkout CTA Button */}
-                <div>
+                <div className="space-y-2">
+                  {items.length > 0 && selectedItems.length === 0 && (
+                    <p className="text-xs text-rose-600 font-medium text-center">
+                      Vui lòng chọn ít nhất 1 sản phẩm để thanh toán
+                    </p>
+                  )}
                   <button
                     type="button"
+                    disabled={isProceedingToCheckout || selectedItems.length === 0}
                     onClick={handleProceedToCheckout}
                     className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
                   >
-                    <span>Tiến hành thanh toán</span>
+                    <span>{isProceedingToCheckout ? 'Đang đồng bộ giỏ hàng...' : 'Tiến hành thanh toán'}</span>
                     <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
                   </button>
                 </div>

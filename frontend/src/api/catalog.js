@@ -1751,6 +1751,33 @@ export function normalizeProductCardItem(item) {
             name: typeof item.category === 'string' ? item.category : 'General',
           },
     seller_id: item.seller_id || item.sellerId,
+    variants: Array.isArray(item.variants) ? item.variants : [],
+    total_stock:
+      item.total_stock ??
+      item.totalStock ??
+      item.stock ??
+      item.quantity ??
+      (Array.isArray(item.variants) && item.variants.length > 0
+        ? (() => {
+            const variantStocks = item.variants
+              .map(
+                (v) =>
+                  v.stock_quantity ??
+                  v.stockQuantity ??
+                  v.initialStock ??
+                  v.quantity_available ??
+                  v.quantityAvailable ??
+                  v.stock ??
+                  v.quantity
+              )
+              .filter((val) => val !== undefined && val !== null && !isNaN(Number(val)));
+            return variantStocks.length > 0
+              ? variantStocks.reduce((acc, val) => acc + Number(val), 0)
+              : null;
+          })()
+        : null),
+    sold: item.sold ?? item.sold_count ?? item.orderCount ?? 0,
+    created_at: item.created_at || item.createdAt || null,
     variant_count:
       item.variant_count ??
       item.variantCount ??
@@ -1792,6 +1819,9 @@ export const searchProducts = async (params = {}) => {
     }
     if (params.isAuction !== undefined && params.isAuction !== null) {
       queryParams.append('isAuction', params.isAuction);
+    }
+    if (params.sellerId || params.seller_id) {
+      queryParams.append('sellerId', params.sellerId || params.seller_id);
     }
     if (params.brand) {
       queryParams.append('brand', params.brand.trim());
@@ -1882,6 +1912,7 @@ export const getProducts = async (params = {}) => {
     if (params.page) queryParams.append('page', params.page);
     if (params.limit) queryParams.append('limit', params.limit || 20);
     if (params.sort) queryParams.append('sort', params.sort);
+    if (params.sellerId || params.seller_id) queryParams.append('sellerId', params.sellerId || params.seller_id);
 
     const qs = queryParams.toString();
     const res = await request(`/products${qs ? `?${qs}` : ''}`, { method: 'GET' });
@@ -2402,6 +2433,79 @@ export const getCompatibleProducts = async (productId, limit = 6) => {
 
   // In live production browser, return clean empty array without injecting fake products
   return [];
+};
+
+const normalizeNavigationCategory = (item) => ({
+  id: item?.id,
+  parentId: item?.parentId ?? item?.parent_id ?? null,
+  name: item?.name || '',
+  level: item?.level ?? null,
+  scope: item?.scope || 'GLOBAL',
+  sellerId: item?.sellerId ?? item?.seller_id ?? null,
+});
+
+const extractNavigationCategoryItems = (res) => {
+  const rawItems =
+    res?.data?.items ||
+    res?.items ||
+    (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
+  return Array.isArray(rawItems) ? rawItems.map(normalizeNavigationCategory).filter((c) => c.id) : [];
+};
+
+/**
+ * Fetches all GLOBAL categories from the backend catalog API (zero mock fallback).
+ * When parentId is null/undefined, the backend returns Level-1 root categories.
+ * When parentId is provided, returns direct child categories of that parent.
+ */
+export const getGlobalCategoriesByParent = async (parentId = null) => {
+  const items = [];
+  let page = 1;
+
+  while (page <= 10) {
+    const query = new URLSearchParams({
+      scope: 'GLOBAL',
+      page: String(page),
+      limit: '100',
+    });
+    if (parentId) {
+      query.set('parentId', String(parentId));
+    }
+
+    const res = await request(`/categories?${query.toString()}`, { method: 'GET' });
+    const pageItems = extractNavigationCategoryItems(res);
+    items.push(...pageItems);
+
+    const pagination = res?.data?.pagination || res?.pagination;
+    const totalPages = Number(pagination?.totalPages || 1);
+    if (page >= totalPages) break;
+    page += 1;
+  }
+
+  if (!parentId) {
+    return items.filter((cat) => cat.parentId == null && (cat.level == null || Number(cat.level) === 1));
+  }
+  return items;
+};
+
+/**
+ * Fetches Level-2 categories for a selected Level-1 category and their Level-3 children in parallel.
+ * Strictly backed by real API calls with zero mock data.
+ */
+export const getGlobalCategoryMegaMenuTree = async (level1Id) => {
+  if (!level1Id) return [];
+
+  const level2Categories = await getGlobalCategoriesByParent(level1Id);
+  if (level2Categories.length === 0) return [];
+
+  return Promise.all(
+    level2Categories.map(async (level2) => {
+      const level3Children = await getGlobalCategoriesByParent(level2.id);
+      return {
+        ...level2,
+        children: level3Children,
+      };
+    })
+  );
 };
 
 /**

@@ -1,6 +1,12 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import { CatalogFooter } from '../../components/layout/CatalogFooter'
+import {
+  Button,
+  Card,
+  CardContent,
+  Select,
+} from '../../components/ui'
 import {
   getWalletByType,
   getWalletTransactions,
@@ -12,18 +18,53 @@ import {
 import { VIETNAM_BANKS } from '../../api/user'
 import { formatVND, parseVNDAmount } from '../../utils/currency'
 import { getAuthUser, ROLES } from '../../utils/auth'
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  WALLET_TTL_MS,
+  selectCachedBuyerWallet,
+  selectCachedWalletTransactions,
+  selectCachedWalletPayouts,
+  setBuyerWalletCache,
+  setBuyerWalletTransactionsCache,
+  setBuyerPayoutsCache,
+  invalidateBuyerWalletCache,
+} from '../../store'
 
 const TOPUP_PRESETS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000]
 
 export default function BuyerWalletPage() {
+  const dispatch = useDispatch()
+  const reduxStore = useStore()
   const [currentUser] = useState(() => getAuthUser())
-  const [wallet, setWallet] = useState(null)
-  const [transactions, setTransactions] = useState([])
-  const [payouts, setPayouts] = useState([])
-  const [activeTab, setActiveTab] = useState('transactions') // 'transactions' | 'topup' | 'withdraw' | 'payouts'
+  const initialWalletCache = selectCachedBuyerWallet(reduxStore?.getState())
+  const initialTxCache = selectCachedWalletTransactions(reduxStore?.getState())
+  const initialPayoutsCache = selectCachedWalletPayouts(reduxStore?.getState())
+
+  const [wallet, setWallet] = useState(() => initialWalletCache?.data || null)
+  const [transactions, setTransactions] = useState(() => initialTxCache?.items || [])
+  const [payouts, setPayouts] = useState(() => initialPayoutsCache?.items || [])
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab')
+      if (tabParam && ['transactions', 'topup', 'withdraw', 'payouts'].includes(tabParam)) {
+        return tabParam
+      }
+    }
+    return 'transactions'
+  }) // 'transactions' | 'topup' | 'withdraw' | 'payouts'
   const [txFilter, setTxFilter] = useState('ALL')
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(() => !initialWalletCache?.data)
   const [toast, setToast] = useState(null)
+  const tabSectionRef = useRef(null)
+
+  const handleQuickSwitchTab = useCallback((tab) => {
+    setActiveTab(tab)
+    requestAnimationFrame(() => {
+      tabSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }, [])
 
   // Top-up State
   const [topUpAmount, setTopUpAmount] = useState(200000)
@@ -45,25 +86,40 @@ export default function BuyerWalletPage() {
   // 1. Load Wallet Data
   const loadWalletData = useCallback(async () => {
     try {
+      dispatch(invalidateBuyerWalletCache())
       const w = await getWalletByType('BUYER')
       setWallet(w)
+      dispatch(setBuyerWalletCache(w))
       const txData = await getWalletTransactions('BUYER', { page: 0, size: 50 })
-      setTransactions(txData.content || [])
+      const txList = txData.content || []
+      setTransactions(txList)
+      dispatch(setBuyerWalletTransactionsCache(txList))
       const poData = await getMyPayouts({ page: 0, size: 20 })
-      setPayouts(poData.content || [])
+      const poList = poData.content || []
+      setPayouts(poList)
+      dispatch(setBuyerPayoutsCache(poList))
     } catch (err) {
       console.warn('Lỗi tải thông tin ví:', err)
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [dispatch])
 
   useEffect(() => {
     let isMounted = true
+    const cachedWallet = selectCachedBuyerWallet(reduxStore?.getState())
+
+    if (cachedWallet?.data && isCacheFresh(cachedWallet.loadedAt, WALLET_TTL_MS)) {
+      return () => {
+        isMounted = false
+      }
+    }
+
     getWalletByType('BUYER')
       .then((w) => {
         if (!isMounted) return
         setWallet(w)
+        dispatch(setBuyerWalletCache(w))
         return Promise.allSettled([
           getWalletTransactions('BUYER', { page: 0, size: 50 }),
           getMyPayouts({ page: 0, size: 20 }),
@@ -72,10 +128,14 @@ export default function BuyerWalletPage() {
       .then((results) => {
         if (!isMounted || !results) return
         if (results[0].status === 'fulfilled') {
-          setTransactions(results[0].value?.content || [])
+          const txList = results[0].value?.content || []
+          setTransactions(txList)
+          dispatch(setBuyerWalletTransactionsCache(txList))
         }
         if (results[1].status === 'fulfilled') {
-          setPayouts(results[1].value?.content || [])
+          const poList = results[1].value?.content || []
+          setPayouts(poList)
+          dispatch(setBuyerPayoutsCache(poList))
         }
       })
       .catch((err) => {
@@ -88,7 +148,7 @@ export default function BuyerWalletPage() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [dispatch, reduxStore])
 
   // 2. Handle VNPay Return URL params verification if redirected back from payment gateway
   useEffect(() => {
@@ -242,17 +302,40 @@ export default function BuyerWalletPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FDFBF7] flex flex-col font-sans text-neutral-900">
+    <div
+      className="min-h-screen bg-[#FDFBF7] flex flex-col text-neutral-900"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       <CatalogHeader />
+
+      {/* Centered Circular Loading Overlay */}
+      {isLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Đang tải dữ liệu ví"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-white/75 backdrop-blur-[2px]"
+        >
+          <div className="flex flex-col items-center gap-3">
+            <div
+              aria-hidden="true"
+              className="w-11 h-11 rounded-full border-4 border-[#E46E2E]/20 border-t-[#E46E2E] animate-spin"
+            />
+            <span className="sr-only">Đang tải dữ liệu ví...</span>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && (
         <div
+          role="status"
+          aria-live="polite"
           className={`fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl text-white shadow-xl text-xs font-semibold animate-in fade-in slide-in-from-bottom-2 ${
             toast.type === 'error' ? 'bg-rose-600' : toast.type === 'info' ? 'bg-blue-600' : 'bg-emerald-600'
           }`}
         >
-          <span className="material-symbols-outlined text-[18px]">
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
             {toast.type === 'error' ? 'error' : toast.type === 'info' ? 'info' : 'check_circle'}
           </span>
           <span>{toast.message}</span>
@@ -261,7 +344,7 @@ export default function BuyerWalletPage() {
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-2 text-xs text-neutral-500 mb-6">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-neutral-600 mb-6">
           <a
             href="/"
             onClick={(e) => {
@@ -270,13 +353,13 @@ export default function BuyerWalletPage() {
                 window.nexusNavigate('/')
               }
             }}
-            className="hover:text-neutral-900 transition-colors"
+            className="hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded-sm transition-colors"
           >
             Trang chủ
           </a>
-          <span>/</span>
-          <span className="text-neutral-900 font-medium">Ví Người Mua (NEXUS Wallet)</span>
-        </div>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" className="text-neutral-900 font-medium">Ví Người Mua (NEXUS Wallet)</span>
+        </nav>
 
         {/* Section 1: Hero Banner & Balance Cards */}
         <div className="bg-white rounded-3xl border border-neutral-200/80 shadow-xs p-6 sm:p-8 mb-8">
@@ -299,7 +382,7 @@ export default function BuyerWalletPage() {
                   Chủ tài khoản:{' '}
                   <strong className="text-neutral-800">{currentUser?.alias || currentUser?.name || 'Thành viên NEXUS'}</strong>
                   {wallet?.id && (
-                    <span className="ml-2 font-mono text-[11px] text-neutral-400">
+                    <span className="ml-2 text-[11px] text-neutral-400">
                       (ID: {String(wallet.id).slice(0, 8)}...{String(wallet.id).slice(-4)})
                     </span>
                   )}
@@ -309,22 +392,23 @@ export default function BuyerWalletPage() {
 
             {/* Quick Actions & Role Switcher */}
             <div className="flex items-center gap-3 flex-wrap">
-              <button
+              <Button
                 type="button"
-                onClick={() => setActiveTab('topup')}
-                className="px-5 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#D05D1F] text-white text-xs font-bold inline-flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+                onClick={() => handleQuickSwitchTab('topup')}
+                className="px-5 py-2.5 h-auto rounded-xl bg-[#E46E2E] hover:bg-[#D05D1F] text-white text-xs font-bold inline-flex items-center gap-2 transition-all shadow-xs cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">add_circle</span>
                 <span>Nạp tiền ví</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                onClick={() => setActiveTab('withdraw')}
-                className="px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-bold border border-neutral-300 inline-flex items-center gap-2 transition-all cursor-pointer"
+                variant="outline"
+                onClick={() => handleQuickSwitchTab('withdraw')}
+                className="px-5 py-2.5 h-auto rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-bold border border-neutral-300 inline-flex items-center gap-2 transition-all cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">payments</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">payments</span>
                 <span>Rút tiền</span>
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -413,56 +497,77 @@ export default function BuyerWalletPage() {
         </div>
 
         {/* Section 2: Tab Navigation */}
-        <div className="flex border-b border-neutral-200 mb-6 gap-2 sm:gap-6 overflow-x-auto">
+        <div
+          ref={tabSectionRef}
+          role="tablist"
+          aria-label="Chức năng ví"
+          className="flex border-b border-neutral-200 mb-6 gap-2 sm:gap-6 overflow-x-auto scroll-mt-24"
+        >
           <button
+            id="tab-transactions"
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'transactions'}
+            aria-controls="panel-transactions"
             onClick={() => setActiveTab('transactions')}
-            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded-t-sm ${
               activeTab === 'transactions'
                 ? 'border-[#E46E2E] text-[#E46E2E]'
-                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+                : 'border-transparent text-neutral-600 hover:text-neutral-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">receipt_long</span>
             <span>Biến động số dư ({transactions.length})</span>
           </button>
 
           <button
+            id="tab-topup"
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'topup'}
+            aria-controls="panel-topup"
             onClick={() => setActiveTab('topup')}
-            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded-t-sm ${
               activeTab === 'topup'
                 ? 'border-[#E46E2E] text-[#E46E2E]'
-                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+                : 'border-transparent text-neutral-600 hover:text-neutral-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">add_card</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">add_card</span>
             <span>Nạp tiền qua VNPAY</span>
           </button>
 
           <button
+            id="tab-withdraw"
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'withdraw'}
+            aria-controls="panel-withdraw"
             onClick={() => setActiveTab('withdraw')}
-            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded-t-sm ${
               activeTab === 'withdraw'
                 ? 'border-[#E46E2E] text-[#E46E2E]'
-                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+                : 'border-transparent text-neutral-600 hover:text-neutral-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">payments</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">payments</span>
             <span>Rút tiền về Ngân hàng</span>
           </button>
 
           <button
+            id="tab-payouts"
             type="button"
+            role="tab"
+            aria-selected={activeTab === 'payouts'}
+            aria-controls="panel-payouts"
             onClick={() => setActiveTab('payouts')}
-            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`pb-3 text-xs sm:text-sm font-bold border-b-2 cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded-t-sm ${
               activeTab === 'payouts'
                 ? 'border-[#E46E2E] text-[#E46E2E]'
-                : 'border-transparent text-neutral-500 hover:text-neutral-800'
+                : 'border-transparent text-neutral-600 hover:text-neutral-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">history</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">history</span>
             <span>Yêu cầu rút tiền ({payouts.length})</span>
           </button>
         </div>
@@ -507,17 +612,17 @@ export default function BuyerWalletPage() {
             </div>
 
             {/* Table */}
-            <div className="overflow-x-auto">
+            <div className="w-full">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF8F5] text-neutral-500 uppercase tracking-wider font-semibold border-b border-neutral-100">
                   <tr>
-                    <th className="py-3.5 px-4">Thời gian</th>
-                    <th className="py-3.5 px-4">Mã giao dịch / Tham chiếu</th>
-                    <th className="py-3.5 px-4">Phân loại</th>
-                    <th className="py-3.5 px-4">Diễn giải</th>
-                    <th className="py-3.5 px-4 text-right">Số tiền</th>
-                    <th className="py-3.5 px-4 text-right">Số dư sau GD</th>
-                    <th className="py-3.5 px-4 text-center">Trạng thái</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Thời gian</th>
+                    <th className="py-3.5 px-3">Mã giao dịch / Tham chiếu</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">Phân loại</th>
+                    <th className="py-3.5 px-3">Diễn giải</th>
+                    <th className="py-3.5 px-3 text-right whitespace-nowrap">Số tiền</th>
+                    <th className="py-3.5 px-3 text-right whitespace-nowrap">Số dư sau GD</th>
+                    <th className="py-3.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
@@ -536,32 +641,32 @@ export default function BuyerWalletPage() {
                       const isCredit = tx.direction === 'CREDIT'
                       return (
                         <tr key={tx.id} className="hover:bg-neutral-50/80 transition-colors">
-                          <td className="py-3.5 px-4 text-neutral-500 whitespace-nowrap">
+                          <td className="py-3.5 px-3 text-neutral-500 whitespace-nowrap align-top">
                             {new Date(tx.createdAt).toLocaleString('vi-VN', {
                               dateStyle: 'short',
                               timeStyle: 'short',
                             })}
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-medium text-neutral-800">
+                          <td className="py-3.5 px-3 font-medium text-neutral-800 break-all align-top min-w-[140px]">
                             {tx.referenceId}
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-3.5 px-3 whitespace-nowrap align-top">
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
                               {tx.referenceType}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 text-neutral-700 max-w-xs truncate" title={tx.description}>
+                          <td className="py-3.5 px-3 text-neutral-700 whitespace-normal [overflow-wrap:anywhere] align-top" title={tx.description}>
                             {tx.description}
                           </td>
-                          <td className={`py-3.5 px-4 text-right font-bold tabular-nums whitespace-nowrap ${
+                          <td className={`py-3.5 px-3 text-right font-bold tabular-nums whitespace-nowrap align-top ${
                             isCredit ? 'text-emerald-600' : 'text-rose-600'
                           }`}>
                             {isCredit ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-medium text-neutral-600 tabular-nums whitespace-nowrap">
+                          <td className="py-3.5 px-3 text-right font-medium text-neutral-600 tabular-nums whitespace-nowrap align-top">
                             {formatVND(tx.balanceAfter)}
                           </td>
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="py-3.5 px-3 text-center whitespace-nowrap align-top">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               {tx.status}
                             </span>
@@ -578,13 +683,18 @@ export default function BuyerWalletPage() {
 
         {/* TAB 2: Top-up Form via VNPay */}
         {activeTab === 'topup' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 bg-white rounded-3xl border border-neutral-200/80 p-6 sm:p-8 shadow-xs">
+          <Card
+            id="panel-topup"
+            role="tabpanel"
+            aria-labelledby="tab-topup"
+            className="max-w-2xl bg-white rounded-3xl border border-neutral-200/80 shadow-xs"
+          >
+            <CardContent className="p-6 sm:p-8">
               <h2 className="text-lg font-bold text-neutral-900 mb-1 flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#E46E2E]">add_card</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[#E46E2E]">add_card</span>
                 <span>Nạp tiền vào Ví Người Mua qua Cổng VNPAY</span>
               </h2>
-              <p className="text-xs text-neutral-500 mb-6">
+              <p className="text-xs text-neutral-600 mb-6">
                 Số tiền nạp sẽ được cộng trực tiếp vào ví sau khi giao dịch thành công.
               </p>
 
@@ -660,65 +770,28 @@ export default function BuyerWalletPage() {
                   </div>
                 </div>
 
-                <button
+                <Button
                   type="submit"
                   disabled={isSubmittingTopUp}
-                  className="w-full py-3.5 px-6 rounded-xl bg-[#E46E2E] hover:bg-[#D05D1F] disabled:opacity-50 text-white font-bold text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full h-auto py-3.5 px-6 rounded-xl bg-[#E46E2E] hover:bg-[#D05D1F] disabled:opacity-50 text-white font-bold text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   {isSubmittingTopUp ? (
                     <>
-                      <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"></div>
+                      <div aria-hidden="true" className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"></div>
                       <span>Đang kết nối VNPAY...</span>
                     </>
                   ) : (
                     <>
-                      <span className="material-symbols-outlined text-[18px]">lock</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">lock</span>
                       <span>
                         Xác nhận nạp {formatVND(customTopUpInput ? parseVNDAmount(customTopUpInput) : topUpAmount)} qua VNPAY
                       </span>
                     </>
                   )}
-                </button>
+                </Button>
               </form>
-            </div>
-
-            {/* VNPay Sandbox Testing Card */}
-            <div className="bg-[#FAF8F5] rounded-3xl border border-neutral-200 p-6 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center gap-2 text-amber-700 mb-3">
-                  <span className="material-symbols-outlined text-[20px]">science</span>
-                  <span className="text-xs font-bold uppercase tracking-wider">Thông tin Thẻ Test VNPay Sandbox</span>
-                </div>
-                <p className="text-xs text-neutral-600 leading-relaxed mb-4">
-                  Hệ thống đang kết nối môi trường Sandbox của VNPay. Bạn có thể sử dụng thông tin thẻ dưới đây để thực hiện test nạp tiền thành công:
-                </p>
-
-                <div className="space-y-3 bg-white p-4 rounded-2xl border border-neutral-200/90 text-xs">
-                  <div>
-                    <span className="text-[11px] text-neutral-400 block">Ngân hàng</span>
-                    <strong className="text-neutral-900">NCB (Ngân hàng Quốc Dân)</strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-neutral-400 block">Số thẻ kiểm thử</span>
-                    <strong className="font-mono text-neutral-900 select-all">9704198526191432198</strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-neutral-400 block">Tên chủ thẻ</span>
-                    <strong className="text-neutral-900">NGUYEN VAN A</strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-neutral-400 block">Ngày phát hành</span>
-                    <strong className="font-mono text-neutral-900">07/15</strong>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-neutral-400 block">Mã OTP xác thực</span>
-                    <strong className="font-mono text-emerald-700 font-bold">123456</strong>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         )}
 
         {/* TAB 3: Withdraw Form */}
@@ -735,21 +808,22 @@ export default function BuyerWalletPage() {
             <form onSubmit={handleWithdrawSubmit} className="space-y-5">
               {/* Select Bank */}
               <div>
-                <label htmlFor="bankSelect" className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1.5">
+                <label htmlFor="bankSelect" className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
                   Ngân hàng thụ hưởng
                 </label>
-                <select
+                <Select
                   id="bankSelect"
                   value={selectedBankCode}
-                  onChange={(e) => setSelectedBankCode(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-xs sm:text-sm font-medium text-neutral-900 bg-white"
-                >
-                  {VIETNAM_BANKS.map((b) => (
-                    <option key={b.code} value={b.code}>
-                      {b.name} ({b.code})
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setSelectedBankCode}
+                  ariaLabel="Ngân hàng thụ hưởng"
+                  placeholder="Chọn ngân hàng thụ hưởng"
+                  searchable
+                  options={VIETNAM_BANKS.map((b) => ({
+                    value: b.code,
+                    label: `${b.name} (${b.code})`,
+                    badge: b.code,
+                  }))}
+                />
               </div>
 
               {/* Account Number */}
@@ -763,7 +837,7 @@ export default function BuyerWalletPage() {
                   placeholder="Nhập số tài khoản ngân hàng..."
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value.replace(/[^0-9]/g, ''))}
-                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-mono text-neutral-900"
+                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm text-neutral-900"
                 />
               </div>
 
@@ -886,14 +960,14 @@ export default function BuyerWalletPage() {
                           <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
                             {new Date(p.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}
                           </td>
-                          <td className="py-3 px-4 font-mono font-medium text-neutral-900">
+                          <td className="py-3 px-4 font-medium text-neutral-900">
                             #{String(p.id).slice(0, 8)}
                           </td>
                           <td className="py-3 px-4 font-semibold text-neutral-800">
                             {p.bankCode}
                           </td>
-                          <td className="py-3 px-4 text-neutral-600 font-mono">
-                            {p.bankAccountNumber} • <span className="text-neutral-900 font-sans font-bold">{p.bankAccountHolder}</span>
+                          <td className="py-3 px-4 text-neutral-600">
+                            {p.bankAccountNumber} • <span className="text-neutral-900 font-bold">{p.bankAccountHolder}</span>
                           </td>
                           <td className="py-3 px-4 text-right font-bold text-neutral-900 tabular-nums">
                             {formatVND(p.amount)}

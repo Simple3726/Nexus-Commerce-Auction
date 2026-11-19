@@ -12,12 +12,14 @@ import com.nexus.commerce.domain.model.OrderStatus;
 import com.nexus.commerce.domain.model.OrderStatusHistory;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
+import com.nexus.commerce.domain.repository.PaymentRepository;
 import com.nexus.common.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,6 +49,16 @@ public class ShipmentApplicationService {
     private final ObjectMapper objectMapper;
     private final CatalogClientPort catalogClientPort;
 
+    @Autowired(required = false)
+    private PaymentRepository paymentRepository;
+
+    @Autowired(required = false)
+    private OrderApplicationService orderApplicationService;
+
+    public void setOrderApplicationService(OrderApplicationService orderApplicationService) {
+        this.orderApplicationService = orderApplicationService;
+    }
+
     public ShipmentApplicationService(OrderRepository orderRepository,
                                       OrderStatusHistoryRepository orderStatusHistoryRepository,
                                       FulfillmentClientPort fulfillmentClientPort,
@@ -72,7 +84,9 @@ public class ShipmentApplicationService {
     /** Not transactional on purpose: fulfillment calls back into commerce while creating, so we must not hold a stale Order. */
     public Map<String, Object> createShipment(UUID sellerId, String orderId) {
         Order order = requireOwnedBySeller(sellerId, orderId);
-        if (!SHIPPABLE.contains(order.getStatus())) {
+        boolean isCod = isCodOrder(order);
+        boolean canShipCodPending = order.getStatus() == OrderStatus.PENDING_PAYMENT && isCod;
+        if (!SHIPPABLE.contains(order.getStatus()) && !canShipCodPending) {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
                     "Order must be paid before creating a shipment (current status: " + order.getStatus() + ")");
         }
@@ -128,6 +142,13 @@ public class ShipmentApplicationService {
         payload.put("items", items);
         payload.put("serviceTypeCode", order.getCarrierServiceCode());
         payload.put("insuranceValue", order.getSubtotal());
+        if (isCod && order.getStatus() != OrderStatus.PAID) {
+            BigDecimal subtotal = order.getSubtotal() != null ? order.getSubtotal() : BigDecimal.ZERO;
+            BigDecimal tax = order.getTaxAmount() != null ? order.getTaxAmount() : BigDecimal.ZERO;
+            BigDecimal discount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
+            BigDecimal codGoodsAmount = subtotal.add(tax).subtract(discount).max(BigDecimal.ZERO);
+            payload.put("codAmount", codGoodsAmount);
+        }
         payload.put("note", "Nexus order " + order.getOrderNumber());
 
         Map<String, Object> shipment = fulfillmentClientPort.createShipment(payload);
@@ -206,7 +227,12 @@ public class ShipmentApplicationService {
         }
         Integer cur = RANK.get(order.getStatus());
         Integer next = RANK.get(target);
-        if (cur == null || next == null || next <= cur) {
+        boolean allowCodPendingToProcessing =
+                cur == null
+                        && order.getStatus() == OrderStatus.PENDING_PAYMENT
+                        && target == OrderStatus.PROCESSING
+                        && isCodOrder(order);
+        if (!allowCodPendingToProcessing && (cur == null || next == null || next <= cur)) {
             log.debug("Ignoring shipment progress {} -> {} for order {}", order.getStatus(), target, order.getOrderId());
             return;
         }
@@ -227,9 +253,26 @@ public class ShipmentApplicationService {
                 .changedAt(Instant.now())
                 .note(note)
                 .build());
+
+        if (target == OrderStatus.DELIVERED && old != OrderStatus.DELIVERED && orderApplicationService != null) {
+            try {
+                orderApplicationService.disburseOrderToSeller(saved);
+            } catch (Exception ex) {
+                log.warn("Failed to automatically disburse funds to seller for delivered order {}: {}", saved.getOrderId(), ex.getMessage());
+            }
+        }
     }
 
     // ------------------------------------------------------------ helpers
+
+    private boolean isCodOrder(Order order) {
+        if (order == null || order.getOrderId() == null || paymentRepository == null) {
+            return false;
+        }
+        return paymentRepository.findLatestByOrderId(order.getOrderId())
+                .map(p -> "COD".equalsIgnoreCase(p.getMethod()) || "COD".equalsIgnoreCase(p.getProvider()))
+                .orElse(true);
+    }
 
     private Order requireOwnedBySeller(UUID sellerId, String orderId) {
         if (sellerId == null) {

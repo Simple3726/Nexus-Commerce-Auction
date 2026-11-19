@@ -37,4 +37,8 @@ public interface BidRepository {
     default boolean existsByAuctionIdAndBidderId(UUID auctionId, UUID bidderId) {
         return false;
     }
+
+    default long countDistinctBiddersByAuctionId(UUID auctionId) {
+        return 0L;
+    }
 }

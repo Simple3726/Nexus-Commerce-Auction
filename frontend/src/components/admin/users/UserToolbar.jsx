@@ -5,6 +5,7 @@ import { Button } from '../../ui/button'
 const ROLE_OPTIONS = [
   { value: 'all', label: 'Tất Cả Vai Trò' },
   { value: 'admin', label: 'Quản Trị Viên' },
+  { value: 'staff', label: 'Nhân Sự Hệ Thống' },
   { value: 'seller', label: 'Người Bán' },
   { value: 'buyer', label: 'Người Mua' },
   { value: 'support', label: 'Hỗ Trợ Viên' },
@@ -84,7 +85,7 @@ export default function UserToolbar({
               onValueChange={onRoleFilterChange}
               options={ROLE_OPTIONS}
               size="sm"
-              className="w-full sm:w-[130px]"
+              className="w-full sm:w-auto sm:min-w-[165px]"
               ariaLabel="Filter by role"
             />
 
@@ -94,7 +95,7 @@ export default function UserToolbar({
               onValueChange={onStatusFilterChange}
               options={STATUS_OPTIONS}
               size="sm"
-              className="w-full sm:w-[135px]"
+              className="w-full sm:w-auto sm:min-w-[175px]"
               ariaLabel="Filter by status"
             />
 
@@ -104,7 +105,7 @@ export default function UserToolbar({
               onValueChange={onGenderFilterChange}
               options={GENDER_OPTIONS}
               size="sm"
-              className="w-full sm:w-[130px]"
+              className="w-full sm:w-auto sm:min-w-[165px]"
               ariaLabel="Filter by gender"
             />
 

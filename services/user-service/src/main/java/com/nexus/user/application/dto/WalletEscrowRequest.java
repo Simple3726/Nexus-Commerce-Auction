@@ -13,7 +13,7 @@ public record WalletEscrowRequest(
         @NotNull(message = "userId is required")
         UUID userId,
 
-        @NotBlank(message = "operation is required (DEBIT_BUYER, HOLD_BUYER, RELEASE_HOLD, CREDIT_SELLER, REFUND_BUYER)")
+        @NotBlank(message = "operation is required (DEBIT_BUYER, HOLD_BUYER, RELEASE_HOLD, SETTLE_HOLD, CREDIT_SELLER, REFUND_BUYER)")
         String operation,
 
         @NotNull(message = "amount is required")

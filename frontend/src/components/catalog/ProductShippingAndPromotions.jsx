@@ -7,7 +7,20 @@ import {
   getShippingWards,
   CENTRAL_WAREHOUSE,
 } from '../../api/shipping';
-import { getAllActiveVouchers } from '../../utils/vouchers';
+import { getAllActiveVouchers, PRODUCT_VOUCHERS } from '../../utils/vouchers';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  USER_PROFILE_TTL_MS,
+  selectUserProfile,
+  setUserProfile,
+  SHIPPING_GEO_TTL_MS,
+  selectCachedProvinces,
+  selectCachedWardsByProvince,
+  setProvincesCache,
+  setWardsForProvinceCache,
+} from '../../store';
 
 /**
  * Format estimated delivery date (2-3 business days ahead)
@@ -300,42 +313,86 @@ export const ShippingAddressDropdown = ({
   onClose,
   onSelectAddress,
 }) => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   const [addressChoice, setAddressChoice] = useState('saved'); // 'saved' | 'custom'
 
-  const [provincesList, setProvincesList] = useState(FALLBACK_GHN_PROVINCES);
+  const cachedProvincesEntry = selectCachedProvinces(reduxStore?.getState());
+  const cachedDefaultWardsEntry = selectCachedWardsByProvince(reduxStore?.getState(), 201);
+
+  const [provincesList, setProvincesList] = useState(() =>
+    Array.isArray(cachedProvincesEntry?.items) && cachedProvincesEntry.items.length > 0
+      ? cachedProvincesEntry.items
+      : FALLBACK_GHN_PROVINCES
+  );
   const [province, setProvince] = useState('Hồ Chí Minh');
-  const [wardsList, setWardsList] = useState(() => FALLBACK_GHN_WARDS[201] || []);
+  const [wardsList, setWardsList] = useState(() =>
+    Array.isArray(cachedDefaultWardsEntry?.items) && cachedDefaultWardsEntry.items.length > 0
+      ? cachedDefaultWardsEntry.items
+      : FALLBACK_GHN_WARDS[201] || []
+  );
   const [ward, setWard] = useState('Phường Sài Gòn');
 
   useEffect(() => {
     let active = true;
-    getShippingProvinces()
-      .then((list) => {
-        if (active && Array.isArray(list) && list.length > 0) {
-          setProvincesList(list);
-        }
-      })
-      .catch(() => {});
+    const provCache = selectCachedProvinces(reduxStore?.getState());
+    if (
+      !(
+        Array.isArray(provCache?.items) &&
+        provCache.items.length > 0 &&
+        isCacheFresh(provCache.loadedAt, SHIPPING_GEO_TTL_MS)
+      )
+    ) {
+      getShippingProvinces()
+        .then((list) => {
+          if (active && Array.isArray(list) && list.length > 0) {
+            setProvincesList(list);
+            dispatch(setProvincesCache(list));
+          }
+        })
+        .catch(() => {});
+    }
 
-    getShippingWards(201)
-      .then((wards) => {
-        if (active && Array.isArray(wards) && wards.length > 0) {
-          setWardsList(wards);
-          setWard((prev) => (wards.some((w) => w.name === prev) ? prev : wards[0]?.name || ''));
-        }
-      })
-      .catch(() => {});
+    const wardCache = selectCachedWardsByProvince(reduxStore?.getState(), 201);
+    if (
+      !(
+        Array.isArray(wardCache?.items) &&
+        wardCache.items.length > 0 &&
+        isCacheFresh(wardCache.loadedAt, SHIPPING_GEO_TTL_MS)
+      )
+    ) {
+      getShippingWards(201)
+        .then((wards) => {
+          if (active && Array.isArray(wards) && wards.length > 0) {
+            setWardsList(wards);
+            setWard((prev) => (wards.some((w) => w.name === prev) ? prev : wards[0]?.name || ''));
+            dispatch(setWardsForProvinceCache({ provinceId: 201, items: wards }));
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   const handleProvinceChange = (newProv) => {
     setProvince(newProv);
     const matchedProv =
       provincesList.find((p) => p.name === newProv) || FALLBACK_GHN_PROVINCES[0];
     const provId = matchedProv?.id || 201;
+    const wardCache = selectCachedWardsByProvince(reduxStore?.getState(), provId);
+    if (
+      Array.isArray(wardCache?.items) &&
+      wardCache.items.length > 0 &&
+      isCacheFresh(wardCache.loadedAt, SHIPPING_GEO_TTL_MS)
+    ) {
+      setWardsList(wardCache.items);
+      setWard(wardCache.items[0]?.name || '');
+      return;
+    }
+
     const syncFallback = FALLBACK_GHN_WARDS[provId] || [
       { id: `${provId}01`, name: 'Phường Trung Tâm' },
     ];
@@ -347,6 +404,7 @@ export const ShippingAddressDropdown = ({
         if (Array.isArray(wards) && wards.length > 0) {
           setWardsList(wards);
           setWard(wards[0]?.name || '');
+          dispatch(setWardsForProvinceCache({ provinceId: provId, items: wards }));
         }
       })
       .catch(() => {});
@@ -571,12 +629,17 @@ export const FreeshipDropdown = ({ placement = 'bottom', onClose }) => {
  * Main Shipping & Promotions Section Component
  */
 export const ProductShippingAndPromotions = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
   // Destination Address State
   const [shippingAddress, setShippingAddress] = useState(getInitialUserAddress);
 
   // User DB Default Address State
   const [userDbAddress, setUserDbAddress] = useState(() =>
-    resolveUserDbDefaultAddress(null, getStoredAuthUser())
+    resolveUserDbDefaultAddress(
+      selectUserProfile(reduxStore?.getState()),
+      getStoredAuthUser()
+    )
   );
 
   // Dropdown States for Shipping Info Section (No full-screen popup modals!)
@@ -584,56 +647,26 @@ export const ProductShippingAndPromotions = () => {
   const [addressPlacement, setAddressPlacement] = useState('bottom');
   const addressAnchorRef = useRef(null);
 
-  const [isFreeshipDropdownOpen, setIsFreeshipDropdownOpen] = useState(false);
-  const [freeshipPlacement, setFreeshipPlacement] = useState('bottom');
-  const freeshipAnchorRef = useRef(null);
-
   // Modal States for Other Promotions (Vouchers)
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [selectedVoucherForTerms, setSelectedVoucherForTerms] = useState(null);
 
   // Saved Vouchers State
   const availableVouchers = useMemo(() => {
-    const active = getAllActiveVouchers();
-    if (active.length > 0) return active;
+    const active = typeof getAllActiveVouchers === 'function' ? getAllActiveVouchers() : [];
+    if (Array.isArray(active) && active.length > 0) return active;
+    if (Array.isArray(PRODUCT_VOUCHERS) && PRODUCT_VOUCHERS.length > 0) return PRODUCT_VOUCHERS;
     return [
       {
-        id: 'v-30k',
         code: 'NOV2026NEW06',
-        brand: 'NEXUS',
-        brandBadge: 'NEXUS',
-        tag: 'Khách hàng mới',
         title: 'GIẢM 30K',
-        subtitle: 'Cho đơn từ 699K',
-        expiry: '31/12/26',
-        discountAmount: 30000,
-        amount: 30000,
-        minOrder: 699000,
-        type: 'fixed',
-        description: 'Giảm 30.000 đ cho đơn hàng từ 699K',
+        description: 'Giảm 30.000đ cho đơn hàng từ 300.000đ',
+        minSpend: '300.000đ',
+        expiry: '31/12/2026',
+        badge: 'Toàn sàn',
         conditions: [
-          'Giảm 30K cho đơn hàng từ 699.000 đ.',
-          'Áp dụng cho mọi đơn hàng hợp lệ trên sàn Nexus.',
-          'Mỗi tài khoản được sử dụng mã một lần.',
-        ],
-      },
-      {
-        id: 'v-25k',
-        code: 'SAIGIO25K',
-        brand: 'SAIGIO',
-        brandBadge: 'SAIGIO',
-        tag: 'Gian hàng',
-        title: 'GIẢM 25K',
-        subtitle: 'Cho đơn từ 800K',
-        expiry: '31/12/26',
-        discountAmount: 25000,
-        amount: 25000,
-        minOrder: 800000,
-        type: 'fixed',
-        description: 'Giảm 25.000 đ cho đơn từ 800K',
-        conditions: [
-          'Giảm 25K cho đơn hàng từ 800.000 đ.',
-          'Áp dụng cho sản phẩm gian hàng Saigio.',
+          'Áp dụng cho đơn hàng từ 300.000đ.',
+          'Không áp dụng đồng thời với các mã giảm giá khác.',
         ],
       },
     ];
@@ -641,25 +674,54 @@ export const ProductShippingAndPromotions = () => {
 
   const [savedVoucherIds, setSavedVoucherIds] = useState(() => {
     try {
-      const saved = sessionStorage.getItem('nexus_saved_vouchers');
-      return saved ? JSON.parse(saved) : [];
+      const raw = localStorage.getItem('nexus_saved_vouchers');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   });
+
+  useEffect(() => {
+    const syncSavedVouchers = () => {
+      try {
+        const raw = localStorage.getItem('nexus_saved_vouchers');
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) setSavedVoucherIds(parsed);
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('nexus_vouchers_updated', syncSavedVouchers);
+    window.addEventListener('storage', syncSavedVouchers);
+    return () => {
+      window.removeEventListener('nexus_vouchers_updated', syncSavedVouchers);
+      window.removeEventListener('storage', syncSavedVouchers);
+    };
+  }, []);
 
   // Copied code feedback state
   const [copiedCode, setCopiedCode] = useState(null);
 
   const deliveryEst = useMemo(() => getEstimatedDelivery(), []);
 
-  // Fetch real user profile from DB/API on mount
+  // Fetch real user profile from DB/API on mount (or reuse Redux profile cache)
   useEffect(() => {
     let isMounted = true;
+    const userState = reduxStore?.getState()?.user;
+    if (userState?.profile && isCacheFresh(userState.profileLoadedAt, USER_PROFILE_TTL_MS)) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
     getUserProfile()
       .then((res) => {
         if (!isMounted) return;
         const profile = res?.data;
+        if (profile) {
+          dispatch(setUserProfile(profile));
+        }
         const authUser = getStoredAuthUser();
         const resolved = resolveUserDbDefaultAddress(profile, authUser);
         setUserDbAddress(resolved);
@@ -675,24 +737,14 @@ export const ProductShippingAndPromotions = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [dispatch, reduxStore]);
 
   // Toggle Address Dropdown with auto-flip
   const handleToggleAddressDropdown = () => {
     if (!isAddressDropdownOpen) {
       setAddressPlacement(calculateDropdownPlacement(addressAnchorRef.current, 380));
-      setIsFreeshipDropdownOpen(false);
     }
     setIsAddressDropdownOpen((prev) => !prev);
-  };
-
-  // Toggle Freeship Dropdown with auto-flip
-  const handleToggleFreeshipDropdown = () => {
-    if (!isFreeshipDropdownOpen) {
-      setFreeshipPlacement(calculateDropdownPlacement(freeshipAnchorRef.current, 300));
-      setIsAddressDropdownOpen(false);
-    }
-    setIsFreeshipDropdownOpen((prev) => !prev);
   };
 
   // Close dropdowns on outside click or Escape
@@ -704,18 +756,11 @@ export const ProductShippingAndPromotions = () => {
       ) {
         setIsAddressDropdownOpen(false);
       }
-      if (
-        freeshipAnchorRef.current &&
-        !freeshipAnchorRef.current.contains(e.target)
-      ) {
-        setIsFreeshipDropdownOpen(false);
-      }
     };
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setIsAddressDropdownOpen(false);
-        setIsFreeshipDropdownOpen(false);
       }
     };
 
@@ -729,13 +774,10 @@ export const ProductShippingAndPromotions = () => {
 
   // Update dropdown placements on scroll/resize
   useEffect(() => {
-    if (isAddressDropdownOpen || isFreeshipDropdownOpen) {
+    if (isAddressDropdownOpen) {
       const handleReposition = () => {
         if (isAddressDropdownOpen && addressAnchorRef.current) {
           setAddressPlacement(calculateDropdownPlacement(addressAnchorRef.current, 380));
-        }
-        if (isFreeshipDropdownOpen && freeshipAnchorRef.current) {
-          setFreeshipPlacement(calculateDropdownPlacement(freeshipAnchorRef.current, 300));
         }
       };
       window.addEventListener('resize', handleReposition);
@@ -745,21 +787,19 @@ export const ProductShippingAndPromotions = () => {
         window.removeEventListener('scroll', handleReposition, true);
       };
     }
-  }, [isAddressDropdownOpen, isFreeshipDropdownOpen]);
+  }, [isAddressDropdownOpen]);
 
   // Save Voucher Handler
-  const handleToggleSaveVoucher = (voucherId) => {
+  const handleToggleSaveVoucher = (voucherCode) => {
     setSavedVoucherIds((prev) => {
-      let updated;
-      if (prev.includes(voucherId)) {
-        updated = prev.filter((id) => id !== voucherId);
-      } else {
-        updated = [...prev, voucherId];
-      }
+      const normalized = String(voucherCode || '').trim().toUpperCase();
+      const updated = prev.includes(normalized)
+        ? prev.filter((id) => id !== normalized)
+        : [...prev, normalized];
       try {
-        sessionStorage.setItem('nexus_saved_vouchers', JSON.stringify(updated));
+        localStorage.setItem('nexus_saved_vouchers', JSON.stringify(updated));
       } catch {
-        // Ignore storage write error
+        // ignore
       }
       return updated;
     });
@@ -829,11 +869,9 @@ export const ProductShippingAndPromotions = () => {
             local_shipping
           </span>
           <div className="space-y-0.5 leading-snug">
-            <div className="font-bold text-ink">{deliveryEst.dayLabel}</div>
+            <div className="font-bold text-ink">{deliveryEst.dayLabel} ({deliveryEst.dateLabel})</div>
             <div className="text-secondary">
-              {deliveryEst.dateLabel}:{' '}
-              <span className="text-emerald-600 font-bold">Miễn phí</span>{' '}
-              <span className="line-through text-neutral-400 text-[11px] ml-1">32.700₫</span>
+              Phí vận chuyển tính theo GHN khi thanh toán
             </div>
             <div className="text-[11px] text-secondary pt-0.5 flex items-center gap-1">
               <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">warehouse</span>
@@ -841,44 +879,6 @@ export const ProductShippingAndPromotions = () => {
                 Kho xuất phát: <strong className="text-ink">{CENTRAL_WAREHOUSE.name}</strong> ({CENTRAL_WAREHOUSE.address}, {CENTRAL_WAREHOUSE.ward})
               </span>
             </div>
-          </div>
-        </div>
-
-        <hr className="border-line/70" />
-
-        {/* FreeShip Xtra Banner with interactive info dropdown */}
-        <div className="flex items-center gap-2 text-xs text-secondary flex-wrap relative">
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider bg-emerald-600 text-white italic uppercase shadow-2xs">
-            FREESHIP XTRA
-          </span>
-          <span className="text-xs text-ink font-medium">
-            Miễn phí vận chuyển 15k cho đơn từ 45k, 30k cho đơn từ 100k
-          </span>
-
-          {/* Freeship Dropdown Anchor */}
-          <div className="relative ml-auto shrink-0" ref={freeshipAnchorRef}>
-            <button
-              type="button"
-              onClick={handleToggleFreeshipDropdown}
-              className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                isFreeshipDropdownOpen
-                  ? 'text-[#E46E2E] bg-[#FFF8F5]'
-                  : 'text-neutral-400 hover:text-[#E46E2E]'
-              }`}
-              title="Xem chi tiết ưu đãi vận chuyển"
-              aria-label="Xem chi tiết ưu đãi vận chuyển"
-              aria-expanded={isFreeshipDropdownOpen}
-            >
-              <span className="material-symbols-outlined text-[16px]">info</span>
-            </button>
-
-            {/* DROPDOWN: KHUYẾN MÃI VẬN CHUYỂN (No Backdrop, Notch Pointer, Flips Upwards If Constrained) */}
-            {isFreeshipDropdownOpen && (
-              <FreeshipDropdown
-                placement={freeshipPlacement}
-                onClose={() => setIsFreeshipDropdownOpen(false)}
-              />
-            )}
           </div>
         </div>
       </div>
@@ -891,16 +891,21 @@ export const ProductShippingAndPromotions = () => {
         <h4 className="text-sm font-bold text-ink">Ưu đãi đặc biệt</h4>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-xs text-secondary font-medium">
-            10 mã giảm giá có sẵn
+            {availableVouchers.length} mã giảm giá có sẵn
           </span>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              GIẢM 30K
-            </span>
-            <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors">
-              GIẢM 25K
-            </span>
+            {availableVouchers.slice(0, 2).map((voucher) => (
+              <span
+                key={voucher.code}
+                className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-md bg-[#FFF8F5] text-[#E46E2E] border border-[#E46E2E]/30 group-hover:bg-[#FFEFE8] transition-colors"
+              >
+                {voucher.title || voucher.code}
+              </span>
+            ))}
+            {availableVouchers.length === 0 && (
+              <span className="text-xs text-secondary">Chưa có ưu đãi</span>
+            )}
             <span className="material-symbols-outlined text-[18px] text-secondary group-hover:text-[#E46E2E] transition-colors">
               chevron_right
             </span>
@@ -942,7 +947,7 @@ export const ProductShippingAndPromotions = () => {
             {/* Modal Scrollable Body */}
             <div className="overflow-y-auto p-4 sm:p-5 space-y-3.5 divide-y divide-transparent">
               {availableVouchers.map((voucher) => {
-                const isSaved = savedVoucherIds.includes(voucher.id);
+                const isSaved = savedVoucherIds.includes(String(voucher.code || '').trim().toUpperCase());
                 return (
                   <div
                     key={voucher.id}
@@ -1021,7 +1026,7 @@ export const ProductShippingAndPromotions = () => {
 
                         <button
                           type="button"
-                          onClick={() => handleToggleSaveVoucher(voucher.id)}
+                          onClick={() => handleToggleSaveVoucher(voucher.code)}
                           className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             isSaved
                               ? 'bg-neutral-100 text-neutral-500 border border-neutral-200 hover:bg-neutral-200'

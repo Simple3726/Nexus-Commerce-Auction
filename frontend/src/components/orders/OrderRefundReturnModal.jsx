@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { requestOrderRefund } from '../../api/orders';
+import { canBuyerRequestRefund, requestOrderRefund } from '../../api/orders';
 import { formatVND } from '../../utils/currency';
 import { Button, Badge, Input } from '../ui';
 
@@ -68,6 +68,10 @@ export const OrderRefundReturnModal = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!canBuyerRequestRefund(order)) {
+      setErrorMessage('Chỉ có thể yêu cầu đổi trả / hoàn tiền sau khi đơn hàng đã giao thành công.');
+      return;
+    }
     if (selectedItemIds.length === 0) {
       setErrorMessage('Vui lòng chọn ít nhất 1 sản phẩm muốn hoàn tiền / đổi trả.');
       return;

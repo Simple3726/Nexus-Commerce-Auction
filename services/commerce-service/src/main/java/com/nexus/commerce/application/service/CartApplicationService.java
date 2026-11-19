@@ -63,6 +63,9 @@ public class CartApplicationService {
             if (latestVariant.isEmpty() || latestVariant.get().price() == null) {
                 log.warn("Price information is unavailable from Catalog for variant {} product {}",
                         item.getSkuId(), item.getProductId());
+                if (cart.getItems().size() > 1) {
+                    continue;
+                }
                 throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE,
                         "Current price information is unavailable from Catalog service");
             }
@@ -73,12 +76,19 @@ public class CartApplicationService {
                     item.getProductId(),
                     item.getQuantity(),
                     currentPrice,
-                    cart.getCurrency()
+                    cart.getCurrency(),
+                    item.getSkuId(),
+                    latestVariant.get().sku()
             ));
 
             displaySubtotal = displaySubtotal.add(
                     currentPrice.multiply(BigDecimal.valueOf(item.getQuantity()))
             );
+        }
+
+        if (itemResponses.isEmpty() && !cart.getItems().isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE,
+                    "Current price information is unavailable from Catalog service");
         }
 
         // Return calculated in-memory view without saving or modifying the cart in the database

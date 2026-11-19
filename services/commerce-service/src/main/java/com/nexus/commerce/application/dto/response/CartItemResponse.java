@@ -18,5 +18,15 @@ public record CartItemResponse(
         BigDecimal price,
 
         @JsonProperty("currency")
-        String currency
-) {}
+        String currency,
+
+        @JsonProperty("sku_id")
+        UUID skuId,
+
+        @JsonProperty("sku")
+        String sku
+) {
+    public CartItemResponse(UUID cartItemId, UUID productId, int qty, BigDecimal price, String currency) {
+        this(cartItemId, productId, qty, price, currency, null, null);
+    }
+}

@@ -3,6 +3,7 @@ package com.nexus.commerce.application.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.commerce.application.dto.InternalCommerceEventRequest;
+import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.domain.model.Order;
 import com.nexus.commerce.domain.model.OrderItem;
 import com.nexus.commerce.domain.model.OrderStatus;
@@ -51,6 +52,9 @@ public class AuctionOrderEventHandlerService {
     private final ObjectMapper objectMapper;
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogClientPort catalogClientPort;
 
     @Transactional
     public boolean processEvent(InternalCommerceEventRequest request) {
@@ -192,6 +196,12 @@ public class AuctionOrderEventHandlerService {
                 finalPrice,
                 BigDecimal.ZERO
         );
+        if (catalogClientPort != null && productId != null) {
+            catalogClientPort.getProductCategory(productId).ifPresent(cat -> {
+                item.setCategoryId(cat.categoryId());
+                item.setCategoryName(cat.categoryName());
+            });
+        }
         order.addItem(item);
 
         Order savedOrder = orderRepository.save(order);

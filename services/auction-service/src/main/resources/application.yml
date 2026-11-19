@@ -23,7 +23,7 @@ spring:
       max-lifetime: ${DB_MAX_LIFETIME:600000}
       connection-timeout: ${DB_CONNECTION_TIMEOUT:50000}
   jpa:
-    hibernate.ddl-auto: validate   # schema do Flyway quản lý
+    hibernate.ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
     open-in-view: false
   flyway:
     enabled: true

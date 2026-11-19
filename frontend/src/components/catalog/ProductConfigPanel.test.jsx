@@ -364,7 +364,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     delete window.nexusNavigate;
   });
 
-  it('shows out of stock when product has 0 stock or OUT_OF_STOCK status, and stays in stock when variant has positive stock_quantity despite stale total_stock 0', () => {
+  it('disables cart and buy buttons and shows 0 quantity when product is out of stock via stock_quantity or status', () => {
     const oosProduct = {
       id: 'prod-oos-sonnet',
       name: 'Bàn phím cơ Custom Mode Sonnet 75 High-End',
@@ -377,7 +377,9 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
 
     expect(screen.getAllByText('Hết hàng').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Tạm thời hết hàng')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Thêm vào giỏ hàng/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mua ngay/i })).not.toBeInTheDocument();
 
     const inStockProductWithStaleTotal = {
       id: '30000001-0000-4000-8000-000000000001',

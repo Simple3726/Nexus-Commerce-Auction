@@ -181,5 +181,44 @@ describe('seller auctions API client', () => {
     })
     expect(cancelled.isCancelled).toBe(true)
   })
+
+  it('normalizes and submits optional settings: buy now, reserve price, and deposit', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      success: true,
+      data: {
+        id: 'opt-auc-1',
+        starting_price: 100000000,
+        bid_increment: 2000000,
+        buy_now_price: 200000000,
+        reserve_price: 150000000,
+        reserve_met: true,
+        deposit_required: true,
+        deposit_amount: 10000000,
+        ended_by_buy_now: false,
+        status: 'SCHEDULED',
+      },
+    })
+
+    const created = await createSellerAuction({
+      productId: 'prod-1',
+      skuId: 'sku-1',
+      startingPrice: 100000000,
+      bidIncrement: 2000000,
+      buyNowPrice: 200000000,
+      reservePrice: 150000000,
+      depositRequired: true,
+      depositAmount: 10000000,
+      startTime: '2026-11-12T10:00:00.000Z',
+      endTime: '2026-11-13T10:00:00.000Z',
+    })
+
+    expect(created.buyNowPrice).toBe(200000000)
+    expect(created.reservePrice).toBe(150000000)
+    expect(created.isReserveMet).toBe(true)
+    expect(created.depositRequired).toBe(true)
+    expect(created.depositAmount).toBe(10000000)
+    expect(created.endedByBuyNow).toBe(false)
+    expect(spy).toHaveBeenCalled()
+  })
 })
 

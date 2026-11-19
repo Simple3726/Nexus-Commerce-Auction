@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" fill="none">
+  <rect width="400" height="400" fill="#FAF9F5"/>
+  <rect x="130" y="120" width="140" height="120" rx="14" stroke="#D6D3CD" stroke-width="6" fill="#F3F1EC"/>
+  <circle cx="168" cy="158" r="14" fill="#D6D3CD"/>
+  <path d="M142 224L184 182L214 210L234 192L258 224H142Z" fill="#D6D3CD"/>
+  <text x="200" y="278" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#9A948C">NEXUS MEDIA</text>
+</svg>

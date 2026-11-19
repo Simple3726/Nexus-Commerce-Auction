@@ -497,7 +497,7 @@ public class SellerInventoryService {
 
     private UUID resolveActiveWarehouseId() {
         List<UUID> ids = jdbcTemplate.queryForList(
-                "SELECT warehouse_id FROM fulfillment_svc.warehouse WHERE status = 'ACTIVE' LIMIT 1",
+                "SELECT warehouse_id FROM fulfillment_svc.warehouse WHERE status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1",
                 UUID.class
         );
         if (!ids.isEmpty()) {
@@ -506,7 +506,7 @@ public class SellerInventoryService {
         UUID defaultId = UUID.randomUUID();
         jdbcTemplate.update("""
             INSERT INTO fulfillment_svc.warehouse (warehouse_id, warehouse_code, warehouse_name, status, created_at, updated_at)
-            VALUES (?, 'DEFAULT-WH', 'Default Fulfillment Warehouse', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            VALUES (?, 'WH_001', 'Nexus Main Warehouse', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             ON CONFLICT (warehouse_code) DO NOTHING
         """, defaultId);
         return defaultId;

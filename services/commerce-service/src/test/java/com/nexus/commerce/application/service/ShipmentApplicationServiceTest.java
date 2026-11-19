@@ -33,6 +33,7 @@ class ShipmentApplicationServiceTest {
     @Mock OrderStatusHistoryRepository historyRepository;
     @Mock FulfillmentClientPort fulfillmentClientPort;
     @Mock CatalogClientPort catalogClientPort;
+    @Mock OrderApplicationService orderApplicationService;
 
     ShipmentApplicationService service;
     UUID sellerId = UUID.randomUUID();
@@ -41,6 +42,7 @@ class ShipmentApplicationServiceTest {
     @BeforeEach
     void setUp() {
         service = new ShipmentApplicationService(orderRepository, historyRepository, fulfillmentClientPort, new ObjectMapper(), catalogClientPort);
+        service.setOrderApplicationService(orderApplicationService);
     }
 
     private Order order(OrderStatus status) {
@@ -84,6 +86,7 @@ class ShipmentApplicationServiceTest {
         service.applyShipmentCallback(orderId, "DELIVERED", null);
         assertEquals(OrderStatus.DELIVERED, o.getStatus());
         assertNotNull(o.getCompletedAt());
+        verify(orderApplicationService).disburseOrderToSeller(o);
     }
 
     @Test

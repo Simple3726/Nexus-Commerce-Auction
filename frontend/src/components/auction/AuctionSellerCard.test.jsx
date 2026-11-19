@@ -1,79 +1,84 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import * as auctionApi from '../../api/auction';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { AuctionSellerCard } from './AuctionSellerCard';
+import { CHAT_CHANNEL_TYPES } from '../../api/chat';
 
-const seller = { name: 'NEXUS Official Store' };
+const mockOpenChat = vi.fn();
 
-async function openAndType(user, text) {
-  await user.click(screen.getByRole('button', { name: /Hỏi chuyên gia về lô này/i }));
-  await user.type(screen.getByLabelText(/Câu hỏi hoặc yêu cầu kiểm tra/i), text);
-}
+vi.mock('../../context/ChatContext', () => ({
+  useChat: () => ({
+    openChat: mockOpenChat,
+  }),
+}));
 
-describe('AuctionSellerCard inquiry modal', () => {
+describe('AuctionSellerCard', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
-  it('sends the inquiry to the server and shows the success state', async () => {
-    const user = userEvent.setup();
-    const spy = vi
-      .spyOn(auctionApi, 'submitAuctionInquiry')
-      .mockResolvedValue({ success: true });
+  it('renders seller details and opens unified AUCTION chat with attached auction context', () => {
+    const seller = {
+      id: 'seller-01',
+      name: 'Leica Heritage VN',
+      avatar: 'https://example.com/avatar.jpg',
+      verified: true,
+      rating: 4.9,
+      reviewCount: 84,
+      completedAuctions: 32,
+      location: 'Quận 1, TP.HCM',
+    };
 
-    render(<AuctionSellerCard seller={seller} auctionId="auc-1" />);
-    await openAndType(user, 'Vỏ có trầy xước không?');
-    await user.click(screen.getByRole('button', { name: /Gửi câu hỏi/i }));
-
-    expect(spy).toHaveBeenCalledWith('auc-1', 'Vỏ có trầy xước không?');
-    expect(await screen.findByText('Đã gửi yêu cầu tư vấn')).toBeInTheDocument();
-  });
-
-  it('shows a sending state and prevents double submit', async () => {
-    const user = userEvent.setup();
-    let resolveSend;
-    const spy = vi.spyOn(auctionApi, 'submitAuctionInquiry').mockImplementation(
-      () => new Promise((resolve) => { resolveSend = resolve; })
+    render(
+      <AuctionSellerCard
+        seller={seller}
+        sellerId="seller-01"
+        auctionId="auc-101"
+        auctionTitle="Leica M3 Double Stroke"
+        auctionThumbnail="https://example.com/leica-m3.jpg"
+        currentPrice={125000000}
+      />
     );
 
-    render(<AuctionSellerCard seller={seller} auctionId="auc-1" />);
-    await openAndType(user, 'Câu hỏi');
-    await user.click(screen.getByRole('button', { name: /Gửi câu hỏi/i }));
+    expect(screen.getByText('Leica Heritage VN')).toBeInTheDocument();
+    expect(screen.getByText('4.9')).toBeInTheDocument();
+    expect(screen.getByText('(84 đánh giá)')).toBeInTheDocument();
+    expect(screen.getByText('32 phiên đấu giá đã hoàn tất')).toBeInTheDocument();
+    expect(screen.getByText('Quận 1, TP.HCM')).toBeInTheDocument();
 
-    const sending = await screen.findByRole('button', { name: /Đang gửi/i });
-    expect(sending).toBeDisabled();
-    expect(spy).toHaveBeenCalledTimes(1);
+    // Only one unified chat CTA exists (no legacy inquiry modal button)
+    const chatButton = screen.getByRole('button', { name: /Hỏi đáp & Chat đấu giá/i });
+    expect(chatButton).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Hỏi chuyên gia về lô này/i })).not.toBeInTheDocument();
 
-    resolveSend({ success: true });
-    await waitFor(() => expect(screen.getByText('Đã gửi yêu cầu tư vấn')).toBeInTheDocument());
+    fireEvent.click(chatButton);
+
+    expect(mockOpenChat).toHaveBeenCalledTimes(1);
+    expect(mockOpenChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channelType: CHAT_CHANNEL_TYPES.AUCTION,
+        sellerId: 'seller-01',
+        sellerName: 'Leica Heritage VN',
+        sellerAvatar: 'https://example.com/avatar.jpg',
+        attachedItem: expect.objectContaining({
+          itemType: 'AUCTION',
+          itemId: 'auc-101',
+          title: 'Leica M3 Double Stroke',
+          thumbnail: 'https://example.com/leica-m3.jpg',
+          price: 125000000,
+          currency: 'VND',
+        }),
+      })
+    );
   });
 
-  it('shows the server error and keeps the typed text so the user can retry', async () => {
-    const user = userEvent.setup();
-    vi.spyOn(auctionApi, 'submitAuctionInquiry').mockRejectedValue({
-      status: 500,
-      message: 'Hệ thống bận',
-    });
+  it('disables chat button cleanly when sellerId is unavailable', () => {
+    render(<AuctionSellerCard seller={null} auctionId="auc-202" />);
 
-    render(<AuctionSellerCard seller={seller} auctionId="auc-1" />);
-    await openAndType(user, 'Giữ nguyên nội dung');
-    await user.click(screen.getByRole('button', { name: /Gửi câu hỏi/i }));
+    expect(screen.getByText('Đối tác đấu giá NEXUS')).toBeInTheDocument();
+    const chatButton = screen.getByRole('button', { name: /Hỏi đáp & Chat đấu giá/i });
+    expect(chatButton).toBeDisabled();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Hệ thống bận');
-    expect(screen.getByLabelText(/Câu hỏi hoặc yêu cầu kiểm tra/i)).toHaveValue('Giữ nguyên nội dung');
-    expect(screen.queryByText('Đã gửi yêu cầu tư vấn')).not.toBeInTheDocument();
-  });
-
-  it('asks the user to sign in on 401', async () => {
-    const user = userEvent.setup();
-    vi.spyOn(auctionApi, 'submitAuctionInquiry').mockRejectedValue({ status: 401, code: 'UNAUTHORIZED' });
-
-    render(<AuctionSellerCard seller={seller} auctionId="auc-1" />);
-    await openAndType(user, 'Xin chào');
-    await user.click(screen.getByRole('button', { name: /Gửi câu hỏi/i }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/đăng nhập/i);
+    fireEvent.click(chatButton);
+    expect(mockOpenChat).not.toHaveBeenCalled();
   });
 });
-

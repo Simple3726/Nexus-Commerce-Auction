@@ -3,6 +3,14 @@ import { addToCart } from '../../utils/cart';
 import { getProducts } from '../../api/catalog';
 import { AnimatedCartIcon } from '../common/AnimatedCartIcon';
 import { toProductPath } from '../../utils/productSlug';
+import {
+  useDispatch,
+  useStore,
+  isCacheFresh,
+  isTestEnvironment,
+  setHomeTrendingProductsCache,
+  CATALOG_TTL_MS,
+} from '../../store';
 
 const CATEGORY_TABS = [
   { id: 'all', label: 'Tất cả tuyển chọn' },
@@ -27,16 +35,35 @@ function translateBadge(badge) {
 }
 
 export const HomeTrendingProductsSection = () => {
+  const dispatch = useDispatch();
+  const reduxStore = useStore();
+  const cachedTrending = !isTestEnvironment()
+    ? reduxStore?.getState()?.catalog?.homeTrendingProducts
+    : null;
+  const hasCached = Array.isArray(cachedTrending);
+
   const [activeTab, setActiveTab] = useState('all');
   const [animatingId, setAnimatingId] = useState(null);
-  const [products, setProducts] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [products, setProducts] = useState(() => (hasCached ? cachedTrending : []));
+  const [isLoading, setIsLoading] = useState(() => !hasCached);
 
   useEffect(() => {
     let isCancelled = false;
+    const catState = reduxStore?.getState()?.catalog;
+    const isFresh =
+      !isTestEnvironment() &&
+      Array.isArray(catState?.homeTrendingProducts) &&
+      isCacheFresh(catState?.homeTrendingFetchedAt, CATALOG_TTL_MS);
+
+    if (isFresh) {
+      return () => {
+        isCancelled = true;
+      };
+    }
+
     const fetchTrending = async () => {
       try {
-        setIsLoading(true);
+        if (!hasCached) setIsLoading(true);
         const res = await getProducts({ limit: 12 });
         if (!isCancelled && res?.success && Array.isArray(res.data?.items)) {
           const mapped = res.data.items.map((item) => {
@@ -96,13 +123,14 @@ export const HomeTrendingProductsSection = () => {
             };
           });
           setProducts(mapped);
+          dispatch(setHomeTrendingProductsCache({ mapped, rawItems: res.data.items }));
         } else if (!isCancelled) {
           setProducts([]);
         }
       } catch (err) {
         if (!isCancelled) {
           console.warn('Could not load trending products from catalog-service:', err?.message || err);
-          setProducts([]);
+          if (!hasCached) setProducts([]);
         }
       } finally {
         if (!isCancelled) {
@@ -115,7 +143,7 @@ export const HomeTrendingProductsSection = () => {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [dispatch, reduxStore, hasCached]);
 
   const filteredProducts =
     activeTab === 'all'

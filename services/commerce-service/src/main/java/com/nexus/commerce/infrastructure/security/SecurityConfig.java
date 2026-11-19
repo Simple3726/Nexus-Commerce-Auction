@@ -1,7 +1,12 @@
 package com.nexus.commerce.infrastructure.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -9,12 +14,36 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
+    @Order(1)
+    public SecurityFilterChain internalCommerceFilterChain(
+            HttpSecurity http,
+            ObjectMapper objectMapper,
+            @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
+            Environment environment
+    ) throws Exception {
+        InternalTokenAuthenticationFilter.validateProdConfiguration(environment, internalToken);
+        return http
+                .securityMatcher("/api/v1/internal/commerce/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(
+                        new InternalTokenAuthenticationFilter(internalToken, objectMapper),
+                        UsernamePasswordAuthenticationFilter.class
+                )
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("INTERNAL"))
+                .build();
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -28,8 +57,12 @@ public class SecurityConfig {
                                 "/api/v1/buyer/real-estate/properties/*/available-slots"
                         ).authenticated()
                         .requestMatchers(
+                                "/api/v1/admin/disputes",
+                                "/api/v1/admin/disputes/**",
                                 "/api/v1/admin/promotions",
-                                "/api/v1/admin/promotions/**"
+                                "/api/v1/admin/promotions/**",
+                                "/api/v1/admin/orders/analytics",
+                                "/api/v1/admin/orders/analytics/**"
                         ).hasRole("ADMIN")
                         .requestMatchers(
                                 "/api/v1/seller/promotions",
@@ -40,10 +73,10 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
-                                "/api/v1/internal/**",
+                                "/api/v1/internal/orders/**",
+                                "/api/v1/internal/events",
                                 "/api/v1/promotions",
                                 "/api/v1/promotions/**",
-                                "/api/v1/admin/disputes/**",
                                 "/api/v1/admin/orders/**",
                                 "/api/v1/seller/orders/**",
                                 "/api/v1/buyer/real-estate/**",

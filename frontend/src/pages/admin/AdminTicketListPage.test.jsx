@@ -1,7 +1,18 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import AdminTicketListPage from './AdminTicketListPage'
+import * as adminTicketsApi from '../../api/adminTickets'
+import * as authUtils from '../../utils/auth'
+
+vi.mock('../../api/adminTickets', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    fetchAdminTickets: vi.fn().mockResolvedValue([]),
+    assignAdminTicket: vi.fn(),
+  }
+})
 const MOCK_SUPPORT_TICKETS = [
   {
     id: '#TCK-9428',
@@ -222,24 +233,33 @@ const MOCK_SUPPORT_TICKETS = [
 ]
 
 describe('AdminTicketListPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(authUtils, 'getAuthUser').mockReturnValue({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'System Admin',
+      role: 'ADMIN',
+    })
+  })
+
   it('renders header, title, queue summary pills, and metrics cards', () => {
     render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
     // Title
     expect(
-      screen.getByRole('heading', { name: 'Support Tickets', level: 1 })
+      screen.getByRole('heading', { name: 'Quản lý phiếu hỗ trợ', level: 1 })
     ).toBeInTheDocument()
 
     // Header queue stats
-    expect(screen.getByText(/Active Queue:/i)).toBeInTheDocument()
-    expect(screen.getByText(`${MOCK_SUPPORT_TICKETS.length} Tickets`)).toBeInTheDocument()
-    expect(screen.getByText('100% On-Time')).toBeInTheDocument()
+    expect(screen.getByText(/Hàng đợi hoạt động:/i)).toBeInTheDocument()
+    expect(screen.getByText(`${MOCK_SUPPORT_TICKETS.length} phiếu`)).toBeInTheDocument()
+    expect(screen.getByText('100% đúng hạn')).toBeInTheDocument()
 
     // Metric Cards
-    expect(screen.getByText('All Tickets')).toBeInTheDocument()
-    expect(screen.getByText('Open & In Progress')).toBeInTheDocument()
-    expect(screen.getByText('Avg First Response')).toBeInTheDocument()
-    expect(screen.getByText('Resolved Today')).toBeInTheDocument()
+    expect(screen.getByText('Tổng số phiếu')).toBeInTheDocument()
+    expect(screen.getByText('Đang mở & Đang xử lý')).toBeInTheDocument()
+    expect(screen.getByText('Phản hồi đầu tiên TB')).toBeInTheDocument()
+    expect(screen.getAllByText('Đã giải quyết').length).toBeGreaterThanOrEqual(1)
 
     // Table Content
     expect(screen.getByText('#TCK-9428')).toBeInTheDocument()
@@ -252,7 +272,7 @@ describe('AdminTicketListPage', () => {
     render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
     const searchInput = screen.getByPlaceholderText(
-      /Search tickets by ticket ID, subject, or customer email\.\.\./i
+      /Tìm kiếm theo mã phiếu, tiêu đề hoặc email khách hàng\.\.\./i
     )
     await user.type(searchInput, '9428')
 
@@ -264,38 +284,39 @@ describe('AdminTicketListPage', () => {
     const user = userEvent.setup()
     render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
-    expect(screen.getByText(/0 items/i)).toBeInTheDocument()
+    const selectedCounter = document.getElementById('selected-counter')
+    expect(selectedCounter).toHaveTextContent(/0 phiếu/i)
 
     const selectAllCheckbox = screen.getByRole('checkbox', {
-      name: 'Select all tickets',
+      name: 'Chọn tất cả phiếu hỗ trợ',
     })
     await user.click(selectAllCheckbox)
 
-    expect(screen.getByText(/8 items/i)).toBeInTheDocument()
+    expect(selectedCounter).toHaveTextContent(/8 phiếu/i)
 
     // Unselect all
     await user.click(selectAllCheckbox)
-    expect(screen.getByText(/0 items/i)).toBeInTheDocument()
+    expect(selectedCounter).toHaveTextContent(/0 phiếu/i)
   })
 
   it('opens and closes the ticket detail modal', async () => {
     const user = userEvent.setup()
     render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
-    const viewButtons = screen.getAllByTitle('View Ticket')
+    const viewButtons = screen.getAllByTitle('Xem nhanh phiếu')
     expect(viewButtons.length).toBeGreaterThan(0)
 
     // Open modal on first ticket
     await user.click(viewButtons[0])
 
-    expect(screen.getByText('Customer Account')).toBeInTheDocument()
-    expect(screen.getByText('Assigned Agent')).toBeInTheDocument()
+    expect(screen.getByText('Tài khoản khách hàng')).toBeInTheDocument()
+    expect(screen.getByText('Thông báo nhật ký kiểm toán')).toBeInTheDocument()
 
     // Close modal
-    const closeBtn = screen.getByRole('button', { name: 'Close' })
+    const closeBtn = screen.getByRole('button', { name: 'Đóng' })
     await user.click(closeBtn)
 
-    expect(screen.queryByText('Customer Account')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tài khoản khách hàng')).not.toBeInTheDocument()
   })
 
   it('navigates to create ticket page when Create Ticket button is clicked', async () => {
@@ -305,7 +326,7 @@ describe('AdminTicketListPage', () => {
 
     render(<AdminTicketListPage />)
 
-    const createBtn = screen.getByRole('button', { name: /Create Ticket/i })
+    const createBtn = screen.getByRole('button', { name: /Tạo phiếu mới/i })
     await user.click(createBtn)
 
     expect(navigateMock).toHaveBeenCalledWith('/admin/tickets/create')
@@ -336,5 +357,45 @@ describe('AdminTicketListPage', () => {
     expect(screen.getByText('Disputed Escrow Fund Release')).toBeInTheDocument()
     expect(screen.getByText('Sarah Connor')).toBeInTheDocument()
     expect(screen.getByText('Marcus Kane')).toBeInTheDocument()
+  })
+
+  it('navigates to admin ticket detail when Quick Reply is clicked', async () => {
+    const user = userEvent.setup()
+    const navigateMock = vi.fn()
+    window.nexusNavigate = navigateMock
+
+    render(<AdminTicketListPage initialTickets={[MOCK_SUPPORT_TICKETS[0]]} />)
+
+    const quickReplyBtn = screen.getByTitle('Phản hồi nhanh')
+    await user.click(quickReplyBtn)
+
+    expect(navigateMock).toHaveBeenCalledWith('/admin/tickets/TCK-9428')
+    delete window.nexusNavigate
+  })
+
+  it('calls assignAdminTicket when Reassign is clicked and updates ticket row', async () => {
+    const user = userEvent.setup()
+    adminTicketsApi.assignAdminTicket.mockResolvedValueOnce({
+      id: 'TCK-9412',
+      ticketNumber: '#TCK-9412',
+      subject: 'Counterfeit Authenticity Concern: Serial verification request',
+      status: 'IN_PROGRESS',
+      priority: 'HIGH',
+      assignedTo: 'System Admin',
+      user: { name: 'Dr. Julian Thorne', email: 'julian@oxfordantiquities.ac.uk' },
+    })
+
+    render(<AdminTicketListPage initialTickets={[MOCK_SUPPORT_TICKETS[3]]} />)
+
+    const reassignBtn = screen.getByTitle('Tiếp nhận / Phân công')
+    await user.click(reassignBtn)
+
+    await waitFor(() => {
+      expect(adminTicketsApi.assignAdminTicket).toHaveBeenCalledWith('TCK-9412', {
+        assigneeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        assignedTo: 'System Admin',
+      })
+      expect(screen.getAllByText('System Admin').length).toBeGreaterThanOrEqual(2)
+    })
   })
 })

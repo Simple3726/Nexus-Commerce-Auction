@@ -401,5 +401,68 @@ class CheckoutControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("POST /api/v1/checkout/initialize forwards selective cartItemIds and returns 200 OK")
+    void initialize_withSelectiveCartItemIds_returns200() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID cartId = UUID.randomUUID();
+        UUID selectedItemId = UUID.randomUUID();
+        UUID checkoutId = UUID.randomUUID();
+
+        CheckoutResponse response = CheckoutResponse.builder()
+                .checkoutId(checkoutId)
+                .cartId(cartId)
+                .userId(userId)
+                .status(CheckoutStatus.STARTED)
+                .expiresAt(Instant.now().plusSeconds(900))
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(500000))
+                .taxAmount(BigDecimal.ZERO)
+                .discountAmount(BigDecimal.ZERO)
+                .shippingFee(BigDecimal.ZERO)
+                .totalAmount(BigDecimal.valueOf(500000))
+                .items(List.of())
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .build();
+
+        when(checkoutApplicationService.initializeCheckout(
+                eq(userId),
+                eq(new InitializeCheckoutRequest(cartId, "idemp-sel", List.of(selectedItemId), true))
+        )).thenReturn(response);
+
+        String body = """
+                {
+                  "cartId": "%s",
+                  "idempotencyKey": "idemp-sel",
+                  "cartItemIds": ["%s"],
+                  "selective": true
+                }
+                """.formatted(cartId, selectedItemId);
+
+        mockMvc.perform(post("/api/v1/checkout/initialize")
+                        .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "BUYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.subtotal").value(500000));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/checkout/initialize returns 400 Bad Request when NO_ITEMS_SELECTED")
+    void initialize_noItemsSelected_returns400() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(checkoutApplicationService.initializeCheckout(eq(userId), any()))
+                .thenThrow(new BusinessException(CommerceErrorCode.NO_ITEMS_SELECTED));
+
+        mockMvc.perform(post("/api/v1/checkout/initialize")
+                        .with(jwt().jwt(j -> j.subject(userId.toString()).claim("role", "BUYER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cartItemIds\": [], \"selective\": true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("COMMERCE_NO_ITEMS_SELECTED"));
+    }
 }
 

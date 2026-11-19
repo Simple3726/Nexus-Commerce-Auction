@@ -10,4 +10,8 @@ public interface CatalogClientPort {
     default CatalogPropertyDetails getPropertyDetails(String propertyId) {
         throw new UnsupportedOperationException("getPropertyDetails is not implemented");
     }
+
+    default Optional<CatalogCategorySnapshot> getProductCategory(UUID productId) {
+        return Optional.empty();
+    }
 }

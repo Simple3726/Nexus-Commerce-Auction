@@ -17,10 +17,10 @@ export default function EntityAssociationSection({
             2
           </span>
           <h2 className="text-base font-bold text-[#222222]">
-            User &amp; Transaction Asset Association
+            Liên kết tài khoản &amp; Giao dịch
           </h2>
         </div>
-        <span className="text-xs text-[#434343]">Entity binding</span>
+        <span className="text-xs text-[#434343]">Gắn kết đối tượng</span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -31,10 +31,10 @@ export default function EntityAssociationSection({
             htmlFor="userSearch"
           >
             <span>
-              Associated User / Customer Account <span className="text-red-500">*</span>
+              Tài khoản khách hàng liên quan <span className="text-red-500">*</span>
             </span>
             <span className="text-[11px] font-medium text-emerald-700">
-              Account Verified
+              Đã xác thực tài khoản
             </span>
           </label>
           <div className="relative">
@@ -46,7 +46,7 @@ export default function EntityAssociationSection({
               type="text"
               value={userSearch}
               onChange={(e) => onUserSearchChange(e.target.value)}
-              placeholder="Search by #USR ID or email, e.g., #USR-10492"
+              placeholder="Nhập tên hoặc email khách hàng..."
               className="w-full h-11 pl-10 pr-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
             />
           </div>
@@ -83,8 +83,8 @@ export default function EntityAssociationSection({
             className="text-xs font-semibold text-[#222222] flex items-center justify-between"
             htmlFor="entitySku"
           >
-            <span>Related Entity / Reference ID</span>
-            <span className="text-[11px] text-[#434343] font-normal">Optional</span>
+            <span>Mã đơn hàng / Mã tham chiếu</span>
+            <span className="text-[11px] text-[#434343] font-normal">Tùy chọn</span>
           </label>
           <div className="relative">
             <span className="material-symbols-outlined absolute left-3 top-3 text-[18px] text-[#434343]">
@@ -95,7 +95,7 @@ export default function EntityAssociationSection({
               type="text"
               value={entitySku}
               onChange={(e) => onEntitySkuChange(e.target.value)}
-              placeholder="e.g., Auction Lot #409, Order #NX-88204, or Dispute #DSP-102"
+              placeholder="VD: Phiên #AUC-1001, Đơn hàng #ORD-88204 hoặc Khiếu nại #DSP-102"
               className="w-full h-11 pl-10 pr-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
             />
           </div>
@@ -141,13 +141,13 @@ export default function EntityAssociationSection({
               htmlFor="escrowHoldToggle"
               className="text-xs font-semibold text-[#222222] cursor-pointer flex items-center gap-1.5 flex-wrap"
             >
-              <span>Apply Escrow Hold Protection immediately to related transaction</span>
+              <span>Áp dụng bảo vệ đóng băng ký quỹ ngay cho giao dịch liên quan</span>
               <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-200 text-amber-900">
-                Recommended
+                Khuyến nghị
               </span>
             </label>
             <p className="text-xs text-[#434343] mt-0.5 leading-relaxed">
-              Freezes settlement disbursement from multi-sig vault for Lot #409 until ticket resolution is certified by an authorized dispute officer.
+              Tạm đóng băng giải ngân từ ví ký quỹ đối với giao dịch liên quan cho đến khi phiếu hỗ trợ được quản trị viên xác nhận giải quyết xong.
             </p>
           </div>
         </div>

@@ -47,14 +47,22 @@ public class MediaServiceImpl implements MediaService {
 
     @Override
     public List<MediaFileResponse> uploadImages(UUID ownerId, List<MultipartFile> files) {
-        List<ValidatedImage> validated = validate(files);
+        return uploadBatch("products", ownerId, validate(files));
+    }
 
+    @Override
+    public MediaFileResponse uploadAvatar(UUID ownerId, MultipartFile file) {
+        List<ValidatedImage> validated = validate(file == null ? List.of() : List.of(file));
+        return uploadBatch("avatars", ownerId, validated).get(0);
+    }
+
+    private List<MediaFileResponse> uploadBatch(String prefix, UUID ownerId, List<ValidatedImage> validated) {
         List<String> uploadedKeys = new ArrayList<>();
         List<MediaFileResponse> results = new ArrayList<>();
         try {
             for (ValidatedImage image : validated) {
                 UUID mediaUuid = UUID.randomUUID();
-                String key = buildObjectKey(ownerId, mediaUuid, image.type());
+                String key = buildObjectKey(prefix, ownerId, mediaUuid, image.type());
                 try (InputStream in = image.file().getInputStream()) {
                     storage.put(key, in, image.file().getSize(), image.type().contentType());
                 }
@@ -144,9 +152,13 @@ public class MediaServiceImpl implements MediaService {
      * are no collisions, no path traversal and the owner's files stay grouped in one folder.
      */
     static String buildObjectKey(UUID ownerId, UUID mediaUuid, ImageType type) {
+        return buildObjectKey("products", ownerId, mediaUuid, type);
+    }
+
+    static String buildObjectKey(String prefix, UUID ownerId, UUID mediaUuid, ImageType type) {
         ZonedDateTime now = ZonedDateTime.now(ZoneOffset.UTC);
-        return "products/%s/%d/%02d/%s.%s".formatted(
-                ownerId, now.getYear(), now.getMonthValue(), mediaUuid, type.extension());
+        return "%s/%s/%d/%02d/%s.%s".formatted(
+                prefix, ownerId, now.getYear(), now.getMonthValue(), mediaUuid, type.extension());
     }
 
     /** Client file name is kept for display only: path and control characters are stripped. */

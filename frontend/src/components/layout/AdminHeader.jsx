@@ -86,7 +86,6 @@ const NAV_GROUPS = [
         title: 'Phân Quyền RBAC',
         links: [
           { label: 'Quản Lý Vai Trò', path: '/admin/roles', id: 'roles' },
-          { label: 'Ma Trận Quyền Hạn', path: '/admin/roles', id: 'roles_matrix' },
           { label: 'Phân Bổ Quyền Quản Trị', path: '/admin/roles', id: 'roles_assign' },
         ],
       },
@@ -349,16 +348,219 @@ export default function AdminHeader({ activeNav = 'users' }) {
               </a>
             </div>
 
-            {/* Right: Operational Status, Alerts, Admin Profile */}
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {/* System Pulse Status */}
-              <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 border border-[#E5E2DA]">
-                <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                <span className="text-xs font-semibold text-[#1b1c1a] whitespace-nowrap">
-                  Hệ thống hoạt động bình thường
-                </span>
-              </div>
+            {/* Center: Single-Row Pill Navigation Bar (Desktop) */}
+            <div className="hidden lg:flex justify-center items-center flex-1 min-w-0 relative">
+              <nav
+                ref={navContainerRef}
+                aria-label="Admin Navigation"
+                className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none shrink-0 w-max max-w-full"
+              >
+                {/* Sliding Glider Element */}
+                <span
+                  className="absolute top-1 bottom-1 left-0 bg-white border border-[#FDBA74] rounded-full transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] pointer-events-none shadow-[0_4px_14px_-1px_rgba(228,110,46,0.3),0_2px_6px_-1px_rgba(0,0,0,0.06)]"
+                  style={{
+                    transform: `translateX(${gliderStyle.left}px)`,
+                    width: `${gliderStyle.width}px`,
+                    opacity: gliderStyle.opacity,
+                    zIndex: 1,
+                  }}
+                />
 
+                {/* 1. Dashboard Direct Link */}
+                <a
+                  href="/admin"
+                  ref={(el) => (tabsRef.current['dashboard'] = el)}
+                  onClick={(e) => handleNavClick(e, '/admin')}
+                  className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
+                    activeTabId === 'dashboard'
+                      ? 'text-[#E46E2E]'
+                      : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
+                  }`}
+                  style={{ zIndex: 2 }}
+                >
+                  <span
+                    className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
+                      activeTabId === 'dashboard' ? 'text-[#E46E2E]' : 'text-[#737373]'
+                    }`}
+                  >
+                    dashboard
+                  </span>
+                  <span>Bảng Điều Khiển</span>
+                </a>
+
+                {/* 2. Categorized Dropdown Groups */}
+                {NAV_GROUPS.map((group) => {
+                  const isOpen = openDropdown === group.id
+                  const isActive = activeTabId === group.id
+
+                  return (
+                    <button
+                      key={group.id}
+                      ref={(el) => (tabsRef.current[group.id] = el)}
+                      type="button"
+                      onClick={() => setOpenDropdown(isOpen ? null : group.id)}
+                      className={`relative flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
+                        isActive
+                          ? 'text-[#E46E2E]'
+                          : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
+                      }`}
+                      style={{ zIndex: 2 }}
+                      aria-expanded={isOpen}
+                      aria-label={`Toggle ${group.label} menu`}
+                    >
+                      <span
+                        className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
+                          isActive ? 'text-[#E46E2E]' : 'text-[#737373]'
+                        }`}
+                      >
+                        {group.icon}
+                      </span>
+                      <span>{group.label}</span>
+                      <span
+                        className={`material-symbols-outlined text-[15px] transition-transform duration-150 ${
+                          isOpen ? 'rotate-180' : ''
+                        } ${isActive ? 'text-[#E46E2E]' : 'text-[#737373]'}`}
+                      >
+                        expand_more
+                      </span>
+                    </button>
+                  )
+                })}
+              </nav>
+
+              {/* Horizontal Mega-Menu Panel (Centered under the navigation bar) */}
+              {openDropdown && (() => {
+                const activeGroup = NAV_GROUPS.find((g) => g.id === openDropdown)
+                if (!activeGroup) return null
+
+                return (
+                  <div
+                    data-admin-submenu
+                    role="menu"
+                    aria-label={`${activeGroup.label} submenu`}
+                    className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+10px)] z-50 w-[860px] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-6 sm:p-7 animate-in fade-in slide-in-from-top-1 duration-150"
+                  >
+                    {/* Top Header Row with Category Name and 'Xem tất cả >' in Red */}
+                    <div className="flex items-center justify-between pb-4 border-b border-[#f0eee9]">
+                      <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a]">
+                        {activeGroup.title || activeGroup.label}
+                      </h3>
+                      <a
+                        href={activeGroup.primaryLink}
+                        onClick={(e) => {
+                          handleNavClick(e, activeGroup.primaryLink)
+                          setOpenDropdown(null)
+                        }}
+                        className="text-sm font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 transition-colors cursor-pointer group"
+                      >
+                        <span>Xem tất cả</span>
+                        <span className="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-0.5">
+                          chevron_right
+                        </span>
+                      </a>
+                    </div>
+
+                    {/* Multi-Column Links Grid */}
+                    <div className="grid grid-cols-4 gap-7 pt-5">
+                      {activeGroup.columns.map((col) => (
+                        <div key={col.title} className="flex flex-col gap-4">
+                          <div>
+                            <a
+                              href={col.links[0]?.path || activeGroup.primaryLink}
+                              onClick={(e) => {
+                                handleNavClick(
+                                  e,
+                                  col.links[0]?.path || activeGroup.primaryLink,
+                                  col.links[0]?.id || null
+                                )
+                                setOpenDropdown(null)
+                              }}
+                              className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
+                            >
+                              <span>{col.title}</span>
+                              <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
+                                chevron_right
+                              </span>
+                            </a>
+                            <ul className="space-y-2">
+                              {col.links.map((link) => {
+                                const isActive = isLinkActive(link)
+                                return (
+                                  <li key={link.id}>
+                                    <a
+                                      href={link.path}
+                                      onClick={(e) => {
+                                        handleNavClick(e, link.path, link.id)
+                                        setOpenDropdown(null)
+                                      }}
+                                      className={`text-sm block transition-all py-0.5 cursor-pointer ${
+                                        isActive
+                                          ? 'text-[#E46E2E] font-bold translate-x-1'
+                                          : 'text-[#574239] hover:text-[#E46E2E] hover:translate-x-1'
+                                      }`}
+                                    >
+                                      {link.label}
+                                    </a>
+                                  </li>
+                                )
+                              })}
+                            </ul>
+                          </div>
+
+                          {col.subSection && (
+                            <div className="mt-1 pt-3 border-t border-[#f7f6f2]">
+                              <a
+                                href={col.subSection.links[0]?.path || activeGroup.primaryLink}
+                                onClick={(e) => {
+                                  handleNavClick(
+                                    e,
+                                    col.subSection.links[0]?.path || activeGroup.primaryLink,
+                                    col.subSection.links[0]?.id || null
+                                  )
+                                  setOpenDropdown(null)
+                                }}
+                                className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
+                              >
+                                <span>{col.subSection.title}</span>
+                                <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
+                                  chevron_right
+                                </span>
+                              </a>
+                              <ul className="space-y-2">
+                                {col.subSection.links.map((subLink) => {
+                                  const isActive = isLinkActive(subLink)
+                                  return (
+                                    <li key={subLink.id}>
+                                      <a
+                                        href={subLink.path}
+                                        onClick={(e) => {
+                                          handleNavClick(e, subLink.path, subLink.id)
+                                          setOpenDropdown(null)
+                                        }}
+                                        className={`text-sm block transition-all py-0.5 cursor-pointer ${
+                                          isActive
+                                            ? 'text-[#E46E2E] font-bold translate-x-1'
+                                            : 'text-[#574239] hover:text-[#E46E2E] hover:translate-x-1'
+                                        }`}
+                                      >
+                                        {subLink.label}
+                                      </a>
+                                    </li>
+                                  )
+                                })}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
+            </div>
+
+            {/* Right: Alerts, Admin Profile */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               {/* Notifications Button */}
               <NotificationBell />
 
@@ -389,37 +591,37 @@ export default function AdminHeader({ activeNav = 'users' }) {
                 </button>
 
                 {isAdminMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-xl border border-[#E5E2DA] py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                    <div className="px-4 py-2.5 border-b border-[#F0ECE1]">
-                      <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.name || 'System Admin'}</p>
-                      <p className="text-xs text-slate-500 truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-[#E5E2DA] py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div className="px-4 py-3 border-b border-[#F0ECE1]">
+                      <p className="text-base font-bold text-[#222222] truncate">{currentUser?.name || 'System Admin'}</p>
+                      <p className="text-sm text-[#737373] truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
+                      <span className="inline-block mt-1.5 px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
                         Quản Trị Viên
                       </span>
                     </div>
                     <a
                       href="/marketplace"
                       onClick={(e) => handleNavClick(e, '/marketplace')}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                      className="flex items-center gap-3 px-4 py-2.5 text-[15px] font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <span className="material-symbols-outlined text-[18px] text-slate-500">storefront</span>
+                      <span className="material-symbols-outlined text-[20px] text-[#737373]">storefront</span>
                       <span>Xem Sàn Giao Dịch</span>
                     </a>
                     <a
                       href="/profile"
                       onClick={(e) => handleNavClick(e, '/profile')}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                      className="flex items-center gap-3 px-4 py-2.5 text-[15px] font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <span className="material-symbols-outlined text-[18px] text-slate-500">account_circle</span>
+                      <span className="material-symbols-outlined text-[20px] text-[#737373]">account_circle</span>
                       <span>Hồ Sơ Quản Trị</span>
                     </a>
                     <div className="h-px bg-[#F0ECE1] my-1"></div>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-semibold"
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[15px] text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-semibold whitespace-nowrap"
                     >
-                      <span className="material-symbols-outlined text-[18px] text-rose-500">logout</span>
+                      <span className="material-symbols-outlined text-[20px] text-rose-500">logout</span>
                       <span>Đăng Xuất</span>
                     </button>
                   </div>
@@ -428,230 +630,12 @@ export default function AdminHeader({ activeNav = 'users' }) {
             </div>
           </div>
 
-          {/* Row 2: Centered Pill Navigation Bar with Sliding Glider (SellerHeader Style) */}
-          <div className="hidden lg:flex py-2.5 border-t border-[#E5E2DA] justify-center items-center w-full relative">
-            <nav
-              ref={navContainerRef}
-              aria-label="Admin Navigation"
-              className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none mx-auto shrink-0 w-max max-w-full"
-            >
-              {/* Sliding Glider Element */}
-              <span
-                className="absolute top-1 bottom-1 left-0 bg-white border border-[#FDBA74] rounded-full transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] pointer-events-none shadow-[0_4px_14px_-1px_rgba(228,110,46,0.3),0_2px_6px_-1px_rgba(0,0,0,0.06)]"
-                style={{
-                  transform: `translateX(${gliderStyle.left}px)`,
-                  width: `${gliderStyle.width}px`,
-                  opacity: gliderStyle.opacity,
-                  zIndex: 1,
-                }}
-              />
-
-              {/* 1. Dashboard Direct Link */}
-              <a
-                href="/admin"
-                ref={(el) => (tabsRef.current['dashboard'] = el)}
-                onClick={(e) => handleNavClick(e, '/admin')}
-                className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
-                  activeTabId === 'dashboard'
-                    ? 'text-[#E46E2E]'
-                    : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
-                }`}
-                style={{ zIndex: 2 }}
-              >
-                <span
-                  className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
-                    activeTabId === 'dashboard' ? 'text-[#E46E2E]' : 'text-[#737373]'
-                  }`}
-                >
-                  dashboard
-                </span>
-                <span>Bảng Điều Khiển</span>
-              </a>
-
-              {/* 2. Categorized Dropdown Groups */}
-              {NAV_GROUPS.map((group) => {
-                const isOpen = openDropdown === group.id
-                const isActive = activeTabId === group.id
-
-                return (
-                  <button
-                    key={group.id}
-                    ref={(el) => (tabsRef.current[group.id] = el)}
-                    type="button"
-                    onClick={() => setOpenDropdown(isOpen ? null : group.id)}
-                    className={`relative flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
-                      isActive
-                        ? 'text-[#E46E2E]'
-                        : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
-                    }`}
-                    style={{ zIndex: 2 }}
-                    aria-expanded={isOpen}
-                    aria-label={`Toggle ${group.label} menu`}
-                  >
-                    <span
-                      className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
-                        isActive ? 'text-[#E46E2E]' : 'text-[#737373]'
-                      }`}
-                    >
-                      {group.icon}
-                    </span>
-                    <span>{group.label}</span>
-                    <span
-                      className={`material-symbols-outlined text-[15px] transition-transform duration-150 ${
-                        isOpen ? 'rotate-180' : ''
-                      } ${isActive ? 'text-[#E46E2E]' : 'text-[#737373]'}`}
-                    >
-                      expand_more
-                    </span>
-                  </button>
-                )
-              })}
-            </nav>
-
-            {/* Horizontal Mega-Menu Panel (Centered under the navigation bar) */}
-            {openDropdown && (() => {
-              const activeGroup = NAV_GROUPS.find((g) => g.id === openDropdown)
-              if (!activeGroup) return null
-
-              return (
-                <div
-                  data-admin-submenu
-                  role="menu"
-                  aria-label={`${activeGroup.label} submenu`}
-                  className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+6px)] z-50 w-[860px] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-6 sm:p-7 animate-in fade-in slide-in-from-top-1 duration-150"
-                >
-                  {/* Top Header Row with Category Name and 'Xem tất cả >' in Red */}
-                  <div className="flex items-center justify-between pb-4 border-b border-[#f0eee9]">
-                    <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a]">
-                      {activeGroup.title || activeGroup.label}
-                    </h3>
-                    <a
-                      href={activeGroup.primaryLink}
-                      onClick={(e) => {
-                        handleNavClick(e, activeGroup.primaryLink)
-                        setOpenDropdown(null)
-                      }}
-                      className="text-sm font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 transition-colors cursor-pointer group"
-                    >
-                      <span>Xem tất cả</span>
-                      <span className="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-0.5">
-                        chevron_right
-                      </span>
-                    </a>
-                  </div>
-
-                  {/* 4 Horizontal Columns Grid */}
-                  <div className="grid grid-cols-4 gap-7 pt-5">
-                    {activeGroup.columns.map((col) => (
-                      <div key={col.title} className="flex flex-col gap-4">
-                        <div>
-                          <a
-                            href={col.links[0]?.path || activeGroup.primaryLink}
-                            onClick={(e) => {
-                              handleNavClick(
-                                e,
-                                col.links[0]?.path || activeGroup.primaryLink,
-                                col.links[0]?.id || null
-                              )
-                              setOpenDropdown(null)
-                            }}
-                            className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
-                          >
-                            <span>{col.title}</span>
-                            <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
-                              chevron_right
-                            </span>
-                          </a>
-                          <ul className="space-y-2">
-                            {col.links.map((link) => {
-                              const isActive = isLinkActive(link)
-                              return (
-                                <li key={link.id}>
-                                  <a
-                                    href={link.path}
-                                    onClick={(e) => {
-                                      handleNavClick(e, link.path, link.id)
-                                      setOpenDropdown(null)
-                                    }}
-                                    className={`text-sm block transition-all py-0.5 cursor-pointer ${
-                                      isActive
-                                        ? 'text-[#E46E2E] font-bold translate-x-1'
-                                        : 'text-[#574239] hover:text-[#E46E2E] hover:translate-x-1'
-                                    }`}
-                                  >
-                                    {link.label}
-                                  </a>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        </div>
-
-                        {col.subSection && (
-                          <div className="mt-1 pt-3 border-t border-[#f7f6f2]">
-                            <a
-                              href={col.subSection.links[0]?.path || activeGroup.primaryLink}
-                              onClick={(e) => {
-                                handleNavClick(
-                                  e,
-                                  col.subSection.links[0]?.path || activeGroup.primaryLink,
-                                  col.subSection.links[0]?.id || null
-                                )
-                                setOpenDropdown(null)
-                              }}
-                              className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
-                            >
-                              <span>{col.subSection.title}</span>
-                              <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
-                                chevron_right
-                              </span>
-                            </a>
-                            <ul className="space-y-2">
-                              {col.subSection.links.map((subLink) => {
-                                const isActive = isLinkActive(subLink)
-                                return (
-                                  <li key={subLink.id}>
-                                    <a
-                                      href={subLink.path}
-                                      onClick={(e) => {
-                                        handleNavClick(e, subLink.path, subLink.id)
-                                        setOpenDropdown(null)
-                                      }}
-                                      className={`text-sm block transition-all py-0.5 cursor-pointer ${
-                                        isActive
-                                          ? 'text-[#E46E2E] font-bold translate-x-1'
-                                          : 'text-[#574239] hover:text-[#E46E2E] hover:translate-x-1'
-                                      }`}
-                                    >
-                                      {subLink.label}
-                                    </a>
-                                  </li>
-                                )
-                              })}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )
-            })()}
-          </div>
         </div>
 
         {/* Mobile Slide-Down Navigation Menu */}
         {isMobileMenuOpen && (
           <div className="lg:hidden bg-white border-t border-[#E5E2DA] shadow-lg animate-in slide-in-from-top-2 duration-200 max-h-[calc(100vh-64px)] overflow-y-auto">
             <div className="px-4 py-3 space-y-4">
-              {/* System status pill for mobile */}
-              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#f4f4f0] border border-[#e3e2df] text-sm font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                <span className="text-[#1b1c1a]">
-                  Hệ thống hoạt động bình thường
-                </span>
-              </div>
-
               {/* Dashboard */}
               <a
                 href="/admin"

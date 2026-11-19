@@ -245,5 +245,33 @@ class BuyerAuctionServiceTest {
         assertNull(resGuest.paymentDeadlineAt());
         assertNotNull(resGuest.maskedWinnerName());
     }
+
+    @Test
+    void getAuctionDetail_returnsRealUniqueBidderCountAndStableViewerCount() {
+        UUID auctionId = UUID.randomUUID();
+        UUID viewer1 = UUID.randomUUID();
+        UUID viewer2 = UUID.randomUUID();
+        Auction auction = createSampleAuction(auctionId, VisibilityType.PUBLIC, AuctionStatus.ACTIVE, UUID.randomUUID(), List.of());
+
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(auction));
+        when(bidRepository.findByAuctionIdPaged(eq(auctionId), any())).thenReturn(Page.empty());
+        when(bidRepository.existsByAuctionIdAndBidderId(eq(auctionId), any())).thenReturn(false);
+        when(bidRepository.countDistinctBiddersByAuctionId(auctionId)).thenReturn(2L);
+
+        BuyerAuctionDetailResponse firstView = buyerAuctionService.getAuctionDetail(auctionId, viewer1, false);
+        assertEquals(2, firstView.uniqueBidderCount());
+        assertEquals(2, firstView.bidderCount());
+        assertEquals(2, firstView.viewCount());
+
+        // Polling repeatedly by the same viewer does not inflate viewCount
+        BuyerAuctionDetailResponse repeatedPoll = buyerAuctionService.getAuctionDetail(auctionId, viewer1, false);
+        assertEquals(2, repeatedPoll.viewCount());
+
+        // Third distinct viewer joining increases viewCount to 3 (while uniqueBidderCount remains 2)
+        buyerAuctionService.getAuctionDetail(auctionId, viewer2, false);
+        BuyerAuctionDetailResponse thirdViewer = buyerAuctionService.getAuctionDetail(auctionId, UUID.randomUUID(), false);
+        assertEquals(2, thirdViewer.uniqueBidderCount());
+        assertEquals(3, thirdViewer.viewCount());
+    }
 }
 

@@ -15,7 +15,7 @@ export default function TicketConversationTimeline({
           <span>{ticket.submittedAt}</span>
           <span>•</span>
           <span className="font-mono text-[#222222] font-semibold">
-            Ref: {ticket.refCode}
+            Mã tham chiếu: {ticket.refCode}
           </span>
         </div>
         <span className="inline-flex items-center gap-1.5 font-medium text-[#222222]">

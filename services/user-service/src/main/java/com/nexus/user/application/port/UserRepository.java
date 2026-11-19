@@ -22,6 +22,8 @@ public interface UserRepository {
 
     Optional<User> findByIdNotDeleted(UUID id);
 
+    Optional<User> findByIdWithLock(UUID id);
+
     Optional<User> findByIdNotDeletedWithLock(UUID id);
 
     Optional<User> findByEmailOrPhone(String identifier);

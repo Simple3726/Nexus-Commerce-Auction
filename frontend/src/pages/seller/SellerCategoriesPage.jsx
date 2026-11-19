@@ -31,6 +31,10 @@ const TAG_TRANSLATION_MAP = {
 export function SellerCategoriesPage() {
   const { addNotification } = useNotifications()
   const [categories, setCategories] = useState(() => getStoredSellerCategories())
+  const [isLoading, setIsLoading] = useState(() => {
+    const initial = getStoredSellerCategories()
+    return !(Array.isArray(initial) && initial.length > 0)
+  })
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [globalFilter, setGlobalFilter] = useState('ALL')
@@ -63,6 +67,10 @@ export function SellerCategoriesPage() {
         }
       } catch (err) {
         console.warn('Failed to load store categories:', err)
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false)
+        }
       }
     }
 
@@ -89,12 +97,12 @@ export function SellerCategoriesPage() {
     }
 
     window.addEventListener('nexus_seller_categories_updated', handleUpdated)
-    window.addEventListener('focus', loadLiveCategories)
+    // Bỏ listener 'focus' vì gây re-fetch liên tục mỗi khi người dùng switch tab
+    // → chỉ tải lại khi có sự kiện cập nhật thực sự từ trong app
 
     return () => {
       isCancelled = true
       window.removeEventListener('nexus_seller_categories_updated', handleUpdated)
-      window.removeEventListener('focus', loadLiveCategories)
     }
   }, [])
 
@@ -572,18 +580,18 @@ export function SellerCategoriesPage() {
           {/* Categories Table */}
           <div className="bg-white rounded-2xl border border-[#E5E2DA] shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-[11px] sm:text-xs font-semibold text-[#666666] uppercase tracking-wider">
-                    <th className="py-3.5 px-4 sm:px-6">Danh mục cửa hàng &amp; Đường dẫn</th>
-                    <th className="py-3.5 px-4 sm:px-6">Liên kết Danh mục sàn</th>
-                    <th className="py-3.5 px-4 text-center">Sản phẩm</th>
-                    <th className="py-3.5 px-4 text-center">Trạng thái duyệt</th>
-                    <th className="py-3.5 px-4">Thuộc tính gợi ý</th>
-                    <th className="py-3.5 px-4 sm:px-6 text-right">Thao tác</th>
+                  <tr className="border-b border-[#E5E2DA] bg-[#FAF9F5] text-xs font-semibold text-[#555555] uppercase tracking-wide">
+                    <th className="py-4 px-4 sm:px-6 whitespace-nowrap">Danh mục cửa hàng &amp; Đường dẫn</th>
+                    <th className="py-4 px-4 sm:px-6 whitespace-nowrap">Liên kết Danh mục sàn</th>
+                    <th className="py-4 px-4 text-center whitespace-nowrap">Sản phẩm</th>
+                    <th className="py-4 px-4 text-center whitespace-nowrap">Trạng thái duyệt</th>
+                    <th className="py-4 px-4 whitespace-nowrap">Thuộc tính gợi ý</th>
+                    <th className="py-4 px-4 sm:px-6 text-right whitespace-nowrap">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5E2DA]/70 text-xs">
+                <tbody className="divide-y divide-[#E5E2DA]/70 text-sm">
                   {filteredCategories.map((cat) => (
                     <tr
                       key={cat.id}
@@ -596,14 +604,14 @@ export function SellerCategoriesPage() {
                             <Icon name="folder" className="size-4" />
                           </div>
                           <div>
-                            <div className="font-bold text-[#222222] text-sm group-hover:text-[#E46E2E] transition-colors">
+                            <div className="font-bold text-[#1A1A1A] text-sm group-hover:text-[#E46E2E] transition-colors">
                               {restoreSellerOriginalName(cat.name)}
                             </div>
-                            <div className="text-[11px] font-mono text-[#737373] mt-0.5">
+                            <div className="text-xs tabular-nums text-[#666666] mt-0.5 whitespace-nowrap">
                               /store/categories/{cat.slug}
                             </div>
                             {cat.description && (
-                              <p className="text-[11px] text-[#555555] mt-1 max-w-sm line-clamp-1">
+                              <p className="text-[13px] text-[#555555] mt-1 max-w-sm line-clamp-1">
                                 {cat.description}
                               </p>
                             )}
@@ -621,22 +629,22 @@ export function SellerCategoriesPage() {
 
                             return (
                               <>
-                                <span className="font-medium text-[#222222]">
+                                <span className="font-medium text-sm text-[#1A1A1A] whitespace-nowrap">
                                   {displayGlobal}
                                 </span>
                                 {isApproved ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full w-max font-semibold">
-                                    <Icon name={isCustomProposed ? "check_circle" : "check"} className="size-3 text-emerald-600" />
+                                  <span className="inline-flex items-center gap-1 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full w-max font-semibold whitespace-nowrap">
+                                    <Icon name={isCustomProposed ? "check_circle" : "check"} className="size-3.5 text-emerald-600 shrink-0" />
                                     {isCustomProposed ? 'Cây đề xuất đã duyệt' : 'Chuẩn hệ thống Nexus'}
                                   </span>
                                 ) : isRejected ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full w-max font-semibold">
-                                    <Icon name="cancel" className="size-3 text-rose-600" />
+                                  <span className="inline-flex items-center gap-1 text-xs text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full w-max font-semibold whitespace-nowrap">
+                                    <Icon name="cancel" className="size-3.5 text-rose-600 shrink-0" />
                                     Từ chối cây đề xuất
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full w-max font-semibold">
-                                    <Icon name="pending_actions" className="size-3 text-amber-600" />
+                                  <span className="inline-flex items-center gap-1 text-xs text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full w-max font-semibold whitespace-nowrap">
+                                    <Icon name="pending_actions" className="size-3.5 text-amber-600 shrink-0" />
                                     Chờ duyệt cây đề xuất
                                   </span>
                                 )}
@@ -753,7 +761,25 @@ export function SellerCategoriesPage() {
                     </tr>
                   ))}
 
-                  {filteredCategories.length === 0 && (
+                  {isLoading && filteredCategories.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center">
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <div className="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                            <Icon name="sync" className="size-6 animate-spin" />
+                          </div>
+                          <h4 className="text-sm font-bold text-[#222222] mt-1">
+                            Đang tải danh mục cửa hàng...
+                          </h4>
+                          <p className="text-xs text-[#737373] max-w-sm">
+                            Hệ thống đang đồng bộ danh mục của shop, vui lòng chờ giây lát.
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+
+                  {!isLoading && filteredCategories.length === 0 && (
                     <tr>
                       <td colSpan={6} className="py-12 text-center">
                         <div className="flex flex-col items-center justify-center gap-2">

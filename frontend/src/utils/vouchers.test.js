@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   findVoucherByCode,
   calculateVoucherDiscount,
+  calculateShippingDiscount,
+  isShippingVoucher,
   getAllActiveVouchers,
   PRODUCT_VOUCHERS,
 } from './vouchers';
@@ -103,6 +105,77 @@ describe('Tiện ích Mã giảm giá - Khuyến mãi Toàn sàn & Cửa hàng',
     expect(all).toHaveLength(2);
     expect(all.some((v) => v.code === 'SHOPNEW10')).toBe(true);
     expect(all.some((v) => v.code === 'ADMINFLAT70K')).toBe(true);
+  });
+
+  it('xử lý riêng biệt mã giảm phí vận chuyển (chỉ giảm tiền ship, không giảm vào tiền sản phẩm)', () => {
+    const freeshipVoucher = {
+      code: 'FREESHIPMAX',
+      name: 'Miễn phí vận chuyển tối đa 50K',
+      discountType: 'FREE_SHIPPING',
+      scope: 'SHIPPING',
+      discountValue: 50000,
+      minSpendValue: 1000000,
+      status: 'ACTIVE',
+    };
+    localStorage.setItem('nexus_admin_promotions_v1', JSON.stringify([freeshipVoucher]));
+
+    const voucher = findVoucherByCode('FREESHIPMAX');
+    expect(voucher).not.toBeNull();
+    expect(isShippingVoucher(voucher)).toBe(true);
+
+    // Tuyệt đối không giảm vào tiền sản phẩm (luôn trả về 0 cho subtotal)
+    expect(calculateVoucherDiscount(voucher, 4243500)).toBe(0);
+
+    // Giảm phí vận chuyển: khi phí ship là 22.000 đ và mã giảm tối đa 50.000 đ
+    // -> Giảm đúng 22.000 đ (không vượt quá cước ship)
+    expect(calculateShippingDiscount(voucher, 22000)).toBe(22000);
+
+    // Khi phí ship là 65.000 đ -> Giảm tối đa 50.000 đ
+    expect(calculateShippingDiscount(voucher, 65000)).toBe(50000);
+
+    // Khi phí ship là 0 đ -> Giảm 0 đ
+    expect(calculateShippingDiscount(voucher, 0)).toBe(0);
+  });
+
+  it('áp dụng đồng thời cả 2 mã: 1 mã giảm phí vận chuyển và 1 mã giảm giá sản phẩm', () => {
+    const freeship = {
+      code: 'FREESHIPMAX',
+      discountType: 'FREE_SHIPPING',
+      scope: 'SHIPPING',
+      discountValue: 50000,
+      status: 'ACTIVE',
+    };
+    const productPromo = {
+      code: 'NEXUS10',
+      discountType: 'PERCENTAGE',
+      discountValue: 10,
+      maxCapValue: 100000,
+      status: 'ACTIVE',
+    };
+    localStorage.setItem('nexus_admin_promotions_v1', JSON.stringify([freeship, productPromo]));
+
+    const shipVoucher = findVoucherByCode('FREESHIPMAX');
+    const prodVoucher = findVoucherByCode('NEXUS10');
+
+    expect(isShippingVoucher(shipVoucher)).toBe(true);
+    expect(isShippingVoucher(prodVoucher)).toBe(false);
+
+    const subtotal = 4243500;
+    const shippingFee = 22000;
+
+    const shipDiscount = calculateShippingDiscount(shipVoucher, shippingFee);
+    const prodDiscount = calculateVoucherDiscount(prodVoucher, subtotal);
+
+    expect(shipDiscount).toBe(22000);
+    expect(prodDiscount).toBe(100000);
+
+    const finalSubtotal = subtotal - prodDiscount; // 4.143.500 đ
+    const finalShipping = shippingFee - shipDiscount; // 0 đ
+    const totalAmount = finalSubtotal + finalShipping; // 4.143.500 đ
+
+    expect(finalSubtotal).toBe(4143500);
+    expect(finalShipping).toBe(0);
+    expect(totalAmount).toBe(4143500);
   });
 });
 

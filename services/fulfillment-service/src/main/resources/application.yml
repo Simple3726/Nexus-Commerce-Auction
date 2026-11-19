@@ -21,11 +21,13 @@ spring:
     username: ${FULFILLMENT_DB_USER:${DB_USER:${DB_USERNAME:fulfillment_app}}}
     password: ${FULFILLMENT_DB_PASSWORD:${DB_PASSWORD:local_fulfillment_pw}}
     hikari:
-      maximum-pool-size: ${FULFILLMENT_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:2}}
-      minimum-idle: ${FULFILLMENT_DB_MIN_IDLE:${DB_MIN_IDLE:1}}
+      # Tăng pool size để tránh tắc nghẽn khi nhiều request đồng thời (Kho hàng, audit logs, GHN...)
+      maximum-pool-size: ${FULFILLMENT_DB_MAX_POOL_SIZE:${DB_MAX_POOL_SIZE:10}}
+      minimum-idle: ${FULFILLMENT_DB_MIN_IDLE:${DB_MIN_IDLE:3}}
       idle-timeout: ${DB_IDLE_TIMEOUT:60000}
       max-lifetime: ${DB_MAX_LIFETIME:600000}
-      connection-timeout: ${DB_CONNECTION_TIMEOUT:50000}
+      # Giảm connection-timeout xuống để fail nhanh thay vì chờ 50 giây
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:10000}
   jpa:
     hibernate.ddl-auto: validate
     open-in-view: false
@@ -39,6 +41,10 @@ spring:
     create-schemas: false
     table: flyway_schema_history
     locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
 
 management:
   endpoints:

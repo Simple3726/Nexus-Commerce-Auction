@@ -1,4 +1,30 @@
 import { useEffect, useRef } from 'react'
+import { Button } from '../../ui/button'
+import { Input } from '../../ui/input'
+import { Select } from '../../ui/select'
+
+const DISPUTE_STATUS_OPTIONS = [
+  { value: 'all', label: 'Trạng thái: Tất cả' },
+  { value: 'open', label: 'Đang mở' },
+  { value: 'review', label: 'Đang xem xét' },
+  { value: 'resolved', label: 'Đã giải quyết' },
+  { value: 'closed', label: 'Đã đóng' },
+]
+
+const DISPUTE_TYPE_OPTIONS = [
+  { value: 'all', label: 'Phân loại: Tất cả' },
+  { value: 'order', label: 'Giao dịch / Đơn hàng' },
+  { value: 'auction', label: 'Đấu giá trực tiếp' },
+  { value: 'rating', label: 'Cảnh báo đánh giá' },
+  { value: 'escrow', label: 'Yêu cầu giữ quỹ Escrow' },
+]
+
+const DISPUTE_PRIORITY_OPTIONS = [
+  { value: 'all', label: 'Mức ưu tiên: Tất cả' },
+  { value: 'high', label: 'Ưu tiên cao (< 2h SLA)' },
+  { value: 'normal', label: 'Mức bình thường' },
+  { value: 'freeze', label: 'Đóng băng vốn Escrow' },
+]
 
 export default function DisputeToolbar({
   searchQuery,
@@ -32,17 +58,23 @@ export default function DisputeToolbar({
     <div className="bg-[#FFFFFF] p-4 rounded-t-lg border border-[#E5E5E0] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
       {/* Search Bar */}
       <div className="relative flex-1 min-w-[300px]">
-        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#434343] text-[20px]">
+        <label htmlFor="disputeSearchInput" className="sr-only">
+          Tìm kiếm khiếu nại theo mã tranh chấp, mã đơn hàng hoặc tài khoản
+        </label>
+        <span
+          aria-hidden="true"
+          className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#434343] text-[20px] z-10 pointer-events-none"
+        >
           search
         </span>
-        <input
+        <Input
           ref={searchInputRef}
           type="text"
           id="disputeSearchInput"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Tìm kiếm khiếu nại theo mã tranh chấp, mã đơn hàng, tài khoản..."
-          className="w-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] placeholder-[#434343] text-sm rounded-lg pl-10 pr-12 py-2 focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
+          className="h-9 pl-10 pr-12 text-xs"
         />
         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-medium text-[#434343] bg-[#E2DFDE] px-1.5 py-0.5 rounded pointer-events-none">
           ⌘K
@@ -51,90 +83,74 @@ export default function DisputeToolbar({
 
       {/* Dropdown Filters */}
       <div className="flex flex-wrap items-center gap-2">
-        {/* Status Filter */}
-        <div className="relative">
-          <select
+        <div className="w-44">
+          <Select
+            id="dispute-status-filter"
+            ariaLabel="Lọc theo trạng thái khiếu nại"
+            size="sm"
+            searchable={false}
             value={statusFilter}
-            onChange={(e) => onStatusFilterChange(e.target.value)}
-            className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:border-[#E46E2E] cursor-pointer"
-          >
-            <option value="all">Trạng thái: Tất cả</option>
-            <option value="open">Đang mở (Open)</option>
-            <option value="review">Đang xem xét (Under Review)</option>
-            <option value="resolved">Đã giải quyết (Resolved)</option>
-            <option value="closed">Đã đóng (Closed)</option>
-          </select>
-          <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#434343] text-[16px] pointer-events-none">
-            expand_more
-          </span>
+            onValueChange={onStatusFilterChange}
+            options={DISPUTE_STATUS_OPTIONS}
+          />
         </div>
 
-        {/* Dispute Type Filter */}
-        <div className="relative">
-          <select
+        <div className="w-48">
+          <Select
+            id="dispute-type-filter"
+            ariaLabel="Lọc theo phân loại khiếu nại"
+            size="sm"
+            searchable={false}
             value={typeFilter}
-            onChange={(e) => onTypeFilterChange(e.target.value)}
-            className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:border-[#E46E2E] cursor-pointer"
-          >
-            <option value="all">Phân loại: Tất cả</option>
-            <option value="order">Giao dịch / Đơn hàng</option>
-            <option value="auction">Đấu giá trực tiếp</option>
-            <option value="rating">Cảnh báo đánh giá</option>
-            <option value="escrow">Yêu cầu giữ quỹ Escrow</option>
-          </select>
-          <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#434343] text-[16px] pointer-events-none">
-            expand_more
-          </span>
+            onValueChange={onTypeFilterChange}
+            options={DISPUTE_TYPE_OPTIONS}
+          />
         </div>
 
-        {/* Priority Filter */}
-        <div className="relative">
-          <select
+        <div className="w-48">
+          <Select
+            id="dispute-priority-filter"
+            ariaLabel="Lọc theo mức ưu tiên"
+            size="sm"
+            searchable={false}
             value={priorityFilter}
-            onChange={(e) => onPriorityFilterChange(e.target.value)}
-            className="appearance-none bg-[#FAF9F5] border border-[#E5E5E0] text-[#222222] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:border-[#E46E2E] cursor-pointer"
-          >
-            <option value="all">Mức ưu tiên: Tất cả</option>
-            <option value="high">Ưu tiên cao (&lt; 2h SLA)</option>
-            <option value="normal">Mức bình thường</option>
-            <option value="freeze">Đóng băng vốn Escrow</option>
-          </select>
-          <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#434343] text-[16px] pointer-events-none">
-            expand_more
-          </span>
+            onValueChange={onPriorityFilterChange}
+            options={DISPUTE_PRIORITY_OPTIONS}
+          />
         </div>
 
-        {/* Reset Filter Button */}
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="icon"
           onClick={onResetFilters}
-          className="p-2 border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
           title="Đặt lại bộ lọc"
           aria-label="Đặt lại bộ lọc"
         >
-          <span className="material-symbols-outlined text-[18px]">restart_alt</span>
-        </button>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
+        </Button>
       </div>
 
       {/* Actions Right */}
       <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={onExportCsv}
-          className="flex items-center gap-1.5 px-3 py-2 border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] text-xs font-medium rounded-lg transition-colors cursor-pointer"
+          className="gap-1.5"
         >
-          <span className="material-symbols-outlined text-[16px]">file_download</span>
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">file_download</span>
           <span>Xuất File CSV</span>
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="brand"
+          size="sm"
           onClick={onArbitrateHighPriority}
-          className="flex items-center gap-1.5 px-4 py-2 bg-[#E46E2E] hover:bg-[#D35F20] text-[#FFFFFF] text-xs font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
+          className="gap-1.5"
         >
-          <span className="material-symbols-outlined text-[18px]">gavel</span>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">gavel</span>
           <span>Phán quyết ưu tiên cao</span>
-        </button>
+        </Button>
       </div>
     </div>
   )
