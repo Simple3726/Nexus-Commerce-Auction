@@ -196,6 +196,36 @@ public class GhnPayloadFactory {
         return body;
     }
 
+    /**
+     * Checks whether an upstream exception represents GHN's TO_ADDRESS_CONFLICT validation error
+     * (street name inside to_address does not match to_ward_name on GHN's map geocoder).
+     */
+    public static boolean isToAddressConflict(Throwable ex) {
+        return ex != null && ex.getMessage() != null && ex.getMessage().contains("TO_ADDRESS_CONFLICT");
+    }
+
+    /**
+     * Builds a fallback GHN payload using canonical "ward, province" as to_address while preserving
+     * the buyer's full street address inside delivery note so waybill creation can still succeed.
+     */
+    public Map<String, Object> withWardProvinceToAddressFallback(Map<String, Object> body, Address receiver, String note) {
+        Map<String, Object> fallbackBody = new LinkedHashMap<>(body);
+        String ward = receiver != null && !isBlank(receiver.ward()) ? receiver.ward().trim() : "";
+        String province = normalizeProvinceName(receiver != null ? receiver.city() : null);
+        fallbackBody.put("to_address", isBlank(ward) ? province : ward + ", " + province);
+
+        String fullAddress = receiver != null ? receiver.fullAddress() : "";
+        if (!isBlank(fullAddress)) {
+            String streetNote = "Đ/c giao: " + fullAddress.trim();
+            String combinedNote = isBlank(note) ? streetNote : streetNote + " | " + note.trim();
+            if (combinedNote.length() > 500) {
+                combinedNote = combinedNote.substring(0, 500);
+            }
+            fallbackBody.put("note", combinedNote);
+        }
+        return fallbackBody;
+    }
+
     public static String normalizeProvinceName(String city) {
         if (city == null || city.isBlank()) return "Hồ Chí Minh";
         String s = city.trim();

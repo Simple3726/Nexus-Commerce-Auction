@@ -82,7 +82,18 @@ public class ShipmentService {
                 clientOrderCode, req.codAmount(), req.insuranceValue(), req.note(),
                 req.totalWeightGrams(), req.lengthCm(), req.widthCm(), req.heightCm());
 
-        JsonNode data = ghnClient.createOrder(body).path("data");
+        JsonNode data;
+        try {
+            data = ghnClient.createOrder(body).path("data");
+        } catch (BusinessException ex) {
+            if (!GhnPayloadFactory.isToAddressConflict(ex)) {
+                throw ex;
+            }
+            log.warn("GHN createOrder hit TO_ADDRESS_CONFLICT for order {}, retrying with ward+province fallback",
+                    req.orderNumber());
+            Map<String, Object> fallbackBody = payloadFactory.withWardProvinceToAddressFallback(body, receiver, req.note());
+            data = ghnClient.createOrder(fallbackBody).path("data");
+        }
         String orderCode = data.path("order_code").asText(null);
         if (orderCode == null || orderCode.isBlank()) {
             throw new BusinessException(FulfillmentErrorCode.GHN_API_ERROR, "GHN did not return an order_code");

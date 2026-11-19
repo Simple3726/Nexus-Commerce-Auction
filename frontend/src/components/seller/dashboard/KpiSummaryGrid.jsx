@@ -31,7 +31,7 @@ function KpiSummaryGrid() {
         }
       })
       .catch(() => {
-        fetchSellerOrders({ limit: 50 })
+        fetchSellerOrders({ limit: 50, skipCatalogEnrichment: true })
           .then((res) => {
             if (isMounted && Array.isArray(res)) {
               setFallbackOrders(res)
