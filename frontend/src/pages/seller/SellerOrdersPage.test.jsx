@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { SellerOrdersPage } from './SellerOrdersPage';
+import * as ordersApi from '../../api/orders';
+import * as shippingApi from '../../api/shipping';
 
 const SAMPLE_SELLER_ORDERS = [
   {
@@ -171,6 +173,10 @@ const SAMPLE_SELLER_ORDERS = [
 ];
 
 describe('SellerOrdersPage', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('renders order management hub title and metric statistics', () => {
     render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
 
@@ -225,5 +231,106 @@ describe('SellerOrdersPage', () => {
 
     const closeBtn = screen.getByRole('button', { name: /^Đóng$/i });
     fireEvent.click(closeBtn);
+  });
+
+  it('requires confirming a PAID order before enabling GHN waybill creation in detail drawer', async () => {
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
+
+    // Open detail drawer for PAID order (#NX-10492)
+    const detailButtons = screen.getAllByRole('button', { name: /^Chi tiết$/i });
+    fireEvent.click(detailButtons[0]);
+
+    const createBtnPaid = await screen.findByRole('button', { name: /Tạo vận đơn GHN ngay/i });
+    expect(createBtnPaid).toBeDisabled();
+    expect(
+      screen.getByText(/Vui lòng bấm "Xác nhận đơn" ở góc dưới trước khi khởi tạo vận đơn GHN\./i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Xác nhận đơn$/i }).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Đóng$/i }));
+
+    // Open detail drawer for CONFIRMED order (#NX-10488)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Chi tiết$/i })[1]);
+
+    const createBtnConfirmed = await screen.findByRole('button', { name: /Tạo vận đơn GHN ngay/i });
+    expect(createBtnConfirmed).toBeEnabled();
+  });
+
+  it('persists CONFIRMED status immediately in list and reopened drawer even if background reload is slow', async () => {
+    const confirmSpy = vi
+      .spyOn(ordersApi, 'updateSellerOrderStatus')
+      .mockResolvedValueOnce({ ...SAMPLE_SELLER_ORDERS[0], status: 'CONFIRMED' });
+    // Simulate delayed/never-resolving background reload
+    vi.spyOn(ordersApi, 'fetchAllSellerOrders').mockImplementation(() => new Promise(() => {}));
+
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
+
+    // Open detail drawer for PAID order (#NX-10492)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Chi tiết$/i })[0]);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: /Tạo vận đơn GHN ngay/i })).toBeDisabled();
+
+    // Confirm order inside drawer
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Xác nhận đơn$/i }));
+
+    await waitFor(() => {
+      expect(confirmSpy).toHaveBeenCalledWith(
+        'NX-10492',
+        'CONFIRMED',
+        'Người bán đã xác nhận đơn hàng'
+      );
+      expect(within(dialog).getByRole('button', { name: /Tạo vận đơn GHN ngay/i })).toBeEnabled();
+      expect(within(dialog).queryByRole('button', { name: /^Xác nhận đơn$/i })).not.toBeInTheDocument();
+    });
+
+    // Close drawer and reopen the same order (#NX-10492) immediately
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Đóng$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Chi tiết$/i })[0]);
+
+    const reopenedDialog = await screen.findByRole('dialog');
+    expect(within(reopenedDialog).getByRole('button', { name: /Tạo vận đơn GHN ngay/i })).toBeEnabled();
+    expect(within(reopenedDialog).queryByRole('button', { name: /^Xác nhận đơn$/i })).not.toBeInTheDocument();
+  });
+
+  it('creates GHN waybill directly from table button without opening drawer and live-syncs tracking code', async () => {
+    const createShipmentSpy = vi
+      .spyOn(shippingApi, 'createSellerShipment')
+      .mockResolvedValueOnce({ trackingNumber: 'LYC9HG', status: 'CREATED' });
+    vi.spyOn(ordersApi, 'fetchAllSellerOrders').mockImplementation(() => new Promise(() => {}));
+
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
+
+    // Click "Tạo vận đơn GHN" directly on the CONFIRMED row (#NX-10488)
+    fireEvent.click(screen.getByRole('button', { name: /^Tạo vận đơn GHN$/i }));
+
+    await waitFor(() => {
+      expect(createShipmentSpy).toHaveBeenCalledWith('NX-10488');
+      expect(screen.getByText('LYC9HG')).toBeInTheDocument();
+      expect(screen.getByText('Đang chuẩn bị hàng – chờ GHN lấy')).toBeInTheDocument();
+    });
+
+    // Should NOT open the slide-over detail drawer
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^In tem A5$/i }).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('formats raw TO_ADDRESS_CONFLICT JSON error from fulfillment-service into a clean Vietnamese toast', async () => {
+    vi.spyOn(shippingApi, 'createSellerShipment').mockRejectedValueOnce(
+      new Error(
+        'Carrier / fulfillment service error: {"success":false,"error":{"code":"FUL_GHN_API_ERROR","message":"GHN: To address conflict [TO_ADDRESS_CONFLICT]","details":null}}'
+      )
+    );
+
+    render(<SellerOrdersPage initialOrders={SAMPLE_SELLER_ORDERS} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Tạo vận đơn GHN$/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/GHN từ chối tạo vận đơn: Tên đường người nhận không khớp với Phường\/Xã đã chọn/i)
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/FUL_GHN_API_ERROR/i)).not.toBeInTheDocument();
   });
 });

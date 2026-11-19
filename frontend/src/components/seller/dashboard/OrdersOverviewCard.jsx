@@ -8,7 +8,7 @@ function OrdersOverviewCard({ onProcessOrders }) {
 
   useEffect(() => {
     let isMounted = true
-    fetchAllSellerOrders()
+    fetchAllSellerOrders({ skipCatalogEnrichment: true })
       .then((res) => {
         if (isMounted && Array.isArray(res)) {
           setOrders(res)

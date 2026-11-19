@@ -9,13 +9,30 @@ export const LEGACY_DEFAULT_AVATAR =
   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
 
 export function isLegacyDefaultAvatar(url) {
-  return typeof url === 'string' && url.includes('photo-1507003211169-0a1dd7228f2d');
+  return typeof url === 'string' && (
+    url.includes('photo-1507003211169-0a1dd7228f2d') ||
+    url.includes('48.198.116.85')
+  );
 }
 
 export function getDefaultAvatar(name = 'User') {
   const clean = (name || 'User').trim();
   const initial = clean.charAt(0).toUpperCase() || 'U';
   return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="64" fill="%23E46E2E"/><text x="50%" y="54%" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-size="52" font-weight="700" fill="%23ffffff" dominant-baseline="middle" text-anchor="middle">${initial}</text></svg>`;
+}
+
+export function isPickupAddress(addr) {
+  if (!addr) return false;
+  const label = String(addr.label || addr.tag || addr.title || '').toLowerCase();
+  return (
+    label.includes('kho hàng') ||
+    label.includes('lấy hàng') ||
+    label.includes('kho') ||
+    label.includes('pickup') ||
+    label.includes('warehouse') ||
+    addr.addressType === 'PICKUP' ||
+    addr.type === 'PICKUP'
+  );
 }
 
 export function getValidAvatar(avatar, fallbackName = 'User') {
@@ -381,9 +398,20 @@ export async function getUserProfile(forceRefresh = false) {
     }
   }
 
-  const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || '';
-  const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias || fullName || '');
-  const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || '');
+  // Load saved local user info (e.g. from Google OAuth sign-in)
+  let savedLocalUser = null;
+  if (typeof window !== 'undefined') {
+    try {
+      const sess = window.sessionStorage?.getItem('nexus_user');
+      savedLocalUser = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : null);
+    } catch {
+      savedLocalUser = null;
+    }
+  }
+
+  const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || savedLocalUser?.fullName || savedLocalUser?.name || '';
+  const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias || savedLocalUser?.alias || fullName || '');
+  const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || savedLocalUser?.phone || '');
   let residences = (data?.address || data?.residences || localSavedProfile.residences || localSavedProfile.address || '').trim();
   if (residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam') {
     residences = '';
@@ -402,24 +430,15 @@ export async function getUserProfile(forceRefresh = false) {
       }
     }
   }
-  const bio = (data?.bio !== undefined && data?.bio !== null && data?.bio !== '') ? data.bio : (localSavedProfile.bio !== undefined ? localSavedProfile.bio : 'Collector & Trader on NEXUS Curated Marketplace & Auctions.');
+  const bio = (data?.bio !== undefined && data?.bio !== null) ? data.bio : (localSavedProfile.bio || '');
   const dob = data?.dob || localSavedProfile.dob || '';
   const gender = data?.gender || localSavedProfile.gender || 'Male';
-  const email = data?.email || localSavedProfile.email || '';
+  const email = data?.email || localSavedProfile.email || savedLocalUser?.email || '';
   let cleanAvatar = data?.avatar_url || data?.avatarUrl || data?.avatar || localSavedProfile.avatar || savedLocalAvatar;
   if (isLegacyDefaultAvatar(cleanAvatar)) {
     cleanAvatar = null;
   }
   const avatar = cleanAvatar || getDefaultAvatar(alias || fullName || 'User');
-
-  let savedLocalUser = null;
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      savedLocalUser = JSON.parse(window.localStorage.getItem('nexus_user') || '{}');
-    } catch {
-      savedLocalUser = null;
-    }
-  }
 
   const userEmail = (email || savedLocalUser?.email || '').trim();
   const explicitRole = (
@@ -471,6 +490,9 @@ export async function getUserProfile(forceRefresh = false) {
 
   // Transform Backend UserProfileResponse (snake_case) to Frontend model
   const storeName = data?.store_name || data?.storeName || localSavedProfile.storeName || savedLocalUser?.storeName || '';
+  if (storeName && resolvedRole !== 'ADMIN') {
+    resolvedRole = 'SELLER';
+  }
   const profile = {
     id: data?.id || localSavedProfile.id || savedLocalUser?.id || 'usr-default',
     fullName,
@@ -484,43 +506,74 @@ export async function getUserProfile(forceRefresh = false) {
     avatar,
     residences,
     address: residences,
-    joinedDate: data?.joined_date || data?.joinedDate || localSavedProfile.joinedDate || 'March 2024',
+    joinedDate: (() => {
+      const rawDate = data?.created_at || data?.createdAt || data?.joined_date || localSavedProfile.joinedDate;
+      if (rawDate) {
+        try {
+          const d = new Date(rawDate);
+          if (!isNaN(d.getTime())) {
+            return `Tháng ${d.getMonth() + 1}/${d.getFullYear()}`;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return 'Tháng 11/2026';
+    })(),
     isOnline: true,
     is2faEnabled: data?.is_2fa_enabled ?? localSavedProfile.is2faEnabled ?? true,
     isKycVerified: Boolean(data?.identification_number || data?.identificationNumber || localSavedProfile.identificationNumber),
-    idCardNumber: data?.identification_number || data?.identificationNumber || localSavedProfile.idCardNumber || '001092******',
+    idCardNumber: data?.identification_number || data?.identificationNumber || localSavedProfile.idCardNumber || '',
     idCardType: 'CCCD / VNeID Tier-2',
-    tier: data?.tier || localSavedProfile.tier || 'Diamond Member Tier-1',
-    tierBadge: data?.tier_badge || localSavedProfile.tierBadge || 'Verified Collector',
-    vaultKeyStatus: 'Security Key Verified',
+    tier: data?.tier || localSavedProfile.tier || (() => {
+      const score = data?.trust_score ?? data?.trustScore ?? 100;
+      if (score >= 90) return 'Hạng 1 • Kim Cương';
+      if (score >= 70) return 'Hạng 2 • Vàng';
+      if (score >= 40) return 'Hạng 3 • Bạc';
+      return 'Hạng 4 • Đồng';
+    })(),
+    tierBadge: data?.tier_badge || localSavedProfile.tierBadge || (storeName ? 'Chủ gian hàng đã xác thực' : 'Thành viên sàn Nexus'),
+    vaultKeyStatus: 'Bảo mật tài khoản hoạt động',
     bio,
     reputation: {
       trustScore: data?.trust_score ?? data?.trustScore ?? localSavedProfile?.reputation?.trustScore ?? 100,
       maxScore: 100,
-      tierLevel: 'DIAMOND',
-      tierName: 'Diamond Verified',
-      protocolStanding: 'Zero-Fault Escrow Standing',
-      protocolScoreText: `Trust Rating: ${data?.trust_score ?? data?.trustScore ?? 100}%`,
+      tierLevel: (() => {
+        const score = data?.trust_score ?? data?.trustScore ?? 100;
+        if (score >= 90) return 'DIAMOND';
+        if (score >= 70) return 'GOLD';
+        if (score >= 40) return 'SILVER';
+        return 'BRONZE';
+      })(),
+      tierName: (() => {
+        const score = data?.trust_score ?? data?.trustScore ?? 100;
+        if (score >= 90) return 'Hạng Kim Cương';
+        if (score >= 70) return 'Hạng Vàng';
+        if (score >= 40) return 'Hạng Bạc';
+        return 'Hạng Đồng';
+      })(),
+      protocolStanding: 'Không có vi phạm ký quỹ',
+      protocolScoreText: `Độ tin cậy: ${data?.trust_score ?? data?.trustScore ?? 100}%`,
       successRate: 100,
       totalTransactions: data?.total_tx ?? data?.totalTransactions ?? 0,
       disputesCount: 0,
       auctionsWon: data?.auctions_won ?? data?.auctionsWon ?? 0,
       eligibilities: [
         {
-          title: 'Can Bid: Unlimited Volume',
-          status: 'Eligible (>= 40 pts)',
+          title: 'Quyền đấu giá: Không giới hạn hạn mức',
+          status: 'Đủ điều kiện (>= 40)',
           isEligible: true,
           type: 'success',
         },
         {
-          title: 'Can Create Auction Lots',
-          status: 'Eligible (>= 50 pts)',
+          title: 'Quyền tạo phiên đấu giá',
+          status: 'Đủ điều kiện (>= 50)',
           isEligible: true,
           type: 'success',
         },
         {
-          title: 'Escrow Fee Exemption',
-          status: '0% Fee Unlocked',
+          title: 'Miễn phí dịch vụ ký quỹ',
+          status: 'Đang áp dụng 0% phí',
           isEligible: true,
           type: 'highlight',
         },
@@ -714,17 +767,20 @@ export async function updateUserProfile(updateData) {
     ? String(mergedProfile.phone).trim()
     : null;
 
+  const fallbackEmail = saved.email || (typeof window !== 'undefined' && window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')?.email : '') || undefined;
+  const fallbackFullName = mergedProfile.fullName || saved.name || saved.fullName || (typeof window !== 'undefined' && window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}')?.name : '') || undefined;
+
   const backendPayload = {
-    full_name: mergedProfile.fullName,
-    alias: mergedProfile.alias,
+    full_name: mergedProfile.fullName || fallbackFullName,
+    alias: mergedProfile.alias || undefined,
     store_name: mergedProfile.storeName || undefined,
-    gender: mergedProfile.gender,
+    gender: mergedProfile.gender || undefined,
     address: residences,
-    dob: mergedProfile.dob,
-    email: mergedProfile.email,
+    dob: mergedProfile.dob || undefined,
+    email: mergedProfile.email || fallbackEmail,
     phone: cleanPhone,
     avatar_url: resolvedAvatar,
-    bio: mergedProfile.bio,
+    bio: mergedProfile.bio || undefined,
   };
 
   try {
@@ -737,11 +793,15 @@ export async function updateUserProfile(updateData) {
     throw err;
   }
 
-  return {
+  const result = {
     success: true,
     message: 'Profile updated successfully',
     data: mergedProfile,
   };
+  cachedUserProfile = result;
+  cachedUserProfileTimestamp = Date.now();
+
+  return result;
 }
 
 /**

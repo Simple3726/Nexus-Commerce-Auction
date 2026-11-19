@@ -417,9 +417,9 @@ export const ShoppingCartPage = () => {
       merged.minOrder = 200000;
       merged.type = 'percentage';
     }
-    const calculated = calculateVoucherDiscount(merged, subtotal);
+    const calculated = calculateVoucherDiscount(merged, selectedItems, subtotal);
     return Math.min(calculated, subtotal);
-  }, [appliedVoucher, selectedItems.length, subtotal]);
+  }, [appliedVoucher, selectedItems, subtotal]);
 
   // Store-level Voucher Discount Calculation
   const storeVoucherDiscount = useMemo(() => {
@@ -858,6 +858,7 @@ export const ShoppingCartPage = () => {
                 {/* Voucher Dropdown Selector */}
                 <div className="pt-4 border-t border-[#E5E5E0]">
                   <VoucherDropdownSelector
+                    items={selectedItems.length > 0 ? selectedItems : items}
                     subtotal={subtotal}
                     appliedVoucher={appliedVoucher}
                     onApplyVoucher={(v) => setAppliedVoucher(v)}

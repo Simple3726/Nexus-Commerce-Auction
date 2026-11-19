@@ -344,7 +344,7 @@ export function NotificationCenterPage() {
     if (isSellerWorkspace(user)) {
       return <SellerHeader activeTab="" />
     }
-    return <CatalogHeader cartCount={0} />
+    return <CatalogHeader />
   }
 
   const renderFooter = () => {

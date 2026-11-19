@@ -354,12 +354,13 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
                     .build();
             orderStatusHistoryRepository.save(history);
 
-            // Sinh Hóa đơn điện tử (Invoice - ISSUED)
+            // Sinh Hóa đơn điện tử (Invoice - ISSUED) giữ nguyên tổng giá trị đơn hàng
+            BigDecimal invoiceTotal = order.getTotalAmount() != null ? order.getTotalAmount() : payment.getAmount();
             Invoice invoice = Invoice.builder()
                     .invoiceId(UUID.randomUUID())
                     .orderId(order.getOrderId())
                     .invoiceNumber("INV-" + order.getOrderNumber())
-                    .amount(payment.getAmount())
+                    .amount(invoiceTotal)
                     .currency(payment.getCurrency())
                     .taxAmount(order.getTaxAmount() != null ? order.getTaxAmount() : BigDecimal.ZERO)
                     .billingInfo(serializeBillingInfo(order))
@@ -461,13 +462,21 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             if (order.getAuctionId() != null) {
                 payload.put("auctionId", order.getAuctionId());
             }
+            BigDecimal orderTotal = order.getTotalAmount() != null ? order.getTotalAmount() : payment.getAmount();
             payload.put("paymentId", payment.getPaymentId());
             payload.put("provider", VNPAY_PROVIDER);
             payload.put("providerRef", payment.getProviderRef());
             payload.put("transactionNo", transactionNo);
-            payload.put("totalAmount", payment.getAmount());
+            payload.put("totalAmount", orderTotal);
+            payload.put("paidGatewayAmount", payment.getAmount());
             payload.put("currency", payment.getCurrency());
             payload.put("paidAt", payment.getPaidAt() != null ? payment.getPaidAt().toString() : null);
+            if (order.getAuctionId() != null
+                    && payment.getAmount() != null
+                    && orderTotal.compareTo(payment.getAmount()) > 0) {
+                payload.put("depositOffsetPending", true);
+                payload.put("depositOffsetAmount", orderTotal.subtract(payment.getAmount()));
+            }
 
             if (orderItemRepository != null) {
                 try {

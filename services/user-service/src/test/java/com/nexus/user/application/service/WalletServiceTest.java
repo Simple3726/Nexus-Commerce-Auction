@@ -270,5 +270,66 @@ class WalletServiceTest {
         verify(walletRepository, never()).save(any());
         verify(transactionRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("Escrow SETTLE_AND_DEBIT_BUYER: deducts held deposit and exact remaining balance atomically")
+    void processEscrowOperation_settleAndDebitBuyer_exactMatch_succeeds() {
+        sampleWallet.setBalance(new BigDecimal("3500000.00"));
+        sampleWallet.setHoldBalance(new BigDecimal("300000.00"));
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "ORD-AUC-3500", "ORDER_PAYMENT")).thenReturn(Optional.empty());
+        when(transactionRepository.save(any(WalletTransactionJpaEntity.class))).thenAnswer(inv -> {
+            WalletTransactionJpaEntity tx = inv.getArgument(0);
+            tx.setId(UUID.randomUUID());
+            return tx;
+        });
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("3500000.00"))
+                .settleHoldAmount(new BigDecimal("300000.00"))
+                .referenceId("ORD-AUC-3500")
+                .referenceType("ORDER_PAYMENT")
+                .build();
+
+        WalletEscrowResponse res = walletService.processEscrowOperation(req);
+
+        assertThat(res.balanceBefore()).isEqualByComparingTo("3500000.00");
+        assertThat(res.balanceAfter()).isEqualByComparingTo("0.00");
+        assertThat(res.holdBalance()).isEqualByComparingTo("0.00");
+        assertThat(res.availableBalance()).isEqualByComparingTo("0.00");
+        assertThat(res.idempotentReplay()).isFalse();
+        verify(walletRepository).save(sampleWallet);
+    }
+
+    @Test
+    @DisplayName("Escrow SETTLE_AND_DEBIT_BUYER: rejects when available balance cannot cover remaining amount")
+    void processEscrowOperation_settleAndDebitBuyer_insufficientAvailable_throws() {
+        sampleWallet.setBalance(new BigDecimal("3400000.00"));
+        sampleWallet.setHoldBalance(new BigDecimal("300000.00"));
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "ORD-AUC-SHORT", "ORDER_PAYMENT")).thenReturn(Optional.empty());
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("3500000.00"))
+                .settleHoldAmount(new BigDecimal("300000.00"))
+                .referenceId("ORD-AUC-SHORT")
+                .referenceType("ORDER_PAYMENT")
+                .build();
+
+        assertThatThrownBy(() -> walletService.processEscrowOperation(req))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE));
+        verify(walletRepository, never()).save(any());
+        verify(transactionRepository, never()).save(any());
+    }
 }
 

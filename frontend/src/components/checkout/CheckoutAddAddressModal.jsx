@@ -4,7 +4,7 @@ import {
 } from '../../utils/profileValidation';
 import * as vietnamProvincesApi from '../../api/vietnamProvinces';
 import { InteractiveAddressMapPicker } from '../profile/InteractiveAddressMapPicker';
-import { addAddress, updateAddress } from '../../api/user';
+import { addAddress, updateAddress, isPickupAddress } from '../../api/user';
 import {
   Button,
   Input,
@@ -149,7 +149,10 @@ export const CheckoutAddAddressModal = ({
   defaultPhone = '',
   defaultCity = '',
   defaultAddressLine = '',
+  shippingOnly = false,
+  mode = 'profile',
 }) => {
+  const isShippingOnly = Boolean(shippingOnly || mode === 'checkout');
   const isEditMode = Boolean(addressToEdit?.id);
   const [provinces, setProvinces] = useState(vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || []);
   const [selectedProvinceCode, setSelectedProvinceCode] = useState(() => {
@@ -164,6 +167,7 @@ export const CheckoutAddAddressModal = ({
   const [isManualLocation, setIsManualLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [addressType, setAddressType] = useState(() => (isShippingOnly ? 'DELIVERY' : (isPickupAddress(addressToEdit) ? 'PICKUP' : 'DELIVERY')));
 
   const [newAddr, setNewAddr] = useState(() => {
     if (addressToEdit) {
@@ -206,9 +210,13 @@ export const CheckoutAddAddressModal = ({
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
 
-  const [prevSyncState, setPrevSyncState] = useState({ isOpen, addressToEdit });
-  if (prevSyncState.isOpen !== isOpen || prevSyncState.addressToEdit !== addressToEdit) {
-    setPrevSyncState({ isOpen, addressToEdit });
+  const [prevSyncState, setPrevSyncState] = useState({ isOpen, addressToEdit, isShippingOnly });
+  if (
+    prevSyncState.isOpen !== isOpen ||
+    prevSyncState.addressToEdit !== addressToEdit ||
+    prevSyncState.isShippingOnly !== isShippingOnly
+  ) {
+    setPrevSyncState({ isOpen, addressToEdit, isShippingOnly });
     if (isOpen) {
       if (addressToEdit) {
         const editInitial = {
@@ -241,6 +249,7 @@ export const CheckoutAddAddressModal = ({
         setIsManualLocation(false);
         const matched = editInitial.city ? findMatchingProvince(editInitial.city, provinces) : null;
         setSelectedProvinceCode(matched ? String(matched.code) : '');
+        setAddressType(isShippingOnly ? 'DELIVERY' : (isPickupAddress(addressToEdit) ? 'PICKUP' : 'DELIVERY'));
       } else {
         const nextInitial = buildInitialAddrState({
           defaultRecipient,
@@ -254,6 +263,7 @@ export const CheckoutAddAddressModal = ({
         setErrorMessage(null);
         setSuggestedPlaceLabel('');
         setIsManualLocation(false);
+        setAddressType('DELIVERY');
         const matched = nextInitial.city ? findMatchingProvince(nextInitial.city, provinces) : null;
         setSelectedProvinceCode(matched ? String(matched.code) : '');
         if (!matched) {
@@ -538,8 +548,11 @@ export const CheckoutAddAddressModal = ({
     const fullAddress =
       (newAddr.fullAddress || '').trim() || composeFullAddress(newAddr);
 
+    const resolvedAddressType = isShippingOnly ? 'SHIPPING' : (addressType === 'PICKUP' ? 'PICKUP' : 'SHIPPING');
+
     const payload = {
       ...newAddr,
+      addressType: resolvedAddressType,
       fullAddress,
     };
 
@@ -602,7 +615,9 @@ export const CheckoutAddAddressModal = ({
       <DialogContent onClose={onClose} size="3xl" className="max-w-6xl xl:max-w-7xl p-5 sm:p-6 md:p-7 space-y-4 max-h-[85vh] my-auto overflow-y-auto">
         <DialogHeader className="pb-3 pr-8 space-y-0.5">
           <DialogTitle className="text-base sm:text-lg">
-            {isEditMode ? 'Chỉnh sửa địa chỉ giao hàng' : 'Thêm địa chỉ giao hàng mới'}
+            {isEditMode
+              ? (isShippingOnly ? 'Chỉnh sửa địa chỉ nhận hàng' : 'Chỉnh sửa địa chỉ giao hàng')
+              : (isShippingOnly ? 'Thêm địa chỉ nhận hàng mới' : 'Thêm địa chỉ giao hàng mới')}
           </DialogTitle>
           <DialogDescription className="text-xs">
             {isEditMode
@@ -653,6 +668,49 @@ export const CheckoutAddAddressModal = ({
                         Tọa độ GPS: {Number(newAddr.latitude).toFixed(6)}, {Number(newAddr.longitude).toFixed(6)}
                       </span>
                     )}
+                  </div>
+                </div>
+              )}
+
+              {/* Address Type Selector - Hidden in shippingOnly / checkout mode */}
+              {!isShippingOnly && (
+                <div className="space-y-1.5 pb-1">
+                  <Label className="text-xs font-semibold text-neutral-700">Mục đích sử dụng địa chỉ</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddressType('DELIVERY');
+                        if (!newAddr.label || newAddr.label.includes('Kho')) {
+                          handleFieldChange('label', 'Nhà riêng');
+                        }
+                      }}
+                      className={`p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        addressType === 'DELIVERY'
+                          ? 'border-[#E46E2E] bg-[#FFF8F5] text-[#E46E2E] ring-1 ring-[#E46E2E]'
+                          : 'border-neutral-200 hover:border-neutral-300 text-neutral-600 bg-white'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">home_pin</span>
+                      <span>Địa chỉ nhận hàng</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddressType('PICKUP');
+                        if (!newAddr.label || newAddr.label === 'Nhà riêng') {
+                          handleFieldChange('label', 'Kho hàng / Địa chỉ lấy hàng');
+                        }
+                      }}
+                      className={`p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        addressType === 'PICKUP'
+                          ? 'border-[#E46E2E] bg-orange-50/70 text-[#E46E2E] ring-1 ring-[#E46E2E]'
+                          : 'border-neutral-200 hover:border-neutral-300 text-neutral-600 bg-white'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">warehouse</span>
+                      <span>Kho hàng của Shop</span>
+                    </button>
                   </div>
                 </div>
               )}

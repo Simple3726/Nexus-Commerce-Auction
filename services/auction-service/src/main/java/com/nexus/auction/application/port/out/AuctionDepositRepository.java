@@ -16,5 +16,13 @@ public interface AuctionDepositRepository {
 
     List<AuctionDeposit> findByAuctionIdAndStatus(UUID auctionId, AuctionDepositStatus status);
 
+    default List<AuctionDeposit> findByBidderIdAndStatus(UUID bidderId, AuctionDepositStatus status) {
+        return List.of();
+    }
+
     boolean hasHeldDeposit(UUID auctionId, UUID bidderId);
+
+    default void deleteById(UUID depositId) {
+        // Implemented by persistence adapter
+    }
 }

@@ -38,6 +38,8 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
 
     List<AuctionEntity> findByStatusAndEndTimeLessThanEqual(AuctionStatus status, Instant now);
 
+    List<AuctionEntity> findByStatusAndHighestBidderIdAndIdNot(AuctionStatus status, UUID highestBidderId, UUID excludeAuctionId);
+
     /**
      * Tìm kiếm và phân trang phiên đấu giá của Seller kèm bộ lọc status và keyword.
      * Dùng Specification để tránh lỗi PostgreSQL 42P18 khi tham số enum/UUID là null.

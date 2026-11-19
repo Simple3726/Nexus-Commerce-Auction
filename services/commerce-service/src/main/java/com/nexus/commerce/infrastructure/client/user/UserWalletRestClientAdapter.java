@@ -68,23 +68,39 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
 
     @Override
     public WalletEscrowResult debitBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(buyerId, "DEBIT_BUYER", amount, referenceId, "ORDER_PAYMENT", description);
+        return executeEscrowOperation(buyerId, "DEBIT_BUYER", amount, null, referenceId, "ORDER_PAYMENT", description);
+    }
+
+    @Override
+    public WalletEscrowResult settleAndDebitBuyer(
+            UUID buyerId,
+            BigDecimal totalAmount,
+            BigDecimal settleHoldAmount,
+            String referenceId,
+            String description
+    ) {
+        BigDecimal hold = settleHoldAmount != null ? settleHoldAmount.max(BigDecimal.ZERO) : BigDecimal.ZERO;
+        if (hold.compareTo(BigDecimal.ZERO) <= 0) {
+            return debitBuyer(buyerId, totalAmount, referenceId, description);
+        }
+        return executeEscrowOperation(buyerId, "SETTLE_AND_DEBIT_BUYER", totalAmount, hold, referenceId, "ORDER_PAYMENT", description);
     }
 
     @Override
     public WalletEscrowResult creditSeller(UUID sellerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(sellerId, "CREDIT_SELLER", amount, referenceId, "ESCROW_RELEASE", description);
+        return executeEscrowOperation(sellerId, "CREDIT_SELLER", amount, null, referenceId, "ESCROW_RELEASE", description);
     }
 
     @Override
     public WalletEscrowResult refundBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(buyerId, "REFUND_BUYER", amount, referenceId, "REFUND", description);
+        return executeEscrowOperation(buyerId, "REFUND_BUYER", amount, null, referenceId, "REFUND", description);
     }
 
     private WalletEscrowResult executeEscrowOperation(
             UUID userId,
             String operation,
             BigDecimal amount,
+            BigDecimal settleHoldAmount,
             String referenceId,
             String referenceType,
             String description
@@ -103,6 +119,9 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
         payload.put("referenceId", referenceId);
         payload.put("referenceType", referenceType);
         payload.put("description", description != null ? description : ("Escrow " + operation + " for " + referenceId));
+        if (settleHoldAmount != null && settleHoldAmount.compareTo(BigDecimal.ZERO) > 0) {
+            payload.put("settleHoldAmount", settleHoldAmount);
+        }
 
         log.info("Sending internal wallet escrow request: op={}, userId={}, amount={}, ref={}",
                 operation, userId, amount, referenceId);

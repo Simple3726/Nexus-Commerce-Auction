@@ -5,6 +5,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.nexus.common.api.GlobalExceptionHandler;
 import com.nexus.user.application.dto.WalletEscrowRequest;
 import com.nexus.user.application.dto.WalletEscrowResponse;
+import com.nexus.user.application.dto.WalletResponse;
 import com.nexus.user.application.service.ReputationService;
 import com.nexus.user.application.service.WalletService;
 import com.nexus.user.infrastructure.persistence.UserJpaEntity;
@@ -426,6 +427,40 @@ class InternalUserControllerTest {
     @DisplayName("GET /api/v1/internal/users/{id}/contact rejects missing X-Internal-Token with 403")
     void getUserContact_rejectsMissingToken() throws Exception {
         mockMvc.perform(get("/api/v1/internal/users/{userId}/contact", UUID.randomUUID()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/wallets/{userId}/balance returns wallet balance with valid X-Internal-Token")
+    void getWalletBalance_validToken_returnsOk() throws Exception {
+        UUID userId = UUID.randomUUID();
+        WalletResponse walletResponse = WalletResponse.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .type("BUYER")
+                .currency("VND")
+                .balance(new BigDecimal("3500000.00"))
+                .holdBalance(new BigDecimal("300000.00"))
+                .availableBalance(new BigDecimal("3200000.00"))
+                .status("ACTIVE")
+                .build();
+        when(walletService.getWalletByType(userId, "BUYER")).thenReturn(walletResponse);
+
+        mockMvc.perform(get("/api/v1/internal/wallets/{userId}/balance", userId)
+                        .param("type", "BUYER")
+                        .header("X-Internal-Token", "nexus-internal-secret-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.balance").value(3500000.00))
+                .andExpect(jsonPath("$.data.holdBalance").value(300000.00))
+                .andExpect(jsonPath("$.data.availableBalance").value(3200000.00))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/wallets/{userId}/balance rejects missing X-Internal-Token with 403")
+    void getWalletBalance_missingToken_returnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/internal/wallets/{userId}/balance", UUID.randomUUID()))
                 .andExpect(status().isForbidden());
     }
 }

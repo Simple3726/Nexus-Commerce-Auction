@@ -607,6 +607,11 @@ export function normalizeOrderDetail(data, fallbackId) {
   const orderTypeLabel = isAuctionOrder ? 'Đấu giá thắng' : 'Mua trực tiếp'
   const canCancel = canBuyerCancelOrder(status, statusLockedByAdmin)
 
+  const auctionDepositAmount = toNumber(data.auctionDepositAmount ?? data.auction_deposit_amount)
+  const rawPaymentMethod = String(
+    data.paymentMethod || data.payment_method || data.payment?.method || 'COD'
+  ).toUpperCase()
+
   const financials = {
     itemSubtotal: toNumber(data.subtotal),
     shippingTitle:
@@ -617,10 +622,13 @@ export function normalizeOrderDetail(data, fallbackId) {
     escrowFee: 0,
     taxes: toNumber(data.taxAmount ?? data.tax_amount),
     memberCredit: -toNumber(data.discountAmount ?? data.discount_amount),
+    auctionDepositAmount,
     paymentMethod:
-      data.paymentMethod === 'VNPAY'
-        ? 'Cổng VNPAY (ATM/QR/Visa)'
-        : 'Tiền mặt khi nhận hàng (COD)',
+      rawPaymentMethod === 'WALLET'
+        ? 'Ví NEXUS'
+        : rawPaymentMethod === 'VNPAY'
+          ? 'Cổng VNPAY (ATM/QR/Visa)'
+          : 'Tiền mặt khi nhận hàng (COD)',
     totalSettled: toNumber(data.totalAmount ?? data.total_amount),
   }
 
@@ -719,6 +727,7 @@ export function normalizeOrderDetail(data, fallbackId) {
     discountAmount: toNumber(data.discountAmount ?? data.discount_amount),
     taxAmount: toNumber(data.taxAmount ?? data.tax_amount),
     totalAmount: toNumber(data.totalAmount ?? data.total_amount),
+    auctionDepositAmount,
     shippingAddress: recipientAddress,
     destination,
     receiver: {
@@ -821,11 +830,67 @@ function extractProductImage(product) {
   return null
 }
 
+const CATALOG_CACHE_HIT_TTL_MS = 5 * 60 * 1000
+const CATALOG_CACHE_MISS_TTL_MS = 60 * 1000
+const CATALOG_ENRICH_CONCURRENCY = 4
+const catalogEnrichmentCache = new Map()
+const inFlightCatalogEnrichment = new Map()
+
+export function clearOrderCatalogCache() {
+  catalogEnrichmentCache.clear()
+  inFlightCatalogEnrichment.clear()
+}
+
+async function fetchCatalogProductCached(productId) {
+  const key = String(productId || '').trim()
+  if (!key) return null
+
+  const cached = catalogEnrichmentCache.get(key)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data
+  }
+
+  if (inFlightCatalogEnrichment.has(key)) {
+    return inFlightCatalogEnrichment.get(key)
+  }
+
+  const promise = (async () => {
+    try {
+      const res = await request(`/products/${key}`, { method: 'GET' })
+      const productData = res?.data || res
+      if (productData && (productData.name || productData.title || productData.productName)) {
+        catalogEnrichmentCache.set(key, {
+          data: productData,
+          expiresAt: Date.now() + CATALOG_CACHE_HIT_TTL_MS,
+        })
+        return productData
+      }
+      catalogEnrichmentCache.set(key, {
+        data: null,
+        expiresAt: Date.now() + CATALOG_CACHE_MISS_TTL_MS,
+      })
+      return null
+    } catch {
+      // Cache failure briefly so we don't hammer failing/401/404 endpoints repeatedly
+      catalogEnrichmentCache.set(key, {
+        data: null,
+        expiresAt: Date.now() + CATALOG_CACHE_MISS_TTL_MS,
+      })
+      return null
+    } finally {
+      inFlightCatalogEnrichment.delete(key)
+    }
+  })()
+
+  inFlightCatalogEnrichment.set(key, promise)
+  return promise
+}
+
 /**
  * Resolves real catalog product titles (and missing thumbnails) whenever an
  * order line item only holds a generated SKU placeholder such as "Product - SKU-...".
  */
-async function enrichOrderListWithCatalog(orders) {
+export async function enrichOrderListWithCatalog(orders) {
   if (!Array.isArray(orders) || orders.length === 0) return orders
 
   const pendingProductIds = new Set()
@@ -841,19 +906,18 @@ async function enrichOrderListWithCatalog(orders) {
   if (pendingProductIds.size === 0) return orders
 
   const catalogById = new Map()
-  await Promise.all(
-    Array.from(pendingProductIds).map(async (productId) => {
-      try {
-        const res = await request(`/products/${productId}`, { method: 'GET' })
-        const productData = res?.data || res
-        if (productData && (productData.name || productData.title || productData.productName)) {
-          catalogById.set(productId, productData)
-        }
-      } catch {
-        // Keep existing snapshot title if catalog-service is unavailable
+  const idsToFetch = Array.from(pendingProductIds)
+  for (let i = 0; i < idsToFetch.length; i += CATALOG_ENRICH_CONCURRENCY) {
+    const chunk = idsToFetch.slice(i, i + CATALOG_ENRICH_CONCURRENCY)
+    const results = await Promise.all(
+      chunk.map(async (productId) => [productId, await fetchCatalogProductCached(productId)])
+    )
+    for (const [productId, productData] of results) {
+      if (productData) {
+        catalogById.set(productId, productData)
       }
-    })
-  )
+    }
+  }
 
   if (catalogById.size === 0) return orders
 
@@ -988,11 +1052,25 @@ export async function cancelOrder(orderId, reason = 'Cancelled by buyer') {
 }
 
 /**
+ * Pay a PENDING_PAYMENT order using buyer's NEXUS Wallet (settling held auction deposit when applicable).
+ * Endpoint: POST /api/v1/orders/:orderId/pay-wallet
+ */
+export async function payOrderWithWallet(orderId) {
+  if (!orderId) throw new Error('Order ID is required')
+  const cleanId = String(orderId).replace(/^#/, '')
+  const res = await request(`/orders/${cleanId}/pay-wallet`, {
+    method: 'POST',
+  })
+  const data = res?.data || res
+  return normalizeOrderDetail(data, cleanId)
+}
+
+/**
  * Fetch seller orders containing items sold by the seller.
  * Endpoints: GET /api/v1/seller/orders
  */
 export async function fetchSellerOrders(params = {}) {
-  const { status, page = 1, limit = 20 } = params
+  const { status, page = 1, limit = 20, skipCatalogEnrichment = false } = params
   const searchParams = new URLSearchParams()
   if (status && status !== 'ALL') searchParams.append('status', status)
   if (page) searchParams.append('page', String(page))
@@ -1005,15 +1083,20 @@ export async function fetchSellerOrders(params = {}) {
   const normalized = Array.isArray(data)
     ? data.map((item) => normalizeOrderDetail(item, item?.orderId || item?.id))
     : []
-  return enrichOrderListWithCatalog(normalized)
+  return skipCatalogEnrichment ? normalized : enrichOrderListWithCatalog(normalized)
 }
 
-export async function fetchAllSellerOrders({ status, pageSize = 100, maxPages = 50 } = {}) {
+export async function fetchAllSellerOrders({
+  status,
+  pageSize = 100,
+  maxPages = 50,
+  skipCatalogEnrichment = false,
+} = {}) {
   const allOrders = []
   const seenIds = new Set()
 
   for (let page = 1; page <= maxPages; page += 1) {
-    const batch = await fetchSellerOrders({ status, page, limit: pageSize })
+    const batch = await fetchSellerOrders({ status, page, limit: pageSize, skipCatalogEnrichment })
     if (!Array.isArray(batch) || batch.length === 0) break
 
     for (const order of batch) {

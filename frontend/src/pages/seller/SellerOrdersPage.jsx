@@ -5,7 +5,13 @@ import { OrdersSummaryHero } from '../../components/seller/orders/OrdersSummaryH
 import { OrdersFilterToolbar } from '../../components/seller/orders/OrdersFilterToolbar';
 import { OrdersTable } from '../../components/seller/orders/OrdersTable';
 import { navigate } from '../../utils/navigation';
-import { fetchAllSellerOrders, updateSellerOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders';
+import {
+  fetchAllSellerOrders,
+  enrichOrderListWithCatalog,
+  updateSellerOrderStatus,
+  ORDER_STATUS_LABELS_VI,
+} from '../../api/orders';
+import { createSellerShipment, formatShipmentErrorMessage } from '../../api/shipping';
 
 const OrderDetailDrawer = lazy(() =>
   import('../../components/seller/orders/OrderDetailDrawer').then((m) => ({
@@ -174,24 +180,40 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [labelOrder, setLabelOrder] = useState(null);
   const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
+  const [creatingShipmentId, setCreatingShipmentId] = useState(null);
 
   const loadOrders = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await fetchAllSellerOrders();
+      const data = await fetchAllSellerOrders({ skipCatalogEnrichment: true });
       const list = Array.isArray(data) ? data : [];
       const normalized = list.map(normalizeSellerOrder).filter(Boolean);
       setOrders(normalized);
       setStats(calculateSellerOrderStats(normalized));
+      setIsLoading(false);
 
       // Cập nhật lại drawerOrder nếu đang mở drawer để tránh hiển thị thông tin cũ
       setDrawerOrder((prev) => {
         if (!prev) return null;
         return normalized.find((o) => o.id === prev.id) || prev;
       });
+
+      // Bổ sung tên/ảnh sản phẩm bị thiếu ở background để không chặn hiển thị bảng đơn hàng
+      enrichOrderListWithCatalog(list)
+        .then((enrichedList) => {
+          if (!Array.isArray(enrichedList) || enrichedList === list) return;
+          const enrichedNormalized = enrichedList.map(normalizeSellerOrder).filter(Boolean);
+          setOrders(enrichedNormalized);
+          setDrawerOrder((prev) => {
+            if (!prev) return null;
+            return enrichedNormalized.find((o) => o.id === prev.id) || prev;
+          });
+        })
+        .catch(() => {
+          // Keep already-rendered orders
+        });
     } catch (err) {
       console.warn('Cannot fetch seller orders:', err?.message);
-    } finally {
       setIsLoading(false);
     }
   }, []);
@@ -298,21 +320,46 @@ export function SellerOrdersPage({ initialOrders } = {}) {
     }
   };
 
+  // Helper: cập nhật trạng thái đơn ngay lập tức trong state cục bộ để tránh delay khi đóng/mở lại drawer
+  const applyLocalOrderStatusUpdate = useCallback((orderIds, newStatus, newStatusLabel, extraUpdater) => {
+    const idSet = new Set(orderIds.map(String));
+    setOrders((prevOrders) => {
+      const updated = prevOrders.map((o) => {
+        if (!idSet.has(String(o.id))) return o;
+        const next = {
+          ...o,
+          status: newStatus,
+          statusLabel: newStatusLabel,
+          ...(typeof extraUpdater === 'function' ? extraUpdater(o) : {}),
+        };
+        return next;
+      });
+      setStats(calculateSellerOrderStats(updated));
+      return updated;
+    });
+    setDrawerOrder((prev) => {
+      if (!prev || !idSet.has(String(prev.id))) return prev;
+      return {
+        ...prev,
+        status: newStatus,
+        statusLabel: newStatusLabel,
+        ...(typeof extraUpdater === 'function' ? extraUpdater(prev) : {}),
+      };
+    });
+  }, []);
+
   // Order workflow actions - REAL API CALLS
   const handleConfirmOrder = async (targetOrder) => {
     try {
       await updateSellerOrderStatus(targetOrder.id, 'CONFIRMED', 'Người bán đã xác nhận đơn hàng');
+      applyLocalOrderStatusUpdate([targetOrder.id], 'CONFIRMED', 'Đã xác nhận – chờ tạo vận đơn');
       showToast(`Đã xác nhận đơn hàng ${targetOrder.orderNumber} thành công!`);
-      if (drawerOrder?.id === targetOrder.id) {
-        setDrawerOrder((prev) => ({
-          ...prev,
-          status: 'CONFIRMED',
-          statusLabel: 'Đã xác nhận – chờ tạo vận đơn',
-        }));
-      }
-      await loadOrders();
+      loadOrders();
+      return { ok: true };
     } catch (err) {
-      showToast(err?.message || 'Không thể xác nhận đơn hàng');
+      const msg = err?.message || 'Không thể xác nhận đơn hàng';
+      showToast(msg);
+      return { ok: false, message: msg };
     }
   };
 
@@ -322,11 +369,45 @@ export function SellerOrdersPage({ initialOrders } = {}) {
       for (const orderId of selectedOrderIds) {
         await updateSellerOrderStatus(orderId, 'CONFIRMED', 'Xác nhận hàng loạt bởi người bán');
       }
+      applyLocalOrderStatusUpdate(selectedOrderIds, 'CONFIRMED', 'Đã xác nhận – chờ tạo vận đơn');
       showToast(`Đã xác nhận ${selectedOrderIds.length} đơn hàng thành công!`);
       setSelectedOrderIds([]);
-      await loadOrders();
+      loadOrders();
     } catch (err) {
       showToast(err?.message || 'Không thể xác nhận một số đơn hàng');
+    }
+  };
+
+  const handleCreateShipment = async (targetOrder) => {
+    setCreatingShipmentId(targetOrder.id);
+    try {
+      const res = await createSellerShipment(targetOrder.id);
+      const data = res?.data || res;
+      const newTracking = data?.trackingNumber || data?.orderCode || null;
+      applyLocalOrderStatusUpdate(
+        [targetOrder.id],
+        'PROCESSING',
+        'Đang chuẩn bị hàng – chờ GHN lấy',
+        (prev) => ({
+          trackingNumber: newTracking || prev.trackingNumber,
+          fulfillment: {
+            ...prev.fulfillment,
+            trackingNumber: newTracking || prev.fulfillment?.trackingNumber || 'Chưa tạo vận đơn',
+          },
+        })
+      );
+      showToast(
+        `Đã tạo vận đơn GHN thành công cho đơn ${targetOrder.orderNumber}! Mã: ${newTracking || 'Đang cập nhật'}`
+      );
+      loadOrders();
+      return data;
+    } catch (err) {
+      showToast(
+        formatShipmentErrorMessage(err, 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.')
+      );
+      throw err;
+    } finally {
+      setCreatingShipmentId(null);
     }
   };
 
@@ -338,7 +419,8 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   };
 
   const handleOpenDetail = (order) => {
-    setDrawerOrder(order);
+    const latestOrder = orders.find((o) => o.id === order.id) || order;
+    setDrawerOrder(latestOrder);
     setIsDrawerOpen(true);
   };
 
@@ -418,6 +500,8 @@ export function SellerOrdersPage({ initialOrders } = {}) {
           onSelectOrder={handleSelectOrder}
           onSelectAll={handleSelectAll}
           onConfirmOrder={handleConfirmOrder}
+          onCreateShipment={handleCreateShipment}
+          creatingShipmentId={creatingShipmentId}
           onPrintLabel={handleOpenPrintLabel}
           onViewDetail={handleOpenDetail}
           onBatchConfirm={handleBatchConfirm}
@@ -433,6 +517,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
             isOpen={isDrawerOpen}
             onClose={() => setIsDrawerOpen(false)}
             onConfirmOrder={handleConfirmOrder}
+            onCreateShipment={handleCreateShipment}
             onPrintLabel={handleOpenPrintLabel}
             onStatusChanged={loadOrders}
           />

@@ -11,11 +11,14 @@ import {
   fetchOrders,
   cancelOrder,
   fetchSellerOrders,
+  enrichOrderListWithCatalog,
+  clearOrderCatalogCache,
   updateSellerOrderStatus,
   fetchAdminOrders,
   updateAdminOrderStatus,
   requestOrderRefund,
   submitProductReview,
+  payOrderWithWallet,
 } from './orders'
 
 describe('orders API client', () => {
@@ -323,5 +326,92 @@ describe('orders API client', () => {
       requestedAt: '2026-11-17T10:00:00Z',
     })
     expect(normalized.canRequestRefund).toBeUndefined()
+  })
+
+  it('fetchSellerOrders with skipCatalogEnrichment=true avoids N+1 /products/:id calls', async () => {
+    clearOrderCatalogCache()
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValueOnce({
+      data: [
+        {
+          orderId: 's-ord-skip-1',
+          status: 'PAID',
+          items: [
+            {
+              orderItemId: 'oi-1',
+              productId: '30000001-0000-4000-8000-000000000001',
+              productName: 'Bàn phím cơ Keychron Q1 Pro',
+              productImageUrl: null,
+            },
+          ],
+        },
+      ],
+    })
+
+    const list = await fetchSellerOrders({ page: 1, limit: 100, skipCatalogEnrichment: true })
+    expect(list).toHaveLength(1)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith('/seller/orders?page=1&limit=100', { method: 'GET' })
+  })
+
+  it('enrichOrderListWithCatalog caches product lookups and avoids repeated failed calls', async () => {
+    clearOrderCatalogCache()
+    const spy = vi
+      .spyOn(clientModule, 'request')
+      .mockResolvedValueOnce({
+        data: { name: 'Chuột Logitech G Pro', thumbnail: 'https://cdn.nexus.io/mouse.jpg' },
+      })
+      .mockRejectedValueOnce(new Error('401 Unauthorized'))
+
+    const orders = [
+      {
+        id: 'ord-1',
+        items: [
+          { productId: 'prod-hit', title: 'Sản phẩm', image: null },
+          { productId: 'prod-hit', title: 'Sản phẩm', image: null },
+          { productId: 'prod-miss', title: 'Sản phẩm', image: null },
+        ],
+      },
+    ]
+
+    const first = await enrichOrderListWithCatalog(orders)
+    expect(first[0].items[0].title).toBe('Chuột Logitech G Pro')
+    expect(first[0].items[0].image).toBe('https://cdn.nexus.io/mouse.jpg')
+    expect(spy).toHaveBeenCalledTimes(2)
+
+    // Second call uses cached hit and cached failure without extra network calls
+    await enrichOrderListWithCatalog(orders)
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('normalizes auctionDepositAmount and calls POST /orders/:id/pay-wallet via payOrderWithWallet', async () => {
+    const normalized = normalizeOrderDetail({
+      orderId: 'ord-auc-wallet-1',
+      source: 'AUCTION',
+      status: 'PENDING_PAYMENT',
+      totalAmount: 3500000,
+      auctionDepositAmount: 350000,
+      paymentMethod: 'WALLET',
+    })
+
+    expect(normalized.auctionDepositAmount).toBe(350000)
+    expect(normalized.financials.auctionDepositAmount).toBe(350000)
+    expect(normalized.financials.paymentMethod).toBe('Ví NEXUS')
+
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValueOnce({
+      data: {
+        orderId: 'ord-auc-wallet-1',
+        source: 'AUCTION',
+        status: 'PAID',
+        totalAmount: 3500000,
+        paymentMethod: 'WALLET',
+      },
+    })
+
+    const paid = await payOrderWithWallet('ord-auc-wallet-1')
+    expect(spy).toHaveBeenCalledWith('/orders/ord-auc-wallet-1/pay-wallet', {
+      method: 'POST',
+    })
+    expect(paid.status).toBe('PAID')
+    expect(paid.financials.paymentMethod).toBe('Ví NEXUS')
   })
 })

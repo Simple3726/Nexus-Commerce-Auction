@@ -7,6 +7,7 @@ import {
   syncSellerShipment,
   getSellerShipmentLabel,
   cancelSellerShipment,
+  formatShipmentErrorMessage,
 } from '../../../api/shipping';
 import {
   updateSellerOrderStatus,
@@ -24,6 +25,7 @@ export function OrderDetailDrawer({
   isOpen,
   onClose,
   onConfirmOrder,
+  onCreateShipment,
   onPrintLabel,
   onStatusChanged,
 }) {
@@ -110,13 +112,20 @@ export function OrderDetailDrawer({
     setActionError('');
     setActionSuccess('');
     try {
-      const res = await createSellerShipment(order.id);
-      const data = res?.data || res;
+      let data;
+      if (onCreateShipment) {
+        data = await onCreateShipment(order);
+      } else {
+        const res = await createSellerShipment(order.id);
+        data = res?.data || res;
+        onStatusChanged?.();
+      }
       setRemoteShipment(data);
       setActionSuccess(`Đã tạo vận đơn GHN thành công! Mã: ${data?.trackingNumber || 'Đang cập nhật'}`);
-      onStatusChanged?.();
     } catch (err) {
-      setActionError(err?.message || 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.');
+      setActionError(
+        formatShipmentErrorMessage(err, 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.')
+      );
     } finally {
       setActionLoading(false);
     }
@@ -134,7 +143,7 @@ export function OrderDetailDrawer({
       setActionSuccess(`Đồng bộ GHN thành công! Trạng thái: ${ghnLabel}`);
       onStatusChanged?.();
     } catch (err) {
-      setActionError(err?.message || 'Không thể đồng bộ từ GHN.');
+      setActionError(formatShipmentErrorMessage(err, 'Không thể đồng bộ từ GHN.'));
     } finally {
       setActionLoading(false);
     }
@@ -170,7 +179,26 @@ export function OrderDetailDrawer({
       setActionSuccess('Vận đơn GHN đã được hủy.');
       onStatusChanged?.();
     } catch (err) {
-      setActionError(err?.message || 'Không thể hủy vận đơn GHN.');
+      setActionError(formatShipmentErrorMessage(err, 'Không thể hủy vận đơn GHN.'));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmInsideDrawer = async () => {
+    if (!onConfirmOrder) return;
+    setActionLoading(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const result = await onConfirmOrder(order);
+      if (result && result.ok === false) {
+        setActionError(result.message || 'Không thể xác nhận đơn hàng.');
+      } else {
+        setActionSuccess('Đã xác nhận đơn hàng thành công! Bạn có thể tạo vận đơn GHN ngay.');
+      }
+    } catch (err) {
+      setActionError(err?.message || 'Không thể xác nhận đơn hàng.');
     } finally {
       setActionLoading(false);
     }
@@ -555,13 +583,15 @@ export function OrderDetailDrawer({
                   )}
                 </div>
               ) : (() => {
-                // Cho phép tạo vận đơn khi đơn đã sẵn sàng hoặc là đơn COD
+                // Chỉ cho phép tạo vận đơn GHN sau khi người bán đã xác nhận đơn hàng
                 const isCod =
                   (order.paymentMethod || order.payment?.method || '').toUpperCase() === 'COD' ||
                   String(order.paymentMethod || '').includes('COD');
                 const isPendingPayment = order.status === 'PENDING_PAYMENT';
-                const canCreate =
-                  ['PAID', 'CONFIRMED', 'PROCESSING'].includes(order.status) ||
+                const canCreate = ['CONFIRMED', 'READY_TO_SHIP', 'PROCESSING'].includes(order.status);
+                const needsConfirmFirst =
+                  order.status === 'PAID' ||
+                  order.status === 'PENDING' ||
                   (isCod && isPendingPayment);
                 return (
                   <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
@@ -577,7 +607,9 @@ export function OrderDetailDrawer({
                       disabled={actionLoading || !canCreate}
                       title={
                         !canCreate
-                          ? isPendingPayment
+                          ? needsConfirmFirst
+                            ? 'Vui lòng xác nhận đơn hàng trước khi tạo vận đơn GHN'
+                            : isPendingPayment
                             ? 'Đơn hàng chưa thanh toán — không thể tạo vận đơn'
                             : 'Trạng thái đơn không hợp lệ để tạo vận đơn'
                           : 'Tạo mã vận đơn GHN cho đơn này'
@@ -593,11 +625,11 @@ export function OrderDetailDrawer({
                     </Button>
 
                     <p className="text-[10px] text-[#52525B]">
-                      {isCod && isPendingPayment
-                        ? 'Đơn COD: GHN sẽ thu hộ tiền hàng và phí ship khi giao hàng.'
+                      {needsConfirmFirst
+                        ? 'Vui lòng bấm "Xác nhận đơn" ở góc dưới trước khi khởi tạo vận đơn GHN.'
                         : canCreate
                         ? 'Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.'
-                        : 'Vui lòng chờ đơn hàng được thanh toán xong.'}
+                        : 'Vui lòng chờ đơn hàng được thanh toán và xác nhận xong.'}
                     </p>
                   </div>
                 );
@@ -665,10 +697,11 @@ export function OrderDetailDrawer({
                   type="button"
                   variant="brand"
                   size="xs"
-                  onClick={() => onConfirmOrder(order)}
+                  onClick={handleConfirmInsideDrawer}
+                  disabled={actionLoading}
                   className="h-8 px-3.5 text-xs font-semibold rounded-lg shadow-2xs"
                 >
-                  Xác nhận đơn
+                  {actionLoading ? 'Đang xác nhận...' : 'Xác nhận đơn'}
                 </Button>
               )}
 

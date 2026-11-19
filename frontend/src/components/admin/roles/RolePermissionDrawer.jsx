@@ -29,7 +29,13 @@ export default function RolePermissionDrawer({
   const rolePermissions = role.permissions || []
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end">
+    <div
+      className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end font-['Nimbus_Sans',sans-serif]"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Chi tiết quyền của vai trò ${role.name}`}
+    >
       <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col border-l border-[#E5E2DA] animate-in slide-in-from-right duration-200">
         {/* Drawer Header */}
         <div className="p-6 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-start justify-between gap-4">

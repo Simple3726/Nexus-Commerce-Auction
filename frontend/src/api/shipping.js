@@ -314,4 +314,49 @@ export async function getBuyerOrderTracking(orderId) {
   return res?.data || res;
 }
 
+/**
+ * Translate raw GHN / fulfillment-service error payloads (including embedded JSON strings)
+ * into clean Vietnamese messages for UI toasts and inline alerts.
+ */
+export function formatShipmentErrorMessage(
+  err,
+  fallback = 'Không thể thực hiện thao tác vận đơn GHN.'
+) {
+  const raw =
+    typeof err === 'string'
+      ? err
+      : err?.message || err?.error?.message || '';
+
+  let extractedCode = err?.error?.code || err?.code || '';
+  let extractedMessage = raw;
+
+  const firstBrace = raw.indexOf('{');
+  const lastBrace = raw.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    try {
+      const parsed = JSON.parse(raw.slice(firstBrace, lastBrace + 1));
+      extractedCode = parsed?.error?.code || parsed?.code || extractedCode;
+      extractedMessage = parsed?.error?.message || parsed?.message || extractedMessage;
+    } catch {
+      // Ignore malformed JSON substrings
+    }
+  }
+
+  const combined = `${extractedCode} ${extractedMessage} ${raw}`;
+  if (combined.includes('TO_ADDRESS_CONFLICT')) {
+    return 'GHN từ chối tạo vận đơn: Tên đường người nhận không khớp với Phường/Xã đã chọn trên bản đồ GHN (TO_ADDRESS_CONFLICT).';
+  }
+  if (combined.includes('FROM_ADDRESS_CONFLICT')) {
+    return 'GHN từ chối tạo vận đơn: Địa chỉ kho gửi hàng không khớp với Phường/Xã trên bản đồ GHN (FROM_ADDRESS_CONFLICT).';
+  }
+  if (combined.includes('INVALID_SHIPPING_ADDRESS')) {
+    return 'Địa chỉ giao hàng của người nhận chưa hợp lệ hoặc thiếu Phường/Xã, Tỉnh/Thành phố theo chuẩn GHN.';
+  }
+  if (combined.includes('GHN_UNAVAILABLE')) {
+    return 'Cổng vận chuyển GHN tạm thời không phản hồi. Vui lòng thử lại sau ít phút.';
+  }
+
+  return extractedMessage || fallback;
+}
+
 

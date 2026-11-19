@@ -126,6 +126,8 @@ public class SellerAuctionService implements SellerAuctionUseCase {
         var resResult = inventoryPort.reserveInventory(cmd.skuId(), auctionId, 1, ttlSeconds);
         String reservationId = resResult.reservationId();
 
+        BigDecimal mandatoryDeposit = Auction.calculateMandatoryDeposit(cmd.startingPrice());
+
         Auction auction = Auction.create(
                 auctionId,
                 cmd.productId(),
@@ -148,8 +150,8 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 maxActiveAuctions,
                 cmd.buyNowPrice(),
                 cmd.reservePrice(),
-                cmd.depositRequired(),
-                cmd.depositAmount(),
+                Boolean.TRUE,
+                mandatoryDeposit,
                 now
         );
 
@@ -202,6 +204,9 @@ public class SellerAuctionService implements SellerAuctionUseCase {
             throw new BusinessException(AuctionErrorCode.FORBIDDEN_SELLER_OWNERSHIP);
         }
 
+        BigDecimal effectiveStartPrice = cmd.startingPrice() != null ? cmd.startingPrice() : auction.getStartingPrice();
+        BigDecimal mandatoryDeposit = Auction.calculateMandatoryDeposit(effectiveStartPrice);
+
         // BR-05: Chỉ cho phép cập nhật khi status == SCHEDULED và bid_count == 0
         auction.configure(
                 cmd.startingPrice(),
@@ -212,8 +217,8 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 cmd.allowedBidderIds(),
                 cmd.buyNowPrice(),
                 cmd.reservePrice(),
-                cmd.depositRequired(),
-                cmd.depositAmount(),
+                Boolean.TRUE,
+                mandatoryDeposit,
                 minDurationMinutes,
                 maxDurationHours,
                 now
