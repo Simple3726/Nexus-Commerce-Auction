@@ -82,6 +82,25 @@ class GhnPayloadAndStatusTest {
     }
 
     @Test
+    void buildsWardProvinceFallbackWhenStreetConflictsWithWard() {
+        Address conflictAddr = new Address(
+                "Khánh Văn", "0369164703", "Đường D2B", "Phường Tăng Nhơn Phú", "Thành phố Hồ Chí Minh", "Vietnam");
+        Map<String, Object> body = factory.build(
+                conflictAddr, List.of(item(1)), 2, true, "ORD-1", null, null, "Giao giờ hành chính");
+
+        Map<String, Object> fallback = factory.withWardProvinceToAddressFallback(
+                body, conflictAddr, "Giao giờ hành chính");
+
+        assertEquals("Phường Tăng Nhơn Phú, Hồ Chí Minh", fallback.get("to_address"));
+        assertEquals("Phường Tăng Nhơn Phú", fallback.get("to_ward_name"));
+        assertEquals("Hồ Chí Minh", fallback.get("to_province_name"));
+        assertTrue(String.valueOf(fallback.get("note")).contains("Đường D2B, Phường Tăng Nhơn Phú, Thành phố Hồ Chí Minh"));
+        assertTrue(String.valueOf(fallback.get("note")).contains("Giao giờ hành chính"));
+        assertTrue(GhnPayloadFactory.isToAddressConflict(new RuntimeException("GHN: To address conflict [TO_ADDRESS_CONFLICT]")));
+        assertFalse(GhnPayloadFactory.isToAddressConflict(new RuntimeException("GHN: Other error")));
+    }
+
+    @Test
     void mapsGhnStatusesToShipmentAndOrderStatus() {
         assertEquals("PROCESSING", GhnStatusMapper.map("ready_to_pick").orderStatus());
         assertEquals("PICKING", GhnStatusMapper.map("picking").shipmentStatus());
