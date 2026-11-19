@@ -327,13 +327,13 @@ export async function adminListStoreRegistrations({ page = 1, limit = 15, keywor
         list = [
           {
             id: 'mock-reg-1',
-            userId: 'user-ngoc-id',
-            applicantName: 'Lê Nguyên Ngọc',
-            applicantEmail: 'nguyenngoc2151@gmail.com',
+            userId: 'user-mock-collector',
+            applicantName: 'Nguyễn Minh Quân',
+            applicantEmail: 'collector@example.com',
             applicantPhone: '0916671227',
             storeName: 'NEXUS Vintage Timepieces',
             phone: '0916671227',
-            email: 'nguyenngoc2151@gmail.com',
+            email: 'collector@example.com',
             businessType: 'INDIVIDUAL',
             identificationNumber: '001092003847',
             pickupAddress: '215 Đường 138, Phường Tăng Nhơn Phú',

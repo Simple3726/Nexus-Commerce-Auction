@@ -2,12 +2,21 @@ import { createSlice, createAsyncThunk, isCacheFresh, isTestEnvironment } from '
 import * as userApi from '../../api/user';
 import { cacheSellerProfile } from '../../utils/seller';
 
+import { ensureCleanBrowserAuthStorage } from '../../utils/auth';
+
 export const USER_PROFILE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const PUBLIC_PROFILE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 const getInitialUserProfile = () => {
   if (typeof window === 'undefined') return null;
+  ensureCleanBrowserAuthStorage();
   try {
+    const hasToken =
+      Boolean(window.sessionStorage?.getItem('nexus_access_token')) ||
+      Boolean(window.localStorage?.getItem('nexus_access_token')) ||
+      (typeof document !== 'undefined' && document.cookie.includes('access_token='));
+    if (!hasToken) return null;
+
     const raw =
       window.sessionStorage?.getItem('nexus_user_profile') ||
       window.localStorage?.getItem('nexus_user_profile');

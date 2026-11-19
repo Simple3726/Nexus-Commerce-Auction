@@ -1,3 +1,12 @@
+import { Badge, Button, Select } from '../../ui'
+
+const ROWS_PER_PAGE_OPTIONS = [
+  { value: '10', label: '10 dòng' },
+  { value: '20', label: '20 dòng' },
+  { value: '50', label: '50 dòng' },
+  { value: '100', label: '100 dòng' },
+]
+
 export default function CategoryTreeTable({
   categories = [],
   viewMode = 'tree', // 'tree' | 'flat'
@@ -39,17 +48,17 @@ export default function CategoryTreeTable({
   const maxDepth = flattenedCategories.reduce((max, c) => Math.max(max, c.level || 1), 1)
 
   const itemsToPaginate = viewMode === 'tree' ? categories : flattenedCategories
-  const totalPages = Math.max(1, Math.ceil(itemsToPaginate.length / rowsPerPage))
+  const totalPaginatedItems = itemsToPaginate.length
+  const totalPages = Math.max(1, Math.ceil(totalPaginatedItems / rowsPerPage))
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
 
-  const paginatedNodes = viewMode === 'tree'
-    ? categories.slice((safeCurrentPage - 1) * rowsPerPage, safeCurrentPage * rowsPerPage)
-    : flattenedCategories.slice((safeCurrentPage - 1) * rowsPerPage, safeCurrentPage * rowsPerPage)
+  const paginatedNodes = itemsToPaginate.slice(
+    (safeCurrentPage - 1) * rowsPerPage,
+    safeCurrentPage * rowsPerPage
+  )
 
-  const startIndex = totalCategoriesCount === 0 ? 0 : (safeCurrentPage - 1) * rowsPerPage + 1
-  const endIndex = Math.min(safeCurrentPage * rowsPerPage, totalCategoriesCount)
-
-
+  const startIndex = totalPaginatedItems === 0 ? 0 : (safeCurrentPage - 1) * rowsPerPage + 1
+  const endIndex = Math.min(safeCurrentPage * rowsPerPage, totalPaginatedItems)
 
   const renderCategoryRow = (cat) => {
     const isSelected = selectedCategoryIds.includes(cat.id)
@@ -78,8 +87,8 @@ export default function CategoryTreeTable({
             type="checkbox"
             checked={isSelected}
             onChange={() => onToggleSelectOne(cat.id)}
-            aria-label={`Select ${cat.name}`}
-            className="w-4 h-4 rounded text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
+            aria-label={`Chọn danh mục ${cat.name}`}
+            className="w-4 h-4 rounded border-[#cfc4c5] text-[#E46E2E] accent-[#E46E2E] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
           />
         </td>
 
@@ -91,23 +100,38 @@ export default function CategoryTreeTable({
             }`}
           >
             {/* Tree branch connector lines */}
-            {isLevel2 && <span className="text-surface-tint font-mono text-xs select-none">├─</span>}
-            {isLevel3 && <span className="text-surface-tint font-mono text-xs select-none">└─</span>}
+            {isLevel2 && (
+              <span className="text-surface-tint font-mono text-xs select-none" aria-hidden="true">
+                ├─
+              </span>
+            )}
+            {isLevel3 && (
+              <span className="text-surface-tint font-mono text-xs select-none" aria-hidden="true">
+                └─
+              </span>
+            )}
 
             {/* Expand / Collapse button for Level 1 and Level 2 */}
             {hasChildren ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => onToggleBranch(cat.id)}
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-surface-container text-[#434343] transition-colors cursor-pointer"
+                aria-expanded={isExpanded}
+                aria-label={isExpanded ? `Thu gọn nhánh ${cat.name}` : `Mở rộng nhánh ${cat.name}`}
                 title={isExpanded ? 'Thu gọn nhánh' : 'Mở rộng nhánh'}
+                className="w-6 h-6 text-[#434343] hover:bg-surface-container"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   {isExpanded ? 'expand_more' : 'chevron_right'}
                 </span>
-              </button>
+              </Button>
             ) : isLevel1 ? (
-              <span className="w-6 h-6 flex items-center justify-center text-surface-tint/50 select-none">
+              <span
+                className="w-6 h-6 flex items-center justify-center text-surface-tint/50 select-none"
+                aria-hidden="true"
+              >
                 <span className="material-symbols-outlined text-[18px]">remove</span>
               </span>
             ) : null}
@@ -119,8 +143,9 @@ export default function CategoryTreeTable({
                   ? 'w-8 h-8 bg-surface-container text-[#222222]'
                   : isLevel2
                   ? 'w-7 h-7 bg-surface-container-low text-[#434343]'
-                  : 'w-6 h-6 bg-transparent text-[#7e7576] border-none'
+                  : 'w-6 h-6 bg-transparent text-[#525252] border-none'
               }`}
+              aria-hidden="true"
             >
               <span
                 className={`material-symbols-outlined ${
@@ -134,64 +159,67 @@ export default function CategoryTreeTable({
             {/* Title & Badge & Slug */}
             <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-2">
-                <span
-                  className={`truncate font-semibold cursor-pointer hover:text-[#E46E2E] transition-colors ${
+                <button
+                  type="button"
+                  onClick={() => onEditCategory(cat)}
+                  className={`truncate text-left font-semibold cursor-pointer hover:text-[#E46E2E] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded ${
                     isLevel1
                       ? 'text-[#222222] text-sm'
                       : isLevel2
                       ? 'text-[#222222] text-sm font-medium'
                       : 'text-[#222222] text-[13px] font-normal'
                   }`}
-                  onClick={() => onEditCategory(cat)}
                 >
                   {cat.name}
-                </span>
+                </button>
 
                 {/* Level badge */}
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
+                <Badge
+                  variant={isLevel3 ? 'brand' : 'secondary'}
+                  className={`px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                     isLevel1
                       ? 'bg-surface-container text-[#434343]'
                       : isLevel2
                       ? 'bg-surface-container-low text-[#434343]'
-                      : 'bg-[#E46E2E]/10 text-[#E46E2E]'
+                      : 'bg-[#E46E2E]/10 text-[#E46E2E] border-transparent'
                   }`}
                 >
                   {isLevel1 ? 'Danh mục gốc' : isLevel2 ? 'Nhóm danh mục' : 'Nhánh chi tiết'}
-                </span>
+                </Badge>
               </div>
-              <span className="tabular-nums text-xs text-[#666666] truncate">{cat.slug}</span>
+              <span className="font-mono text-xs text-[#525252] truncate">{cat.slug}</span>
             </div>
           </div>
         </td>
 
         {/* Depth Badge */}
         <td className="py-3 px-4 whitespace-nowrap">
-          <span
-            className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold ${
+          <Badge
+            variant={isLevel3 ? 'brand' : 'secondary'}
+            className={`px-2.5 py-0.5 rounded text-xs font-semibold tabular-nums ${
               isLevel1
                 ? 'bg-surface-container text-[#222222]'
                 : isLevel2
                 ? 'bg-surface-variant text-[#222222]'
-                : 'bg-[#E46E2E]/10 text-[#E46E2E]'
+                : 'bg-[#E46E2E]/10 text-[#E46E2E] border-transparent'
             }`}
           >
             {`Cấp ${cat.level || 1}`}
-          </span>
+          </Badge>
         </td>
 
         {/* Assigned SKUs */}
         <td className="py-3 px-4 text-right whitespace-nowrap">
           <span
             className={`tabular-nums text-sm font-bold ${
-              cat.skus > 0 ? 'text-[#222222]' : 'text-[#555555]'
+              cat.skus > 0 ? 'text-[#222222]' : 'text-[#525252]'
             }`}
           >
             {typeof cat.skus === 'number'
               ? cat.skus.toLocaleString('vi-VN')
               : cat.skusFormatted || cat.skus || 0}
           </span>
-          <span className="text-xs text-[#666666] ml-1">
+          <span className="text-xs text-[#525252] ml-1">
             {cat.skus > 0 ? 'sản phẩm' : 'trống'}
           </span>
         </td>
@@ -199,25 +227,31 @@ export default function CategoryTreeTable({
         {/* Governance & Deletion Rule */}
         <td className="py-3.5 px-4 whitespace-nowrap">
           {cat.locked ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap bg-surface-container text-[#434343]">
-              <span className="material-symbols-outlined text-[15px] text-[#434343]">
+            <Badge
+              variant="secondary"
+              className="gap-1.5 px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap bg-surface-container text-[#434343] tabular-nums"
+            >
+              <span className="material-symbols-outlined text-[15px] text-[#434343]" aria-hidden="true">
                 lock
               </span>
               <span>
                 {cat.skus > 0
-                  ? `Đã khóa (${cat.skus.toLocaleString()} SKU)`
+                  ? `Đã khóa (${cat.skus.toLocaleString('vi-VN')} SKU)`
                   : cat.hasStoreMappings
                   ? 'Đã khóa • Có ánh xạ gian hàng'
                   : 'Đã khóa • Có danh mục con'}
               </span>
-            </div>
+            </Badge>
           ) : (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <span className="material-symbols-outlined text-[15px] text-emerald-700">
+            <Badge
+              variant="success"
+              className="gap-1.5 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border-emerald-200"
+            >
+              <span className="material-symbols-outlined text-[15px] text-emerald-700" aria-hidden="true">
                 lock_open
               </span>
               <span>Trống • Có thể xóa</span>
-            </div>
+            </Badge>
           )}
         </td>
 
@@ -231,55 +265,80 @@ export default function CategoryTreeTable({
           <div className="flex items-center justify-end gap-1">
             {/* Add Subcategory (available for Level 1 and Level 2) */}
             {!isLevel3 && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => onAddSubcategory(cat)}
-                className="p-1 rounded text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
+                aria-label={`Thêm danh mục con trong ${cat.name}`}
                 title={`Thêm danh mục con trong ${cat.name}`}
+                className="text-[#434343] hover:text-[#222222] hover:bg-surface-container"
               >
-                <span className="material-symbols-outlined text-[17px]">create_new_folder</span>
-              </button>
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  create_new_folder
+                </span>
+              </Button>
             )}
 
             {/* Add Product in this Category */}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => onAddProduct?.(cat)}
-              className="p-1 rounded text-[#E46E2E] hover:text-[#D05C1E] hover:bg-orange-50 transition-colors cursor-pointer"
+              aria-label={`Thêm sản phẩm vào ${cat.name}`}
               title={`Thêm sản phẩm vào ${cat.name}`}
+              className="text-[#E46E2E] hover:text-[#D05C1E] hover:bg-orange-50"
             >
-              <span className="material-symbols-outlined text-[17px]">add_box</span>
-            </button>
+              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                add_box
+              </span>
+            </Button>
 
             {/* Edit Category */}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => onEditCategory(cat)}
-              className="p-1 rounded text-[#434343] hover:text-[#222222] hover:bg-surface-container transition-colors cursor-pointer"
+              aria-label={`Chỉnh sửa danh mục ${cat.name}`}
               title="Chỉnh sửa danh mục"
+              className="text-[#434343] hover:text-[#222222] hover:bg-surface-container"
             >
-              <span className="material-symbols-outlined text-[17px]">edit</span>
-            </button>
+              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                edit
+              </span>
+            </Button>
 
             {/* Delete Category */}
             {cat.locked ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => onDeleteCategory(cat)}
-                className="p-1 rounded text-surface-tint/50 hover:text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+                aria-label={`Xem lý do không thể xóa ${cat.name}`}
                 title="Đã khóa: Được bảo vệ bởi quy tắc toàn vẹn"
+                className="text-[#737373] hover:text-amber-700 hover:bg-amber-50"
               >
-                <span className="material-symbols-outlined text-[17px]">delete</span>
-              </button>
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  delete
+                </span>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => onDeleteCategory(cat)}
-                className="p-1 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                aria-label={`Xóa danh mục ${cat.name}`}
                 title="Xóa danh mục trống"
+                className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
               >
-                <span className="material-symbols-outlined text-[17px]">delete</span>
-              </button>
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  delete
+                </span>
+              </Button>
             )}
           </div>
         </td>
@@ -304,26 +363,41 @@ export default function CategoryTreeTable({
   }
 
   return (
-    <div className="bg-[#FFFFFF] rounded-xl shadow-xs border border-[#E5E5E0] overflow-hidden mb-6">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+    <div
+      className="w-full bg-white rounded-2xl border border-[#E5E5E0] shadow-xs font-nimbus mb-6"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
+      <div className="overflow-x-auto rounded-t-2xl">
+        <table aria-label="Bảng cây phân cấp danh mục toàn sàn" className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-surface-container-low/70 text-[#434343] font-label-sm text-[12px] uppercase tracking-wider border-b border-[#E5E5E0]">
-              <th className="py-3 px-4 w-12 text-center">
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0] text-[11px] font-bold text-[#434343] uppercase tracking-wider">
+              <th scope="col" className="py-3.5 px-4 w-12 text-center">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
                   aria-label="Chọn tất cả danh mục"
-                  className="w-4 h-4 rounded text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] cursor-pointer"
+                  className="w-4 h-4 rounded border-[#cfc4c5] text-[#E46E2E] accent-[#E46E2E] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                 />
               </th>
-              <th className="py-4 px-4 min-w-[340px] whitespace-nowrap">Tên Danh Mục &amp; Đường Dẫn</th>
-              <th className="py-4 px-4 min-w-[110px] whitespace-nowrap">Cấp Độ</th>
-              <th className="py-4 px-4 min-w-[150px] text-right whitespace-nowrap">Sản Phẩm (SKU)</th>
-              <th className="py-4 px-4 min-w-[230px] whitespace-nowrap">Trạng Thái &amp; Quy Tắc Xóa</th>
-              <th className="py-4 px-4 min-w-[90px] text-center whitespace-nowrap">Thứ Tự</th>
-              <th className="py-4 px-4 min-w-[130px] text-right whitespace-nowrap">Thao Tác</th>
+              <th scope="col" className="py-4 px-4 min-w-[340px] whitespace-nowrap">
+                Tên Danh Mục &amp; Đường Dẫn
+              </th>
+              <th scope="col" className="py-4 px-4 min-w-[110px] whitespace-nowrap">
+                Cấp Độ
+              </th>
+              <th scope="col" className="py-4 px-4 min-w-[150px] text-right whitespace-nowrap">
+                Sản Phẩm (SKU)
+              </th>
+              <th scope="col" className="py-4 px-4 min-w-[230px] whitespace-nowrap">
+                Trạng Thái &amp; Quy Tắc Xóa
+              </th>
+              <th scope="col" className="py-4 px-4 min-w-[90px] text-center whitespace-nowrap">
+                Thứ Tự
+              </th>
+              <th scope="col" className="py-4 px-4 min-w-[140px] text-right whitespace-nowrap">
+                Thao Tác
+              </th>
             </tr>
           </thead>
 
@@ -331,17 +405,23 @@ export default function CategoryTreeTable({
             <tbody>
               <tr>
                 <td colSpan={7} className="py-12 text-center text-[#434343]">
-                  <div className="flex flex-col items-center justify-center gap-2">
-                    <span className="material-symbols-outlined text-[36px] text-gray-400">
+                  <div
+                    className="flex flex-col items-center justify-center gap-2"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className="material-symbols-outlined text-[36px] text-[#737373]" aria-hidden="true">
                       folder_off
                     </span>
-                    <p className="text-sm font-medium">Không tìm thấy danh mục nào phù hợp với bộ lọc.</p>
+                    <p className="text-sm font-medium text-[#222222]">
+                      Không tìm thấy danh mục nào phù hợp với bộ lọc.
+                    </p>
                   </div>
                 </td>
               </tr>
             </tbody>
           ) : (
-            <tbody className="divide-y divide-surface-container-high font-body-md text-sm text-[#222222]">
+            <tbody className="divide-y divide-[#E5E5E0] text-sm text-[#222222]">
               {viewMode === 'tree'
                 ? renderTreeRows(paginatedNodes)
                 : paginatedNodes.map((cat) => renderCategoryRow(cat))}
@@ -351,79 +431,122 @@ export default function CategoryTreeTable({
       </div>
 
       {/* Table Footer / Pagination Controls */}
-      <div className="p-4 bg-[#FFFFFF] border-t border-[#E5E5E0] flex flex-col md:flex-row items-center justify-between gap-4 font-label-sm text-sm text-[#434343]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span>
-            Hiển thị <strong className="text-[#222222]">{startIndex} - {endIndex}</strong>{' '}
-            trên tổng số <strong className="text-[#222222]">{totalCategoriesCount}</strong> danh mục
+      <nav
+        aria-label="Phân trang danh mục"
+        className="px-4 py-3.5 bg-white border-t border-[#E5E5E0] rounded-b-2xl flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[#434343]"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="tabular-nums">
+            Hiển thị{' '}
+            <strong className="text-[#222222]">
+              {startIndex}-{endIndex}
+            </strong>{' '}
+            trên tổng số{' '}
+            <strong className="text-[#222222]">{totalPaginatedItems.toLocaleString('vi-VN')}</strong>{' '}
+            {viewMode === 'tree' ? 'danh mục gốc' : 'danh mục'}
           </span>
-          <span className="text-surface-tint">•</span>
-          <span>
-            Độ sâu cây: <strong className="text-[#222222]">{maxDepth} cấp</strong>
-          </span>
-          <span className="text-surface-tint">•</span>
-          <span>
-            Đã chọn:{' '}
-            <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> mục
-          </span>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5 text-xs">
-            <span>Số dòng mỗi trang:</span>
-            <select
-              value={rowsPerPage}
-              onChange={(e) => onRowsPerPageChange && onRowsPerPageChange(Number(e.target.value))}
-              className="bg-surface-container-low px-2 py-1 rounded text-xs font-semibold text-[#222222] focus:outline-none cursor-pointer border border-[#E5E5E0]"
-            >
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={safeCurrentPage <= 1}
-              onClick={() => onPageChange && onPageChange(safeCurrentPage - 1)}
-              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              title="Trang trước"
-            >
-              <span className="material-symbols-outlined text-[16px] align-middle">
-                chevron_left
+          {viewMode === 'tree' && totalCategoriesCount !== totalPaginatedItems && (
+            <>
+              <span className="text-[#737373]" aria-hidden="true">•</span>
+              <span className="tabular-nums">
+                Tổng cây: <strong className="text-[#222222]">{totalCategoriesCount.toLocaleString('vi-VN')}</strong> mục
               </span>
-            </button>
-
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-              <button
-                key={page}
-                type="button"
-                onClick={() => onPageChange && onPageChange(page)}
-                className={`px-3 py-1 rounded font-semibold text-xs transition-colors cursor-pointer ${
-                  page === safeCurrentPage
-                    ? 'bg-[#E46E2E] text-[#FFFFFF] shadow-xs'
-                    : 'text-[#434343] hover:text-[#222222] hover:bg-surface-container'
-                }`}
-              >
-                {page}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              disabled={safeCurrentPage >= totalPages}
-              onClick={() => onPageChange && onPageChange(safeCurrentPage + 1)}
-              className="px-2.5 py-1 rounded text-[#434343] hover:text-[#222222] bg-surface-container-low hover:bg-surface-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              title="Trang sau"
-            >
-              <span className="material-symbols-outlined text-[16px] align-middle">
-                chevron_right
-              </span>
-            </button>
+            </>
+          )}
+          <span className="text-[#737373]" aria-hidden="true">•</span>
+          <span className="tabular-nums">
+            Độ sâu: <strong className="text-[#222222]">{maxDepth} cấp</strong>
+          </span>
+          <span className="text-[#737373]" aria-hidden="true">•</span>
+          <span className="tabular-nums">
+            Đã chọn: <strong className="text-[#222222]">{selectedCategoryIds.length}</strong> mục
+          </span>
+          <span className="text-[#737373]" aria-hidden="true">•</span>
+          <div className="flex items-center gap-1.5">
+            <span>Số dòng:</span>
+            <Select
+              id="category-rows-per-page-select"
+              ariaLabel="Số dòng hiển thị mỗi trang"
+              size="sm"
+              value={String(rowsPerPage)}
+              onValueChange={(val) => onRowsPerPageChange?.(Number(val))}
+              options={ROWS_PER_PAGE_OPTIONS}
+              searchable={false}
+              className="w-28"
+              triggerClassName="h-8 bg-[#FAF9F5] border-[#E5E5E0] text-xs font-semibold text-[#222222]"
+              contentClassName="bottom-full mb-1.5 mt-0"
+            />
           </div>
         </div>
-      </div>
+
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={safeCurrentPage <= 1}
+            onClick={() => onPageChange?.(safeCurrentPage - 1)}
+            aria-label="Trang trước"
+            className="h-8 px-2.5 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border-[#E5E5E0] gap-0.5"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              chevron_left
+            </span>
+            <span>Trước</span>
+          </Button>
+
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(
+              (page) =>
+                page === 1 ||
+                page === totalPages ||
+                Math.abs(page - safeCurrentPage) <= 1
+            )
+            .reduce((acc, page, idx, arr) => {
+              if (idx > 0 && page - arr[idx - 1] > 1) {
+                acc.push(`ellipsis-${page}`)
+              }
+              acc.push(page)
+              return acc
+            }, [])
+            .map((item) =>
+              typeof item === 'string' ? (
+                <span key={item} className="px-1.5 text-[#525252]" aria-hidden="true">
+                  ...
+                </span>
+              ) : (
+                <Button
+                  key={item}
+                  variant={item === safeCurrentPage ? 'brand' : 'outline'}
+                  size="xs"
+                  onClick={() => onPageChange?.(item)}
+                  aria-label={`Trang ${item}`}
+                  aria-current={item === safeCurrentPage ? 'page' : undefined}
+                  className={`w-8 h-8 p-0 rounded-md font-medium tabular-nums ${
+                    item === safeCurrentPage
+                      ? 'bg-[#E46E2E] text-white shadow-xs border-[#E46E2E]'
+                      : 'text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border-[#E5E5E0]'
+                  }`}
+                >
+                  {item}
+                </Button>
+              )
+            )}
+
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={safeCurrentPage >= totalPages}
+            onClick={() => onPageChange?.(safeCurrentPage + 1)}
+            aria-label="Trang sau"
+            className="h-8 px-2.5 rounded-md text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222] border-[#E5E5E0] gap-0.5"
+          >
+            <span>Sau</span>
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              chevron_right
+            </span>
+          </Button>
+        </div>
+      </nav>
     </div>
   )
 }
