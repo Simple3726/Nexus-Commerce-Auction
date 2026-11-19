@@ -17,5 +17,7 @@ public interface AuctionDepositJpaRepository extends JpaRepository<AuctionDeposi
 
     List<AuctionDepositEntity> findByAuctionIdAndStatus(UUID auctionId, AuctionDepositStatus status);
 
+    List<AuctionDepositEntity> findByBidderIdAndStatus(UUID bidderId, AuctionDepositStatus status);
+
     boolean existsByAuctionIdAndBidderIdAndStatus(UUID auctionId, UUID bidderId, AuctionDepositStatus status);
 }

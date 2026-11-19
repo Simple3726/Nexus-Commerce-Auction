@@ -14,9 +14,11 @@ export const OrderFinancialSummary = ({ financials = {} }) => {
   const escrowFee = Number(financials.escrowFee) || 0;
   const taxes = Number(financials.taxes ?? financials.taxAmount) || 0;
   const memberCredit = Number(financials.memberCredit ?? financials.discountAmount) || 0;
+  const auctionDepositAmount = Number(financials.auctionDepositAmount) || 0;
   const totalSettled =
     Number(financials.totalSettled ?? financials.totalAmount ?? financials.totalDisbursed) ||
     itemSubtotal + shippingFee + taxes - Math.abs(memberCredit);
+  const remainingPayable = Math.max(0, totalSettled - auctionDepositAmount);
 
   return (
     <Card className="font-sans">
@@ -94,22 +96,59 @@ export const OrderFinancialSummary = ({ financials = {} }) => {
             </div>
           )}
 
+          {/* Auction Deposit Offset */}
+          {auctionDepositAmount > 0 && (
+            <div className="flex justify-between items-center text-emerald-700 font-medium">
+              <span className="flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-sm">lock</span>
+                <span>Tiền cọc đấu giá đã ký quỹ (10%)</span>
+              </span>
+              <span className="tabular-nums font-semibold">
+                -{formatVND(auctionDepositAmount)}
+              </span>
+            </div>
+          )}
+
           <Separator className="my-1" />
 
-          {/* Total Settled */}
-          <div className="pt-1 flex justify-between items-center gap-4">
-            <div>
-              <span className="text-sm sm:text-base font-bold text-on-surface">
-                Tổng thanh toán
-              </span>
-              <p className="text-[11px] text-secondary mt-0.5">
-                Phương thức: {financials.paymentMethod || 'VNPAY / NEXUS Escrow'}
-              </p>
+          {/* Total Settled / Remaining Payable */}
+          {auctionDepositAmount > 0 ? (
+            <div className="space-y-2 pt-1">
+              <div className="flex justify-between items-center gap-4 text-xs sm:text-sm text-secondary">
+                <span>Tổng giá trị đơn hàng</span>
+                <span className="tabular-nums font-semibold text-on-surface">
+                  {formatVND(totalSettled)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center gap-4">
+                <div>
+                  <span className="text-sm sm:text-base font-bold text-on-surface">
+                    Số tiền cần thanh toán thêm
+                  </span>
+                  <p className="text-[11px] text-secondary mt-0.5">
+                    Phương thức: {financials.paymentMethod || 'Ví NEXUS / VNPAY'}
+                  </p>
+                </div>
+                <div className="text-xl sm:text-2xl font-extrabold text-primary tabular-nums">
+                  {formatVND(remainingPayable)}
+                </div>
+              </div>
             </div>
-            <div className="text-xl sm:text-2xl font-extrabold text-primary tabular-nums">
-              {formatVND(totalSettled)}
+          ) : (
+            <div className="pt-1 flex justify-between items-center gap-4">
+              <div>
+                <span className="text-sm sm:text-base font-bold text-on-surface">
+                  Tổng thanh toán
+                </span>
+                <p className="text-[11px] text-secondary mt-0.5">
+                  Phương thức: {financials.paymentMethod || 'VNPAY / NEXUS Escrow'}
+                </p>
+              </div>
+              <div className="text-xl sm:text-2xl font-extrabold text-primary tabular-nums">
+                {formatVND(totalSettled)}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Escrow Protection Callout */}

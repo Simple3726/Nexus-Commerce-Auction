@@ -537,16 +537,53 @@ public class CheckoutApplicationService {
                 if (coupon.getUsageLimit() != null && coupon.getUsedCount() != null && coupon.getUsedCount() >= coupon.getUsageLimit()) {
                     throw new BusinessException(CommerceErrorCode.COUPON_INVALID, "Coupon usage limit has been reached: " + code);
                 }
-                if (coupon.getMinSpend() != null && checkout.getSubtotal().compareTo(coupon.getMinSpend()) < 0) {
-                    throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
-                            "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ") for coupon " + code);
-                }
-                if (coupon.getSellerId() != null) {
-                    boolean matchesSeller = checkout.getItems() != null && checkout.getItems().stream()
-                            .anyMatch(item -> coupon.getSellerId().equals(item.getSellerId()));
-                    if (!matchesSeller) {
+                // Calculate eligible subtotal based on scope (GLOBAL, SHOP, PRODUCT)
+                BigDecimal eligibleSubtotal = checkout.getSubtotal();
+                String scope = coupon.getScope() != null ? coupon.getScope().toUpperCase(Locale.ROOT) : "GLOBAL";
+                boolean isSellerCoupon = coupon.getSellerId() != null || "SHOP".equals(scope) || "SHOP_ALL".equals(scope) || "SELLER".equals(scope);
+                boolean isProductCoupon = "PRODUCT".equals(scope) || "SHOP_PRODUCT".equals(scope);
+
+                if (isSellerCoupon && coupon.getSellerId() != null) {
+                    List<CheckoutItem> sellerItems = checkout.getItems() != null
+                            ? checkout.getItems().stream()
+                                    .filter(item -> coupon.getSellerId().equals(item.getSellerId()))
+                                    .toList()
+                            : List.of();
+                    if (sellerItems.isEmpty()) {
                         throw new BusinessException(CommerceErrorCode.COUPON_INVALID,
                                 "Mã giảm giá " + code + " chỉ áp dụng cho sản phẩm của cửa hàng phát hành.");
+                    }
+                    eligibleSubtotal = sellerItems.stream()
+                            .map(CheckoutItem::getSubtotal)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    if (coupon.getMinSpend() != null && eligibleSubtotal.compareTo(coupon.getMinSpend()) < 0) {
+                        throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
+                                "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ") for coupon " + code);
+                    }
+                } else if (isProductCoupon && coupon.getTargetProductsJson() != null && !coupon.getTargetProductsJson().isBlank()) {
+                    List<String> targetProductIds = parseJsonStringList(coupon.getTargetProductsJson());
+                    List<CheckoutItem> matchedItems = checkout.getItems() != null
+                            ? checkout.getItems().stream()
+                                    .filter(item -> item.getProductId() != null && targetProductIds.contains(item.getProductId().toString()))
+                                    .toList()
+                            : List.of();
+                    if (matchedItems.isEmpty()) {
+                        throw new BusinessException(CommerceErrorCode.COUPON_INVALID,
+                                "Mã giảm giá " + code + " không áp dụng cho sản phẩm trong đơn hàng hiện tại.");
+                    }
+                    eligibleSubtotal = matchedItems.stream()
+                            .map(CheckoutItem::getSubtotal)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    if (coupon.getMinSpend() != null && eligibleSubtotal.compareTo(coupon.getMinSpend()) < 0) {
+                        throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
+                                "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ") for coupon " + code);
+                    }
+                } else {
+                    if (coupon.getMinSpend() != null && checkout.getSubtotal().compareTo(coupon.getMinSpend()) < 0) {
+                        throw new BusinessException(CommerceErrorCode.COUPON_MIN_SPEND_NOT_MET,
+                                "Order subtotal does not meet the minimum spend requirement (" + coupon.getMinSpend() + ") for coupon " + code);
                     }
                 }
 
@@ -554,7 +591,7 @@ public class CheckoutApplicationService {
                     primaryCouponId = coupon.getCouponId();
                 }
 
-                String type = coupon.getDiscountType() != null ? coupon.getDiscountType().toUpperCase() : "FIXED";
+                String type = coupon.getDiscountType() != null ? coupon.getDiscountType().toUpperCase(Locale.ROOT) : "FIXED";
                 BigDecimal value = coupon.getDiscountValue() != null ? coupon.getDiscountValue() : BigDecimal.ZERO;
 
                 switch (type) {
@@ -572,10 +609,13 @@ public class CheckoutApplicationService {
                         }
                     }
                     case "PERCENT", "PERCENTAGE" -> {
-                        BigDecimal disc = checkout.getSubtotal().multiply(value)
+                        BigDecimal disc = eligibleSubtotal.multiply(value)
                                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
                         if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
                             disc = coupon.getMaxCap();
+                        }
+                        if (disc.compareTo(eligibleSubtotal) > 0) {
+                            disc = eligibleSubtotal;
                         }
                         BigDecimal remainingSubtotal = checkout.getSubtotal().subtract(totalOrderDiscount);
                         if (remainingSubtotal.compareTo(BigDecimal.ZERO) > 0) {
@@ -590,6 +630,9 @@ public class CheckoutApplicationService {
                         if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
                             disc = coupon.getMaxCap();
                         }
+                        if (disc.compareTo(eligibleSubtotal) > 0) {
+                            disc = eligibleSubtotal;
+                        }
                         BigDecimal remainingSubtotal = checkout.getSubtotal().subtract(totalOrderDiscount);
                         if (remainingSubtotal.compareTo(BigDecimal.ZERO) > 0) {
                             if (disc.compareTo(remainingSubtotal) > 0) {
@@ -602,6 +645,9 @@ public class CheckoutApplicationService {
                         BigDecimal disc = value;
                         if (coupon.getMaxCap() != null && disc.compareTo(coupon.getMaxCap()) > 0) {
                             disc = coupon.getMaxCap();
+                        }
+                        if (disc.compareTo(eligibleSubtotal) > 0) {
+                            disc = eligibleSubtotal;
                         }
                         BigDecimal remainingSubtotal = checkout.getSubtotal().subtract(totalOrderDiscount);
                         if (remainingSubtotal.compareTo(BigDecimal.ZERO) > 0) {
@@ -745,5 +791,15 @@ public class CheckoutApplicationService {
                 checkout.getCarrierServiceCode(),
                 checkout.getEstimatedDeliveryAt()
         );
+    }
+
+    private List<String> parseJsonStringList(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception ex) {
+            log.warn("Failed to parse json string list: {}", json);
+            return List.of();
+        }
     }
 }

@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OrderDetailPage } from './OrderDetailPage';
 import * as ordersApi from '../../api/orders';
+import * as paymentsApi from '../../api/payments';
 import * as shippingApi from '../../api/shipping';
+import * as walletApi from '../../api/wallet';
 
 vi.mock('../../components/layout/CatalogHeader', () => ({
   CatalogHeader: () => <header data-testid="catalog-header">Header</header>,
@@ -312,5 +314,67 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
     expect(
       screen.queryByRole('button', { name: /Yêu cầu hoàn tiền \/ Đổi trả/i })
     ).not.toBeInTheDocument();
+  });
+
+  it('shows 10% auction deposit-offset breakdown and supports Wallet & VNPay checkout for remaining balance', async () => {
+    const wonAuctionOrder = {
+      ...mockOrderDetail,
+      id: 'ord-auc-1',
+      orderId: 'ord-auc-1',
+      orderNumber: 'ORD-AUC-2026-1',
+      source: 'AUCTION',
+      orderType: 'AUCTION_WIN',
+      status: 'PENDING_PAYMENT',
+      statusLabel: 'Chờ thanh toán',
+      totalAmount: 3500000,
+      subtotal: 3500000,
+      auctionDepositAmount: 350000,
+      financials: {
+        itemSubtotal: 3500000,
+        shippingFee: 0,
+        taxes: 0,
+        memberCredit: 0,
+        auctionDepositAmount: 350000,
+        totalSettled: 3500000,
+        paymentMethod: 'Cổng VNPAY (ATM/QR/Visa)',
+      },
+    };
+    vi.spyOn(ordersApi, 'fetchOrderDetail').mockResolvedValue(wonAuctionOrder);
+    vi.spyOn(walletApi, 'getWalletByType').mockResolvedValue({
+      id: 'w-buyer-1',
+      availableBalance: 5000000,
+      holdBalance: 350000,
+    });
+    const payWalletSpy = vi.spyOn(ordersApi, 'payOrderWithWallet').mockResolvedValueOnce({
+      ...wonAuctionOrder,
+      status: 'PAID',
+    });
+    const initPaySpy = vi.spyOn(paymentsApi, 'initiatePayment').mockResolvedValueOnce({
+      paymentUrl: '',
+    });
+
+    render(<OrderDetailPage orderId="ord-auc-1" />);
+
+    expect(
+      await screen.findByText(/Chi tiết cấn trừ tiền cọc 10% đơn thắng đấu giá/i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/-350\.000 đ/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/3\.150\.000 đ/).length).toBeGreaterThanOrEqual(1);
+
+    const vnpayBtn = screen.getByRole('button', { name: /Thanh toán qua VNPAY/i });
+    fireEvent.click(vnpayBtn);
+    await waitFor(() => {
+      expect(initPaySpy).toHaveBeenCalledWith({
+        orderId: 'ord-auc-1',
+        provider: 'VNPAY',
+        amount: 3150000,
+      });
+    });
+
+    const walletBtn = screen.getByRole('button', { name: /Thanh toán bằng Ví Nexus/i });
+    fireEvent.click(walletBtn);
+    await waitFor(() => {
+      expect(payWalletSpy).toHaveBeenCalledWith('ord-auc-1');
+    });
   });
 });

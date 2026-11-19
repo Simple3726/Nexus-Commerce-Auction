@@ -271,5 +271,35 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       const retryBtn = screen.getByRole('button', { name: /Thử nạp lại/i })
       expect(retryBtn).toBeInTheDocument()
     })
+
+    it('renders return-to-auction button when nexus_return_to_auction is stored and navigates back on click', async () => {
+      window.nexusNavigate = vi.fn()
+      sessionStorage.setItem(
+        'nexus_return_to_auction',
+        JSON.stringify({ path: '/auctions/auc-99', title: 'Rolex Submariner' })
+      )
+      window.history.pushState(
+        {},
+        '',
+        '/wallet/top-up-result?status=success&txnRef=TOPUP_BUYER_7777&responseCode=00&amount=2000000&bankCode=NCB'
+      )
+
+      walletApi.getWalletByType.mockResolvedValue({
+        id: 'w-buyer-1',
+        availableBalance: 3500000,
+      })
+
+      render(<WalletTopUpResultPage />)
+
+      const returnBtn = screen.getByRole('button', {
+        name: /Quay lại phòng đấu giá \(Rolex Submariner\)/i,
+      })
+      expect(returnBtn).toBeInTheDocument()
+
+      fireEvent.click(returnBtn)
+      expect(sessionStorage.getItem('nexus_return_to_auction')).toBeNull()
+      expect(window.nexusNavigate).toHaveBeenCalledWith('/auctions/auc-99')
+      delete window.nexusNavigate
+    })
   })
 })

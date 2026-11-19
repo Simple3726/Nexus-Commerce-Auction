@@ -611,6 +611,18 @@ public class Auction {
         }
     }
 
+    public static final BigDecimal MANDATORY_DEPOSIT_RATE = new BigDecimal("0.10");
+
+    public static BigDecimal calculateMandatoryDeposit(BigDecimal startingPrice) {
+        if (startingPrice == null || startingPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(AuctionErrorCode.INVALID_AUCTION_PRICE_CONFIG,
+                    "Giá khởi điểm phải lớn hơn 0 để áp dụng đặt cọc 10%");
+        }
+        BigDecimal tenPercent = startingPrice.multiply(MANDATORY_DEPOSIT_RATE)
+                .setScale(0, java.math.RoundingMode.HALF_UP);
+        return tenPercent.compareTo(BigDecimal.ONE) < 0 ? BigDecimal.ONE : tenPercent;
+    }
+
     /**
      * Kiểm tra tính hợp lệ của các cấu hình tùy chọn: Buy Now, Reserve Price, Deposit.
      * Quy tắc Q1: Buy now > starting price và >= reserve price (nếu có).

@@ -189,5 +189,115 @@ describe('CheckoutSelectAddressModal Component', () => {
 
     window.confirm = originalConfirm;
   });
+
+  it('separates delivery addresses and pickup warehouse addresses into distinct tabs', () => {
+    const mixedAddresses = [
+      ...mockAddresses,
+      {
+        id: 'addr-warehouse',
+        tag: 'Kho hàng / Địa chỉ lấy hàng',
+        label: 'Kho hàng / Địa chỉ lấy hàng',
+        fullName: 'Âm thanh Sài Gòn Vintage',
+        phone: '0915671227',
+        street: '215 Đường 138, Phường Tăng Nhơn Phú',
+        city: 'Thành phố Hồ Chí Minh',
+        isDefault: false,
+      },
+    ];
+
+    render(
+      <CheckoutSelectAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        addresses={mixedAddresses}
+        selectedAddressId="addr-1"
+        onSelectAddress={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /Địa chỉ nhận hàng \(2\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Kho hàng của Shop \(1\)/i })).toBeInTheDocument();
+
+    // In delivery tab by default:
+    expect(screen.getByText('Nhà riêng (TP. Hồ Chí Minh)')).toBeInTheDocument();
+    expect(screen.queryByText('Âm thanh Sài Gòn Vintage • 0915671227')).not.toBeInTheDocument();
+
+    // Switch to pickup warehouse tab:
+    fireEvent.click(screen.getByRole('button', { name: /Kho hàng của Shop \(1\)/i }));
+
+    expect(screen.getByText('Âm thanh Sài Gòn Vintage • 0915671227')).toBeInTheDocument();
+    expect(screen.getByText('Kho hàng Shop')).toBeInTheDocument();
+    expect(screen.queryByText('Nhà riêng (TP. Hồ Chí Minh)')).not.toBeInTheDocument();
+  });
+
+  it('hides pickup warehouse tab completely and only renders shipping addresses when shippingOnly={true} or mode="checkout"', () => {
+    const mixedAddresses = [
+      ...mockAddresses,
+      {
+        id: 'addr-warehouse',
+        tag: 'Kho hàng / Địa chỉ lấy hàng',
+        label: 'Kho hàng / Địa chỉ lấy hàng',
+        fullName: 'Âm thanh Sài Gòn Vintage',
+        phone: '0915671227',
+        street: '215 Đường 138, Phường Tăng Nhơn Phú',
+        city: 'Thành phố Hồ Chí Minh',
+        isDefault: false,
+      },
+    ];
+
+    render(
+      <CheckoutSelectAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        addresses={mixedAddresses}
+        selectedAddressId="addr-warehouse"
+        onSelectAddress={vi.fn()}
+        shippingOnly={true}
+        mode="checkout"
+      />
+    );
+
+    // Sub-tab buttons must NOT exist in checkout/shippingOnly mode
+    expect(screen.queryByRole('button', { name: /Kho hàng của Shop/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Địa chỉ nhận hàng/i })).not.toBeInTheDocument();
+
+    // Delivery addresses are visible
+    expect(screen.getByText('Nhà riêng (TP. Hồ Chí Minh)')).toBeInTheDocument();
+    expect(screen.getByText('Bưu điện thành phố')).toBeInTheDocument();
+
+    // Pickup address is completely filtered out
+    expect(screen.queryByText('Âm thanh Sài Gòn Vintage • 0915671227')).not.toBeInTheDocument();
+    expect(screen.queryByText('Kho hàng Shop')).not.toBeInTheDocument();
+  });
+
+  it('shows empty shipping state and disables confirm button when delivery list is empty in shippingOnly mode', () => {
+    const pickupOnlyAddresses = [
+      {
+        id: 'addr-warehouse-only',
+        tag: 'Kho hàng / Địa chỉ lấy hàng',
+        label: 'Kho hàng / Địa chỉ lấy hàng',
+        fullName: 'Âm thanh Sài Gòn Vintage',
+        phone: '0915671227',
+        street: '215 Đường 138, Phường Tăng Nhơn Phú',
+        city: 'Thành phố Hồ Chí Minh',
+        isDefault: true,
+      },
+    ];
+
+    render(
+      <CheckoutSelectAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        addresses={pickupOnlyAddresses}
+        selectedAddressId="addr-warehouse-only"
+        onSelectAddress={vi.fn()}
+        shippingOnly={true}
+      />
+    );
+
+    expect(screen.getByText('Bạn chưa lưu địa chỉ nhận hàng cá nhân nào.')).toBeInTheDocument();
+    const confirmBtn = screen.getByRole('button', { name: /Giao đến địa chỉ này/i });
+    expect(confirmBtn).toBeDisabled();
+  });
 });
 

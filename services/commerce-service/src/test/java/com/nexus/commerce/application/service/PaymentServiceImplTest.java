@@ -162,6 +162,39 @@ class PaymentServiceImplTest {
                 .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.COMMERCE_ORDER_ALREADY_PAID);
     }
 
+    @Test
+    @DisplayName("initiatePayment: Deducts held 10% auction deposit so winner pays remaining balance via VNPay")
+    void shouldDeductHeldAuctionDepositWhenInitiatingVnPay() {
+        UUID auctionId = UUID.randomUUID();
+        Order auctionOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("ORD-AUC-9001")
+                .userId(testUserId)
+                .auctionId(auctionId)
+                .source("AUCTION")
+                .status(OrderStatus.PENDING_PAYMENT)
+                .totalAmount(new BigDecimal("3500000.00"))
+                .currency("VND")
+                .build();
+        orderRepository.save(auctionOrder);
+
+        paymentService.setAuctionDepositClientPort((aId, bId) ->
+                (aId.equals(auctionId) && bId.equals(testUserId))
+                        ? new BigDecimal("300000.00")
+                        : BigDecimal.ZERO
+        );
+
+        PaymentInitiateRequest request = PaymentInitiateRequest.builder()
+                .orderId(auctionOrder.getOrderId())
+                .provider(PaymentProvider.VNPAY)
+                .build();
+
+        PaymentInitiateResponse response = paymentService.initiatePayment(request, testUserId, "127.0.0.1");
+
+        Payment saved = paymentRepository.findById(response.getPaymentId()).orElseThrow();
+        assertThat(saved.getAmount()).isEqualByComparingTo("3200000.00");
+    }
+
     // --- In-Memory Test Doubles ---
     private static class InMemoryOrderRepository implements OrderRepository {
         private final Map<UUID, Order> store = new HashMap<>();

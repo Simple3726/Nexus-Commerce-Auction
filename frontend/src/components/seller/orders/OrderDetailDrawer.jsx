@@ -555,13 +555,15 @@ export function OrderDetailDrawer({
                   )}
                 </div>
               ) : (() => {
-                // Cho phép tạo vận đơn khi đơn đã sẵn sàng hoặc là đơn COD
+                // Chỉ cho phép tạo vận đơn GHN sau khi người bán đã xác nhận đơn hàng
                 const isCod =
                   (order.paymentMethod || order.payment?.method || '').toUpperCase() === 'COD' ||
                   String(order.paymentMethod || '').includes('COD');
                 const isPendingPayment = order.status === 'PENDING_PAYMENT';
-                const canCreate =
-                  ['PAID', 'CONFIRMED', 'PROCESSING'].includes(order.status) ||
+                const canCreate = ['CONFIRMED', 'READY_TO_SHIP', 'PROCESSING'].includes(order.status);
+                const needsConfirmFirst =
+                  order.status === 'PAID' ||
+                  order.status === 'PENDING' ||
                   (isCod && isPendingPayment);
                 return (
                   <div className="bg-[#FAF9F5] p-3 rounded-lg border border-dashed border-[#DDD8CE] text-center space-y-2">
@@ -577,7 +579,9 @@ export function OrderDetailDrawer({
                       disabled={actionLoading || !canCreate}
                       title={
                         !canCreate
-                          ? isPendingPayment
+                          ? needsConfirmFirst
+                            ? 'Vui lòng xác nhận đơn hàng trước khi tạo vận đơn GHN'
+                            : isPendingPayment
                             ? 'Đơn hàng chưa thanh toán — không thể tạo vận đơn'
                             : 'Trạng thái đơn không hợp lệ để tạo vận đơn'
                           : 'Tạo mã vận đơn GHN cho đơn này'
@@ -593,11 +597,11 @@ export function OrderDetailDrawer({
                     </Button>
 
                     <p className="text-[10px] text-[#52525B]">
-                      {isCod && isPendingPayment
-                        ? 'Đơn COD: GHN sẽ thu hộ tiền hàng và phí ship khi giao hàng.'
+                      {needsConfirmFirst
+                        ? 'Vui lòng bấm "Xác nhận đơn" ở góc dưới trước khi khởi tạo vận đơn GHN.'
                         : canCreate
                         ? 'Hệ thống sẽ kết nối cổng vận chuyển GHN và cấp mã vận đơn từ kho trung tâm.'
-                        : 'Vui lòng chờ đơn hàng được thanh toán xong.'}
+                        : 'Vui lòng chờ đơn hàng được thanh toán và xác nhận xong.'}
                     </p>
                   </div>
                 );

@@ -1,5 +1,12 @@
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
+import { Select } from '../../ui/select'
+
+const ROLE_ROWS_PER_PAGE_OPTIONS = [
+  { value: '10', label: '10' },
+  { value: '25', label: '25' },
+  { value: '50', label: '50' },
+]
 
 export default function RoleTable({
   roles = [],
@@ -359,59 +366,62 @@ export default function RoleTable({
           </span>
           <span className="hidden sm:inline text-gray-300">•</span>
           <div className="flex items-center gap-1.5">
-            <span>Dòng/trang:</span>
-            <select
-              value={rowsPerPage}
-              onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
-              aria-label="Số dòng mỗi trang"
-              className="h-7 px-2 text-xs rounded-lg border border-[#E5E2DA] bg-white text-[#222222] font-semibold focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] cursor-pointer"
-            >
-              <option value="10">10</option>
-              <option value="25">25</option>
-              <option value="50">50</option>
-            </select>
+            <label htmlFor="role-rows-per-page">Dòng/trang:</label>
+            <div className="w-20">
+              <Select
+                id="role-rows-per-page"
+                ariaLabel="Số dòng mỗi trang"
+                size="sm"
+                searchable={false}
+                contentClassName="top-auto bottom-full mb-1.5 mt-0"
+                value={String(rowsPerPage)}
+                onValueChange={(val) => onRowsPerPageChange(Number(val))}
+                options={ROLE_ROWS_PER_PAGE_OPTIONS}
+              />
+            </div>
           </div>
         </div>
 
         {/* Pagination Controls */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
+        <nav aria-label="Phân trang danh sách vai trò" className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="xs"
             disabled={currentPage <= 1}
             onClick={() => onPageChange(currentPage - 1)}
             aria-label="Trang trước"
-            className="px-2.5 py-1 rounded-lg border border-[#E5E2DA] text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white hover:bg-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
+            className="h-7 px-2.5 gap-1"
           >
-            <span className="material-symbols-outlined text-[15px]">chevron_left</span>
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">chevron_left</span>
             <span className="hidden sm:inline">Trước</span>
-          </button>
+          </Button>
 
           {Array.from({ length: Math.max(1, totalPages) }, (_, i) => i + 1).map((page) => (
-            <button
+            <Button
               key={page}
-              type="button"
+              variant={currentPage === page ? 'brand' : 'outline'}
+              size="xs"
               onClick={() => onPageChange(page)}
-              className={`w-7 h-7 rounded-lg font-bold text-xs flex items-center justify-center transition-all cursor-pointer ${
-                currentPage === page
-                  ? 'bg-[#E46E2E] text-white shadow-2xs'
-                  : 'border border-[#E5E2DA] bg-white hover:bg-[#F4F1EA] text-[#222222]'
-              }`}
+              aria-label={`Trang ${page}`}
+              aria-current={currentPage === page ? 'page' : undefined}
+              className="w-7 h-7 p-0"
             >
               {page}
-            </button>
+            </Button>
           ))}
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="xs"
             disabled={currentPage >= totalPages}
             onClick={() => onPageChange(currentPage + 1)}
             aria-label="Trang tiếp"
-            className="px-2.5 py-1 rounded-lg border border-[#E5E2DA] text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white hover:bg-[#F4F1EA] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors cursor-pointer"
+            className="h-7 px-2.5 gap-1"
           >
             <span className="hidden sm:inline">Tiếp</span>
-            <span className="material-symbols-outlined text-[15px]">chevron_right</span>
-          </button>
-        </div>
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">chevron_right</span>
+          </Button>
+        </nav>
       </div>
     </div>
   )
