@@ -6,6 +6,22 @@ import { fetchAdminRoles, createAdminRole } from '../../api/adminRoles'
 import { Button } from '../../components/ui/button'
 import { Badge } from '../../components/ui/badge'
 import { Card } from '../../components/ui/card'
+import { Input } from '../../components/ui/input'
+import { Select } from '../../components/ui/select'
+
+const ROLE_SCOPE_OPTIONS = [
+  { value: 'all', label: 'Tất Cả Phạm Vi' },
+  { value: 'system', label: 'Hệ Thống Cốt Lõi' },
+  { value: 'commercial', label: 'Thương Mại & Mua Bán' },
+  { value: 'operations', label: 'Vận Hành & Trọng Tài' },
+  { value: 'service', label: 'Dịch Vụ & Tích Hợp' },
+]
+
+const ROLE_STATUS_OPTIONS = [
+  { value: 'all', label: 'Tất Cả Loại Vai Trò' },
+  { value: 'system', label: 'Hệ Thống Bảo Vệ' },
+  { value: 'custom', label: 'Vai Trò Tùy Chỉnh' },
+]
 
 // Lazy loaded modals & drawers for performance optimization
 const CreateRoleModal = lazy(() => import('../../components/admin/roles/CreateRoleModal'))
@@ -287,11 +303,18 @@ export default function AdminRoleManagementPage() {
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-['Nimbus_Sans',sans-serif] antialiased"
+      style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
+    >
       {/* Toast Notification */}
       {notificationToast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#1b1c1a] text-white shadow-xl border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="material-symbols-outlined text-emerald-400 text-[18px]">check_circle</span>
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#1b1c1a] text-white shadow-xl border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150"
+        >
+          <span className="material-symbols-outlined text-emerald-400 text-[18px]" aria-hidden="true">check_circle</span>
           <span className="text-xs font-medium">{notificationToast}</span>
         </div>
       )}
@@ -498,11 +521,18 @@ export default function AdminRoleManagementPage() {
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
             {/* Search Input with Ctrl+K Badge */}
             <div className="relative flex-1 max-w-md">
-              <span className="material-symbols-outlined absolute left-3 top-2 text-[#737373] text-[18px]">
+              <label htmlFor="role-search-input" className="sr-only">
+                Tìm kiếm theo tên vai trò, mã role_code hoặc mô tả
+              </label>
+              <span
+                aria-hidden="true"
+                className="material-symbols-outlined absolute left-3 top-2 text-[#737373] text-[18px] z-10 pointer-events-none"
+              >
                 search
               </span>
-              <input
+              <Input
                 ref={searchInputRef}
+                id="role-search-input"
                 type="text"
                 placeholder="Tìm kiếm theo tên vai trò, mã role_code, mô tả..."
                 value={searchQuery}
@@ -510,7 +540,7 @@ export default function AdminRoleManagementPage() {
                   setSearchQuery(e.target.value)
                   setCurrentPage(1)
                 }}
-                className="w-full h-9 pl-9 pr-12 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] placeholder:text-[#737373] focus:outline-none focus:border-[#E46E2E] transition-all"
+                className="h-9 pl-9 pr-12 text-xs bg-white"
               />
               <span className="absolute right-2.5 top-2 text-[10px] font-mono text-[#737373] bg-[#FAF9F5] px-1.5 py-0.5 rounded border border-[#E5E2DA] pointer-events-none">
                 ⌘K
@@ -518,66 +548,66 @@ export default function AdminRoleManagementPage() {
             </div>
 
             {/* Scope Filter Dropdown */}
-            <div className="flex items-center gap-2">
-              <select
-                value={scopeFilter}
-                onChange={(e) => {
-                  setScopeFilter(e.target.value)
-                  setCurrentPage(1)
-                }}
-                aria-label="Lọc theo phạm vi"
-                className="h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
-              >
-                <option value="all">Tất Cả Phạm Vi</option>
-                <option value="system">Hệ Thống Cốt Lõi</option>
-                <option value="commercial">Thương Mại &amp; Mua Bán</option>
-                <option value="operations">Vận Hành &amp; Trọng Tài</option>
-                <option value="service">Dịch Vụ &amp; Tích Hợp</option>
-              </select>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="w-48">
+                <Select
+                  id="role-scope-filter"
+                  ariaLabel="Lọc theo phạm vi"
+                  size="sm"
+                  searchable={false}
+                  contentClassName="top-auto bottom-full mb-1.5 mt-0"
+                  value={scopeFilter}
+                  onValueChange={(val) => {
+                    setScopeFilter(val)
+                    setCurrentPage(1)
+                  }}
+                  options={ROLE_SCOPE_OPTIONS}
+                />
+              </div>
 
               {/* Status Filter */}
-              <select
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value)
-                  setCurrentPage(1)
-                }}
-                aria-label="Lọc theo loại vai trò"
-                className="h-9 px-3 rounded-xl bg-white border border-[#E5E2DA] text-xs text-[#222222] font-semibold focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
-              >
-                <option value="all">Tất Cả Loại Vai Trò</option>
-                <option value="system">Hệ Thống Bảo Vệ</option>
-                <option value="custom">Vai Trò Tùy Chỉnh</option>
-              </select>
+              <div className="w-44">
+                <Select
+                  id="role-type-filter"
+                  ariaLabel="Lọc theo loại vai trò"
+                  size="sm"
+                  searchable={false}
+                  contentClassName="top-auto bottom-full mb-1.5 mt-0"
+                  value={statusFilter}
+                  onValueChange={(val) => {
+                    setStatusFilter(val)
+                    setCurrentPage(1)
+                  }}
+                  options={ROLE_STATUS_OPTIONS}
+                />
+              </div>
             </div>
           </div>
 
           {/* Right: Matrix filter & Primary action button */}
           <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
-            <button
-              type="button"
+            <Button
+              variant={isMatrixFilterActive ? 'soft' : 'outline'}
+              size="sm"
               onClick={() => setIsMatrixFilterActive(!isMatrixFilterActive)}
-              className={`h-9 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                isMatrixFilterActive
-                  ? 'bg-orange-50 border-[#E46E2E] text-[#E46E2E] shadow-2xs'
-                  : 'bg-white border-[#E5E2DA] text-[#222222] hover:bg-[#F4F1EA]'
-              }`}
+              aria-pressed={isMatrixFilterActive}
+              className="gap-1.5"
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 {isMatrixFilterActive ? 'filter_alt' : 'filter_list'}
               </span>
               <span>Lọc Ma Trận Quyền</span>
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="icon"
               onClick={handleExportMatrix}
-              className="h-9 px-3 rounded-xl border border-[#E5E2DA] bg-white hover:bg-[#F4F1EA] text-[#737373] hover:text-[#222222] transition-colors cursor-pointer flex items-center justify-center"
               title="Xuất Ma Trận Quyền RBAC (CSV)"
               aria-label="Xuất CSV"
             >
-              <span className="material-symbols-outlined text-[18px]">download</span>
-            </button>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+            </Button>
 
             <Button
               variant="brand"
