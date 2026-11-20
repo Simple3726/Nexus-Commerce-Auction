@@ -9,6 +9,7 @@ import {
   Input,
   Textarea,
   Label,
+  Select,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -24,10 +25,18 @@ import {
 } from '../../api/storeRegistration';
 import { useNotifications } from '../../context/NotificationContext';
 
+const STORE_ROWS_PER_PAGE_OPTIONS = [
+  { value: '10', label: '10' },
+  { value: '25', label: '25' },
+  { value: '50', label: '50' },
+];
+
 export default function AdminStoreApprovalsPage() {
   const { addNotification } = useNotifications();
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
   const [activeTab, setActiveTab] = useState('ALL'); // ALL, PENDING_REVIEW, APPROVED, REJECTED
   const [searchTerm, setSearchTerm] = useState('');
   const [counts, setCounts] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalItems: 0 });
@@ -203,18 +212,25 @@ export default function AdminStoreApprovalsPage() {
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Toast Feedback */}
         {feedbackToast && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between shadow-xs animate-fadeIn">
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between shadow-xs animate-fadeIn"
+          >
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[20px] text-emerald-600">check_circle</span>
+              <span className="material-symbols-outlined text-[20px] text-emerald-600" aria-hidden="true">check_circle</span>
               <span>{feedbackToast}</span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setFeedbackToast('')}
-              className="text-emerald-600 hover:text-emerald-900 cursor-pointer"
+              aria-label="Đóng thông báo"
+              className="h-6 w-6 text-emerald-600 hover:text-emerald-900"
             >
-              <span className="material-symbols-outlined text-[16px]">close</span>
-            </button>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+            </Button>
           </div>
         )}
 
@@ -347,7 +363,7 @@ export default function AdminStoreApprovalsPage() {
         </Card>
 
         {/* Data Table */}
-        <Card className="bg-white border-neutral-200 shadow-2xs overflow-hidden">
+        <Card className="bg-white border-neutral-200 shadow-2xs">
           {loading ? (
             <div className="py-20 text-center text-neutral-400 text-xs">
               <div className="w-8 h-8 border-3 border-[#E46E2E]/20 border-t-[#E46E2E] rounded-full animate-spin mx-auto mb-2" />
@@ -374,7 +390,9 @@ export default function AdminStoreApprovalsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {registrations.map((item) => (
+              {registrations
+                .slice((Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) - 1) * rowsPerPage, Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) * rowsPerPage)
+                .map((item) => (
                     <tr
                       key={item.id}
                       onClick={() => handleOpenDetail(item)}
@@ -468,10 +486,11 @@ export default function AdminStoreApprovalsPage() {
                             variant="ghost"
                             size="icon"
                             title="Xem chi tiết"
+                            aria-label={`Xem chi tiết ${item.storeName || item.store_name || 'gian hàng'}`}
                             onClick={() => handleOpenDetail(item)}
                             className="h-7 w-7 text-neutral-500 hover:text-neutral-800"
                           >
-                            <span className="material-symbols-outlined text-[18px]">visibility</span>
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                           </Button>
 
                           {item.status === 'PENDING_REVIEW' && (
@@ -508,15 +527,94 @@ export default function AdminStoreApprovalsPage() {
               </table>
             </div>
           )}
+
+          {!loading && registrations.length > 0 && (
+              <div className="px-5 py-3.5 bg-[#FAF9F5] border-t border-neutral-100 rounded-b-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span>
+                    Hiển thị{' '}
+                    <strong className="text-neutral-900">
+                      {registrations.length === 0 ? 0 : (Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) - 1) * rowsPerPage + 1}
+                      {' '}đến{' '}
+                      {Math.min(Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) * rowsPerPage, registrations.length)}
+                    </strong>{' '}
+                    trong tổng số <strong className="text-neutral-900">{registrations.length}</strong> hồ sơ
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="store-rows-per-page">Số dòng:</label>
+                    <div className="w-20">
+                      <Select
+                        id="store-rows-per-page"
+                        ariaLabel="Số dòng mỗi trang"
+                        size="sm"
+                        searchable={false}
+                        contentClassName="bottom-full mb-1.5 mt-0"
+                        value={String(rowsPerPage)}
+                        onValueChange={(val) => {
+                          setRowsPerPage(Number(val));
+                          setCurrentPage(1);
+                        }}
+                        options={STORE_ROWS_PER_PAGE_OPTIONS}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <nav aria-label="Phân trang hồ sơ duyệt cửa hàng" className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    aria-label="Trang trước"
+                    className="h-7 px-2.5"
+                  >
+                    Trước
+                  </Button>
+                  {Array.from({ length: Math.max(1, Math.ceil(registrations.length / rowsPerPage)) }, (_, i) => i + 1).map((page) => {
+                    const safePage = Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage)));
+                    return (
+                      <Button
+                        key={page}
+                        variant={page === safePage ? 'brand' : 'outline'}
+                        size="xs"
+                        onClick={() => setCurrentPage(page)}
+                        aria-label={`Trang ${page}`}
+                        aria-current={page === safePage ? 'page' : undefined}
+                        className="w-7 h-7 p-0"
+                      >
+                        {page}
+                      </Button>
+                    );
+                  })}
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={currentPage >= Math.max(1, Math.ceil(registrations.length / rowsPerPage))}
+                    onClick={() => setCurrentPage((p) => Math.min(Math.max(1, Math.ceil(registrations.length / rowsPerPage)), p + 1))}
+                    aria-label="Trang sau"
+                    className="h-7 px-2.5"
+                  >
+                    Sau
+                  </Button>
+                </nav>
+              </div>
+          )}
         </Card>
       </main>
 
       {/* DETAIL DRAWER */}
       {isDetailOpen && selectedDetail && (
-        <div className="fixed inset-0 z-50 overflow-hidden flex justify-end animate-fadeIn">
+        <div
+          className="fixed inset-0 z-50 overflow-hidden flex justify-end animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết hồ sơ thẩm định gian hàng"
+        >
           <div
             className="fixed inset-0 bg-black/40 backdrop-blur-2xs transition-opacity cursor-pointer"
             onClick={() => setIsDetailOpen(false)}
+            aria-hidden="true"
           />
           <div className="relative w-full max-w-lg bg-white shadow-2xl z-10 flex flex-col h-full overflow-y-auto">
             {/* Drawer Header */}
@@ -531,10 +629,11 @@ export default function AdminStoreApprovalsPage() {
                 type="button"
                 variant="ghost"
                 size="icon"
+                aria-label="Đóng ngăn chi tiết"
                 onClick={() => setIsDetailOpen(false)}
                 className="w-8 h-8 rounded-full text-neutral-500 hover:bg-neutral-200"
               >
-                <span className="material-symbols-outlined text-[20px]">close</span>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
               </Button>
             </div>
 

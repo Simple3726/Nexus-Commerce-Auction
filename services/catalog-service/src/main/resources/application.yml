@@ -113,6 +113,7 @@ logging:
 storage:
   s3:
     bucket-name: ${S3_BUCKET:nexus-product-images}
+    cv-bucket-name: ${S3_CV_BUCKET:${STORAGE_S3_CV_BUCKET:nexus-private-cvs}}
     region: ${S3_REGION:ap-southeast-1}
     endpoint: ${S3_ENDPOINT:http://localhost:9000}
     access-key: ${S3_ACCESS_KEY:minioadmin}

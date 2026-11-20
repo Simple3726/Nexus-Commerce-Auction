@@ -158,7 +158,7 @@ export const OrderRefundReturnModal = ({
             </div>
             <p className="text-xs text-[#71717A] max-w-md mx-auto leading-relaxed">
               {successTicket.message ||
-                'Hồ sơ của bạn đã được chuyển tới Ban Trọng tài NEXUS Escrow. Chúng tôi sẽ thẩm định và hoàn tất hoàn tiền trong vòng 24 giờ.'}
+                'Hồ sơ của bạn đã được chuyển tới Bộ phận Hỗ trợ NEXUS. Chúng tôi sẽ kiểm tra và hoàn tất hoàn tiền trong vòng 24 giờ.'}
             </p>
             <div className="p-4 bg-[#FAF9F5] rounded-2xl border border-[#E5E5E0] text-left text-xs space-y-1.5 max-w-md mx-auto">
               <div className="flex justify-between">

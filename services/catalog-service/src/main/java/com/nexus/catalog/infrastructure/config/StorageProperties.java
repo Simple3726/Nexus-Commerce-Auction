@@ -1,6 +1,7 @@
 package com.nexus.catalog.infrastructure.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -13,6 +14,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param publicBaseUrl base URL that the browser uses to read an object; the final image URL is
  *                      {@code publicBaseUrl + "/" + objectKey}. When blank it is derived from
  *                      {@code endpoint}/{@code bucketName} (MinIO) or the AWS virtual-host URL (S3).
+ * @param cvBucketName  isolated private bucket for applicant CV documents (never exposed publicly).
  */
 @ConfigurationProperties(prefix = "storage.s3")
 public record StorageProperties(
@@ -23,8 +25,45 @@ public record StorageProperties(
         String secretKey,
         @DefaultValue("true") boolean pathStyleAccess,
         @DefaultValue("false") boolean autoCreateBucket,
-        String publicBaseUrl
+        String publicBaseUrl,
+        @DefaultValue("nexus-private-cvs") String cvBucketName
 ) {
+
+    @ConstructorBinding
+    public StorageProperties {
+    }
+
+    /**
+     * Backward-compatible 8-argument constructor preserving existing callers.
+     */
+    public StorageProperties(
+            String bucketName,
+            String region,
+            String endpoint,
+            String accessKey,
+            String secretKey,
+            boolean pathStyleAccess,
+            boolean autoCreateBucket,
+            String publicBaseUrl
+    ) {
+        this(
+                bucketName,
+                region,
+                endpoint,
+                accessKey,
+                secretKey,
+                pathStyleAccess,
+                autoCreateBucket,
+                publicBaseUrl,
+                "nexus-private-cvs"
+        );
+    }
+
+    public String effectiveCvBucketName() {
+        return (cvBucketName != null && !cvBucketName.isBlank())
+                ? cvBucketName.trim()
+                : "nexus-private-cvs";
+    }
 
     public boolean hasEndpoint() {
         return endpoint != null && !endpoint.isBlank();

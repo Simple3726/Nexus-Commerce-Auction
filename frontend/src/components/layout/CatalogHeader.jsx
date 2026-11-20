@@ -1,6 +1,12 @@
 import { setWorkspaceMode, ROLES, isGenericDisplayName } from '../../utils/auth';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
+import {
+  getUserProfile,
+  getStoredAuthUser,
+  getDefaultAvatar,
+  getValidAvatar,
+  invalidateUserProfileCache,
+} from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
 import { getCartCount, getCartProductCount, loadCartFromServer } from '../../utils/cart';
@@ -453,6 +459,11 @@ export const CatalogHeader = ({
 
   useEffect(() => {
     const handleUserUpdate = (e) => {
+      if (e && 'detail' in e && e.detail === null) {
+        setSyncedUser(null);
+        dispatch(setUserProfile(null));
+        return;
+      }
       const detail = e?.detail;
       if (detail) {
         setSyncedUser((prev) => {
@@ -512,7 +523,10 @@ export const CatalogHeader = ({
       }
     };
 
+    let isMounted = true;
+
     window.addEventListener('nexus_user_updated', handleUserUpdate);
+    window.addEventListener('nexus_auth_changed', handleUserUpdate);
     window.addEventListener('nexus_cart_updated', handleCartUpdate);
     window.addEventListener('storage', handleCartUpdate);
     document.addEventListener('mousedown', handleClickOutside);
@@ -529,6 +543,7 @@ export const CatalogHeader = ({
       if (!isCartAlreadyFresh) {
         loadCartFromServer()
           .then((cartItems) => {
+            if (!isMounted || !getAccessToken()) return;
             if (Array.isArray(cartItems)) {
               setLiveCartCount(getCartProductCount(cartItems));
               dispatch(syncCartFromStorage(cartItems));
@@ -550,9 +565,11 @@ export const CatalogHeader = ({
       if (!isProfileAlreadyFresh || hasGenericName) {
         getUserProfile(hasGenericName)
           .then((res) => {
+            if (!isMounted || !getAccessToken()) return;
             if (res?.success && res.data) {
               dispatch(setUserProfile(res.data));
               setSyncedUser((prev) => {
+              if (!isMounted || !getAccessToken()) return null;
               const fallback = getStoredUser(null) || {};
               const effectiveRole = (
                 (res.data.role && res.data.role !== 'BUYER' ? res.data.role : null) ||
@@ -590,7 +607,7 @@ export const CatalogHeader = ({
               };
 
               // Persist clean profile to storage so subsequent page reloads show the account name instantly
-              if (typeof window !== 'undefined') {
+              if (typeof window !== 'undefined' && isMounted && getAccessToken()) {
                 try {
                   window.sessionStorage?.setItem('nexus_user', JSON.stringify(nextUser));
                   window.localStorage?.setItem('nexus_user', JSON.stringify(nextUser));
@@ -610,7 +627,9 @@ export const CatalogHeader = ({
     }
 
     return () => {
+      isMounted = false;
       window.removeEventListener('nexus_user_updated', handleUserUpdate);
+      window.removeEventListener('nexus_auth_changed', handleUserUpdate);
       window.removeEventListener('nexus_cart_updated', handleCartUpdate);
       window.removeEventListener('storage', handleCartUpdate);
       document.removeEventListener('mousedown', handleClickOutside);
@@ -638,6 +657,16 @@ export const CatalogHeader = ({
     }
   };
 
+  const handleNavigateSignUp = (e) => {
+    e.preventDefault();
+    if (window.nexusNavigate) {
+      window.nexusNavigate('/signup');
+    } else {
+      window.history.pushState({}, '', '/signup');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
   const handleNavigateProfile = (e) => {
     e?.preventDefault();
     if (window.nexusNavigate) {
@@ -651,15 +680,57 @@ export const CatalogHeader = ({
   const handleLogout = async (e) => {
     e?.preventDefault();
     setIsDropdownOpen(false);
-    try {
-      await authApi.logout();
-    } catch {
-      clearAuthCookies();
+    let capturedRefreshToken = null;
+    if (typeof window !== 'undefined') {
+      try {
+        capturedRefreshToken =
+          window.sessionStorage?.getItem('nexus_refresh_token') ||
+          window.localStorage?.getItem('nexus_refresh_token') ||
+          null;
+      } catch {
+        capturedRefreshToken = null;
+      }
     }
+    const clearAllAuthStorage = () => {
+      clearAuthCookies();
+      invalidateUserProfileCache();
+      dispatch(setUserProfile(null));
+      if (typeof window !== 'undefined') {
+        const authKeys = [
+          'nexus_user',
+          'nexus_user_profile',
+          'nexus_access_token',
+          'nexus_refresh_token',
+          'nexus_workspace_mode',
+        ];
+        authKeys.forEach((key) => {
+          try {
+            window.sessionStorage?.removeItem(key);
+          } catch {
+            // ignore
+          }
+          try {
+            window.localStorage?.removeItem(key);
+          } catch {
+            // ignore
+          }
+        });
+      }
+    };
+
+    clearAllAuthStorage();
     setSyncedUser(null);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }));
+    }
+
+    try {
+      await authApi.logout(capturedRefreshToken);
+    } catch {
+      clearAllAuthStorage();
+    }
+    if (typeof window !== 'undefined') {
       if (window.nexusNavigate) {
         window.nexusNavigate('/login');
       } else {
@@ -1392,15 +1463,25 @@ export const CatalogHeader = ({
               )}
             </div>
           ) : (
-            <a
-              href="/login"
-              onClick={handleNavigateLogin}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full border border-surface-container-high hover:border-primary text-on-surface hover:text-primary font-semibold text-xs sm:text-sm transition-all duration-150 bg-surface-container-low hover:bg-surface-container-lowest cursor-pointer shadow-2xs"
-              title="Đăng nhập NEXUS"
-            >
-              <span className="material-symbols-outlined text-[1.125rem]">person</span>
-              <span>Đăng Nhập</span>
-            </a>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href="/login"
+                onClick={handleNavigateLogin}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-surface-container-high hover:border-primary text-on-surface hover:text-primary font-semibold text-xs sm:text-sm transition-all duration-150 bg-surface-container-low hover:bg-surface-container-lowest cursor-pointer shadow-2xs whitespace-nowrap"
+                title="Đăng nhập NEXUS"
+              >
+                <span className="material-symbols-outlined text-[1.125rem]" aria-hidden="true">person</span>
+                <span>Đăng Nhập</span>
+              </a>
+              <a
+                href="/signup"
+                onClick={handleNavigateSignUp}
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-container text-on-primary font-semibold text-xs sm:text-sm transition-all duration-150 cursor-pointer shadow-xs whitespace-nowrap"
+                title="Đăng ký tài khoản NEXUS"
+              >
+                <span>Đăng Ký</span>
+              </a>
+            </div>
           )}
         </div>
       </div>

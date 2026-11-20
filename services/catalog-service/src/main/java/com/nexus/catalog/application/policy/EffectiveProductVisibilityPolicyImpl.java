@@ -10,8 +10,6 @@ import com.nexus.catalog.infrastructure.persistence.ProductHideStateJpaRepositor
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.StoreCategoryGlobalMappingJpaRepository;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -26,8 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class EffectiveProductVisibilityPolicyImpl implements EffectiveProductVisibilityPolicy {
-
-    private static final String ACTIVE_STATUS = "ACTIVE";
 
     private final ProductHideStateJpaRepository hideStateRepository;
     private final ProductCategoryMembershipJpaRepository membershipRepository;
@@ -51,7 +47,7 @@ public class EffectiveProductVisibilityPolicyImpl implements EffectiveProductVis
         for (var membership : membershipRepository.findByIdProductId(product.getId())) {
             CategoryJpaEntity storeCategory = categoryRepository.findById(membership.getId().getCategoryId())
                     .orElse(null);
-            if (!isDirectOwnStoreCategory(storeCategory, product.getSellerId())) {
+            if (!CategoryLineageEligibilitySupport.isDirectOwnStoreCategory(storeCategory, product.getSellerId())) {
                 // Legacy GLOBAL and foreign-STORE links neither grant visibility
                 // nor trigger the own-STORE global-hide veto.
                 continue;
@@ -62,13 +58,14 @@ public class EffectiveProductVisibilityPolicyImpl implements EffectiveProductVis
             // A malformed or missing GLOBAL target must fail closed.  It is
             // treated the same as a GLOBAL Hide veto so another otherwise
             // eligible membership cannot make a corrupted Product public.
-            if (mapping == null || !hasActiveValidLineage(
-                    mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null)) {
+            if (mapping == null || !CategoryLineageEligibilitySupport.hasActiveValidLineage(
+                    categoryRepository, mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null)) {
                 hasGlobalHideVeto = true;
                 continue;
             }
             if (mapping.getStatus() == StoreCategoryGlobalMappingStatus.APPROVED
-                    && hasActiveValidLineage(storeCategory.getId(), CategoryScope.STORE, product.getSellerId())
+                    && CategoryLineageEligibilitySupport.hasActiveValidLineage(
+                            categoryRepository, storeCategory.getId(), CategoryScope.STORE, product.getSellerId())
             ) {
                 hasEligibleOwnStoreMembership = true;
             }
@@ -81,46 +78,6 @@ public class EffectiveProductVisibilityPolicyImpl implements EffectiveProductVis
             return EffectiveProductVisibility.hidden(EffectiveProductVisibilityReason.NO_ELIGIBLE_OWN_STORE_MEMBERSHIP);
         }
         return EffectiveProductVisibility.visible();
-    }
-
-    private boolean isDirectOwnStoreCategory(CategoryJpaEntity category, UUID productSellerId) {
-        return category != null
-                && category.getScope() == CategoryScope.STORE
-                && productSellerId != null
-                && productSellerId.equals(category.getSellerId());
-    }
-
-    private boolean hasActiveValidLineage(UUID categoryId, CategoryScope expectedScope, UUID expectedSellerId) {
-        UUID currentId = categoryId;
-        Integer childLevel = null;
-        Set<UUID> visited = new HashSet<>();
-        int depth = 0;
-
-        while (currentId != null) {
-            if (++depth > CategoryHierarchyPolicy.maxDepth() || !visited.add(currentId)) {
-                return false;
-            }
-            CategoryJpaEntity category = categoryRepository.findById(currentId).orElse(null);
-            if (category == null
-                    || category.getScope() != expectedScope
-                    || !java.util.Objects.equals(category.getSellerId(), expectedSellerId)
-                    || category.getLevel() == null
-                    || category.getLevel() < 1
-                    || category.getLevel() > CategoryHierarchyPolicy.maxDepth()
-                    || category.getDeletedAt() != null
-                    || !ACTIVE_STATUS.equalsIgnoreCase(category.getStatus())) {
-                return false;
-            }
-            if (childLevel != null && category.getLevel() != childLevel - 1) {
-                return false;
-            }
-            if (category.getParentId() == null) {
-                return category.getLevel() == 1;
-            }
-            childLevel = category.getLevel();
-            currentId = category.getParentId();
-        }
-        return false;
     }
 
 }

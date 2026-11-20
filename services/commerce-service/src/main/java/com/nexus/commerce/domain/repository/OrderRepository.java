@@ -3,6 +3,7 @@ package com.nexus.commerce.domain.repository;
 import com.nexus.commerce.domain.model.Order;
 import com.nexus.commerce.domain.model.OrderStatus;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,6 +44,14 @@ public interface OrderRepository {
         return List.of();
     }
 
+    default List<Order> findBySellerId(UUID sellerId, int page, int limit) {
+        return findBySellerId(sellerId);
+    }
+
+    default List<Order> findBySellerIdAndStatus(UUID sellerId, OrderStatus status, int page, int limit) {
+        return findBySellerIdAndStatus(sellerId, status);
+    }
+
     default List<Order> findAllOrders() {
         return List.of();
     }
@@ -51,7 +60,27 @@ public interface OrderRepository {
         return List.of();
     }
 
+    default List<Order> findAllOrders(int page, int limit) {
+        return findAllOrders();
+    }
+
+    default List<Order> findAllOrdersByStatus(OrderStatus status, int page, int limit) {
+        return findAllOrdersByStatus(status);
+    }
+
+    default boolean supportsNativePagination() {
+        return false;
+    }
+
     default List<Order> findRecentOrders(int limit) {
+        return List.of();
+    }
+
+    default List<Order> findExpiredPendingCartOrders(Instant now, int limit) {
+        return List.of();
+    }
+
+    default List<Order> findLegacyExpiredPendingCartOrders(Instant createdBefore, int limit) {
         return List.of();
     }
 }

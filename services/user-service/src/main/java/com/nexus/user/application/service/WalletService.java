@@ -24,6 +24,12 @@ public interface WalletService {
 
     PayoutResponse requestWithdrawal(UUID userId, WithdrawRequest request);
 
+    WithdrawOtpInitiateResponse requestWithdrawalOtp(UUID userId, WithdrawRequest request);
+
+    WithdrawOtpInitiateResponse resendWithdrawalOtp(UUID userId, String walletType);
+
+    PayoutResponse verifyWithdrawalOtp(UUID userId, VerifyWithdrawOtpRequest request);
+
     Page<PayoutResponse> getMyPayoutRequests(UUID userId, Pageable pageable);
 
     WalletEscrowResponse processEscrowOperation(WalletEscrowRequest request);

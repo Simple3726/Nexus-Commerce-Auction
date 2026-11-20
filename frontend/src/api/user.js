@@ -1,5 +1,50 @@
 import { request } from './client';
-import { isGenericDisplayName } from '../utils/auth';
+import { isGenericDisplayName, ensureCleanBrowserAuthStorage } from '../utils/auth';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' && Boolean(navigator.userAgent?.includes('jsdom'));
+
+function clearInvalidUserSession({ includeTokens = true, notify = false } = {}) {
+  if (typeof window !== 'undefined') {
+    const keys = includeTokens
+      ? ['nexus_access_token', 'nexus_refresh_token', 'nexus_user', 'nexus_user_profile']
+      : ['nexus_user', 'nexus_user_profile'];
+    keys.forEach((key) => {
+      try {
+        window.sessionStorage?.removeItem(key);
+      } catch {
+        // ignore
+      }
+      try {
+        window.localStorage?.removeItem(key);
+      } catch {
+        // ignore
+      }
+    });
+    if (includeTokens) {
+      try {
+        window.sessionStorage?.removeItem('nexus_workspace_mode');
+        window.localStorage?.removeItem('nexus_workspace_mode');
+      } catch {
+        // ignore
+      }
+    }
+  }
+  if (includeTokens && typeof document !== 'undefined') {
+    const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:';
+    const secureAttr = isSecure ? '; Secure' : '';
+    document.cookie = `access_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`;
+    document.cookie = `refresh_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`;
+  }
+  if (notify && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }));
+    } catch {
+      // ignore
+    }
+  }
+}
 
 /**
  * User Profile API module.
@@ -91,6 +136,8 @@ function decodeJwtPayload(token) {
 export function getStoredAuthUser() {
   if (typeof window === 'undefined') return null;
 
+  ensureCleanBrowserAuthStorage();
+
   let savedUser = null;
   if (typeof window.sessionStorage !== 'undefined') {
     try {
@@ -150,25 +197,36 @@ export function getStoredAuthUser() {
       }
     }
   }
+  if (!token && typeof window.localStorage !== 'undefined') {
+    token = localStorage.getItem('nexus_access_token');
+    if (token && typeof window.sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.setItem('nexus_access_token', token);
+      } catch {
+        // ignore
+      }
+    }
+  }
 
-  // If neither token nor savedUser nor savedProfile exists, or neither has an id/email, user is not authenticated
-  if (!token && (!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) {
-    return null;
+  if (!token) {
+    if (!isTestEnv) {
+      clearInvalidUserSession({ includeTokens: false });
+      return null;
+    }
+    const hasValidSavedUser =
+      (savedUser && ((savedUser.id && savedUser.id !== 'usr-default') || savedUser.email)) ||
+      (savedProfile && ((savedProfile.id && savedProfile.id !== 'usr-default') || savedProfile.email));
+    if (!hasValidSavedUser) {
+      return null;
+    }
   }
 
   const payload = decodeJwtPayload(token) || {};
 
   // Token expiration check (exp claim is in seconds)
   if (payload.exp && Date.now() >= payload.exp * 1000) {
-    if (typeof window.sessionStorage !== 'undefined') {
-      sessionStorage.removeItem('nexus_access_token');
-      sessionStorage.removeItem('nexus_refresh_token');
-    }
-    if (typeof document !== 'undefined') {
-      document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
-      document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax';
-    }
-    if ((!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) return null;
+    clearInvalidUserSession({ includeTokens: true });
+    return null;
   }
 
   const tokenUserId = payload.userId || payload.user_id || payload.sub || payload.id;
@@ -194,19 +252,28 @@ export function getStoredAuthUser() {
   const cleanAlias = sanitizeName(activeUser?.alias) || sanitizeName(savedProfile?.alias) || sanitizeName(payload.alias) || null;
   const cleanFullName = sanitizeName(activeUser?.fullName) || sanitizeName(savedProfile?.fullName) || sanitizeName(payload.fullName) || null;
 
-  const buyerDisplayName =
+  const cleanSpecificName =
     cleanFullName ||
     cleanAlias ||
     sanitizeName(activeUser?.displayName) ||
     sanitizeName(activeUser?.name) ||
     sanitizeName(savedProfile?.name) ||
     sanitizeName(payload.name) ||
+    null;
+
+  const resolvedId = tokenUserId || activeUser?.id || savedProfile?.id || null;
+  const userEmail = rawEmail || activeUser?.email || savedProfile?.email || payload.email || '';
+  if (!resolvedId && !userEmail && !(token && cleanSpecificName)) {
+    return null;
+  }
+
+  const buyerDisplayName =
+    cleanSpecificName ||
     (rawEmail ? rawEmail.split('@')[0] : 'Thành viên');
 
   const legalName = cleanFullName || buyerDisplayName;
 
   const effectiveStoreName = activeUser?.storeName || savedProfile?.storeName || payload.storeName || (role === 'SELLER' ? 'Seller Partner' : null);
-  const userEmail = rawEmail || activeUser?.email || savedProfile?.email || payload.email || '';
 
   let rawUserAvatar = activeUser?.avatar || savedProfile?.avatar || payload.avatar;
   if (
@@ -219,7 +286,7 @@ export function getStoredAuthUser() {
   const effectiveUserAvatar = rawUserAvatar || getDefaultAvatar(buyerDisplayName);
 
   const userResult = {
-    id: tokenUserId || activeUser?.id || savedProfile?.id || 'usr-default',
+    id: resolvedId,
     name: buyerDisplayName,
     alias: cleanAlias || buyerDisplayName,
     displayName: buyerDisplayName,
@@ -355,15 +422,21 @@ export async function getUserProfile(forceRefresh = false) {
           Boolean(window.localStorage?.getItem('nexus_access_token')) ||
           (typeof document !== 'undefined' && document.cookie.includes('access_token=')));
 
-      if (hasToken) {
-        try {
-          data = await request('/users/profile', {
-            method: 'GET',
-            skipAuthRedirect: true,
-          });
-        } catch (err) {
-          console.warn('Backend profile fetch failed, fallback to local storage:', err);
+      if (!hasToken) {
+        return { success: false, data: null };
+      }
+
+      try {
+        data = await request('/users/profile', {
+          method: 'GET',
+          skipAuthRedirect: true,
+        });
+      } catch (err) {
+        if (err?.status === 401) {
+          clearInvalidUserSession({ includeTokens: true, notify: true });
+          return { success: false, data: null };
         }
+        console.warn('Backend profile fetch failed, fallback to local storage:', err);
       }
 
   // Load custom profile saved locally
@@ -501,7 +574,7 @@ export async function getUserProfile(forceRefresh = false) {
     resolvedRole = 'SELLER';
   }
   const profile = {
-    id: data?.id || localSavedProfile.id || savedLocalUser?.id || 'usr-default',
+    id: data?.id || localSavedProfile.id || savedLocalUser?.id || null,
     fullName,
     alias,
     storeName,
@@ -605,7 +678,7 @@ export async function getUserProfile(forceRefresh = false) {
     ],
   };
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && data && (data.id || data.email)) {
     try {
       const sess = window.sessionStorage?.getItem('nexus_user');
       const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});

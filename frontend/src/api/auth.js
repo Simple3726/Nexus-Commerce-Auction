@@ -107,21 +107,31 @@ export function clearAuthCookies() {
     }
 
     if (window.localStorage) {
+      const clearLocalAuthKeys = () => {
+        window.localStorage.removeItem('nexus_user')
+        window.localStorage.removeItem('nexus_workspace_mode')
+        window.localStorage.removeItem('nexus_user_profile')
+        window.localStorage.removeItem('nexus_access_token')
+        window.localStorage.removeItem('nexus_refresh_token')
+      }
       try {
         const local = window.localStorage.getItem('nexus_user')
-        if (local) {
+        if (!local) {
+          clearLocalAuthKeys()
+        } else {
           const parsed = JSON.parse(local)
-          if (!parsed.id || !currentTabUserId || parsed.id === currentTabUserId) {
-            window.localStorage.removeItem('nexus_user')
-            window.localStorage.removeItem('nexus_workspace_mode')
-            window.localStorage.removeItem('nexus_user_profile')
-            window.localStorage.removeItem('nexus_access_token')
-            window.localStorage.removeItem('nexus_refresh_token')
+          if (
+            !parsed.id ||
+            parsed.id === 'usr-default' ||
+            !currentTabUserId ||
+            currentTabUserId === 'usr-default' ||
+            parsed.id === currentTabUserId
+          ) {
+            clearLocalAuthKeys()
           }
         }
       } catch {
-        window.localStorage.removeItem('nexus_user')
-        window.localStorage.removeItem('nexus_user_profile')
+        clearLocalAuthKeys()
       }
     }
   }
@@ -232,12 +242,18 @@ export const authApi = {
     }).finally(() => {
       clearAuthCookies()
       if (typeof window !== 'undefined') {
+        const authKeys = [
+          'nexus_user',
+          'nexus_user_profile',
+          'nexus_access_token',
+          'nexus_refresh_token',
+          'nexus_workspace_mode',
+        ]
         try {
-          window.sessionStorage?.removeItem('nexus_user')
-          window.sessionStorage?.removeItem('nexus_access_token')
-          window.sessionStorage?.removeItem('nexus_refresh_token')
-          window.localStorage?.removeItem('nexus_access_token')
-          window.localStorage?.removeItem('nexus_refresh_token')
+          authKeys.forEach((key) => {
+            window.sessionStorage?.removeItem(key)
+            window.localStorage?.removeItem(key)
+          })
           window.dispatchEvent(new CustomEvent('nexus_cart_updated', { detail: [] }))
         } catch {
           // ignore

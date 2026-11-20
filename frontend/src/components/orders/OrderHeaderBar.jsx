@@ -96,8 +96,8 @@ export const OrderHeaderBar = ({ order = {} }) => {
                 variant="outline"
                 className="gap-1 px-2.5 py-1 text-xs font-bold bg-amber-50 text-amber-900 border-amber-300"
               >
-                <span className="material-symbols-outlined text-[14px]">lock</span>
-                <span>Trọng tài Admin</span>
+                <span className="material-symbols-outlined text-[14px]">support_agent</span>
+                <span>CSKH NEXUS</span>
               </Badge>
             )}
           </div>

@@ -50,6 +50,9 @@ public class AuctionOrderEventHandlerService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OrderStatusEventPublisher orderStatusEventPublisher;
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
 
@@ -264,6 +267,10 @@ public class AuctionOrderEventHandlerService {
                     .note(reason)
                     .build();
             orderStatusHistoryRepository.save(history);
+
+            if (orderStatusEventPublisher != null) {
+                orderStatusEventPublisher.publish(saved, OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, "SYSTEM", reason);
+            }
 
             log.info("Cancelled PENDING_PAYMENT auction order [{}] for auction [{}] due to [{}]",
                     saved.getOrderId(), auctionId, eventType);

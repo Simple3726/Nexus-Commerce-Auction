@@ -53,6 +53,9 @@ public class ShipmentApplicationService {
     private PaymentRepository paymentRepository;
 
     @Autowired(required = false)
+    private OrderStatusEventPublisher orderStatusEventPublisher;
+
+    @Autowired(required = false)
     private OrderApplicationService orderApplicationService;
 
     public void setOrderApplicationService(OrderApplicationService orderApplicationService) {
@@ -153,14 +156,15 @@ public class ShipmentApplicationService {
 
         Map<String, Object> shipment = fulfillmentClientPort.createShipment(payload);
         String trackingNumber = shipment.get("trackingNumber") != null ? shipment.get("trackingNumber").toString() : null;
-        if (trackingNumber != null && !trackingNumber.isBlank()) {
-            Order fresh = orderRepository.findById(order.getOrderId()).orElse(order);
-            fresh.setTrackingNumber(trackingNumber);
-            fresh.setCarrierCode("GHN");
-            orderRepository.save(fresh);
-        }
-        // fulfillment also notifies via callback; re-apply on a fresh entity so the UI is correct immediately (idempotent, forward-only)
-        applyShipmentCallback(order.getOrderId(), OrderStatus.PROCESSING.name(), "GHN waybill " + shipment.get("trackingNumber"));
+        String carrierCode = shipment.get("carrierCode") != null ? shipment.get("carrierCode").toString() : "GHN";
+        // fulfillment also notifies via callback; re-apply on a fresh entity with trackingNumber so DB + WS event always have it
+        applyShipmentCallback(
+                order.getOrderId(),
+                OrderStatus.PROCESSING.name(),
+                trackingNumber,
+                carrierCode,
+                "GHN waybill " + trackingNumber
+        );
         return shipment;
     }
 
@@ -204,6 +208,11 @@ public class ShipmentApplicationService {
 
     @Transactional
     public void applyShipmentCallback(UUID orderId, String orderStatus, String note) {
+        applyShipmentCallback(orderId, orderStatus, null, null, note);
+    }
+
+    @Transactional
+    public void applyShipmentCallback(UUID orderId, String orderStatus, String trackingNumber, String carrierCode, String note) {
         if (orderStatus == null || orderStatus.isBlank()) {
             return; // shipment-only event (failed delivery, returning, ...) -> no order status change
         }
@@ -215,15 +224,35 @@ public class ShipmentApplicationService {
         }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderId));
-        applyProgress(order, target, note, SYSTEM_USER);
+        boolean trackingUpdated = false;
+        if (trackingNumber != null && !trackingNumber.isBlank()) {
+            String trimmedTracking = trackingNumber.trim();
+            if (!trimmedTracking.equals(order.getTrackingNumber())) {
+                order.setTrackingNumber(trimmedTracking);
+                trackingUpdated = true;
+            }
+            if (carrierCode != null && !carrierCode.isBlank()) {
+                order.setCarrierCode(carrierCode.trim());
+            } else if (order.getCarrierCode() == null || order.getCarrierCode().isBlank()) {
+                order.setCarrierCode("GHN");
+            }
+        }
+        boolean transitioned = applyProgress(order, target, note, SYSTEM_USER);
+        if (!transitioned && trackingUpdated) {
+            order.setUpdatedAt(Instant.now());
+            Order saved = orderRepository.save(order);
+            if (orderStatusEventPublisher != null) {
+                orderStatusEventPublisher.publish(saved, saved.getStatus(), saved.getStatus(), "CARRIER", note, true);
+            }
+        }
     }
 
     /** Moves the order forward only; never touches cancelled / refunded / pending-payment orders. */
-    private void applyProgress(Order order, OrderStatus target, String note, UUID changedBy) {
+    private boolean applyProgress(Order order, OrderStatus target, String note, UUID changedBy) {
         if (order.isStatusLockedByAdmin()) {
             log.info("Order {} status is locked by admin (currently {}). Skipping automatic status change to {}.",
                     order.getOrderId(), order.getStatus(), target);
-            return;
+            return false;
         }
         Integer cur = RANK.get(order.getStatus());
         Integer next = RANK.get(target);
@@ -234,7 +263,7 @@ public class ShipmentApplicationService {
                         && isCodOrder(order);
         if (!allowCodPendingToProcessing && (cur == null || next == null || next <= cur)) {
             log.debug("Ignoring shipment progress {} -> {} for order {}", order.getStatus(), target, order.getOrderId());
-            return;
+            return false;
         }
         OrderStatus old = order.getStatus();
         order.setStatus(target);
@@ -254,6 +283,10 @@ public class ShipmentApplicationService {
                 .note(note)
                 .build());
 
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(saved, old, target, "CARRIER", note);
+        }
+
         if (target == OrderStatus.DELIVERED && old != OrderStatus.DELIVERED && orderApplicationService != null) {
             try {
                 orderApplicationService.disburseOrderToSeller(saved);
@@ -261,6 +294,7 @@ public class ShipmentApplicationService {
                 log.warn("Failed to automatically disburse funds to seller for delivered order {}: {}", saved.getOrderId(), ex.getMessage());
             }
         }
+        return true;
     }
 
     // ------------------------------------------------------------ helpers

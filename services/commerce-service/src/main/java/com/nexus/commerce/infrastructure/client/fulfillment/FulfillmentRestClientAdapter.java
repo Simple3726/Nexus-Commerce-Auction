@@ -35,6 +35,9 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
     @Value("${nexus.internal.token:nexus-internal-secret-token}")
     private String internalToken;
 
+    @Value("${nexus.payment.inventory-reservation-ttl-minutes:16}")
+    private int reservationTtlMinutes = 16;
+
     @Override
     public InventoryReservationResult reserveInventory(UUID checkoutId, UUID orderId, List<CheckoutItem> items, String idempotencyKey) {
         log.info("Requesting inventory reservation from fulfillment-service for checkout {} idempotencyKey {}",
@@ -49,11 +52,12 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
                     .toList()
                     : List.of();
 
+            int ttl = reservationTtlMinutes > 0 ? reservationTtlMinutes : 16;
             Map<String, Object> requestBody = Map.of(
                     "referenceType", "CHECKOUT",
                     "referenceId", checkoutId,
                     "idempotencyKey", idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString(),
-                    "ttlMinutes", 15,
+                    "ttlMinutes", ttl,
                     "items", itemPayloads
             );
 

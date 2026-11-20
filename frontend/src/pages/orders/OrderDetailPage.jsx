@@ -8,6 +8,7 @@ import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSum
 import { OrderInvoiceCard } from '../../components/orders/OrderInvoiceCard';
 import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
 import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
+import { PaymentCountdownBadge } from '../../components/orders/PaymentCountdownBadge';
 import {
   fetchOrderDetail,
   cancelOrder,
@@ -15,7 +16,9 @@ import {
   canBuyerCancelOrder,
   canBuyerRequestRefund,
   canBuyerReviewOrder,
+  ORDER_STATUS_META,
 } from '../../api/orders';
+import { useOrderRealtimeSync } from '../../hooks/useOrderRealtimeSync';
 import { initiatePayment } from '../../api/payments';
 import { getWalletByType } from '../../api/wallet';
 import { addToCart } from '../../utils/cart';
@@ -61,6 +64,7 @@ export const OrderDetailPage = ({ orderId }) => {
   const [isPayingWithWallet, setIsPayingWithWallet] = useState(false);
   const [buyerWallet, setBuyerWallet] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [isPaymentExpired, setIsPaymentExpired] = useState(false);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -126,6 +130,41 @@ export const OrderDetailPage = ({ orderId }) => {
     };
   }, [orderId, dispatch, reduxStore]);
 
+  const handleRealtimeOrderEvent = useCallback(
+    (event) => {
+      const nextStatus = String(event?.newStatus || '').toUpperCase();
+      if (!nextStatus) return;
+      const meta = ORDER_STATUS_META[nextStatus];
+      setOrderState((prev) => {
+        if (!prev.order) return prev;
+        return {
+          ...prev,
+          order: {
+            ...prev.order,
+            status: nextStatus,
+            statusLabel: event.statusLabel || meta?.label || prev.order.statusLabel,
+            statusTone: meta?.tone || prev.order.statusTone,
+            trackingNumber: event.trackingNumber ?? prev.order.trackingNumber,
+            statusLockedByAdmin:
+              typeof event.statusLockedByAdmin === 'boolean'
+                ? event.statusLockedByAdmin
+                : prev.order.statusLockedByAdmin,
+            updatedAt: event.changedAt || prev.order.updatedAt,
+          },
+        };
+      });
+      reloadDetail();
+    },
+    [reloadDetail]
+  );
+
+  useOrderRealtimeSync({
+    orderId: orderState.order?.id || orderId,
+    enabled: Boolean(orderId),
+    onOrderEvent: handleRealtimeOrderEvent,
+    onSyncFallback: reloadDetail,
+  });
+
   const { order, loading, error } = orderState;
 
   const handleReorder = () => {
@@ -170,6 +209,10 @@ export const OrderDetailPage = ({ orderId }) => {
       setIsSubmittingCancel(false);
     }
   };
+
+  const handlePaymentExpired = useCallback(() => {
+    setIsPaymentExpired(true);
+  }, []);
 
   const canCancel =
     order?.canCancel ?? canBuyerCancelOrder(order?.status, order?.statusLockedByAdmin);
@@ -379,6 +422,15 @@ export const OrderDetailPage = ({ orderId }) => {
             )}
 
             {/* 1. Top-Left Quick Fulfillment Actions (Borderless) */}
+            {order?.status === 'PENDING_PAYMENT' && order?.paymentDeadlineAt && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <PaymentCountdownBadge
+                  deadlineAt={order.paymentDeadlineAt}
+                  onExpired={handlePaymentExpired}
+                />
+              </div>
+            )}
+
             <div className="flex items-center justify-start gap-2.5 flex-wrap">
               {/* Thanh toán ngay khi chờ thanh toán */}
               {canPayNow && (
@@ -388,6 +440,7 @@ export const OrderDetailPage = ({ orderId }) => {
                     variant="brand"
                     size="sm"
                     disabled={
+                      isPaymentExpired ||
                       isPayingWithWallet ||
                       isInitiatingPayment ||
                       (walletAvailable !== null && !hasEnoughWallet)
@@ -406,19 +459,21 @@ export const OrderDetailPage = ({ orderId }) => {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={isInitiatingPayment || isPayingWithWallet}
+                    disabled={isPaymentExpired || isInitiatingPayment || isPayingWithWallet}
                     onClick={handlePayNow}
                     className="gap-1.5 font-bold border-[#E46E2E]/40 text-[#E46E2E] hover:bg-amber-50 cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px]">
-                      {isInitiatingPayment ? 'progress_activity' : 'credit_card'}
+                      {isInitiatingPayment ? 'progress_activity' : isPaymentExpired ? 'timer_off' : 'credit_card'}
                     </span>
                     <span>
                       {isInitiatingPayment
                         ? 'Đang kết nối VNPAY...'
-                        : isAuctionOrder || auctionDepositAmount > 0
-                          ? 'Thanh toán qua VNPAY'
-                          : 'Thanh toán ngay'}
+                        : isPaymentExpired
+                          ? 'Hết hạn thanh toán'
+                          : isAuctionOrder || auctionDepositAmount > 0
+                            ? 'Thanh toán qua VNPAY'
+                            : 'Thanh toán ngay'}
                     </span>
                   </Button>
                 </>
@@ -535,21 +590,21 @@ export const OrderDetailPage = ({ orderId }) => {
             {order.statusLockedByAdmin && (
               <Card className="p-4 sm:p-5 border-amber-300 bg-amber-50/80 rounded-2xl flex items-start gap-3.5 shadow-2xs">
                 <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 border border-amber-200">
-                  <span className="material-symbols-outlined text-[22px]">gavel</span>
+                  <span className="material-symbols-outlined text-[22px]">support_agent</span>
                 </div>
                 <div className="space-y-1 text-xs">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm font-bold text-amber-950">
-                      Đơn hàng đang được bảo chứng bởi Trọng tài Admin NEXUS
+                      Đơn hàng đang được hỗ trợ bởi Bộ phận CSKH NEXUS
                     </h3>
                     <Badge variant="warning" className="text-[10px] font-bold">
-                      Khóa đồng bộ tự động
+                      Cập nhật thủ công
                     </Badge>
                   </div>
                   <p className="text-amber-900/90 leading-relaxed">
                     {latestAdminNote
-                      ? `Phán quyết / Ghi chú từ Trọng tài Admin: "${latestAdminNote}"`
-                      : 'Trạng thái đơn hàng này đã được bộ phận Trọng tài NEXUS xác minh và khóa bảo vệ để đảm bảo quyền lợi ký quỹ của người mua.'}
+                      ? `Ghi chú từ Bộ phận Hỗ trợ: "${latestAdminNote}"`
+                      : 'Trạng thái đơn hàng này đã được Bộ phận Hỗ trợ NEXUS kiểm tra và xác nhận để đảm bảo quyền lợi cho bạn.'}
                   </p>
                 </div>
               </Card>

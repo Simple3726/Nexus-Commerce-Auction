@@ -446,4 +446,78 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
     fireEvent.click(oosVariantBtn);
     expect(screen.getByText('Chỉ còn 1 sản phẩm trong kho')).toBeInTheDocument();
   });
+
+  it('prefers in-stock variant by default when first variant has 0 stock, and avoids placeholder NX- SKU lookup', async () => {
+    productsApi.getFulfillmentInventory.mockResolvedValue({
+      quantity_available: 1,
+      warehouse: 'WH_MAIN',
+      status: 'IN_STOCK',
+    });
+
+    const multiVariantProduct = {
+      id: '30000001-0000-4000-8000-000000000001',
+      name: 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm',
+      sku: 'NX-30000001',
+      display_price: 4850000,
+      variants: [
+        {
+          id: 'var-v1-oos',
+          sku: 'SKU-30000001-V1',
+          variantName: 'Tiêu chuẩn',
+          price: 4850000,
+          status: 'ACTIVE',
+          initialStock: 0,
+          attributes: [{ name: 'Phiên bản', value: 'Tiêu chuẩn' }],
+        },
+        {
+          id: 'var-v2-instock',
+          sku: 'SKU-30000001-V2',
+          variantName: 'Nâng cấp',
+          price: 5250000,
+          status: 'ACTIVE',
+          initialStock: 1,
+          attributes: [{ name: 'Phiên bản', value: 'Nâng cấp' }],
+        },
+      ],
+    };
+
+    const onStockStatusChange = vi.fn();
+    render(
+      <ProductConfigPanel
+        product={multiVariantProduct}
+        onStockStatusChange={onStockStatusChange}
+      />
+    );
+
+    await waitFor(() => {
+      expect(productsApi.getFulfillmentInventory).toHaveBeenCalledWith('var-v2-instock');
+    });
+    expect(screen.getByRole('button', { name: /Thêm vào giỏ hàng/i })).not.toBeDisabled();
+    expect(onStockStatusChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('uses product.id instead of generated NX-xxxxxxxx placeholder sku when querying fulfillment inventory', async () => {
+    productsApi.getFulfillmentInventory.mockResolvedValue({
+      quantity_available: 12,
+      warehouse: 'WH_MAIN',
+      status: 'IN_STOCK',
+    });
+
+    render(
+      <ProductConfigPanel
+        product={{
+          id: '30000001-0000-4000-8000-000000000003',
+          name: 'Chuột Logitech G Pro X Superlight 2',
+          sku: 'NX-30000001',
+          display_price: 3690000,
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(productsApi.getFulfillmentInventory).toHaveBeenCalledWith(
+        '30000001-0000-4000-8000-000000000003'
+      );
+    });
+  });
 });

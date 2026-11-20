@@ -1755,6 +1755,8 @@ export function normalizeProductCardItem(item) {
     total_stock:
       item.total_stock ??
       item.totalStock ??
+      item.availability?.total_stock ??
+      item.availability?.totalStock ??
       item.stock ??
       item.quantity ??
       (Array.isArray(item.variants) && item.variants.length > 0

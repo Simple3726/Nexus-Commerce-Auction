@@ -2,8 +2,9 @@ import { Suspense, lazy, useState, useEffect, useMemo, useCallback } from 'react
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { OrderCard } from '../../components/orders/history/OrderCard';
-import { fetchOrders, cancelOrder, ORDER_STATUS_TABS } from '../../api/orders';
+import { fetchOrders, cancelOrder, ORDER_STATUS_TABS, ORDER_STATUS_META } from '../../api/orders';
 import { getMyBids } from '../../api/auction';
+import { useOrderRealtimeSync } from '../../hooks/useOrderRealtimeSync';
 import {
   useDispatch,
   useStore,
@@ -115,6 +116,47 @@ export const OrdersBidsHistoryPage = () => {
       setLoading(false);
     }
   }, [activeTab, dispatch]);
+
+  const handleRealtimeOrderEvent = useCallback(
+    (event) => {
+      const targetId = event?.orderId ? String(event.orderId) : null;
+      const nextStatus = String(event?.newStatus || '').toUpperCase();
+      if (!targetId || !nextStatus) return;
+      const meta = ORDER_STATUS_META[nextStatus];
+      let matched = false;
+      setOrders((prev) =>
+        prev.map((o) => {
+          const oid = o?.id || o?.orderId;
+          if (oid && String(oid) === targetId) {
+            matched = true;
+            return {
+              ...o,
+              status: nextStatus,
+              statusLabel: event.statusLabel || meta?.label || o.statusLabel,
+              statusTone: meta?.tone || o.statusTone,
+              trackingNumber: event.trackingNumber ?? o.trackingNumber,
+              statusLockedByAdmin:
+                typeof event.statusLockedByAdmin === 'boolean'
+                  ? event.statusLockedByAdmin
+                  : o.statusLockedByAdmin,
+              updatedAt: event.changedAt || o.updatedAt,
+            };
+          }
+          return o;
+        })
+      );
+      if (!matched) {
+        reloadOrders();
+      }
+    },
+    [reloadOrders]
+  );
+
+  useOrderRealtimeSync({
+    enabled: viewMode === 'ORDERS',
+    onOrderEvent: handleRealtimeOrderEvent,
+    onSyncFallback: reloadOrders,
+  });
 
   useEffect(() => {
     let active = true;

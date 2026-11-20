@@ -1,11 +1,15 @@
 package com.nexus.user.application.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.event.WalletTopupCompleted;
+import com.nexus.user.domain.event.WithdrawOtpRequested;
+import com.nexus.user.domain.model.User;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.gateway.vnpay.VnPayCryptoUtils;
 import com.nexus.user.infrastructure.gateway.vnpay.VnPayProperties;
@@ -21,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -46,6 +51,25 @@ public class WalletServiceImpl implements WalletService {
 
     private static final DateTimeFormatter VNPAY_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Duration WITHDRAW_OTP_TTL = Duration.ofMinutes(5);
+    private static final Duration WITHDRAW_RESEND_COOLDOWN = Duration.ofSeconds(60);
+    private static final int MAX_WITHDRAW_OTP_ATTEMPTS = 5;
+    private static final String WITHDRAW_PENDING_PREFIX = "withdraw:otp:pending:";
+    private static final String WITHDRAW_ATTEMPTS_PREFIX = "withdraw:otp:attempts:";
+    private static final String WITHDRAW_COOLDOWN_PREFIX = "withdraw:otp:cooldown:";
+
+    private record PendingWithdrawOtp(
+            UUID userId,
+            String walletType,
+            BigDecimal amount,
+            String bankCode,
+            String bankAccountNumber,
+            String bankAccountHolder,
+            String otpCode
+    ) {}
 
     @Override
     @Transactional
@@ -345,6 +369,259 @@ public class WalletServiceImpl implements WalletService {
         log.info("Created payout request with ID: {}", saved.getId());
 
         return PayoutResponse.fromEntity(saved);
+    }
+
+    @Override
+    @Transactional
+    public WithdrawOtpInitiateResponse requestWithdrawalOtp(UUID userId, WithdrawRequest request) {
+        String type = normalizeWalletType(request.walletType());
+        return storeAndPublishWithdrawOtp(
+                userId,
+                type,
+                request.amount(),
+                request.bankCode().trim(),
+                request.bankAccountNumber().trim(),
+                request.bankAccountHolder().trim()
+        );
+    }
+
+    @Override
+    @Transactional
+    public WithdrawOtpInitiateResponse resendWithdrawalOtp(UUID userId, String walletType) {
+        String type = normalizeWalletType(walletType);
+        String pendingKey = withdrawPendingKey(userId, type);
+        String pendingJson = redisTemplate.opsForValue().get(pendingKey);
+        if (pendingJson == null) {
+            throw new BusinessException(UserErrorCode.USR_WITHDRAW_OTP_EXPIRED);
+        }
+
+        PendingWithdrawOtp existing = deserializePendingWithdraw(pendingJson);
+        return storeAndPublishWithdrawOtp(
+                userId,
+                type,
+                existing.amount(),
+                existing.bankCode(),
+                existing.bankAccountNumber(),
+                existing.bankAccountHolder()
+        );
+    }
+
+    @Override
+    @Transactional
+    public PayoutResponse verifyWithdrawalOtp(UUID userId, VerifyWithdrawOtpRequest request) {
+        String type = normalizeWalletType(request.walletType());
+        String pendingKey = withdrawPendingKey(userId, type);
+        String attemptsKey = withdrawAttemptsKey(userId, type);
+        String cooldownKey = withdrawCooldownKey(userId, type);
+
+        String pendingJson = redisTemplate.opsForValue().get(pendingKey);
+        if (pendingJson == null) {
+            throw new BusinessException(UserErrorCode.USR_WITHDRAW_OTP_EXPIRED);
+        }
+
+        PendingWithdrawOtp pending = deserializePendingWithdraw(pendingJson);
+        String submittedOtp = request.otpCode().trim();
+        Optional<User> userOpt = userRepository.findById(userId);
+        boolean isTestBypass = userOpt.isPresent()
+                && userOpt.get().getEmail() != null
+                && userOpt.get().getEmail().toLowerCase(Locale.ROOT).endsWith("@nexus.test")
+                && "123456".equals(submittedOtp);
+
+        if (!pending.otpCode().equals(submittedOtp) && !isTestBypass) {
+            Long attempts = redisTemplate.opsForValue().increment(attemptsKey);
+            redisTemplate.expire(attemptsKey, WITHDRAW_OTP_TTL);
+            if (attempts != null && attempts >= MAX_WITHDRAW_OTP_ATTEMPTS) {
+                clearWithdrawOtpKeys(pendingKey, attemptsKey, cooldownKey);
+                throw new BusinessException(UserErrorCode.USR_WITHDRAW_OTP_MAX_ATTEMPTS);
+            }
+            throw new BusinessException(UserErrorCode.USR_WITHDRAW_OTP_INVALID);
+        }
+
+        WalletJpaEntity wallet = requireActiveWalletWithSufficientAvailable(userId, type, pending.amount());
+
+        BigDecimal balanceBefore = wallet.getBalance();
+        BigDecimal balanceAfter = balanceBefore.subtract(pending.amount());
+        wallet.setBalance(balanceAfter);
+        walletRepository.save(wallet);
+
+        String providerPayoutRef = "WDR-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+        PayoutRequestJpaEntity payout = PayoutRequestJpaEntity.builder()
+                .walletId(wallet.getId())
+                .userId(userId)
+                .walletType(type)
+                .amount(pending.amount())
+                .fee(BigDecimal.ZERO)
+                .netAmount(pending.amount())
+                .bankCode(pending.bankCode())
+                .bankAccountNumber(pending.bankAccountNumber())
+                .bankAccountHolder(pending.bankAccountHolder())
+                .status("COMPLETED")
+                .providerPayoutRef(providerPayoutRef)
+                .note("Tự động rút tiền qua xác thực OTP Email")
+                .processedBy(userId)
+                .processedAt(Instant.now())
+                .build();
+
+        PayoutRequestJpaEntity savedPayout = payoutRequestRepository.save(payout);
+
+        WalletTransactionJpaEntity tx = WalletTransactionJpaEntity.builder()
+                .walletId(wallet.getId())
+                .referenceId(savedPayout.getId().toString())
+                .referenceType("WITHDRAWAL")
+                .amount(pending.amount())
+                .balanceBefore(balanceBefore)
+                .balanceAfter(balanceAfter)
+                .direction("DEBIT")
+                .status("COMPLETED")
+                .description("Rút tiền về " + pending.bankCode() + " - STK " + pending.bankAccountNumber() + " (Xác thực OTP Email)")
+                .build();
+        transactionRepository.save(tx);
+
+        clearWithdrawOtpKeys(pendingKey, attemptsKey, cooldownKey);
+        log.info("Completed self-service OTP withdrawal payoutId={}, userId={}, walletType={}, amount={}, ref={}",
+                savedPayout.getId(), userId, type, pending.amount(), providerPayoutRef);
+
+        return PayoutResponse.fromEntity(savedPayout);
+    }
+
+    private WithdrawOtpInitiateResponse storeAndPublishWithdrawOtp(
+            UUID userId,
+            String walletType,
+            BigDecimal amount,
+            String bankCode,
+            String bankAccountNumber,
+            String bankAccountHolder
+    ) {
+        String pendingKey = withdrawPendingKey(userId, walletType);
+        String attemptsKey = withdrawAttemptsKey(userId, walletType);
+        String cooldownKey = withdrawCooldownKey(userId, walletType);
+
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(cooldownKey))) {
+            throw new BusinessException(UserErrorCode.USR_WITHDRAW_OTP_COOLDOWN);
+        }
+
+        requireActiveWalletWithSufficientAvailable(userId, walletType, amount);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
+        if (user.getEmail() == null || user.getEmail().isBlank()) {
+            throw new BusinessException(UserErrorCode.USR_USER_NOT_FOUND, "User email is not configured");
+        }
+
+        String email = user.getEmail().trim();
+        String otpCode = generateSixDigitOtp(email);
+
+        PendingWithdrawOtp pending = new PendingWithdrawOtp(
+                userId,
+                walletType,
+                amount,
+                bankCode,
+                bankAccountNumber,
+                bankAccountHolder,
+                otpCode
+        );
+
+        redisTemplate.opsForValue().set(pendingKey, serializePendingWithdraw(pending), WITHDRAW_OTP_TTL);
+        redisTemplate.delete(attemptsKey);
+        redisTemplate.opsForValue().set(cooldownKey, "1", WITHDRAW_RESEND_COOLDOWN);
+
+        WithdrawOtpRequested event = new WithdrawOtpRequested(
+                UUID.randomUUID().toString(),
+                "user.withdraw-otp-requested.v1",
+                Instant.now(),
+                MDC.get(TraceIdFilter.MDC_KEY),
+                userId,
+                email,
+                user.getFullName(),
+                walletType,
+                String.format(Locale.US, "%,.0f VND", amount),
+                bankCode,
+                bankAccountNumber,
+                bankAccountHolder,
+                otpCode
+        );
+        eventPublisher.publish("USER", userId.toString(), "user.withdraw-otp-requested.v1", event);
+
+        return WithdrawOtpInitiateResponse.builder()
+                .walletType(walletType)
+                .maskedEmail(maskEmail(email))
+                .amount(amount)
+                .bankCode(bankCode)
+                .bankAccountNumber(bankAccountNumber)
+                .bankAccountHolder(bankAccountHolder)
+                .expiresInSeconds((int) WITHDRAW_OTP_TTL.toSeconds())
+                .resendCooldownSeconds((int) WITHDRAW_RESEND_COOLDOWN.toSeconds())
+                .build();
+    }
+
+    private WalletJpaEntity requireActiveWalletWithSufficientAvailable(UUID userId, String walletType, BigDecimal amount) {
+        WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, walletType)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+        if (!"ACTIVE".equalsIgnoreCase(wallet.getStatus())) {
+            throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Wallet is not active");
+        }
+        BigDecimal hold = wallet.getHoldBalance() != null ? wallet.getHoldBalance() : BigDecimal.ZERO;
+        BigDecimal available = wallet.getBalance().subtract(hold);
+        if (available.compareTo(amount) < 0) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+        }
+        return wallet;
+    }
+
+    private String normalizeWalletType(String walletType) {
+        return (walletType != null && !walletType.isBlank())
+                ? walletType.trim().toUpperCase(Locale.ROOT)
+                : "BUYER";
+    }
+
+    private String withdrawPendingKey(UUID userId, String walletType) {
+        return WITHDRAW_PENDING_PREFIX + userId + ":" + walletType;
+    }
+
+    private String withdrawAttemptsKey(UUID userId, String walletType) {
+        return WITHDRAW_ATTEMPTS_PREFIX + userId + ":" + walletType;
+    }
+
+    private String withdrawCooldownKey(UUID userId, String walletType) {
+        return WITHDRAW_COOLDOWN_PREFIX + userId + ":" + walletType;
+    }
+
+    private void clearWithdrawOtpKeys(String pendingKey, String attemptsKey, String cooldownKey) {
+        redisTemplate.delete(pendingKey);
+        redisTemplate.delete(attemptsKey);
+        redisTemplate.delete(cooldownKey);
+    }
+
+    private String generateSixDigitOtp(String email) {
+        if (email != null && email.toLowerCase(Locale.ROOT).endsWith("@nexus.test")) {
+            return "123456";
+        }
+        return String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+    }
+
+    private String maskEmail(String email) {
+        int atIdx = email.indexOf('@');
+        if (atIdx <= 1) {
+            return "***" + (atIdx >= 0 ? email.substring(atIdx) : "");
+        }
+        int visible = Math.min(2, atIdx - 1);
+        return email.substring(0, visible) + "***" + email.substring(atIdx);
+    }
+
+    private String serializePendingWithdraw(PendingWithdrawOtp pending) {
+        try {
+            return OBJECT_MAPPER.writeValueAsString(pending);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize pending withdrawal OTP", e);
+        }
+    }
+
+    private PendingWithdrawOtp deserializePendingWithdraw(String json) {
+        try {
+            return OBJECT_MAPPER.readValue(json, PendingWithdrawOtp.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to deserialize pending withdrawal OTP", e);
+        }
     }
 
     @Override

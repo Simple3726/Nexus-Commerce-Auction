@@ -43,6 +43,9 @@ public class PaymentApplicationService {
     @Autowired(required = false)
     private AuctionDepositClientPort auctionDepositClientPort;
 
+    @Autowired(required = false)
+    private OrderStatusEventPublisher orderStatusEventPublisher;
+
     public void setAuctionDepositClientPort(AuctionDepositClientPort auctionDepositClientPort) {
         this.auctionDepositClientPort = auctionDepositClientPort;
     }
@@ -60,6 +63,11 @@ public class PaymentApplicationService {
         }
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_CANCELLED, "Cannot pay for a cancelled order");
+        }
+        Instant now = Instant.now();
+        if (order.getPaymentDeadlineAt() != null && now.isAfter(order.getPaymentDeadlineAt())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_PAYMENT_EXPIRED,
+                    "Đơn hàng đã hết thời hạn thanh toán");
         }
 
         PaymentProvider provider = PaymentProvider.VNPAY;
@@ -89,6 +97,11 @@ public class PaymentApplicationService {
         int nextAttempt = latestPaymentOpt.map(p -> p.getAttemptNo() + 1).orElse(1);
         String paymentIdempKey = "pay-" + order.getOrderId() + "-att-" + nextAttempt;
 
+        Instant defaultExpiresAt = now.plus(15, java.time.temporal.ChronoUnit.MINUTES);
+        Instant cappedExpiresAt = (order.getPaymentDeadlineAt() != null && order.getPaymentDeadlineAt().isBefore(defaultExpiresAt))
+                ? order.getPaymentDeadlineAt()
+                : defaultExpiresAt;
+
         Payment payment = Payment.builder()
                 .paymentId(UUID.randomUUID())
                 .orderId(order.getOrderId())
@@ -99,14 +112,17 @@ public class PaymentApplicationService {
                 .status(PaymentStatus.PENDING)
                 .amount(payableAmount)
                 .currency(order.getCurrency() != null ? order.getCurrency() : "VND")
-                .createdAt(Instant.now())
-                .updatedAt(Instant.now())
+                .expiresAt(cappedExpiresAt)
+                .createdAt(now)
+                .updatedAt(now)
                 .build();
 
         PaymentSessionResult sessionResult = strategy.createPaymentSession(payment, order.getOrderNumber(), clientIp);
 
         payment.setProviderRef(sessionResult.getProviderRef());
-        payment.setExpiresAt(sessionResult.getExpiresAt());
+        if (sessionResult.getExpiresAt() != null && sessionResult.getExpiresAt().isBefore(cappedExpiresAt)) {
+            payment.setExpiresAt(sessionResult.getExpiresAt());
+        }
         paymentRepository.save(payment);
 
         log.info("Initialized payment attempt [{}] for order [{}] via [{}]",
@@ -213,6 +229,10 @@ public class PaymentApplicationService {
                         .note("Payment confirmed via VNPay txn " + txnNo)
                         .build();
                 orderStatusHistoryRepository.save(history);
+
+                if (orderStatusEventPublisher != null) {
+                    orderStatusEventPublisher.publish(order, OrderStatus.PENDING_PAYMENT, OrderStatus.PAID, "BUYER", "Thanh toán VNPAY thành công");
+                }
 
                 log.info("Order [{}] successfully transitioned to PAID", order.getOrderNumber());
             }

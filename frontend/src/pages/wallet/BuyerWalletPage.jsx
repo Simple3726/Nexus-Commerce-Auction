@@ -14,9 +14,12 @@ import {
   getWalletTransactions,
   initiateTopUp,
   verifyVnPayReturnDirect,
-  requestWithdrawal,
+  requestWithdrawalOtp,
+  resendWithdrawalOtp,
+  verifyWithdrawalOtp,
   getMyPayouts,
 } from '../../api/wallet'
+import WithdrawOtpModal from '../../components/wallet/WithdrawOtpModal'
 import { VIETNAM_BANKS } from '../../api/user'
 import { formatVND, parseVNDAmount } from '../../utils/currency'
 import { getAuthUser, ROLES } from '../../utils/auth'
@@ -347,23 +350,38 @@ export default function BuyerWalletPage() {
 
     setIsSubmittingWithdraw(true)
     try {
-      await requestWithdrawal({
+      const challenge = await requestWithdrawalOtp({
         walletType: 'BUYER',
         amount: amountNum,
         bankCode: selectedBankCode,
         bankAccountNumber: accountNumber.trim(),
         bankAccountHolder: accountHolder.trim().toUpperCase(),
       })
-      showToast('Yêu cầu rút tiền đã được tạo thành công và đang chờ kế toán xét duyệt.', 'success')
-      setWithdrawAmount('')
-      setAccountNumber('')
-      setActiveTab('payouts')
-      loadWalletData()
+      setOtpChallenge(challenge)
+      showToast(`Mã OTP 6 số đã được gửi tới ${challenge.maskedEmail || 'email của bạn'}.`, 'success')
     } catch (err) {
-      showToast(err?.message || 'Không thể tạo yêu cầu rút tiền. Vui lòng thử lại!', 'error')
+      showToast(err?.message || 'Không thể gửi mã OTP rút tiền. Vui lòng thử lại!', 'error')
     } finally {
       setIsSubmittingWithdraw(false)
     }
+  }
+
+  const [otpChallenge, setOtpChallenge] = useState(null)
+
+  const handleVerifyWithdrawOtp = async (otpCode) => {
+    await verifyWithdrawalOtp({ walletType: 'BUYER', otpCode })
+    setOtpChallenge(null)
+    setWithdrawAmount('')
+    setAccountNumber('')
+    setActiveTab('payouts')
+    showToast('Rút tiền thành công! Giao dịch đã được xử lý tức thì qua xác thực OTP Email.', 'success')
+    await loadWalletData()
+  }
+
+  const handleResendWithdrawOtp = async () => {
+    const updated = await resendWithdrawalOtp('BUYER')
+    setOtpChallenge(updated)
+    return updated
   }
 
   const isSeller = currentUser?.role === ROLES.SELLER || currentUser?.role === 'SELLER'
@@ -1026,8 +1044,8 @@ export default function BuyerWalletPage() {
                     </>
                   ) : (
                     <>
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">send</span>
-                      <span>Gửi yêu cầu rút tiền</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">mark_email_read</span>
+                      <span>Nhận mã OTP xác nhận rút tiền</span>
                     </>
                   )}
                 </Button>
@@ -1046,8 +1064,8 @@ export default function BuyerWalletPage() {
           >
             <div className="p-4 sm:p-5 border-b border-neutral-100 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-bold text-neutral-900">Danh sách phiếu yêu cầu rút tiền</h2>
-                <p className="text-[11px] text-neutral-500">Các yêu cầu sẽ được kế toán sàn đối soát và chuyển khoản trong vòng 24 giờ làm việc.</p>
+                <h2 className="text-sm font-bold text-neutral-900">Lịch sử rút tiền về ngân hàng</h2>
+                <p className="text-[11px] text-neutral-500">Giao dịch rút tiền tự động qua xác thực OTP Email được xử lý tức thì không cần chờ duyệt.</p>
               </div>
               <Button
                 type="button"
@@ -1149,6 +1167,14 @@ export default function BuyerWalletPage() {
           </div>
         )}
       </main>
+
+      <WithdrawOtpModal
+        isOpen={Boolean(otpChallenge)}
+        otpChallenge={otpChallenge}
+        onVerify={handleVerifyWithdrawOtp}
+        onResend={handleResendWithdrawOtp}
+        onClose={() => setOtpChallenge(null)}
+      />
 
       <CatalogFooter />
     </div>

@@ -192,6 +192,52 @@ class EventIngestionServiceTest {
     }
 
     @Test
+    void ingest_withdrawOtpRequested_shouldCreateMandatoryNotificationAndSendEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+        String otpCode = "654321";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.withdraw-otp-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email,
+                        "fullName", "Phu Thai Tan",
+                        "walletType", "BUYER",
+                        "amount", "500,000 VND",
+                        "bankCode", "VCB",
+                        "bankAccountNumber", "1029384756",
+                        "bankAccountHolder", "PHU THAI TAN",
+                        "otpCode", otpCode
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .fullName("Phu Thai Tan")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("withdraw-otp"), any(), any())).thenReturn("<p>OTP: 654321</p>");
+        when(templateRendererPort.renderSubject(eq("withdraw-otp"), any(), any())).thenReturn("[Nexus] Mã xác thực OTP rút tiền Ví NEXUS");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(userContactRepository).save(any(UserContact.class));
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("[Nexus] Mã xác thực OTP rút tiền Ví NEXUS"), eq("<p>OTP: 654321</p>"));
+        verify(channelRepository).recordAttempt(any());
+    }
+
+    @Test
     void ingest_bidPlaced_withUserContact_shouldSendOutbidEmail() {
         UUID eventId = UUID.randomUUID();
         UUID previousBidderId = UUID.randomUUID();

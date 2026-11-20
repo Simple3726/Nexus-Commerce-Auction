@@ -1,7 +1,7 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
 import { getStoredSellerCategories, translateViToEn, restoreSellerOriginalName } from './categories'
-import { getSellerInventory, adjustInventoryStock } from './inventory'
+import { getSellerInventory, adjustInventoryStock, fetchAllSellerInventoryPages } from './inventory'
 
 /**
  * Local cache for seller product pricing & extra metadata
@@ -539,6 +539,7 @@ export function getActiveSellerId(overrideSellerId) {
 }
 
 let sellerProductsState = []
+const liveVariantStockMap = new Map()
 
 /**
  * Returns seller products held in in-memory state (no localStorage).
@@ -816,7 +817,8 @@ export async function getSellerProducts(params = {}) {
       width_cm: widthCm,
       heightCm,
       height_cm: heightCm,
-      stock: p.stock ?? cached?.stock ?? 10,
+      // Không bịa tồn kho mặc định (10): tồn kho thật được ghi đè bởi fulfillment-service ở bước bên dưới.
+      stock: p.stock ?? 0,
       quantityAvailable:
         p.quantityAvailable ??
         p.availableStock ??
@@ -882,17 +884,55 @@ export async function getSellerProducts(params = {}) {
     return attachPaginationMeta(mapped)
   }
 
-  // Fetch live inventory from fulfillment-service as Single Source of Truth
+  // Fetch live inventory from fulfillment-service as Single Source of Truth.
+  // `quantityAvailable` = on-hand − reserved (hàng đang giữ cho đơn/đấu giá) − unavailable,
+  // chính là số lượng buyer có thể mua. Phải duyệt hết các trang (backend mặc định chỉ 10 dòng/trang).
   const liveStockMap = new Map()
+  const liveVariantsByProductId = new Map()
   if (!params.skipInventorySync) {
     try {
-      const invRes = await getSellerInventory({ page: 1, size: 500 })
-      for (const inv of invRes?.items || []) {
+      const invItems = await fetchAllSellerInventoryPages((pageParams) => getSellerInventory(pageParams))
+      liveVariantStockMap.clear()
+      for (const inv of invItems) {
         const qty = inv.quantityAvailable ?? inv.stock
-        if (qty === undefined || qty === null || isNaN(Number(qty))) continue
-        const numQty = Math.max(0, Number(qty))
-        if (inv.skuId) liveStockMap.set(String(inv.skuId), numQty)
-        if (inv.sku) liveStockMap.set(String(inv.sku).trim().toUpperCase(), numQty)
+        if (qty !== undefined && qty !== null && !isNaN(Number(qty))) {
+          const numQty = Math.max(0, Number(qty))
+          if (inv.skuId) {
+            liveStockMap.set(String(inv.skuId), numQty)
+            liveVariantStockMap.set(String(inv.skuId), numQty)
+          }
+          if (inv.sku) {
+            const skuUpper = String(inv.sku).trim().toUpperCase()
+            liveStockMap.set(skuUpper, numQty)
+            liveVariantStockMap.set(skuUpper, numQty)
+          }
+        }
+        if (inv.productId) {
+          const prodKey = String(inv.productId)
+          if (!liveVariantsByProductId.has(prodKey)) {
+            liveVariantsByProductId.set(prodKey, [])
+          }
+          const availQty =
+            inv.quantityAvailable !== undefined && inv.quantityAvailable !== null && !isNaN(Number(inv.quantityAvailable))
+              ? Math.max(0, Number(inv.quantityAvailable))
+              : Math.max(0, Number(inv.stock ?? 0))
+          liveVariantsByProductId.get(prodKey).push({
+            id: inv.skuId || inv.id,
+            productId: inv.productId,
+            sku: inv.sku || '',
+            variantName: inv.variantName || '',
+            variant_name: inv.variantName || '',
+            price: inv.displayPrice,
+            stock: availQty,
+            quantityAvailable: availQty,
+            quantityOnHand: Number(inv.quantityOnHand ?? inv.stock ?? availQty),
+            quantityReserved: Number(inv.quantityReserved ?? 0),
+            initialStock: availQty,
+            status: 'ACTIVE',
+            images: [],
+            attributes: [],
+          })
+        }
       }
     } catch {
       // Fallback to catalog stock if fulfillment-service is unavailable
@@ -902,8 +942,8 @@ export async function getSellerProducts(params = {}) {
   const applyLiveStockToVariants = (vars) =>
     vars.map((v) => {
       const liveQty =
-        (v.id && liveStockMap.get(String(v.id))) ??
-        (v.sku && liveStockMap.get(String(v.sku).trim().toUpperCase()))
+        (v.id ? liveStockMap.get(String(v.id)) : undefined) ??
+        (v.sku ? liveStockMap.get(String(v.sku).trim().toUpperCase()) : undefined)
       if (liveQty !== undefined) {
         return {
           ...v,
@@ -915,41 +955,53 @@ export async function getSellerProducts(params = {}) {
       return v
     })
 
-  const enriched = await Promise.all(
-    mapped.map(async (item) => {
-      let currentVars = Array.isArray(item.variants) ? item.variants : []
-      if (isUuid(item.id) && currentVars.length === 0) {
-        try {
-          currentVars = await getProductVariants(item.id, { productImages: item.images })
-        } catch {
-          currentVars = []
+  const CONCURRENCY = 4
+  const enriched = []
+  for (let i = 0; i < mapped.length; i += CONCURRENCY) {
+    const chunk = mapped.slice(i, i + CONCURRENCY)
+    const chunkResults = await Promise.all(
+      chunk.map(async (item) => {
+        let currentVars = Array.isArray(item.variants) ? item.variants : []
+        if (currentVars.length === 0 && item.id) {
+          const invVars = liveVariantsByProductId.get(String(item.id))
+          if (Array.isArray(invVars) && invVars.length > 0) {
+            currentVars = invVars
+          }
         }
-      }
-
-      if (Array.isArray(currentVars) && currentVars.length > 0) {
-        const syncedVars = applyLiveStockToVariants(currentVars)
-        const totalVarStock = syncedVars.reduce((acc, v) => {
-          const s = v.quantityAvailable ?? v.stock ?? v.initialStock
-          return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 0)
-        }, 0)
-        return {
-          ...item,
-          variants: syncedVars,
-          variantCount: syncedVars.length,
-          sku: syncedVars[0]?.sku || item.sku,
-          stock: totalVarStock,
+        if (isUuid(item.id) && currentVars.length === 0) {
+          try {
+            currentVars = await getProductVariants(item.id, { productImages: item.images })
+          } catch {
+            currentVars = []
+          }
         }
-      }
 
-      const liveSingle =
-        (item.id && liveStockMap.get(String(item.id))) ??
-        (item.sku && liveStockMap.get(String(item.sku).trim().toUpperCase()))
-      if (liveSingle !== undefined) {
-        return { ...item, stock: liveSingle }
-      }
-      return item
-    })
-  )
+        if (Array.isArray(currentVars) && currentVars.length > 0) {
+          const syncedVars = applyLiveStockToVariants(currentVars)
+          const totalVarStock = syncedVars.reduce((acc, v) => {
+            const s = v.quantityAvailable ?? v.stock ?? v.initialStock
+            return acc + (s !== undefined && s !== null && s !== '' && !isNaN(Number(s)) ? Number(s) : 0)
+          }, 0)
+          return {
+            ...item,
+            variants: syncedVars,
+            variantCount: syncedVars.length,
+            sku: syncedVars[0]?.sku || item.sku,
+            stock: totalVarStock,
+          }
+        }
+
+        const liveSingle =
+          (item.id && liveStockMap.get(String(item.id))) ??
+          (item.sku && liveStockMap.get(String(item.sku).trim().toUpperCase()))
+        if (liveSingle !== undefined) {
+          return { ...item, stock: liveSingle }
+        }
+        return item
+      })
+    )
+    enriched.push(...chunkResults)
+  }
 
   if (params.page === undefined) {
     sellerProductsState = enriched
@@ -1543,13 +1595,21 @@ export async function getProductVariants(productId, params = {}) {
         if (candUrl) resolvedImages = [candUrl.split('#')[0]];
       }
 
+      const liveMappedStock =
+        (item.id ? liveVariantStockMap.get(String(item.id)) : undefined) ??
+        (skuUpper ? liveVariantStockMap.get(skuUpper) : undefined);
+
+      // Ưu tiên số liệu từ backend (available/live inventory, hoặc catalog stock_quantity được fulfillment đồng bộ).
+      // Số "seller đã khai báo" nhúng trong metadata ảnh chỉ là phương án cuối cùng,
+      // vì nó là snapshot lúc tạo sản phẩm và không phản ánh hàng đã bán / đang giữ.
       const resolvedStock =
+        liveMappedStock ??
         item.quantityAvailable ??
         item.quantity_available ??
         item.initialStock ??
         item.stock_quantity ??
         item.stock ??
-        (skuUpper && dbStockMap?.[skuUpper]) ??
+        (skuUpper ? dbStockMap?.[skuUpper] : undefined) ??
         0;
 
       const fallbackAttrs =
