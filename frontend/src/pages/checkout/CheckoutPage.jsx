@@ -43,12 +43,47 @@ import {
   selectCachedSavedAddresses,
 } from '../../store';
 
+const CHECKOUT_SUCCESS_STORAGE_KEY = 'nexus_last_checkout_success';
+const CHECKOUT_SUCCESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+function readPersistedCheckoutSuccess() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const orderParam = params.get('order');
+    const raw = sessionStorage.getItem(CHECKOUT_SUCCESS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.orderData) return null;
+    if (parsed.savedAt && Date.now() - parsed.savedAt > CHECKOUT_SUCCESS_TTL_MS) {
+      sessionStorage.removeItem(CHECKOUT_SUCCESS_STORAGE_KEY);
+      return null;
+    }
+    if (orderParam && parsed.orderId === orderParam) {
+      return parsed;
+    }
+    const localCart = getCartItems();
+    const sel = getCheckoutSelection();
+    const hasNewCheckoutItems =
+      (Array.isArray(localCart) && localCart.length > 0) ||
+      (sel?.mode === 'BUY_NOW' && Array.isArray(sel.items) && sel.items.length > 0);
+    if (!hasNewCheckoutItems) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export const CheckoutPage = () => {
   const dispatch = useDispatch();
   const reduxStore = useStore();
 
+  const [persistedSuccess] = useState(() => readPersistedCheckoutSuccess());
+
   // Step State: 'checkout' (1) | 'success' (3). VNPAY leaves the app for the gateway between them.
-  const [currentStep, setCurrentStep] = useState('checkout');
+  const [currentStep, setCurrentStep] = useState(() => (persistedSuccess ? 'success' : 'checkout'));
 
   // Order & Form State
   const [selectedAddress, setSelectedAddress] = useState(() => {
@@ -383,8 +418,8 @@ export const CheckoutPage = () => {
   const lastQuotedWeightKeyRef = useRef('');
 
   // Stored order payload for the success step
-  const [completedOrder, setCompletedOrder] = useState(null);
-  const [orderId, setOrderId] = useState('');
+  const [completedOrder, setCompletedOrder] = useState(() => persistedSuccess?.orderData || null);
+  const [orderId, setOrderId] = useState(() => persistedSuccess?.orderId || '');
   const [isRedirecting, setIsRedirecting] = useState(false);
   const pendingAddressRef = useRef(null);
   const shippingRequestIdRef = useRef(0);
@@ -745,10 +780,11 @@ export const CheckoutPage = () => {
   );
 
   useEffect(() => {
+    if (currentStep === 'success') return;
     if (initAttemptedRef.current) return;
     initAttemptedRef.current = true;
     initSession();
-  }, [initSession]);
+  }, [currentStep, initSession]);
 
   const handleRefreshShippingOptions = useCallback(
     async (addressForm) => {
@@ -973,8 +1009,24 @@ export const CheckoutPage = () => {
         return;
       }
 
-      // COD: only remove the purchased items from local cart, leaving unchecked items intact
+      // COD / WALLET: only remove the purchased items from local cart, leaving unchecked items intact
       removePurchasedItemsLocally(placedOrder.items || items);
+      const finalOrderNumber = placedOrder.orderNumber || placedOrder.orderId || '';
+      try {
+        sessionStorage.setItem(
+          CHECKOUT_SUCCESS_STORAGE_KEY,
+          JSON.stringify({
+            orderId: finalOrderNumber,
+            orderData: enrichedPayload,
+            savedAt: Date.now(),
+          })
+        );
+        if (typeof window !== 'undefined' && finalOrderNumber && window.history?.replaceState) {
+          window.history.replaceState(null, '', `/checkout?order=${encodeURIComponent(finalOrderNumber)}`);
+        }
+      } catch {
+        // ignore storage/history errors
+      }
       setCurrentStep('success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
