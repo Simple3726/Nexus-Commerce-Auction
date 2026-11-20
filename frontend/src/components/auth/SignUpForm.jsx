@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import Icon from '../common/Icon'
 import SocialLoginButtons from './SocialLoginButtons'
 import NexusLoader from '../loading/NexusLoader'
+import { Button } from '../ui'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
 
@@ -287,14 +288,15 @@ function SignUpForm() {
             </div>
 
             {/* Verify CTA Button */}
-            <button
+            <Button
               type="submit"
+              variant="brand"
               disabled={isSubmitting || otp.length !== 6}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-auto w-full gap-2 rounded-lg px-4 py-3 text-sm font-semibold shadow-md shadow-[#E46E2E]/20 transition-all duration-150"
             >
               <span>Xác thực &amp; Tạo tài khoản</span>
-              <Icon name="arrow_forward" className="size-[18px]" />
-            </button>
+              <Icon name="arrow_forward" className="size-[18px]" aria-hidden="true" />
+            </Button>
           </form>
 
           {/* Resend OTP Section */}
@@ -580,14 +582,15 @@ function SignUpForm() {
             </div>
 
             {/* Primary CTA Button */}
-            <button
+            <Button
               type="submit"
+              variant="brand"
               disabled={isSubmitting}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-auto w-full gap-2 rounded-lg px-4 py-3 text-sm font-semibold shadow-md shadow-[#E46E2E]/20 transition-all duration-150"
             >
               <span>Tạo tài khoản</span>
-              <Icon name="arrow_forward" className="size-[18px]" />
-            </button>
+              <Icon name="arrow_forward" className="size-[18px]" aria-hidden="true" />
+            </Button>
           </form>
 
           {/* Login Link */}

@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import { CatalogFooter } from '../../components/layout/CatalogFooter'
+import { Button } from '../../components/ui'
 import { formatVND } from '../../utils/currency'
 import { getWalletByType, verifyVnPayReturnDirect } from '../../api/wallet'
 
@@ -138,10 +139,13 @@ export default function WalletTopUpResultPage() {
   const availableBalance = wallet?.availableBalance ?? queryParams.balance ?? 0
 
   return (
-    <div
-      className="min-h-screen bg-[#FDFBF7] flex flex-col text-neutral-900 antialiased"
-      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
-    >
+    <div className="font-nimbus min-h-screen bg-[#FDFBF7] flex flex-col text-neutral-900 antialiased">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       <CatalogHeader />
 
       {/* Centered Circular Loading Overlay */}
@@ -162,7 +166,7 @@ export default function WalletTopUpResultPage() {
         </div>
       )}
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
+      <main id="main-content" className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
         {/* Main Result Card */}
         <div className="bg-white rounded-3xl border border-neutral-200/90 shadow-sm p-6 sm:p-10 text-center animate-in fade-in duration-200">
           {/* Status Icon */}
@@ -247,56 +251,59 @@ export default function WalletTopUpResultPage() {
           {/* Action Buttons */}
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 flex-wrap">
             {returnAuction && (
-              <button
+              <Button
                 type="button"
                 onClick={handleReturnToAuction}
-                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto h-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm gap-2"
               >
-                <span className="material-symbols-outlined text-base">gavel</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-base">gavel</span>
                 <span>
                   {returnAuction.title
                     ? `Quay lại phòng đấu giá (${returnAuction.title})`
                     : 'Quay lại phòng đấu giá'}
                 </span>
-              </button>
+              </Button>
             )}
 
-            <button
+            <Button
               type="button"
+              variant="brand"
               onClick={() => {
                 if (window.nexusNavigate) window.nexusNavigate('/wallet')
                 else window.location.assign('/wallet')
               }}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#E46E2E] hover:bg-[#CE5E20] text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto h-auto px-6 py-3 rounded-xl font-bold text-xs shadow-sm gap-2"
             >
-              <span className="material-symbols-outlined text-base">account_balance_wallet</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-base">account_balance_wallet</span>
               <span>Về Ví Của Tôi</span>
-            </button>
+            </Button>
 
             {isSuccess ? (
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => {
                   if (window.nexusNavigate) window.nexusNavigate('/products')
                   else window.location.assign('/products')
                 }}
-                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 font-bold text-xs border border-neutral-300 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto h-auto px-6 py-3 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 font-bold text-xs border-neutral-300 gap-2"
               >
-                <span className="material-symbols-outlined text-base">shopping_bag</span>
-                <span>Khám phá Mua sắm & Đấu giá</span>
-              </button>
+                <span aria-hidden="true" className="material-symbols-outlined text-base">shopping_bag</span>
+                <span>Khám phá Mua sắm &amp; Đấu giá</span>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => {
                   if (window.nexusNavigate) window.nexusNavigate('/wallet')
                   else window.location.assign('/wallet')
                 }}
-                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 font-bold text-xs border border-neutral-300 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto h-auto px-6 py-3 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 font-bold text-xs border-neutral-300 gap-2"
               >
-                <span className="material-symbols-outlined text-base">refresh</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-base">refresh</span>
                 <span>Thử nạp lại</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>

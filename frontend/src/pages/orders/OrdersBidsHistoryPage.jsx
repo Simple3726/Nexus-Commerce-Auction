@@ -28,6 +28,8 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
+  Select,
+  PaginationBar,
 } from '../../components/ui';
 
 const PersonalBidsHistoryPanel = lazy(() =>
@@ -40,6 +42,14 @@ const CHANNEL_FILTERS = [
   { id: 'ALL', label: 'Tất cả kênh' },
   { id: 'DIRECT', label: 'Mua trực tiếp' },
   { id: 'AUCTION_WIN', label: 'Đấu giá thắng' },
+];
+
+const CANCEL_REASON_OPTIONS = [
+  { value: 'Tôi muốn thay đổi thông tin nhận hàng', label: 'Tôi muốn thay đổi thông tin nhận hàng' },
+  { value: 'Tôi muốn đổi phương thức thanh toán', label: 'Tôi muốn đổi phương thức thanh toán' },
+  { value: 'Tôi tìm thấy sản phẩm giá tốt hơn', label: 'Tôi tìm thấy sản phẩm giá tốt hơn' },
+  { value: 'Tôi không có nhu cầu mua nữa', label: 'Tôi không có nhu cầu mua nữa' },
+  { value: 'Khác', label: 'Khác' },
 ];
 
 export const OrdersBidsHistoryPage = () => {
@@ -69,6 +79,8 @@ export const OrdersBidsHistoryPage = () => {
     return param === 'DIRECT' || param === 'AUCTION_WIN' ? param : 'ALL';
   });
   const [searchTerm, setSearchTerm] = useState('');
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersPageSize, setOrdersPageSize] = useState(10);
 
   // Cancel order modal state
   const [cancellingOrder, setCancellingOrder] = useState(null);
@@ -293,20 +305,30 @@ export const OrdersBidsHistoryPage = () => {
     });
   }, [orders, channelFilter, searchTerm]);
 
+  const totalOrdersPages = Math.max(1, Math.ceil(filteredOrders.length / ordersPageSize));
+  const safeOrdersPage = Math.min(ordersPage, totalOrdersPages);
+  const paginatedOrders = useMemo(() => {
+    const start = (safeOrdersPage - 1) * ordersPageSize;
+    return filteredOrders.slice(start, start + ordersPageSize);
+  }, [filteredOrders, safeOrdersPage, ordersPageSize]);
+
   return (
-    <div
-      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
-      className="bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]"
-    >
+    <div className="font-nimbus bg-[#FAF9F5] text-[#222222] min-h-screen flex flex-col selection:bg-[#E46E2E]/20 selection:text-[#E46E2E]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       {/* Top Application Bar */}
       <CatalogHeader />
 
       {/* Main Orders Container */}
-      <main className="flex-grow w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+      <main id="main-content" className="flex-grow w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
         {/* Toast Alert */}
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-medium animate-in fade-in slide-in-from-bottom-2">
-            <span className="material-symbols-outlined text-[#E46E2E] text-base">check_circle</span>
+          <div role="status" aria-live="polite" className="fixed bottom-6 right-6 z-50 bg-[#222222] text-white px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-medium animate-in fade-in slide-in-from-bottom-2">
+            <span aria-hidden="true" className="material-symbols-outlined text-[#E46E2E] text-base">check_circle</span>
             <span>{toastMessage}</span>
           </div>
         )}
@@ -398,7 +420,14 @@ export const OrdersBidsHistoryPage = () => {
           <>
 
         {/* 2. 8-Lifecycle Status Filter Tabs */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => {
+            setActiveTab(val);
+            setOrdersPage(1);
+          }}
+          className="w-full"
+        >
           <TabsList className="w-full justify-start overflow-x-auto scrollbar-none pb-1 bg-surface-container-low/95 border-line">
             {ORDER_STATUS_TABS.map((tab) => (
               <TabsTrigger
@@ -415,23 +444,31 @@ export const OrdersBidsHistoryPage = () => {
         {/* 3. Search Bar & Channel Filter Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-lg">
-            <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-[#71717A]">
+            <span aria-hidden="true" className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-[#71717A]">
               <span className="material-symbols-outlined text-[18px]">search</span>
             </span>
             <Input
               type="text"
+              aria-label="Tìm theo mã đơn hàng, mã vận đơn GHN, SKU hoặc tên sản phẩm"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setOrdersPage(1);
+              }}
               placeholder="Tìm theo Mã đơn hàng, Mã vận đơn GHN, SKU hoặc Tên sản phẩm..."
               className="pl-10 pr-9 text-xs bg-white"
             />
             {searchTerm && (
               <button
                 type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute inset-y-0 right-3 flex items-center text-[#A1A1AA] hover:text-[#222222] cursor-pointer"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => {
+                  setSearchTerm('');
+                  setOrdersPage(1);
+                }}
+                className="absolute inset-y-0 right-3 flex items-center text-[#A1A1AA] hover:text-[#222222] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded"
               >
-                <span className="material-symbols-outlined text-[16px]">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">close</span>
               </button>
             )}
           </div>
@@ -440,18 +477,22 @@ export const OrdersBidsHistoryPage = () => {
             {CHANNEL_FILTERS.map((ch) => {
               const active = channelFilter === ch.id;
               return (
-                <button
+                <Button
                   key={ch.id}
                   type="button"
-                  onClick={() => setChannelFilter(ch.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                    active
-                      ? 'bg-[#222222] text-white border-[#222222] shadow-2xs'
-                      : 'bg-white text-[#52525B] border-[#E5E5E0] hover:border-neutral-300'
+                  variant={active ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setChannelFilter(ch.id);
+                    setOrdersPage(1);
+                  }}
+                  className={`h-auto px-3 py-1.5 rounded-xl text-xs font-bold ${
+                    active ? 'shadow-2xs' : 'bg-white text-[#52525B]'
                   }`}
                 >
                   {ch.label}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -493,7 +534,7 @@ export const OrdersBidsHistoryPage = () => {
           </div>
         ) : filteredOrders.length > 0 ? (
           <div className="space-y-5">
-            {filteredOrders.map((order) => (
+            {paginatedOrders.map((order) => (
               <OrderCard
                 key={order.id || order.orderNumber}
                 order={order}
@@ -501,6 +542,23 @@ export const OrdersBidsHistoryPage = () => {
                 onCopyTracking={(code) => showToast(`Đã sao chép mã vận đơn GHN: ${code}`)}
               />
             ))}
+            <div className="rounded-2xl border border-[#E5E5E0] bg-white overflow-hidden">
+              <PaginationBar
+                currentPage={safeOrdersPage}
+                totalPages={totalOrdersPages}
+                totalItems={filteredOrders.length}
+                pageSize={ordersPageSize}
+                pageSizeOptions={[5, 10, 20, 50]}
+                onPageChange={setOrdersPage}
+                onPageSizeChange={(nextSize) => {
+                  setOrdersPageSize(nextSize);
+                  setOrdersPage(1);
+                }}
+                itemLabel="đơn hàng"
+                ariaLabel="Phân trang danh sách đơn hàng"
+                className="border-t-0"
+              />
+            </div>
           </div>
         ) : (
           <div className="bg-white border border-[#E5E5E0] rounded-2xl p-12 text-center space-y-4 shadow-xs">
@@ -536,10 +594,10 @@ export const OrdersBidsHistoryPage = () => {
 
       {/* Cancel Order Confirmation Modal */}
       <Dialog open={Boolean(cancellingOrder)} onOpenChange={(open) => !open && setCancellingOrder(null)}>
-        <DialogContent onClose={() => setCancellingOrder(null)} size="sm" className="space-y-4 font-sans">
+        <DialogContent onClose={() => setCancellingOrder(null)} size="sm" className="space-y-4 font-nimbus">
           <DialogHeader className="pb-3 border-b border-[#E5E5E0]">
             <DialogTitle className="text-sm font-bold text-[#222222] flex items-center gap-2">
-              <span className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
               <span>Hủy đơn hàng #{cancellingOrder?.orderNumber || cancellingOrder?.id}</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-[#71717A] leading-relaxed pt-1">
@@ -548,20 +606,17 @@ export const OrdersBidsHistoryPage = () => {
           </DialogHeader>
 
           <div className="space-y-1.5 py-1">
-            <label className="text-xs font-semibold text-[#222222] block">
+            <label htmlFor="cancel-reason-select" className="text-xs font-semibold text-[#222222] block">
               Lý do hủy đơn:
             </label>
-            <select
+            <Select
+              id="cancel-reason-select"
               value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              className="w-full p-2.5 bg-white border border-[#E5E5E0] rounded-xl text-xs text-[#222222] focus:outline-hidden focus:border-[#E46E2E]"
-            >
-              <option value="Tôi muốn thay đổi thông tin nhận hàng">Tôi muốn thay đổi thông tin nhận hàng</option>
-              <option value="Tôi muốn đổi phương thức thanh toán">Tôi muốn đổi phương thức thanh toán</option>
-              <option value="Tôi tìm thấy sản phẩm giá tốt hơn">Tôi tìm thấy sản phẩm giá tốt hơn</option>
-              <option value="Tôi không có nhu cầu mua nữa">Tôi không có nhu cầu mua nữa</option>
-              <option value="Khác">Khác</option>
-            </select>
+              onValueChange={setCancelReason}
+              ariaLabel="Lý do hủy đơn"
+              searchable={false}
+              options={CANCEL_REASON_OPTIONS}
+            />
           </div>
 
           <DialogFooter className="pt-3 border-t border-[#E5E5E0] flex items-center justify-end gap-2.5">

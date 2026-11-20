@@ -1843,19 +1843,39 @@ export const searchProducts = async (params = {}) => {
 
     // Client.js unwraps response data; handle both wrapped & unwrapped shapes
     const items = res?.items || res?.data?.items;
-    const pagination = res?.pagination || res?.data?.pagination;
+    const rawPagination = res?.pagination || res?.data?.pagination;
 
     if (Array.isArray(items)) {
+      const resolvedLimit = Math.max(
+        1,
+        Number(rawPagination?.limit ?? rawPagination?.size ?? params.limit) || 20
+      );
+      const resolvedTotal = Math.max(
+        0,
+        Number(rawPagination?.total ?? rawPagination?.totalElements ?? items.length) || 0
+      );
+      const resolvedPage = Math.max(
+        1,
+        Number(rawPagination?.page ?? rawPagination?.currentPage ?? params.page) || 1
+      );
+      const fallbackTotalPages =
+        resolvedTotal === 0 ? 0 : Math.ceil(resolvedTotal / resolvedLimit);
+      const resolvedTotalPages = Math.max(
+        fallbackTotalPages,
+        Number(rawPagination?.total_pages ?? rawPagination?.totalPages ?? fallbackTotalPages) || 0
+      );
+
       return {
         success: true,
         message: 'Request processed successfully',
         data: {
           items: items.map(normalizeProductCardItem),
-          pagination: pagination || {
-            page: Number(params.page) || 1,
-            limit: Number(params.limit) || 20,
-            total: items.length,
-            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          pagination: {
+            page: resolvedPage,
+            limit: resolvedLimit,
+            total: resolvedTotal,
+            total_pages: resolvedTotalPages,
+            totalPages: resolvedTotalPages,
           },
         },
       };

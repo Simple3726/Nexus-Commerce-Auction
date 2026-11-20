@@ -5,7 +5,13 @@ import { navigate } from '../../utils/navigation'
 
 function SignUpPage() {
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-[#FAF9F5] font-sans text-[#222222] selection:bg-[#E46E2E] selection:text-white">
+    <div className="font-nimbus flex min-h-screen flex-col justify-between bg-[#FAF9F5] text-[#222222] selection:bg-[#E46E2E] selection:text-white">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       {/* Top Header */}
       <header className="sticky top-0 z-30 w-full border-b border-[#E5E2DA]/60 bg-[#FAF9F5]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-12">
@@ -49,7 +55,7 @@ function SignUpPage() {
       </header>
 
       {/* Main Registration Content */}
-      <main className="flex flex-1 items-center justify-center bg-[#FAF9F5] px-4 py-8 sm:px-6 lg:py-12">
+      <main id="main-content" className="flex flex-1 items-center justify-center bg-[#FAF9F5] px-4 py-8 sm:px-6 lg:py-12">
         <div className="w-full max-w-5xl">
           <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-[#E5E2DA] bg-white shadow-xl shadow-black/[0.03] lg:flex-row">
             <SignUpShowcase />

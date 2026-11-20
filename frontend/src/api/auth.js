@@ -40,11 +40,19 @@ export function setAuthCookies(tokenData, { remember = true } = {}) {
               .join('')
           )
           const payload = JSON.parse(decodedStr)
+          const jwtEmail = payload.email || ''
+          const rawJwtName = payload.fullName || payload.name || payload.alias || ''
+          const resolvedJwtName =
+            rawJwtName && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rawJwtName).trim())
+              ? String(rawJwtName).trim()
+              : (jwtEmail ? String(jwtEmail).split('@')[0] : 'Thành viên')
           userObj = {
             id: payload.userId || payload.user_id || payload.sub || payload.id || null,
-            email: payload.email || payload.sub || '',
+            email: jwtEmail,
             role: (payload.role || 'BUYER').toUpperCase().trim(),
-            name: payload.name || payload.fullName || payload.sub || 'User',
+            name: resolvedJwtName,
+            fullName: payload.fullName || payload.name || resolvedJwtName,
+            alias: payload.alias || resolvedJwtName,
           }
         }
       }

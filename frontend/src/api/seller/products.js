@@ -596,13 +596,18 @@ export async function getSellerProducts(params = {}) {
     return sellerProductsState
   }
 
+  const rawPagination = res?.data?.pagination || res?.pagination || null
+  const currentPageNum = Number(rawPagination?.page ?? params.page ?? 1)
+  const currentLimitNum = Number(rawPagination?.limit ?? params.limit ?? 50)
   let allRawItems = items
   const totalPages = Number(
-    res?.data?.pagination?.totalPages ??
-      res?.data?.pagination?.total_pages ??
-      res?.pagination?.totalPages ??
-      res?.pagination?.total_pages ??
-      1
+    rawPagination?.totalPages ?? rawPagination?.total_pages ?? 1
+  )
+  const totalCount = Number(
+    rawPagination?.total ??
+      rawPagination?.totalElements ??
+      rawPagination?.total_elements ??
+      items.length
   )
   if (params.page === undefined && totalPages > 1) {
     const pageLimit = params.limit || 50
@@ -812,6 +817,15 @@ export async function getSellerProducts(params = {}) {
       heightCm,
       height_cm: heightCm,
       stock: p.stock ?? cached?.stock ?? 10,
+      quantityAvailable:
+        p.quantityAvailable ??
+        p.availableStock ??
+        p.available_stock ??
+        p.stock ??
+        p.totalStock ??
+        p.total_stock ??
+        cached?.quantityAvailable ??
+        null,
       lowStockThreshold: p.lowStockThreshold ?? 5,
       status: p.status || 'DRAFT',
       isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
@@ -848,19 +862,41 @@ export async function getSellerProducts(params = {}) {
     }
   })
 
+  const attachPaginationMeta = (arr) => {
+    const resolvedTotal = Math.max(totalCount, arr.length)
+    Object.defineProperty(arr, 'pagination', {
+      value: {
+        page: currentPageNum,
+        limit: currentLimitNum,
+        total: resolvedTotal,
+        totalPages,
+        hasNext: params.page !== undefined && currentPageNum < totalPages,
+      },
+      enumerable: false,
+      configurable: true,
+    })
+    return arr
+  }
+
+  if (params.lightweight || params.skipVariantEnrichment) {
+    return attachPaginationMeta(mapped)
+  }
+
   // Fetch live inventory from fulfillment-service as Single Source of Truth
   const liveStockMap = new Map()
-  try {
-    const invRes = await getSellerInventory({ page: 1, size: 500 })
-    for (const inv of invRes?.items || []) {
-      const qty = inv.quantityAvailable ?? inv.stock
-      if (qty === undefined || qty === null || isNaN(Number(qty))) continue
-      const numQty = Math.max(0, Number(qty))
-      if (inv.skuId) liveStockMap.set(String(inv.skuId), numQty)
-      if (inv.sku) liveStockMap.set(String(inv.sku).trim().toUpperCase(), numQty)
+  if (!params.skipInventorySync) {
+    try {
+      const invRes = await getSellerInventory({ page: 1, size: 500 })
+      for (const inv of invRes?.items || []) {
+        const qty = inv.quantityAvailable ?? inv.stock
+        if (qty === undefined || qty === null || isNaN(Number(qty))) continue
+        const numQty = Math.max(0, Number(qty))
+        if (inv.skuId) liveStockMap.set(String(inv.skuId), numQty)
+        if (inv.sku) liveStockMap.set(String(inv.sku).trim().toUpperCase(), numQty)
+      }
+    } catch {
+      // Fallback to catalog stock if fulfillment-service is unavailable
     }
-  } catch {
-    // Fallback to catalog stock if fulfillment-service is unavailable
   }
 
   const applyLiveStockToVariants = (vars) =>
@@ -915,8 +951,10 @@ export async function getSellerProducts(params = {}) {
     })
   )
 
-  sellerProductsState = enriched
-  return enriched
+  if (params.page === undefined) {
+    sellerProductsState = enriched
+  }
+  return attachPaginationMeta(enriched)
 }
 
 /**
@@ -1209,6 +1247,9 @@ export async function createSellerProduct(product) {
     status: backendResponse?.status || product.status || 'DRAFT',
     sellerId: activeSellerId,
     categoryId,
+    variants: Array.isArray(backendResponse?.variants)
+      ? backendResponse.variants
+      : product.variants || [],
     createdAt: backendResponse?.createdAt || new Date().toISOString(),
   }
 }

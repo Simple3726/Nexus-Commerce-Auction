@@ -11,10 +11,14 @@ describe('CatalogHeader Search & Autocomplete', () => {
     vi.clearAllMocks();
   });
 
-  it('renders search input with placeholder', () => {
+  it('renders search input with placeholder and right search icon without scope switcher', () => {
     render(<CatalogHeader />);
     const input = screen.getByPlaceholderText(/Tìm kiếm sản phẩm/i);
     expect(input).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Phạm vi tìm kiếm/i })).not.toBeInTheDocument();
+    const submitBtn = screen.getByRole('button', { name: /Thực hiện tìm kiếm/i });
+    expect(submitBtn).toHaveTextContent('search');
+    expect(submitBtn).not.toHaveTextContent('↵');
   });
 
   it('shows Recent Searches and Recent Views when search input is focused', async () => {
@@ -35,6 +39,8 @@ describe('CatalogHeader Search & Autocomplete', () => {
       expect(screen.getByText('tai nghe sony')).toBeInTheDocument();
       expect(screen.getByText(/Sản phẩm vừa xem/i)).toBeInTheDocument();
       expect(screen.getByText('Seiko 5 Automatic')).toBeInTheDocument();
+      expect(screen.queryByTitle('Xóa từ khóa này')).not.toBeInTheDocument();
+      expect(screen.queryByTitle('Xóa khỏi lịch sử xem')).not.toBeInTheDocument();
     });
   });
 
@@ -79,6 +85,17 @@ describe('CatalogHeader Search & Autocomplete', () => {
     const danhMucButton = screen.getByRole('button', { name: /danh mục/i });
     expect(danhMucButton.className).not.toContain('text-primary');
     expect(danhMucButton.className).toContain('text-secondary');
+
+    expect(screen.queryByRole('link', { name: /^Trang Chủ$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Kho Voucher/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Kênh Người Bán/i })).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Danh sách yêu thích')).not.toBeInTheDocument();
+
+    const navigateMock = vi.fn();
+    window.nexusNavigate = navigateMock;
+    fireEvent.click(screen.getByRole('link', { name: /NEXUS/i }));
+    expect(navigateMock).toHaveBeenCalledWith('/');
+    delete window.nexusNavigate;
   });
 });
 
@@ -240,6 +257,53 @@ describe('CatalogHeader Category Mega-Menu', () => {
       expect(screen.getByRole('button', { name: /Trang Sức/i })).toHaveAttribute('aria-pressed', 'true');
       expect(getTreeSpy).toHaveBeenCalledWith('cat-hover-1');
     });
+  });
+
+  it('preloads all Level-1 categories and subtrees on initial mount so hovering another category renders immediately', async () => {
+    const getRootsSpy = vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
+      { id: 'cat-keyboard', name: 'Bàn phím cơ & Phụ kiện', level: 1, parentId: null },
+      { id: 'cat-realestate', name: 'Bất động sản', level: 1, parentId: null },
+    ]);
+    const getTreeSpy = vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockImplementation(async (id) => {
+      if (id === 'cat-realestate') {
+        return [
+          {
+            id: 'l2-condo',
+            name: 'Căn hộ cao cấp',
+            level: 2,
+            parentId: 'cat-realestate',
+            children: [{ id: 'l3-penthouse', name: 'Penthouse', level: 3, parentId: 'l2-condo' }],
+          },
+        ];
+      }
+      return [
+        {
+          id: 'l2-keycaps',
+          name: 'Keycap Artisan',
+          level: 2,
+          parentId: 'cat-keyboard',
+          children: [],
+        },
+      ];
+    });
+
+    render(<CatalogHeader />);
+
+    // Preloaded on mount before opening Danh Mục
+    await waitFor(() => {
+      expect(getRootsSpy).toHaveBeenCalledTimes(1);
+      expect(getTreeSpy).toHaveBeenCalledWith('cat-keyboard');
+      expect(getTreeSpy).toHaveBeenCalledWith('cat-realestate');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
+    const realEstateBtn = await screen.findByRole('button', { name: /Bất động sản/i });
+    fireEvent.mouseEnter(realEstateBtn);
+
+    expect(screen.getByText('Căn hộ cao cấp')).toBeInTheDocument();
+    expect(screen.getByText('Penthouse')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Đang tải danh mục con')).not.toBeInTheDocument();
+    expect(getTreeSpy).toHaveBeenCalledTimes(2);
   });
 
   it('displays distinct product count (not total quantity) in cart badge across add, quantity change, and remove', async () => {

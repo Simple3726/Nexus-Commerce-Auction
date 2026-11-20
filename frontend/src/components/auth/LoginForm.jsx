@@ -2,10 +2,11 @@ import { useRef, useState } from 'react'
 import Icon from '../common/Icon'
 import TextField from '../common/TextField'
 import SocialLoginButtons from './SocialLoginButtons'
+import { Button } from '../ui'
 import { navigate } from '../../utils/navigation'
 
 const ICON_BUTTON_CLASS =
-  'absolute right-3 p-1 text-muted transition-colors hover:text-ink'
+  'absolute right-3 p-1 text-muted transition-colors hover:text-ink rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
 
 /**
  * Login form. Pass `onSubmit({ email, password, remember })`, `isSubmitting`,
@@ -152,14 +153,15 @@ function LoginForm({
         </div>
 
         <div className="pt-2">
-          <button
+          <Button
             type="submit"
+            variant="brand"
             disabled={isSubmitting}
-            className="flex w-full items-center justify-center gap-2 overflow-hidden rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-white shadow-md transition-all duration-300 hover:shadow-lg hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-95"
+            className="h-auto w-full gap-2 rounded-lg px-5 py-3 text-sm font-semibold shadow-md transition-all duration-300 hover:shadow-lg"
           >
             <span>Đăng nhập vào NEXUS</span>
-            <Icon name="arrow_forward" className="size-[18px]" />
-          </button>
+            <Icon name="arrow_forward" className="size-[18px]" aria-hidden="true" />
+          </Button>
         </div>
       </form>
 

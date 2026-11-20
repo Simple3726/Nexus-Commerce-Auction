@@ -1,5 +1,5 @@
-import { setWorkspaceMode, ROLES } from '../../utils/auth';
-import { useState, useEffect, useRef } from 'react';
+import { setWorkspaceMode, ROLES, isGenericDisplayName } from '../../utils/auth';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { getUserProfile, getStoredAuthUser, getDefaultAvatar, getValidAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { getAccessToken } from '../../api/client';
@@ -23,24 +23,20 @@ import {
 } from '../../store';
 import {
   getRecentSearches,
-  removeRecentSearch,
   clearRecentSearches,
   getRecentViews,
-  removeRecentView,
   clearRecentViews,
 } from '../../utils/recentSearchHistory';
 import { formatVND } from '../../utils/currency';
 import { toProductPath } from '../../utils/productSlug';
 
 function isGenericMxhName(n) {
-  if (!n || typeof n !== 'string') return true;
-  const s = n.trim();
-  return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === '';
+  return isGenericDisplayName(n);
 }
 
 function getCleanHeaderDisplayName(u) {
-  if (!u) return 'Người dùng';
-  const clean = (val) => (!isGenericMxhName(val) ? val.trim() : null);
+  if (!u) return 'Thành viên';
+  const clean = (val) => (!isGenericMxhName(val) ? String(val).trim() : null);
   return (
     clean(u.alias) ||
     clean(u.fullName) ||
@@ -111,8 +107,16 @@ export const CatalogHeader = ({
   const [categoryTreeByParent, setCategoryTreeByParent] = useState(
     () => initialCatalogState.megaMenuTreeByParent || {}
   );
-  const [loadingTreeParentId, setLoadingTreeParentId] = useState(null);
+  const [loadingTreeParents, setLoadingTreeParents] = useState({});
   const [treeErrorByParent, setTreeErrorByParent] = useState({});
+  const categoryTreeRef = useRef(categoryTreeByParent);
+  const rootsPromiseRef = useRef(null);
+  const inFlightTreesRef = useRef(new Map());
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    categoryTreeRef.current = categoryTreeByParent;
+  }, [categoryTreeByParent]);
   const [localSearch, setLocalSearch] = useState(searchTerm || '');
   const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
   const dropdownRef = useRef(null);
@@ -221,64 +225,144 @@ export const CatalogHeader = ({
   const menuCloseTimerRef = useRef(null);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    const closeTimer = menuCloseTimerRef;
     return () => {
-      if (menuCloseTimerRef.current) {
-        clearTimeout(menuCloseTimerRef.current);
+      isMountedRef.current = false;
+      if (closeTimer.current) {
+        clearTimeout(closeTimer.current);
       }
     };
   }, []);
 
-  const loadRootCategories = async () => {
-    setIsRootCategoriesLoading(true);
-    setRootCategoriesError('');
-    try {
-      const items = await getGlobalCategoriesByParent();
-      setRootCategories(items);
-      setHasLoadedRoots(true);
-      dispatch(setMegaMenuRoots(items));
-      if (items.length > 0) {
-        const firstId = items[0].id;
-        setActiveCategoryId((prev) => {
-          const next = prev || firstId;
-          dispatch(setMegaMenuActiveCategory(next));
+  const loadCategoryTree = useCallback(
+    async (level1Id, forceRefresh = false) => {
+      if (!level1Id) return;
+      if (!forceRefresh && categoryTreeRef.current[level1Id]) return;
+      if (!forceRefresh && inFlightTreesRef.current.has(level1Id)) {
+        return inFlightTreesRef.current.get(level1Id);
+      }
+
+      if (isMountedRef.current) {
+        setLoadingTreeParents((prev) => ({ ...prev, [level1Id]: true }));
+        setTreeErrorByParent((prev) => {
+          if (!prev[level1Id]) return prev;
+          const next = { ...prev };
+          delete next[level1Id];
           return next;
         });
-        loadCategoryTree(firstId);
       }
-    } catch {
-      setRootCategoriesError('Không thể tải danh sách ngành hàng.');
-    } finally {
-      setIsRootCategoriesLoading(false);
+
+      const fetchPromise = (async () => {
+        try {
+          const tree = await getGlobalCategoryMegaMenuTree(level1Id);
+          dispatch(setMegaMenuTreeForParent({ parentId: level1Id, tree }));
+          categoryTreeRef.current = {
+            ...categoryTreeRef.current,
+            [level1Id]: tree,
+          };
+          if (isMountedRef.current) {
+            setCategoryTreeByParent((prev) => ({
+              ...prev,
+              [level1Id]: tree,
+            }));
+          }
+          return tree;
+        } catch {
+          if (isMountedRef.current) {
+            setTreeErrorByParent((prev) => ({
+              ...prev,
+              [level1Id]: 'Không thể tải danh mục con.',
+            }));
+          }
+          return null;
+        } finally {
+          inFlightTreesRef.current.delete(level1Id);
+          if (isMountedRef.current) {
+            setLoadingTreeParents((prev) => {
+              if (!prev[level1Id]) return prev;
+              const next = { ...prev };
+              delete next[level1Id];
+              return next;
+            });
+          }
+        }
+      })();
+
+      inFlightTreesRef.current.set(level1Id, fetchPromise);
+      return fetchPromise;
+    },
+    [dispatch]
+  );
+
+  const loadRootCategories = useCallback(
+    async (forceRefresh = false) => {
+      if (!forceRefresh && rootsPromiseRef.current) {
+        return rootsPromiseRef.current;
+      }
+
+      if (isMountedRef.current) {
+        setIsRootCategoriesLoading(true);
+        setRootCategoriesError('');
+      }
+
+      const fetchPromise = (async () => {
+        try {
+          const items = await getGlobalCategoriesByParent();
+          dispatch(setMegaMenuRoots(items));
+          if (isMountedRef.current) {
+            setRootCategories(items);
+            setHasLoadedRoots(true);
+            if (items.length > 0) {
+              const firstId = items[0].id;
+              setActiveCategoryId((prev) => {
+                const next = prev || firstId;
+                dispatch(setMegaMenuActiveCategory(next));
+                return next;
+              });
+            }
+          }
+          if (Array.isArray(items) && items.length > 0) {
+            // Preload all Level-1 category trees (Level-2 & Level-3) upfront on page entry
+            // so hovering any category renders immediately without per-hover loading placeholders.
+            await Promise.allSettled(
+              items.map((cat) => (cat?.id ? loadCategoryTree(cat.id, forceRefresh) : Promise.resolve()))
+            );
+          }
+          return items;
+        } catch {
+          if (isMountedRef.current) {
+            setRootCategoriesError('Không thể tải danh sách ngành hàng.');
+          }
+          return [];
+        } finally {
+          rootsPromiseRef.current = null;
+          if (isMountedRef.current) {
+            setIsRootCategoriesLoading(false);
+          }
+        }
+      })();
+
+      rootsPromiseRef.current = fetchPromise;
+      return fetchPromise;
+    },
+    [dispatch, loadCategoryTree]
+  );
+
+  // Preload the entire global category hierarchy as soon as a page using CatalogHeader mounts
+  useEffect(() => {
+    if (!hasLoadedRoots) {
+      loadRootCategories();
+    } else if (rootCategories.length > 0) {
+      Promise.allSettled(
+        rootCategories
+          .filter((cat) => cat?.id && !categoryTreeRef.current[cat.id])
+          .map((cat) => loadCategoryTree(cat.id))
+      );
     }
-  };
-
-  const loadCategoryTree = async (level1Id, forceRefresh = false) => {
-    if (!level1Id) return;
-    if (!forceRefresh && categoryTreeByParent[level1Id]) return;
-
-    setLoadingTreeParentId(level1Id);
-    setTreeErrorByParent((prev) => {
-      const next = { ...prev };
-      delete next[level1Id];
-      return next;
-    });
-
-    try {
-      const tree = await getGlobalCategoryMegaMenuTree(level1Id);
-      setCategoryTreeByParent((prev) => ({
-        ...prev,
-        [level1Id]: tree,
-      }));
-      dispatch(setMegaMenuTreeForParent({ parentId: level1Id, tree }));
-    } catch {
-      setTreeErrorByParent((prev) => ({
-        ...prev,
-        [level1Id]: 'Không thể tải danh mục con.',
-      }));
-    } finally {
-      setLoadingTreeParentId((prev) => (prev === level1Id ? null : prev));
-    }
-  };
+    // Intentionally run once on mount to preload missing category trees upfront
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleOpenCategoryMenu = () => {
     if (menuCloseTimerRef.current) {
@@ -286,14 +370,16 @@ export const CatalogHeader = ({
       menuCloseTimerRef.current = null;
     }
     setIsCategoryMenuOpen(true);
-    if (!hasLoadedRoots && !isRootCategoriesLoading) {
+    if (!hasLoadedRoots && !isRootCategoriesLoading && !rootsPromiseRef.current) {
       loadRootCategories();
     } else if (rootCategories.length > 0) {
       const targetId = activeCategoryId || rootCategories[0].id;
       if (!activeCategoryId) {
         setActiveCategoryId(targetId);
       }
-      loadCategoryTree(targetId);
+      if (!categoryTreeRef.current[targetId]) {
+        loadCategoryTree(targetId);
+      }
     }
   };
 
@@ -371,10 +457,9 @@ export const CatalogHeader = ({
       if (detail) {
         setSyncedUser((prev) => {
           const fallback = getStoredUser(null) || {};
-          const isGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
-          const cleanDetailName = !isGeneric(detail.alias) ? detail.alias : (!isGeneric(detail.displayName) ? detail.displayName : (!isGeneric(detail.name) ? detail.name : (!isGeneric(detail.fullName) ? detail.fullName : null)));
-          const cleanPrevName = !isGeneric(prev?.alias) ? prev?.alias : (!isGeneric(prev?.displayName) ? prev?.displayName : (!isGeneric(prev?.name) ? prev?.name : null));
-          const cleanFallbackName = !isGeneric(fallback.alias) ? fallback.alias : (!isGeneric(fallback.name) ? fallback.name : null);
+          const cleanDetailName = !isGenericMxhName(detail.alias) ? detail.alias : (!isGenericMxhName(detail.displayName) ? detail.displayName : (!isGenericMxhName(detail.name) ? detail.name : (!isGenericMxhName(detail.fullName) ? detail.fullName : null)));
+          const cleanPrevName = !isGenericMxhName(prev?.alias) ? prev?.alias : (!isGenericMxhName(prev?.displayName) ? prev?.displayName : (!isGenericMxhName(prev?.name) ? prev?.name : null));
+          const cleanFallbackName = !isGenericMxhName(fallback.alias) ? fallback.alias : (!isGenericMxhName(fallback.name) ? fallback.name : null);
           const effectiveName = cleanDetailName || cleanPrevName || cleanFallbackName || (detail.email || prev?.email || fallback.email ? (detail.email || prev?.email || fallback.email).split('@')[0] : 'Thành viên');
           return {
             ...(prev || fallback),
@@ -452,8 +537,18 @@ export const CatalogHeader = ({
           .catch(() => {});
       }
 
-      if (!isProfileAlreadyFresh) {
-        getUserProfile()
+      const storedSnapshot = getStoredUser(null);
+      const profileSnapshot = storeState.user?.profile;
+      const hasGenericName = isGenericMxhName(
+        profileSnapshot?.alias ||
+          profileSnapshot?.fullName ||
+          storedSnapshot?.alias ||
+          storedSnapshot?.fullName ||
+          storedSnapshot?.displayName ||
+          storedSnapshot?.name
+      );
+      if (!isProfileAlreadyFresh || hasGenericName) {
+        getUserProfile(hasGenericName)
           .then((res) => {
             if (res?.success && res.data) {
               dispatch(setUserProfile(res.data));
@@ -466,13 +561,12 @@ export const CatalogHeader = ({
                 res.data.role ||
                 'BUYER'
               ).toUpperCase();
-              const isGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
-              const cleanAlias = !isGeneric(res.data.alias) ? res.data.alias : null;
-              const cleanFullName = !isGeneric(res.data.fullName) ? res.data.fullName : null;
-              const cleanPrevAlias = !isGeneric(prev?.alias) ? prev?.alias : null;
-              const cleanPrevName = !isGeneric(prev?.name) ? prev?.name : null;
-              const cleanFallbackAlias = !isGeneric(fallback.alias) ? fallback.alias : null;
-              const cleanFallbackName = !isGeneric(fallback.name) ? fallback.name : null;
+              const cleanAlias = !isGenericMxhName(res.data.alias) ? res.data.alias : null;
+              const cleanFullName = !isGenericMxhName(res.data.fullName) ? res.data.fullName : null;
+              const cleanPrevAlias = !isGenericMxhName(prev?.alias) ? prev?.alias : null;
+              const cleanPrevName = !isGenericMxhName(prev?.name) ? prev?.name : null;
+              const cleanFallbackAlias = !isGenericMxhName(fallback.alias) ? fallback.alias : null;
+              const cleanFallbackName = !isGenericMxhName(fallback.name) ? fallback.name : null;
 
               const buyerName =
                 cleanAlias ||
@@ -582,10 +676,14 @@ export const CatalogHeader = ({
         <div className="flex items-center gap-6 lg:gap-8 flex-1">
           <a
             href="/"
+            aria-label="NEXUS - Về trang chủ"
             onClick={(e) => {
+              e.preventDefault();
               if (window.nexusNavigate) {
-                e.preventDefault();
                 window.nexusNavigate('/');
+              } else {
+                window.history.pushState({}, '', '/');
+                window.dispatchEvent(new PopStateEvent('popstate'));
               }
             }}
             className="text-2xl font-bold tracking-tight text-on-surface flex items-center gap-1 shrink-0 cursor-pointer"
@@ -594,38 +692,36 @@ export const CatalogHeader = ({
             <span className="w-2 h-2 rounded-full bg-primary inline-block mb-1"></span>
           </a>
 
-          {/* Search Bar with Shortcut & Autocomplete / Recent Dropdown */}
+          {/* Search Bar with Autocomplete / Recent Dropdown */}
           <form
             ref={searchContainerRef}
             onSubmit={handleSearchSubmit}
-            className="relative max-w-md w-full hidden sm:block"
+            className="relative max-w-lg w-full hidden sm:flex items-center bg-surface-container-low border border-surface-container-high rounded-full focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all duration-150"
             role="search"
           >
-            <button
-              type="submit"
-              className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-secondary hover:text-primary transition-colors cursor-pointer"
-              title="Tìm kiếm sản phẩm"
-            >
-              <span className="material-symbols-outlined text-[1.2rem]">search</span>
-            </button>
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={localSearch}
-              onChange={handleSearchChange}
-              onFocus={() => setIsSearchFocused(true)}
-              onKeyDown={handleSearchKeyDown}
-              placeholder="Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập... ⌘K"
-              className="w-full bg-surface-container-low border border-surface-container-high rounded-full py-2 pl-10 pr-12 text-sm text-on-surface placeholder:text-secondary focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150"
-            />
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
-              <button
-                type="submit"
-                aria-label="Thực hiện tìm kiếm"
-                className="px-1.5 py-0.5 text-[0.6875rem] font-semibold text-secondary hover:text-primary bg-surface-container-highest rounded border border-surface-container-high cursor-pointer transition-colors"
-              >
-                ↵
-              </button>
+            <div className="relative flex-1 flex items-center">
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={localSearch}
+                onChange={handleSearchChange}
+                onFocus={() => setIsSearchFocused(true)}
+                onKeyDown={handleSearchKeyDown}
+                placeholder="Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập..."
+                className="w-full bg-transparent py-2 pl-4 pr-11 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
+              />
+              <div className="absolute inset-y-0 right-0 pr-2 flex items-center">
+                <button
+                  type="submit"
+                  aria-label="Thực hiện tìm kiếm"
+                  title="Tìm kiếm"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-secondary hover:text-primary hover:bg-surface-container-highest cursor-pointer transition-colors"
+                >
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+                    search
+                  </span>
+                </button>
+              </div>
             </div>
 
             {/* Quick Search Overlay / Autocomplete Dropdown */}
@@ -661,28 +757,17 @@ export const CatalogHeader = ({
                       {recentSearches.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
                           {recentSearches.map((keyword, idx) => (
-                            <div
+                            <button
                               key={`${keyword}-${idx}`}
+                              type="button"
                               onClick={() => {
                                 setLocalSearch(keyword);
                                 executeSearch(keyword);
                               }}
-                              className="inline-flex items-center gap-1 px-3 py-1 bg-surface-container-low hover:bg-surface-container-high text-on-surface rounded-full text-xs font-medium border border-line/60 cursor-pointer transition-colors group"
+                              className="inline-flex items-center px-3 py-1 bg-surface-container-low hover:bg-surface-container-high text-on-surface rounded-full text-xs font-medium border border-line/60 cursor-pointer transition-colors"
                             >
                               <span>{keyword}</span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  removeRecentSearch(keyword);
-                                  setRecentSearches((prev) => prev.filter((k) => k !== keyword));
-                                }}
-                                className="text-secondary hover:text-rose-600 rounded-full p-0.5"
-                                title="Xóa từ khóa này"
-                              >
-                                <span className="material-symbols-outlined text-[12px]">close</span>
-                              </button>
-                            </div>
+                            </button>
                           ))}
                         </div>
                       ) : (
@@ -729,7 +814,13 @@ export const CatalogHeader = ({
                             >
                               <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
                                 {prod.thumbnail ? (
-                                  <img src={prod.thumbnail} alt={prod.name} className="w-full h-full object-cover" />
+                                  <img
+                                    src={prod.thumbnail}
+                                    alt={prod.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="w-full h-full object-cover"
+                                  />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center text-secondary">
                                     <span className="material-symbols-outlined text-[16px]">image</span>
@@ -749,18 +840,6 @@ export const CatalogHeader = ({
                                   Đấu giá
                                 </span>
                               )}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  removeRecentView(prod.id);
-                                  setRecentViews((prev) => prev.filter((p) => p.id !== prod.id));
-                                }}
-                                className="text-secondary hover:text-rose-600 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                                title="Xóa khỏi lịch sử xem"
-                              >
-                                <span className="material-symbols-outlined text-[13px]">close</span>
-                              </button>
                             </div>
                           ))}
                         </div>
@@ -819,7 +898,13 @@ export const CatalogHeader = ({
                             >
                               <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
                                 {p.thumbnail ? (
-                                  <img src={p.thumbnail} alt={p.name} className="w-full h-full object-cover" />
+                                  <img
+                                    src={p.thumbnail}
+                                    alt={p.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="w-full h-full object-cover"
+                                  />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center text-secondary">
                                     <span className="material-symbols-outlined text-[16px]">image</span>
@@ -859,23 +944,6 @@ export const CatalogHeader = ({
 
         {/* Navigation Links */}
         <nav className="hidden lg:flex items-center gap-6 relative">
-          <a
-            href="/"
-            onClick={(e) => {
-              if (window.nexusNavigate) {
-                e.preventDefault();
-                window.nexusNavigate('/');
-              }
-            }}
-            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
-              window.location.pathname === '/' || window.location.pathname === '/home'
-                ? 'text-primary border-b-2 border-primary font-semibold'
-                : 'text-secondary hover:text-on-surface'
-            }`}
-          >
-            Trang Chủ
-          </a>
-
           {/* Categories Mega-Menu Trigger & Horizontal Flyout */}
           <div
             className="relative"
@@ -930,7 +998,7 @@ export const CatalogHeader = ({
                       <span>{rootCategoriesError}</span>
                       <button
                         type="button"
-                        onClick={loadRootCategories}
+                        onClick={() => loadRootCategories(true)}
                         className="self-start px-2.5 py-1 rounded-lg bg-white border border-[#E5E5E0] text-[#1b1c1a] font-semibold hover:text-[#E46E2E] cursor-pointer"
                       >
                         Thử lại
@@ -990,7 +1058,7 @@ export const CatalogHeader = ({
 
                   const level2List = categoryTreeByParent[activeLevel1.id];
                   const isTreeLoading =
-                    loadingTreeParentId === activeLevel1.id && !level2List;
+                    Boolean(loadingTreeParents[activeLevel1.id]) && !level2List;
                   const treeError = treeErrorByParent[activeLevel1.id];
                   const primaryPath = `/products?category=${encodeURIComponent(activeLevel1.id)}`;
 
@@ -1132,7 +1200,7 @@ export const CatalogHeader = ({
                 window.nexusNavigate('/products');
               }
             }}
-            className={`font-medium pb-1 text-sm transition-colors duration-150 ${
+            className={`font-medium pb-1 text-sm transition-colors duration-150 whitespace-nowrap ${
               window.location.pathname === '/products' ||
               window.location.pathname === '/marketplace' ||
               window.location.pathname.startsWith('/products/')
@@ -1148,15 +1216,6 @@ export const CatalogHeader = ({
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Notification Button */}
           <NotificationBell />
-
-          {/* Wishlist Button */}
-          <button
-            type="button"
-            className="w-10 h-10 flex items-center justify-center rounded-lg text-secondary hover:bg-surface-container-low transition-colors duration-150 cursor-pointer"
-            title="Danh sách yêu thích"
-          >
-            <span className="material-symbols-outlined text-[1.35rem]">favorite</span>
-          </button>
 
           {/* Shopping Cart with Badge */}
           <button

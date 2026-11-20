@@ -1,4 +1,5 @@
 import { request } from './client';
+import { isGenericDisplayName } from '../utils/auth';
 
 /**
  * User Profile API module.
@@ -188,13 +189,7 @@ export function getStoredAuthUser() {
     role = 'ADMIN';
   }
 
-  const isGenericOrMxhName = (str) => {
-    if (!str || typeof str !== 'string') return true;
-    const s = str.trim();
-    return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === '';
-  };
-
-  const sanitizeName = (val) => (!isGenericOrMxhName(val) ? val.trim() : null);
+  const sanitizeName = (val) => (!isGenericDisplayName(val) ? String(val).trim() : null);
 
   const cleanAlias = sanitizeName(activeUser?.alias) || sanitizeName(savedProfile?.alias) || sanitizeName(payload.alias) || null;
   const cleanFullName = sanitizeName(activeUser?.fullName) || sanitizeName(savedProfile?.fullName) || sanitizeName(payload.fullName) || null;
@@ -235,11 +230,11 @@ export function getStoredAuthUser() {
     avatar: effectiveUserAvatar,
   };
 
-  // Automatically overwrite and purge stale 'Người dùng MXH' from storage
+  // Automatically overwrite and purge stale generic placeholders ('Người dùng MXH', 'Thành viên', etc.) from storage
   if (typeof window !== 'undefined') {
     try {
       const existingName = activeUser?.name || activeUser?.alias || '';
-      if (isGenericOrMxhName(existingName) || (activeUser?.avatar && typeof activeUser.avatar === 'string' && activeUser.avatar.includes('>U</text>') && !buyerDisplayName.toUpperCase().startsWith('U'))) {
+      if ((isGenericDisplayName(existingName) && !isGenericDisplayName(buyerDisplayName)) || (activeUser?.avatar && typeof activeUser.avatar === 'string' && activeUser.avatar.includes('>U</text>') && !buyerDisplayName.toUpperCase().startsWith('U'))) {
         if (window.sessionStorage) {
           window.sessionStorage.setItem('nexus_user', JSON.stringify(userResult));
         }
@@ -409,8 +404,20 @@ export async function getUserProfile(forceRefresh = false) {
     }
   }
 
-  const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || savedLocalUser?.fullName || savedLocalUser?.name || '';
-  const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias || savedLocalUser?.alias || fullName || '');
+  const cleanVal = (val) => (!isGenericDisplayName(val) ? String(val).trim() : null);
+  const fullName =
+    cleanVal(data?.full_name) ||
+    cleanVal(data?.fullName) ||
+    cleanVal(localSavedProfile.fullName) ||
+    cleanVal(savedLocalUser?.fullName) ||
+    cleanVal(savedLocalUser?.name) ||
+    '';
+  const alias =
+    cleanVal(data?.alias) ||
+    cleanVal(localSavedProfile.alias) ||
+    cleanVal(savedLocalUser?.alias) ||
+    fullName ||
+    '';
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || savedLocalUser?.phone || '');
   let residences = (data?.address || data?.residences || localSavedProfile.residences || localSavedProfile.address || '').trim();
   if (residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam') {
@@ -606,11 +613,10 @@ export async function getUserProfile(forceRefresh = false) {
       if (isLegacyDefaultAvatar(cleanProfileAvatar)) {
         cleanProfileAvatar = null;
       }
-      const isMxhOrGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
-      const cleanAlias = !isMxhOrGeneric(profile.alias) ? profile.alias : null;
-      const cleanFullName = !isMxhOrGeneric(profile.fullName) ? profile.fullName : null;
-      const cleanSavedName = !isMxhOrGeneric(saved.name) ? saved.name : null;
-      const cleanSavedAlias = !isMxhOrGeneric(saved.alias) ? saved.alias : null;
+      const cleanAlias = !isGenericDisplayName(profile.alias) ? String(profile.alias).trim() : null;
+      const cleanFullName = !isGenericDisplayName(profile.fullName) ? String(profile.fullName).trim() : null;
+      const cleanSavedName = !isGenericDisplayName(saved.name) ? String(saved.name).trim() : null;
+      const cleanSavedAlias = !isGenericDisplayName(saved.alias) ? String(saved.alias).trim() : null;
       const resolvedName = cleanAlias || cleanFullName || cleanSavedAlias || cleanSavedName || (profile.email ? profile.email.split('@')[0] : 'Thành viên');
 
       const updatedUser = {

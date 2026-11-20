@@ -61,6 +61,37 @@ describe('user API profile persistence', () => {
       expect(user.email).toBe('hoa.nguyen@nexus.vn');
       expect(user.role).toBe('SELLER');
     });
+
+    it('purges stale generic "Thành viên" in localStorage in favor of real JWT name or email prefix', () => {
+      localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({
+          id: '18f6fc85-5060-4e71-bfec-7754443e1922',
+          name: 'Thành viên',
+          alias: 'Thành viên',
+          email: 'sellermaivankhanh2005@gmail.com',
+          role: 'SELLER',
+        })
+      );
+
+      const payloadObj = {
+        sub: '18f6fc85-5060-4e71-bfec-7754443e1922',
+        fullName: 'Khánh Văn',
+        email: 'sellermaivankhanh2005@gmail.com',
+        role: 'SELLER',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      };
+      const rawBase64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
+      const encodedPayload = rawBase64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      document.cookie = `access_token=header.${encodedPayload}.signature; path=/`;
+
+      const user = getStoredAuthUser();
+      expect(user).not.toBeNull();
+      expect(user.name).toBe('Khánh Văn');
+      expect(user.alias).toBe('Khánh Văn');
+      const persisted = JSON.parse(localStorage.getItem('nexus_user'));
+      expect(persisted.name).toBe('Khánh Văn');
+    });
   });
 
   describe('shipping address persistence APIs', () => {

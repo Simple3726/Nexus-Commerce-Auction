@@ -23,7 +23,7 @@ export const OrderItemsCard = ({ items = [] }) => {
   };
 
   return (
-    <Card className="font-sans">
+    <Card className="font-nimbus">
       <CardHeader className="py-4 px-5 md:px-6">
         <CardTitle className="flex items-center gap-2 font-bold">
           <span className="material-symbols-outlined text-primary">inventory</span>
@@ -61,6 +61,7 @@ export const OrderItemsCard = ({ items = [] }) => {
                     alt={title}
                     className="w-full h-full object-cover object-center rounded-lg transition-transform duration-200 group-hover:scale-105"
                     loading="lazy"
+                    decoding="async"
                   />
                 </div>
 
