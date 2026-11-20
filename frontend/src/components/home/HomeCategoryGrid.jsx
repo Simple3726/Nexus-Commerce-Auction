@@ -164,6 +164,8 @@ export const HomeCategoryGrid = () => {
               <img
                 src={cat.image}
                 alt={cat.title}
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 opacity-70 group-hover:opacity-85"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />

@@ -1,18 +1,13 @@
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
 import { ProductStoreBanner, ProductStoreBannerSkeleton } from '../../components/catalog/ProductStoreBanner';
-import { ProductTabs } from '../../components/catalog/ProductTabs';
-import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
-import { JobDetailView } from '../../components/catalog/JobDetailView';
-import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
+import { LazySection } from '../../components/common/LazySection';
 import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
 import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
-import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
 import { toSlug, toProductPath, toCategoryPath, extractProductId, isUuid, getSlugMapping, saveSlugMapping } from '../../utils/productSlug';
@@ -25,6 +20,16 @@ import {
   upsertSingleProduct,
   CATALOG_TTL_MS,
 } from '../../store';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
+const ProductTabs = lazyNamed(() => import('../../components/catalog/ProductTabs'), 'ProductTabs');
+const RealEstateDetailView = lazyNamed(() => import('../../components/catalog/RealEstateDetailView'), 'RealEstateDetailView');
+const JobDetailView = lazyNamed(() => import('../../components/catalog/JobDetailView'), 'JobDetailView');
+const RelatedProductsSection = lazyNamed(() => import('../../components/catalog/RelatedProductsSection'), 'RelatedProductsSection');
+const SellerProductDetailView = lazyNamed(() => import('../../components/seller/products/SellerProductDetailView'), 'SellerProductDetailView');
 
 const isRealEstateProduct = (product) => {
   const catId = product?.category?.id?.toLowerCase() || '';
@@ -187,7 +192,11 @@ export const ProductDetailContent = ({
   }, [product]);
 
   if (isSeller) {
-    return <SellerProductDetailView product={product} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-8 text-sm text-neutral-500">Đang tải giao diện người bán...</div>}>
+        <SellerProductDetailView product={product} />
+      </Suspense>
+    );
   }
 
   return (
@@ -299,17 +308,25 @@ export const ProductDetailContent = ({
         />
 
         {/* Tabbed Specifications, Description & Reviews */}
-        <ProductTabs
-          product={product}
-          preloadedReviews={preloadedReviews}
-          preloadedSummary={preloadedReviewSummary}
-        />
+        <LazySection minHeightClass="min-h-[200px]">
+          <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse my-6" />}>
+            <ProductTabs
+              product={product}
+              preloadedReviews={preloadedReviews}
+              preloadedSummary={preloadedReviewSummary}
+            />
+          </Suspense>
+        </LazySection>
 
         {/* Related Products Section with Skeleton Loading */}
-        <RelatedProductsSection
-          currentProduct={product}
-          preloadedProducts={preloadedRelated}
-        />
+        <LazySection minHeightClass="min-h-[220px]">
+          <Suspense fallback={null}>
+            <RelatedProductsSection
+              currentProduct={product}
+              preloadedProducts={preloadedRelated}
+            />
+          </Suspense>
+        </LazySection>
 
         {/* 1. Similar Products Section (Sản phẩm thay thế phù hợp) */}
         {similarProducts.length > 0 && (
@@ -361,7 +378,9 @@ export const ProductDetailContent = ({
       </main>
 
       {/* Shared Footer Execution */}
-      <CatalogFooter />
+      <Suspense fallback={null}>
+        <CatalogFooter />
+      </Suspense>
     </div>
   );
 };
@@ -468,7 +487,9 @@ export function ProductDetailSkeleton() {
           </div>
         </section>
       </main>
-      <CatalogFooter />
+      <Suspense fallback={null}>
+        <CatalogFooter />
+      </Suspense>
     </div>
   );
 }
@@ -754,17 +775,27 @@ export const ProductDetailPage = ({ productId }) => {
             Browse Available Products
           </a>
         </main>
+        <Suspense fallback={null}>
         <CatalogFooter />
+      </Suspense>
       </div>
     );
   }
 
   if (isRealEstate) {
-    return <RealEstateDetailView key={product?.id} product={product} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-8 text-sm text-neutral-500">Đang tải chi tiết bất động sản...</div>}>
+        <RealEstateDetailView key={product?.id} product={product} />
+      </Suspense>
+    );
   }
 
   if (isJob) {
-    return <JobDetailView key={product?.id} product={product} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-8 text-sm text-neutral-500">Đang tải chi tiết tuyển dụng...</div>}>
+        <JobDetailView key={product?.id} product={product} />
+      </Suspense>
+    );
   }
 
   return (

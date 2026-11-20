@@ -630,7 +630,7 @@ export default function BuyerWalletPage() {
             </div>
 
             {/* Table */}
-            <div className="w-full">
+            <div className="w-full overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF8F5] text-neutral-500 uppercase tracking-wider font-semibold border-b border-neutral-100">
                   <tr>

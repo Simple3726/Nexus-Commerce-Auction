@@ -92,6 +92,7 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
   const [gliderStyle, setGliderStyle] = useState({ left: 0, width: 0, opacity: 0 })
   const [syncedUser, setSyncedUser] = useState(null)
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const tabsRef = useRef({})
   const navRef = useRef(null)
   const dropdownRef = useRef(null)
@@ -245,8 +246,17 @@ const handleLogout = async () => {
       <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Main Upper Nav Bar */}
         <div className="flex items-center justify-between h-16 gap-4">
-          {/* Brand Logo & Back Button */}
-          <div className="flex items-center gap-3 sm:gap-4">
+          {/* Brand Logo & Mobile Drawer Toggle */}
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              aria-label={isMobileMenuOpen ? 'Đóng menu người bán' : 'Mở menu người bán'}
+              aria-expanded={isMobileMenuOpen}
+              className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-2 rounded-lg text-[#434343] hover:text-[#222222] hover:bg-white transition-colors cursor-pointer"
+            >
+              <Icon name={isMobileMenuOpen ? 'close' : 'menu'} className="size-6" />
+            </button>
 
 
             <a
@@ -425,8 +435,8 @@ const handleLogout = async () => {
           </div>
         </div>
 
-        {/* Navigation Tabs Bar with Sliding Glider Animation */}
-        <div className="py-2.5 border-t border-[#E5E2DA] flex justify-center items-center overflow-x-auto scrollbar-none w-full">
+        {/* Navigation Tabs Bar with Sliding Glider Animation (Desktop / Tablet) */}
+        <div className="hidden lg:flex py-2.5 border-t border-[#E5E2DA] justify-center items-center overflow-x-auto scrollbar-none w-full">
           <nav
             ref={navRef}
             aria-label="Điều hướng Kênh Người Bán"
@@ -484,6 +494,59 @@ const handleLogout = async () => {
           </nav>
         </div>
       </div>
+
+      {/* Mobile Navigation Drawer (< lg) */}
+      {isMobileMenuOpen && (
+        <div className="lg:hidden bg-white border-t border-[#E5E2DA] shadow-lg max-h-[calc(100vh-64px)] overflow-y-auto">
+          <nav aria-label="Menu Kênh Người Bán trên di động" className="px-4 py-3 space-y-1">
+            {NAVIGATION_TABS.map((item) => {
+              const isActive = resolvedTab === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={(e) => {
+                    setIsMobileMenuOpen(false)
+                    handleTabClick(item.id, e)
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#FFF5EE] text-[#E46E2E] font-semibold'
+                      : 'text-[#434343] hover:bg-[#FAF9F5]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon
+                      name={getTabIconName(item.iconType)}
+                      className={`size-5 ${isActive ? 'text-[#E46E2E]' : 'text-[#737373]'}`}
+                    />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge ? (
+                    <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-[#E46E2E] text-white">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
+            <div className="pt-2 mt-2 border-t border-[#E5E2DA]">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false)
+                  setWorkspaceMode(ROLES.BUYER)
+                  navigate('/')
+                }}
+                className="w-full flex items-center gap-3 px-3.5 min-h-[44px] rounded-xl text-sm font-semibold text-[#E46E2E] hover:bg-[#FFF5EE] transition-colors cursor-pointer"
+              >
+                <Icon name="shopping_bag" className="size-5" />
+                <span>Chuyển sang Kênh Mua Sắm</span>
+              </button>
+            </div>
+          </nav>
+        </div>
+      )}
     </header>
     </>
   )

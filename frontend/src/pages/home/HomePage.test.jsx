@@ -33,6 +33,11 @@ describe('HomePage Landing Page Integration Tests', () => {
       },
     ]);
 
+    vi.spyOn(catalogApi, 'getCategories').mockResolvedValue({
+      success: false,
+      data: [],
+    });
+
     vi.spyOn(catalogApi, 'getProducts').mockImplementation(async () => ({
       success: true,
       data: {
@@ -67,7 +72,7 @@ describe('HomePage Landing Page Integration Tests', () => {
   it('renders featured live auctions with active countdown timers', async () => {
     render(<HomePage />);
 
-    expect(screen.getByText('Phiên đấu giá nổi bật')).toBeInTheDocument();
+    expect(await screen.findByText('Phiên đấu giá nổi bật')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getAllByText(/Leica M3 Rangefinder/i).length).toBeGreaterThanOrEqual(1);
@@ -79,7 +84,7 @@ describe('HomePage Landing Page Integration Tests', () => {
   it('renders curated direct buy items and supports quick add to cart', async () => {
     render(<HomePage />);
 
-    expect(screen.getByText('Sản phẩm nổi bật mua ngay')).toBeInTheDocument();
+    expect(await screen.findByText('Sản phẩm nổi bật mua ngay')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('Studio Reference Planar Headphones')).toBeInTheDocument();
@@ -96,24 +101,24 @@ describe('HomePage Landing Page Integration Tests', () => {
     expect(cart[0].name).toBe('Studio Reference Planar Headphones');
   });
 
-  it('renders the 4 pillars of the Nexus Escrow protocol', () => {
+  it('renders the 4 pillars of the Nexus Escrow protocol', async () => {
     render(<HomePage />);
 
-    expect(screen.getByText('Két ký quỹ thông minh')).toBeInTheDocument();
+    expect(await screen.findByText('Két ký quỹ thông minh')).toBeInTheDocument();
     expect(screen.getByText('Kiểm định chính hãng')).toBeInTheDocument();
     expect(screen.getByText('Vận chuyển bảo đảm chuyên biệt')).toBeInTheDocument();
     expect(screen.getByText('7 ngày đồng kiểm thực tế')).toBeInTheDocument();
   });
 
-  it('renders curated collector departments and consignment callout', () => {
+  it('renders curated collector departments and consignment callout', async () => {
     render(<HomePage />);
 
-    expect(screen.getByText('Khám phá theo Danh mục Sưu tầm')).toBeInTheDocument();
-    expect(screen.getAllByText('Đồng hồ chế tác cao cấp').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Bất động sản hạng sang').length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText('Khám phá theo Danh mục Sưu tầm')).toBeInTheDocument();
+    expect((await screen.findAllByText('Đồng hồ chế tác cao cấp')).length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText('Bất động sản hạng sang')).length).toBeGreaterThanOrEqual(1);
 
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         name: /Ký gửi tài sản sưu tầm của bạn/i,
       })
     ).toBeInTheDocument();

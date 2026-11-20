@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getAuctionDiscoveryList } from '../../api/auction';
+import { OptimizedImage } from '../common/OptimizedImage';
 
 export const HomeHeroBanner = () => {
   const [spotlight, setSpotlight] = useState(null);
@@ -130,10 +131,13 @@ export const HomeHeroBanner = () => {
               {spotlight ? (
                 <>
                   <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-surface-container-low">
-                    <img
+                    <OptimizedImage
                       src={spotlight.image}
                       alt={spotlight.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      priority={true}
+                      aspectRatio="aspect-[4/3]"
+                      className="w-full h-full"
+                      imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <div className="absolute top-3 left-3 flex items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/80 backdrop-blur-md text-white text-xs font-semibold">
@@ -168,7 +172,7 @@ export const HomeHeroBanner = () => {
                     <div className="p-3 rounded-xl bg-surface-container-low border border-line flex items-center justify-between">
                       <div>
                         <span className="text-[11px] text-secondary block font-medium">Giá dẫn đầu</span>
-                        <span className="text-lg font-bold text-ink font-mono">{spotlight.priceFormatted}</span>
+                        <span className="text-lg font-bold text-ink font-mono tabular-nums">{spotlight.priceFormatted}</span>
                       </div>
                       <div className="text-right">
                         <span className="text-[11px] text-secondary block font-medium">Lượt tham gia</span>
@@ -189,10 +193,13 @@ export const HomeHeroBanner = () => {
               ) : (
                 <>
                   <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-surface-container-low">
-                    <img
+                    <OptimizedImage
                       src="https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80"
                       alt="Bảo chứng Ký quỹ và Đấu giá NEXUS"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      priority={true}
+                      aspectRatio="aspect-[4/3]"
+                      className="w-full h-full"
+                      imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <div className="absolute top-3 left-3 flex items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/80 backdrop-blur-md text-white text-xs font-semibold">
