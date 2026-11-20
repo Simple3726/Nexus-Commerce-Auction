@@ -21,6 +21,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -78,6 +79,24 @@ public class ProductReviewController {
             @PathVariable UUID productId
     ) {
         ProductReviewSummaryResponse response = reviewApplicationService.getProductReviewSummary(productId);
+        return ApiResponse.ok(response, traceId());
+    }
+
+    @GetMapping("/api/v1/reviews/sellers/{sellerId}/summary")
+    @Operation(summary = "Get seller store reviews summary", description = "Public API to view aggregate ratings across all products of a seller in a single query")
+    public ApiResponse<ProductReviewSummaryResponse> getSellerReviewSummary(
+            @PathVariable UUID sellerId
+    ) {
+        ProductReviewSummaryResponse response = reviewApplicationService.getSellerReviewSummary(sellerId);
+        return ApiResponse.ok(response, traceId());
+    }
+
+    @GetMapping("/api/v1/reviews/summary/batch")
+    @Operation(summary = "Batch get product reviews summary", description = "Public API to fetch aggregate ratings for multiple products in a single query")
+    public ApiResponse<List<ProductReviewSummaryResponse>> getProductReviewSummariesBatch(
+            @RequestParam(name = "productIds", required = false) List<UUID> productIds
+    ) {
+        List<ProductReviewSummaryResponse> response = reviewApplicationService.getProductReviewSummariesBatch(productIds);
         return ApiResponse.ok(response, traceId());
     }
 

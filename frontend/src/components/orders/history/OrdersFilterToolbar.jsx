@@ -2,6 +2,7 @@
  * OrdersFilterToolbar Component
  * Filter, search, and sorting controls with active filter chips
  */
+import { Button, Input, Select } from '../../ui';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'Tất cả trạng thái' },
@@ -64,29 +65,31 @@ export const OrdersFilterToolbar = ({
   const hasActiveFilters = isTimeframeFiltered || isStatusFiltered || isSearchFiltered;
 
   return (
-    <section className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-4 mb-6 shadow-2xs">
+    <section aria-label="Bộ lọc và sắp xếp đơn hàng" className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-4 mb-6 shadow-2xs">
       {/* Top Filter Bar: Search + Dropdowns */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
         {/* Search Input */}
         <div className="relative flex-1">
-          <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary pointer-events-none text-[1.2rem]">
+          <span aria-hidden="true" className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary pointer-events-none text-[1.2rem]">
             search
           </span>
-          <input
+          <Input
             type="text"
+            aria-label="Tìm kiếm theo mã đơn, mã lô hoặc tên sản phẩm"
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm kiếm theo mã đơn, mã lô hoặc tên sản phẩm..."
-            className="w-full pl-10 pr-4 py-2 text-sm bg-surface border border-surface-container-high rounded-lg focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary placeholder:text-secondary text-on-surface transition-all"
+            className="pl-10 pr-9 py-2 bg-surface border-surface-container-high text-on-surface"
           />
           {searchTerm && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary hover:text-on-surface cursor-pointer"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary hover:text-on-surface cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               title="Xóa tìm kiếm"
+              aria-label="Xóa tìm kiếm"
             >
-              <span className="material-symbols-outlined text-sm">close</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-sm">close</span>
             </button>
           )}
         </div>
@@ -94,51 +97,48 @@ export const OrdersFilterToolbar = ({
         {/* Filter Dropdowns Cluster */}
         <div className="flex flex-wrap items-center gap-3">
           {/* Status filter */}
-          <div className="flex items-center gap-1.5 px-3 py-2 bg-surface border border-surface-container-high rounded-lg text-sm text-on-surface">
-            <span className="text-secondary text-xs font-medium">Trạng thái:</span>
-            <select
+          <div className="flex items-center gap-2">
+            <span className="text-secondary text-xs font-medium whitespace-nowrap">Trạng thái:</span>
+            <Select
+              id="orders-status-filter"
               value={statusFilter}
-              onChange={(e) => onStatusChange(e.target.value)}
-              className="bg-transparent text-on-surface font-medium focus:outline-none text-xs sm:text-sm cursor-pointer border-none p-0 pr-4"
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={onStatusChange}
+              size="sm"
+              ariaLabel="Lọc theo trạng thái đơn hàng"
+              searchable={false}
+              className="w-[175px]"
+              options={STATUS_OPTIONS}
+            />
           </div>
 
           {/* Timeframe filter */}
-          <div className="flex items-center gap-1.5 px-3 py-2 bg-surface border border-surface-container-high rounded-lg text-sm text-on-surface">
-            <span className="text-secondary text-xs font-medium">Thời gian:</span>
-            <select
+          <div className="flex items-center gap-2">
+            <span className="text-secondary text-xs font-medium whitespace-nowrap">Thời gian:</span>
+            <Select
+              id="orders-timeframe-filter"
               value={timeframeFilter}
-              onChange={(e) => onTimeframeChange(e.target.value)}
-              className="bg-transparent text-on-surface font-medium focus:outline-none text-xs sm:text-sm cursor-pointer border-none p-0 pr-4"
-            >
-              {TIMEFRAME_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={onTimeframeChange}
+              size="sm"
+              ariaLabel="Lọc theo khoảng thời gian"
+              searchable={false}
+              className="w-[170px]"
+              options={TIMEFRAME_OPTIONS}
+            />
           </div>
 
           {/* Sort filter */}
-          <div className="flex items-center gap-1.5 px-3 py-2 bg-surface border border-surface-container-high rounded-lg text-sm text-on-surface">
-            <span className="text-secondary text-xs font-medium">Sắp xếp:</span>
-            <select
+          <div className="flex items-center gap-2">
+            <span className="text-secondary text-xs font-medium whitespace-nowrap">Sắp xếp:</span>
+            <Select
+              id="orders-sort-filter"
               value={sortFilter}
-              onChange={(e) => onSortChange(e.target.value)}
-              className="bg-transparent text-on-surface font-medium focus:outline-none text-xs sm:text-sm cursor-pointer border-none p-0 pr-4"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={onSortChange}
+              size="sm"
+              ariaLabel="Sắp xếp danh sách đơn hàng"
+              searchable={false}
+              className="w-[170px]"
+              options={SORT_OPTIONS}
+            />
           </div>
         </div>
       </div>
@@ -200,13 +200,15 @@ export const OrdersFilterToolbar = ({
             </span>
           )}
 
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="sm"
             onClick={onResetFilters}
-            className="text-primary hover:underline text-xs font-semibold ml-2 cursor-pointer"
+            className="text-primary text-xs font-semibold ml-1 h-auto px-1.5 py-0.5"
           >
             Đặt lại tất cả bộ lọc
-          </button>
+          </Button>
         </div>
       )}
     </section>

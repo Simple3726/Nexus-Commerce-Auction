@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useId } from 'react';
 import { cn } from './cn';
 
 function normalizeSearchText(str = '') {
@@ -42,6 +42,9 @@ export function Select({
   const [alignRight, setAlignRight] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+
+  const reactId = useId();
+  const listboxId = id ? `${id}-listbox` : `select-listbox-${reactId}`;
 
   const containerRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -268,9 +271,15 @@ export function Select({
 
   const sizeClasses =
     size === 'sm' ? 'h-9 px-3 text-xs rounded-xl' : 'h-10 px-3.5 text-sm rounded-xl';
+  const hasExplicitWidth =
+    typeof className === 'string' && /(?:^|\s)(?:[a-z0-9-]+:)*w-/.test(className);
 
   return (
-    <div ref={containerRef} data-slot="select" className={cn('relative w-full', className)}>
+    <div
+      ref={containerRef}
+      data-slot="select"
+      className={cn('relative', !hasExplicitWidth && 'w-full', className)}
+    >
       {/* Synchronized Accessible Native Select (preserves label/option semantics & form submission) */}
       <select
         id={id}
@@ -294,8 +303,13 @@ export function Select({
 
       {/* Custom Shadcn Editorial Trigger */}
       <div
+        role="button"
         data-slot="select-trigger"
         data-open={isOpen ? 'true' : 'false'}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? listboxId : undefined}
+        aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : 0}
         onClick={toggleMenu}
         onKeyDown={handleTriggerKeyDown}
@@ -315,6 +329,7 @@ export function Select({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {icon && (
             <span
+              aria-hidden="true"
               className={cn(
                 'material-symbols-outlined text-[16px] shrink-0 transition-colors',
                 isOpen ? 'text-primary' : 'text-secondary'
@@ -344,9 +359,13 @@ export function Select({
 
         <div className="flex items-center gap-1.5 shrink-0">
           {loading && (
-            <span className="w-3.5 h-3.5 border-2 border-line border-t-primary rounded-full animate-spin" />
+            <span
+              aria-hidden="true"
+              className="w-3.5 h-3.5 border-2 border-line border-t-primary rounded-full animate-spin"
+            />
           )}
           <span
+            aria-hidden="true"
             className={cn(
               'material-symbols-outlined text-[18px] transition-transform duration-200',
               isOpen ? 'rotate-180 text-primary' : 'text-secondary'
@@ -391,24 +410,30 @@ export function Select({
               {searchQuery && (
                 <button
                   type="button"
+                  aria-label="Xóa từ khóa tìm kiếm"
                   onClick={() => {
                     setSearchQuery('');
                     searchInputRef.current?.focus({ preventScroll: true });
                   }}
                   className="text-secondary hover:text-on-surface cursor-pointer p-0.5 rounded"
                 >
-                  <span className="material-symbols-outlined text-[14px]">close</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                 </button>
               )}
             </div>
           )}
 
           <div
+            id={listboxId}
+            role="listbox"
+            aria-label={ariaLabel || placeholder}
             ref={listRef}
             className="max-h-56 overflow-y-auto p-1.5 space-y-0.5"
           >
             {allowClear && !searchQuery && stringValue !== '' && (
               <div
+                role="option"
+                aria-selected={false}
                 onClick={() => {
                   emitChange('');
                   closeMenu(false);
@@ -416,7 +441,7 @@ export function Select({
                 className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-secondary hover:bg-surface-container-low hover:text-on-surface cursor-pointer transition-colors"
               >
                 <span className="italic">{placeholder}</span>
-                <span className="material-symbols-outlined text-[14px]">restart_alt</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">restart_alt</span>
               </div>
             )}
 
@@ -432,7 +457,7 @@ export function Select({
                     }}
                     className="mt-2.5 inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg bg-orange-50 text-[#E46E2E] hover:bg-orange-100 font-semibold cursor-pointer border border-orange-200 transition-colors"
                   >
-                    <span className="material-symbols-outlined text-[15px]">add_circle</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px]">add_circle</span>
                     <span>Sử dụng: "{searchQuery.trim()}"</span>
                   </div>
                 )}
@@ -445,6 +470,9 @@ export function Select({
                 return (
                   <div
                     key={opt.value}
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-disabled={opt.disabled || undefined}
                     data-slot="select-item"
                     data-selected={isSelected ? 'true' : 'false'}
                     onMouseEnter={() => setHighlightedIndex(idx)}
@@ -484,7 +512,7 @@ export function Select({
                     </div>
 
                     {isSelected && (
-                      <span className="material-symbols-outlined text-[16px] text-primary shrink-0">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-primary shrink-0">
                         check
                       </span>
                     )}

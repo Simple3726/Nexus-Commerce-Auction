@@ -53,11 +53,14 @@ export const AuctionSellerCard = ({
                 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80'
               }
               alt={resolvedSellerName}
+              loading="lazy"
+              decoding="async"
               className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-white/80 shadow-sm"
             />
             <span
-              className="absolute bottom-0 right-0 w-4 h-4 bg-emerald-600 border-2 border-white rounded-full flex items-center justify-center text-white text-[9px] font-bold"
+              className="absolute bottom-0 right-0 w-4 h-4 bg-emerald-700 border-2 border-white rounded-full flex items-center justify-center text-white text-[9px] font-bold"
               title="Đã xác minh danh tính"
+              aria-label="Đã xác minh danh tính"
             >
               ✓
             </span>
@@ -78,18 +81,18 @@ export const AuctionSellerCard = ({
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-secondary">
               <span className="inline-flex items-center gap-1 text-on-surface font-medium">
-                <span className="material-symbols-outlined text-[16px] text-amber-500">star</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-amber-600">star</span>
                 <span>{seller?.rating || '5.0'}</span>
                 <span className="text-secondary">({seller?.reviewCount || 0} đánh giá)</span>
               </span>
 
               <span className="inline-flex items-center gap-1">
-                <span className="material-symbols-outlined text-[16px] text-brand">location_on</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-[#C2410C]">location_on</span>
                 <span>{seller?.location || seller?.address || 'TP. Hồ Chí Minh, Việt Nam'}</span>
               </span>
 
               <span className="inline-flex items-center gap-1 text-on-surface font-medium">
-                <span className="material-symbols-outlined text-[16px] text-brand">gavel</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-[#C2410C]">gavel</span>
                 <span>{seller?.completedAuctions ?? 0} phiên đấu giá đã hoàn tất</span>
               </span>
             </div>
@@ -100,12 +103,12 @@ export const AuctionSellerCard = ({
         <div className="shrink-0 flex items-center gap-2 flex-wrap">
           <Button
             type="button"
-            variant="outline"
+            variant="soft"
             disabled={!resolvedSellerId}
             onClick={handleOpenAuctionChat}
-            className="bg-orange-50 hover:bg-orange-100 border-orange-300 text-[#E46E2E] rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-2 cursor-pointer"
+            className="text-[#9A3412] border-[#E46E2E]/35 rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-2 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[18px]">forum</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">forum</span>
             <span>Hỏi đáp &amp; Chat đấu giá</span>
           </Button>
         </div>

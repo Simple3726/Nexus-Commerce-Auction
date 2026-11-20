@@ -21,6 +21,10 @@ public interface ProductReviewRepository {
 
     ProductReviewSummary getSummaryByProductId(UUID productId);
 
+    ProductReviewSummary getSummaryBySellerId(UUID sellerId);
+
+    List<ProductReviewSummary> getSummariesByProductIds(List<UUID> productIds);
+
     List<ProductReview> findByBuyerId(UUID buyerId, int page, int size);
 
     long countByBuyerId(UUID buyerId);

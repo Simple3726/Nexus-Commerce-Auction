@@ -4,8 +4,13 @@ import { getAuthUser, isSellerWorkspace } from '../../utils/auth';
 import { getFulfillmentInventory, getStoredSellerProducts } from '../../api/seller/products';
 import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 import { preventWidow } from '../../utils/text';
-import { toCategoryPath, toSellerEditProductPath } from '../../utils/productSlug';
-import { formatRatingNoRound } from '../../api/reviews';
+import { toCategoryPath, toSellerEditProductPath, isUuid } from '../../utils/productSlug';
+import { formatRatingNoRound, getProductReviewSummary } from '../../api/reviews';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent &&
+  navigator.userAgent.includes('jsdom');
 
 // Default color palette from e-commerce design specs (Màu Sắc)
 const DEFAULT_PRODUCT_COLORS = [
@@ -39,29 +44,6 @@ const attributeMatchesValue = (rawVal, target) => {
 // không được gửi chuỗi này lên `/fulfillment/inventory/{sku}` vì backend sẽ không tìm thấy và trả OUT_OF_STOCK.
 const isPlaceholderProductSku = (sku) =>
   typeof sku === 'string' && /^NX-[0-9A-F]{8}$/i.test(sku.trim());
-
-const isVariantActive = (v) =>
-  !['OUT_OF_STOCK', 'SOLD_OUT', 'INACTIVE', 'DELETED'].includes(
-    String(v?.status || 'ACTIVE').toUpperCase()
-  );
-
-const getVariantStockNumber = (v) => {
-  if (!v || typeof v !== 'object') return null;
-  const raw =
-    v.quantity_available ??
-    v.quantityAvailable ??
-    v.stock_quantity ??
-    v.available_quantity ??
-    v.stock ??
-    v.initialStock ??
-    v.quantity ??
-    v.stockQuantity ??
-    v.inventory_count ??
-    v.inventoryCount;
-  if (raw === undefined || raw === null || raw === '') return null;
-  const num = Number(raw);
-  return Number.isFinite(num) ? Math.max(0, num) : null;
-};
 
 // Helper to detect color attribute groups
 const isColorGroup = (groupName = '') => {
@@ -268,6 +250,51 @@ export const ProductConfigPanel = ({
   const variants = product?.variants;
   const hasVariants = Array.isArray(variants) && variants.length > 0;
 
+  // Live fulfillment inventory map updated as variants are checked (avoids duplicate fetches)
+  const [variantLiveStockState, setVariantLiveStockState] = useState({ productId: null, stocks: {} });
+  const variantLiveStocks = useMemo(
+    () => (variantLiveStockState.productId === (product?.id || null) ? variantLiveStockState.stocks : {}),
+    [variantLiveStockState, product?.id]
+  );
+
+  const getVariantKnownStock = (v) => {
+    if (!v) return null;
+    const key = String(v.id || v.sku || '');
+    if (key && Object.prototype.hasOwnProperty.call(variantLiveStocks, key)) {
+      return variantLiveStocks[key];
+    }
+    const raw =
+      v.stock_quantity ??
+      v.quantity_available ??
+      v.available_quantity ??
+      v.stock ??
+      v.initialStock ??
+      v.quantity ??
+      v.stockQuantity ??
+      v.inventory_count ??
+      v.inventoryCount;
+    if (raw !== undefined && raw !== null && !isNaN(Number(raw))) {
+      return Math.max(0, Number(raw));
+    }
+    return null;
+  };
+
+  const isVariantOutOfStock = (v) => {
+    if (!v) return false;
+    const st = String(v.status || '').toUpperCase();
+    if (
+      st === 'OUT_OF_STOCK' ||
+      st === 'SOLD_OUT' ||
+      st === 'INACTIVE' ||
+      v.isOutOfStock === true ||
+      v.is_out_of_stock === true
+    ) {
+      return true;
+    }
+    const knownStock = getVariantKnownStock(v);
+    return knownStock !== null && knownStock <= 0;
+  };
+
   // Extract distinct attribute groups from product.variants (e.g., Màu sắc, Kích cỡ, Dung lượng)
   let attributeGroups = [];
   if (hasVariants) {
@@ -299,17 +326,20 @@ export const ProductConfigPanel = ({
     Array.isArray(product?.variant_types?.primary?.options) &&
     product.variant_types.primary.options.length > 0;
 
-  // Dynamic attribute selection: ưu tiên variant đang bán và còn hàng (> 0)
+  // Dynamic attribute selection: compute defaults from first IN-STOCK active variant
+  const firstAvailableVariant = hasVariants
+    ? variants.find(
+        (v) => (v.status || 'ACTIVE').toUpperCase() === 'ACTIVE' && !isVariantOutOfStock(v)
+      ) ||
+      variants.find((v) => !isVariantOutOfStock(v)) ||
+      variants.find((v) => (v.status || 'ACTIVE').toUpperCase() === 'ACTIVE') ||
+      variants[0]
+    : null;
+
   let defaultAttributes = {};
-  if (hasVariants) {
-    const activeInStockVar = variants.find((v) => {
-      if (!isVariantActive(v)) return false;
-      const s = getVariantStockNumber(v);
-      return s === null || s > 0;
-    });
-    const activeVar = activeInStockVar || variants.find(isVariantActive) || variants[0];
-    if (activeVar?.attributes && Array.isArray(activeVar.attributes)) {
-      activeVar.attributes.forEach((a) => {
+  if (hasVariants && firstAvailableVariant) {
+    if (firstAvailableVariant?.attributes && Array.isArray(firstAvailableVariant.attributes)) {
+      firstAvailableVariant.attributes.forEach((a) => {
         const name = a.name || a.code || a.attribute_name;
         const val = a.value || a.attribute_value;
         if (name) {
@@ -332,7 +362,10 @@ export const ProductConfigPanel = ({
   let selectedVariant = null;
   if (hasVariants) {
     if (directVariantId) {
-      selectedVariant = variants.find((v) => (v.id || v.sku) === directVariantId) || null;
+      const matchedDirect = variants.find((v) => (v.id || v.sku) === directVariantId) || null;
+      if (matchedDirect && (!isVariantOutOfStock(matchedDirect) || variants.every((v) => isVariantOutOfStock(v)))) {
+        selectedVariant = matchedDirect;
+      }
     }
 
     if (!selectedVariant && attributeGroups.length > 0) {
@@ -351,7 +384,7 @@ export const ProductConfigPanel = ({
 
       // Smart partial match fallback: pick variant with most matching selected attributes
       if (!selectedVariant) {
-        let bestVar = variants[0];
+        let bestVar = firstAvailableVariant || variants[0];
         let bestScore = -1;
         for (const v of variants) {
           if (!Array.isArray(v.attributes)) continue;
@@ -376,14 +409,7 @@ export const ProductConfigPanel = ({
     }
 
     if (!selectedVariant) {
-      selectedVariant =
-        variants.find((v) => {
-          if (!isVariantActive(v)) return false;
-          const s = getVariantStockNumber(v);
-          return s === null || s > 0;
-        }) ||
-        variants.find(isVariantActive) ||
-        variants[0];
+      selectedVariant = firstAvailableVariant || variants[0];
     }
   }
 
@@ -433,78 +459,76 @@ export const ProductConfigPanel = ({
     product?.quantity ??
     product?.inventory_count ??
     product?.inventoryCount;
-  const hasOutOfStockFlag = Boolean(
+  const hasNumericVariantStock =
+    selectedVariantStock !== undefined &&
+    selectedVariantStock !== null &&
+    !isNaN(Number(selectedVariantStock));
+  const explicitStatusOutOfStock = Boolean(
     product?.is_out_of_stock === true ||
     product?.isOutOfStock === true ||
     product?.status === 'OUT_OF_STOCK' ||
     product?.status === 'SOLD_OUT' ||
-    product?.stock === 0 ||
-    product?.stock_quantity === 0 ||
-    product?.stockQuantity === 0 ||
-    product?.total_stock === 0 ||
-    product?.totalStock === 0 ||
     selectedVariant?.status === 'OUT_OF_STOCK' ||
     selectedVariant?.status === 'SOLD_OUT'
   );
   const effectiveStock = useMemo(() => {
-    if (hasOutOfStockFlag) {
+    if (explicitStatusOutOfStock) {
       return 0;
     }
-    if (selectedVariantStock !== undefined && selectedVariantStock !== null && !isNaN(Number(selectedVariantStock))) {
+    if (hasNumericVariantStock) {
       return Math.max(0, Number(selectedVariantStock));
     }
     if (productStock !== undefined && productStock !== null && !isNaN(Number(productStock))) {
       return Math.max(0, Number(productStock));
     }
     return null;
-  }, [hasOutOfStockFlag, selectedVariantStock, productStock]);
+  }, [explicitStatusOutOfStock, hasNumericVariantStock, selectedVariantStock, productStock]);
 
   const realProductSku =
     product?.sku && !isPlaceholderProductSku(product.sku) ? product.sku : null;
   const targetKey = selectedVariant?.id || selectedVariant?.sku || realProductSku || product?.id;
 
-  // Real-time fulfillment inventory tracking
+  // Real-time fulfillment inventory tracking (scoped to current targetKey so switching variants never leaks stale stock)
   const [inventoryState, setInventoryState] = useState({
     targetKey: null,
     quantity_available: effectiveStock,
     warehouse: product?.warehouse || null,
-    status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+    status: (effectiveStock !== null && effectiveStock <= 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
     loading: false,
   });
+
+  const hasLiveInventory =
+    inventoryState.targetKey === targetKey &&
+    inventoryState.quantity_available !== null &&
+    inventoryState.quantity_available !== undefined &&
+    !isNaN(Number(inventoryState.quantity_available));
 
   const inventory =
     inventoryState.targetKey === targetKey
       ? inventoryState
       : {
-        quantity_available: effectiveStock,
-        warehouse: product?.warehouse || null,
-        status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
-        loading: false,
-      };
+          quantity_available: effectiveStock,
+          warehouse: product?.warehouse || null,
+          status: (effectiveStock !== null && effectiveStock <= 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+          loading: false,
+        };
 
-  const hasLiveInventory =
-    inventoryState.targetKey === targetKey &&
-    inventoryState.quantity_available !== null &&
-    inventoryState.quantity_available !== undefined;
-  const hasExplicitOutOfStockStatus = Boolean(
-    product?.is_out_of_stock === true ||
-    product?.isOutOfStock === true ||
-    product?.status === 'OUT_OF_STOCK' ||
-    product?.status === 'SOLD_OUT' ||
-    selectedVariant?.status === 'OUT_OF_STOCK' ||
-    selectedVariant?.status === 'SOLD_OUT'
-  );
-  const displayStock = hasExplicitOutOfStockStatus
+  const displayStock = explicitStatusOutOfStock
     ? 0
     : hasLiveInventory
       ? Math.max(0, Number(inventoryState.quantity_available))
       : effectiveStock;
   const isOutOfStock = Boolean(
-    hasExplicitOutOfStockStatus ||
+    explicitStatusOutOfStock ||
     (hasLiveInventory && inventoryState.status === 'OUT_OF_STOCK') ||
     (displayStock !== null && displayStock !== undefined && displayStock <= 0)
   );
-  const maxStock = displayStock !== null && displayStock > 0 ? displayStock : (effectiveStock !== null && effectiveStock > 0 ? effectiveStock : 99);
+  const maxStock =
+    displayStock !== null && displayStock > 0
+      ? displayStock
+      : effectiveStock !== null && effectiveStock > 0
+        ? effectiveStock
+        : 99;
   const clampedQuantity = Math.min(Math.max(1, quantity), maxStock);
 
   useEffect(() => {
@@ -533,16 +557,29 @@ export const ProductConfigPanel = ({
       try {
         const res = await getFulfillmentInventory(targetKey);
         if (isMounted) {
-          const fetchedStock = res?.quantity_available !== undefined && res?.quantity_available !== null
-            ? Number(res.quantity_available)
+          const hasFetchedNumber =
+            res?.quantity_available !== undefined &&
+            res?.quantity_available !== null &&
+            !isNaN(Number(res.quantity_available));
+          const fetchedStock = hasFetchedNumber
+            ? Math.max(0, Number(res.quantity_available))
             : effectiveStock;
           setInventoryState({
             targetKey,
             quantity_available: fetchedStock,
             warehouse: res?.warehouse || product?.warehouse || null,
-            status: res?.status || (fetchedStock === 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
+            status: res?.status || (fetchedStock !== null && fetchedStock <= 0 ? 'OUT_OF_STOCK' : 'IN_STOCK'),
             loading: false,
           });
+          if (hasFetchedNumber && targetKey) {
+            setVariantLiveStockState((prev) => ({
+              productId: product?.id || null,
+              stocks: {
+                ...(prev.productId === (product?.id || null) ? prev.stocks : {}),
+                [String(targetKey)]: fetchedStock,
+              },
+            }));
+          }
         }
       } catch {
         if (isMounted) {
@@ -550,7 +587,7 @@ export const ProductConfigPanel = ({
             targetKey,
             quantity_available: effectiveStock,
             warehouse: product?.warehouse || null,
-            status: (effectiveStock !== null && effectiveStock === 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
+            status: (effectiveStock !== null && effectiveStock <= 0) ? 'OUT_OF_STOCK' : 'IN_STOCK',
             loading: false,
           });
         }
@@ -562,7 +599,7 @@ export const ProductConfigPanel = ({
     return () => {
       isMounted = false;
     };
-  }, [targetKey, effectiveStock, product?.warehouse]);
+  }, [targetKey, effectiveStock, product?.id, product?.warehouse]);
 
 
 
@@ -819,6 +856,26 @@ export const ProductConfigPanel = ({
     }
   };
 
+  const [fetchedReviewSummary, setFetchedReviewSummary] = useState(null);
+
+  useEffect(() => {
+    let isCancelled = false;
+    const pId = product?.id;
+    if (isTestEnv || !pId || !isUuid(String(pId)) || preloadedReviewSummary) return;
+
+    getProductReviewSummary(pId)
+      .then((res) => {
+        if (!isCancelled && res) {
+          setFetchedReviewSummary(res);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [product?.id, preloadedReviewSummary]);
+
   const realReviews = useMemo(() => {
     if (typeof window === 'undefined' || !product?.id) return [];
     try {
@@ -829,25 +886,40 @@ export const ProductConfigPanel = ({
     }
   }, [product]);
 
+  const activeReviewSummary = preloadedReviewSummary || fetchedReviewSummary;
+
   const reviewCount = useMemo(() => {
-    const apiTotal = Number(preloadedReviewSummary?.totalReviews ?? 0);
-    const raw = Number(product?.review_count ?? product?.reviews_count ?? product?.reviewsCount ?? 0);
+    const apiTotal = Number(activeReviewSummary?.totalReviews ?? 0);
+    const raw = Number(
+      product?.review_count ??
+      product?.reviews_count ??
+      product?.reviewsCount ??
+      product?.totalReviews ??
+      product?.total_reviews ??
+      0
+    );
     return Math.max(apiTotal, raw, realReviews.length);
-  }, [preloadedReviewSummary?.totalReviews, product, realReviews]);
+  }, [activeReviewSummary?.totalReviews, product, realReviews]);
 
   const ratingNum = useMemo(() => {
-    if (preloadedReviewSummary && Number(preloadedReviewSummary.totalReviews) > 0) {
-      return Number(preloadedReviewSummary.averageRating || 0);
+    if (activeReviewSummary && Number(activeReviewSummary.totalReviews) > 0) {
+      return Number(activeReviewSummary.averageRating || 0);
     }
-    if (product?.rating !== undefined && product?.rating !== null && Number(product.rating) > 0) {
-      return Number(product.rating);
+    const productRating = Number(
+      product?.rating ??
+      product?.averageRating ??
+      product?.average_rating ??
+      0
+    );
+    if (productRating > 0) {
+      return productRating;
     }
     if (realReviews.length > 0) {
       const sum = realReviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0);
       return sum / realReviews.length;
     }
     return 0;
-  }, [preloadedReviewSummary, product, realReviews]);
+  }, [activeReviewSummary, product, realReviews]);
 
   const ratingDisplay = useMemo(() => {
     return formatRatingNoRound(ratingNum);
@@ -1089,9 +1161,34 @@ export const ProductConfigPanel = ({
         {/* Case 1: Dynamic variants attribute groups */}
         {attributeGroups.length > 0 && (
           <div className="space-y-3.5">
-            {attributeGroups.map((group) => {
+            {attributeGroups.map((group, groupIndex) => {
               const currentVal = selectedAttributes[group.name];
               const isColor = isColorGroup(group.name);
+              const primaryGroupName = attributeGroups[0]?.name;
+              const primaryChosenVal = primaryGroupName ? selectedAttributes[primaryGroupName] : null;
+
+              const isOptionOutOfStock = (optionVal) => {
+                if (!hasVariants) return false;
+                const matchesAttr = (v, attrName, targetVal) =>
+                  Array.isArray(v.attributes) &&
+                  v.attributes.some((a) => {
+                    const n = a.name || a.code || a.attribute_name;
+                    const valStr = a.value || a.attribute_value;
+                    return n === attrName && attributeMatchesValue(valStr, targetVal);
+                  });
+
+                if (groupIndex > 0 && primaryGroupName && primaryChosenVal) {
+                  const comboMatches = variants.filter(
+                    (v) => matchesAttr(v, primaryGroupName, primaryChosenVal) && matchesAttr(v, group.name, optionVal)
+                  );
+                  if (comboMatches.length > 0) {
+                    return comboMatches.every((v) => isVariantOutOfStock(v));
+                  }
+                }
+
+                const directMatches = variants.filter((v) => matchesAttr(v, group.name, optionVal));
+                return directMatches.length > 0 && directMatches.every((v) => isVariantOutOfStock(v));
+              };
 
               return (
                 <div
@@ -1107,7 +1204,8 @@ export const ProductConfigPanel = ({
                   {/* Options List */}
                   <div className="flex-1 flex flex-wrap gap-2 sm:gap-2.5 items-center">
                     {group.values.map((val) => {
-                      const isSelected = currentVal === val;
+                      const optionOos = isOptionOutOfStock(val);
+                      const isSelected = !optionOos && currentVal === val;
                       const thumbnail = isColor
                         ? getThumbnailForColor(group.name, val, variants, product?.thumbnail)
                         : null;
@@ -1117,11 +1215,20 @@ export const ProductConfigPanel = ({
                           <button
                             key={val}
                             type="button"
-                            onClick={() => handleSelectAttribute(group.name, val)}
-                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-md border text-xs sm:text-sm font-normal transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${isSelected
-                                ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
-                                : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                              }`}
+                            disabled={optionOos}
+                            aria-disabled={optionOos}
+                            title={optionOos ? 'Phân loại này đã hết hàng' : undefined}
+                            onClick={() => {
+                              if (optionOos) return;
+                              handleSelectAttribute(group.name, val);
+                            }}
+                            className={`group relative overflow-hidden flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-md border text-xs sm:text-sm font-normal transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
+                              optionOos
+                                ? 'bg-neutral-100 border-neutral-200 text-neutral-400 opacity-60 cursor-not-allowed line-through'
+                                : isSelected
+                                  ? 'cursor-pointer bg-white border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                                  : 'cursor-pointer bg-white border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
+                            }`}
                           >
                             {/* Left Thumbnail (Image or Color Swatch Circle) */}
                             {thumbnail?.type === 'image' && thumbnail?.src ? (
@@ -1153,11 +1260,20 @@ export const ProductConfigPanel = ({
                         <button
                           key={val}
                           type="button"
-                          onClick={() => handleSelectAttribute(group.name, val)}
-                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded-md border text-xs sm:text-sm transition-all cursor-pointer bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${isSelected
-                              ? 'border-[#E46E2E] text-[#E46E2E] font-medium shadow-2xs'
-                              : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                            }`}
+                          disabled={optionOos}
+                          aria-disabled={optionOos}
+                          title={optionOos ? 'Phân loại này đã hết hàng' : undefined}
+                          onClick={() => {
+                            if (optionOos) return;
+                            handleSelectAttribute(group.name, val);
+                          }}
+                          className={`relative overflow-hidden min-w-[50px] sm:min-w-[58px] h-9 sm:h-10 px-4 py-2 flex items-center justify-center rounded-md border text-xs sm:text-sm transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 ${
+                            optionOos
+                              ? 'bg-neutral-100 border-neutral-200 text-neutral-400 opacity-60 cursor-not-allowed line-through'
+                              : isSelected
+                                ? 'cursor-pointer bg-white border-[#E46E2E] text-[#E46E2E] font-medium shadow-2xs'
+                                : 'cursor-pointer bg-white border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
+                          }`}
                         >
                           <span className="select-none">{val}</span>
                           {isSelected && <SelectionCornerBadge />}
@@ -1182,19 +1298,27 @@ export const ProductConfigPanel = ({
             </div>
             <div className="flex flex-wrap gap-2">
               {product.variants.map((v) => {
-                const isSelected = (selectedVariant?.id || selectedVariant?.sku) === (v.id || v.sku);
+                const variantOos = isVariantOutOfStock(v);
+                const isSelected = !variantOos && (selectedVariant?.id || selectedVariant?.sku) === (v.id || v.sku);
                 return (
                   <button
                     key={v.id || v.sku}
                     type="button"
+                    disabled={variantOos}
+                    aria-disabled={variantOos}
+                    title={variantOos ? 'Phân loại này đã hết hàng' : undefined}
                     onClick={() => {
+                      if (variantOos) return;
                       setDirectVariantId(v.id || v.sku);
                       if (onSelectVariant) onSelectVariant(v);
                     }}
-                    className={`relative overflow-hidden px-3.5 py-2 rounded text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border ${isSelected
-                        ? 'border-[#E46E2E] text-[#E46E2E] shadow-2xs'
-                        : 'border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
-                      }`}
+                    className={`relative overflow-hidden px-3.5 py-2 rounded text-xs font-semibold transition-all flex items-center gap-1.5 border ${
+                      variantOos
+                        ? 'bg-neutral-100 border-neutral-200 text-neutral-400 opacity-60 cursor-not-allowed line-through'
+                        : isSelected
+                          ? 'cursor-pointer bg-white border-[#E46E2E] text-[#E46E2E] shadow-2xs'
+                          : 'cursor-pointer bg-white border-[#E5E5E0] text-[#222222] hover:border-[#E46E2E]/60'
+                    }`}
                   >
                     <span>{v.variantName || v.variant_name || v.sku}</span>
                     {isSelected && <SelectionCornerBadge />}
@@ -1312,8 +1436,8 @@ export const ProductConfigPanel = ({
               </span>
               <button
                 type="button"
-                disabled={isOutOfStock || quantity >= maxStock}
-                onClick={() => setQuantity((q) => Math.min(q + 1, maxStock))}
+                disabled={isOutOfStock || clampedQuantity >= maxStock}
+                onClick={() => setQuantity((q) => Math.min(Math.max(1, q) + 1, maxStock))}
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-ink hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                 aria-label="Tăng số lượng"
               >

@@ -1,6 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { formatVND } from '../../utils/currency';
-import { Card, CardContent, Button, Badge, Separator, Input } from '../ui';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Separator,
+} from '../ui';
 
 const CLOSED_STATUSES = ['ENDED', 'SETTLED', 'COMPLETED', 'UNPAID', 'FAILED', 'CANCELLED'];
 
@@ -304,7 +317,7 @@ export const LiveBiddingCockpit = ({
           {walletBalance && typeof walletBalance.availableBalance === 'number' && (
             <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high flex items-center justify-between gap-2 flex-wrap text-xs">
               <div className="flex items-center gap-1.5 text-secondary flex-wrap">
-                <span className="material-symbols-outlined text-[16px] text-brand">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-[#C2410C]">
                   account_balance_wallet
                 </span>
                 <span>Số dư khả dụng Ví NEXUS:</span>
@@ -317,8 +330,10 @@ export const LiveBiddingCockpit = ({
                   </span>
                 )}
               </div>
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 onClick={() => {
                   if (onQuickTopUp) {
                     onQuickTopUp(0);
@@ -328,10 +343,10 @@ export const LiveBiddingCockpit = ({
                     window.location.assign('/wallet?tab=topup');
                   }
                 }}
-                className="text-[11px] font-bold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer shrink-0"
+                className="text-[11px] font-bold text-[#C2410C] hover:text-[#9A3412] underline cursor-pointer shrink-0 h-auto p-0"
               >
                 Nạp tiền
-              </button>
+              </Button>
             </div>
           )}
 
@@ -393,17 +408,23 @@ export const LiveBiddingCockpit = ({
                   </p>
                 </div>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="brand"
                 disabled={isToppingUp}
                 onClick={() => onQuickTopUp?.(activeShortfall.shortfall || 0)}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#E46E2E] hover:bg-[#D05C1E] text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
               >
-                <span className="material-symbols-outlined text-[16px]">
+                <span
+                  aria-hidden="true"
+                  className={`material-symbols-outlined text-[16px] ${
+                    isToppingUp ? 'animate-spin motion-reduce:animate-none' : ''
+                  }`}
+                >
                   {isToppingUp ? 'progress_activity' : 'bolt'}
                 </span>
                 <span>{isToppingUp ? 'Đang chuyển tới VNPAY...' : 'Nạp nhanh qua VNPAY'}</span>
-              </button>
+              </Button>
             </div>
           )}
           <div className="flex items-center justify-between text-xs text-secondary">
@@ -496,16 +517,17 @@ export const LiveBiddingCockpit = ({
 
           {hasBuyNow && !isEnded && (
             <div className="pt-2 border-t border-surface-container-high/60">
-              <button
+              <Button
                 type="button"
+                variant="brand"
                 onClick={() => attemptBidOrBuyNow(buyNowPrice, 'BUY_NOW')}
                 disabled={isScheduled || isSubmitting}
-                className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-[#E46E2E] hover:from-amber-600 hover:to-[#D05C1E] text-white font-bold rounded-xl text-sm tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full h-11 bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold rounded-xl text-sm tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
-                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">shopping_bag</span>
                 <span>Mua ngay • {formatVND(buyNowPrice)}</span>
-              </button>
-              <p className="text-[10px] text-center text-secondary mt-1">
+              </Button>
+              <p className="text-[11px] text-center text-secondary mt-1.5">
                 Chốt phiên thắng cuộc ngay lập tức theo mức giá do Người bán niêm yết
               </p>
             </div>
@@ -532,113 +554,124 @@ export const LiveBiddingCockpit = ({
           )}
         </form>
 
-        {pendingFirstBid && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="first-bid-deposit-modal-title"
-              className="w-full max-w-md bg-white rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4 animate-in zoom-in-95"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-amber-100 text-[#E46E2E] flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[22px]">account_balance_wallet</span>
-                </div>
-                <div>
-                  <h3 id="first-bid-deposit-modal-title" className="text-base font-bold text-on-surface">
-                    Xác nhận giữ cọc 10% &amp; Đặt giá
-                  </h3>
-                  <p className="text-xs text-secondary">Kích hoạt tự động ở lượt trả giá đầu tiên</p>
-                </div>
+        <Dialog open={Boolean(pendingFirstBid)} onOpenChange={(open) => !open && setPendingFirstBid(null)}>
+          <DialogContent
+            size="sm"
+            onClose={() => setPendingFirstBid(null)}
+            aria-labelledby="first-bid-deposit-modal-title"
+            className="font-nimbus max-w-md rounded-2xl p-6 space-y-4"
+          >
+            <DialogHeader className="flex flex-row items-center gap-3 pb-3 border-b border-line/80 space-y-0">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-[#C2410C] flex items-center justify-center shrink-0">
+                <span aria-hidden="true" className="material-symbols-outlined text-[22px]">account_balance_wallet</span>
               </div>
-              <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3.5 space-y-2 text-xs text-neutral-700">
-                <div className="flex justify-between items-center">
-                  <span>{pendingFirstBid.actionType === 'BUY_NOW' ? 'Giá Mua ngay:' : 'Mức giá bạn đặt:'}</span>
-                  <strong className="text-on-surface tabular-nums text-sm">
-                    {formatVND(pendingFirstBid.amount)}
-                  </strong>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span>Tiền cọc tự động tạm giữ (10%):</span>
-                  <strong className="text-[#E46E2E] tabular-nums text-sm">
-                    {formatVND(depositAmount)}
-                  </strong>
-                </div>
+              <div>
+                <DialogTitle id="first-bid-deposit-modal-title">
+                  Xác nhận giữ cọc 10% &amp; Đặt giá
+                </DialogTitle>
+                <DialogDescription>Kích hoạt tự động ở lượt trả giá đầu tiên</DialogDescription>
               </div>
-              <p className="text-xs text-secondary leading-relaxed">
-                Hệ thống sẽ tạm giữ <strong>{formatVND(depositAmount)}</strong> trong Ví NEXUS khi phiên đang mở. Khoản cọc không rút trong khi đang tham gia; nếu bạn không thắng phiên đấu giá, tiền cọc sẽ được hoàn lại tự động, hoặc sẽ được cấn trừ trực tiếp vào hóa đơn khi thắng phiên.
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setPendingFirstBid(null)}
-                  className="px-4 py-2 text-xs font-semibold text-secondary hover:bg-neutral-100 rounded-lg transition cursor-pointer"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = pendingFirstBid;
-                    setPendingFirstBid(null);
-                    if (target.actionType === 'BUY_NOW') {
-                      setShowBuyNowConfirm(true);
-                    } else {
-                      onPlaceBid?.(target.amount);
-                    }
-                  }}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition shadow-xs cursor-pointer"
-                >
-                  Xác nhận giữ cọc &amp; Đặt giá
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+            </DialogHeader>
+            {pendingFirstBid && (
+              <>
+                <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3.5 space-y-2 text-xs text-neutral-800">
+                  <div className="flex justify-between items-center">
+                    <span>{pendingFirstBid.actionType === 'BUY_NOW' ? 'Giá Mua ngay:' : 'Mức giá bạn đặt:'}</span>
+                    <strong className="text-on-surface tabular-nums text-sm">
+                      {formatVND(pendingFirstBid.amount)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span>Tiền cọc tự động tạm giữ (10%):</span>
+                    <strong className="text-[#C2410C] tabular-nums text-sm">
+                      {formatVND(depositAmount)}
+                    </strong>
+                  </div>
+                </div>
+                <p className="text-xs text-secondary leading-relaxed">
+                  Hệ thống sẽ tạm giữ <strong>{formatVND(depositAmount)}</strong> trong Ví NEXUS khi phiên đang mở. Khoản cọc không rút trong khi đang tham gia; nếu bạn không thắng phiên đấu giá, tiền cọc sẽ được hoàn lại tự động, hoặc sẽ được cấn trừ trực tiếp vào hóa đơn khi thắng phiên.
+                </p>
+                <DialogFooter className="pt-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setPendingFirstBid(null)}
+                  >
+                    Hủy bỏ
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="brand"
+                    size="sm"
+                    onClick={() => {
+                      const target = pendingFirstBid;
+                      setPendingFirstBid(null);
+                      if (target.actionType === 'BUY_NOW') {
+                        setShowBuyNowConfirm(true);
+                      } else {
+                        onPlaceBid?.(target.amount);
+                      }
+                    }}
+                    className="bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold"
+                  >
+                    Xác nhận giữ cọc &amp; Đặt giá
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
 
-        {showBuyNowConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4 animate-in zoom-in-95">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[22px]">shopping_bag</span>
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-on-surface">Xác nhận Mua ngay</h3>
-                  <p className="text-xs text-secondary">Chốt phiên lập tức</p>
-                </div>
+        <Dialog open={showBuyNowConfirm} onOpenChange={setShowBuyNowConfirm}>
+          <DialogContent
+            size="sm"
+            onClose={() => setShowBuyNowConfirm(false)}
+            aria-labelledby="buy-now-confirm-modal-title"
+            className="font-nimbus max-w-sm rounded-2xl p-6 space-y-4"
+          >
+            <DialogHeader className="flex flex-row items-center gap-3 pb-3 border-b border-line/80 space-y-0">
+              <div className="w-10 h-10 rounded-full bg-orange-100 text-[#C2410C] flex items-center justify-center shrink-0">
+                <span aria-hidden="true" className="material-symbols-outlined text-[22px]">shopping_bag</span>
               </div>
-              <p className="text-xs text-secondary leading-relaxed">
-                Bạn có chắc chắn muốn chốt mua ngay lô đấu giá này với mức giá{' '}
-                <strong className="text-[#E46E2E] font-bold font-sans text-sm">{formatVND(buyNowPrice)}</strong>?
-                Sau khi xác nhận, phiên sẽ dừng lại ngay và bạn sẽ là người thắng cuộc.
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowBuyNowConfirm(false)}
-                  className="px-4 py-2 text-xs font-semibold text-secondary hover:bg-neutral-100 rounded-lg transition cursor-pointer"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowBuyNowConfirm(false);
-                    if (onBuyNow) {
-                      onBuyNow(buyNowPrice);
-                    } else {
-                      onPlaceBid?.(buyNowPrice);
-                    }
-                  }}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition shadow-xs cursor-pointer"
-                >
-                  Xác nhận mua ngay
-                </button>
+              <div>
+                <DialogTitle id="buy-now-confirm-modal-title">Xác nhận Mua ngay</DialogTitle>
+                <DialogDescription>Chốt phiên lập tức</DialogDescription>
               </div>
-            </div>
-          </div>
-        )}
+            </DialogHeader>
+            <p className="text-xs text-secondary leading-relaxed">
+              Bạn có chắc chắn muốn chốt mua ngay lô đấu giá này với mức giá{' '}
+              <strong className="text-[#C2410C] font-bold text-sm tabular-nums">{formatVND(buyNowPrice)}</strong>?
+              Sau khi xác nhận, phiên sẽ dừng lại ngay và bạn sẽ là người thắng cuộc.
+            </p>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowBuyNowConfirm(false)}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                onClick={() => {
+                  setShowBuyNowConfirm(false);
+                  if (onBuyNow) {
+                    onBuyNow(buyNowPrice);
+                  } else {
+                    onPlaceBid?.(buyNowPrice);
+                  }
+                }}
+                className="bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold"
+              >
+                Xác nhận mua ngay
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   );

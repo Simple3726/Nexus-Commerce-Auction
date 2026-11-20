@@ -54,14 +54,19 @@ const auctionSlice = createSlice({
       };
     },
     setMyBidsCacheEntry(state, action) {
-      const { key, items, totalPages } = action.payload || {};
+      const { key, items, totalPages, totalElements } = action.payload || {};
       if (!key) return;
       const now = Date.now();
+      const safeItems = Array.isArray(items) ? items : [];
       state.myBidsCacheByKey = {
         ...state.myBidsCacheByKey,
         [key]: {
-          items: Array.isArray(items) ? items : [],
+          items: safeItems,
           totalPages: Math.max(1, Number(totalPages || 1)),
+          totalElements:
+            totalElements !== undefined && totalElements !== null
+              ? Number(totalElements)
+              : safeItems.length,
           loadedAt: now,
           _fetchedAt: now,
         },

@@ -3,10 +3,13 @@ import Icon from '../../common/Icon'
 import { formatVND, formatPriceInput, parsePriceTyping } from '../../../utils/currency'
 import {
   getProductVariants,
+  getFulfillmentInventory,
   createProductVariant,
   updateProductVariant,
   deleteProductVariant,
+  isUuid,
 } from '../../../api/seller/products'
+import { adjustInventoryStock } from '../../../api/seller/inventory'
 
 export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated }) {
   const [variants, setVariants] = useState([])
@@ -51,7 +54,25 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
         const data = await getProductVariants(product.id)
         if (!cancelled) {
           if (Array.isArray(data) && data.length > 0) {
-            setVariants(data)
+            const liveInvResults = await Promise.allSettled(
+              data.map((v) =>
+                v.id ? getFulfillmentInventory(v.id) : Promise.resolve(null)
+              )
+            )
+            if (cancelled) return
+            const syncedData = data.map((v, idx) => {
+              const res = liveInvResults[idx]
+              const qty =
+                res?.status === 'fulfilled' && res.value
+                  ? res.value.quantity_available ?? res.value.quantityAvailable
+                  : undefined
+              if (qty !== undefined && qty !== null && !isNaN(Number(qty))) {
+                const liveQty = Math.max(0, Number(qty))
+                return { ...v, stock: liveQty, initialStock: liveQty, quantityAvailable: liveQty }
+              }
+              return v
+            })
+            setVariants(syncedData)
           } else if (Array.isArray(product.variants) && product.variants.length > 0) {
             setVariants(product.variants)
           } else {
@@ -137,6 +158,17 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
       const res = await createProductVariant(product.id, payload)
       const added = res?.data || res || { ...payload, id: `var-${Date.now()}` }
+      if (added?.id && isUuid(added.id)) {
+        try {
+          await adjustInventoryStock({
+            skuId: added.id,
+            newStock: payload.initialStock,
+            reason: 'Khởi tạo tồn kho biến thể mới',
+          })
+        } catch (invErr) {
+          console.warn('Failed to initialize fulfillment inventory for new variant:', invErr?.message || invErr)
+        }
+      }
 
       setVariants((prev) => [...prev, added])
       showSuccess(`Đã thêm biến thể "${newName.trim()}" thành công!`)
@@ -225,7 +257,14 @@ export function ManageVariantsModal({ isOpen, product, onClose, onVariantUpdated
 
     try {
       await updateProductVariant(product.id, variantId, { initialStock: parsed })
-      showSuccess('Variant stock quantity updated successfully!')
+      if (isUuid(variantId)) {
+        await adjustInventoryStock({
+          skuId: variantId,
+          newStock: parsed,
+          reason: 'Cập nhật tồn kho từ quản lý biến thể',
+        })
+      }
+      showSuccess('Đã cập nhật số lượng tồn kho thành công!')
       if (onVariantUpdated) onVariantUpdated()
     } catch (err) {
       setVariants((prev) =>

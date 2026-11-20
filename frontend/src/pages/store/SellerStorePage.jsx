@@ -315,7 +315,10 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         const storeProductIds = items.map((p) => p?.id).filter(Boolean);
         const storeReviewSummary =
           storeProductIds.length > 0
-            ? await computeStoreReviewSummary(storeProductIds).catch(() => ({ averageRating: 0, totalReviews: 0 }))
+            ? await computeStoreReviewSummary(storeProductIds, { sellerId: targetSellerId }).catch(() => ({
+                averageRating: 0,
+                totalReviews: 0,
+              }))
             : { averageRating: 0, totalReviews: 0 };
 
         if (isCancelled) return;

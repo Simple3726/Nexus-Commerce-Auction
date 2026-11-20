@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
@@ -10,6 +10,7 @@ import { JobDetailView } from '../../components/catalog/JobDetailView';
 import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
 import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
+import { getProductReviewSummary } from '../../api/reviews';
 import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
 import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
@@ -525,11 +526,16 @@ export const ProductDetailPage = ({ productId }) => {
   );
   const [loading, setLoading] = useState(!initialProduct && Boolean(effectiveProductId));
   const [error, setError] = useState(null);
+  const fetchedProductIdRef = useRef(null);
 
   useEffect(() => {
     let isCancelled = false;
 
     if (!effectiveProductId || (isTestEnv && initialProduct)) {
+      return;
+    }
+
+    if (fetchedProductIdRef.current === effectiveProductId && product?.id) {
       return;
     }
 
@@ -554,6 +560,7 @@ export const ProductDetailPage = ({ productId }) => {
         !missingExpectedVariants &&
         isCacheFresh(currentCachedProduct._updatedAt, CATALOG_TTL_MS) &&
         currentCachedExtras &&
+        currentCachedExtras.reviewSummary !== undefined &&
         isCacheFresh(currentCachedExtras._fetchedAt, CATALOG_TTL_MS)
       ) {
         await Promise.resolve();
@@ -637,11 +644,12 @@ export const ProductDetailPage = ({ productId }) => {
             return;
           }
 
-          // Priority Phase 1: Await Product variants + Store info before rendering product state
-          // so variants, price, and inventory never flash incorrect interim states.
-          const [variantsRes, sellerInfoRes] = await Promise.allSettled([
+          // Priority Phase 1: Await Product variants + Store info + Review summary before rendering product state
+          // so variants, price, rating, and inventory never flash incorrect interim states.
+          const [variantsRes, sellerInfoRes, reviewSummaryRes] = await Promise.allSettled([
             getProductVariants(data.id, { productImages: data.images }),
             isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
+            isUuid(data.id) ? getProductReviewSummary(data.id) : Promise.resolve(null),
           ]);
 
           if (isCancelled) return;
@@ -656,6 +664,8 @@ export const ProductDetailPage = ({ productId }) => {
 
           const resolvedSellerData =
             sellerInfoRes.status === 'fulfilled' ? sellerInfoRes.value : null;
+          const resolvedReviewSummary =
+            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null;
 
           if (!resolvedSellerData && sId && isUuid(sId)) {
             await getPublicUserProfile(sId).catch(() => {});
@@ -663,7 +673,9 @@ export const ProductDetailPage = ({ productId }) => {
           }
 
           setInitialSellerData(resolvedSellerData);
+          setPreloadedReviewSummary(resolvedReviewSummary);
           setProduct({ ...data });
+          fetchedProductIdRef.current = effectiveProductId;
 
           dispatch(
             upsertSingleProduct({
@@ -671,6 +683,7 @@ export const ProductDetailPage = ({ productId }) => {
               isFullDetail: true,
               extras: {
                 sellerInfo: resolvedSellerData,
+                reviewSummary: resolvedReviewSummary,
               },
             })
           );
@@ -696,7 +709,8 @@ export const ProductDetailPage = ({ productId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [dispatch, reduxStore, effectiveProductId, initialProduct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, reduxStore, effectiveProductId]);
 
   useEffect(() => {
     if (product?.name && typeof document !== 'undefined') {

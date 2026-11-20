@@ -121,7 +121,7 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
   });
 
   it('disables Add to Cart and Buy Now buttons when variant is out of stock', async () => {
-    productsApi.getFulfillmentInventory.mockResolvedValueOnce({
+    productsApi.getFulfillmentInventory.mockResolvedValue({
       quantity_available: 0,
       warehouse: 'WH_HANOI',
       status: 'OUT_OF_STOCK',
@@ -373,13 +373,78 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
       status: 'OUT_OF_STOCK',
     };
 
-    render(<ProductConfigPanel product={oosProduct} />);
+    const { rerender } = render(<ProductConfigPanel product={oosProduct} />);
 
     expect(screen.getAllByText('Hết hàng').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Tạm thời hết hàng')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Thêm vào giỏ hàng/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mua ngay/i })).not.toBeInTheDocument();
+
+    const inStockProductWithStaleTotal = {
+      id: '30000001-0000-4000-8000-000000000001',
+      name: 'Bàn phím cơ Keychron Q1 Pro Wireless CNC Nhôm',
+      display_price: 4500000,
+      status: 'ACTIVE',
+      total_stock: 0,
+      variants: [
+        {
+          id: '1b9387e0-d93f-4f89-b75d-c3f2e97247ab',
+          sku: 'SKU-30000001-4353d1-V1',
+          variant_name: 'Phiên bản Tiêu chuẩn (Standard)',
+          price: 4500000,
+          status: 'ACTIVE',
+          stock_quantity: 99,
+        },
+      ],
+    };
+
+    rerender(<ProductConfigPanel product={inStockProductWithStaleTotal} />);
+
+    expect(screen.queryByText('Tạm thời hết hàng')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thêm vào giỏ hàng/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Mua ngay/i })).toBeEnabled();
+  });
+
+  it('disables out-of-stock variant buttons and auto-selects the first available in-stock variant', () => {
+    const mixedStockProduct = {
+      id: '30000001-0000-4000-8000-000000000002',
+      name: 'Bàn phím cơ Custom Mode Sonnet 75% High-End',
+      display_price: 12500000,
+      status: 'ACTIVE',
+      variants: [
+        {
+          id: 'e542f339-c3f1-4c5f-9054-04b9f4ae61b9',
+          sku: 'SKU-30000001-19a482-V2',
+          variantName: 'Phiên bản Nâng cấp (Special Edition)',
+          price: 14375000,
+          status: 'ACTIVE',
+          stock_quantity: 0,
+        },
+        {
+          id: 'e02acd9f-6c28-442b-93d6-d79326f3fe55',
+          sku: 'SKU-30000001-7abf08-V1',
+          variantName: 'Phiên bản Tiêu chuẩn (Standard)',
+          price: 12500000,
+          status: 'ACTIVE',
+          stock_quantity: 1,
+        },
+      ],
+    };
+
+    render(<ProductConfigPanel product={mixedStockProduct} />);
+
+    const oosVariantBtn = screen.getByRole('button', { name: 'Phiên bản Nâng cấp (Special Edition)' });
+    const inStockVariantBtn = screen.getByRole('button', { name: 'Phiên bản Tiêu chuẩn (Standard)' });
+
+    expect(oosVariantBtn).toBeDisabled();
+    expect(inStockVariantBtn).toBeEnabled();
+    expect(screen.getByText('Chỉ còn 1 sản phẩm trong kho')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thêm vào giỏ hàng/i })).toBeEnabled();
+
+    // Clicking disabled out-of-stock variant does not switch to it
+    fireEvent.click(oosVariantBtn);
+    expect(screen.getByText('Chỉ còn 1 sản phẩm trong kho')).toBeInTheDocument();
   });
 
   it('prefers in-stock variant by default when first variant has 0 stock, and avoids placeholder NX- SKU lookup', async () => {

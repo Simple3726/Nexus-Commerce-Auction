@@ -1,10 +1,7 @@
 import { request, getAccessToken } from '../client'
 import { getAuthUser } from '../../utils/auth'
 import { getStoredSellerCategories, translateViToEn, restoreSellerOriginalName } from './categories'
-import { getSellerInventory, fetchAllSellerInventoryPages } from './inventory'
-
-export const DEFAULT_CATEGORY_UUID = '22222222-2222-4222-8222-222222222222'
-export const DEFAULT_SELLER_UUID = '33333333-3333-4333-8333-333333333333'
+import { getSellerInventory, adjustInventoryStock, fetchAllSellerInventoryPages } from './inventory'
 
 /**
  * Local cache for seller product pricing & extra metadata
@@ -439,35 +436,16 @@ const FAKE_MOCK_CATEGORY_IDS = new Set([
 
 /**
  * Resolves a valid category UUID existing in the database for the current seller.
- * Strictly avoids falling back to DEFAULT_CATEGORY_UUID for other sellers to prevent
- * STORE_CATEGORY_OWNER_MISMATCH errors.
+ * Returns null if no real category UUID can be resolved (never falls back to hardcoded mock UUIDs).
  */
 export function resolveCategoryId(rawCategoryId, sellerId) {
   const activeSellerId = sellerId || getActiveSellerId()
 
   if (rawCategoryId && isUuid(rawCategoryId) && !FAKE_MOCK_CATEGORY_IDS.has(rawCategoryId)) {
-    if (rawCategoryId === DEFAULT_CATEGORY_UUID) {
-      if (!activeSellerId || activeSellerId === DEFAULT_SELLER_UUID) {
-        return DEFAULT_CATEGORY_UUID
-      }
-      try {
-        const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
-        const ownCat = stored.find(
-          (c) => (c.sellerId === activeSellerId || c.seller_id === activeSellerId) && isUuid(c.id)
-        )
-        if (ownCat) {
-          return ownCat.id
-        }
-      } catch {
-        // continue
-      }
-      return null
-    }
     return rawCategoryId
   }
 
-  // If active seller is NOT the default seed seller, prioritize their own store category
-  if (activeSellerId && activeSellerId !== DEFAULT_SELLER_UUID) {
+  if (activeSellerId) {
     try {
       const stored = typeof getStoredSellerCategories === 'function' ? getStoredSellerCategories() : []
       const ownCat = stored.find(
@@ -479,10 +457,9 @@ export function resolveCategoryId(rawCategoryId, sellerId) {
     } catch {
       // continue
     }
-    return null
   }
 
-  return DEFAULT_CATEGORY_UUID
+  return null
 }
 
 /**
@@ -557,8 +534,8 @@ export function getActiveSellerId(overrideSellerId) {
     }
   }
 
-  // 5. Default dev fallback
-  return DEFAULT_SELLER_UUID
+  // 5. No authenticated seller found
+  return null
 }
 
 let sellerProductsState = []
@@ -620,13 +597,18 @@ export async function getSellerProducts(params = {}) {
     return sellerProductsState
   }
 
+  const rawPagination = res?.data?.pagination || res?.pagination || null
+  const currentPageNum = Number(rawPagination?.page ?? params.page ?? 1)
+  const currentLimitNum = Number(rawPagination?.limit ?? params.limit ?? 50)
   let allRawItems = items
   const totalPages = Number(
-    res?.data?.pagination?.totalPages ??
-      res?.data?.pagination?.total_pages ??
-      res?.pagination?.totalPages ??
-      res?.pagination?.total_pages ??
-      1
+    rawPagination?.totalPages ?? rawPagination?.total_pages ?? 1
+  )
+  const totalCount = Number(
+    rawPagination?.total ??
+      rawPagination?.totalElements ??
+      rawPagination?.total_elements ??
+      items.length
   )
   if (params.page === undefined && totalPages > 1) {
     const pageLimit = params.limit || 50
@@ -837,6 +819,15 @@ export async function getSellerProducts(params = {}) {
       height_cm: heightCm,
       // Không bịa tồn kho mặc định (10): tồn kho thật được ghi đè bởi fulfillment-service ở bước bên dưới.
       stock: p.stock ?? 0,
+      quantityAvailable:
+        p.quantityAvailable ??
+        p.availableStock ??
+        p.available_stock ??
+        p.stock ??
+        p.totalStock ??
+        p.total_stock ??
+        cached?.quantityAvailable ??
+        null,
       lowStockThreshold: p.lowStockThreshold ?? 5,
       status: p.status || 'DRAFT',
       isAuctionEnabled: Boolean(p.is_auction_enabled ?? p.isAuctionEnabled),
@@ -873,57 +864,79 @@ export async function getSellerProducts(params = {}) {
     }
   })
 
+  const attachPaginationMeta = (arr) => {
+    const resolvedTotal = Math.max(totalCount, arr.length)
+    Object.defineProperty(arr, 'pagination', {
+      value: {
+        page: currentPageNum,
+        limit: currentLimitNum,
+        total: resolvedTotal,
+        totalPages,
+        hasNext: params.page !== undefined && currentPageNum < totalPages,
+      },
+      enumerable: false,
+      configurable: true,
+    })
+    return arr
+  }
+
+  if (params.lightweight || params.skipVariantEnrichment) {
+    return attachPaginationMeta(mapped)
+  }
+
   // Fetch live inventory from fulfillment-service as Single Source of Truth.
   // `quantityAvailable` = on-hand − reserved (hàng đang giữ cho đơn/đấu giá) − unavailable,
   // chính là số lượng buyer có thể mua. Phải duyệt hết các trang (backend mặc định chỉ 10 dòng/trang).
   const liveStockMap = new Map()
   const liveVariantsByProductId = new Map()
-  try {
-    const invItems = await fetchAllSellerInventoryPages((pageParams) => getSellerInventory(pageParams))
-    liveVariantStockMap.clear()
-    for (const inv of invItems) {
-      const qty = inv.quantityAvailable ?? inv.stock
-      if (qty !== undefined && qty !== null && !isNaN(Number(qty))) {
-        const numQty = Math.max(0, Number(qty))
-        if (inv.skuId) {
-          liveStockMap.set(String(inv.skuId), numQty)
-          liveVariantStockMap.set(String(inv.skuId), numQty)
+  if (!params.skipInventorySync) {
+    try {
+      const invItems = await fetchAllSellerInventoryPages((pageParams) => getSellerInventory(pageParams))
+      liveVariantStockMap.clear()
+      for (const inv of invItems) {
+        const qty = inv.quantityAvailable ?? inv.stock
+        if (qty !== undefined && qty !== null && !isNaN(Number(qty))) {
+          const numQty = Math.max(0, Number(qty))
+          if (inv.skuId) {
+            liveStockMap.set(String(inv.skuId), numQty)
+            liveVariantStockMap.set(String(inv.skuId), numQty)
+          }
+          if (inv.sku) {
+            const skuUpper = String(inv.sku).trim().toUpperCase()
+            liveStockMap.set(skuUpper, numQty)
+            liveVariantStockMap.set(skuUpper, numQty)
+          }
         }
-        if (inv.sku) {
-          const skuUpper = String(inv.sku).trim().toUpperCase()
-          liveStockMap.set(skuUpper, numQty)
-          liveVariantStockMap.set(skuUpper, numQty)
+        if (inv.productId) {
+          const prodKey = String(inv.productId)
+          if (!liveVariantsByProductId.has(prodKey)) {
+            liveVariantsByProductId.set(prodKey, [])
+          }
+          const availQty =
+            inv.quantityAvailable !== undefined && inv.quantityAvailable !== null && !isNaN(Number(inv.quantityAvailable))
+              ? Math.max(0, Number(inv.quantityAvailable))
+              : Math.max(0, Number(inv.stock ?? 0))
+          liveVariantsByProductId.get(prodKey).push({
+            id: inv.skuId || inv.id,
+            productId: inv.productId,
+            sku: inv.sku || '',
+            variantName: inv.variantName || '',
+            variant_name: inv.variantName || '',
+            price: inv.displayPrice,
+            stock: availQty,
+            quantityAvailable: availQty,
+            quantityOnHand: Number(inv.quantityOnHand ?? inv.stock ?? availQty),
+            quantityReserved: Number(inv.quantityReserved ?? 0),
+            initialStock: availQty,
+            status: 'ACTIVE',
+            images: [],
+            attributes: [],
+          })
         }
       }
-      if (inv.productId) {
-        const prodKey = String(inv.productId)
-        if (!liveVariantsByProductId.has(prodKey)) {
-          liveVariantsByProductId.set(prodKey, [])
-        }
-        const availQty =
-          inv.quantityAvailable !== undefined && inv.quantityAvailable !== null && !isNaN(Number(inv.quantityAvailable))
-            ? Math.max(0, Number(inv.quantityAvailable))
-            : Math.max(0, Number(inv.stock ?? 0))
-        liveVariantsByProductId.get(prodKey).push({
-          id: inv.skuId || inv.id,
-          productId: inv.productId,
-          sku: inv.sku || '',
-          variantName: inv.variantName || '',
-          variant_name: inv.variantName || '',
-          price: inv.displayPrice,
-          stock: availQty,
-          quantityAvailable: availQty,
-          quantityOnHand: Number(inv.quantityOnHand ?? inv.stock ?? availQty),
-          quantityReserved: Number(inv.quantityReserved ?? 0),
-          initialStock: availQty,
-          status: 'ACTIVE',
-          images: [],
-          attributes: [],
-        })
-      }
+    } catch {
+      // Fallback to catalog stock if fulfillment-service is unavailable
     }
-  } catch {
-    // Fallback to catalog stock if fulfillment-service is unavailable
   }
 
   const applyLiveStockToVariants = (vars) =>
@@ -990,8 +1003,10 @@ export async function getSellerProducts(params = {}) {
     enriched.push(...chunkResults)
   }
 
-  sellerProductsState = enriched
-  return enriched
+  if (params.page === undefined) {
+    sellerProductsState = enriched
+  }
+  return attachPaginationMeta(enriched)
 }
 
 /**
@@ -1284,6 +1299,9 @@ export async function createSellerProduct(product) {
     status: backendResponse?.status || product.status || 'DRAFT',
     sellerId: activeSellerId,
     categoryId,
+    variants: Array.isArray(backendResponse?.variants)
+      ? backendResponse.variants
+      : product.variants || [],
     createdAt: backendResponse?.createdAt || new Date().toISOString(),
   }
 }
@@ -1589,6 +1607,7 @@ export async function getProductVariants(productId, params = {}) {
         item.quantityAvailable ??
         item.quantity_available ??
         item.initialStock ??
+        item.stock_quantity ??
         item.stock ??
         (skuUpper ? dbStockMap?.[skuUpper] : undefined) ??
         0;
@@ -1786,26 +1805,39 @@ export async function syncProductVariants(productId, incomingVariants) {
           }
         } else {
           processedExistingIds.add(targetId);
+          const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
+          const hasNumericStock =
+            stockVal !== undefined && stockVal !== null && stockVal !== '' && !isNaN(Number(stockVal));
+          const parsedStock = hasNumericStock ? Math.max(0, parseInt(stockVal, 10)) : undefined;
           try {
-            const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
             await updateProductVariant(productId, targetId, {
               variantName: variant.variant_name || variant.variantName,
               price: variant.price,
-              initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
+              initialStock: parsedStock,
               status: variant.status || 'ACTIVE',
               attributes: variant.attributes || [],
             });
           } catch {
             try {
-              const stockVal = variant.stock ?? variant.initialStock ?? variant.stock_quantity;
               await updateProductVariant(productId, targetId, {
                 variantName: variant.variant_name || variant.variantName,
                 price: variant.price,
-                initialStock: stockVal !== undefined && stockVal !== null ? stockVal : undefined,
+                initialStock: parsedStock,
                 status: variant.status || 'ACTIVE',
               });
             } catch (patchErr2) {
               console.warn(`Failed to update variant ${targetId}:`, patchErr2?.message || patchErr2);
+            }
+          }
+          if (hasNumericStock && isUuid(targetId)) {
+            try {
+              await adjustInventoryStock({
+                skuId: targetId,
+                newStock: parsedStock,
+                reason: 'Cập nhật tồn kho từ trang chỉnh sửa sản phẩm',
+              });
+            } catch (invErr) {
+              console.warn(`Failed to sync fulfillment inventory for variant ${targetId}:`, invErr?.message || invErr);
             }
           }
         }
@@ -2081,7 +2113,7 @@ export const DEFAULT_CATEGORY_VARIANT_ATTRIBUTES = {
 
 function resolveFallbackCategoryAttributes(categoryId) {
   const cat = String(categoryId || '').toLowerCase()
-  if (cat.includes('audio') || cat.includes('headphone') || cat === DEFAULT_CATEGORY_UUID) {
+  if (cat.includes('audio') || cat.includes('headphone')) {
     return DEFAULT_CATEGORY_VARIANT_ATTRIBUTES.audio
   }
   if (cat.includes('phone') || cat.includes('mobile')) {

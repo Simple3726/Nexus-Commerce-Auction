@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Icon from '../common/Icon'
+import { Button } from '../ui'
 import { navigate } from '../../utils/navigation'
 
 /**
@@ -78,10 +79,11 @@ function ForgotPasswordForm({
 
         {/* Success Notice / Notification Banner */}
         {success && (
-          <div className="mb-6 flex items-start gap-3 rounded-2xl bg-surface-container p-4 text-on-surface shadow-sm">
+          <div role="status" aria-live="polite" className="mb-6 flex items-start gap-3 rounded-2xl bg-surface-container p-4 text-on-surface shadow-sm">
             <Icon
               name="mark_email_read"
               className="mt-0.5 size-5 shrink-0 text-brand"
+              aria-hidden="true"
             />
             <div>
               <p className="text-xs font-semibold text-on-surface">
@@ -96,7 +98,7 @@ function ForgotPasswordForm({
 
         {/* Global Error Banner */}
         {error && (
-          <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-600">
+          <div role="alert" aria-live="assertive" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-600">
             {error}
           </div>
         )}
@@ -152,14 +154,15 @@ function ForgotPasswordForm({
           </div>
 
           {/* Submit Button */}
-          <button
+          <Button
             type="submit"
+            variant="brand"
             disabled={isSubmitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 px-6 text-sm font-semibold text-white shadow-md transition-all duration-150 hover:shadow-lg active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-90"
+            className="h-auto w-full gap-2 rounded-xl px-6 py-4 text-sm font-semibold shadow-md transition-all duration-150 hover:shadow-lg"
           >
             <span>{isSubmitting ? 'Đang gửi mã xác thực...' : 'Gửi mã khôi phục mật khẩu'}</span>
-            <Icon name="arrow_forward" className="size-5" />
-          </button>
+            <Icon name="arrow_forward" className="size-5" aria-hidden="true" />
+          </Button>
         </form>
 
         {/* Alternative Options Box */}

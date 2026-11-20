@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { isUuid, toProductPath } from '../../utils/productSlug';
-import { getProductReviewSummary, formatRatingNoRound } from '../../api/reviews';
+import { getProductReviewSummaryQueued, formatRatingNoRound } from '../../api/reviews';
 import {
   useDispatch,
   useStore,
@@ -21,7 +21,7 @@ function fetchCachedReviewSummary(productId) {
   if (inFlightSummaryRequests.has(productId)) {
     return inFlightSummaryRequests.get(productId);
   }
-  const req = getProductReviewSummary(productId)
+  const req = getProductReviewSummaryQueued(productId)
     .then((summary) => {
       reviewSummaryCache.set(productId, summary || null);
       inFlightSummaryRequests.delete(productId);

@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   getProductReviews,
   getProductReviewSummary,
+  getProductReviewSummariesBatch,
+  getSellerReviewSummary,
   getMyReviews,
   replyToProductReview,
   computeStoreReviewSummary,
@@ -219,6 +221,53 @@ describe('Reviews API (commerce-service integration)', () => {
   it('validates required fields in replyToProductReview', async () => {
     await expect(replyToProductReview('', 'Reply')).rejects.toThrow('Thiếu mã đánh giá')
     await expect(replyToProductReview('rev-1', '   ')).rejects.toThrow('Vui lòng nhập nội dung')
+  })
+
+  it('fetches seller store aggregate review summary via GET /api/v1/reviews/sellers/{sellerId}/summary', async () => {
+    const sellerId = '18f6fc85-5060-4e71-bfec-7754443e1922'
+    const reqSpy = vi.spyOn(client, 'request').mockResolvedValue({
+      success: true,
+      data: {
+        productId: sellerId,
+        averageRating: 4.9,
+        totalReviews: 88,
+        ratingDistribution: { 5: 80, 4: 8 },
+      },
+    })
+
+    const summary = await getSellerReviewSummary(sellerId)
+
+    expect(reqSpy).toHaveBeenCalledWith(
+      `/reviews/sellers/${sellerId}/summary`,
+      expect.objectContaining({ method: 'GET', skipAuthRedirect: true })
+    )
+    expect(summary).toEqual({
+      sellerId,
+      averageRating: 4.9,
+      totalReviews: 88,
+      ratingDistribution: { 5: 80, 4: 8 },
+    })
+  })
+
+  it('batches multiple product summaries in one request via GET /api/v1/reviews/summary/batch', async () => {
+    const id1 = '30000001-0000-4000-8000-000000000001'
+    const id2 = '30000001-0000-4000-8000-000000000002'
+    const reqSpy = vi.spyOn(client, 'request').mockResolvedValue({
+      success: true,
+      data: [
+        { productId: id1, averageRating: 4.8, totalReviews: 10 },
+        { productId: id2, averageRating: 4.5, totalReviews: 4 },
+      ],
+    })
+
+    const map = await getProductReviewSummariesBatch([id1, id2])
+
+    expect(reqSpy).toHaveBeenCalledWith(
+      `/reviews/summary/batch?productIds=${encodeURIComponent(`${id1},${id2}`)}`,
+      expect.objectContaining({ method: 'GET', skipAuthRedirect: true })
+    )
+    expect(map.get(id1)).toMatchObject({ averageRating: 4.8, totalReviews: 10 })
+    expect(map.get(id2)).toMatchObject({ averageRating: 4.5, totalReviews: 4 })
   })
 })
 
