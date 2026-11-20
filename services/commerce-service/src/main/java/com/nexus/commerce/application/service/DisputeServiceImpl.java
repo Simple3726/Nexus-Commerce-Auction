@@ -51,6 +51,9 @@ public class DisputeServiceImpl implements DisputeService {
     private OrderApplicationService orderApplicationService;
 
     @Autowired(required = false)
+    private OrderStatusEventPublisher orderStatusEventPublisher;
+
+    @Autowired(required = false)
     private DisputeAssignmentJpaRepository disputeAssignmentRepository;
 
     public DisputeServiceImpl(DisputeJpaRepository disputeRepository) {
@@ -184,6 +187,9 @@ public class DisputeServiceImpl implements DisputeService {
                                 .note("Phân xử tranh chấp " + dispute.getDisputeCode() + ": hoàn tiền cho buyer. " + (adminNotes != null ? adminNotes : ""))
                                 .build());
                     }
+                    if (orderStatusEventPublisher != null) {
+                        orderStatusEventPublisher.publish(updated, old, OrderStatus.REFUNDED, "ADMIN", "Phân xử tranh chấp " + dispute.getDisputeCode());
+                    }
 
                     if (orderApplicationService != null) {
                         orderApplicationService.refundOrderToBuyer(updated, adminNotes);
@@ -236,6 +242,9 @@ public class DisputeServiceImpl implements DisputeService {
                                 .changedAt(Instant.now())
                                 .note("Phân xử tranh chấp " + dispute.getDisputeCode() + ": giải ngân cho seller. " + (adminNotes != null ? adminNotes : ""))
                                 .build());
+                    }
+                    if (orderStatusEventPublisher != null) {
+                        orderStatusEventPublisher.publish(updated, old, OrderStatus.DELIVERED, "ADMIN", "Phân xử tranh chấp " + dispute.getDisputeCode());
                     }
 
                     if (orderApplicationService != null) {

@@ -20,11 +20,16 @@ public class RedisWebSocketPushAdapter implements WebSocketPushPort {
 
     @Override
     public void pushToUser(UUID userId, Object payload) {
-        log.info("Pushing notification to user [{}] via STOMP /user/{}/queue/notifications", userId, userId);
+        pushToUserDestination(userId, "/queue/notifications", payload);
+    }
+
+    @Override
+    public void pushToUserDestination(UUID userId, String destination, Object payload) {
+        log.info("Pushing realtime payload to user [{}] via STOMP /user/{}{}", userId, userId, destination);
         try {
-            messagingTemplate.convertAndSendToUser(userId.toString(), "/queue/notifications", payload);
+            messagingTemplate.convertAndSendToUser(userId.toString(), destination, payload);
         } catch (Exception e) {
-            log.error("Failed to push STOMP message to user {}: {}", userId, e.getMessage());
+            log.error("Failed to push STOMP message to user {} on {}: {}", userId, destination, e.getMessage());
         }
     }
 

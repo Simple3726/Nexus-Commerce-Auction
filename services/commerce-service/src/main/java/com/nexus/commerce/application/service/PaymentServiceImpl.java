@@ -98,6 +98,11 @@ public class PaymentServiceImpl implements PaymentService {
         if (!order.isPayable()) {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_ALREADY_PAID);
         }
+        Instant now = Instant.now();
+        if (order.getPaymentDeadlineAt() != null && now.isAfter(order.getPaymentDeadlineAt())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_PAYMENT_EXPIRED,
+                    "Đơn hàng đã hết thời hạn thanh toán");
+        }
 
         PaymentProvider provider = request.getProvider() != null ? request.getProvider() : PaymentProvider.VNPAY;
 
@@ -130,8 +135,10 @@ public class PaymentServiceImpl implements PaymentService {
         String providerRef = String.format("%s_A%d", order.getOrderNumber(), attemptNo);
         String idempotencyKey = String.format("PAY-%s-A%d", order.getOrderNumber(), attemptNo);
         BigDecimal payableAmount = resolveGatewayPayableAmount(order);
-        Instant now = Instant.now();
-        Instant expiresAt = now.plus(PAYMENT_EXPIRATION_MINUTES, ChronoUnit.MINUTES);
+        Instant defaultExpiresAt = now.plus(PAYMENT_EXPIRATION_MINUTES, ChronoUnit.MINUTES);
+        Instant expiresAt = (order.getPaymentDeadlineAt() != null && order.getPaymentDeadlineAt().isBefore(defaultExpiresAt))
+                ? order.getPaymentDeadlineAt()
+                : defaultExpiresAt;
 
         // 6. Tạo và lưu bản ghi Payment mới
         Payment payment = Payment.builder()

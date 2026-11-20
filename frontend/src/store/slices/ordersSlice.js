@@ -1,6 +1,33 @@
 import { createSlice, isTestEnvironment } from '../reduxEngine';
+import { ORDER_STATUS_META } from '../../api/orders';
 
 export const ORDERS_TTL_MS = 3 * 60 * 1000; // 3 minutes
+
+function applyRealtimePatch(existing, event) {
+  if (!existing || !event) return existing;
+  const incomingVersion = typeof event.version === 'number' ? event.version : null;
+  const currentVersion = typeof existing._realtimeVersion === 'number' ? existing._realtimeVersion : null;
+  if (incomingVersion !== null && currentVersion !== null && incomingVersion < currentVersion) {
+    return existing;
+  }
+
+  const nextStatus = String(event.newStatus || event.status || existing.status || '').toUpperCase();
+  const meta = ORDER_STATUS_META[nextStatus];
+  return {
+    ...existing,
+    status: nextStatus || existing.status,
+    statusLabel: event.statusLabel || meta?.label || existing.statusLabel,
+    statusTone: meta?.tone || existing.statusTone,
+    trackingNumber: event.trackingNumber ?? existing.trackingNumber,
+    statusLockedByAdmin:
+      typeof event.statusLockedByAdmin === 'boolean'
+        ? event.statusLockedByAdmin
+        : existing.statusLockedByAdmin,
+    updatedAt: event.changedAt || existing.updatedAt,
+    _realtimeVersion: incomingVersion !== null ? incomingVersion : existing._realtimeVersion,
+    _updatedAt: Date.now(),
+  };
+}
 
 const ordersSlice = createSlice({
   name: 'orders',
@@ -61,6 +88,51 @@ const ordersSlice = createSlice({
       state.ordersListByTab = {};
       state.lastAllOrdersFetchedAt = 0;
     },
+    patchOrderRealtime(state, action) {
+      const event = action.payload;
+      const targetId = event?.orderId || event?.id;
+      if (!targetId) return;
+      const key = String(targetId);
+
+      const currentById = state.ordersById?.[key];
+      if (currentById) {
+        state.ordersById = {
+          ...state.ordersById,
+          [key]: applyRealtimePatch(currentById, event),
+        };
+      }
+
+      const nextTabs = {};
+      let tabsChanged = false;
+      Object.entries(state.ordersListByTab || {}).forEach(([tabKey, tabEntry]) => {
+        if (!tabEntry || !Array.isArray(tabEntry.items)) {
+          nextTabs[tabKey] = tabEntry;
+          return;
+        }
+        let itemUpdated = false;
+        const nextItems = tabEntry.items.map((item) => {
+          const itemId = item?.id || item?.orderId;
+          if (itemId && String(itemId) === key) {
+            itemUpdated = true;
+            return applyRealtimePatch(item, event);
+          }
+          return item;
+        });
+        if (itemUpdated) {
+          tabsChanged = true;
+          nextTabs[tabKey] = {
+            ...tabEntry,
+            items: nextItems,
+          };
+        } else {
+          nextTabs[tabKey] = tabEntry;
+        }
+      });
+
+      if (tabsChanged) {
+        state.ordersListByTab = nextTabs;
+      }
+    },
   },
 });
 
@@ -68,6 +140,7 @@ export const {
   setOrdersForTab,
   upsertOrderDetail,
   invalidateOrdersCache,
+  patchOrderRealtime,
 } = ordersSlice.actions;
 
 export const selectCachedOrdersForTab = (state, tab = 'ALL') => {

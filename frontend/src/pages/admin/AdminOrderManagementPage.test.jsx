@@ -32,6 +32,7 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValue([sampleOrder])
+    vi.spyOn(ordersApi, 'fetchAllAdminOrders').mockResolvedValue([sampleOrder])
     vi.spyOn(ordersApi, 'updateAdminOrderStatus').mockResolvedValue({ ...sampleOrder, status: 'DELIVERED' })
     vi.spyOn(userApi, 'getPublicUserProfile').mockResolvedValue({
       id: 'seller-uuid-mvk',
@@ -54,7 +55,7 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
     expect(await screen.findByText('ORD-2026-100')).toBeInTheDocument()
 
     // Inspect order -> open Escrow modal
-    fireEvent.click(screen.getByRole('button', { name: /Trọng tài/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Xử lý/i }))
     fireEvent.click(screen.getByRole('button', { name: /Giải ngân ký quỹ/i }))
 
     expect(await screen.findByText('Phán Quyết Tất Toán Ký Quỹ Escrow')).toBeInTheDocument()
@@ -83,7 +84,7 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
     expect(await screen.findByText('MaiVanKhanh Store')).toBeInTheDocument()
     expect(screen.queryByText('NEXUS Official Store')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Trọng tài/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Xử lý/i }))
 
     await waitFor(() => {
       expect(screen.getByText('maivankhanh@store.vn')).toBeInTheDocument()

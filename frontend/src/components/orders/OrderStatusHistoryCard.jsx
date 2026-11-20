@@ -81,8 +81,8 @@ export const OrderStatusHistoryCard = ({ statusHistory = [], statusLockedByAdmin
 
         {statusLockedByAdmin ? (
           <Badge variant="warning" className="gap-1 w-fit">
-            <span className="material-symbols-outlined text-[13px]">gavel</span>
-            <span>Bảo chứng Trọng tài Admin</span>
+            <span className="material-symbols-outlined text-[13px]">support_agent</span>
+            <span>Hỗ trợ bởi CSKH NEXUS</span>
           </Badge>
         ) : (
           <Badge variant="outline" className="text-secondary w-fit">

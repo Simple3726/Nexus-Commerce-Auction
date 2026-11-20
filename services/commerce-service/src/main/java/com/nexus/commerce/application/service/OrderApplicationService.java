@@ -85,6 +85,12 @@ public class OrderApplicationService {
     @Autowired(required = false)
     private AuctionDepositClientPort auctionDepositClientPort;
 
+    @Autowired(required = false)
+    private OrderStatusEventPublisher orderStatusEventPublisher;
+
+    @org.springframework.beans.factory.annotation.Value("${nexus.payment.order-timeout-minutes:15}")
+    private int orderPaymentTimeoutMinutes = 15;
+
     public void setUserWalletClientPort(UserWalletClientPort userWalletClientPort) {
         this.userWalletClientPort = userWalletClientPort;
     }
@@ -262,6 +268,11 @@ public class OrderApplicationService {
                 UUID orderId = UUID.randomUUID();
                 String orderNumber = generateOrderNumber();
                 Instant now = Instant.now();
+                boolean requiresOnlinePayment = !"COD".equals(paymentMethod);
+                int timeoutMinutes = orderPaymentTimeoutMinutes > 0 ? orderPaymentTimeoutMinutes : 15;
+                Instant paymentDeadlineAt = requiresOnlinePayment
+                        ? now.plus(timeoutMinutes, ChronoUnit.MINUTES)
+                        : null;
 
                 BigDecimal subtotal = checkout.getSubtotal() != null ? checkout.getSubtotal() : BigDecimal.ZERO;
                 BigDecimal taxAmount = checkout.getTaxAmount() != null ? checkout.getTaxAmount() : BigDecimal.ZERO;
@@ -292,6 +303,7 @@ public class OrderApplicationService {
                         .carrierCode(checkout.getCarrierCode())
                         .carrierServiceCode(checkout.getCarrierServiceCode())
                         .estimatedDeliveryAt(checkout.getEstimatedDeliveryAt())
+                        .paymentDeadlineAt(paymentDeadlineAt)
                         .version(0)
                         .createdAt(now)
                         .updatedAt(now)
@@ -542,7 +554,7 @@ public class OrderApplicationService {
     }
 
     private OrderResponse toResponse(Order order, String paymentUrl) {
-        return toResponse(order, paymentUrl, null);
+        return toResponse(order, paymentUrl, null, null);
     }
 
     private List<OrderResponse> toResponsesBatch(List<Order> orders) {
@@ -562,13 +574,39 @@ public class OrderApplicationService {
                 log.warn("Failed to batch-load status histories for {} orders: {}", orderIds.size(), e.getMessage());
             }
         }
+        Map<UUID, String> paymentMethodByOrderId = new HashMap<>();
+        if (!orderIds.isEmpty() && paymentRepository != null) {
+            try {
+                for (Payment p : paymentRepository.findLatestByOrderIds(orderIds)) {
+                    if (p.getOrderId() == null) continue;
+                    String method = (p.getMethod() != null && !p.getMethod().isBlank())
+                            ? p.getMethod().trim().toUpperCase()
+                            : (p.getProvider() != null && !p.getProvider().isBlank() ? p.getProvider().trim().toUpperCase() : "COD");
+                    paymentMethodByOrderId.put(p.getOrderId(), method);
+                }
+            } catch (Exception e) {
+                log.warn("Failed to batch-load payment methods for {} orders: {}", orderIds.size(), e.getMessage());
+            }
+        }
         final Map<UUID, List<OrderStatusHistory>> resolvedMap = historyByOrderId;
+        final Map<UUID, String> resolvedPayments = paymentMethodByOrderId;
+        final boolean hasBatchPayment = paymentRepository != null;
         return orders.stream()
-                .map(o -> toResponse(o, null, resolvedMap.getOrDefault(o.getOrderId(), List.of())))
+                .map(o -> toResponse(
+                        o,
+                        null,
+                        resolvedMap.getOrDefault(o.getOrderId(), List.of()),
+                        hasBatchPayment ? resolvedPayments.getOrDefault(o.getOrderId(), "COD") : null
+                ))
                 .toList();
     }
 
-    private OrderResponse toResponse(Order order, String paymentUrl, List<OrderStatusHistory> preloadedHistory) {
+    private OrderResponse toResponse(
+            Order order,
+            String paymentUrl,
+            List<OrderStatusHistory> preloadedHistory,
+            String preloadedPaymentMethod
+    ) {
         List<OrderItemResponse> itemResponses = order.getItems() != null
                 ? order.getItems().stream()
                 .map(item -> new OrderItemResponse(
@@ -618,7 +656,7 @@ public class OrderApplicationService {
 
         OrderReceiverDto receiver = parseReceiver(order.getShippingAddress());
         String statusLabel = order.getStatus() != null ? order.getStatus().getLabelVi() : null;
-        String paymentMethod = resolvePaymentMethod(order);
+        String paymentMethod = preloadedPaymentMethod != null ? preloadedPaymentMethod : resolvePaymentMethod(order);
         BigDecimal auctionDepositAmount = resolvePendingAuctionDeposit(order);
 
         return new OrderResponse(
@@ -916,6 +954,9 @@ public class OrderApplicationService {
         if (outboxEventRepository != null) {
             emitCancelledOrderOutbox(savedOrder, order.getCancelReason());
         }
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(savedOrder, oldStatus, OrderStatus.CANCELLED, "BUYER", order.getCancelReason());
+        }
 
         return toResponse(savedOrder, null);
     }
@@ -925,6 +966,9 @@ public class OrderApplicationService {
             Map<String, Object> payload = new HashMap<>();
             payload.put("orderId", order.getOrderId());
             payload.put("orderNumber", order.getOrderNumber());
+            if (order.getCheckoutId() != null) {
+                payload.put("checkoutId", order.getCheckoutId());
+            }
             payload.put("userId", order.getUserId());
             payload.put("buyerId", order.getUserId());
             if (order.getSource() != null) {
@@ -956,6 +1000,12 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN, "Seller ID is required");
         }
         OrderStatus orderStatus = parseStatus(status);
+        if (orderRepository.supportsNativePagination()) {
+            List<Order> orders = (orderStatus != null)
+                    ? orderRepository.findBySellerIdAndStatus(sellerId, orderStatus, page, limit)
+                    : orderRepository.findBySellerId(sellerId, page, limit);
+            return toResponsesBatch(orders);
+        }
         List<Order> orders = (orderStatus != null)
                 ? orderRepository.findBySellerIdAndStatus(sellerId, orderStatus)
                 : orderRepository.findBySellerId(sellerId);
@@ -984,7 +1034,8 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Invalid order status: " + targetStatusStr);
         }
 
-        if (!OrderStatusPolicy.canSellerTransition(order.getStatus(), targetStatus)) {
+        boolean isCod = "COD".equalsIgnoreCase(resolvePaymentMethod(order));
+        if (!OrderStatusPolicy.canSellerTransition(order.getStatus(), targetStatus, isCod)) {
             String fromLabel = order.getStatus() != null ? order.getStatus().getLabelVi() : String.valueOf(order.getStatus());
             String toLabel = targetStatus.getLabelVi();
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
@@ -1013,19 +1064,27 @@ public class OrderApplicationService {
                 .build();
         orderStatusHistoryRepository.save(history);
 
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(savedOrder, oldStatus, targetStatus, "SELLER", note);
+        }
+
         return toResponse(savedOrder, null);
     }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getAdminOrders(String status, int page, int limit) {
         OrderStatus orderStatus = parseStatus(status);
+        if (orderRepository.supportsNativePagination()) {
+            List<Order> orders = (orderStatus != null)
+                    ? orderRepository.findAllOrdersByStatus(orderStatus, page, limit)
+                    : orderRepository.findAllOrders(page, limit);
+            return toResponsesBatch(orders);
+        }
         List<Order> orders = (orderStatus != null)
                 ? orderRepository.findAllOrdersByStatus(orderStatus)
                 : orderRepository.findAllOrders();
 
-        return paginate(orders, page, limit).stream()
-                .map(o -> toResponse(o, null))
-                .toList();
+        return toResponsesBatch(paginate(orders, page, limit));
     }
 
     @Transactional
@@ -1092,6 +1151,10 @@ public class OrderApplicationService {
                 .build();
         orderStatusHistoryRepository.save(history);
 
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(savedOrder, oldStatus, targetStatus, "ADMIN", note.trim());
+        }
+
         return toResponse(savedOrder, null);
     }
 
@@ -1114,6 +1177,10 @@ public class OrderApplicationService {
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
                     "Đơn hàng không ở trạng thái chờ thanh toán");
+        }
+        if (order.getPaymentDeadlineAt() != null && Instant.now().isAfter(order.getPaymentDeadlineAt())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_PAYMENT_EXPIRED,
+                    "Đơn hàng đã hết thời hạn thanh toán");
         }
 
         Order paidOrder = executeWalletPaymentForOrder(order, buyerId);
@@ -1221,6 +1288,9 @@ public class OrderApplicationService {
                 escrowResult.transactionId() != null ? escrowResult.transactionId().toString() : paidOrder.getOrderNumber(),
                 heldDeposit
         );
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(paidOrder, OrderStatus.PENDING_PAYMENT, OrderStatus.PAID, "BUYER", "Thanh toán qua Ví NEXUS");
+        }
         return paidOrder;
     }
 

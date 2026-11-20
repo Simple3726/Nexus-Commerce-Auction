@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../../api/orders'
+import { updateAdminOrderStatus, ORDER_STATUS_LABELS_VI, getPaymentMethodMeta } from '../../../api/orders'
 import { getPublicUserProfile, getAdminUserDetail } from '../../../api/user'
 
 function getInitials(name) {
@@ -207,10 +207,18 @@ export default function OrderDetailDrawer({
                 <span className="text-xs font-semibold uppercase px-2 py-0.5 rounded bg-white border border-[#dec0b4] text-[#1b1c1a]">
                   {order.type === 'AUCTION_WIN' || order.type === 'auction' ? 'Đấu giá thắng' : 'Mua trực tiếp'}
                 </span>
+                {(() => {
+                  const pm = getPaymentMethodMeta(order.paymentMethod)
+                  return (
+                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${pm.badgeClass}`}>
+                      {pm.shortLabel}
+                    </span>
+                  )
+                })()}
                 <span className="text-xs text-[#574239]">{order.displayTime || order.createdAt}</span>
               </div>
               <h2 className="text-lg font-bold text-[#1b1c1a] mt-1">
-                Chi tiết đơn hàng &amp; Trọng tài Admin
+                Chi tiết &amp; Xử lý đơn hàng
               </h2>
             </div>
 
@@ -264,7 +272,7 @@ export default function OrderDetailDrawer({
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-amber-700 text-base">admin_panel_settings</span>
                   <h3 className="font-bold text-xs uppercase tracking-wider text-amber-950">
-                    Điều chỉnh trạng thái đơn hàng (Trọng tài Admin)
+                    Điều chỉnh trạng thái đơn hàng (Quản trị viên)
                   </h3>
                 </div>
                 <span className="text-[10px] text-amber-800 italic">
@@ -450,6 +458,17 @@ export default function OrderDetailDrawer({
                 Bảng đối soát tài chính
               </h3>
               <div className="space-y-1.5 text-xs text-[#574239]">
+                <div className="flex justify-between items-center">
+                  <span>Phương thức thanh toán:</span>
+                  {(() => {
+                    const pm = getPaymentMethodMeta(order.paymentMethod)
+                    return (
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${pm.badgeClass}`}>
+                        {pm.label}
+                      </span>
+                    )
+                  })()}
+                </div>
                 <div className="flex justify-between">
                   <span>Tiền hàng:</span>
                   <span className="font-medium text-[#1b1c1a]">
@@ -512,7 +531,7 @@ export default function OrderDetailDrawer({
                 </div>
                 <div>
                   <span className="text-[#574239]">Kho gửi hàng:</span>
-                  <p className="font-medium text-[#1b1c1a]">72 Lê Thánh Tôn, Bến Nghé, Quận 1, TP. HCM</p>
+                  <p className="font-medium text-[#1b1c1a]">72 Lê Thánh Tôn, Phường Sài Gòn, TP. Hồ Chí Minh</p>
                 </div>
                 <div>
                   <span className="text-[#574239]">Nơi nhận:</span>

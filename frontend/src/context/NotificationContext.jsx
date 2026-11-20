@@ -4,6 +4,9 @@ import { notificationApi } from '../api/notification'
 import { getAccessToken } from '../api/client'
 import { normalizeNotification } from '../api/notification'
 import { getAuthUser, ROLES } from '../utils/auth'
+import { store } from '../store'
+import { patchOrderRealtime } from '../store/slices/ordersSlice'
+import { emitOrderRealtimeEvent } from '../utils/orderRealtimeBus'
 
 const NotificationContext = createContext(null)
 
@@ -431,6 +434,17 @@ export function NotificationProvider({ children }) {
           }
         })
 
+        // User private queue for live order status updates (no bell notification created)
+        client.subscribe('/user/queue/orders', (message) => {
+          try {
+            const body = JSON.parse(message.body)
+            store.dispatch(patchOrderRealtime(body))
+            emitOrderRealtimeEvent(body)
+          } catch (e) {
+            console.error('Failed to parse incoming order WS update:', e)
+          }
+        })
+
         // If user is ADMIN, also subscribe to admin broadcast topic
         const authUser = getAuthUser()
         if (authUser?.role === ROLES.ADMIN) {
@@ -448,6 +462,16 @@ export function NotificationProvider({ children }) {
               showToast(normalized)
             } catch (e) {
               console.error('Failed to parse incoming admin WS notification:', e)
+            }
+          })
+
+          client.subscribe('/topic/admin/orders', (message) => {
+            try {
+              const body = JSON.parse(message.body)
+              store.dispatch(patchOrderRealtime(body))
+              emitOrderRealtimeEvent(body)
+            } catch (e) {
+              console.error('Failed to parse incoming admin order WS update:', e)
             }
           })
         }

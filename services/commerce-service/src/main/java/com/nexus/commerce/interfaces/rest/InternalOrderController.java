@@ -34,7 +34,13 @@ public class InternalOrderController {
         if (token == null || !token.equals(internalToken)) {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN, "Invalid internal token");
         }
-        shipmentApplicationService.applyShipmentCallback(orderId, body.orderStatus(), body.note());
+        shipmentApplicationService.applyShipmentCallback(
+                orderId,
+                body.orderStatus(),
+                body.trackingNumber(),
+                body.carrierCode(),
+                body.note()
+        );
         return ResponseEntity.ok(Map.of("status", "ACCEPTED"));
     }
 }

@@ -208,6 +208,69 @@ class PaymentExpiryWorkerTest {
         assertThat(outboxEvent.getPayload()).contains("PAYMENT_TIMEOUT");
     }
 
+    @Test
+    @DisplayName("Should auto-cancel CART order past paymentDeadlineAt even when payment is already EXPIRED or FAILED")
+    void expirePendingPayments_whenCartOrderPastPaymentDeadline_cancelsOrderAndEmitsCheckoutId() throws Exception {
+        UUID checkoutId = UUID.randomUUID();
+        Order order = createOrder(Instant.now().minus(16, ChronoUnit.MINUTES));
+        order.setSource("CART");
+        order.setCheckoutId(checkoutId);
+        order.setPaymentDeadlineAt(Instant.now().minus(1, ChronoUnit.MINUTES));
+        orderRepository.save(order);
+
+        Payment expiredAttempt = createPayment(1, Instant.now().minus(2, ChronoUnit.MINUTES));
+        expiredAttempt.setOrderId(order.getOrderId());
+        expiredAttempt.setStatus(PaymentStatus.FAILED);
+        paymentRepository.save(expiredAttempt);
+
+        worker.expirePendingPayments();
+
+        Order updatedOrder = orderRepository.findById(order.getOrderId()).orElseThrow();
+        assertThat(updatedOrder.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(updatedOrder.getCancelReason()).contains("15 minutes");
+        assertThat(outboxEventRepository.events).hasSize(1);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = objectMapper.readValue(outboxEventRepository.events.get(0).getPayload(), Map.class);
+        assertThat(payload.get("checkoutId")).isEqualTo(checkoutId.toString());
+        assertThat(payload.get("reason")).isEqualTo("PAYMENT_TIMEOUT");
+    }
+
+    @Test
+    @DisplayName("Should NOT auto-cancel COD CART order (no paymentDeadlineAt and no payment record)")
+    void expirePendingPayments_whenCodOrderWithoutPayment_doesNotCancel() {
+        Order codOrder = createOrder(Instant.now().minus(3, ChronoUnit.DAYS));
+        codOrder.setSource("CART");
+        codOrder.setPaymentDeadlineAt(null);
+        orderRepository.save(codOrder);
+
+        worker.expirePendingPayments();
+
+        Order fromDb = orderRepository.findById(codOrder.getOrderId()).orElseThrow();
+        assertThat(fromDb.getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(outboxEventRepository.events).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should auto-cancel legacy hanging CART order (no paymentDeadlineAt, has Payment, created > 15m ago)")
+    void expirePendingPayments_whenLegacyHangingCartOrder_cancelsOrder() {
+        Order legacyOrder = createOrder(Instant.now().minus(20, ChronoUnit.MINUTES));
+        legacyOrder.setSource("CART");
+        legacyOrder.setCheckoutId(UUID.randomUUID());
+        legacyOrder.setPaymentDeadlineAt(null);
+        orderRepository.save(legacyOrder);
+
+        Payment oldPayment = createPayment(1, Instant.now().minus(5, ChronoUnit.MINUTES));
+        oldPayment.setOrderId(legacyOrder.getOrderId());
+        oldPayment.setStatus(PaymentStatus.EXPIRED);
+        paymentRepository.save(oldPayment);
+
+        worker.expirePendingPayments();
+
+        Order fromDb = orderRepository.findById(legacyOrder.getOrderId()).orElseThrow();
+        assertThat(fromDb.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(outboxEventRepository.events).hasSize(1);
+    }
+
     private Order createOrder(Instant createdAt) {
         return Order.builder()
                 .orderId(UUID.randomUUID())
@@ -273,6 +336,13 @@ class PaymentExpiryWorkerTest {
         }
 
         @Override
+        public List<Payment> findAllByOrderId(UUID orderId) {
+            return storage.values().stream()
+                    .filter(p -> orderId.equals(p.getOrderId()))
+                    .toList();
+        }
+
+        @Override
         public List<Payment> findPendingExpired(Instant threshold) {
             return storage.values().stream()
                     .filter(p -> p.getStatus() == PaymentStatus.PENDING && p.getExpiresAt() != null && p.getExpiresAt().isBefore(threshold))
@@ -280,7 +350,7 @@ class PaymentExpiryWorkerTest {
         }
     }
 
-    private static class InMemoryOrderRepository implements OrderRepository {
+    private class InMemoryOrderRepository implements OrderRepository {
         private final Map<UUID, Order> storage = new HashMap<>();
 
         @Override
@@ -309,6 +379,30 @@ class PaymentExpiryWorkerTest {
             return storage.values().stream()
                     .filter(o -> orderNumber.equals(o.getOrderNumber()))
                     .findFirst();
+        }
+
+        @Override
+        public List<Order> findExpiredPendingCartOrders(Instant now, int limit) {
+            return storage.values().stream()
+                    .filter(o -> o.getStatus() == OrderStatus.PENDING_PAYMENT
+                            && "CART".equals(o.getSource())
+                            && o.getPaymentDeadlineAt() != null
+                            && !o.getPaymentDeadlineAt().isAfter(now))
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public List<Order> findLegacyExpiredPendingCartOrders(Instant createdBefore, int limit) {
+            return storage.values().stream()
+                    .filter(o -> o.getStatus() == OrderStatus.PENDING_PAYMENT
+                            && "CART".equals(o.getSource())
+                            && o.getPaymentDeadlineAt() == null
+                            && o.getCreatedAt() != null
+                            && !o.getCreatedAt().isAfter(createdBefore)
+                            && !paymentRepository.findAllByOrderId(o.getOrderId()).isEmpty())
+                    .limit(limit)
+                    .toList();
         }
     }
 

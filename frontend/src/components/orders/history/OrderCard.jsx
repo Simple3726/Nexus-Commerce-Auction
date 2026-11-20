@@ -7,6 +7,7 @@ import { initiatePayment } from '../../../api/payments';
 import { CENTRAL_WAREHOUSE } from '../../../api/shipping';
 import { ProductReviewModal } from '../ProductReviewModal';
 import { OrderRefundReturnModal } from '../OrderRefundReturnModal';
+import { PaymentCountdownBadge } from '../PaymentCountdownBadge';
 import { Card, Badge, Button } from '../../ui';
 
 export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
@@ -15,6 +16,9 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
   const [copiedTracking, setCopiedTracking] = useState(false);
   const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
+  const [isPaymentExpired, setIsPaymentExpired] = useState(() =>
+    Boolean(order.paymentDeadlineAt && new Date(order.paymentDeadlineAt).getTime() <= Date.now())
+  );
 
   const handleReorder = (e) => {
     e.stopPropagation();
@@ -197,15 +201,21 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
               variant="outline"
               className="px-2.5 py-1 text-[11px] font-bold bg-amber-50 text-amber-900 border-amber-300 gap-1"
             >
-              <span className="material-symbols-outlined text-[13px]">lock</span>
-              <span>Trọng tài Admin</span>
+              <span className="material-symbols-outlined text-[13px]">support_agent</span>
+              <span>CSKH NEXUS</span>
             </Badge>
           )}
-          {order.isWithin7Days && (
+          {!['PENDING_PAYMENT', 'CANCELLED', 'CANCELLED_RETURN', 'REFUNDED'].includes(order.status) && order.isWithin7Days && (
             <Badge variant="warning" className="px-2.5 py-1 text-[11px] gap-1 font-semibold">
               <span className="material-symbols-outlined text-[13px]">verified_user</span>
               <span>Đổi trả 7 ngày (còn {order.daysRemaining} ngày)</span>
             </Badge>
+          )}
+          {order.status === 'PENDING_PAYMENT' && order.paymentDeadlineAt && (
+            <PaymentCountdownBadge
+              deadlineAt={order.paymentDeadlineAt}
+              onExpired={() => setIsPaymentExpired(true)}
+            />
           )}
           <Badge
             variant="outline"
@@ -354,14 +364,20 @@ export const OrderCard = ({ order, onCancelOrder, onCopyTracking }) => {
               type="button"
               variant="brand"
               size="sm"
-              disabled={isInitiatingPayment}
+              disabled={isInitiatingPayment || isPaymentExpired}
               onClick={handlePayNow}
               className="gap-1.5 font-bold shadow-xs cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">
-                {isInitiatingPayment ? 'progress_activity' : 'credit_card'}
+                {isInitiatingPayment ? 'progress_activity' : isPaymentExpired ? 'timer_off' : 'credit_card'}
               </span>
-              <span>{isInitiatingPayment ? 'Đang kết nối VNPAY...' : 'Thanh toán ngay'}</span>
+              <span>
+                {isInitiatingPayment
+                  ? 'Đang kết nối VNPAY...'
+                  : isPaymentExpired
+                    ? 'Hết hạn thanh toán'
+                    : 'Thanh toán ngay'}
+              </span>
             </Button>
           )}
           {paymentError && (
