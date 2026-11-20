@@ -124,6 +124,8 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                               src={product.image}
                               alt={product.name}
                               className="size-8 rounded-lg object-cover border border-[#E5E2DA] shadow-2xs"
+                              loading="lazy"
+                              decoding="async"
                             />
                           ) : (
                             <div className="size-8 rounded-lg bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center text-xs text-[#737373] font-mono shadow-2xs">

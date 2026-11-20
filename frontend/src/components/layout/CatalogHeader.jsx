@@ -99,6 +99,7 @@ export const CatalogHeader = ({
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeCategoryId, setActiveCategoryId] = useState(
     () => initialCatalogState.megaMenuActiveCategoryId || null
   );
@@ -742,9 +743,20 @@ export const CatalogHeader = ({
 
   return (
     <header className="top-0 sticky z-50 bg-surface-container-lowest border-b border-surface-container-high shadow-xs">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-20 w-full gap-6 lg:gap-8">
+      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16 sm:h-20 w-full gap-3 sm:gap-6 lg:gap-8">
         {/* Brand Logo & Global Search */}
-        <div className="flex items-center gap-6 lg:gap-8 flex-1">
+        <div className="flex items-center gap-2 sm:gap-6 lg:gap-8 flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            aria-label={isMobileMenuOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+            aria-expanded={isMobileMenuOpen}
+            className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-2 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer shrink-0"
+          >
+            <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+              {isMobileMenuOpen ? 'close' : 'menu'}
+            </span>
+          </button>
           <a
             href="/"
             aria-label="NEXUS - Về trang chủ"
@@ -1317,7 +1329,9 @@ export const CatalogHeader = ({
                 title="Menu tài khoản"
               >
                 <img
-                  src={headerAvatar}
+                  loading="lazy"
+decoding="async"
+src={headerAvatar}
                   alt={headerDisplayName}
                   className="w-7 h-7 rounded-full object-cover border border-slate-200 ring-1 ring-primary/20 group-hover:ring-primary transition-all duration-150"
                   onError={(e) => {
@@ -1485,6 +1499,67 @@ export const CatalogHeader = ({
           )}
         </div>
       </div>
+
+      {/* Mobile Navigation Drawer (< lg) */}
+      {isMobileMenuOpen && (
+        <div className="lg:hidden bg-surface-container-lowest border-t border-surface-container-high shadow-lg max-h-[calc(100vh-64px)] overflow-y-auto">
+          <div className="px-4 py-3 space-y-3">
+            <form
+              onSubmit={(e) => {
+                setIsMobileMenuOpen(false);
+                handleSearchSubmit(e);
+              }}
+              className="sm:hidden relative flex items-center bg-surface-container-low border border-surface-container-high rounded-full focus-within:border-primary"
+              role="search"
+            >
+              <input
+                type="text"
+                value={localSearch}
+                onChange={handleSearchChange}
+                placeholder="Tìm sản phẩm, phiên đấu giá..."
+                className="w-full bg-transparent py-2.5 pl-4 pr-11 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Tìm kiếm trên di động"
+                className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center text-secondary hover:text-primary cursor-pointer"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">search</span>
+              </button>
+            </form>
+
+            <nav aria-label="Điều hướng di động" className="space-y-1">
+              {[
+                { label: 'Trang Chủ', path: '/', icon: 'home' },
+                { label: 'Danh Mục Sản Phẩm', path: '/products', icon: 'category' },
+                { label: 'Đấu Giá Trực Tiếp', path: '/auctions', icon: 'gavel' },
+                { label: 'Mua Ngay', path: '/products?sort=best_selling', icon: 'shopping_bag' },
+              ].map((item) => (
+                <a
+                  key={item.path}
+                  href={item.path}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setIsMobileMenuOpen(false);
+                    if (window.nexusNavigate) {
+                      window.nexusNavigate(item.path);
+                    } else {
+                      window.history.pushState({}, '', item.path);
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }
+                  }}
+                  className="flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <span>{item.label}</span>
+                </a>
+              ))}
+            </nav>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

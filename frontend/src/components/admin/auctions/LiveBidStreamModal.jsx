@@ -119,6 +119,8 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
               src={auction.image}
               alt={auction.title}
               className="w-14 h-14 rounded-lg object-cover border border-[#E5E5E0] shrink-0"
+              loading="lazy"
+              decoding="async"
             />
             <div className="flex-1 min-w-0">
               <h3 className="text-xs font-semibold text-[#222222] truncate">

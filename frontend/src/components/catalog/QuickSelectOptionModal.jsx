@@ -72,7 +72,9 @@ export const QuickSelectOptionModal = ({
         {/* Product Preview Bar */}
         <div className="p-4 border-b border-[#E5E5E0] bg-[#FAF9F5] flex items-center gap-3.5">
           <img
-            src={currentThumb}
+            loading="lazy"
+decoding="async"
+src={currentThumb}
             alt={product?.name || 'Product'}
             className="w-16 h-16 rounded-xl object-cover border border-[#E5E5E0] shrink-0 bg-white shadow-2xs"
             onError={(e) => {

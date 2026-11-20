@@ -171,6 +171,8 @@ export default function TicketPropertiesSidebar({
                 src={ticket.customer360.avatar}
                 alt={customerName}
                 className="w-full h-full object-cover"
+                loading="lazy"
+                decoding="async"
               />
             ) : (
               <span>{customerInitials}</span>
@@ -263,6 +265,8 @@ export default function TicketPropertiesSidebar({
                 src={ticket.lotContext.image}
                 alt={ticket.lotContext.itemTitle}
                 className="w-full h-full object-cover"
+                loading="lazy"
+                decoding="async"
               />
             ) : (
               <span className="material-symbols-outlined text-2xl text-[#574239]">

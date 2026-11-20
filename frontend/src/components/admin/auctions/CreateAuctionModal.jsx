@@ -258,6 +258,8 @@ export default function CreateAuctionModal({
                   src={formData.image}
                   alt="Xem trước"
                   className="w-14 h-14 object-cover rounded-lg border border-[#E5E5E0] bg-white shadow-xs"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-bold text-[#222222] truncate">

@@ -860,6 +860,8 @@ export const ProfilePaymentMethodsTab = ({
                 src={previewQrAccount.vietQrUrl}
                 alt={`VietQR ${previewQrAccount.bankCode} ${previewQrAccount.accountNumber}`}
                 className="w-56 h-auto rounded-xl object-contain bg-surface-container-lowest p-2 border border-line"
+                loading="lazy"
+                decoding="async"
               />
               <p className="text-xs font-semibold text-on-surface mt-3 uppercase font-sans">
                 {previewQrAccount.accountHolderName}
@@ -1107,6 +1109,8 @@ export const ProfilePaymentMethodsTab = ({
                         src={liveVietQrPreviewUrl}
                         alt="Xem trước mã VietQR"
                         className="w-20 h-auto rounded-xl border border-line bg-surface-container-lowest p-1 shadow-2xs shrink-0"
+                        loading="lazy"
+                        decoding="async"
                       />
                       <div className="min-w-0 flex-1 text-xs space-y-0.5">
                         <span className="font-semibold text-on-surface block text-[11px] uppercase truncate">

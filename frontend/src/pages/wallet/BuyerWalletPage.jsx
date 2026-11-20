@@ -726,8 +726,50 @@ export default function BuyerWalletPage() {
               </Button>
             </div>
 
-            {/* Table */}
-            <div className="w-full overflow-x-auto">
+            {/* Mobile Card View (< md) - Tier 1 Consumer Card-Table Hybrid */}
+            <div className="md:hidden divide-y divide-neutral-100">
+              {displayedTransactions.length === 0 ? (
+                <div className="py-10 px-4 text-center text-neutral-400">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[36px] text-neutral-300">receipt_long</span>
+                  <p className="text-neutral-600 font-medium text-xs mt-1">Chưa có giao dịch biến động số dư nào</p>
+                </div>
+              ) : (
+                displayedTransactions.map((tx) => {
+                  const isCredit = tx.direction === 'CREDIT'
+                  return (
+                    <div key={`m-${tx.id}`} className="p-4 space-y-2 bg-white">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
+                          {tx.referenceType}
+                        </span>
+                        <span
+                          className={`text-sm font-bold tabular-nums ${
+                            isCredit ? 'text-emerald-600' : 'text-rose-600'
+                          }`}
+                        >
+                          {isCredit ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-800 font-medium break-words">{tx.description}</p>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 pt-1">
+                        <span>
+                          {new Date(tx.createdAt).toLocaleString('vi-VN', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </span>
+                        <span className="tabular-nums font-medium text-neutral-600">
+                          Số dư: {formatVND(tx.balanceAfter)}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Table (>= md) */}
+            <div className="hidden md:block w-full overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF8F5] text-neutral-500 uppercase tracking-wider font-semibold border-b border-neutral-100">
                   <tr>

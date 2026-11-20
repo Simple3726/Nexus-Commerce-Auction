@@ -631,7 +631,9 @@ export function SellerProductDetailView({ product }) {
 
               <div className="w-full aspect-square max-h-[300px] bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl overflow-hidden flex items-center justify-center p-3">
                 <img
-                  src={activeImage}
+                  loading="lazy"
+decoding="async"
+src={activeImage}
                   alt={product?.name || 'Ảnh sản phẩm'}
                   className="w-full h-full object-contain rounded-lg"
                   onError={(e) => {
@@ -656,7 +658,7 @@ export function SellerProductDetailView({ product }) {
                             : 'border-[#E5E2DA] opacity-75 hover:opacity-100'
                         }`}
                       >
-                        <img src={img.url} alt={img.alt} className="w-full h-full object-contain" />
+                        <img src={img.url} alt={img.alt} className="w-full h-full object-contain" loading="lazy" decoding="async"/>
                       </button>
                     )
                   })}

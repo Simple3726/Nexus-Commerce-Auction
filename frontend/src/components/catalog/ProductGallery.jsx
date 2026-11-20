@@ -261,6 +261,9 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
           key={currentHeroUrl}
           src={currentHeroUrl}
           alt={currentHeroAlt}
+          loading="eager"
+          fetchPriority="high"
+          decoding="sync"
           onError={(e) => {
             const placeholder = '/placeholder-product.svg';
             if (!e.target.src.endsWith(placeholder)) {
@@ -313,6 +316,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
                   <img
                     src={img.url}
                     alt={img.alt}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       const placeholder = '/placeholder-product.svg';
                       if (!e.target.src.endsWith(placeholder)) {

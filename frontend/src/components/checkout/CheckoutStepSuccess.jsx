@@ -112,7 +112,9 @@ export const CheckoutStepSuccess = ({
                 <div key={item.cartItemId || item.id} className="py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={item.image || item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                      loading="lazy"
+decoding="async"
+src={item.image || item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                       alt={item.name}
                       className="w-12 h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
                       onError={(e) => {
@@ -213,6 +215,8 @@ export const CheckoutStepSuccess = ({
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=NEXUS-VERIFIED-RECEIPT-${orderId.replace('#', '')}-${totalAmount}`}
                     alt="Mã QR Biên lai điện tử"
                     className="w-full h-full object-contain"
+                    loading="lazy"
+                    decoding="async"
                   />
                   {/* Central N Badge */}
                   <div className="absolute inset-0 m-auto w-8 h-8 rounded-md bg-[#222222] text-white flex items-center justify-center font-bold text-xs border border-white shadow">

@@ -372,6 +372,8 @@ export const HomeHeroBanner = () => {
               src={slide.image}
               alt={slide.cardTitle}
               className="w-full h-full object-cover"
+              loading="lazy"
+              decoding="async"
             />
             <div className="absolute top-2.5 left-2.5 flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#222222]/85 backdrop-blur-md text-white text-[10px] font-bold">

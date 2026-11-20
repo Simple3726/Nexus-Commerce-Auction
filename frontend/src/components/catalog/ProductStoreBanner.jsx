@@ -458,7 +458,9 @@ export const ProductStoreBanner = ({
           >
             {seller.avatar ? (
               <img
-                src={seller.avatar}
+                loading="lazy"
+decoding="async"
+src={seller.avatar}
                 alt={seller.name}
                 className="w-full h-full object-cover rounded-full"
                 onError={(e) => {

@@ -57,7 +57,7 @@ export default function DisputeToolbar({
   return (
     <div className="bg-[#FFFFFF] p-4 rounded-t-lg border border-[#E5E5E0] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
       {/* Search Bar */}
-      <div className="relative flex-1 min-w-[300px]">
+      <div className="relative flex-1 w-full sm:min-w-[300px]">
         <label htmlFor="disputeSearchInput" className="sr-only">
           Tìm kiếm khiếu nại theo mã tranh chấp, mã đơn hàng hoặc tài khoản
         </label>

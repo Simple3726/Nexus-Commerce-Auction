@@ -362,7 +362,9 @@ export const CartItemsList = ({
 
                         <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] overflow-hidden shrink-0 relative">
                           <img
-                            src={item.thumbnail || '/placeholder-product.svg'}
+                            loading="lazy"
+decoding="async"
+src={item.thumbnail || '/placeholder-product.svg'}
                             alt={item.name}
                             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                             onError={(e) => {

@@ -464,7 +464,7 @@ export default function AdminAuctionManagementPage() {
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E0] shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 flex-wrap">
-            <div className="relative flex-1 min-w-[260px] max-w-md">
+            <div className="relative flex-1 w-full sm:min-w-[260px] max-w-md">
               <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-[18px]">
                 search
               </span>

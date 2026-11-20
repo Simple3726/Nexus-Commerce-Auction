@@ -942,7 +942,8 @@ const InteractiveAddressMapPickerComponent = ({
           {/* Overscan Tile Layer */}
           {tiles.map((t) => (
             <img
-              key={t.key}
+              loading="lazy"
+key={t.key}
               src={t.url}
               alt=""
               draggable={false}

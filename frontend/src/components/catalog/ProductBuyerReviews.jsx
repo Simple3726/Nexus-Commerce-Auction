@@ -229,6 +229,8 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
                       src={rev.avatar}
                       alt={rev.author || 'User'}
                       className="w-10 h-10 rounded-full object-cover border border-line shrink-0"
+                      loading="lazy"
+                      decoding="async"
                     />
                   ) : (
                     <div className="w-10 h-10 rounded-full bg-[#E46E2E]/10 border border-[#E46E2E]/20 text-[#E46E2E] font-bold text-sm flex items-center justify-center shrink-0">
@@ -297,6 +299,8 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
                           src={imgUrl}
                           alt={`Review attachment ${mIdx + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          loading="lazy"
+                          decoding="async"
                         />
                       </button>
                     ))}
@@ -388,6 +392,8 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
               src={selectedMedia}
               alt="Review attachment preview"
               className="max-h-[80vh] w-auto max-w-full object-contain rounded-lg"
+              loading="lazy"
+              decoding="async"
             />
           </div>
         </div>

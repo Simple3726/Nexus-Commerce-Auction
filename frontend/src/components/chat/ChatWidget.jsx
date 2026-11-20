@@ -165,6 +165,8 @@ function ChatAttachmentImage({ attachment }) {
         src={src}
         alt={attachment.fileName || 'Ảnh đính kèm'}
         className="max-w-[180px] max-h-[160px] rounded-lg object-cover border border-white/40 shadow-2xs"
+        loading="lazy"
+        decoding="async"
       />
     </a>
   );
@@ -424,6 +426,8 @@ export function ChatWidget() {
                               src={partner.avatar}
                               alt={partner.name}
                               className="w-full h-full object-cover"
+                              loading="lazy"
+                              decoding="async"
                             />
                           ) : (
                             (partner.name || 'NX').slice(0, 2).toUpperCase()
@@ -474,6 +478,8 @@ export function ChatWidget() {
                               src={partner.avatar}
                               alt={partner.name}
                               className="w-full h-full object-cover"
+                              loading="lazy"
+                              decoding="async"
                             />
                           ) : (
                             (partner.name || 'NX').slice(0, 2).toUpperCase()
@@ -662,6 +668,8 @@ export function ChatWidget() {
                           src={partner.avatar}
                           alt={partner.name}
                           className="w-full h-full object-cover"
+                          loading="lazy"
+                          decoding="async"
                         />
                       ) : (
                         (partner.name || 'NX').slice(0, 2).toUpperCase()
@@ -814,6 +822,8 @@ export function ChatWidget() {
                           src={activeConversation.complaint.targetItem.thumbnail}
                           alt={activeConversation.complaint.targetItem.title}
                           className="w-9 h-9 rounded-lg object-cover border border-orange-200 shrink-0"
+                          loading="lazy"
+                          decoding="async"
                         />
                       )}
                       <div className="min-w-0">
@@ -903,6 +913,8 @@ export function ChatWidget() {
                                 src={item.thumbnail}
                                 alt={item.title}
                                 className="w-10 h-10 rounded-lg object-cover border border-line shrink-0"
+                                loading="lazy"
+                                decoding="async"
                               />
                             )}
                             <div className="min-w-0">
@@ -1056,6 +1068,8 @@ export function ChatWidget() {
                                   src={msg.attachedItemSnapshot.thumbnail}
                                   alt={msg.attachedItemSnapshot.title}
                                   className="w-11 h-11 rounded-lg object-cover shrink-0"
+                                  loading="lazy"
+                                  decoding="async"
                                 />
                               )}
                               <div className="min-w-0 flex-1">
@@ -1157,6 +1171,8 @@ export function ChatWidget() {
                         src={pendingAttachedItem.thumbnail}
                         alt={pendingAttachedItem.title}
                         className="w-9 h-9 rounded-lg object-cover border border-orange-200 shrink-0"
+                        loading="lazy"
+                        decoding="async"
                       />
                     )}
                     <div className="min-w-0">

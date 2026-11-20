@@ -341,6 +341,8 @@ const handleLogout = async () => {
                     src={getValidAvatar(currentUser?.avatar, currentUser?.storeName || currentUser?.alias || currentUser?.name)}
                     alt={currentUser?.storeName || currentUser?.alias || currentUser?.name}
                     className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E5E2DA]"
+                    loading="lazy"
+                    decoding="async"
                   />
                   <div className="text-left hidden md:block">
                     <div className="text-xs font-semibold text-[#222222] leading-tight flex items-center gap-1.5">

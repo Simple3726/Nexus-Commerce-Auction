@@ -1237,6 +1237,8 @@ export const ProductConfigPanel = ({
                                 alt=""
                                 aria-hidden="true"
                                 className="w-5 h-6 sm:w-6 sm:h-7 object-cover rounded-xs border border-neutral-100"
+                                loading="lazy"
+                                decoding="async"
                               />
                             ) : thumbnail?.color ? (
                               <span

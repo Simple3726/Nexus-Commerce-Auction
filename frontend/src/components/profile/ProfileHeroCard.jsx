@@ -361,7 +361,9 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
             >
               <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl border border-line overflow-hidden bg-surface-container-low aspect-square relative shadow-xs ring-4 ring-surface-container-low/70">
                 <img
-                  src={currentDisplayAvatar}
+                  loading="lazy"
+decoding="async"
+src={currentDisplayAvatar}
                   alt={profile.fullName}
                   className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                   onError={(e) => {
@@ -598,7 +600,9 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                 }`}
               >
                 <img
-                  src={tempAvatar || DEFAULT_USER_AVATAR}
+                  loading="lazy"
+decoding="async"
+src={tempAvatar || DEFAULT_USER_AVATAR}
                   alt="Xem trước ảnh đại diện"
                   draggable={false}
                   style={{
@@ -770,6 +774,8 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
                       src={p.url}
                       alt={p.label}
                       className="w-full h-full object-cover"
+                      loading="lazy"
+                      decoding="async"
                     />
                   </button>
                 );

@@ -125,7 +125,9 @@ export const AuctionMediaViewer = ({
           <img
             src={currentImage.url}
             alt={currentImage.title || title || 'Ảnh vật phẩm đấu giá'}
-            decoding="async"
+            loading="eager"
+            fetchPriority="high"
+            decoding="sync"
             className={`w-full h-full object-contain transition-transform duration-500 motion-reduce:transition-none ease-out p-2 sm:p-4 ${
               isZoomed ? 'scale-135 cursor-zoom-out' : 'group-hover:scale-[1.02] cursor-zoom-in'
             }`}
