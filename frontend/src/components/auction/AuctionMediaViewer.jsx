@@ -111,11 +111,11 @@ export const AuctionMediaViewer = ({
           className="absolute top-3 right-3 z-10 flex items-center gap-4 text-xs sm:text-sm text-secondary font-medium"
         >
           <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <span className="material-symbols-outlined text-[17px] text-brand">visibility</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-[#C2410C]">visibility</span>
             <span>{Number(viewerCount) || 0} đã xem</span>
           </span>
           <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <span className="material-symbols-outlined text-[17px] text-brand">gavel</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-[#C2410C]">gavel</span>
             <span>{Number(bidderCount) || 0} người đã trả giá</span>
           </span>
         </div>
@@ -125,7 +125,8 @@ export const AuctionMediaViewer = ({
           <img
             src={currentImage.url}
             alt={currentImage.title || title || 'Ảnh vật phẩm đấu giá'}
-            className={`w-full h-full object-contain transition-transform duration-500 ease-out p-2 sm:p-4 ${
+            decoding="async"
+            className={`w-full h-full object-contain transition-transform duration-500 motion-reduce:transition-none ease-out p-2 sm:p-4 ${
               isZoomed ? 'scale-135 cursor-zoom-out' : 'group-hover:scale-[1.02] cursor-zoom-in'
             }`}
             onClick={() => setIsZoomed(!isZoomed)}
@@ -167,7 +168,7 @@ export const AuctionMediaViewer = ({
                     : 'max-h-0 opacity-0 translate-y-2'
                 }`}
               >
-                <div className="text-xs sm:text-sm font-bold text-brand flex items-center justify-end gap-1.5">
+                <div className="text-xs sm:text-sm font-bold text-[#C2410C] flex items-center justify-end gap-1.5">
                   <span>Giá cao nhất hiện tại:</span>
                   <span className="text-sm sm:text-base tabular-nums">
                     {formatPriceVnd(effectiveCurrentPrice)}
@@ -186,9 +187,9 @@ export const AuctionMediaViewer = ({
                 size="icon"
                 onClick={handlePrev}
                 aria-label="Ảnh trước"
-                className="absolute left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-brand shadow-xs transition-opacity cursor-pointer"
+                className="absolute left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-[#C2410C] shadow-xs transition-opacity cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">chevron_left</span>
               </Button>
               <Button
                 type="button"
@@ -196,9 +197,9 @@ export const AuctionMediaViewer = ({
                 size="icon"
                 onClick={handleNext}
                 aria-label="Ảnh tiếp theo"
-                className="absolute right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-brand shadow-xs transition-opacity cursor-pointer"
+                className="absolute right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-[#C2410C] shadow-xs transition-opacity cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">chevron_right</span>
               </Button>
             </>
           )}
@@ -207,7 +208,7 @@ export const AuctionMediaViewer = ({
 
       {/* Centered Pagination Dots */}
       {safeImages.length > 1 && (
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-1">
           {safeImages.map((img, idx) => (
             <button
               key={img.id || idx}
@@ -217,12 +218,18 @@ export const AuctionMediaViewer = ({
                 setIsZoomed(false);
               }}
               aria-label={`Chọn ảnh ${idx + 1}`}
-              className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                idx === activeImageIndex
-                  ? 'w-7 bg-brand'
-                  : 'w-2.5 bg-surface-container-highest hover:bg-secondary/50'
-              }`}
-            />
+              aria-current={idx === activeImageIndex ? 'true' : undefined}
+              className="min-w-[24px] min-h-[24px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-full"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2.5 rounded-full transition-all ${
+                  idx === activeImageIndex
+                    ? 'w-7 bg-brand'
+                    : 'w-2.5 bg-surface-container-highest hover:bg-secondary/50'
+                }`}
+              />
+            </button>
           ))}
         </div>
       )}

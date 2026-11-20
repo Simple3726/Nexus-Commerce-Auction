@@ -1,13 +1,17 @@
-import NotificationPreferencesModal from '../../components/notifications/NotificationPreferencesModal'
-import { useState, useMemo, useCallback } from 'react'
+import { Suspense, lazy, useState, useMemo, useCallback } from 'react'
 import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import { CatalogFooter } from '../../components/layout/CatalogFooter'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import SellerHeader from '../../components/layout/SellerHeader'
 import SellerFooter from '../../components/layout/SellerFooter'
+import { Button, Input, Select, PaginationBar } from '../../components/ui'
 import { useNotifications } from '../../context/NotificationContext'
 import { getAuthUser, ROLES, isSellerWorkspace } from '../../utils/auth'
+
+const NotificationPreferencesModal = lazy(() =>
+  import('../../components/notifications/NotificationPreferencesModal')
+)
 
 function formatRelativeTime(dateString) {
   if (!dateString) return ''
@@ -209,6 +213,8 @@ export function NotificationCenterPage() {
   const [activeTab, setActiveTab] = useState('ALL') // 'ALL' | 'UNREAD' | 'AUCTIONS' | 'ORDERS' | 'ESCROW' | 'SYSTEM'
   const [searchKeyword, setSearchKeyword] = useState('')
   const [sortOrder, setSortOrder] = useState('NEWEST') // 'NEWEST' | 'OLDEST'
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [isPrefsModalOpen, setIsPrefsModalOpen] = useState(false)
   const [actionFeedback, setActionFeedback] = useState(null)
   const [isProcessingAction, setIsProcessingAction] = useState(false)
@@ -336,6 +342,13 @@ export function NotificationCenterPage() {
     return result
   }, [notifications, activeTab, searchKeyword, sortOrder])
 
+  const totalPages = Math.max(1, Math.ceil(filteredNotifications.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedNotifications = useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredNotifications.slice(start, start + pageSize)
+  }, [filteredNotifications, safePage, pageSize])
+
   // Header and Footer rendering based on authenticated role
   const renderHeader = () => {
     if (user?.role === ROLES.ADMIN) {
@@ -358,18 +371,24 @@ export function NotificationCenterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FDFBF7] text-neutral-800 flex flex-col font-sans selection:bg-[#E46E2E]/20">
+    <div className="font-nimbus min-h-screen bg-[#FDFBF7] text-neutral-800 flex flex-col selection:bg-[#E46E2E]/20">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       {renderHeader()}
 
       {/* Floating Action Feedback */}
       {actionFeedback && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1A1A1A] text-white text-xs px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce">
-          <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
+        <div role="status" aria-live="polite" className="fixed bottom-6 right-6 z-50 bg-[#1A1A1A] text-white text-xs px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce">
+          <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
           <span>{actionFeedback}</span>
         </div>
       )}
 
-      <main className="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <main id="main-content" className="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-neutral-500">
           <button
@@ -425,18 +444,20 @@ export function NotificationCenterPage() {
 
         {/* Error Banner State */}
         {fetchError && (
-          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-800 flex items-center justify-between gap-3 animate-in fade-in">
+          <div role="alert" aria-live="assertive" className="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-800 flex items-center justify-between gap-3 animate-in fade-in">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-rose-600 text-lg">error</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-rose-600 text-lg">error</span>
               <span>{fetchError}</span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="destructive"
+              size="sm"
               onClick={handleRefresh}
-              className="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-semibold hover:bg-rose-700 transition-colors cursor-pointer"
+              className="text-xs font-semibold"
             >
               Thử lại
-            </button>
+            </Button>
           </div>
         )}
 
@@ -444,24 +465,32 @@ export function NotificationCenterPage() {
         <div className="bg-white rounded-2xl border border-neutral-200/80 p-4 shadow-sm space-y-4">
           {/* Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 sm:pb-0 scrollbar-none border-b border-neutral-100">
-            <button
+            <Button
               type="button"
-              onClick={() => setActiveTab('ALL')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'ALL'
-                  ? 'bg-neutral-900 text-white shadow-sm'
-                  : 'text-neutral-600 hover:bg-neutral-100'
+              variant={activeTab === 'ALL' ? 'default' : 'ghost'}
+              size="sm"
+              aria-pressed={activeTab === 'ALL'}
+              onClick={() => {
+                setActiveTab('ALL')
+                setCurrentPage(1)
+              }}
+              className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                activeTab === 'ALL' ? 'shadow-sm' : 'text-neutral-600 hover:bg-neutral-100'
               }`}
             >
               Tất cả ({counts.all})
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              onClick={() => setActiveTab('UNREAD')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'UNREAD'
-                  ? 'bg-[#E46E2E] text-white shadow-sm'
-                  : 'text-neutral-600 hover:bg-neutral-100'
+              variant={activeTab === 'UNREAD' ? 'brand' : 'ghost'}
+              size="sm"
+              aria-pressed={activeTab === 'UNREAD'}
+              onClick={() => {
+                setActiveTab('UNREAD')
+                setCurrentPage(1)
+              }}
+              className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap gap-1.5 ${
+                activeTab === 'UNREAD' ? 'shadow-sm' : 'text-neutral-600 hover:bg-neutral-100'
               }`}
             >
               <span>Chưa đọc</span>
@@ -472,96 +501,130 @@ export function NotificationCenterPage() {
                   {counts.unread}
                 </span>
               )}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              onClick={() => setActiveTab('SELLER')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              variant={activeTab === 'SELLER' ? 'default' : 'ghost'}
+              size="sm"
+              aria-pressed={activeTab === 'SELLER'}
+              onClick={() => {
+                setActiveTab('SELLER')
+                setCurrentPage(1)
+              }}
+              className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
                 activeTab === 'SELLER'
-                  ? 'bg-amber-600 text-white shadow-sm'
+                  ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-sm'
                   : 'text-neutral-600 hover:bg-neutral-100'
               }`}
             >
-              Cửa hàng & Bán hàng ({counts.seller})
-            </button>
+              Cửa hàng &amp; Bán hàng ({counts.seller})
+            </Button>
             {(counts.admin > 0 || user?.role === ROLES.ADMIN) && (
-              <button
+              <Button
                 type="button"
-                onClick={() => setActiveTab('ADMIN')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                  activeTab === 'ADMIN'
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'text-neutral-600 hover:bg-neutral-100'
+                variant={activeTab === 'ADMIN' ? 'destructive' : 'ghost'}
+                size="sm"
+                aria-pressed={activeTab === 'ADMIN'}
+                onClick={() => {
+                  setActiveTab('ADMIN')
+                  setCurrentPage(1)
+                }}
+                className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                  activeTab === 'ADMIN' ? 'shadow-sm' : 'text-neutral-600 hover:bg-neutral-100'
                 }`}
               >
                 Quản trị ({counts.admin})
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
-              onClick={() => setActiveTab('AUCTIONS')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'AUCTIONS'
-                  ? 'bg-neutral-900 text-white shadow-sm'
-                  : 'text-neutral-600 hover:bg-neutral-100'
+              variant={activeTab === 'AUCTIONS' ? 'default' : 'ghost'}
+              size="sm"
+              aria-pressed={activeTab === 'AUCTIONS'}
+              onClick={() => {
+                setActiveTab('AUCTIONS')
+                setCurrentPage(1)
+              }}
+              className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                activeTab === 'AUCTIONS' ? 'shadow-sm' : 'text-neutral-600 hover:bg-neutral-100'
               }`}
             >
               Đấu giá ({counts.auctions})
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              onClick={() => setActiveTab('ORDERS')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'ORDERS'
-                  ? 'bg-neutral-900 text-white shadow-sm'
-                  : 'text-neutral-600 hover:bg-neutral-100'
+              variant={activeTab === 'ORDERS' ? 'default' : 'ghost'}
+              size="sm"
+              aria-pressed={activeTab === 'ORDERS'}
+              onClick={() => {
+                setActiveTab('ORDERS')
+                setCurrentPage(1)
+              }}
+              className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                activeTab === 'ORDERS' ? 'shadow-sm' : 'text-neutral-600 hover:bg-neutral-100'
               }`}
             >
               Đơn hàng ({counts.orders})
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              onClick={() => setActiveTab('ESCROW')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'ESCROW'
-                  ? 'bg-neutral-900 text-white shadow-sm'
-                  : 'text-neutral-600 hover:bg-neutral-100'
+              variant={activeTab === 'ESCROW' ? 'default' : 'ghost'}
+              size="sm"
+              aria-pressed={activeTab === 'ESCROW'}
+              onClick={() => {
+                setActiveTab('ESCROW')
+                setCurrentPage(1)
+              }}
+              className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                activeTab === 'ESCROW' ? 'shadow-sm' : 'text-neutral-600 hover:bg-neutral-100'
               }`}
             >
               Ký quỹ Escrow ({counts.escrow})
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              onClick={() => setActiveTab('SYSTEM')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'SYSTEM'
-                  ? 'bg-neutral-900 text-white shadow-sm'
-                  : 'text-neutral-600 hover:bg-neutral-100'
+              variant={activeTab === 'SYSTEM' ? 'default' : 'ghost'}
+              size="sm"
+              aria-pressed={activeTab === 'SYSTEM'}
+              onClick={() => {
+                setActiveTab('SYSTEM')
+                setCurrentPage(1)
+              }}
+              className={`h-auto px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                activeTab === 'SYSTEM' ? 'shadow-sm' : 'text-neutral-600 hover:bg-neutral-100'
               }`}
             >
-              Hệ thống & Bảo mật ({counts.system})
-            </button>
+              Hệ thống &amp; Bảo mật ({counts.system})
+            </Button>
           </div>
 
           {/* Search, Sort and Bulk Operations */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
             {/* Search Input */}
             <div className="relative flex-1 max-w-md">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-lg">
+              <span aria-hidden="true" className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-lg">
                 search
               </span>
-              <input
+              <Input
                 type="text"
+                aria-label="Tìm theo nội dung, mã phiên hoặc mã đơn"
                 value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
+                onChange={(e) => {
+                  setSearchKeyword(e.target.value)
+                  setCurrentPage(1)
+                }}
                 placeholder="Tìm theo nội dung, mã phiên (#AUC), mã đơn (#NX)..."
-                className="w-full pl-9 pr-3 py-2 text-xs bg-[#FAF8F5] border border-neutral-200 rounded-xl focus:outline-none focus:border-neutral-900 focus:bg-white transition-all text-neutral-900 placeholder:text-neutral-400"
+                className="pl-9 pr-8 py-2 text-xs bg-[#FAF8F5] rounded-xl"
               />
               {searchKeyword && (
                 <button
                   type="button"
-                  onClick={() => setSearchKeyword('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 text-xs cursor-pointer"
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  onClick={() => {
+                    setSearchKeyword('')
+                    setCurrentPage(1)
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 text-xs cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
                 >
                   ✕
                 </button>
@@ -569,69 +632,86 @@ export function NotificationCenterPage() {
             </div>
 
             {/* Sort & Bulk Action Buttons */}
-            <div className="flex items-center gap-2 justify-end">
-              <select
+            <div className="flex items-center gap-2 justify-end flex-wrap">
+              <Select
+                id="notification-sort-select"
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                aria-label="Sắp xếp thông báo"
-                className="text-xs bg-[#FAF8F5] border border-neutral-200 rounded-xl px-3 py-2 text-neutral-700 focus:outline-none focus:border-neutral-900 cursor-pointer"
-              >
-                <option value="NEWEST">Mới nhất trước</option>
-                <option value="OLDEST">Cũ nhất trước</option>
-              </select>
+                onValueChange={(val) => {
+                  setSortOrder(val)
+                  setCurrentPage(1)
+                }}
+                size="sm"
+                ariaLabel="Sắp xếp thông báo"
+                searchable={false}
+                className="w-[155px]"
+                options={[
+                  { value: 'NEWEST', label: 'Mới nhất trước' },
+                  { value: 'OLDEST', label: 'Cũ nhất trước' },
+                ]}
+              />
 
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={handleRefresh}
-                className="p-2 rounded-xl text-neutral-600 hover:bg-neutral-100 transition-colors cursor-pointer"
                 title="Làm mới danh sách"
+                aria-label="Làm mới danh sách"
                 disabled={loading}
+                className="rounded-xl text-neutral-600"
               >
-                <span className={`material-symbols-outlined text-lg ${loading ? 'animate-spin' : ''}`}>
+                <span aria-hidden="true" className={`material-symbols-outlined text-lg ${loading ? 'animate-spin' : ''}`}>
                   refresh
                 </span>
-              </button>
+              </Button>
 
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => setIsPrefsModalOpen(true)}
-                className="p-2 rounded-xl text-neutral-600 hover:bg-neutral-100 transition-colors cursor-pointer"
                 title="Cài đặt nhận thông báo"
+                aria-label="Cài đặt nhận thông báo"
+                className="rounded-xl text-neutral-600"
               >
-                <span className="material-symbols-outlined text-lg">tune</span>
-              </button>
+                <span aria-hidden="true" className="material-symbols-outlined text-lg">tune</span>
+              </Button>
 
               {unreadCount > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   disabled={isProcessingAction}
                   onClick={handleMarkAllRead}
-                  className="px-3 py-2 rounded-xl text-xs font-semibold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                  className="h-auto px-3 py-2 rounded-xl text-xs font-semibold gap-1 whitespace-nowrap"
                   title="Đánh dấu tất cả là đã đọc"
                 >
-                  <span className="material-symbols-outlined text-sm">done_all</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-sm">done_all</span>
                   <span className="hidden sm:inline">
                     {isProcessingAction ? 'Đang cập nhật...' : 'Đọc tất cả'}
                   </span>
-                </button>
+                </Button>
               )}
 
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 disabled={isProcessingAction}
                 onClick={handleClearRead}
-                className="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                className="h-auto px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 gap-1 whitespace-nowrap"
                 title="Xóa thông báo đã đọc"
               >
-                <span className="material-symbols-outlined text-sm">cleaning_services</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-sm">cleaning_services</span>
                 <span className="hidden sm:inline">Dọn thông báo đã đọc</span>
-              </button>
+              </Button>
             </div>
           </div>
         </div>
 
         {/* Notifications List with Loading & Empty States */}
-        <div className="space-y-3">
+        <div className="space-y-3" aria-live="polite">
           {loading && filteredNotifications.length === 0 ? (
             /* Skeleton Loading State */
             <div className="space-y-3 animate-pulse">
@@ -679,7 +759,7 @@ export function NotificationCenterPage() {
               )}
             </div>
           ) : (
-            filteredNotifications.map((item, index) => {
+            paginatedNotifications.map((item, index) => {
               const visuals = getNotificationVisuals(item?.type)
               return (
                 <div
@@ -784,8 +864,9 @@ export function NotificationCenterPage() {
                           : 'text-[#E46E2E] hover:bg-orange-50'
                       }`}
                       title={item?.isRead ? 'Đã đọc' : 'Đánh dấu là đã đọc'}
+                      aria-label={item?.isRead ? 'Đã đọc' : 'Đánh dấu là đã đọc'}
                     >
-                      <span className="material-symbols-outlined text-lg">
+                      <span aria-hidden="true" className="material-symbols-outlined text-lg">
                         {item?.isRead ? 'check_circle' : 'mark_email_read'}
                       </span>
                     </button>
@@ -800,8 +881,9 @@ export function NotificationCenterPage() {
                       }}
                       className="p-1.5 rounded-lg text-neutral-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                       title="Xóa thông báo"
+                      aria-label="Xóa thông báo"
                     >
-                      <span className="material-symbols-outlined text-lg">delete</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-lg">delete</span>
                     </button>
                   </div>
                 </div>
@@ -809,12 +891,36 @@ export function NotificationCenterPage() {
             })
           )}
         </div>
+
+        {filteredNotifications.length > 0 && (
+          <div className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
+            <PaginationBar
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={filteredNotifications.length}
+              pageSize={pageSize}
+              pageSizeOptions={[10, 20, 50]}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize)
+                setCurrentPage(1)
+              }}
+              itemLabel="thông báo"
+              ariaLabel="Phân trang danh sách thông báo"
+              className="border-t-0"
+            />
+          </div>
+        )}
       </main>
 
-      <NotificationPreferencesModal
-        isOpen={isPrefsModalOpen}
-        onClose={() => setIsPrefsModalOpen(false)}
-      />
+      {isPrefsModalOpen && (
+        <Suspense fallback={null}>
+          <NotificationPreferencesModal
+            isOpen={isPrefsModalOpen}
+            onClose={() => setIsPrefsModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {renderFooter()}
     </div>

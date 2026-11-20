@@ -292,24 +292,32 @@ export const CartItemsList = ({
                     ? selectedIds.includes(itemKey)
                     : resolvedPurchaseSelectedKeys.includes(itemKey);
                   const inv = stockByItemKey[itemKey];
-                  const invQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
-                  const itemQty =
+                  const rawInvQty = inv?.quantity_available ?? inv?.available_quantity ?? inv?.quantity;
+                  const hasLiveInvQty =
+                    rawInvQty !== undefined && rawInvQty !== null && !isNaN(Number(rawInvQty));
+                  const rawItemQty =
                     item.stock_quantity ??
+                    item.stockQuantity ??
                     item.quantity_available ??
                     item.available_quantity ??
                     item.stock;
-                  const rawAvailableStock =
-                    typeof invQty === 'number'
-                      ? invQty
-                      : typeof itemQty === 'number'
-                        ? itemQty
-                        : null;
-                  const isItemOutOfStock = Boolean(
+                  const hasItemQty =
+                    rawItemQty !== undefined && rawItemQty !== null && !isNaN(Number(rawItemQty));
+                  const rawAvailableStock = hasLiveInvQty
+                    ? Number(rawInvQty)
+                    : hasItemQty
+                      ? Number(rawItemQty)
+                      : null;
+                  const isExplicitOutOfStock = Boolean(
                     item.isOutOfStock ||
                     item.status === 'OUT_OF_STOCK' ||
-                    (typeof itemQty === 'number' && itemQty <= 0) ||
-                    inv?.status === 'OUT_OF_STOCK' ||
-                    (typeof invQty === 'number' && invQty <= 0)
+                    item.status === 'SOLD_OUT'
+                  );
+                  const isItemOutOfStock = Boolean(
+                    isExplicitOutOfStock ||
+                    (hasLiveInvQty
+                      ? Number(rawInvQty) <= 0
+                      : inv?.status === 'OUT_OF_STOCK' || (hasItemQty && Number(rawItemQty) <= 0))
                   );
                   const isLowStock =
                     !item.isAuction &&

@@ -38,6 +38,12 @@ public interface ProductReviewSpringDataRepository extends JpaRepository<Product
     @Query("SELECT r.rating, COUNT(r) FROM ProductReviewJpaEntity r WHERE r.productId = :productId GROUP BY r.rating")
     List<Object[]> countGroupByRatingByProductId(@Param("productId") UUID productId);
 
+    @Query("SELECT r.rating, COUNT(r) FROM ProductReviewJpaEntity r WHERE r.sellerId = :sellerId GROUP BY r.rating")
+    List<Object[]> countGroupByRatingBySellerId(@Param("sellerId") UUID sellerId);
+
+    @Query("SELECT r.productId, r.rating, COUNT(r) FROM ProductReviewJpaEntity r WHERE r.productId IN :productIds GROUP BY r.productId, r.rating")
+    List<Object[]> countGroupByRatingByProductIds(@Param("productIds") List<UUID> productIds);
+
     Page<ProductReviewJpaEntity> findByBuyerIdOrderByCreatedAtDesc(UUID buyerId, Pageable pageable);
 
     long countByBuyerId(UUID buyerId);

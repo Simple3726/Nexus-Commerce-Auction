@@ -84,5 +84,9 @@ describe('ProductGallery Component', () => {
     expect(watermark).toBeInTheDocument();
     expect(screen.getByText('Hết hàng')).toBeInTheDocument();
     expect(screen.queryByText('Còn hàng')).not.toBeInTheDocument();
+
+    // Explicit isOutOfStock={false} from live inventory must not be overridden by stale product.stock === 0
+    rerender(<ProductGallery product={{ ...mockProduct, stock: 0 }} isOutOfStock={false} />);
+    expect(screen.queryByTestId('out-of-stock-watermark')).not.toBeInTheDocument();
   });
 });

@@ -1,14 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
 import { OutOfStockWatermark } from './OutOfStockWatermark';
 
-export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOfStock = false }) => {
-  const effectiveOutOfStock = Boolean(
-    isOutOfStock ||
-      product?.stock_quantity === 0 ||
-      product?.quantity_available === 0 ||
-      product?.stock === 0 ||
-      product?.status === 'OUT_OF_STOCK'
-  );
+export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOfStock }) => {
+  const effectiveOutOfStock =
+    typeof isOutOfStock === 'boolean'
+      ? isOutOfStock
+      : Boolean(
+          product?.stock_quantity === 0 ||
+            product?.quantity_available === 0 ||
+            product?.stock === 0 ||
+            product?.status === 'OUT_OF_STOCK' ||
+            product?.status === 'SOLD_OUT'
+        );
   const rawImages = (() => {
     if (!Array.isArray(product?.images) || product.images.length === 0) return [];
     const mainOnly = product.images.filter((img) => {

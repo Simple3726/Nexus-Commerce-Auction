@@ -63,18 +63,54 @@ public class ProductReviewRepositoryAdapter implements ProductReviewRepository {
 
     @Override
     public ProductReviewSummary getSummaryByProductId(UUID productId) {
-        Double avgRating = repository.findAverageRatingByProductId(productId);
-        double roundedAvg = avgRating != null
-                ? BigDecimal.valueOf(avgRating).setScale(1, RoundingMode.HALF_UP).doubleValue()
-                : 0.0;
+        return buildSummaryFromStarCounts(productId, repository.countGroupByRatingByProductId(productId));
+    }
 
-        List<Object[]> starCounts = repository.countGroupByRatingByProductId(productId);
+    @Override
+    public ProductReviewSummary getSummaryBySellerId(UUID sellerId) {
+        return buildSummaryFromStarCounts(sellerId, repository.countGroupByRatingBySellerId(sellerId));
+    }
+
+    @Override
+    public List<ProductReviewSummary> getSummariesByProductIds(List<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<Object[]>> grouped = new LinkedHashMap<>();
+        for (UUID id : productIds) {
+            if (id != null) {
+                grouped.putIfAbsent(id, new ArrayList<>());
+            }
+        }
+        if (grouped.isEmpty()) {
+            return List.of();
+        }
+
+        List<Object[]> rows = repository.countGroupByRatingByProductIds(new ArrayList<>(grouped.keySet()));
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row.length >= 3 && row[0] instanceof UUID pid) {
+                    grouped.computeIfAbsent(pid, k -> new ArrayList<>())
+                            .add(new Object[]{row[1], row[2]});
+                }
+            }
+        }
+
+        List<ProductReviewSummary> summaries = new ArrayList<>(grouped.size());
+        for (Map.Entry<UUID, List<Object[]>> entry : grouped.entrySet()) {
+            summaries.add(buildSummaryFromStarCounts(entry.getKey(), entry.getValue()));
+        }
+        return summaries;
+    }
+
+    private ProductReviewSummary buildSummaryFromStarCounts(UUID targetId, List<Object[]> starCounts) {
         Map<Integer, Long> distribution = new LinkedHashMap<>();
         for (int i = 5; i >= 1; i--) {
             distribution.put(i, 0L);
         }
 
         long total = 0L;
+        long weightedSum = 0L;
         if (starCounts != null) {
             for (Object[] row : starCounts) {
                 if (row.length >= 2 && row[0] instanceof Number r && row[1] instanceof Number c) {
@@ -82,12 +118,19 @@ public class ProductReviewRepositoryAdapter implements ProductReviewRepository {
                     long count = c.longValue();
                     distribution.put(star, count);
                     total += count;
+                    weightedSum += star * count;
                 }
             }
         }
 
+        double roundedAvg = total > 0
+                ? BigDecimal.valueOf((double) weightedSum / total)
+                        .setScale(1, RoundingMode.HALF_UP)
+                        .doubleValue()
+                : 0.0;
+
         return ProductReviewSummary.builder()
-                .productId(productId)
+                .productId(targetId)
                 .averageRating(roundedAvg)
                 .totalReviews(total)
                 .ratingDistribution(distribution)

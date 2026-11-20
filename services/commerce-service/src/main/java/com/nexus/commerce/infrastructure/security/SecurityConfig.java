@@ -82,6 +82,8 @@ public class SecurityConfig {
                                 "/api/v1/buyer/real-estate/**",
                                 "/api/v1/products/*/reviews",
                                 "/api/v1/products/*/reviews/**",
+                                "/api/v1/reviews/sellers/*/summary",
+                                "/api/v1/reviews/summary/batch",
                                 "/api/v1/payments/webhook/**",
                                 "/api/v1/payments/vnpay/return",
                                 "/api/v1/payments/vnpay/ipn"

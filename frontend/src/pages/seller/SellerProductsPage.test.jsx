@@ -64,6 +64,8 @@ vi.mock('../../api/seller/products', () => ({
   createProductVariant: vi.fn().mockResolvedValue({ id: 'var-new' }),
   updateProductVariant: vi.fn().mockResolvedValue({ success: true }),
   deleteProductVariant: vi.fn().mockResolvedValue({ success: true }),
+  getFulfillmentInventory: vi.fn().mockResolvedValue(null),
+  isUuid: vi.fn(() => false),
 }))
 
 describe('SellerProductsPage', () => {

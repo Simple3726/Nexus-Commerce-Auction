@@ -205,4 +205,59 @@ describe('AuctionDiscoveryPage', () => {
       await screen.findByText(/Aether Chrono-01 Flying Tourbillon/i)
     ).toBeInTheDocument();
   });
+
+  it('paginates discovery auctions dynamically and applies Nimbus Sans + WCAG landmarks', async () => {
+    const manyLiveAuctions = Array.from({ length: 11 }, (_, idx) => ({
+      id: `lot-pag-${idx + 1}`,
+      title: `Phiên Đấu Giá Số ${idx + 1}`,
+      category: 'Đồng hồ cao cấp',
+      status: 'LIVE',
+      currentBid: 10000000 + idx * 1000000,
+      bidCount: idx + 1,
+      endsInSeconds: 3600 + idx * 60,
+      image: `https://example.com/item-${idx + 1}.jpg`,
+    }));
+    vi.spyOn(auctionApi, 'getAuctionDiscoveryList').mockResolvedValue(manyLiveAuctions);
+
+    const { container } = render(<AuctionDiscoveryPage />);
+
+    expect(await screen.findByText('Phiên Đấu Giá Số 1')).toBeInTheDocument();
+    expect(screen.queryByText('Phiên Đấu Giá Số 10')).not.toBeInTheDocument();
+
+    // Nimbus Sans & skip-to-content WCAG link
+    expect(container.firstChild).toHaveClass('font-nimbus');
+    expect(screen.getByRole('link', { name: /Chuyển đến nội dung chính/i })).toHaveAttribute(
+      'href',
+      '#main-content'
+    );
+
+    // Dynamic pagination navigation to page 2
+    const page2Btn = screen.getByRole('button', { name: 'Trang 2' });
+    fireEvent.click(page2Btn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Phiên Đấu Giá Số 10')).toBeInTheDocument();
+      expect(screen.queryByText('Phiên Đấu Giá Số 1')).not.toBeInTheDocument();
+    });
+  });
+
+  it('offers quick tab jumps when LIVE tab has 0 auctions while UPCOMING has items', async () => {
+    vi.spyOn(auctionApi, 'getAuctionDiscoveryList').mockResolvedValue([
+      {
+        id: 'lot-upcoming-1',
+        title: 'Leica M6 Titanium Upcoming',
+        category: 'Máy ảnh',
+        status: 'UPCOMING',
+        startingPrice: 45000000,
+        startsInSeconds: 7200,
+      },
+    ]);
+
+    render(<AuctionDiscoveryPage />);
+
+    const jumpBtn = await screen.findByRole('button', { name: /Xem 1 phiên sắp mở/i });
+    fireEvent.click(jumpBtn);
+
+    expect(await screen.findByText('Leica M6 Titanium Upcoming')).toBeInTheDocument();
+  });
 });

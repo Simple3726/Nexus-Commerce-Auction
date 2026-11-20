@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProductListPage } from './ProductListPage';
+import * as catalogApi from '../../api/catalog';
 
 describe('ProductListPage', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     window.localStorage.clear();
     window.history.replaceState({}, '', '/products');
@@ -36,7 +38,7 @@ describe('ProductListPage', () => {
     });
   });
 
-  it('filters by category and shows active category badge', async () => {
+  it('filters by category and updates URL slug without active chip strip', async () => {
     render(<ProductListPage />);
 
     await waitFor(() => {
@@ -49,9 +51,9 @@ describe('ProductListPage', () => {
     const categoryBtn = screen.getByRole('button', { name: /Đồng hồ cao cấp & Chế tác|Haute Horology/i });
     fireEvent.click(categoryBtn);
 
-    // Active pill should appear
     await waitFor(() => {
-      expect(screen.getByText(/Danh mục:/i)).toBeInTheDocument();
+      expect(window.location.search).toContain('category=');
+      expect(screen.queryByText(/Bộ lọc:/i)).not.toBeInTheDocument();
     });
   });
 
@@ -94,45 +96,75 @@ describe('ProductListPage', () => {
     });
   });
 
-  it('hides pagination on All Products / All Categories and shows pagination when searching or selecting a category', async () => {
+  it('renders clean PaginationBar (without redundant summary/page-size block) across All Products and switches pages cleanly', async () => {
+    const makeItems = (prefix, count, startIdx = 1) =>
+      Array.from({ length: count }, (_, idx) => ({
+        id: `${prefix}-${startIdx + idx}`,
+        name: `${prefix} Sản phẩm #${startIdx + idx}`,
+        display_price: 1500000 + idx * 100000,
+        currency: 'VND',
+        condition: 'NEW',
+        status: 'ACTIVE',
+        is_auction_enabled: false,
+        category: { id: 'cat_01', name: 'Đồng hồ cao cấp & Chế tác' },
+        rating: 4.8,
+        review_count: 5,
+      }));
+
+    const searchSpy = vi.spyOn(catalogApi, 'searchProducts').mockImplementation(async (params = {}) => {
+      const limit = Number(params.limit) || 12;
+      const page = Number(params.page) || 1;
+      const total = 15;
+      const totalPages = Math.ceil(total / limit);
+      const count = page === 1 ? Math.min(limit, total) : Math.max(0, total - (page - 1) * limit);
+      return {
+        success: true,
+        message: 'Request processed successfully',
+        data: {
+          items: makeItems(`P${page}`, count, (page - 1) * limit + 1),
+          pagination: {
+            page,
+            limit,
+            total,
+            total_pages: totalPages,
+            totalPages,
+          },
+        },
+      };
+    });
+
     render(<ProductListPage />);
 
-    // In All Products & All Categories mode: pagination nav bar should NOT exist
-    await waitFor(() => {
-      expect(screen.getAllByText(/Sản phẩm Mua ngay|Buy Now Products/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.queryByText('Browse verified authentic products with secure buyer protection.')).not.toBeInTheDocument();
-      expect(screen.queryByText('Direct Atelier Consignment')).not.toBeInTheDocument();
+    // Unified PaginationBar is shown on All Products & omits redundant summary / "Mỗi trang:" selector
+    const paginationNav = await screen.findByRole('navigation', {
+      name: /Phân trang danh sách sản phẩm/i,
     });
-    expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument();
+    expect(paginationNav).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Xem thêm/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mỗi trang:/i)).not.toBeInTheDocument();
 
-    // Type a specific search keyword and press Enter
-    const searchInput = screen.getByPlaceholderText(/Tìm kiếm sản phẩm/i);
-    fireEvent.change(searchInput, { target: { value: 'vintage' } });
-    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
+    // Verify page 1 range and go to page 2
+    expect(screen.getByRole('button', { name: 'Trang 2' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }));
 
-    // Pagination nav bar SHOULD now be displayed for specific search
     await waitFor(() => {
-      expect(screen.getByRole('navigation', { name: /pagination/i })).toBeInTheDocument();
-    });
-
-    // Clear search and select a specific category
-    fireEvent.change(searchInput, { target: { value: '' } });
-    fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
-    const categoryBtn = screen.getByRole('button', { name: /Đồng hồ cao cấp & Chế tác|Haute Horology/i });
-    fireEvent.click(categoryBtn);
-
-    // Pagination nav bar SHOULD be displayed for a specific category
-    await waitFor(() => {
-      expect(screen.getByRole('navigation', { name: /pagination/i })).toBeInTheDocument();
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 2, limit: 12 })
+      );
+      expect(window.location.search).toContain('page=2');
+      expect(screen.getByText('P2 Sản phẩm #13')).toBeInTheDocument();
+      expect(screen.getByText('13–15')).toBeInTheDocument();
     });
 
-    // Return to All Categories
-    const allCategoriesBtn = screen.getByRole('button', { name: /Tất cả danh mục|^All Categories/i });
-    fireEvent.click(allCategoriesBtn);
+    // Return to page 1 via "Trang trước"
+    fireEvent.click(screen.getByRole('button', { name: 'Trang trước' }));
 
-    // Pagination nav bar should be removed again
     await waitFor(() => {
-      expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument();
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, limit: 12 })
+      );
+      expect(window.location.search).not.toContain('page=2');
+      expect(screen.getByText('P1 Sản phẩm #1')).toBeInTheDocument();
     });
   });
 
@@ -166,22 +198,21 @@ describe('ProductListPage', () => {
     fireEvent.change(searchInput, { target: { value: 'tai nghe' } });
     expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
 
-    // Pressing Enter triggers search and displays headline
+    // Pressing Enter triggers search and displays headline (without "Xóa tìm kiếm" or filter chip strip)
     fireEvent.keyDown(searchInput, { key: 'Enter', code: 'Enter' });
 
     await waitFor(() => {
       const heading = screen.getByRole('heading', { level: 1, name: /Sản phẩm liên quan/i });
       expect(heading).toBeInTheDocument();
       expect(heading).toHaveTextContent('tai nghe');
+      const highlightedQuery = heading.querySelector('span');
+      expect(highlightedQuery).toHaveClass('text-[#C2410C]');
+      expect(highlightedQuery).toHaveTextContent('tai nghe');
     });
 
-    // Clicking "Xóa tìm kiếm" resets search and hides headline
-    const clearBtn = screen.getByRole('button', { name: /Xóa tìm kiếm/i });
-    fireEvent.click(clearBtn);
-
-    await waitFor(() => {
-      expect(screen.queryByText(/Sản phẩm liên quan/i)).not.toBeInTheDocument();
-    });
+    expect(screen.queryByRole('button', { name: /Xóa tìm kiếm/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Từ khóa:/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đặt lại tất cả/i })).not.toBeInTheDocument();
   });
 
   it('initializes filter from URL search param ?category and ?categoryName', async () => {
@@ -193,10 +224,75 @@ describe('ProductListPage', () => {
 
     render(<ProductListPage />);
 
-    // Should resolve "Bàn phím cơ & Phụ kiện Store" to "Bàn phím cơ & Phụ kiện"
+    // Should resolve "Bàn phím cơ & Phụ kiện Store" to active sidebar category "Bàn phím cơ & Phụ kiện"
     await waitFor(() => {
-      expect(screen.getByText(/Danh mục:/i)).toBeInTheDocument();
-      expect(screen.getByText(/Bàn phím cơ/i)).toBeInTheDocument();
+      const keyboardBtn = screen.getByRole('button', { name: /Bàn phím cơ/i });
+      expect(keyboardBtn.className).toMatch(/bg-|text-primary|font-bold|font-semibold/);
     });
+  });
+
+  it('sorts products by highest sold count and highest star rating when opened via ?sort=popular', async () => {
+    window.history.pushState({}, '', '/products?sort=popular');
+
+    const searchSpy = vi.spyOn(catalogApi, 'searchProducts').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'prod-low',
+            name: 'Sản phẩm Ít Bán 3 Sao',
+            display_price: 1000000,
+            currency: 'VND',
+            condition: 'NEW',
+            status: 'ACTIVE',
+            sold: 2,
+            rating: 3.5,
+            review_count: 2,
+            category: { id: 'cat_01', name: 'Đồng hồ' },
+          },
+          {
+            id: 'prod-best-bestseller',
+            name: 'Sản phẩm Bán Chạy 5 Sao',
+            display_price: 2500000,
+            currency: 'VND',
+            condition: 'NEW',
+            status: 'ACTIVE',
+            sold: 45,
+            rating: 4.9,
+            review_count: 20,
+            category: { id: 'cat_01', name: 'Đồng hồ' },
+          },
+          {
+            id: 'prod-tied-sold-higher-rating',
+            name: 'Sản phẩm Bán 45 Sao Cao Hơn',
+            display_price: 2000000,
+            currency: 'VND',
+            condition: 'NEW',
+            status: 'ACTIVE',
+            sold: 45,
+            rating: 5.0,
+            review_count: 15,
+            category: { id: 'cat_01', name: 'Đồng hồ' },
+          },
+        ],
+        pagination: { page: 1, limit: 12, total: 3, total_pages: 1, totalPages: 1 },
+      },
+    });
+
+    render(<ProductListPage />);
+
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith(expect.objectContaining({ sort: 'popular' }));
+      expect(screen.getAllByText('Bán chạy & Đánh giá cao').length).toBeGreaterThanOrEqual(1);
+    });
+
+    const headings = await screen.findAllByRole('heading', { level: 3 });
+    const orderedNames = headings.map((h) => h.textContent);
+    expect(orderedNames.indexOf('Sản phẩm Bán 45 Sao Cao Hơn')).toBeLessThan(
+      orderedNames.indexOf('Sản phẩm Bán Chạy 5 Sao')
+    );
+    expect(orderedNames.indexOf('Sản phẩm Bán Chạy 5 Sao')).toBeLessThan(
+      orderedNames.indexOf('Sản phẩm Ít Bán 3 Sao')
+    );
   });
 });

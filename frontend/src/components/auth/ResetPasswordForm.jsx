@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from '../common/Icon'
+import { Button } from '../ui'
 
 /**
  * Reset password form with dynamic strength meter and match confirmation.
@@ -106,14 +107,14 @@ function ResetPasswordForm({
 
         {/* Feedback Banners */}
         {error && (
-          <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+          <div role="alert" aria-live="assertive" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-600">
             {error}
           </div>
         )}
 
         {success && (
-          <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
-            <Icon name="check_circle" className="size-4 shrink-0" />
+          <div role="status" aria-live="polite" className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
+            <Icon name="check_circle" className="size-4 shrink-0" aria-hidden="true" />
             <span>{success}</span>
           </div>
         )}
@@ -231,21 +232,23 @@ function ResetPasswordForm({
           </div>
 
           {validationError && (
-            <p className="text-xs text-error">{validationError}</p>
+            <p role="alert" className="text-xs text-error">{validationError}</p>
           )}
 
           {/* Submit CTA Button */}
-          <button
+          <Button
             type="submit"
+            variant="brand"
             disabled={isSubmitting}
-            className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand py-3.5 px-6 text-sm font-semibold tracking-wide text-white shadow-md transition-all hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-90"
+            className="group h-auto w-full gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold tracking-wide shadow-md transition-all"
           >
             <span>{isSubmitting ? 'Đang cập nhật mật khẩu...' : 'Cập nhật mật khẩu & Đăng nhập'}</span>
             <Icon
               name="arrow_forward"
               className="size-5 transition-transform group-hover:translate-x-1"
+              aria-hidden="true"
             />
-          </button>
+          </Button>
         </form>
       </div>
 

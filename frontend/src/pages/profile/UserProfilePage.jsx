@@ -22,6 +22,8 @@ import {
   TabsTrigger,
   TabsContent,
   Badge,
+  Button,
+  PaginationBar,
 } from '../../components/ui';
 import {
   getUserProfile,
@@ -135,6 +137,8 @@ export const UserProfilePage = () => {
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('all');
   const [orderSortFilter, setOrderSortFilter] = useState('recent');
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersPageSize, setOrdersPageSize] = useState(5);
   const [currentTimestamp] = useState(() => Date.now());
   const [currentYear] = useState(() => new Date().getFullYear());
 
@@ -198,6 +202,13 @@ export const UserProfilePage = () => {
         return timeB - timeA;
       });
   }, [buyerOrders, orderStatusFilter, orderSearchTerm, orderTimeframeFilter, orderSortFilter, currentTimestamp, currentYear]);
+
+  const totalOrdersPages = Math.max(1, Math.ceil(filteredBuyerOrders.length / ordersPageSize));
+  const safeOrdersPage = Math.min(ordersPage, totalOrdersPages);
+  const paginatedBuyerOrders = useMemo(() => {
+    const start = (safeOrdersPage - 1) * ordersPageSize;
+    return filteredBuyerOrders.slice(start, start + ordersPageSize);
+  }, [filteredBuyerOrders, safeOrdersPage, ordersPageSize]);
 
   useEffect(() => {
     let active = true;
@@ -539,7 +550,13 @@ export const UserProfilePage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+    <div className="font-nimbus min-h-screen bg-background text-on-surface flex flex-col antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       {/* 1. Global Navigation Header */}
       {isSellerMode ? (
         <Suspense fallback={<div className="h-16 bg-[#FAF9F5] border-b border-[#E5E2DA]" />}>
@@ -585,7 +602,7 @@ export const UserProfilePage = () => {
         </div>
 
         {/* 3. Main Content Canvas */}
-        <main className="relative z-10 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
+        <main id="main-content" className="relative z-10 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
           {/* User Identity & Consensus Trust Hero Card */}
           <ProfileHeroCard
             profile={profile}
@@ -743,23 +760,36 @@ export const UserProfilePage = () => {
               <div className="space-y-6 pt-2">
                 <OrdersFilterToolbar
                   searchTerm={orderSearchTerm}
-                  onSearchChange={setOrderSearchTerm}
+                  onSearchChange={(val) => {
+                    setOrderSearchTerm(val);
+                    setOrdersPage(1);
+                  }}
                   statusFilter={orderStatusFilter}
-                  onStatusChange={setOrderStatusFilter}
+                  onStatusChange={(val) => {
+                    setOrderStatusFilter(val);
+                    setOrdersPage(1);
+                  }}
                   timeframeFilter={orderTimeframeFilter}
-                  onTimeframeChange={setOrderTimeframeFilter}
+                  onTimeframeChange={(val) => {
+                    setOrderTimeframeFilter(val);
+                    setOrdersPage(1);
+                  }}
                   sortFilter={orderSortFilter}
-                  onSortChange={setOrderSortFilter}
+                  onSortChange={(val) => {
+                    setOrderSortFilter(val);
+                    setOrdersPage(1);
+                  }}
                   onResetFilters={() => {
                     setOrderSearchTerm('');
                     setOrderStatusFilter('all');
                     setOrderTimeframeFilter('all');
                     setOrderSortFilter('recent');
+                    setOrdersPage(1);
                   }}
                 />
 
                 <div className="space-y-5">
-                  {filteredBuyerOrders.map((tx) => (
+                  {paginatedBuyerOrders.map((tx) => (
                     <TransactionCard
                       key={tx.id}
                       transaction={tx}
@@ -775,9 +805,29 @@ export const UserProfilePage = () => {
                     />
                   ))}
 
+                  {filteredBuyerOrders.length > 0 && (
+                    <div className="rounded-xl border border-surface-container-high bg-surface-container-lowest overflow-hidden">
+                      <PaginationBar
+                        currentPage={safeOrdersPage}
+                        totalPages={totalOrdersPages}
+                        totalItems={filteredBuyerOrders.length}
+                        pageSize={ordersPageSize}
+                        pageSizeOptions={[5, 10, 20]}
+                        onPageChange={setOrdersPage}
+                        onPageSizeChange={(nextSize) => {
+                          setOrdersPageSize(nextSize);
+                          setOrdersPage(1);
+                        }}
+                        itemLabel="đơn hàng"
+                        ariaLabel="Phân trang danh sách đơn hàng"
+                        className="border-t-0"
+                      />
+                    </div>
+                  )}
+
                   {buyerOrders.length === 0 && (
                     <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
-                      <span className="material-symbols-outlined text-4xl text-secondary">
+                      <span aria-hidden="true" className="material-symbols-outlined text-4xl text-secondary">
                         inventory_2
                       </span>
                       <h3 className="text-base font-bold text-on-surface">Chưa có đơn hàng nào</h3>
@@ -789,7 +839,7 @@ export const UserProfilePage = () => {
 
                   {buyerOrders.length > 0 && filteredBuyerOrders.length === 0 && (
                       <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
-                        <span className="material-symbols-outlined text-4xl text-secondary">
+                        <span aria-hidden="true" className="material-symbols-outlined text-4xl text-secondary">
                           search_off
                         </span>
                         <h3 className="text-base font-bold text-on-surface">Không tìm thấy đơn hàng nào</h3>
@@ -797,19 +847,22 @@ export const UserProfilePage = () => {
                           Không có đơn hàng nào khớp với bộ lọc hiện tại. Thử thay đổi từ khóa hoặc đặt lại bộ lọc.
                         </p>
                         <div>
-                          <button
+                          <Button
                             type="button"
+                            variant="brand"
+                            size="sm"
                             onClick={() => {
                               setOrderSearchTerm('');
                               setOrderStatusFilter('all');
                               setOrderTimeframeFilter('all');
                               setOrderSortFilter('recent');
+                              setOrdersPage(1);
                             }}
-                            className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-brand-dark transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                            className="gap-1.5"
                           >
-                            <span className="material-symbols-outlined text-sm">restart_alt</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-sm">restart_alt</span>
                             <span>Đặt lại bộ lọc</span>
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}

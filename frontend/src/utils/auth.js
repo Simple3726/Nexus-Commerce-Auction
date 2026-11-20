@@ -71,6 +71,28 @@ export function ensureCleanBrowserAuthStorage() {
  * Safely parse JWT access token from cookie or stored user session.
  * Validates expiration (exp) and returns user info with normalized role.
  */
+export function isGenericDisplayName(str) {
+  if (!str || typeof str !== 'string') return true
+  const s = str.trim()
+  if (!s) return true
+  const lower = s.toLowerCase()
+  if (
+    lower === 'người dùng mxh' ||
+    lower.includes('người dùng mxh') ||
+    lower === 'user' ||
+    lower === 'người dùng' ||
+    lower === 'thành viên' ||
+    lower === 'thành viên nexus' ||
+    lower === 'thành viên sàn nexus' ||
+    lower === 'member' ||
+    lower === 'collector' ||
+    lower === 'seller partner'
+  ) {
+    return true
+  }
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
+}
+
 export function getAuthUser() {
   if (typeof document === 'undefined' && typeof window === 'undefined') return null
 
@@ -193,20 +215,7 @@ export function getAuthUser() {
       role = ROLES.SELLER
     }
 
-    const isGenericOrMxh = (str) => {
-      if (!str || typeof str !== 'string') return true
-      const s = str.trim()
-      const lower = s.toLowerCase()
-      return (
-        s === 'Người dùng MXH' ||
-        lower.includes('người dùng mxh') ||
-        lower === 'thành viên' ||
-        s === 'User' ||
-        s === 'Người dùng' ||
-        s === ''
-      )
-    }
-    const cleanStr = (val) => (!isGenericOrMxh(val) ? val.trim() : null)
+    const cleanStr = (val) => (!isGenericDisplayName(val) ? String(val).trim() : null)
 
     const cleanSpecificName =
       cleanStr(savedUser.fullName) ||
@@ -241,7 +250,7 @@ export function getAuthUser() {
     if (typeof window !== 'undefined') {
       try {
         const rawName = savedUser.name || savedUser.alias || ''
-        if (isGenericOrMxh(rawName)) {
+        if (isGenericDisplayName(rawName)) {
           if (window.sessionStorage) window.sessionStorage.setItem('nexus_user', JSON.stringify(resultUser))
           if (window.localStorage) window.localStorage.setItem('nexus_user', JSON.stringify(resultUser))
         } else if (window.sessionStorage && !window.sessionStorage.getItem('nexus_user')) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../common/Icon'
+import { Button } from '../ui'
 import { navigate } from '../../utils/navigation'
 import { OTP_TTL_SECONDS } from '../../utils/otp'
 
@@ -132,13 +133,13 @@ function VerifyEmailForm({
 
         {/* Feedback Banners */}
         {error && (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs text-red-600">
+          <div role="alert" aria-live="assertive" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs text-red-600">
             {error}
           </div>
         )}
 
         {success && (
-          <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center text-xs text-emerald-700">
+          <div role="status" aria-live="polite" className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center text-xs text-emerald-700">
             {success}
           </div>
         )}
@@ -229,14 +230,15 @@ function VerifyEmailForm({
           </div>
 
           {/* Submit Button */}
-          <button
+          <Button
             type="submit"
+            variant="brand"
             disabled={isSubmitting || isExpired || digits.join('').length < 6}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3.5 px-6 text-[15px] font-semibold text-white shadow-md transition-all hover:brightness-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-80"
+            className="h-auto w-full gap-2 rounded-xl px-6 py-3.5 text-[15px] font-semibold shadow-md transition-all"
           >
-            <Icon name="verified" className="size-5" />
+            <Icon name="verified" className="size-5" aria-hidden="true" />
             <span>{isSubmitting ? 'Đang xác thực...' : 'Xác nhận mã'}</span>
-          </button>
+          </Button>
         </form>
 
         {/* Back to Login Link */}
