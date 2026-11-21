@@ -5,6 +5,7 @@ import {
   getProductReviewSummary,
   formatRatingNoRound,
 } from '../../api/reviews';
+import { getProductSalesStatsBatch } from '../../api/productSales';
 import { isUuid, toProductPath } from '../../utils/productSlug';
 import {
   useDispatch,
@@ -52,6 +53,7 @@ export const HomeTrendingProductsSection = () => {
   const [reviewSummaries, setReviewSummaries] = useState(
     () => (!isTestEnvironment() && reduxStore?.getState()?.catalog?.reviewSummariesById) || {}
   );
+  const [salesStats, setSalesStats] = useState({});
 
   useEffect(() => {
     let isCancelled = false;
@@ -222,6 +224,36 @@ export const HomeTrendingProductsSection = () => {
       isCancelled = true;
     };
   }, [products, reviewSummaries, dispatch]);
+
+  // Fetch real per-product sold quantities from commerce-service
+  useEffect(() => {
+    if (isTestEnvironment()) return;
+    const productIds = products
+      .map((p) => p?.id)
+      .filter((id) => id && isUuid(String(id)))
+      .map(String);
+
+    const missingIds = productIds.filter((id) => !salesStats[id]);
+    if (missingIds.length === 0) return;
+
+    let isCancelled = false;
+    getProductSalesStatsBatch(missingIds)
+      .then((batchMap) => {
+        if (isCancelled || !(batchMap instanceof Map) || batchMap.size === 0) return;
+        const updates = {};
+        batchMap.forEach((stats, id) => {
+          if (stats) updates[id] = stats;
+        });
+        if (Object.keys(updates).length > 0) {
+          setSalesStats((prev) => ({ ...prev, ...updates }));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [products, salesStats]);
 
   const filteredProducts =
     activeTab === 'all'
@@ -402,7 +434,9 @@ export const HomeTrendingProductsSection = () => {
                             ({effectiveReviewCount})
                           </span>
                         </span>
-                        <span className="tabular-nums">Đã bán {product.soldCount}</span>
+                        <span className="tabular-nums">
+                          Đã bán {Math.max(Number(salesStats[String(product.id)]?.soldQuantity ?? 0), Number(product.soldCount ?? 0))}
+                        </span>
                       </div>
                     </div>
                   </div>

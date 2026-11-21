@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { isUuid, toProductPath } from '../../utils/productSlug';
 import { getProductReviewSummaryQueued, formatRatingNoRound } from '../../api/reviews';
+import { getProductSalesStatsQueued, getCachedProductSalesStats } from '../../api/productSales';
 import {
   useDispatch,
   useStore,
@@ -74,6 +75,10 @@ export const ProductCard = ({ product }) => {
     return reviewSummaryCache.has(product.id) ? reviewSummaryCache.get(product.id) : null;
   });
 
+  const [fetchedSalesStats, setFetchedSalesStats] = useState(() =>
+    product?.id ? getCachedProductSalesStats(product.id) : null
+  );
+
   useEffect(() => {
     return () => {
       if (hoverTimerRef.current) {
@@ -103,6 +108,29 @@ export const ProductCard = ({ product }) => {
     };
   }, [dispatch, product?.id, rating, review_count]);
 
+  useEffect(() => {
+    const isTestEnv =
+      typeof navigator !== 'undefined' &&
+      /jsdom/i.test(navigator.userAgent || '') &&
+      !(typeof window !== 'undefined' && window.__TEST_ENABLE_REVIEWS_EFFECT__);
+    if (isTestEnv) return;
+    if (!product?.id || !isUuid(String(product.id))) return;
+    const presetSold = Number(
+      product?.sold ?? product?.soldCount ?? product?.sold_count ?? product?.totalSold ?? product?.total_sold ?? 0
+    );
+    if (presetSold > 0) return;
+
+    let cancelled = false;
+    getProductSalesStatsQueued(product.id).then((stats) => {
+      if (!cancelled && stats) {
+        setFetchedSalesStats(stats);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [product?.id, product?.sold, product?.soldCount, product?.sold_count, product?.totalSold, product?.total_sold]);
+
   // Real review counts and average rating from server or submitted user reviews
   let effectiveReviewCount = Number(
     fetchedSummary?.totalReviews ?? review_count ?? product?.reviewCount ?? 0
@@ -128,13 +156,18 @@ export const ProductCard = ({ product }) => {
   }
 
   const effectiveRating = effectiveRatingNum > 0 ? formatRatingNoRound(effectiveRatingNum) : '0.0';
-  const rawSold =
+  const presetSoldValue =
     product?.sold ??
     product?.soldCount ??
     product?.sold_count ??
     product?.totalSold ??
     product?.total_sold ??
     0;
+  const apiSoldQty = Number(fetchedSalesStats?.soldQuantity ?? 0);
+  const rawSold =
+    typeof presetSoldValue === 'string' && presetSoldValue.trim() && apiSoldQty === 0
+      ? presetSoldValue
+      : Math.max(apiSoldQty, Number(presetSoldValue || 0));
   const formattedSold = formatSoldValue(rawSold);
   const productDetailPath = toProductPath(product?.name, product?.id);
 

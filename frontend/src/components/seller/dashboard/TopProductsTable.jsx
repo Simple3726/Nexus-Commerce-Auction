@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
 import { getSellerProducts, getStoredSellerProducts } from '../../../api/seller/products'
+import { getProductSalesStatsBatch } from '../../../api/productSales'
+import { isUuid } from '../../../utils/productSlug'
 import { navigate } from '../../../utils/navigation'
 
 const ALL_CATEGORIES_VALUE = 'ALL_CATEGORIES'
@@ -12,10 +14,28 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
   useEffect(() => {
     let isMounted = true
     getSellerProducts()
-      .then((live) => {
-        if (isMounted && Array.isArray(live)) {
-          setProducts(live)
-        }
+      .then(async (live) => {
+        if (!isMounted || !Array.isArray(live)) return
+        setProducts(live)
+        const ids = live
+          .map((p) => p?.id)
+          .filter((id) => id && isUuid(String(id)))
+          .map(String)
+        if (ids.length === 0) return
+        const salesMap = await getProductSalesStatsBatch(ids).catch(() => null)
+        if (!isMounted || !(salesMap instanceof Map) || salesMap.size === 0) return
+        setProducts((prev) =>
+          prev
+            .map((p) => {
+              const stats = salesMap.get(String(p.id))
+              if (!stats) return p
+              return {
+                ...p,
+                soldCount: Math.max(Number(stats.soldQuantity ?? 0), Number(p.soldCount ?? 0)),
+              }
+            })
+            .sort((a, b) => Number(b.soldCount ?? 0) - Number(a.soldCount ?? 0))
+        )
       })
       .catch(() => {})
     return () => {
