@@ -290,22 +290,22 @@ export const ProductCard = ({ product }) => {
         </div>
 
         {/* Product Information */}
-        <div className="p-4 space-y-1.5">
-          <span className="text-[0.6875rem] font-medium text-secondary uppercase tracking-wider block">
+        <div className="p-2.5 sm:p-4 space-y-1 sm:space-y-1.5 min-w-0">
+          <span className="text-[0.625rem] sm:text-[0.6875rem] font-medium text-secondary uppercase tracking-wider block truncate">
             {categoryDisplayName}
           </span>
-          <a href={productDetailPath} onClick={handleNavigate} className="block">
+          <a href={productDetailPath} onClick={handleNavigate} className="block min-w-0">
             <h3
-              className="text-[0.9375rem] font-semibold text-on-surface line-clamp-1 group-hover:text-primary transition-colors cursor-pointer"
+              className="text-xs sm:text-[0.9375rem] font-semibold text-on-surface line-clamp-2 sm:line-clamp-1 group-hover:text-primary transition-colors cursor-pointer leading-snug"
               title={name}
             >
               {name}
             </h3>
           </a>
 
-          <div className="flex items-center gap-1.5 text-xs pt-0.5">
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px] sm:text-xs pt-0.5">
             <span
-              className={`material-symbols-outlined fill text-[1rem] ${
+              className={`material-symbols-outlined fill text-[0.875rem] sm:text-[1rem] ${
                 effectiveRatingNum > 0 ? 'text-primary' : 'text-secondary/50'
               }`}
             >
@@ -318,7 +318,7 @@ export const ProductCard = ({ product }) => {
               ({effectiveReviewCount})
             </span>
             <span className="text-secondary/50">•</span>
-            <span className="text-secondary tabular-nums">
+            <span className="text-secondary tabular-nums truncate">
               {isJob ? `${effectiveReviewCount} ứng viên` : `Đã bán ${formattedSold}`}
             </span>
           </div>
@@ -326,13 +326,13 @@ export const ProductCard = ({ product }) => {
       </div>
 
       {/* Pricing & Actions */}
-      <div className="p-4 pt-0 space-y-3">
+      <div className="p-2.5 sm:p-4 pt-0 space-y-2 sm:space-y-3 min-w-0">
         <a
           href={is_auction_enabled ? `/auctions/${product.id}` : productDetailPath}
           onClick={handleNavigate}
-          className="block border-t border-surface-container-high pt-2.5 space-y-0.5 group/price cursor-pointer"
+          className="block border-t border-surface-container-high pt-2 sm:pt-2.5 space-y-0.5 group/price cursor-pointer"
         >
-          <span className="text-[0.6875rem] text-secondary font-medium tracking-wider uppercase block">
+          <span className="text-[0.625rem] sm:text-[0.6875rem] text-secondary font-medium tracking-wider uppercase block">
             {isRealEstate
               ? 'GIÁ BÁN'
               : isJob
@@ -341,12 +341,12 @@ export const ProductCard = ({ product }) => {
               ? 'GIÁ HIỆN TẠI'
               : 'GIÁ MUA NGAY'}
           </span>
-          <div className="flex items-baseline gap-2">
-            <div className="text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors">
+          <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
+            <div className="text-sm sm:text-[1.125rem] font-bold text-on-surface group-hover/price:text-primary tabular-nums transition-colors break-words">
               {formatCardPrice(display_price)}
             </div>
             {(product?.discount_pct || product?.discountPct) && (
-              <span className="text-[11px] text-primary bg-primary/10 px-1.5 py-0.5 rounded-sm font-semibold">
+              <span className="text-[10px] sm:text-[11px] text-primary bg-primary/10 px-1.5 py-0.5 rounded-sm font-semibold">
                 -{product.discount_pct || product.discountPct}%
               </span>
             )}
@@ -358,7 +358,7 @@ export const ProductCard = ({ product }) => {
           <button
             type="button"
             onClick={handleNavigate}
-            className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer ${
+            className={`w-full py-2 sm:py-2.5 px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 sm:gap-2 shadow-xs transition-colors cursor-pointer ${
               isRealEstate
                 ? 'bg-[#E46E2E] hover:bg-[#c95b20] text-white'
                 : isJob

@@ -307,7 +307,7 @@ export default function NotificationPreferencesModal({ isOpen, onClose }) {
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-[#FAF8F5] border-t border-neutral-100 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#FAF8F5] border-t border-neutral-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-neutral-500">
             {saveSuccess ? (
               <span className="text-emerald-600 font-semibold flex items-center gap-1">
@@ -319,11 +319,11 @@ export default function NotificationPreferencesModal({ isOpen, onClose }) {
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-end gap-2.5 sm:gap-3 shrink-0 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-600 hover:bg-neutral-200/60 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-600 hover:bg-neutral-200/60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Đóng
             </button>
@@ -331,7 +331,7 @@ export default function NotificationPreferencesModal({ isOpen, onClose }) {
               type="button"
               disabled={isSaving}
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+              className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#E46E2E] hover:bg-[#d05c1e] text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {isSaving ? (
                 <>

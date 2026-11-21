@@ -276,33 +276,33 @@ export const HomeHeroBanner = () => {
   };
 
   const renderSlidePanel = (slide) => (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-6 items-center">
       {/* Left Content */}
-      <div className="lg:col-span-7 space-y-3.5 text-center lg:text-left">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#EAEAEA]">
-          <span className="w-2 h-2 rounded-full bg-[#E46E2E] animate-pulse" />
-          <span className="text-[11px] font-bold text-[#434343] tracking-wide uppercase">
+      <div className="lg:col-span-7 space-y-2 sm:space-y-3.5 text-center lg:text-left">
+        <div className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-[#FAF9F5] border border-[#EAEAEA]">
+          <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-[#E46E2E] animate-pulse" />
+          <span className="text-[10px] sm:text-[11px] font-bold text-[#434343] tracking-wide uppercase">
             {slide.badge}
           </span>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl lg:text-[2.35rem] font-extrabold text-[#222222] tracking-tight leading-[1.14]">
+        <h1 className="text-lg sm:text-3xl lg:text-[2.35rem] font-extrabold text-[#222222] tracking-tight leading-snug sm:leading-[1.14]">
           {slide.headline}
         </h1>
 
-        <p className="text-xs sm:text-sm text-[#434343] max-w-2xl mx-auto lg:mx-0 leading-relaxed line-clamp-2">
+        <p className="text-[11px] sm:text-sm text-[#434343] max-w-2xl mx-auto lg:mx-0 leading-relaxed line-clamp-1 sm:line-clamp-2">
           {slide.subtitle}
         </p>
 
         {/* Quick Tags (Slide 4) */}
         {Array.isArray(slide.quickTags) && (
-          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5">
+          <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1 sm:gap-1.5">
             {slide.quickTags.map((tag) => (
               <button
                 key={tag.label}
                 type="button"
                 onClick={() => navigate(tag.path)}
-                className="px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#EAEAEA] hover:border-[#E46E2E] text-xs font-semibold text-[#222222] hover:text-[#E46E2E] transition-colors cursor-pointer"
+                className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-[#FAF9F5] border border-[#EAEAEA] hover:border-[#E46E2E] text-[11px] sm:text-xs font-semibold text-[#222222] hover:text-[#E46E2E] transition-colors cursor-pointer"
               >
                 #{tag.label}
               </button>
@@ -311,7 +311,7 @@ export const HomeHeroBanner = () => {
         )}
 
         {/* Actions */}
-        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-0.5">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 sm:gap-2.5 pt-0.5">
           <button
             type="button"
             onClick={() =>
@@ -319,12 +319,12 @@ export const HomeHeroBanner = () => {
                 ? navigate(slide.primaryCta.target)
                 : navigate(slide.primaryCta.path)
             }
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#cf5e22] text-white text-sm font-bold transition-all shadow-sm cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#cf5e22] text-white text-xs sm:text-sm font-bold transition-all shadow-sm cursor-pointer"
           >
             {slide.primaryCta.isLive && (
               <span className="w-2 h-2 rounded-full bg-white animate-ping" />
             )}
-            <span className="material-symbols-outlined text-[18px]">
+            <span className="material-symbols-outlined text-[16px] sm:text-[18px]">
               {slide.primaryCta.icon}
             </span>
             <span>{slide.primaryCta.label}</span>
@@ -335,7 +335,7 @@ export const HomeHeroBanner = () => {
               key={cta.label}
               type="button"
               onClick={() => navigate(cta.path)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FAF9F5] hover:bg-[#F3EFE6] border border-[#EAEAEA] text-[#222222] text-sm font-semibold transition-all cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-[#FAF9F5] hover:bg-[#F3EFE6] border border-[#EAEAEA] text-[#222222] text-xs sm:text-sm font-semibold transition-all cursor-pointer"
             >
               {cta.isLive && <span className="w-2 h-2 rounded-full bg-[#E46E2E] animate-pulse" />}
               <span>{cta.label}</span>
@@ -343,8 +343,8 @@ export const HomeHeroBanner = () => {
           ))}
         </div>
 
-        {/* Trust Telemetry */}
-        <div className="pt-3.5 border-t border-[#EAEAEA] grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
+        {/* Trust Telemetry (hidden on narrow mobile to keep carousel compact) */}
+        <div className="hidden sm:grid pt-3.5 border-t border-[#EAEAEA] grid-cols-2 sm:grid-cols-4 gap-3 text-left">
           <div>
             <span className="text-base sm:text-lg font-extrabold text-[#222222] tabular-nums">100%</span>
             <p className="text-[11px] text-[#434343]">Bảo vệ Ký quỹ</p>
@@ -366,8 +366,8 @@ export const HomeHeroBanner = () => {
 
       {/* Right Visual Showcase Card */}
       <div className="lg:col-span-5">
-        <div className="bg-[#FAF9F5] border border-[#EAEAEA] rounded-2xl p-3 space-y-2.5">
-          <div className="relative aspect-[16/9] max-h-[210px] w-full rounded-xl overflow-hidden bg-white border border-[#EAEAEA]">
+        <div className="bg-[#FAF9F5] border border-[#EAEAEA] rounded-xl sm:rounded-2xl p-2 sm:p-3 space-y-1.5 sm:space-y-2.5">
+          <div className="relative h-28 sm:h-auto sm:aspect-[16/9] sm:max-h-[210px] w-full rounded-lg sm:rounded-xl overflow-hidden bg-white border border-[#EAEAEA]">
             <img
               src={slide.image}
               alt={slide.cardTitle}
@@ -375,8 +375,8 @@ export const HomeHeroBanner = () => {
               loading="lazy"
               decoding="async"
             />
-            <div className="absolute top-2.5 left-2.5 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#222222]/85 backdrop-blur-md text-white text-[10px] font-bold">
+            <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full bg-[#222222]/85 backdrop-blur-md text-white text-[9px] sm:text-[10px] font-bold">
                 {slide.isAuctionSlide && (
                   <span className="w-1.5 h-1.5 rounded-full bg-[#E46E2E] animate-ping" />
                 )}
@@ -385,25 +385,25 @@ export const HomeHeroBanner = () => {
             </div>
 
             {slide.isAuctionSlide && (
-              <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-[#222222]/90 backdrop-blur-md text-white text-xs font-mono font-bold tabular-nums flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">timer</span>
+              <div className="absolute bottom-2 right-2 sm:bottom-2.5 sm:right-2.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#222222]/90 backdrop-blur-md text-white text-[10px] sm:text-xs font-mono font-bold tabular-nums flex items-center gap-1 sm:gap-1.5">
+                <span className="material-symbols-outlined text-[12px] sm:text-[14px] text-[#E46E2E]">timer</span>
                 <span>{formatCountdownHMS(secondsLeft)}</span>
               </div>
             )}
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold text-[#222222] line-clamp-1">
+          <div className="space-y-1 sm:space-y-2">
+            <div className="flex items-start justify-between gap-2 sm:gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold text-[#222222] line-clamp-1">
                   {slide.cardTitle}
                 </h2>
-                <p className="text-[11px] text-[#434343]">{slide.cardMeta}</p>
+                <p className="text-[10px] sm:text-[11px] text-[#434343] line-clamp-1">{slide.cardMeta}</p>
               </div>
               {slide.isAuctionSlide && spotlight && (
                 <div className="text-right shrink-0">
-                  <span className="text-[10px] text-[#434343] block">Giá hiện tại</span>
-                  <span className="text-sm font-extrabold text-[#E46E2E] tabular-nums">
+                  <span className="text-[9px] sm:text-[10px] text-[#434343] block">Giá hiện tại</span>
+                  <span className="text-xs sm:text-sm font-extrabold text-[#E46E2E] tabular-nums">
                     {spotlight.priceFormatted}
                   </span>
                 </div>
@@ -411,7 +411,7 @@ export const HomeHeroBanner = () => {
             </div>
 
             {Array.isArray(slide.highlights) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="hidden sm:grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {slide.highlights.map((h) => (
                   <div
                     key={h.tag}
@@ -455,13 +455,13 @@ export const HomeHeroBanner = () => {
     <section
       aria-label="Banner nổi bật sàn thương mại và đấu giá NEXUS"
       aria-roledescription="carousel"
-      className="relative overflow-hidden bg-[#FAF9F5] pt-4 pb-6 lg:pt-6 lg:pb-8 border-b border-[#EAEAEA]"
+      className="relative overflow-hidden bg-[#FAF9F5] pt-2.5 pb-4 sm:pt-4 sm:pb-6 lg:pt-6 lg:pb-8 border-b border-[#EAEAEA]"
     >
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-4">
+      <div className="max-w-[1360px] mx-auto px-3 sm:px-6 lg:px-8 relative z-10 space-y-4">
         <div
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
-          className="group/carousel bg-white border border-[#EAEAEA] rounded-3xl shadow-sm p-5 sm:p-6 lg:p-7 relative overflow-hidden"
+          className="group/carousel bg-white border border-[#EAEAEA] rounded-2xl sm:rounded-3xl shadow-sm p-3.5 sm:p-6 lg:p-7 relative overflow-hidden"
         >
           {slides.length > 1 && (
             <>

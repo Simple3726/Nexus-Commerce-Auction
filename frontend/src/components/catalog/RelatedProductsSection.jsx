@@ -82,7 +82,7 @@ export function RelatedProductsSection({ currentProduct, preloadedProducts }) {
       {isSectionLoading && (
         <div
           data-testid="related-products-skeleton"
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"
+          className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5"
         >
           {[...Array(4)].map((_, idx) => (
             <div
@@ -102,7 +102,7 @@ export function RelatedProductsSection({ currentProduct, preloadedProducts }) {
       {!isSectionLoading && displayedProducts.length > 0 && (
         <div
           data-testid="related-products-grid"
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"
+          className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5"
         >
           {displayedProducts.map((item) => (
             <ProductCard key={item.id} product={item} />

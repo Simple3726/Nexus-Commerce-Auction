@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { getProducts } from '../../api/catalog';
 import { getAuctionDiscoveryList } from '../../api/auction';
 import {
@@ -16,35 +16,6 @@ export const HomePersonalizedFeedSection = () => {
   const [filterMode, setFilterMode] = useState('ALL');
   const recentScrollRef = useRef(null);
   const dragStateRef = useRef({ isDown: false, startX: 0, scrollLeft: 0, moved: false });
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
-  const updateRecentScrollState = useCallback(() => {
-    const el = recentScrollRef.current;
-    if (!el) return;
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    setCanScrollLeft(el.scrollLeft > 2);
-    setCanScrollRight(maxScroll > 2 && el.scrollLeft < maxScroll - 2);
-  }, []);
-
-  useEffect(() => {
-    updateRecentScrollState();
-    window.addEventListener('resize', updateRecentScrollState);
-    return () => window.removeEventListener('resize', updateRecentScrollState);
-  }, [recentViews.length, updateRecentScrollState]);
-
-  const handleScrollRecent = (direction) => {
-    const el = recentScrollRef.current;
-    if (!el) return;
-    const step = Math.max(260, Math.round(el.clientWidth * 0.7));
-    const delta = direction === 'left' ? -step : step;
-    if (typeof el.scrollBy === 'function') {
-      el.scrollBy({ left: delta, behavior: 'smooth' });
-    } else {
-      el.scrollLeft += delta;
-    }
-    window.setTimeout(updateRecentScrollState, 180);
-  };
 
   useEffect(() => {
     let isCancelled = false;
@@ -173,40 +144,10 @@ export const HomePersonalizedFeedSection = () => {
                 <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">history</span>
                 <h2 className="text-base font-extrabold text-[#222222]">Đã xem gần đây</h2>
               </div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-xs text-[#434343]">{recentViews.length} mục đã lưu</span>
-                {recentViews.length > 1 && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label="Cuộn lịch sử sang trái"
-                      disabled={!canScrollLeft}
-                      onClick={() => handleScrollRecent('left')}
-                      className="w-7 h-7 rounded-full border border-[#E5E2DA] bg-[#FAF9F5] hover:bg-white hover:border-[#E46E2E] text-[#222222] hover:text-[#C2410C] flex items-center justify-center transition disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-                        chevron_left
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Cuộn lịch sử sang phải"
-                      disabled={!canScrollRight}
-                      onClick={() => handleScrollRecent('right')}
-                      className="w-7 h-7 rounded-full border border-[#E5E2DA] bg-[#FAF9F5] hover:bg-white hover:border-[#E46E2E] text-[#222222] hover:text-[#C2410C] flex items-center justify-center transition disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-                        chevron_right
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
             </div>
 
             <div
               ref={recentScrollRef}
-              onScroll={updateRecentScrollState}
               onMouseDown={(e) => {
                 const el = recentScrollRef.current;
                 if (!el) return;
@@ -225,7 +166,6 @@ export const HomePersonalizedFeedSection = () => {
                 if (Math.abs(dx) > 6) {
                   drag.moved = true;
                   el.scrollLeft = drag.scrollLeft - dx;
-                  updateRecentScrollState();
                 }
               }}
               onMouseUp={() => {

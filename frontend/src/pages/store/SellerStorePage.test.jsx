@@ -214,11 +214,11 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
     const kitTab = screen.getAllByRole('button', { name: /Kit Bàn Phím/i })[0];
     fireEvent.click(kitTab);
 
-    // Should switch to all view, display active category filter pill, and only show Kit products
+    // Should switch to all view and only show Kit products (without active filter pill banner)
     await waitFor(() => {
       expect(screen.getByText(/Bộ kit bàn phím cơ MonsGeek/i)).toBeInTheDocument();
       expect(screen.queryByText(/Switch MMD Princess/i)).not.toBeInTheDocument();
-      expect(screen.getByText(/Đang lọc theo:/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Đang lọc theo:/i)).not.toBeInTheDocument();
     });
 
     // 2. Click "TẤT CẢ SẢN PHẨM" tab to clear filter

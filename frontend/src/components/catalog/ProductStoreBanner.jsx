@@ -445,7 +445,7 @@ export const ProductStoreBanner = ({
   return (
     <section
       aria-label="Thông tin gian hàng người bán"
-      className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs relative"
+      className="mt-8 lg:mt-10 mb-6 bg-white border border-[#EAE5DC] rounded-2xl p-4 sm:p-6 lg:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.03)] relative"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
         {/* Left Section: Avatar + Seller Name */}
@@ -491,36 +491,36 @@ src={seller.avatar}
         </div>
 
         {/* Middle Section: Clear, easy-to-read 2x2 Metrics Table/Grid */}
-        <div className="flex-1 border-t lg:border-t-0 lg:border-l border-line/70 pt-3 lg:pt-0 lg:pl-6 xl:pl-8">
-          <div className="grid grid-cols-2 gap-x-8 sm:gap-x-12 xl:gap-x-16 gap-y-2.5 text-xs sm:text-[13px]">
+        <div className="flex-1 min-w-0 border-t lg:border-t-0 lg:border-l border-line/70 pt-3 lg:pt-0 lg:pl-6 xl:pl-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 sm:gap-x-12 xl:gap-x-16 gap-y-2.5 text-xs sm:text-[13px]">
             {/* Metric 1 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Đánh giá</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Đánh giá</span>
+              <span className="font-bold text-[#d0011b] text-right tabular-nums break-words sm:whitespace-nowrap">
                 {formattedAverageRating} ({effectiveReviewCount} đánh giá)
               </span>
             </div>
 
             {/* Metric 2 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Tỉ lệ phản hồi</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Tỉ lệ phản hồi</span>
+              <span className="font-bold text-[#d0011b] text-right tabular-nums break-words sm:whitespace-nowrap">
                 {seller.responseRate}
               </span>
             </div>
 
             {/* Metric 3 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Sản phẩm</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Sản phẩm</span>
+              <span className="font-bold text-[#d0011b] text-right tabular-nums break-words sm:whitespace-nowrap">
                 {effectiveProductsCount}
               </span>
             </div>
 
             {/* Metric 4 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Thời gian phản hồi</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Thời gian phản hồi</span>
+              <span className="font-bold text-[#d0011b] text-right break-words sm:whitespace-nowrap">
                 {seller.responseTime}
               </span>
             </div>

@@ -204,7 +204,7 @@ describe('HomePage Landing Page Integration Tests', () => {
 
     // Personalized Feed & full scrollable Recent Views
     expect(screen.getByText('Đã xem gần đây')).toBeInTheDocument();
-    expect(screen.getByText('1 mục đã lưu')).toBeInTheDocument();
+    expect(screen.queryByText(/mục đã lưu/i)).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText('Gợi Ý Cho Bạn')).toBeInTheDocument();
     });
@@ -273,9 +273,9 @@ describe('HomePage Landing Page Integration Tests', () => {
 
     render(<HomePage />);
 
-    expect(screen.getByText('8 mục đã lưu')).toBeInTheDocument();
     expect(screen.getByText('Sản phẩm xem gần đây #8')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cuộn lịch sử sang trái' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cuộn lịch sử sang phải' })).toBeInTheDocument();
+    expect(screen.queryByText(/mục đã lưu/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cuộn lịch sử sang trái' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cuộn lịch sử sang phải' })).not.toBeInTheDocument();
   });
 });
