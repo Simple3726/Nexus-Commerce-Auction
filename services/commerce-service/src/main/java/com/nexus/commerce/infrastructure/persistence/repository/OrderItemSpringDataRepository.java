@@ -68,4 +68,17 @@ public interface OrderItemSpringDataRepository extends JpaRepository<OrderItemJp
             @Param("categoryId") UUID categoryId,
             @Param("categoryName") String categoryName
     );
+
+    @Query("""
+            SELECT i.productId, COUNT(DISTINCT o.userId), COALESCE(SUM(i.quantity), 0)
+            FROM OrderItemJpaEntity i
+            JOIN i.order o
+            WHERE i.productId IN :productIds
+              AND o.status IN :includedStatuses
+            GROUP BY i.productId
+            """)
+    List<Object[]> findProductSalesStatsByProductIds(
+            @Param("productIds") Collection<UUID> productIds,
+            @Param("includedStatuses") Collection<String> includedStatuses
+    );
 }

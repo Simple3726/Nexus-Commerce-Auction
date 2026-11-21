@@ -1,6 +1,7 @@
 package com.nexus.commerce.infrastructure.persistence.adapter;
 
 import com.nexus.commerce.domain.model.OrderItem;
+import com.nexus.commerce.domain.model.ProductSalesStats;
 import com.nexus.commerce.domain.repository.OrderItemRepository;
 import com.nexus.commerce.infrastructure.persistence.entity.OrderJpaEntity;
 import com.nexus.commerce.infrastructure.persistence.entity.OrderItemJpaEntity;
@@ -9,6 +10,8 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,6 +45,29 @@ public class OrderItemRepositoryAdapter implements OrderItemRepository {
         return repository.findByOrderId(orderId).stream()
                 .map(this::toDomain)
                 .toList();
+    }
+
+    @Override
+    public List<ProductSalesStats> getSalesStatsByProductIds(
+            Collection<UUID> productIds,
+            Collection<String> includedStatuses
+    ) {
+        if (productIds == null || productIds.isEmpty() || includedStatuses == null || includedStatuses.isEmpty()) {
+            return List.of();
+        }
+        List<Object[]> rows = repository.findProductSalesStatsByProductIds(productIds, includedStatuses);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<ProductSalesStats> results = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 3 && row[0] instanceof UUID productId) {
+                long buyerCount = row[1] instanceof Number n ? n.longValue() : 0L;
+                long soldQuantity = row[2] instanceof Number n ? n.longValue() : 0L;
+                results.add(new ProductSalesStats(productId, buyerCount, soldQuantity));
+            }
+        }
+        return results;
     }
 
     private OrderItemJpaEntity toEntity(OrderItem domain) {
