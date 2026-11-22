@@ -6,6 +6,7 @@ import { ProductShippingAndPromotions } from './ProductShippingAndPromotions';
 import { preventWidow } from '../../utils/text';
 import { toCategoryPath, toSellerEditProductPath, isUuid } from '../../utils/productSlug';
 import { formatRatingNoRound, getProductReviewSummary } from '../../api/reviews';
+import { getProductSalesStatsQueued } from '../../api/productSales';
 
 const isTestEnv =
   typeof navigator !== 'undefined' &&
@@ -880,6 +881,25 @@ export const ProductConfigPanel = ({
   };
 
   const [fetchedReviewSummary, setFetchedReviewSummary] = useState(null);
+  const [fetchedSalesStats, setFetchedSalesStats] = useState(null);
+
+  useEffect(() => {
+    let isCancelled = false;
+    const pId = product?.id;
+    if (isTestEnv || !pId || !isUuid(String(pId))) return;
+
+    getProductSalesStatsQueued(pId)
+      .then((stats) => {
+        if (!isCancelled && stats) {
+          setFetchedSalesStats(stats);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [product?.id]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -949,8 +969,10 @@ export const ProductConfigPanel = ({
   }, [ratingNum]);
 
   const soldCount = useMemo(() => {
-    return Number(product?.sold_count ?? product?.sales_count ?? product?.salesCount ?? product?.sold ?? 0);
-  }, [product]);
+    const apiSold = Number(fetchedSalesStats?.soldQuantity ?? 0);
+    const rawSold = Number(product?.sold_count ?? product?.sales_count ?? product?.salesCount ?? product?.sold ?? 0);
+    return Math.max(apiSold, rawSold);
+  }, [fetchedSalesStats?.soldQuantity, product]);
 
   const sheetThumbnail =
     (Array.isArray(selectedVariant?.images) && selectedVariant.images[0]) ||

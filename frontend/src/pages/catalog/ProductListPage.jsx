@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { searchProducts, getCategories } from '../../api/catalog';
 import { getProductReviewSummariesBatch } from '../../api/reviews';
+import { getProductSalesStatsBatch } from '../../api/productSales';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
@@ -218,6 +219,7 @@ export const ProductListPage = () => {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [auctionOnly, setAuctionOnly] = useState(false);
   const [ratingFilter, setRatingFilter] = useState(0);
+  const [salesStats, setSalesStats] = useState({});
   const [reviewSummaries, setReviewSummaries] = useState(
     () => (!isTestEnv && reduxStore?.getState()?.catalog?.reviewSummariesById) || {}
   );
@@ -546,6 +548,39 @@ export const ProductListPage = () => {
     };
   }, [dispatch, products, reviewSummaries]);
 
+  // Batch-enrich product sold counts from commerce-service so "Đã bán" & popular sort use real order quantities
+  useEffect(() => {
+    if (isTestEnv && !(typeof window !== 'undefined' && window.__TEST_ENABLE_REVIEWS_EFFECT__)) {
+      return undefined;
+    }
+    const idsNeedingSales = products
+      .map((item) => item?.id)
+      .filter((id) => id && isUuid(String(id)) && !salesStats[String(id)])
+      .map(String);
+
+    if (idsNeedingSales.length === 0) return undefined;
+    let isCancelled = false;
+
+    getProductSalesStatsBatch(idsNeedingSales)
+      .then((batchMap) => {
+        if (isCancelled || !(batchMap instanceof Map) || batchMap.size === 0) return;
+        const updates = {};
+        batchMap.forEach((stats, key) => {
+          if (stats) {
+            updates[key] = stats;
+          }
+        });
+        if (Object.keys(updates).length > 0) {
+          setSalesStats((prev) => ({ ...prev, ...updates }));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [products, salesStats]);
+
   // Client-side filtering & sorting:
   // Search keyword matching is intentionally delegated to Backend GET /api/v1/search (and smart mock fallback)
   // so fuzzy typos, unaccented Vietnamese, and SKU matches are never discarded on the client!
@@ -606,8 +641,14 @@ export const ProductListPage = () => {
         const bRating = Number(bSummary?.averageRating ?? b.rating ?? 0);
         const aReviews = Number(aSummary?.totalReviews ?? a.review_count ?? a.reviewCount ?? 0);
         const bReviews = Number(bSummary?.totalReviews ?? b.review_count ?? b.reviewCount ?? 0);
-        const aSold = Number(a.sold ?? a.sold_count ?? a.soldCount ?? a.totalSold ?? a.orderCount ?? 0);
-        const bSold = Number(b.sold ?? b.sold_count ?? b.soldCount ?? b.totalSold ?? b.orderCount ?? 0);
+        const aSold = Math.max(
+          Number(salesStats[String(a.id)]?.soldQuantity ?? 0),
+          Number(a.sold ?? a.sold_count ?? a.soldCount ?? a.totalSold ?? a.orderCount ?? 0)
+        );
+        const bSold = Math.max(
+          Number(salesStats[String(b.id)]?.soldQuantity ?? 0),
+          Number(b.sold ?? b.sold_count ?? b.soldCount ?? b.totalSold ?? b.orderCount ?? 0)
+        );
 
         if (sortBy === 'popular') {
           if (bSold !== aSold) return bSold - aSold;
@@ -624,6 +665,7 @@ export const ProductListPage = () => {
   }, [
     products,
     reviewSummaries,
+    salesStats,
     selectedCategory,
     selectedCategoryName,
     appliedPriceRange,
@@ -960,9 +1002,14 @@ export const ProductListPage = () => {
             {/* Product Card Grid */}
             {!loading && !error && displayedProducts.length > 0 && (
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
-                {displayedProducts.map((item) => (
-                  <ProductCard key={item.id} product={item} />
-                ))}
+                {displayedProducts.map((item) => {
+                  const stats = salesStats[String(item.id)];
+                  const enrichedItem =
+                    stats && Number(stats.soldQuantity) > Number(item.sold ?? item.sold_count ?? 0)
+                      ? { ...item, sold: stats.soldQuantity, sold_count: stats.soldQuantity }
+                      : item;
+                  return <ProductCard key={item.id} product={enrichedItem} />;
+                })}
               </div>
             )}
 

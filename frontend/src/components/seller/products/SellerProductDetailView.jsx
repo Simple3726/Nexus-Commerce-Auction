@@ -8,6 +8,7 @@ import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
 import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
 import { getProductReviews, getProductReviewSummary } from '../../../api/reviews'
+import { getProductSalesStatsQueued } from '../../../api/productSales'
 import {
   getFulfillmentInventory,
   getStoredSellerProducts,
@@ -29,6 +30,7 @@ export function SellerProductDetailView({ product }) {
   })
   const [selectedImageUrl, setSelectedImageUrl] = useState(null)
   const [reviewSummary, setReviewSummary] = useState(null)
+  const [salesStats, setSalesStats] = useState(null)
   const [sellerReviews, setSellerReviews] = useState([])
 
   useEffect(() => {
@@ -45,10 +47,12 @@ export function SellerProductDetailView({ product }) {
     Promise.all([
       getProductReviewSummary(product.id),
       getProductReviews(product.id, { page: 1, limit: 20 }),
-    ]).then(([summaryRes, reviewsRes]) => {
+      getProductSalesStatsQueued(product.id).catch(() => null),
+    ]).then(([summaryRes, reviewsRes, salesRes]) => {
       if (isCancelled) return
       if (summaryRes) setReviewSummary(summaryRes)
       if (Array.isArray(reviewsRes?.items)) setSellerReviews(reviewsRes.items)
+      if (salesRes) setSalesStats(salesRes)
     })
 
     return () => {
@@ -261,8 +265,9 @@ export function SellerProductDetailView({ product }) {
       ? 'Đã qua sử dụng'
       : condition
   const isAuction = Boolean(product?.is_auction_enabled || product?.isAuctionEnabled)
-  const soldCount = Number(
-    product?.sold_count ?? product?.salesCount ?? product?.sales_count ?? 0
+  const soldCount = Math.max(
+    Number(salesStats?.soldQuantity ?? 0),
+    Number(product?.sold_count ?? product?.salesCount ?? product?.sales_count ?? 0)
   )
   const reviewCount = Math.max(
     Number(reviewSummary?.totalReviews ?? 0),
