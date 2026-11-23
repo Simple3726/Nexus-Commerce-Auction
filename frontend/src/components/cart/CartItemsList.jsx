@@ -6,6 +6,7 @@ import { getAllActiveVouchers, calculateVoucherDiscount } from '../../utils/vouc
 import { getAvailablePromotions } from '../../api/commerce';
 import { resolveSellerInfo } from '../../utils/seller';
 import { OutOfStockWatermark } from '../catalog/OutOfStockWatermark';
+import { EmptyState } from '../ui';
 
 export const CartItemsList = ({
   items = [],
@@ -586,18 +587,13 @@ export const CartItemsList = ({
         })}
 
         {items.length === 0 && (
-          <div className="py-12 text-center space-y-2">
-            <span className="material-symbols-outlined text-4xl text-[#71717A]">
-              shopping_bag
-            </span>
-            <p className="text-sm font-semibold text-[#222222]">Giỏ hàng của bạn đang trống.</p>
-            <a
-              href="/products"
-              className="text-xs font-semibold text-[#E46E2E] hover:underline inline-block pt-1"
-            >
-              Khám phá sản phẩm mua ngay →
-            </a>
-          </div>
+          <EmptyState
+            variant="plain"
+            icon="shopping_bag"
+            title="Giỏ hàng của bạn đang trống."
+            actionLabel="Khám phá sản phẩm mua ngay →"
+            actionHref="/products"
+          />
         )}
       </div>
     </div>

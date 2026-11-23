@@ -313,16 +313,20 @@ export const HomeTrendingProductsSection = () => {
 
         {/* 4-to-5 Column Responsive Retail Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
-            {[...Array(5)].map((_, i) => (
+          <div
+            role="status"
+            aria-label="Đang tải sản phẩm nổi bật"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5"
+          >
+            {[...Array(10)].map((_, i) => (
               <div
                 key={i}
                 className="bg-white border border-[#EAEAEA] rounded-2xl overflow-hidden shadow-2xs p-4 space-y-3 animate-pulse"
               >
-                <div className="aspect-[4/3] bg-[#FAF9F5] rounded-xl w-full" />
-                <div className="h-3.5 bg-[#FAF9F5] rounded w-1/3" />
-                <div className="h-4 bg-[#FAF9F5] rounded w-3/4" />
-                <div className="h-9 bg-[#FAF9F5] rounded-lg w-full pt-2" />
+                <div className="aspect-[4/3] bg-[#E6E4DD] rounded-xl w-full" />
+                <div className="h-3.5 bg-[#E6E4DD] rounded w-1/3" />
+                <div className="h-4 bg-[#E6E4DD] rounded w-3/4" />
+                <div className="h-9 bg-[#E6E4DD] rounded-lg w-full pt-2" />
               </div>
             ))}
           </div>

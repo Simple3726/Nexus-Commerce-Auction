@@ -197,10 +197,12 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 const GET_CACHE_TTL_MS = 15000
 const inFlightGetRequests = new Map()
+const inFlightMutationRequests = new Map()
 const getResponseCache = new Map()
 
 export function clearApiCache() {
   getResponseCache.clear()
+  inFlightMutationRequests.clear()
 }
 
 function isRuntimeCacheEnabled() {
@@ -419,6 +421,33 @@ export async function request(endpoint, options = {}) {
     })
     inFlightGetRequests.set(cacheKey, promise)
     return promise
+  }
+
+  const isMutatingMethod =
+    method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE'
+  const canDedupeMutation =
+    isMutatingMethod &&
+    !isReadOnlyCheckoutPost &&
+    !options._retry &&
+    !options.allowConcurrent &&
+    !isFormData
+
+  if (canDedupeMutation) {
+    const bodySignature = typeof options.body === 'string' ? options.body : ''
+    const idempotencyKey =
+      customHeaders?.['Idempotency-Key'] ||
+      customHeaders?.['X-Idempotency-Key'] ||
+      options.dedupeKey ||
+      ''
+    const mutationKey = `${activeUserId || 'anon'}:${method}:${url}:${idempotencyKey || bodySignature}`
+    if (inFlightMutationRequests.has(mutationKey)) {
+      return inFlightMutationRequests.get(mutationKey)
+    }
+    const mutationPromise = runFetch().finally(() => {
+      inFlightMutationRequests.delete(mutationKey)
+    })
+    inFlightMutationRequests.set(mutationKey, mutationPromise)
+    return mutationPromise
   }
 
   return runFetch()

@@ -2,6 +2,14 @@ import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
 import { extractProductId } from './utils/productSlug'
 import { ChatProvider } from './context/ChatContext'
+import { ErrorBoundary } from './components/common/ErrorBoundary'
+import {
+  Skeleton,
+  ProductCardSkeleton,
+  AuctionRoomSkeleton,
+  AuctionDiscoverySkeleton,
+  ShoppingCartSkeleton,
+} from './components/ui/skeleton'
 import { ChatWidget } from './components/chat/ChatWidget'
 
 // Helper for named export components
@@ -75,23 +83,82 @@ const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage
 const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
 const NotificationCenterPage = lazy(() => import('./pages/notifications/NotificationCenterPage'))
 
-// Loading Fallback Component
-function PageFallback() {
+// Loading Fallback Component (Route-aware Full Page Skeleton preventing wrong layout on Slow 4G)
+function PageFallback({ routePath = '' }) {
+  const currentPath =
+    routePath || (typeof window !== 'undefined' ? window.location.pathname : '')
+
+  if (currentPath.startsWith('/auctions/') && currentPath !== '/auctions') {
+    return <AuctionRoomSkeleton withHeader />
+  }
+
+  if (currentPath === '/auctions') {
+    return <AuctionDiscoverySkeleton withHeader />
+  }
+
+  if (currentPath === '/cart' || currentPath.startsWith('/cart/')) {
+    return <ShoppingCartSkeleton withHeader />
+  }
+
   return (
-    <div className="min-h-screen bg-[#FDFBF7] flex flex-col items-center justify-center p-6 text-neutral-800">
-      <div className="relative flex items-center justify-center mb-4">
-        <div className="w-12 h-12 rounded-full border-4 border-[#DDD8CE] border-t-[#E46E2E] animate-spin" />
-        <span className="absolute font-bold text-xs tracking-wider text-[#E46E2E]">N</span>
+    <div
+      role="status"
+      aria-label="Đang tải giao diện"
+      className="min-h-screen bg-[#FAF9F5] flex flex-col text-neutral-800"
+    >
+      <span className="sr-only">Đang tải...</span>
+      {/* Sticky Header Skeleton */}
+      <header className="h-16 sm:h-20 bg-white border-b border-[#E5E5E0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Skeleton className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl" />
+          <Skeleton className="w-24 sm:w-28 h-5 rounded-lg" />
+        </div>
+        <Skeleton className="hidden md:block flex-1 max-w-md h-10 rounded-full" />
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="w-9 h-9 rounded-full" />
+          <Skeleton className="w-9 h-9 rounded-full" />
+          <Skeleton className="hidden sm:block w-28 h-9 rounded-full" />
+        </div>
+      </header>
+
+      {/* Main Content Skeleton */}
+      <div className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+        {/* Hero Banner Skeleton */}
+        <Skeleton className="w-full h-56 sm:h-80 lg:h-96 rounded-3xl" />
+
+        {/* 4-Card Strip Skeleton (Vouchers / Highlights) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="bg-white border border-[#EAEAEA] rounded-2xl p-4 space-y-3 shadow-2xs"
+            >
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-4 w-20 rounded-md" />
+                <Skeleton className="h-3.5 w-16 rounded-md" />
+              </div>
+              <Skeleton className="h-6 w-2/3 rounded-lg" />
+              <Skeleton className="h-3.5 w-full rounded-md" />
+              <Skeleton className="h-9 w-full rounded-xl mt-2" />
+            </div>
+          ))}
+        </div>
+
+        {/* Product Grid Skeleton */}
+        <ProductCardSkeleton count={8} />
       </div>
-      <p className="text-sm font-medium text-neutral-500 animate-pulse tracking-wide">
-        Đang tải...
-      </p>
     </div>
   )
 }
 
 function App() {
   const [routePath, setRoutePath] = useState(window.location.pathname)
+  const [routeSearch, setRouteSearch] = useState(() =>
+    typeof window !== 'undefined' ? window.location.search : ''
+  )
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  )
   const [currentUser, setCurrentUser] = useState(() => getAuthUser())
 
   const navigate = useCallback((path) => {
@@ -102,6 +169,7 @@ function App() {
       window.dispatchEvent(new PopStateEvent('popstate'))
     }
     setRoutePath(targetPath)
+    setRouteSearch(typeof window !== 'undefined' ? window.location.search : '')
     setCurrentUser(getAuthUser())
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
@@ -110,8 +178,11 @@ function App() {
     window.nexusNavigate = navigate
     const handlePopState = () => {
       setRoutePath(window.location.pathname)
+      setRouteSearch(window.location.search)
       setCurrentUser(getAuthUser())
     }
+    const handleOffline = () => setIsOffline(true)
+    const handleOnline = () => setIsOffline(false)
     const handleAuthChange = () => {
       const nextUser = getAuthUser();
       setCurrentUser((prevUser) => {
@@ -133,12 +204,16 @@ function App() {
     };
 
     window.addEventListener('popstate', handlePopState)
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('online', handleOnline)
     window.addEventListener('nexus_user_updated', handleAuthChange)
     window.addEventListener('nexus_auth_changed', handleAuthChange)
     window.addEventListener('nexus_workspace_mode_changed', handleAuthChange)
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('online', handleOnline)
       window.removeEventListener('nexus_user_updated', handleAuthChange)
       window.removeEventListener('nexus_auth_changed', handleAuthChange)
       window.removeEventListener('nexus_workspace_mode_changed', handleAuthChange)
@@ -147,6 +222,27 @@ function App() {
   }, [navigate])
 
   const renderCurrentRoute = () => {
+    if (isOffline) {
+      throw new Error(
+        'Mất kết nối mạng (Offline). Không thể tải dữ liệu và tài nguyên trang.'
+      )
+    }
+
+    if (routeSearch) {
+      const params = new URLSearchParams(routeSearch)
+      const testErr = params.get('test_error')
+      if (testErr === 'chunk') {
+        throw new Error(
+          'Failed to fetch dynamically imported module: Mô phỏng lỗi tải gói tài nguyên (ChunkLoadError)'
+        )
+      }
+      if (testErr) {
+        throw new Error(
+          'Mô phỏng sự cố hiển thị giao diện (ErrorBoundary Test Mode).'
+        )
+      }
+    }
+
     // =========================================================================
     // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
     // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
@@ -687,10 +783,21 @@ function App() {
 
   return (
     <ChatProvider>
-      <Suspense fallback={<PageFallback />}>
-        {renderCurrentRoute()}
-      </Suspense>
-      <ChatWidget />
+      <ErrorBoundary
+        variant="page"
+        resetKey={`${routePath}:${isOffline ? 'offline' : 'online'}:${routeSearch}`}
+        onReset={() => {
+          setIsOffline(typeof navigator !== 'undefined' && navigator.onLine === false)
+          setRouteSearch(typeof window !== 'undefined' ? window.location.search : '')
+        }}
+      >
+        <Suspense fallback={<PageFallback routePath={routePath} />}>
+          {renderCurrentRoute()}
+        </Suspense>
+      </ErrorBoundary>
+      <ErrorBoundary variant="widget" resetKey={routePath}>
+        <ChatWidget />
+      </ErrorBoundary>
     </ChatProvider>
   )
 }

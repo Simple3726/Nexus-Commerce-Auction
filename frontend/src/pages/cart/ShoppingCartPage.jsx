@@ -3,6 +3,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
 import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
+import { ShoppingCartSkeleton } from '../../components/ui';
 import { calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
 import {
   getCartItems,
@@ -725,36 +726,46 @@ export const ShoppingCartPage = () => {
 
         {isLoadingCart && items.length === 0 ? (
           /* Loading state while the database cart is fetched */
-          <div
-            role="status"
-            aria-live="polite"
-            className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-4 my-8 animate-pulse"
-          >
-            <div className="w-16 h-16 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] mx-auto" />
-            <p className="text-sm font-semibold text-[#71717A]">Đang tải giỏ hàng của bạn...</p>
-          </div>
+          <ShoppingCartSkeleton withHeader={false} />
         ) : items.length === 0 ? (
-          /* Empty Cart State */
-          <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
-            <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">
-              <span className="material-symbols-outlined text-4xl text-[#71717A]">
-                shopping_bag
+          /* Empty Cart State — Focused Editorial Card */
+          <section
+            aria-label="Giỏ hàng trống"
+            className="max-w-3xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl px-6 py-12 sm:px-14 sm:py-16 my-6 text-center"
+          >
+            {/* Bag Visual with Subtle Count Badge */}
+            <div className="relative w-16 h-16 mx-auto mb-6">
+              <div className="w-16 h-16 rounded-2xl bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center text-[#18181B]">
+                <span className="material-symbols-outlined text-[28px] text-[#52525B]" aria-hidden="true">
+                  shopping_bag
+                </span>
+              </div>
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#18181B] text-white text-[11px] font-mono font-bold flex items-center justify-center ring-4 ring-white"
+              >
+                0
               </span>
             </div>
 
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#71717A]">
+            {/* Status Pill & Typography */}
+            <div className="space-y-3 max-w-lg mx-auto">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-medium text-[#52525B]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#A1A1AA]" aria-hidden="true" />
                 <span>0 sản phẩm trong giỏ</span>
               </div>
-              <h2 className="text-2xl font-bold text-[#222222]">
+
+              <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#18181B] leading-snug">
                 Giỏ hàng của bạn đang trống.
               </h2>
-              <p className="text-sm text-[#71717A] max-w-md mx-auto leading-relaxed">
+
+              <p className="text-sm sm:text-[15px] text-[#71717A] leading-relaxed">
                 Bạn chưa thêm sản phẩm nào vào giỏ hàng. Khám phá ngay các sản phẩm chính hãng và phiên đấu giá trực tiếp được bảo vệ ký quỹ.
               </p>
             </div>
 
-            <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+            {/* Actions — Single-line non-wrapping buttons with hover step */}
+            <div className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5">
               <a
                 href="/products"
                 onClick={(e) => {
@@ -763,11 +774,20 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/products');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
+                className="group inline-flex items-center justify-center gap-2.5 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
-                <span>Khám phá sản phẩm mua ngay →</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  shopping_bag
+                </span>
+                <span>Khám phá sản phẩm mua ngay</span>
+                <span
+                  className="material-symbols-outlined text-[18px] transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                >
+                  arrow_forward
+                </span>
               </a>
+
               <a
                 href="/auctions"
                 onClick={(e) => {
@@ -776,13 +796,18 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/auctions');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-[#222222] text-sm font-semibold transition-colors cursor-pointer bg-white"
+                className="group inline-flex items-center justify-center gap-2.5 px-6 h-12 rounded-xl border border-[#D4D4D0] hover:border-[#18181B] bg-white hover:bg-[#FAF9F5] text-[#18181B] text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">gavel</span>
+                <span
+                  className="material-symbols-outlined text-[18px] text-[#52525B] group-hover:text-[#18181B] transition-colors"
+                  aria-hidden="true"
+                >
+                  gavel
+                </span>
                 <span>Khám phá đấu giá trực tiếp</span>
               </a>
             </div>
-          </div>
+          </section>
         ) : (
           /* Separate Standalone Shopping Cart Page: Left 8 Cols (Items) + Right 4 Cols (Summary & Checkout CTA) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

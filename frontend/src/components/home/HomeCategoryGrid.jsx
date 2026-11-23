@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../api/catalog';
 import { toCategoryPath } from '../../utils/productSlug';
+import { Skeleton } from '../ui/skeleton';
 import {
   useDispatch,
   useStore,
@@ -108,6 +109,9 @@ export const HomeCategoryGrid = () => {
   const [categories, setCategories] = useState(() =>
     Array.isArray(cachedDepts) && cachedDepts.length > 0 ? cachedDepts : DEFAULT_DEPARTMENTS
   );
+  const [isLoading, setIsLoading] = useState(
+    () => !isTestEnvironment() && !(Array.isArray(cachedDepts) && cachedDepts.length > 0)
+  );
 
   useEffect(() => {
     let isCancelled = false;
@@ -147,6 +151,8 @@ export const HomeCategoryGrid = () => {
         }
       } catch (err) {
         console.info('Category grid using default directory:', err?.message || err);
+      } finally {
+        if (!isCancelled) setIsLoading(false);
       }
     };
 
@@ -178,6 +184,26 @@ export const HomeCategoryGrid = () => {
         </div>
 
         {/* Multi-row Desktop Grid / Responsive Grid displaying all categories */}
+        {isLoading ? (
+          <div
+            role="status"
+            aria-label="Đang tải danh mục sưu tầm"
+            className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4"
+          >
+            {Array.from({ length: 10 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="bg-[#FAF9F5] border border-[#EAEAEA] rounded-2xl p-4 flex flex-col justify-between gap-3"
+              >
+                <Skeleton className="w-11 h-11 rounded-xl" />
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-4/5 rounded-md" />
+                  <Skeleton className="h-3 w-1/2 rounded-md" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
           {categories.map((cat) => (
             <button
@@ -206,6 +232,7 @@ export const HomeCategoryGrid = () => {
             </button>
           ))}
         </div>
+        )}
       </div>
     </section>
   );

@@ -18,7 +18,7 @@ import { formatVND } from '../../utils/currency';
 import { calculateVoucherDiscount, calculateShippingDiscount, isShippingVoucher } from '../../utils/vouchers';
 import { resolveSellerInfo } from '../../utils/seller';
 import { navigate } from '../../utils/navigation';
-import { Button } from '../ui';
+import { Button, CardListSkeleton } from '../ui';
 import {
   useDispatch,
   useStore,
@@ -894,20 +894,7 @@ export const CheckoutStepForm = ({
 
               {shippingQuoteStatus === 'loading' ? (
                 <div className="space-y-2.5 py-2">
-                  <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
-                    <div className="space-y-2 flex-1">
-                      <div className="h-4 bg-neutral-200 rounded w-1/3"></div>
-                      <div className="h-3 bg-neutral-200 rounded w-1/2"></div>
-                    </div>
-                    <div className="h-4 bg-neutral-200 rounded w-16"></div>
-                  </div>
-                  <div className="animate-pulse p-4 rounded-xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
-                    <div className="space-y-2 flex-1">
-                      <div className="h-4 bg-neutral-200 rounded w-1/4"></div>
-                      <div className="h-3 bg-neutral-200 rounded w-2/5"></div>
-                    </div>
-                    <div className="h-4 bg-neutral-200 rounded w-16"></div>
-                  </div>
+                  <CardListSkeleton count={2} />
                   <p className="text-xs text-neutral-500 text-center flex items-center justify-center gap-1.5 pt-1">
                     <span className="material-symbols-outlined text-[16px] animate-spin text-[#E46E2E]">progress_activity</span>
                     <span>Đang tính phí vận chuyển từ máy chủ...</span>

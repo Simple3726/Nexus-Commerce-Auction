@@ -190,16 +190,21 @@ export const HomeLiveAuctionsSection = () => {
 
         {/* Auction Cards Grid */}
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div
+            role="status"
+            aria-label="Đang tải phiên đấu giá"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"
+          >
             {[...Array(4)].map((_, i) => (
               <div
                 key={i}
                 className="bg-white border border-[#EAEAEA] rounded-2xl overflow-hidden shadow-xs p-4 space-y-3 animate-pulse"
               >
-                <div className="aspect-[4/3] bg-[#FAF9F5] rounded-xl w-full" />
-                <div className="h-3 bg-[#FAF9F5] rounded w-1/3" />
-                <div className="h-4 bg-[#FAF9F5] rounded w-3/4" />
-                <div className="h-9 bg-[#FAF9F5] rounded-lg w-full mt-2" />
+                <div className="aspect-[4/3] bg-[#E6E4DD] rounded-xl w-full" />
+                <div className="h-3.5 bg-[#E6E4DD] rounded w-1/3" />
+                <div className="h-4 bg-[#E6E4DD] rounded w-3/4" />
+                <div className="h-12 bg-[#EFECE6] rounded-xl w-full" />
+                <div className="h-9 bg-[#E6E4DD] rounded-xl w-full mt-2" />
               </div>
             ))}
           </div>

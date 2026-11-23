@@ -12,6 +12,7 @@ import { isUuid, toProductPath } from '../../utils/productSlug';
 export const HomePersonalizedFeedSection = () => {
   const [recentViews] = useState(() => getRecentViews());
   const [feedItems, setFeedItems] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [reviewSummaries, setReviewSummaries] = useState({});
   const [filterMode, setFilterMode] = useState('ALL');
   const recentScrollRef = useRef(null);
@@ -133,6 +134,8 @@ export const HomePersonalizedFeedSection = () => {
         if (auctions[i]) blended.push(auctions[i]);
       }
       setFeedItems(blended);
+    }).finally(() => {
+      if (!isCancelled) setIsLoading(false);
     });
 
     return () => {
@@ -158,7 +161,7 @@ export const HomePersonalizedFeedSection = () => {
     }
   };
 
-  if (recentViews.length === 0 && feedItems.length === 0) {
+  if (!isLoading && recentViews.length === 0 && feedItems.length === 0) {
     return null;
   }
 
@@ -274,7 +277,7 @@ export const HomePersonalizedFeedSection = () => {
         )}
 
         {/* Gợi ý cho bạn */}
-        {feedItems.length > 0 && (
+        {(isLoading || feedItems.length > 0) && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div className="space-y-1">
@@ -308,6 +311,25 @@ export const HomePersonalizedFeedSection = () => {
               </div>
             </div>
 
+            {isLoading && feedItems.length === 0 ? (
+              <div
+                role="status"
+                aria-label="Đang tải gợi ý cho bạn"
+                className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5"
+              >
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white border border-[#EAEAEA] rounded-2xl overflow-hidden shadow-2xs p-4 space-y-3 animate-pulse"
+                  >
+                    <div className="aspect-[4/3] bg-[#E6E4DD] rounded-xl w-full" />
+                    <div className="h-3.5 bg-[#E6E4DD] rounded w-1/3" />
+                    <div className="h-4 bg-[#E6E4DD] rounded w-3/4" />
+                    <div className="h-9 bg-[#E6E4DD] rounded-lg w-full pt-2" />
+                  </div>
+                ))}
+              </div>
+            ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
               {displayedItems.map((item) => (
                 <div
@@ -377,6 +399,7 @@ export const HomePersonalizedFeedSection = () => {
                 </div>
               ))}
             </div>
+            )}
 
             {filteredItems.length > 0 && (
               <div className="flex justify-center pt-2">

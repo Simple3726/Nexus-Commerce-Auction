@@ -3,7 +3,7 @@ import { getAuthUser } from '../../utils/auth';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
-import { Badge, Button, Select, Tabs, TabsList, TabsTrigger } from '../../components/ui';
+import { AuctionRoomSkeleton, Badge, Button, Select, Tabs, TabsList, TabsTrigger } from '../../components/ui';
 import {
   getAuctionBids,
   getAuctionDetail,
@@ -173,6 +173,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     () => !selectAuctionById(reduxStore?.getState(), auctionId)
   );
   const [isPlacingBid, setIsPlacingBid] = useState(false);
+  const bidLockRef = useRef(false);
+  const topUpLockRef = useRef(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
   const BID_PAGE_STEP = 4;
@@ -743,7 +745,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
 
   // Handle Placing a new Bid (Authenticated API: Cần JWT)
   const handlePlaceBid = async (amount) => {
-    if (!auction) return;
+    if (!auction || bidLockRef.current || isPlacingBid) return;
     const token = getAccessToken();
     if (!token) {
       const redirectPath = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
@@ -754,6 +756,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       }
       return;
     }
+    bidLockRef.current = true;
     setIsPlacingBid(true);
     setBidError(null);
     setWalletShortfall(null);
@@ -792,6 +795,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         });
       }
     } finally {
+      bidLockRef.current = false;
       setIsPlacingBid(false);
       // Đồng bộ ngay giá/sổ cái/thời gian gia hạn từ server thay vì tự dựng dữ liệu cục bộ
       refresh();
@@ -800,7 +804,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   };
 
   const handleQuickTopUp = async (shortfallAmount = 0) => {
-    if (!auction) return;
+    if (!auction || topUpLockRef.current || isToppingUp) return;
     const token = getAccessToken();
     if (!token) {
       const redirectPath = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
@@ -836,6 +840,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     }
 
     const topUpAmount = Math.max(10000, Math.ceil(rawAmount / 1000) * 1000);
+    topUpLockRef.current = true;
     setIsToppingUp(true);
     try {
       const res = await initiateTopUp({
@@ -850,6 +855,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     } catch {
       handleNavigate('/wallet?tab=topup');
     } finally {
+      topUpLockRef.current = false;
       setIsToppingUp(false);
     }
   };
@@ -866,14 +872,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         className="font-nimbus bg-surface text-on-surface min-h-screen flex flex-col"
       >
         <CatalogHeader />
-        <main
-          id="main-content"
-          role="status"
-          aria-live="polite"
-          className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-20 flex-grow flex flex-col items-center justify-center text-center gap-4"
-        >
-          <div className="w-12 h-12 rounded-full border-3 border-brand border-t-transparent animate-spin motion-reduce:animate-none" />
-          <p className="text-sm font-semibold text-secondary">Đang tải thông tin phòng đấu giá...</p>
+        <main id="main-content" className="flex-grow">
+          <AuctionRoomSkeleton withHeader={false} />
         </main>
         <Suspense fallback={null}>
           <CatalogFooter />

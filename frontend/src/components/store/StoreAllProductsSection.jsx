@@ -2,6 +2,7 @@ import { useState, useMemo, useRef } from 'react';
 import { ProductCard } from '../catalog/ProductCard';
 import { Card } from '../ui/card';
 import { Button } from '../ui/button';
+import { EmptyState } from '../ui/empty-state';
 import { productMatchesCategory } from '../../utils/storeCategoryHierarchy';
 
 /**
@@ -347,14 +348,10 @@ export const StoreAllProductsSection = ({
             ))}
           </div>
         ) : (
-          <Card className="p-12 text-center bg-surface-container-lowest rounded-xl border border-surface-container-high">
-            <span className="material-symbols-outlined text-4xl text-tertiary">
-              inventory_2
-            </span>
-            <p className="mt-2 text-sm text-secondary">
-              Không có sản phẩm nào trong danh mục này.
-            </p>
-          </Card>
+          <EmptyState
+            icon="inventory_2"
+            title="Không có sản phẩm nào trong danh mục này."
+          />
         )}
 
         {/* Bottom Pagination Controls */}
