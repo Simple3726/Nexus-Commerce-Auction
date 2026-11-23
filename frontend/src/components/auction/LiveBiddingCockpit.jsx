@@ -51,6 +51,8 @@ export const LiveBiddingCockpit = ({
   bidSuccess: bidSuccessProp = null,
   successFeedback = null,
   walletBalance = null,
+  walletBalanceError = false,
+  onRetryWalletBalance = null,
   walletShortfall = null,
   onQuickTopUp = null,
   isToppingUp = false,
@@ -332,6 +334,26 @@ export const LiveBiddingCockpit = ({
               >
                 Nạp tiền
               </button>
+            </div>
+          )}
+
+          {!walletBalance && walletBalanceError && (
+            <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high flex items-center justify-between gap-2 text-xs text-secondary">
+              <div className="flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[16px] text-amber-600" aria-hidden="true">
+                  account_balance_wallet
+                </span>
+                <span>Chưa tải được số dư ví</span>
+              </div>
+              {onRetryWalletBalance && (
+                <button
+                  type="button"
+                  onClick={onRetryWalletBalance}
+                  className="text-[11px] font-semibold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer shrink-0"
+                >
+                  Thử lại
+                </button>
+              )}
             </div>
           )}
 
