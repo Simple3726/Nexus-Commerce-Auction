@@ -189,6 +189,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [isLoadingMyBids, setIsLoadingMyBids] = useState(false);
   const [myBidsError, setMyBidsError] = useState(null);
   const [walletBalance, setWalletBalance] = useState(null);
+  const [walletBalanceError, setWalletBalanceError] = useState(false);
   const [walletShortfall, setWalletShortfall] = useState(null);
   const [isToppingUp, setIsToppingUp] = useState(false);
   const mainContentRef = useRef(null);
@@ -715,26 +716,39 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const refreshWalletBalance = useCallback(async () => {
     if (!getAccessToken() || isTestEnvironment()) return;
     try {
-      const wallet = await getWalletByType('BUYER');
+      const wallet = await getWalletByType('BUYER', { allowFallback: false });
       if (wallet && typeof wallet.availableBalance === 'number') {
         setWalletBalance(wallet);
+        setWalletBalanceError(false);
+      } else {
+        setWalletBalance(null);
+        setWalletBalanceError(true);
       }
     } catch {
-      // Keep room resilient if wallet balance endpoint temporarily fails
+      setWalletBalance(null);
+      setWalletBalanceError(true);
     }
   }, []);
 
   useEffect(() => {
     if (!getAccessToken() || isTestEnvironment()) return undefined;
     let active = true;
-    getWalletByType('BUYER')
+    getWalletByType('BUYER', { allowFallback: false })
       .then((wallet) => {
-        if (active && wallet && typeof wallet.availableBalance === 'number') {
+        if (!active) return;
+        if (wallet && typeof wallet.availableBalance === 'number') {
           setWalletBalance(wallet);
+          setWalletBalanceError(false);
+        } else {
+          setWalletBalance(null);
+          setWalletBalanceError(true);
         }
       })
       .catch(() => {
-        // Keep room resilient if wallet balance endpoint temporarily fails
+        if (active) {
+          setWalletBalance(null);
+          setWalletBalanceError(true);
+        }
       });
     return () => {
       active = false;
@@ -1159,6 +1173,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                     error={bidError}
                     successFeedback={successFeedback}
                     walletBalance={walletBalance}
+                    walletBalanceError={walletBalanceError}
+                    onRetryWalletBalance={refreshWalletBalance}
                     walletShortfall={walletShortfall}
                     onQuickTopUp={handleQuickTopUp}
                     isToppingUp={isToppingUp}

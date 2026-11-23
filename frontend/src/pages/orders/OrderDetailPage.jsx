@@ -63,6 +63,7 @@ export const OrderDetailPage = ({ orderId }) => {
   const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
   const [isPayingWithWallet, setIsPayingWithWallet] = useState(false);
   const [buyerWallet, setBuyerWallet] = useState(null);
+  const [walletLoadError, setWalletLoadError] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [isPaymentExpired, setIsPaymentExpired] = useState(false);
 
@@ -236,17 +237,41 @@ export const OrderDetailPage = ({ orderId }) => {
       : null;
   const hasEnoughWallet = walletAvailable === null ? true : walletAvailable >= remainingToPay;
 
+  const loadBuyerWallet = useCallback(async () => {
+    try {
+      const w = await getWalletByType('BUYER', { allowFallback: false });
+      if (w && typeof w.availableBalance === 'number') {
+        setBuyerWallet(w);
+        setWalletLoadError(false);
+      } else {
+        setBuyerWallet(null);
+        setWalletLoadError(true);
+      }
+    } catch {
+      setBuyerWallet(null);
+      setWalletLoadError(true);
+    }
+  }, []);
+
   useEffect(() => {
     if (!canPayNow) return undefined;
     let active = true;
-    getWalletByType('BUYER')
+    getWalletByType('BUYER', { allowFallback: false })
       .then((w) => {
-        if (active && w && typeof w.availableBalance === 'number') {
+        if (!active) return;
+        if (w && typeof w.availableBalance === 'number') {
           setBuyerWallet(w);
+          setWalletLoadError(false);
+        } else {
+          setBuyerWallet(null);
+          setWalletLoadError(true);
         }
       })
       .catch(() => {
-        // Ignore wallet lookup failures in offline/unit-test environments
+        if (active) {
+          setBuyerWallet(null);
+          setWalletLoadError(true);
+        }
       });
     return () => {
       active = false;
@@ -261,13 +286,7 @@ export const OrderDetailPage = ({ orderId }) => {
       dispatch(invalidateOrdersCache());
       showToast('Thanh toán bằng Ví NEXUS thành công!');
       await reloadDetail();
-      getWalletByType('BUYER')
-        .then((w) => {
-          if (w && typeof w.availableBalance === 'number') {
-            setBuyerWallet(w);
-          }
-        })
-        .catch(() => {});
+      await loadBuyerWallet();
     } catch (err) {
       showToast(err?.message || 'Thanh toán bằng Ví NEXUS thất bại. Vui lòng kiểm tra số dư ví.');
     } finally {
@@ -370,14 +389,25 @@ export const OrderDetailPage = ({ orderId }) => {
                     </span>
                     <span>Chi tiết cấn trừ tiền cọc 10% đơn thắng đấu giá</span>
                   </div>
-                  {walletAvailable !== null && (
+                  {walletAvailable !== null ? (
                     <span className="text-[11px] font-semibold text-neutral-700">
                       Số dư khả dụng Ví NEXUS:{' '}
                       <strong className={hasEnoughWallet ? 'text-emerald-700' : 'text-rose-700'}>
                         {formatVND(walletAvailable)}
                       </strong>
                     </span>
-                  )}
+                  ) : walletLoadError ? (
+                    <span className="text-[11px] text-neutral-600 flex items-center gap-1.5">
+                      <span>Chưa tải được số dư ví</span>
+                      <button
+                        type="button"
+                        onClick={loadBuyerWallet}
+                        className="font-semibold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer"
+                      >
+                        Thử lại
+                      </button>
+                    </span>
+                  ) : null}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white/80 rounded-xl p-3 border border-amber-100">
                   <div>
