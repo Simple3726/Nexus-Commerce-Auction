@@ -118,7 +118,7 @@ describe('auction API client', () => {
 
     const res = await getAuctionDetail('auc-1')
 
-    expect(spy).toHaveBeenCalledWith('/auctions/auc-1', { method: 'GET' })
+    expect(spy).toHaveBeenCalledWith('/auctions/auc-1', { method: 'GET', noCache: true })
     expect(res.success).toBe(true)
     expect(res.data.currentHighestBid).toBe(31250000)
     expect(typeof res.data.endsAtMs).toBe('number')
@@ -134,6 +134,7 @@ describe('auction API client', () => {
 
     expect(spy).toHaveBeenCalledWith('/auctions/auc-1/bids?sort=TIME_DESC&size=20', {
       method: 'GET',
+      noCache: true,
     })
     expect(bids).toHaveLength(1)
     expect(bids[0].amount).toBe(31250000)
@@ -213,7 +214,7 @@ describe('auction API client', () => {
 
     const res = await getAuctionSettlement('auc-1')
 
-    expect(spy).toHaveBeenCalledWith('/auctions/auc-1/settlement', { method: 'GET' })
+    expect(spy).toHaveBeenCalledWith('/auctions/auc-1/settlement', { method: 'GET', noCache: true })
     expect(res.success).toBe(true)
     expect(res.data.finalPrice).toBe(35000000)
     expect(res.data.isWinner).toBe(true)

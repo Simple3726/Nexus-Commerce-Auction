@@ -189,10 +189,10 @@ export async function getMyWallets() {
  * Get a specific wallet by type ('BUYER' or 'SELLER').
  * Endpoints: GET /api/v1/wallets/me/{type}
  */
-export async function getWalletByType(walletType = 'BUYER', { allowFallback = true } = {}) {
+export async function getWalletByType(walletType = 'BUYER', { allowFallback = true, noCache = true } = {}) {
   const normType = walletType.toUpperCase()
   try {
-    const res = await request(`/wallets/me/${normType}`, { method: 'GET' })
+    const res = await request(`/wallets/me/${normType}`, { method: 'GET', noCache })
     const rawData = res?.data || res
     if (rawData && rawData.type) {
       return normalizeWallet(rawData)

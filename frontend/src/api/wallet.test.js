@@ -95,7 +95,7 @@ describe('wallet API module', () => {
     const spy = vi.spyOn(client, 'request').mockResolvedValue(mockWallet)
 
     const res = await getWalletByType('BUYER')
-    expect(spy).toHaveBeenCalledWith('/wallets/me/BUYER', { method: 'GET' })
+    expect(spy).toHaveBeenCalledWith('/wallets/me/BUYER', { method: 'GET', noCache: true })
     expect(res.id).toBe('w-buyer')
   })
 

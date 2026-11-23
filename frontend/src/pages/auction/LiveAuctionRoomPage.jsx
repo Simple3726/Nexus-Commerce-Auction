@@ -716,7 +716,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const refreshWalletBalance = useCallback(async () => {
     if (!getAccessToken() || isTestEnvironment()) return;
     try {
-      const wallet = await getWalletByType('BUYER', { allowFallback: false });
+      const wallet = await getWalletByType('BUYER', { allowFallback: false, noCache: true });
       if (wallet && typeof wallet.availableBalance === 'number') {
         setWalletBalance(wallet);
         setWalletBalanceError(false);
@@ -733,7 +733,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   useEffect(() => {
     if (!getAccessToken() || isTestEnvironment()) return undefined;
     let active = true;
-    getWalletByType('BUYER', { allowFallback: false })
+    getWalletByType('BUYER', { allowFallback: false, noCache: true })
       .then((wallet) => {
         if (!active) return;
         if (wallet && typeof wallet.availableBalance === 'number') {

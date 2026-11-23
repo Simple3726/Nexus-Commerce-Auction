@@ -62,8 +62,8 @@ export function useAuctionPolling({
       inFlight = true;
       try {
         const [detailRes, bids] = await Promise.all([
-          getAuctionDetail(auctionId),
-          getAuctionBids(auctionId).catch(() => null),
+          getAuctionDetail(auctionId, { noCache: true }),
+          getAuctionBids(auctionId, { noCache: true }).catch(() => null),
         ]);
         if (cancelled) return;
 
