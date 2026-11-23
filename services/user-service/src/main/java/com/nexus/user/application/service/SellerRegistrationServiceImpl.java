@@ -18,6 +18,7 @@ import com.nexus.user.infrastructure.persistence.StoreJpaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +37,16 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
     private final UserRepository userRepository;
     private final TaxLookupPort taxLookupPort;
     private final DomainEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private KycMediaUrlValidator kycMediaUrlValidator;
+
+    private String validateDocumentUrl(String rawUrl, String fieldName) {
+        if (kycMediaUrlValidator != null) {
+            return kycMediaUrlValidator.validateOptional(rawUrl, fieldName);
+        }
+        return KycMediaUrlValidator.validateOptional(rawUrl, fieldName, null);
+    }
 
     @Override
     @Transactional
@@ -94,14 +105,14 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
                 .identityNumber(request.identityNumber().trim())
                 .identityIssueDate(request.identityIssueDate())
                 .identityIssuePlace(request.identityIssuePlace())
-                .cccdFrontUrl(request.cccdFrontUrl().trim())
-                .cccdBackUrl(request.cccdBackUrl().trim())
-                .portraitUrl(request.portraitUrl().trim())
+                .cccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"))
+                .cccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"))
+                .portraitUrl(validateDocumentUrl(request.portraitUrl(), "portrait_url"))
                 .businessType(request.businessType() != null ? request.businessType() : "INDIVIDUAL")
                 .taxCode(request.taxCode().trim())
                 .taxRegisteredName(request.taxRegisteredName())
                 .taxRegisteredAddress(request.taxRegisteredAddress())
-                .businessLicenseUrl(request.businessLicenseUrl())
+                .businessLicenseUrl(validateDocumentUrl(request.businessLicenseUrl(), "business_license_url"))
                 .bankCode(request.bankCode().trim())
                 .bankAccountNumber(request.bankAccountNumber().trim())
                 .bankAccountHolder(request.bankAccountHolder().trim())
@@ -186,14 +197,14 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
         entity.setIdentityNumber(request.identityNumber().trim());
         entity.setIdentityIssueDate(request.identityIssueDate());
         entity.setIdentityIssuePlace(request.identityIssuePlace());
-        entity.setCccdFrontUrl(request.cccdFrontUrl().trim());
-        entity.setCccdBackUrl(request.cccdBackUrl().trim());
-        entity.setPortraitUrl(request.portraitUrl().trim());
+        entity.setCccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"));
+        entity.setCccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"));
+        entity.setPortraitUrl(validateDocumentUrl(request.portraitUrl(), "portrait_url"));
         entity.setBusinessType(request.businessType() != null ? request.businessType() : entity.getBusinessType());
         entity.setTaxCode(request.taxCode().trim());
         entity.setTaxRegisteredName(request.taxRegisteredName());
         entity.setTaxRegisteredAddress(request.taxRegisteredAddress());
-        entity.setBusinessLicenseUrl(request.businessLicenseUrl());
+        entity.setBusinessLicenseUrl(validateDocumentUrl(request.businessLicenseUrl(), "business_license_url"));
         entity.setBankCode(request.bankCode().trim());
         entity.setBankAccountNumber(request.bankAccountNumber().trim());
         entity.setBankAccountHolder(request.bankAccountHolder().trim());
