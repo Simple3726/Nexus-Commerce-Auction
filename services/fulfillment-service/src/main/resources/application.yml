@@ -64,7 +64,10 @@ springdoc:
 
 nexus:
   internal:
-    token: ${NEXUS_INTERNAL_TOKEN:nexus-internal-secret-token}
+    token: ${NEXUS_INTERNAL_TOKEN:${INTERNAL_API_TOKEN:nexus-internal-secret-token}}
+  address:
+    verification:
+      mode: ${FULFILLMENT_ADDRESS_VERIFICATION_MODE:SHADOW}
   services:
     commerce:
       url: ${COMMERCE_SERVICE_URL:http://localhost:8083}

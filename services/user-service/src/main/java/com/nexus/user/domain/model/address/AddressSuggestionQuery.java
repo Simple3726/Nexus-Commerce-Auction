@@ -8,6 +8,19 @@ public record AddressSuggestionQuery(
         String wardName,
         Double biasLatitude,
         Double biasLongitude,
-        int limit
+        int limit,
+        String sessionToken
 ) {
+    public AddressSuggestionQuery(
+            String query,
+            String provinceCode,
+            String provinceName,
+            String wardCode,
+            String wardName,
+            Double biasLatitude,
+            Double biasLongitude,
+            int limit
+    ) {
+        this(query, provinceCode, provinceName, wardCode, wardName, biasLatitude, biasLongitude, limit, null);
+    }
 }

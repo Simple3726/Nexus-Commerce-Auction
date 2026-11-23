@@ -7,11 +7,12 @@ import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.domain.model.address.*;
 import com.nexus.user.domain.port.address.AddressVerificationService;
+import com.nexus.user.infrastructure.address.GoogleCoordinateRetentionService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.UserAddressJpaEntity;
 import com.nexus.user.infrastructure.persistence.UserAddressJpaRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,7 +22,6 @@ import java.util.*;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserAddressServiceImpl implements UserAddressService {
 
     private static final int MAX_ADDRESSES_PER_USER = 20;
@@ -29,6 +29,28 @@ public class UserAddressServiceImpl implements UserAddressService {
     private final UserAddressJpaRepository addressRepository;
     private final UserRepository userRepository;
     private final AddressVerificationService addressVerificationService;
+    private final GoogleCoordinateRetentionService retentionService;
+
+    public UserAddressServiceImpl(
+            UserAddressJpaRepository addressRepository,
+            UserRepository userRepository,
+            AddressVerificationService addressVerificationService
+    ) {
+        this(addressRepository, userRepository, addressVerificationService, null);
+    }
+
+    @Autowired
+    public UserAddressServiceImpl(
+            UserAddressJpaRepository addressRepository,
+            UserRepository userRepository,
+            AddressVerificationService addressVerificationService,
+            @Autowired(required = false) GoogleCoordinateRetentionService retentionService
+    ) {
+        this.addressRepository = addressRepository;
+        this.userRepository = userRepository;
+        this.addressVerificationService = addressVerificationService;
+        this.retentionService = retentionService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -40,10 +62,13 @@ public class UserAddressServiceImpl implements UserAddressService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public UserAddressResponse getAddressById(UUID userId, UUID addressId) {
         UserAddressJpaEntity entity = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_ADDRESS_NOT_FOUND));
+        if (retentionService != null) {
+            entity = retentionService.refreshOrExpireUserAddressOnUse(entity);
+        }
         return toResponse(entity);
     }
 
@@ -77,7 +102,8 @@ public class UserAddressServiceImpl implements UserAddressService {
                 cleanOrNull(request.verificationStatus()),
                 request.verified(),
                 cleanOrNull(request.verificationToken()),
-                cleanOrDefault(request.country(), "Vietnam")
+                cleanOrDefault(request.country(), "Vietnam"),
+                cleanOrNull(request.pinConfirmationToken())
         ));
 
         boolean makeDefault = (existingCount == 0) || Boolean.TRUE.equals(request.isDefault());
@@ -118,7 +144,7 @@ public class UserAddressServiceImpl implements UserAddressService {
                 .latitude(resolved.latitude())
                 .longitude(resolved.longitude())
                 .providerPlaceId(resolved.providerPlaceId())
-                .mapProvider(cleanOrDefault(verification.isVerified() ? verification.provider() : request.mapProvider(), "GOOGLE_PLACES").toUpperCase())
+                .mapProvider(resolvePersistedMapProvider(verification, resolved, request.mapProvider()))
                 .verificationStatus(verification.status().name())
                 .verificationProvider(verification.provider())
                 .locationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name())
@@ -149,10 +175,13 @@ public class UserAddressServiceImpl implements UserAddressService {
         UserAddressJpaEntity entity = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_ADDRESS_NOT_FOUND));
 
-        if ("VERIFIED".equalsIgnoreCase(cleanOrNull(request.verificationStatus())) || Boolean.TRUE.equals(request.verified())) {
+        if ("VERIFIED".equalsIgnoreCase(cleanOrNull(request.verificationStatus()))
+                || ("PIN_CONFIRMED".equalsIgnoreCase(cleanOrNull(request.verificationStatus()))
+                        && cleanOrNull(request.pinConfirmationToken()) == null)
+                || Boolean.TRUE.equals(request.verified())) {
             throw new BusinessException(
                     UserErrorCode.USR_ADDRESS_VERIFICATION_TAMPERED,
-                    "Client cannot set verificationStatus=VERIFIED directly"
+                    "Client cannot set verificationStatus directly"
             );
         }
 
@@ -161,7 +190,7 @@ public class UserAddressServiceImpl implements UserAddressService {
         boolean locationChanged = isLocationChanged(entity, request);
         VerificationResult verification = null;
 
-        if (locationChanged) {
+        if (locationChanged || cleanOrNull(request.pinConfirmationToken()) != null) {
             verification = addressVerificationService.enforceOrAudit(new AddressVerificationCommand(
                     "USER_ADDRESS",
                     addressId,
@@ -179,7 +208,8 @@ public class UserAddressServiceImpl implements UserAddressService {
                     cleanOrNull(request.verificationStatus()),
                     request.verified(),
                     cleanOrNull(request.verificationToken()),
-                    cleanOrDefault(request.country(), entity.getCountry())
+                    cleanOrDefault(request.country(), entity.getCountry()),
+                    cleanOrNull(request.pinConfirmationToken())
             ));
         }
 
@@ -207,7 +237,7 @@ public class UserAddressServiceImpl implements UserAddressService {
         entity.setAddressDetail(addressDetail);
         entity.setIsDefault(wantDefault || wasDefault);
 
-        if (locationChanged && verification != null) {
+        if ((locationChanged || cleanOrNull(request.pinConfirmationToken()) != null) && verification != null) {
             ResolvedAddressEvidence resolved = resolveEffectiveEvidence(verification, request, addressDetail, country);
 
             entity.setProvince(resolved.province());
@@ -225,11 +255,7 @@ public class UserAddressServiceImpl implements UserAddressService {
             entity.setLatitude(resolved.latitude());
             entity.setLongitude(resolved.longitude());
             entity.setProviderPlaceId(resolved.providerPlaceId());
-            if (verification.isVerified() && verification.provider() != null) {
-                entity.setMapProvider(verification.provider().toUpperCase());
-            } else if (request.mapProvider() != null && !request.mapProvider().isBlank()) {
-                entity.setMapProvider(request.mapProvider().trim().toUpperCase());
-            }
+            entity.setMapProvider(resolvePersistedMapProvider(verification, resolved, request.mapProvider()));
             // Note: even in SHADOW, changing location on an address without full verification resets to UNVERIFIED
             entity.setVerificationStatus(verification.status().name());
             entity.setVerificationProvider(verification.provider());
@@ -350,6 +376,13 @@ public class UserAddressServiceImpl implements UserAddressService {
                         == AddressDetailPolicy.SemanticCategory.LOCATION_CRITICAL) {
             return true;
         }
+        // Google Maps Terms Section 3.2.3(b): refresh provider-derived coordinates older than 30 days on edit
+        if (AddressVerificationStatus.VERIFIED.name().equalsIgnoreCase(existing.getVerificationStatus())
+                && cleanOrNull(existing.getProviderPlaceId()) != null
+                && existing.getVerifiedAt() != null
+                && existing.getVerifiedAt().isBefore(java.time.Instant.now().minus(30, java.time.temporal.ChronoUnit.DAYS))) {
+            return true;
+        }
         return false;
     }
 
@@ -426,16 +459,16 @@ public class UserAddressServiceImpl implements UserAddressService {
                 : request.streetAddress().trim();
         String fullAddress = buildCanonicalFullAddress(streetAddress, addressDetail, ward, province, normalizedCountry);
 
-        boolean retainShadowCoordsOnOutage = !verification.isVerified()
+        boolean retainShadowCoordsOnOutage = !verification.isAcceptedForWrite()
                 && verification.failureReason() == AddressFailureReason.PROVIDER_UNAVAILABLE
                 && cleanOrNull(request.providerPlaceId()) != null;
-        BigDecimal effectiveLat = verification.isVerified()
+        BigDecimal effectiveLat = verification.isAcceptedForWrite()
                 ? verification.latitude()
                 : (retainShadowCoordsOnOutage ? scaleCoordinate(request.latitude()) : null);
-        BigDecimal effectiveLng = verification.isVerified()
+        BigDecimal effectiveLng = verification.isAcceptedForWrite()
                 ? verification.longitude()
                 : (retainShadowCoordsOnOutage ? scaleCoordinate(request.longitude()) : null);
-        String effectivePlaceId = verification.isVerified()
+        String effectivePlaceId = verification.isAcceptedForWrite()
                 ? verification.providerPlaceId()
                 : (retainShadowCoordsOnOutage ? cleanOrNull(request.providerPlaceId()) : null);
 
@@ -499,6 +532,29 @@ public class UserAddressServiceImpl implements UserAddressService {
         return cleaned.length() > 20 ? cleaned.substring(0, 20) : cleaned;
     }
 
+    private String resolvePersistedMapProvider(
+            VerificationResult verification,
+            ResolvedAddressEvidence resolved,
+            String rawRequestMapProvider
+    ) {
+        if (verification.isVerified() && verification.provider() != null && !verification.provider().isBlank()) {
+            return verification.provider().trim().toUpperCase(Locale.ROOT);
+        }
+        if (verification.isPinConfirmed()) {
+            String ref = verification.providerReference();
+            // Small nudges (< 25m) around a Google-suggested anchor never prove independent user provenance
+            int movedMeters = GoogleCoordinateRetentionService.parseAnchorDistanceMeters(ref);
+            if (movedMeters < 25) {
+                return GoogleCoordinateRetentionService.MAP_PROVIDER_GOOGLE_ANCHOR;
+            }
+            return GoogleCoordinateRetentionService.MAP_PROVIDER_USER_PIN;
+        }
+        if (resolved.providerPlaceId() != null) {
+            return cleanOrDefault(rawRequestMapProvider, "GOOGLE_PLACES").toUpperCase(Locale.ROOT);
+        }
+        return cleanOrDefault(rawRequestMapProvider, "MANUAL").toUpperCase(Locale.ROOT);
+    }
+
     private String cleanOrDefault(String value, String fallback) {
         return (value != null && !value.isBlank()) ? value.trim() : fallback;
     }
@@ -508,6 +564,7 @@ public class UserAddressServiceImpl implements UserAddressService {
     }
 
     private UserAddressResponse toResponse(UserAddressJpaEntity entity) {
+        boolean redacted = retentionService != null && retentionService.isExpiredGoogleEntity(entity);
         return UserAddressResponse.builder()
                 .id(entity.getId())
                 .userId(entity.getUserId())
@@ -524,22 +581,22 @@ public class UserAddressServiceImpl implements UserAddressService {
                 .ghnMappingStatus(entity.getGhnMappingStatus())
                 .adminCatalogVersion(entity.getAdminCatalogVersion())
                 .streetAddress(entity.getStreetAddress())
-                .verifiedStreetAddress(entity.getVerifiedStreetAddress())
+                .verifiedStreetAddress(redacted ? null : entity.getVerifiedStreetAddress())
                 .addressDetail(entity.getAddressDetail())
-                .formattedAddress(entity.getFormattedAddress())
+                .formattedAddress(redacted ? null : entity.getFormattedAddress())
                 .fullAddress(entity.getFullAddress())
                 .country(entity.getCountry())
                 .deliveryNotes(entity.getDeliveryNotes())
-                .latitude(entity.getLatitude())
-                .longitude(entity.getLongitude())
+                .latitude(redacted ? null : entity.getLatitude())
+                .longitude(redacted ? null : entity.getLongitude())
                 .providerPlaceId(entity.getProviderPlaceId())
                 .mapProvider(entity.getMapProvider())
-                .verificationStatus(entity.getVerificationStatus())
+                .verificationStatus(redacted ? AddressVerificationStatus.UNVERIFIED.name() : entity.getVerificationStatus())
                 .verificationProvider(entity.getVerificationProvider())
-                .locationPrecision(entity.getLocationPrecision())
+                .locationPrecision(redacted ? AddressPrecision.UNKNOWN.name() : entity.getLocationPrecision())
                 .spatialVerificationStatus(entity.getSpatialVerificationStatus())
-                .verifiedAt(entity.getVerifiedAt())
-                .verificationFailureReason(entity.getVerificationFailureReason())
+                .verifiedAt(redacted ? null : entity.getVerifiedAt())
+                .verificationFailureReason(redacted ? GoogleCoordinateRetentionService.FAILURE_RETENTION_EXPIRED : entity.getVerificationFailureReason())
                 .isDefault(entity.getIsDefault())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())

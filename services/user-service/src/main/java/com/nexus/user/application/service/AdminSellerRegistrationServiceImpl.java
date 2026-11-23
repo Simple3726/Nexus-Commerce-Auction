@@ -100,7 +100,7 @@ public class AdminSellerRegistrationServiceImpl implements AdminSellerRegistrati
                         reg.getPickupProviderPlaceId(),
                         reg.getPickupLatitude(),
                         reg.getPickupLongitude(),
-                        null,
+                        reg.getAddressVerificationStatus(),
                         null
                 ));
             }
@@ -153,7 +153,8 @@ public class AdminSellerRegistrationServiceImpl implements AdminSellerRegistrati
                     .addressVerificationProvider(approvalVerif != null ? approvalVerif.provider() : reg.getAddressVerificationProvider())
                     .pickupLocationPrecision(reg.getPickupLocationPrecision() != null ? reg.getPickupLocationPrecision() : AddressPrecision.UNKNOWN.name())
                     .spatialVerificationStatus(reg.getSpatialVerificationStatus() != null ? reg.getSpatialVerificationStatus() : SpatialVerificationState.NOT_AVAILABLE.name())
-                    .addressVerifiedAt(AddressVerificationStatus.VERIFIED.name().equals(storeVerifStatus)
+                    .addressVerifiedAt((AddressVerificationStatus.VERIFIED.name().equals(storeVerifStatus)
+                            || AddressVerificationStatus.PIN_CONFIRMED.name().equals(storeVerifStatus))
                             ? (approvalVerif != null ? approvalVerif.verifiedAt() : reg.getAddressVerifiedAt())
                             : null)
                     .addressVerificationFailureReason(reg.getAddressVerificationFailureReason())

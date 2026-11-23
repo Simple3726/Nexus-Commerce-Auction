@@ -785,4 +785,88 @@ describe('CheckoutPage Integration Tests', () => {
       expect(enabledBtn).not.toBeDisabled();
     });
   });
+
+  it('propagates real saved UUID shippingAddressId to confirmShipping and does not send raw shippingAddress override on placeOrder', async () => {
+    const validAddrId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValueOnce([
+      {
+        id: validAddrId,
+        label: 'Nhà riêng',
+        recipientName: 'Khánh Vân',
+        phone: '0369164705',
+        street: '123 Lê Lợi',
+        ward: 'Phường Bến Thành',
+        city: 'Thành phố Hồ Chí Minh',
+        isDefault: true,
+      },
+    ]);
+    const placeSpy = vi.spyOn(commerceApi, 'placeOrder').mockResolvedValueOnce({
+      orderId: 'ord-saved-uuid',
+      orderNumber: 'ORD-UUID-1',
+      status: 'PENDING_PAYMENT',
+      subtotal: 89950000,
+      shippingFee: 25000,
+      discountAmount: 0,
+      totalAmount: 89975000,
+    });
+
+    render(<CheckoutPage />);
+
+    const codOption = await screen.findByText('Thanh toán khi nhận hàng (COD)');
+    fireEvent.click(codOption);
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
+    await waitFor(() => expect(placeOrderBtn).not.toBeDisabled());
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(commerceApi.confirmShipping).toHaveBeenCalledWith(
+        'mock-checkout-id-123',
+        expect.objectContaining({
+          shippingAddressId: validAddrId,
+        })
+      );
+      expect(placeSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkoutId: 'mock-checkout-id-123',
+          paymentMethod: 'COD',
+        })
+      );
+      expect(placeSpy.mock.calls[0][0].shippingAddress).toBeUndefined();
+    });
+  });
+
+  it('surfaces error and stays on checkout form when backend rejects deleted or cross-user saved address on confirmShipping', async () => {
+    const deletedAddrId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    vi.spyOn(userApi, 'getAddresses').mockResolvedValueOnce([
+      {
+        id: deletedAddrId,
+        label: 'Deleted Addr',
+        recipientName: 'Khánh Vân',
+        phone: '0369164705',
+        street: '123 Lê Lợi',
+        ward: 'Phường Bến Thành',
+        city: 'Thành phố Hồ Chí Minh',
+        isDefault: true,
+      },
+    ]);
+    vi.spyOn(commerceApi, 'confirmShipping').mockRejectedValueOnce(
+      Object.assign(new Error('Saved shipping address was not found or does not belong to your account'), {
+        status: 400,
+        code: 'COMMERCE_COM_INVALID_REQUEST',
+      })
+    );
+
+    render(<CheckoutPage />);
+
+    const codOption = await screen.findByText('Thanh toán khi nhận hàng (COD)');
+    fireEvent.click(codOption);
+    const placeOrderBtn = await screen.findByRole('button', { name: /Đặt hàng •/i });
+    await waitFor(() => expect(placeOrderBtn).not.toBeDisabled());
+    fireEvent.submit(placeOrderBtn.closest('form'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Saved shipping address was not found or does not belong to your account/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Đặt hàng thành công!/i)).not.toBeInTheDocument();
+    });
+  });
 });

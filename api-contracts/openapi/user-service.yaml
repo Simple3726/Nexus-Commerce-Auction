@@ -291,6 +291,13 @@ paths:
           in: query
           schema:
             type: string
+        - name: sessionToken
+          in: query
+          required: false
+          description: UUID billing session token matching Places API (New) autocomplete and terminating place-detail lookup
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Suggestion list with authoritative/precision flags
@@ -333,9 +340,16 @@ paths:
           schema:
             type: string
             maxLength: 150
+        - name: sessionToken
+          in: query
+          required: false
+          description: Optional Google Places API (New) session token matching the preceding autocomplete session
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Resolved location detail wrapped in standard ApiResponse envelope
+          description: Resolved location detail (VERIFIED AVT or NEEDS_PIN_CONFIRMATION PCT challenge) wrapped in standard ApiResponse envelope
           content:
             application/json:
               schema:
@@ -346,12 +360,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "429":
+          description: Rate limit exceeded (USR_ADDRESS_RATE_LIMITED)
         "503":
           description: Provider unavailable (USR_ADDRESS_PROVIDER_UNAVAILABLE)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/users/geocoding/verify-manual:
+    post:
+      summary: Evaluate manual address via Google Geocoding API and mint AVT (VERIFIED) or single-use PCT (NEEDS_PIN_CONFIRMATION)
+      operationId: verifyManualAddress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualAddressVerifyRequest'
+      responses:
+        "200":
+          description: Manual geocoding evaluation result (VERIFIED or NEEDS_PIN_CONFIRMATION)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodeLocationResponseEnvelope'
+        "400":
+          description: Province/ward mismatch, centroid-only precision, or address not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "429":
+          description: Provider quota/rate limit exceeded (USR_ADDRESS_RATE_LIMITED)
+        "503":
+          description: Address verification provider unavailable (USR_ADDRESS_PROVIDER_UNAVAILABLE)
 
   /api/v1/users/addresses:
     get:
@@ -374,6 +418,12 @@ paths:
           description: Address created
         "400":
           description: Validation/verification failure (USR_ADDRESS_SUGGESTION_REQUIRED, USR_ADDRESS_PLACE_NOT_FOUND, USR_ADDRESS_PRECISION_TOO_LOW, USR_ADDRESS_OUT_OF_WARD_BOUNDARY, USR_ADDRESS_PROVINCE_MISMATCH, USR_ADDRESS_VERIFICATION_TAMPERED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "422":
+          description: Address requires interactive map pin confirmation (USR_ADDRESS_PIN_CONFIRMATION_REQUIRED) with PCT challenge details
           content:
             application/json:
               schema:
@@ -684,8 +734,33 @@ components:
           type: string
           maxLength: 2048
           nullable: true
+        pin_confirmation_token:
+          type: string
+          maxLength: 2048
+          nullable: true
         delivery_notes: { type: string }
         is_default: { type: boolean }
+
+    ManualAddressVerifyRequest:
+      type: object
+      required: [provinceCode, wardCode, streetAddress]
+      properties:
+        provinceCode: { type: string, maxLength: 32 }
+        wardCode: { type: string, maxLength: 32 }
+        streetAddress: { type: string, maxLength: 255 }
+        addressDetail: { type: string, maxLength: 255, nullable: true }
+        purpose:
+          type: string
+          enum: [USER_ADDRESS, STORE_REGISTRATION, SELLER_REGISTRATION]
+          nullable: true
+
+    GeoBoundingBox:
+      type: object
+      properties:
+        southLat: { type: number, format: double }
+        westLng: { type: number, format: double }
+        northLat: { type: number, format: double }
+        eastLng: { type: number, format: double }
 
     GeocodeLocationResponseEnvelope:
       type: object
@@ -699,7 +774,7 @@ components:
     GeocodeLocationDetailResponse:
       type: object
       properties:
-        placeId: { type: string }
+        placeId: { type: string, nullable: true }
         formattedAddress: { type: string }
         streetAddress: { type: string }
         ward: { type: string }
@@ -716,13 +791,27 @@ components:
         premiseType: { type: string, nullable: true }
         verificationToken: { type: string, nullable: true }
         evidenceExpiresAt: { type: string, format: date-time, nullable: true }
+        verificationOutcome:
+          type: string
+          enum: [VERIFIED, NEEDS_PIN_CONFIRMATION]
+          nullable: true
+        pinConfirmationToken: { type: string, nullable: true }
+        suggestedLatitude: { type: number, format: double, nullable: true }
+        suggestedLongitude: { type: number, format: double, nullable: true }
+        maxPinDriftMeters: { type: integer, nullable: true }
+        viewport:
+          allOf:
+            - $ref: '#/components/schemas/GeoBoundingBox'
+          nullable: true
+        reasonCode: { type: string, nullable: true }
+        message: { type: string, nullable: true }
 
     AddressVerificationMetadata:
       type: object
       properties:
         verificationStatus:
           type: string
-          enum: [UNVERIFIED, VERIFIED, PENDING_REVIEW, REJECTED]
+          enum: [UNVERIFIED, VERIFIED, PIN_CONFIRMED, PENDING_REVIEW, REJECTED]
         locationPrecision:
           type: string
           enum: [ROOFTOP, RANGE_INTERPOLATED, STREET, WARD_CENTROID, PROVINCE_CENTROID, APPROXIMATE, UNKNOWN]
@@ -769,6 +858,11 @@ components:
           maxLength: 2048
           nullable: true
           description: Single-use HMAC token minted by /api/v1/users/geocoding/place-detail with purpose=STORE_REGISTRATION (optional in SHADOW, required in ENFORCE)
+        pin_confirmation_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+          description: Single-use HMAC PCT challenge token for map-confirmed alley/manual pickup coordinates (purpose=STORE_REGISTRATION)
 
     SellerRegistrationWriteRequest:
       type: object
@@ -826,6 +920,11 @@ components:
           maxLength: 2048
           nullable: true
           description: Single-use HMAC token minted by /api/v1/users/geocoding/place-detail with purpose=SELLER_REGISTRATION (optional in SHADOW, required in ENFORCE)
+        pin_confirmation_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+          description: Single-use HMAC PCT challenge token for map-confirmed alley/manual pickup coordinates (purpose=SELLER_REGISTRATION)
 
     InternalUserAddressResponse:
       type: object

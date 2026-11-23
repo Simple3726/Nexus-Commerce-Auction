@@ -458,6 +458,12 @@ public enum UserErrorCode implements ErrorCode {
             "USR_ADDRESS_RATE_LIMITED",
             HttpStatus.TOO_MANY_REQUESTS,
             "Too many address suggestion requests; please retry shortly"
+    ),
+
+    USR_ADDRESS_PIN_CONFIRMATION_REQUIRED(
+            "USR_ADDRESS_PIN_CONFIRMATION_REQUIRED",
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "Please confirm the delivery/pickup pin on the map to complete address verification"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────

@@ -22,8 +22,17 @@ import java.sql.Statement;
  * 3. Graceful skip: when no PostgreSQL Docker container is reachable (e.g. standard CI runner without Docker daemon),
  *    the integration test is gracefully skipped instead of breaking the build.
  */
+import java.util.TimeZone;
+
 @ExtendWith(PostgresContainerAvailableCondition.class)
 abstract class AbstractPostgresIntegrationTest {
+
+    static {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        if (System.getProperty("api.version") == null && System.getenv("DOCKER_API_VERSION") == null) {
+            System.setProperty("api.version", "1.44");
+        }
+    }
 
     private static final Logger log = LoggerFactory.getLogger(AbstractPostgresIntegrationTest.class);
 

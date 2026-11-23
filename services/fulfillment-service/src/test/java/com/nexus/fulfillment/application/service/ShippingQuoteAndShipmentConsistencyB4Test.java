@@ -1,0 +1,172 @@
+package com.nexus.fulfillment.application.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nexus.common.exception.BusinessException;
+import com.nexus.fulfillment.application.dto.ShippingDtos.Address;
+import com.nexus.fulfillment.application.dto.ShippingDtos.CarrierQuote;
+import com.nexus.fulfillment.application.dto.ShippingDtos.CreateShipmentRequest;
+import com.nexus.fulfillment.application.dto.ShippingDtos.Item;
+import com.nexus.fulfillment.application.dto.ShippingDtos.QuoteRequest;
+import com.nexus.fulfillment.infrastructure.config.FulfillmentInternalAuth;
+import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
+import com.nexus.fulfillment.infrastructure.ghn.GhnClient;
+import com.nexus.fulfillment.infrastructure.ghn.GhnProperties;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ShippingQuoteAndShipmentConsistencyB4Test {
+
+    private final ObjectMapper json = new ObjectMapper();
+    private GhnClient ghnClient;
+    private GhnPayloadFactory payloadFactory;
+    private GhnAddressValidator validator;
+    private ShippingQuoteService quoteService;
+    private JdbcTemplate jdbc;
+
+    @BeforeEach
+    void setUp() {
+        ghnClient = mock(GhnClient.class);
+        payloadFactory = new GhnPayloadFactory(new GhnProperties(null, "t", 1L, 0, 0, 0, null, null, null, null));
+        validator = new GhnAddressValidator(ghnClient);
+        quoteService = new ShippingQuoteService(ghnClient, payloadFactory, validator, null, "SHADOW");
+        jdbc = mock(JdbcTemplate.class);
+    }
+
+    private ObjectNode ghnUnits(long id, String name) {
+        ObjectNode root = json.createObjectNode();
+        root.putArray("data").addObject().put("_id", id).put("name", name).put("status", 1);
+        return root;
+    }
+
+    @Test
+    @DisplayName("B4.4: ShippingQuoteService rejects invalid province or mismatched ward instead of swallowing canonicalize exception")
+    void quote_invalidProvinceOrMismatchedWard_throwsInvalidShippingAddress() {
+        when(ghnClient.getProvinces()).thenReturn(ghnUnits(202, "Hồ Chí Minh"));
+        when(ghnClient.getWardsByProvince(202)).thenReturn(ghnUnits(20101, "Phường Sài Gòn"));
+
+        QuoteRequest badWard = new QuoteRequest(
+                "WH_001",
+                new Address("Buyer", "0901234567", "12 Nguyen Hue", "Phường Hoàn Kiếm", "Hồ Chí Minh", "Vietnam"),
+                List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Item", "SKU", 1, BigDecimal.valueOf(100000))),
+                BigDecimal.valueOf(100000)
+        );
+
+        assertThatThrownBy(() -> quoteService.quote(badWard))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS);
+    }
+
+    @Test
+    @DisplayName("B4.4: GHN preview TO_ADDRESS_CONFLICT fails as INVALID_SHIPPING_ADDRESS rather than returning estimated quote")
+    void quote_toAddressConflictOnBothRetries_failsClosedWithInvalidShippingAddress() {
+        when(ghnClient.getProvinces()).thenReturn(ghnUnits(202, "Hồ Chí Minh"));
+        when(ghnClient.getWardsByProvince(202)).thenReturn(ghnUnits(20101, "Phường Sài Gòn"));
+        when(ghnClient.preview(any())).thenThrow(new BusinessException(
+                FulfillmentErrorCode.GHN_API_ERROR, "TO_ADDRESS_CONFLICT - ward not convertible"
+        ));
+
+        QuoteRequest req = new QuoteRequest(
+                "WH_001",
+                new Address("Buyer", "0901234567", "Invalid Street", "Phường Sài Gòn", "Hồ Chí Minh", "Vietnam"),
+                List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Item", "SKU", 1, BigDecimal.valueOf(100000))),
+                BigDecimal.valueOf(100000)
+        );
+
+        assertThatThrownBy(() -> quoteService.quote(req))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS);
+    }
+
+    @Test
+    @DisplayName("B4.4: GHN outage returns estimated quote ONLY under SHADOW; ENFORCE fails closed")
+    void quote_ghnOutage_shadowReturnsFallbackAndEnforceFailsClosed() {
+        when(ghnClient.getProvinces()).thenReturn(ghnUnits(202, "Hồ Chí Minh"));
+        when(ghnClient.getWardsByProvince(202)).thenReturn(ghnUnits(20101, "Phường Sài Gòn"));
+        when(ghnClient.preview(any())).thenThrow(new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE, "GHN down"));
+
+        QuoteRequest req = new QuoteRequest(
+                "WH_001",
+                new Address("Buyer", "0901234567", "12 Nguyen Hue", "Sài Gòn", "Hồ Chí Minh", "Vietnam"),
+                List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Item", "SKU", 1, BigDecimal.valueOf(100000))),
+                BigDecimal.valueOf(100000)
+        );
+
+        List<CarrierQuote> shadowQuotes = quoteService.quote(req);
+        assertThat(shadowQuotes).hasSize(1);
+        assertThat(shadowQuotes.get(0).carrierCode()).isEqualTo("GHN");
+
+        ShippingQuoteService enforceQuoteService = new ShippingQuoteService(ghnClient, payloadFactory, validator, null, "ENFORCE");
+        assertThatThrownBy(() -> enforceQuoteService.quote(req))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.GHN_UNAVAILABLE);
+    }
+
+    @Test
+    @DisplayName("B4.4: ShippingQuoteService and ShipmentService enforce identical canonical province/ward matching and GHN master names")
+    @SuppressWarnings("unchecked")
+    void quoteAndShipment_useCanonicalGhnMasterNamesConsistently() {
+        when(ghnClient.getProvinces()).thenReturn(ghnUnits(75, "Tỉnh Đồng Nai"));
+        when(ghnClient.getWardsByProvince(75)).thenReturn(ghnUnits(26000, "Phường Trấn Biên"));
+
+        ObjectNode previewResp = json.createObjectNode();
+        previewResp.putObject("data").put("total_fee", 28000).put("expected_delivery_time", "2026-11-23T10:00:00Z");
+        when(ghnClient.preview(any())).thenReturn(previewResp);
+
+        quoteService.quote(new QuoteRequest(
+                "WH_001",
+                new Address("Buyer", "0901234567", "1 Đường A", "Trấn Biên", "Đồng Nai", "Vietnam"),
+                List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Item", "SKU", 1, BigDecimal.valueOf(100000))),
+                BigDecimal.valueOf(100000)
+        ));
+
+        org.mockito.ArgumentCaptor<Map<String, Object>> previewCaptor = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(ghnClient).preview(previewCaptor.capture());
+        assertThat(previewCaptor.getValue().get("to_province_name")).isEqualTo("Đồng Nai");
+        assertThat(previewCaptor.getValue().get("to_ward_name")).isEqualTo("Phường Trấn Biên");
+
+        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbc.queryForObject(anyString(), org.mockito.ArgumentMatchers.eq(UUID.class), any(Object[].class)))
+                .thenReturn(UUID.randomUUID());
+        ShipmentService shipmentService = new ShipmentService(
+                jdbc, ghnClient, payloadFactory, validator,
+                mock(CommerceOrderNotifier.class)
+        );
+
+        assertThatThrownBy(() -> shipmentService.create(new CreateShipmentRequest(
+                UUID.randomUUID(), "ORD-BAD", "WH_001",
+                new Address("Buyer", "0901234567", "1 Đường A", "Phường Sài Gòn", "Đồng Nai", "Vietnam"),
+                List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Item", "SKU", 1, BigDecimal.valueOf(100000))),
+                "2", null, BigDecimal.valueOf(100000), null, null, null, null, null
+        )))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS);
+
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        assertThatThrownBy(() -> FulfillmentInternalAuth.validateProdConfiguration(
+                prodEnv, FulfillmentInternalAuth.DEFAULT_LOCAL_TOKEN))
+                .isInstanceOf(IllegalStateException.class);
+    }
+}

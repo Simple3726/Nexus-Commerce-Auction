@@ -56,9 +56,41 @@ public final class CanonicalAddressFingerprint {
         appendField(payload, normProvider);
         appendField(payload, normPlaceId);
 
+        return sha256Hex(payload.toString());
+    }
+
+    /**
+     * Computes text-only canonical fingerprint (country, provinceCode, wardCode, streetAddress, addressDetail)
+     * for single-use Pin Confirmation Challenge Tokens ({@code PCT}). Coordinates are excluded so pin adjustments
+     * inside allowed drift bounds do not mutate administrative/street text.
+     */
+    public static String computeTextOnly(
+            String country,
+            String provinceCode,
+            String wardCode,
+            String streetAddress,
+            String addressDetail
+    ) {
+        String normCountry = AddressNormalizationUtils.normalizeCountry(country);
+        String normProvince = provinceCode != null ? provinceCode.trim().toUpperCase(Locale.ROOT) : "";
+        String normWard = wardCode != null ? wardCode.trim().toUpperCase(Locale.ROOT) : "";
+        String normStreet = AddressNormalizationUtils.normalizeStreetText(streetAddress);
+        String normDetail = AddressDetailPolicy.normalizeForFingerprint(addressDetail);
+
+        StringBuilder payload = new StringBuilder(160);
+        appendField(payload, normCountry);
+        appendField(payload, normProvince);
+        appendField(payload, normWard);
+        appendField(payload, normStreet);
+        appendField(payload, normDetail);
+
+        return sha256Hex(payload.toString());
+    }
+
+    private static String sha256Hex(String input) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(payload.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);

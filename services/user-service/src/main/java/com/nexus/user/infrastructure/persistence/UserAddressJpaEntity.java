@@ -133,7 +133,7 @@ public class UserAddressJpaEntity {
         updatedAt = now;
         if (label == null || label.isBlank()) label = "Home";
         if (country == null || country.isBlank()) country = "Vietnam";
-        if (mapProvider == null || mapProvider.isBlank()) mapProvider = "GOOGLE_PLACES";
+        if (mapProvider == null || mapProvider.isBlank()) mapProvider = "MANUAL";
         if (addressType == null || addressType.isBlank()) addressType = "SHIPPING";
         if (ghnMappingStatus == null || ghnMappingStatus.isBlank()) ghnMappingStatus = "UNMAPPED";
         if (verificationStatus == null || verificationStatus.isBlank()) verificationStatus = "UNVERIFIED";

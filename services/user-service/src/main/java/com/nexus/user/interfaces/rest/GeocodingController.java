@@ -6,6 +6,7 @@ import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
 import com.nexus.user.application.dto.GeocodeLocationResponse;
 import com.nexus.user.application.dto.GeocodeSuggestionResponse;
+import com.nexus.user.application.dto.ManualAddressVerifyRequest;
 import com.nexus.user.application.service.GeocodingService;
 import com.nexus.user.infrastructure.address.AddressSuggestionRateLimiter;
 import com.nexus.user.infrastructure.address.AddressVerificationTokenService;
@@ -13,6 +14,7 @@ import com.nexus.user.infrastructure.exception.UserErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
@@ -50,6 +52,7 @@ public class GeocodingController {
             @RequestParam(value = "ward", required = false) String ward,
             @RequestParam(value = "provinceCode", required = false) String provinceCode,
             @RequestParam(value = "wardCode", required = false) String wardCode,
+            @RequestParam(value = "sessionToken", required = false) String sessionToken,
             @RequestParam(value = "lat", required = false) Double lat,
             @RequestParam(value = "lng", required = false) Double lng,
             @RequestParam(value = "limit", defaultValue = "5") int limit
@@ -64,14 +67,16 @@ public class GeocodingController {
         consumeRateLimit(auth, servletRequest);
 
         List<GeocodeSuggestionResponse> results =
-                (province == null && ward == null && provinceCode == null && wardCode == null)
+                (province == null && ward == null && provinceCode == null && wardCode == null && sessionToken == null)
                         ? geocodingService.autocomplete(query, lat, lng, limit)
-                        : geocodingService.autocomplete(query, province, ward, provinceCode, wardCode, lat, lng, limit);
+                        : (sessionToken == null || sessionToken.isBlank()
+                                ? geocodingService.autocomplete(query, province, ward, provinceCode, wardCode, lat, lng, limit)
+                                : geocodingService.autocomplete(query, province, ward, provinceCode, wardCode, sessionToken, lat, lng, limit));
         return ApiResponse.ok(results, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @GetMapping("/place-detail")
-    @Operation(summary = "Resolve authoritative place detail & coordinates by placeId")
+    @Operation(summary = "Resolve authoritative place detail, coordinates, and AVT/PCT challenge by placeId")
     public ApiResponse<GeocodeLocationResponse> getPlaceDetail(
             Authentication auth,
             HttpServletRequest servletRequest,
@@ -81,6 +86,7 @@ public class GeocodingController {
             @RequestParam(value = "wardCode", required = false) String wardCode,
             @RequestParam(value = "purpose", required = false) String purpose,
             @RequestParam(value = "addressDetail", required = false) String addressDetail,
+            @RequestParam(value = "sessionToken", required = false) String sessionToken,
             @RequestParam(value = "lat", required = false) Double lat,
             @RequestParam(value = "lng", required = false) Double lng
     ) {
@@ -89,10 +95,27 @@ public class GeocodingController {
         String effectivePlaceId = (placeId != null && !placeId.isBlank()) ? placeId : placeIdSnake;
         String normalizedPurpose = AddressVerificationTokenService.normalizePurposeOrDefault(purpose);
         UUID actorId = extractActorId(auth);
-        GeocodeLocationResponse detail = geocodingService.getPlaceDetail(
-                actorId, normalizedPurpose, effectivePlaceId, provinceCode, wardCode, addressDetail, lat, lng
-        );
+        GeocodeLocationResponse detail = (sessionToken == null || sessionToken.isBlank())
+                ? geocodingService.getPlaceDetail(
+                        actorId, normalizedPurpose, effectivePlaceId, provinceCode, wardCode, addressDetail, lat, lng
+                )
+                : geocodingService.getPlaceDetail(
+                        actorId, normalizedPurpose, effectivePlaceId, provinceCode, wardCode, addressDetail, sessionToken, lat, lng
+                );
         return ApiResponse.ok(detail, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/verify-manual")
+    @Operation(summary = "Verify manual address via Google Geocoding API and return VERIFIED (AVT) or NEEDS_PIN_CONFIRMATION (PCT)")
+    public ApiResponse<GeocodeLocationResponse> verifyManualAddress(
+            Authentication auth,
+            HttpServletRequest servletRequest,
+            @Valid @RequestBody ManualAddressVerifyRequest request
+    ) {
+        consumeRateLimit(auth, servletRequest);
+        UUID actorId = extractActorId(auth);
+        GeocodeLocationResponse response = geocodingService.verifyManualAddress(actorId, request);
+        return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @GetMapping("/reverse")
