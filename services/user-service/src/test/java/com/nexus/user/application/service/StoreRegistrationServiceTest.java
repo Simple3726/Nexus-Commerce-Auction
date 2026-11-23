@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +42,12 @@ class StoreRegistrationServiceTest {
 
     @Mock
     private DomainEventPublisher eventPublisher;
+
+    @Mock
+    private WalletJpaRepository walletRepository;
+
+    @Mock
+    private StoreJpaRepository storeRepository;
 
     @InjectMocks
     private StoreRegistrationServiceImpl storeRegistrationService;
@@ -184,6 +192,8 @@ class StoreRegistrationServiceTest {
 
         when(storeRegistrationRepository.findById(regId)).thenReturn(Optional.of(reg));
         when(userRepository.findByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(buyerUser));
+        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
+        when(storeRepository.findBySellerId(userId)).thenReturn(Optional.empty());
 
         StoreRegistrationResponse response = storeRegistrationService.approveRegistration(adminId, regId);
 
@@ -194,6 +204,15 @@ class StoreRegistrationServiceTest {
 
         verify(storeRegistrationRepository).save(reg);
         verify(userRepository).save(buyerUser);
+        ArgumentCaptor<WalletJpaEntity> walletCaptor = ArgumentCaptor.forClass(WalletJpaEntity.class);
+        verify(walletRepository).save(walletCaptor.capture());
+        WalletJpaEntity createdWallet = walletCaptor.getValue();
+        assertEquals(userId, createdWallet.getUserId());
+        assertEquals("SELLER", createdWallet.getType());
+        assertEquals("VND", createdWallet.getCurrency());
+        assertEquals(0, BigDecimal.ZERO.compareTo(createdWallet.getBalance()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(createdWallet.getHoldBalance()));
+        assertEquals("ACTIVE", createdWallet.getStatus());
         verify(userAddressRepository).save(any(UserAddressJpaEntity.class));
         verify(eventPublisher).publish(eq("STORE_REGISTRATION"), eq(regId.toString()), eq("STORE_APPROVED"), any());
     }

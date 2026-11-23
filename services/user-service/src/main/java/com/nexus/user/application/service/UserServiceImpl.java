@@ -55,6 +55,9 @@ public class UserServiceImpl implements UserService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private UserPermissionService userPermissionService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nexus.user.infrastructure.persistence.WalletJpaRepository walletRepository;
+
     private String resolveStoreName(User user) {
         if (user == null || user.getId() == null) return null;
         if (storeRepository != null) {
@@ -412,6 +415,25 @@ if (request.phone() != null) {
                 }
             }
             user.setRole(request.role().toUpperCase());
+            if ("SELLER".equalsIgnoreCase(user.getRole())
+                    && walletRepository != null
+                    && walletRepository.findByUserIdAndType(user.getId(), "SELLER").isEmpty()) {
+                UUID storeId = storeRepository != null
+                        ? storeRepository.findBySellerId(user.getId()).map(StoreJpaEntity::getId).orElse(null)
+                        : null;
+                com.nexus.user.infrastructure.persistence.WalletJpaEntity sellerWallet =
+                        com.nexus.user.infrastructure.persistence.WalletJpaEntity.builder()
+                                .userId(user.getId())
+                                .storeId(storeId)
+                                .type("SELLER")
+                                .currency("VND")
+                                .balance(BigDecimal.ZERO)
+                                .holdBalance(BigDecimal.ZERO)
+                                .status("ACTIVE")
+                                .build();
+                walletRepository.save(sellerWallet);
+                log.info("Auto-created SELLER wallet for user {} upon admin role assignment", user.getId());
+            }
             eventPublisher.publish("USER", user.getId().toString(), "user.role.assigned.v1",
                     Map.of("userId", user.getId(), "newRole", user.getRole()));
         }
