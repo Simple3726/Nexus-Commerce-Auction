@@ -38,6 +38,15 @@ public class WalletTransactionJpaEntity {
     @Column(name = "balance_after", precision = 19, scale = 2, nullable = false)
     private BigDecimal balanceAfter;
 
+    @Column(name = "hold_balance_before", precision = 19, scale = 2)
+    private BigDecimal holdBalanceBefore;
+
+    @Column(name = "hold_balance_after", precision = 19, scale = 2)
+    private BigDecimal holdBalanceAfter;
+
+    @Column(name = "available_balance_after", precision = 19, scale = 2)
+    private BigDecimal availableBalanceAfter;
+
     @Column(nullable = false, length = 10)
     private String direction; // CREDIT, DEBIT
 

@@ -18,6 +18,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -447,6 +450,9 @@ class WalletServiceTest {
         assertThat(savedTx.getStatus()).isEqualTo("COMPLETED");
         assertThat(savedTx.getBalanceBefore()).isEqualByComparingTo("500000.00");
         assertThat(savedTx.getBalanceAfter()).isEqualByComparingTo("300000.00");
+        assertThat(savedTx.getHoldBalanceBefore()).isEqualByComparingTo("50000.00");
+        assertThat(savedTx.getHoldBalanceAfter()).isEqualByComparingTo("50000.00");
+        assertThat(savedTx.getAvailableBalanceAfter()).isEqualByComparingTo("250000.00");
 
         verify(redisTemplate).delete(pendingKey);
         verify(redisTemplate).delete("withdraw:otp:attempts:" + userId + ":SELLER");
@@ -514,6 +520,151 @@ class WalletServiceTest {
         assertThat(res.bankCode()).isEqualTo("MB");
         assertThat(res.maskedEmail()).isEqualTo("bu***@nexus.test");
         verify(eventPublisher).publish(eq("USER"), eq(userId.toString()), eq("user.withdraw-otp-requested.v1"), any(WithdrawOtpRequested.class));
+    }
+
+    @Test
+    @DisplayName("Escrow HOLD_BUYER: preserves balanceAfter and records holdBalanceAfter & availableBalanceAfter snapshot")
+    void processEscrowOperation_holdBuyer_recordsHoldAndAvailableBalanceSnapshot() {
+        sampleWallet.setBalance(new BigDecimal("100000000.00"));
+        sampleWallet.setHoldBalance(BigDecimal.ZERO);
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "AUC-1:DEP-1", "AUCTION_DEPOSIT_HOLD")).thenReturn(Optional.empty());
+        when(transactionRepository.save(any(WalletTransactionJpaEntity.class))).thenAnswer(inv -> {
+            WalletTransactionJpaEntity tx = inv.getArgument(0);
+            tx.setId(UUID.randomUUID());
+            return tx;
+        });
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("HOLD_BUYER")
+                .amount(new BigDecimal("2800000.00"))
+                .referenceId("AUC-1:DEP-1")
+                .referenceType("AUCTION_DEPOSIT_HOLD")
+                .description("Đặt cọc tham gia đấu giá #AUC-1")
+                .build();
+
+        WalletEscrowResponse res = walletService.processEscrowOperation(req);
+
+        assertThat(res.balanceAfter()).isEqualByComparingTo("100000000.00");
+        assertThat(res.holdBalance()).isEqualByComparingTo("2800000.00");
+        assertThat(res.availableBalance()).isEqualByComparingTo("97200000.00");
+
+        ArgumentCaptor<WalletTransactionJpaEntity> txCaptor = ArgumentCaptor.forClass(WalletTransactionJpaEntity.class);
+        verify(transactionRepository).save(txCaptor.capture());
+        WalletTransactionJpaEntity savedTx = txCaptor.getValue();
+
+        assertThat(savedTx.getBalanceBefore()).isEqualByComparingTo("100000000.00");
+        assertThat(savedTx.getBalanceAfter()).isEqualByComparingTo("100000000.00");
+        assertThat(savedTx.getHoldBalanceBefore()).isEqualByComparingTo("0.00");
+        assertThat(savedTx.getHoldBalanceAfter()).isEqualByComparingTo("2800000.00");
+        assertThat(savedTx.getAvailableBalanceAfter()).isEqualByComparingTo("97200000.00");
+
+        WalletTransactionResponse dto = WalletTransactionResponse.fromEntity(savedTx);
+        assertThat(dto.balanceAfter()).isEqualByComparingTo("100000000.00");
+        assertThat(dto.holdBalanceBefore()).isEqualByComparingTo("0.00");
+        assertThat(dto.holdBalanceAfter()).isEqualByComparingTo("2800000.00");
+        assertThat(dto.availableBalanceAfter()).isEqualByComparingTo("97200000.00");
+    }
+
+    @Test
+    @DisplayName("Escrow RELEASE_HOLD: restores availableBalanceAfter and clears holdBalanceAfter")
+    void processEscrowOperation_releaseHold_restoresAvailableBalanceSnapshot() {
+        sampleWallet.setBalance(new BigDecimal("100000000.00"));
+        sampleWallet.setHoldBalance(new BigDecimal("2800000.00"));
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "AUC-1:DEP-1", "AUCTION_DEPOSIT_RELEASE")).thenReturn(Optional.empty());
+        when(transactionRepository.save(any(WalletTransactionJpaEntity.class))).thenAnswer(inv -> {
+            WalletTransactionJpaEntity tx = inv.getArgument(0);
+            tx.setId(UUID.randomUUID());
+            return tx;
+        });
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("RELEASE_HOLD")
+                .amount(new BigDecimal("2800000.00"))
+                .referenceId("AUC-1:DEP-1")
+                .referenceType("AUCTION_DEPOSIT_RELEASE")
+                .build();
+
+        walletService.processEscrowOperation(req);
+
+        ArgumentCaptor<WalletTransactionJpaEntity> txCaptor = ArgumentCaptor.forClass(WalletTransactionJpaEntity.class);
+        verify(transactionRepository).save(txCaptor.capture());
+        WalletTransactionJpaEntity savedTx = txCaptor.getValue();
+
+        assertThat(savedTx.getBalanceAfter()).isEqualByComparingTo("100000000.00");
+        assertThat(savedTx.getHoldBalanceBefore()).isEqualByComparingTo("2800000.00");
+        assertThat(savedTx.getHoldBalanceAfter()).isEqualByComparingTo("0.00");
+        assertThat(savedTx.getAvailableBalanceAfter()).isEqualByComparingTo("100000000.00");
+    }
+
+    @Test
+    @DisplayName("Escrow SETTLE_HOLD: deducts balanceAfter and holdBalanceAfter consistently")
+    void processEscrowOperation_settleHold_deductsBalanceAndHoldSnapshot() {
+        sampleWallet.setBalance(new BigDecimal("100000000.00"));
+        sampleWallet.setHoldBalance(new BigDecimal("2800000.00"));
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "AUC-1:DEP-1", "AUCTION_DEPOSIT_SETTLE")).thenReturn(Optional.empty());
+        when(transactionRepository.save(any(WalletTransactionJpaEntity.class))).thenAnswer(inv -> {
+            WalletTransactionJpaEntity tx = inv.getArgument(0);
+            tx.setId(UUID.randomUUID());
+            return tx;
+        });
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("SETTLE_HOLD")
+                .amount(new BigDecimal("2800000.00"))
+                .referenceId("AUC-1:DEP-1")
+                .referenceType("AUCTION_DEPOSIT_SETTLE")
+                .build();
+
+        walletService.processEscrowOperation(req);
+
+        ArgumentCaptor<WalletTransactionJpaEntity> txCaptor = ArgumentCaptor.forClass(WalletTransactionJpaEntity.class);
+        verify(transactionRepository).save(txCaptor.capture());
+        WalletTransactionJpaEntity savedTx = txCaptor.getValue();
+
+        assertThat(savedTx.getBalanceAfter()).isEqualByComparingTo("97200000.00");
+        assertThat(savedTx.getHoldBalanceBefore()).isEqualByComparingTo("2800000.00");
+        assertThat(savedTx.getHoldBalanceAfter()).isEqualByComparingTo("0.00");
+        assertThat(savedTx.getAvailableBalanceAfter()).isEqualByComparingTo("97200000.00");
+    }
+
+    @Test
+    @DisplayName("Get wallet transactions: falls back availableBalanceAfter to balanceAfter for legacy rows without hold snapshots")
+    void getWalletTransactions_legacyRecordWithoutHoldColumns_fallsBackToBalanceAfter() {
+        WalletTransactionJpaEntity legacyTx = WalletTransactionJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .walletId(walletId)
+                .referenceId("TOPUP-OLD")
+                .referenceType("TOP_UP")
+                .amount(new BigDecimal("500000.00"))
+                .balanceBefore(new BigDecimal("1000000.00"))
+                .balanceAfter(new BigDecimal("1500000.00"))
+                .direction("CREDIT")
+                .status("COMPLETED")
+                .build();
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findByWalletIdOrderByCreatedAtDesc(eq(walletId), any()))
+                .thenReturn(new PageImpl<>(List.of(legacyTx), PageRequest.of(0, 20), 1));
+
+        Page<WalletTransactionResponse> page = walletService.getWalletTransactions(userId, "BUYER", PageRequest.of(0, 20));
+
+        assertThat(page.getContent()).hasSize(1);
+        WalletTransactionResponse txDto = page.getContent().get(0);
+        assertThat(txDto.balanceAfter()).isEqualByComparingTo("1500000.00");
+        assertThat(txDto.holdBalanceAfter()).isNull();
+        assertThat(txDto.availableBalanceAfter()).isEqualByComparingTo("1500000.00");
     }
 }
 
