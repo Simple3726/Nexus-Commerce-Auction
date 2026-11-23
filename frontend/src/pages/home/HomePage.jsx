@@ -1,11 +1,29 @@
+import { lazy, Suspense } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { HomeHeroBanner } from '../../components/home/HomeHeroBanner';
+import { LazySection } from '../../components/common/LazySection';
 import { HomeVoucherPromoSection } from '../../components/home/HomeVoucherPromoSection';
 import { HomeCategoryGrid } from '../../components/home/HomeCategoryGrid';
-import { HomeLiveAuctionsSection } from '../../components/home/HomeLiveAuctionsSection';
-import { HomeTrendingProductsSection } from '../../components/home/HomeTrendingProductsSection';
-import { HomePersonalizedFeedSection } from '../../components/home/HomePersonalizedFeedSection';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const HomeLiveAuctionsSection = lazyNamed(
+  () => import('../../components/home/HomeLiveAuctionsSection'),
+  'HomeLiveAuctionsSection'
+);
+const HomeTrendingProductsSection = lazyNamed(
+  () => import('../../components/home/HomeTrendingProductsSection'),
+  'HomeTrendingProductsSection'
+);
+const HomePersonalizedFeedSection = lazyNamed(
+  () => import('../../components/home/HomePersonalizedFeedSection'),
+  'HomePersonalizedFeedSection'
+);
+const CatalogFooter = lazyNamed(
+  () => import('../../components/layout/CatalogFooter'),
+  'CatalogFooter'
+);
 
 export const HomePage = () => {
   return (
@@ -25,17 +43,33 @@ export const HomePage = () => {
         <HomeCategoryGrid />
 
         {/* 5. Live Auctions Showcase ("Đấu Giá Đang Diễn Ra") */}
-        <HomeLiveAuctionsSection />
+        <LazySection minHeightClass="min-h-[320px]">
+          <Suspense fallback={<div className="max-w-7xl mx-auto px-4 py-8 h-72 animate-pulse bg-[#F3EFE8]/60 rounded-2xl my-4" />}>
+            <HomeLiveAuctionsSection />
+          </Suspense>
+        </LazySection>
 
         {/* 6. Flash Sale & Trending Retail Products ("Mua Ngay Giá Tốt") */}
-        <HomeTrendingProductsSection />
+        <LazySection minHeightClass="min-h-[320px]">
+          <Suspense fallback={<div className="max-w-7xl mx-auto px-4 py-8 h-72 animate-pulse bg-[#F3EFE8]/60 rounded-2xl my-4" />}>
+            <HomeTrendingProductsSection />
+          </Suspense>
+        </LazySection>
 
         {/* 7. Personalized Feed ("Gợi Ý Cho Bạn" & "Đã Xem Gần Đây") */}
-        <HomePersonalizedFeedSection />
+        <LazySection minHeightClass="min-h-[280px]">
+          <Suspense fallback={null}>
+            <HomePersonalizedFeedSection />
+          </Suspense>
+        </LazySection>
       </main>
 
       {/* 9. Comprehensive Footer */}
-      <CatalogFooter />
+      <LazySection minHeightClass="min-h-[160px]">
+        <Suspense fallback={null}>
+          <CatalogFooter />
+        </Suspense>
+      </LazySection>
     </div>
   );
 };

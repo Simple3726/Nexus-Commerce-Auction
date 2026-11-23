@@ -59,7 +59,7 @@ export const StoreVouchersSection = ({ vouchers = [] }) => {
         VOUCHER
       </h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+      <div className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {vouchers.map((voucher) => {
           const normalizedCode = String(voucher.code || '').trim().toUpperCase();
           const isSaved = (normalizedCode && savedCodes.includes(normalizedCode)) || savedVouchers.has(voucher.id);
@@ -68,7 +68,7 @@ export const StoreVouchersSection = ({ vouchers = [] }) => {
           return (
             <div
               key={voucher.id}
-              className="bg-[#fff5f5] border border-[#fddcd2] rounded-md p-3 sm:p-3.5 flex items-center justify-between relative shadow-2xs overflow-hidden"
+              className="w-[82%] min-w-[260px] sm:w-[300px] lg:w-[320px] shrink-0 snap-start bg-[#fff5f5] border border-[#fddcd2] rounded-md p-3 sm:p-3.5 flex items-center justify-between relative shadow-2xs overflow-hidden"
             >
               {/* Quota Badge (x10, x3) at top-right */}
               {voucher.quotaBadge && (

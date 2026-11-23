@@ -520,4 +520,42 @@ describe('ProductConfigPanel - Variant Selection & Fulfillment Inventory', () =>
       );
     });
   });
+
+  it('hides inline quantity on mobile and opens bottom sheet with variants and quantity on Thêm vào giỏ hàng click', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', {
+      writable: true,
+      configurable: true,
+      value: 375,
+    });
+
+    try {
+      render(<ProductConfigPanel product={mockProductWithVariants} />);
+
+      const inlineQuantityLabel = screen.getByText('Số lượng');
+      expect(inlineQuantityLabel.closest('div').className).toContain('hidden sm:flex');
+
+      const addBtn = screen.getByRole('button', { name: /Thêm vào giỏ hàng/i });
+      fireEvent.click(addBtn);
+
+      expect(cartUtils.addToCart).not.toHaveBeenCalled();
+
+      const sheetDialog = screen.getByRole('dialog', { name: /Chọn phân loại và số lượng/i });
+      expect(sheetDialog).toBeInTheDocument();
+      expect(screen.getByTestId('mobile-sheet-variant-group-Màu sắc')).toBeInTheDocument();
+      expect(screen.getByTestId('mobile-sheet-variant-group-Dung lượng')).toBeInTheDocument();
+
+      const confirmBtn = screen.getByRole('button', { name: /Xác nhận thêm vào giỏ hàng/i });
+      fireEvent.click(confirmBtn);
+
+      expect(cartUtils.addToCart).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog', { name: /Chọn phân loại và số lượng/i })).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        writable: true,
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
 });

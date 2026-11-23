@@ -496,6 +496,8 @@ export default function AdminUserDetailPage({ userId = '' }) {
                         className="w-20 h-20 rounded-2xl object-cover shadow-xs bg-[#e9e8e4] border border-[#efeeea]"
                         alt={user.name}
                         src={user.avatar}
+                        loading="lazy"
+                        decoding="async"
                       />
                     ) : (
                       <div className="w-20 h-20 rounded-2xl bg-[#000000] text-white flex items-center justify-center text-2xl font-bold shadow-xs border border-[#efeeea]">

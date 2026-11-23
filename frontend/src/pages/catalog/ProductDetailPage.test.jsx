@@ -21,12 +21,12 @@ describe('ProductDetailPage', () => {
     expect(screen.getByText(/Dial & Bezel Finish/i)).toBeInTheDocument()
   })
 
-  it('renders specialized Real Estate (Nhà Tốt / Chợ Tốt) detail view when viewing property item', () => {
+  it('renders specialized Real Estate (Nhà Tốt / Chợ Tốt) detail view when viewing property item', async () => {
     render(<ProductDetailPage productId="prod_real_estate_01" />)
 
     // Header and property title
     expect(
-      screen.getAllByText(/Penthouse Duplex Landmark 81 Panoramic 360° River View/i).length
+      (await screen.findAllByText(/Penthouse Duplex Landmark 81 Panoramic 360° River View/i)).length
     ).toBeGreaterThanOrEqual(1)
 
     // Chợ Tốt badges & specs
@@ -56,12 +56,12 @@ describe('ProductDetailPage', () => {
     expect(screen.getByText('Confirm Schedule')).toBeInTheDocument()
   })
 
-  it('renders specialized Jobs (Việc Làm Tốt / Chợ Tốt) detail view when viewing recruitment item', () => {
+  it('renders specialized Jobs (Việc Làm Tốt / Chợ Tốt) detail view when viewing recruitment item', async () => {
     render(<ProductDetailPage productId="prod_job_01" />)
 
     // Job title and company name
     expect(
-      screen.getAllByText('Senior Frontend Engineer (React/TypeScript & Next.js)').length
+      (await screen.findAllByText('Senior Frontend Engineer (React/TypeScript & Next.js)')).length
     ).toBeGreaterThanOrEqual(1)
     expect(
       screen.getAllByText('NEXUS ENTERPRISE GROUP JSC').length
@@ -89,12 +89,12 @@ describe('ProductDetailPage', () => {
     expect(screen.getByText('Confirm Application')).toBeInTheDocument()
   })
 
-  it('renders tailored Job description and pure NEXUS warning banner for Real Estate Consultant job', () => {
+  it('renders tailored Job description and pure NEXUS warning banner for Real Estate Consultant job', async () => {
     render(<ProductDetailPage productId="prod_job_02" />)
 
     // Job title & Company
     expect(
-      screen.getAllByText(/Senior Real Estate Investment Consultant/i).length
+      (await screen.findAllByText(/Senior Real Estate Investment Consultant/i)).length
     ).toBeGreaterThanOrEqual(1)
     expect(
       screen.getAllByText('NEXUS REAL ESTATE CORP').length
@@ -180,7 +180,7 @@ describe('ProductDetailPage', () => {
     expect(heroImages[0]).toHaveAttribute('src', 'https://example.com/black.jpg')
   })
 
-  it('renders ProductStoreBanner with seller name and official badges above ProductTabs', () => {
+  it('renders ProductStoreBanner with seller name and official badges above ProductTabs', async () => {
     const productWithSeller = {
       id: 'prod-candle-test',
       name: 'Nến Thơm Organic Tinh Dầu Bưởi',
@@ -200,11 +200,11 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: /Xem gian hàng của Kiehl/i })).toBeInTheDocument()
 
     // Followed by Specifications tab (Image 2) and Related Products section
-    expect(screen.getAllByText(/Thông số kỹ thuật|Specifications/i).length).toBeGreaterThanOrEqual(1)
+    expect((await screen.findAllByText(/Thông số kỹ thuật|Specifications/i)).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText(/Thông số kỹ thuật: Nến Thơm Organic Tinh Dầu Bưởi|Nến Thơm Organic Tinh Dầu Bưởi Specifications/i)).toBeInTheDocument()
-    expect(screen.getByText('Sản phẩm liên quan')).toBeInTheDocument()
+    expect(await screen.findByText('Sản phẩm liên quan')).toBeInTheDocument()
   })
-  it('renders dedicated Seller Console UI/UX when user is in Seller mode and only switches to Buyer UI via avatar menu', () => {
+  it('renders dedicated Seller Console UI/UX when user is in Seller mode and only switches to Buyer UI via avatar menu', async () => {
     window.localStorage.setItem(
       'nexus_user',
       JSON.stringify({
@@ -240,7 +240,7 @@ describe('ProductDetailPage', () => {
     render(<ProductDetailContent product={sampleProduct} />)
 
     // Renders Seller Console Header & Seller Product Detail layout
-    expect(screen.getByText(/Trung tâm Đối tác|Partner Console/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Trung tâm Đối tác|Partner Console/i)).toBeInTheDocument()
     expect(screen.getByText(/Chế độ xem Người bán|Seller View Mode/i)).toBeInTheDocument()
     expect(screen.getByText(/Bảng phân loại & Giá sản phẩm|Product Variants & Pricing Matrix/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Chỉnh sửa sản phẩm|Edit Product/i })).toBeInTheDocument()

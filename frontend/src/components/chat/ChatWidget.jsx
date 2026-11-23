@@ -165,6 +165,8 @@ function ChatAttachmentImage({ attachment }) {
         src={src}
         alt={attachment.fileName || 'Ảnh đính kèm'}
         className="max-w-[180px] max-h-[160px] rounded-lg object-cover border border-white/40 shadow-2xs"
+        loading="lazy"
+        decoding="async"
       />
     </a>
   );
@@ -203,7 +205,6 @@ export function ChatWidget() {
 
   const [draftText, setDraftText] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
-  const [isDockHovered, setIsDockHovered] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
   const [showSharedItemsPanel, setShowSharedItemsPanel] = useState(false);
@@ -340,19 +341,6 @@ export function ChatWidget() {
   };
 
   if (!isOpen || isMinimized) {
-    const unreadConversations = conversations.filter((c) => Number(c.unreadCount || 0) > 0);
-    const mergedDockCandidates = [];
-    const seenDockIds = new Set();
-    [...unreadConversations, ...recentConversations].forEach((conv) => {
-      if (conv?.id && !seenDockIds.has(conv.id)) {
-        seenDockIds.add(conv.id);
-        mergedDockCandidates.push(conv);
-      }
-    });
-    const avatarListSource =
-      mergedDockCandidates.length > 0 ? mergedDockCandidates : conversations;
-    const visibleStacked = avatarListSource.slice(0, 3);
-    const extraCount = Math.max(0, avatarListSource.length - 3);
     const conversationsUnreadSum = conversations.reduce(
       (sum, c) => sum + Number(c.unreadCount || 0),
       0
@@ -369,7 +357,6 @@ export function ChatWidget() {
       }
       setIsOpen(true);
       setIsMinimized(false);
-      setIsDockHovered(false);
       if (conversations.length === 0) {
         refreshConversations();
       }
@@ -380,167 +367,25 @@ export function ChatWidget() {
         ref={containerRef}
         className="fixed bottom-4 right-4 z-50 origin-bottom-right animate-chatbox-dock"
       >
-        {conversations.length > 0 ? (
-          /* Avatar Dock replaces the round button after conversations are loaded */
-          <div className="relative">
-            <Card
-              role="dialog"
-              aria-label="Hộp thoại tin nhắn thu gọn"
-              data-testid="nexus-chatbox-dialog"
-              onMouseEnter={() => setIsDockHovered(true)}
-              onMouseLeave={() => setIsDockHovered(false)}
-              className={cn(
-                'bg-surface-container-lowest/95 backdrop-blur-xl border border-line rounded-full shadow-lg transition-all',
-                isDockHovered
-                  ? 'overflow-visible duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] min-w-[240px] max-w-[380px] px-3.5 py-1.5'
-                  : 'overflow-visible duration-550 ease-[cubic-bezier(0.16,1,0.3,1)] max-w-[96px] px-2.5 py-1.5'
-              )}
+        <button
+          type="button"
+          data-testid="nexus-chatbox-dialog"
+          onClick={() => handleOpenChat()}
+          aria-label="Mở hộp thoại chat NEXUS"
+          title="Tin nhắn & Trao đổi NEXUS"
+          className="relative w-12 h-12 rounded-full bg-[#E46E2E] hover:bg-[#C2571D] active:scale-95 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-all duration-300 ease-out cursor-pointer focus:outline-none ring-2 ring-white shrink-0"
+        >
+          <span className="material-symbols-outlined text-[22px]">forum</span>
+          {dockUnreadCount > 0 && (
+            <span
+              data-testid="nexus-chatbox-unread-badge"
+              aria-label={`${dockUnreadCount} tin nhắn chưa đọc`}
+              className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md"
             >
-              {!isDockHovered ? (
-                /* Idle compact state: max width = 2 avatars side-by-side, up to 3 overlapping + "+N" */
-                <button
-                  type="button"
-                  data-testid="nexus-chatbox-minimized-avatars"
-                  onClick={() => handleOpenChat()}
-                  title="Mở cuộc trò chuyện gần đây"
-                  aria-label="Mở rộng hộp thoại chat"
-                  className="relative flex items-center justify-center w-full cursor-pointer focus:outline-none animate-chatbox-stack"
-                >
-                  <div className="flex items-center -space-x-3">
-                    {visibleStacked.map((conv, idx) => {
-                      const partner = getPartnerDisplay(conv, currentUserId);
-                      const hasUnread = Number(conv.unreadCount || 0) > 0;
-                      return (
-                        <div
-                          key={conv.id}
-                          style={{ zIndex: 3 - idx }}
-                          className={cn(
-                            'w-9 h-9 rounded-full bg-[#E46E2E] text-white font-bold text-[11px] flex items-center justify-center overflow-hidden shadow-2xs shrink-0 transition-transform duration-300 ease-out',
-                            hasUnread ? 'ring-2 ring-red-500' : 'ring-2 ring-white'
-                          )}
-                        >
-                          {partner.avatar ? (
-                            <img
-                              src={partner.avatar}
-                              alt={partner.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            (partner.name || 'NX').slice(0, 2).toUpperCase()
-                          )}
-                        </div>
-                      );
-                    })}
-                    {extraCount > 0 && (
-                      <div
-                        style={{ zIndex: 0 }}
-                        className="w-9 h-9 rounded-full bg-orange-100 text-[#C2571D] font-bold text-[11px] flex items-center justify-center ring-2 ring-white shrink-0 transition-transform duration-300 ease-out"
-                      >
-                        +{extraCount}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              ) : (
-                /* Hover expanded horizontal strip: min-width >= 4 avatars, horizontally scrollable */
-                <div
-                  data-testid="nexus-chatbox-minimized-avatars"
-                  className="flex items-center gap-2.5 overflow-x-auto pt-1.5 pb-1 animate-chatbox-expand"
-                >
-                  {conversations.map((conv) => {
-                    const partner = getPartnerDisplay(conv, currentUserId);
-                    const isSelected = conv.id === activeConversationId;
-                    const channelMeta =
-                      CHANNEL_META[conv.channelType] || CHANNEL_META[CHAT_CHANNEL_TYPES.COMMERCE];
-                    return (
-                      <button
-                        key={conv.id}
-                        type="button"
-                        onClick={() => {
-                          handleOpenChat(conv.id);
-                          setMobileView('thread');
-                        }}
-                        title={partner.name}
-                        className="group relative shrink-0 cursor-pointer focus:outline-none py-0.5"
-                      >
-                        <div
-                          className={cn(
-                            'w-10 h-10 rounded-full bg-[#E46E2E] text-white font-bold text-xs flex items-center justify-center overflow-hidden transition-transform duration-150 group-hover:-translate-y-0.5',
-                            isSelected ? 'ring-2 ring-[#E46E2E] ring-offset-2' : 'ring-1 ring-line'
-                          )}
-                        >
-                          {partner.avatar ? (
-                            <img
-                              src={partner.avatar}
-                              alt={partner.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            (partner.name || 'NX').slice(0, 2).toUpperCase()
-                          )}
-                        </div>
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white text-[#E46E2E] border border-[#F1DACB] flex items-center justify-center shadow-xs"
-                          aria-hidden="true"
-                        >
-                          <span className="material-symbols-outlined text-[10px] leading-none">
-                            {channelMeta.icon}
-                          </span>
-                        </span>
-                        {conv.unreadCount > 0 && (
-                          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white shadow-sm transition-transform duration-300 ease-out">
-                            {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleOpenChat()}
-                    aria-label="Mở rộng hộp thoại chat"
-                    title="Mở rộng"
-                    className="w-9 h-9 rounded-full shrink-0 text-secondary hover:text-[#E46E2E] hover:bg-orange-50 active:scale-90 transition-all duration-300 ease-out cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">open_in_full</span>
-                  </Button>
-                </div>
-              )}
-            </Card>
-            {!isDockHovered && dockUnreadCount > 0 && (
-              <span
-                data-testid="nexus-chatbox-unread-badge"
-                aria-label={`${dockUnreadCount} tin nhắn chưa đọc`}
-                className="pointer-events-none absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md z-20"
-              >
-                {dockUnreadCount > 99 ? '99+' : dockUnreadCount}
-              </span>
-            )}
-          </div>
-        ) : (
-          /* Before loading conversations: show the round chat button */
-          <button
-            type="button"
-            data-testid="nexus-chatbox-dialog"
-            onClick={() => handleOpenChat()}
-            aria-label="Mở hộp thoại chat NEXUS"
-            title="Tin nhắn & Trao đổi NEXUS"
-            className="relative w-12 h-12 rounded-full bg-[#E46E2E] hover:bg-[#C2571D] active:scale-95 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-all duration-300 ease-out cursor-pointer focus:outline-none ring-2 ring-white shrink-0"
-          >
-            <span className="material-symbols-outlined text-[22px]">forum</span>
-            {totalUnread > 0 && (
-              <span
-                data-testid="nexus-chatbox-unread-badge"
-                aria-label={`${totalUnread} tin nhắn chưa đọc`}
-                className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md"
-              >
-                {totalUnread > 99 ? '99+' : totalUnread}
-              </span>
-            )}
-          </button>
-        )}
+              {dockUnreadCount > 99 ? '99+' : dockUnreadCount}
+            </span>
+          )}
+        </button>
       </div>
     );
   }
@@ -662,6 +507,8 @@ export function ChatWidget() {
                           src={partner.avatar}
                           alt={partner.name}
                           className="w-full h-full object-cover"
+                          loading="lazy"
+                          decoding="async"
                         />
                       ) : (
                         (partner.name || 'NX').slice(0, 2).toUpperCase()
@@ -814,6 +661,8 @@ export function ChatWidget() {
                           src={activeConversation.complaint.targetItem.thumbnail}
                           alt={activeConversation.complaint.targetItem.title}
                           className="w-9 h-9 rounded-lg object-cover border border-orange-200 shrink-0"
+                          loading="lazy"
+                          decoding="async"
                         />
                       )}
                       <div className="min-w-0">
@@ -903,6 +752,8 @@ export function ChatWidget() {
                                 src={item.thumbnail}
                                 alt={item.title}
                                 className="w-10 h-10 rounded-lg object-cover border border-line shrink-0"
+                                loading="lazy"
+                                decoding="async"
                               />
                             )}
                             <div className="min-w-0">
@@ -1056,6 +907,8 @@ export function ChatWidget() {
                                   src={msg.attachedItemSnapshot.thumbnail}
                                   alt={msg.attachedItemSnapshot.title}
                                   className="w-11 h-11 rounded-lg object-cover shrink-0"
+                                  loading="lazy"
+                                  decoding="async"
                                 />
                               )}
                               <div className="min-w-0 flex-1">
@@ -1157,6 +1010,8 @@ export function ChatWidget() {
                         src={pendingAttachedItem.thumbnail}
                         alt={pendingAttachedItem.title}
                         className="w-9 h-9 rounded-lg object-cover border border-orange-200 shrink-0"
+                        loading="lazy"
+                        decoding="async"
                       />
                     )}
                     <div className="min-w-0">

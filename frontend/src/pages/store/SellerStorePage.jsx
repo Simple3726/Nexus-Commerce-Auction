@@ -439,7 +439,7 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
           {/* Breadcrumbs */}
-          <nav aria-label="Đường dẫn liên kết" className="text-xs text-secondary mb-4 flex items-center gap-1.5">
+          <nav aria-label="Đường dẫn liên kết" className="hidden sm:flex text-xs text-secondary mb-4 items-center gap-1.5">
             <a href="/" className="hover:text-primary transition-colors">
               Trang chủ
             </a>

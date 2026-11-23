@@ -20,7 +20,9 @@ function ProfileAvatar({ src, name, tone = 'neutral' }) {
   if (src && !imgError) {
     return (
       <img
-        src={src}
+        loading="lazy"
+decoding="async"
+src={src}
         alt={name || 'Avatar'}
         onError={() => setImgError(true)}
         className="w-10 h-10 rounded-full object-cover border border-[#efeeea] shrink-0"
@@ -365,7 +367,9 @@ export default function OrderDetailDrawer({
               </h3>
               <div className="flex items-start gap-4">
                 <img
-                  src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                  loading="lazy"
+decoding="async"
+src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                   alt={firstItem?.title}
                   className="w-16 h-16 rounded-xl object-cover border border-[#efeeea] shrink-0"
                   onError={(e) => {

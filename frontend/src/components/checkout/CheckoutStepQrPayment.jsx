@@ -131,6 +131,8 @@ export const CheckoutStepQrPayment = ({
                   src={qrDisplayUrl}
                   alt="Mã VietQR NEXUS"
                   className="w-full h-full object-contain p-2"
+                  loading="lazy"
+                  decoding="async"
                 />
 
                 {/* Central NEXUS Badge */}

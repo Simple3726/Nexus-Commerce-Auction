@@ -1338,6 +1338,8 @@ function VariantRow({
                             src={imgUrl}
                             alt=""
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            loading="lazy"
+                            decoding="async"
                           />
                           {isIncluded && (
                             <div className="absolute inset-0 bg-[#E46E2E]/30 flex items-center justify-center">
@@ -1377,6 +1379,8 @@ function VariantRow({
                 src={imgUrl}
                 alt={`Ảnh biến thể ${imgIdx + 1}`}
                 className="w-full h-full object-cover"
+                loading="lazy"
+                decoding="async"
               />
 
               {/* Cover badge on primary image */}

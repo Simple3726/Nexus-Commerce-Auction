@@ -79,6 +79,8 @@ export default function UserDetailDrawer({
                 src={user.avatar}
                 alt={user.name}
                 className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border border-[#E5E5E0] shadow-2xs shrink-0"
+                loading="lazy"
+                decoding="async"
               />
             ) : (
               <div

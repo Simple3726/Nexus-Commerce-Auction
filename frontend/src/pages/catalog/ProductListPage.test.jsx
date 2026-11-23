@@ -38,7 +38,18 @@ describe('ProductListPage', () => {
     });
   });
 
-  it('filters by category and updates URL slug without active chip strip', async () => {
+  it('hides FilterSidebar when browsing without a search query and shows it when searching', async () => {
+    window.history.replaceState({}, '', '/products?sort=popular');
+    render(<ProductListPage />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Sản phẩm Mua ngay|Buy Now Products/i).length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.queryByText('Bộ lọc sản phẩm')).not.toBeInTheDocument();
+  });
+
+  it('filters by category when search is active and updates URL slug without active chip strip', async () => {
+    window.history.replaceState({}, '', '/products?q=đồng hồ');
     render(<ProductListPage />);
 
     await waitFor(() => {
@@ -48,7 +59,7 @@ describe('ProductListPage', () => {
     });
 
     // Click "Đồng hồ cao cấp & Chế tác" category button
-    const categoryBtn = screen.getByRole('button', { name: /Đồng hồ cao cấp & Chế tác|Haute Horology/i });
+    const categoryBtn = await screen.findByRole('button', { name: /Đồng hồ cao cấp & Chế tác|Haute Horology/i });
     fireEvent.click(categoryBtn);
 
     await waitFor(() => {
@@ -142,8 +153,10 @@ describe('ProductListPage', () => {
     expect(paginationNav).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Xem thêm/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Mỗi trang:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Hiển thị/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Xem dạng lưới')).not.toBeInTheDocument();
 
-    // Verify page 1 range and go to page 2
+    // Go to page 2
     expect(screen.getByRole('button', { name: 'Trang 2' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }));
 
@@ -153,7 +166,6 @@ describe('ProductListPage', () => {
       );
       expect(window.location.search).toContain('page=2');
       expect(screen.getByText('P2 Sản phẩm #13')).toBeInTheDocument();
-      expect(screen.getByText('13–15')).toBeInTheDocument();
     });
 
     // Return to page 1 via "Trang trước"
@@ -219,7 +231,7 @@ describe('ProductListPage', () => {
     window.history.pushState(
       {},
       '',
-      '/products?category=70000001-5060-4e71-bfec-7754443e0001&categoryName=B%C3%A0n%20ph%C3%ADm%20c%C6%A1%20%26%20Ph%E1%BB%A5%20ki%E1%BB%87n%20Store'
+      '/products?q=b%C3%A0n+ph%C3%ADm&category=70000001-5060-4e71-bfec-7754443e0001&categoryName=B%C3%A0n%20ph%C3%ADm%20c%C6%A1%20%26%20Ph%E1%BB%A5%20ki%E1%BB%87n%20Store'
     );
 
     render(<ProductListPage />);
@@ -229,6 +241,89 @@ describe('ProductListPage', () => {
       const keyboardBtn = screen.getByRole('button', { name: /Bàn phím cơ/i });
       expect(keyboardBtn.className).toMatch(/bg-|text-primary|font-bold|font-semibold/);
     });
+  });
+
+  it('shows level-2 and level-3 subcategories of the searched product root category in FilterSidebar', async () => {
+    window.history.replaceState({}, '', '/products?q=Keychron');
+    vi.spyOn(catalogApi, 'searchProducts').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'prod-kb-1',
+            name: 'Bàn phím cơ Keychron Q1 Pro',
+            display_price: 4850000,
+            category: { id: 'cat_01', name: 'Đồng hồ cao cấp & Chế tác' },
+          },
+        ],
+        total: 1,
+        totalPages: 1,
+      },
+    });
+    vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockResolvedValue([
+      {
+        id: 'lvl2-mech',
+        name: 'Bàn phím cơ Custom',
+        children: [
+          { id: 'lvl3-75', name: 'Layout 75%' },
+          { id: 'lvl3-tkl', name: 'Layout TKL' },
+        ],
+      },
+    ]);
+
+    render(<ProductListPage />);
+
+    expect(await screen.findByText('Bàn phím cơ Custom')).toBeInTheDocument();
+    const lvl3Btn = await screen.findByRole('button', { name: 'Layout 75%' });
+    fireEvent.click(lvl3Btn);
+
+    await waitFor(() => {
+      expect(window.location.search).toContain('category=lvl3-75');
+    });
+
+    // Clicking the selected category again deselects it
+    fireEvent.click(lvl3Btn);
+    await waitFor(() => {
+      expect(window.location.search).not.toContain('category=lvl3-75');
+    });
+
+    // Clicking Condition & Rating radio options selects then second click deselects back to default
+    const newCondRadio = screen.getByRole('radio', { name: /Mới 100%/i });
+    const allCondRadio = screen.getByRole('radio', { name: /Tất cả tình trạng/i });
+    fireEvent.click(newCondRadio);
+    expect(newCondRadio).toBeChecked();
+    fireEvent.click(newCondRadio);
+    expect(allCondRadio).toBeChecked();
+
+    const rating4Radio = screen.getByRole('radio', { name: /Từ 4 sao trở lên/i });
+    const allRatingRadio = screen.getByRole('radio', { name: /Tất cả đánh giá/i });
+    fireEvent.click(rating4Radio);
+    expect(rating4Radio).toBeChecked();
+    fireEvent.click(rating4Radio);
+    expect(allRatingRadio).toBeChecked();
+
+    // "Xóa tất cả" resets price, condition, and rating without clearing current search or category
+    fireEvent.click(lvl3Btn);
+    await waitFor(() => {
+      expect(window.location.search).toContain('category=lvl3-75');
+    });
+    fireEvent.click(newCondRadio);
+    fireEvent.click(rating4Radio);
+    expect(newCondRadio).toBeChecked();
+    expect(rating4Radio).toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: /Xóa tất cả/i }));
+    expect(allCondRadio).toBeChecked();
+    expect(allRatingRadio).toBeChecked();
+    expect(window.location.search).toContain('q=Keychron');
+    expect(window.location.search).toContain('category=lvl3-75');
+
+    // Mobile filter toggle button opens and closes mobile filter drawer
+    const mobileFilterBtn = screen.getByRole('button', { name: /Mở bộ lọc sản phẩm/i });
+    fireEvent.click(mobileFilterBtn);
+    expect(screen.getByRole('dialog', { name: /Bộ lọc sản phẩm trên di động/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Đóng bộ lọc/i }));
+    expect(screen.queryByRole('dialog', { name: /Bộ lọc sản phẩm trên di động/i })).not.toBeInTheDocument();
   });
 
   it('sorts products by highest sold count and highest star rating when opened via ?sort=popular', async () => {

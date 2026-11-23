@@ -35,7 +35,7 @@ export default function AuditToolbar({
   return (
     <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#efeeea] shadow-xs">
       <div className="flex flex-1 flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[260px] max-w-md">
+        <div className="relative flex-1 w-full sm:min-w-[260px] max-w-md">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#5f5e5e] text-[18px]">
             search
           </span>

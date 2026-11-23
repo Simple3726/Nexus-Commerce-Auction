@@ -67,11 +67,13 @@ describe('ProductGallery Component', () => {
   it('handles zoom toggle correctly', () => {
     render(<ProductGallery product={mockProduct} />);
 
-    const zoomBtn = screen.getByTitle('Phóng to (+)');
-    expect(zoomBtn).toBeInTheDocument();
+    expect(screen.queryByTitle('Lưu vào danh sách theo dõi')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bảo hiểm vận chuyển 100%')).not.toBeInTheDocument();
 
-    fireEvent.click(zoomBtn);
-    expect(screen.getByTitle('Thu nhỏ / Chế độ thường')).toBeInTheDocument();
+    const heroImg = screen.getAllByAltText('Candle 1')[0];
+    fireEvent.click(heroImg.closest('div'));
+    expect(screen.getByText('200%')).toBeInTheDocument();
+    expect(screen.getByTitle('Đặt lại mức thu phóng')).toBeInTheDocument();
   });
 
   it('does not render "Còn hàng" badge when in stock and shows circular gray "Hết hàng" watermark when out of stock', () => {

@@ -234,6 +234,8 @@ export default function DisputeTable({
                           src={dispute.item.image}
                           alt={dispute.item.title}
                           className="w-12 h-12 rounded object-cover border border-[#E5E5E0] shrink-0"
+                          loading="lazy"
+                          decoding="async"
                         />
                       ) : (
                         <div className="w-12 h-12 rounded bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center text-[#434343] shrink-0">

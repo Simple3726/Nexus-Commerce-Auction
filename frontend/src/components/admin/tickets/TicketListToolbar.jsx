@@ -19,7 +19,7 @@ export default function TicketListToolbar({
   return (
     <div className="bg-white p-3 rounded-xl shadow-xs border border-[#E5E5E0] flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
       {/* Search Input */}
-      <div className="relative flex-1 min-w-[300px]">
+      <div className="relative flex-1 w-full sm:min-w-[300px]">
         <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#434343] text-[20px]">
           search
         </span>

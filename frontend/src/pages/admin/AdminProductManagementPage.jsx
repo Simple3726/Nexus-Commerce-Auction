@@ -755,7 +755,7 @@ export default function AdminProductManagementPage() {
             aria-label="Tìm kiếm và bộ lọc sản phẩm"
             className="bg-white rounded-2xl p-3 border border-[#E5E5E0] flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 shadow-xs"
           >
-            <div className="relative flex-1 min-w-[260px]">
+            <div className="relative flex-1 w-full sm:min-w-[260px]">
               <label htmlFor="product-search-input" className="sr-only">
                 Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng
               </label>

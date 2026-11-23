@@ -35,7 +35,7 @@ export default function OrderToolbar({
     <div className="bg-white p-4 rounded-2xl border border-[#efeeea] shadow-xs flex flex-col gap-3">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Search Input */}
-        <div className="relative flex-1 min-w-[280px]">
+        <div className="relative flex-1 w-full sm:min-w-[280px]">
           <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] text-[#574239]">
             search
           </span>

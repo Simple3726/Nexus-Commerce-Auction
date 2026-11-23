@@ -7,7 +7,7 @@ export const CatalogFooter = () => {
   };
 
   return (
-    <footer className="w-full bg-white border-t border-[#EAEAEA] px-4 sm:px-6 lg:px-8 pt-12 pb-10 mt-16">
+    <footer className="hidden sm:block w-full bg-white border-t border-[#EAEAEA] px-4 sm:px-6 lg:px-8 pt-12 pb-10 mt-16">
       <div className="max-w-[1360px] mx-auto space-y-10">
         {/* Platform Trust Guarantees Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-5 rounded-2xl bg-[#FAF9F5] border border-[#EAEAEA]">

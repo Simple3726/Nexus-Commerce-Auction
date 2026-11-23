@@ -99,6 +99,9 @@ export const CatalogHeader = ({
   const [syncedUser, setSyncedUser] = useState(() => getStoredUser(user));
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileCategoryExpanded, setIsMobileCategoryExpanded] = useState(false);
+  const [mobileExpandedLevel1Id, setMobileExpandedLevel1Id] = useState(null);
   const [activeCategoryId, setActiveCategoryId] = useState(
     () => initialCatalogState.megaMenuActiveCategoryId || null
   );
@@ -129,9 +132,11 @@ export const CatalogHeader = ({
   const categoryMenuRef = useRef(null);
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
+  const mobileSearchContainerRef = useRef(null);
   const hasFetchedProfileRef = useRef(false);
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [isMobileSearchFocused, setIsMobileSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches());
   const [recentViews, setRecentViews] = useState(() => getRecentViews());
   const [autocompleteData, setAutocompleteData] = useState({ keywords: [], products: [] });
@@ -160,6 +165,9 @@ export const CatalogHeader = ({
     const handleClickOutside = (e) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
         setIsSearchFocused(false);
+      }
+      if (mobileSearchContainerRef.current && !mobileSearchContainerRef.current.contains(e.target)) {
+        setIsMobileSearchFocused(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -201,6 +209,8 @@ export const CatalogHeader = ({
   const executeSearch = (targetQuery) => {
     const query = (targetQuery ?? localSearch ?? '').trim();
     setIsSearchFocused(false);
+    setIsMobileSearchFocused(false);
+    setIsMobileMenuOpen(false);
     if (onSearchSubmit) {
       onSearchSubmit(query);
     } else if (onSearchChange) {
@@ -418,6 +428,7 @@ export const CatalogHeader = ({
   const navigateToCategory = (categoryId) => {
     const path = `/products?category=${encodeURIComponent(categoryId)}`;
     setIsCategoryMenuOpen(false);
+    setIsMobileMenuOpen(false);
     if (window.nexusNavigate) {
       window.nexusNavigate(path);
     } else {
@@ -740,11 +751,239 @@ export const CatalogHeader = ({
     }
   };
 
+  const renderSearchDropdown = ({ isMobile = false } = {}) => (
+    <div
+      data-testid={isMobile ? 'mobile-search-autocomplete-dropdown' : 'search-autocomplete-dropdown'}
+      className={
+        isMobile
+          ? 'mt-2 bg-surface border border-surface-container-high rounded-2xl shadow-lg overflow-hidden text-left animate-in fade-in duration-150'
+          : 'absolute top-full left-0 right-0 mt-2 bg-surface border border-surface-container-high rounded-2xl shadow-xl z-50 overflow-hidden text-left animate-in fade-in zoom-in-95 duration-150'
+      }
+    >
+      {!localSearch.trim() ? (
+        <div className="p-4 space-y-4 max-h-[420px] sm:max-h-[480px] overflow-y-auto">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[15px]">history</span>
+                Từ khóa vừa tìm
+              </span>
+              {recentSearches.length > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    clearRecentSearches();
+                    setRecentSearches([]);
+                  }}
+                  className="text-[11px] text-secondary hover:text-rose-600 transition-colors cursor-pointer"
+                >
+                  Xóa tất cả
+                </button>
+              )}
+            </div>
+            {recentSearches.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {recentSearches.map((keyword, idx) => (
+                  <button
+                    key={`${keyword}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setLocalSearch(keyword);
+                      executeSearch(keyword);
+                    }}
+                    className="inline-flex items-center px-3 py-1 bg-surface-container-low hover:bg-surface-container-high text-on-surface rounded-full text-xs font-medium border border-line/60 cursor-pointer transition-colors"
+                  >
+                    <span>{keyword}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-secondary italic">Chưa có lịch sử tìm kiếm</p>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-line/60">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[15px]">visibility</span>
+                Sản phẩm vừa xem
+              </span>
+              {recentViews.length > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    clearRecentViews();
+                    setRecentViews([]);
+                  }}
+                  className="text-[11px] text-secondary hover:text-rose-600 transition-colors cursor-pointer"
+                >
+                  Xóa lịch sử
+                </button>
+              )}
+            </div>
+            {recentViews.length > 0 ? (
+              <div className="grid grid-cols-1 gap-1.5">
+                {recentViews.slice(0, 4).map((prod) => (
+                  <div
+                    key={prod.id}
+                    onClick={() => {
+                      setIsSearchFocused(false);
+                      setIsMobileSearchFocused(false);
+                      setIsMobileMenuOpen(false);
+                      const targetUrl = toProductPath(prod.name, prod.id);
+                      if (window.nexusNavigate) window.nexusNavigate(targetUrl);
+                      else {
+                        window.history.pushState({}, '', targetUrl);
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      }
+                    }}
+                    className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-surface-container-low cursor-pointer transition-colors group"
+                  >
+                    <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
+                      {prod.thumbnail ? (
+                        <img
+                          src={prod.thumbnail}
+                          alt={prod.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-secondary">
+                          <span className="material-symbols-outlined text-[16px]">image</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
+                        {prod.name}
+                      </h4>
+                      <p className="text-xs font-bold text-primary tabular-nums">
+                        {formatVND(prod.displayPrice)}
+                      </p>
+                    </div>
+                    {prod.isAuction && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
+                        Đấu giá
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-secondary italic">Chưa xem sản phẩm nào gần đây</p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="p-3 max-h-[420px] sm:max-h-[480px] overflow-y-auto space-y-3">
+          {autocompleteData.keywords.length > 0 && (
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-secondary px-2 mb-1 block">
+                Gợi ý từ khóa
+              </span>
+              <div className="space-y-0.5">
+                {autocompleteData.keywords.map((kw, idx) => (
+                  <div
+                    key={`${kw}-${idx}`}
+                    onClick={() => {
+                      setLocalSearch(kw);
+                      executeSearch(kw);
+                    }}
+                    className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-surface-container-low text-xs text-on-surface font-medium cursor-pointer transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-secondary">search</span>
+                    <span className="truncate">{kw}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {autocompleteData.products.length > 0 && (
+            <div className="pt-2 border-t border-line/60">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-secondary px-2 mb-1.5 block">
+                Sản phẩm tiêu biểu
+              </span>
+              <div className="space-y-1.5">
+                {autocompleteData.products.map((p) => (
+                  <div
+                    key={p.id}
+                    onClick={() => {
+                      setIsSearchFocused(false);
+                      setIsMobileSearchFocused(false);
+                      setIsMobileMenuOpen(false);
+                      const targetUrl = toProductPath(p.name, p.id);
+                      if (window.nexusNavigate) window.nexusNavigate(targetUrl);
+                      else {
+                        window.history.pushState({}, '', targetUrl);
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      }
+                    }}
+                    className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-surface-container-low cursor-pointer transition-colors group"
+                  >
+                    <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
+                      {p.thumbnail ? (
+                        <img
+                          src={p.thumbnail}
+                          alt={p.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-secondary">
+                          <span className="material-symbols-outlined text-[16px]">image</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
+                        {p.name}
+                      </h4>
+                      <p className="text-xs font-bold text-primary tabular-nums">
+                        {formatVND(p.displayPrice)}
+                      </p>
+                    </div>
+                    {p.isAuction && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
+                        Đấu giá
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {autocompleteData.keywords.length === 0 && autocompleteData.products.length === 0 && (
+            <div className="py-6 text-center text-secondary text-xs">
+              {isAutocompleteLoading ? 'Đang tìm kiếm gợi ý...' : 'Không có gợi ý phù hợp'}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <header className="top-0 sticky z-50 bg-surface-container-lowest border-b border-surface-container-high shadow-xs">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-20 w-full gap-6 lg:gap-8">
+      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16 sm:h-20 w-full gap-3 sm:gap-6 lg:gap-8">
         {/* Brand Logo & Global Search */}
-        <div className="flex items-center gap-6 lg:gap-8 flex-1">
+        <div className="flex items-center gap-2 sm:gap-6 lg:gap-8 flex-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            aria-label={isMobileMenuOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+            aria-expanded={isMobileMenuOpen}
+            className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-2 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer shrink-0"
+          >
+            <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+              {isMobileMenuOpen ? 'close' : 'menu'}
+            </span>
+          </button>
           <a
             href="/"
             aria-label="NEXUS - Về trang chủ"
@@ -796,220 +1035,7 @@ export const CatalogHeader = ({
             </div>
 
             {/* Quick Search Overlay / Autocomplete Dropdown */}
-            {isSearchFocused && (
-              <div
-                data-testid="search-autocomplete-dropdown"
-                className="absolute top-full left-0 right-0 mt-2 bg-surface border border-surface-container-high rounded-2xl shadow-xl z-50 overflow-hidden text-left animate-in fade-in zoom-in-95 duration-150"
-              >
-                {!localSearch.trim() ? (
-                  /* 1. KHI CHƯA GÕ: TỪ KHÓA VỪA TÌM & SẢN PHẨM VỪA XEM */
-                  <div className="p-4 space-y-4 max-h-[480px] overflow-y-auto">
-                    {/* Từ khóa vừa tìm (Tags / Chips) */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-[15px]">history</span>
-                          Từ khóa vừa tìm
-                        </span>
-                        {recentSearches.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              clearRecentSearches();
-                              setRecentSearches([]);
-                            }}
-                            className="text-[11px] text-secondary hover:text-rose-600 transition-colors cursor-pointer"
-                          >
-                            Xóa tất cả
-                          </button>
-                        )}
-                      </div>
-                      {recentSearches.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {recentSearches.map((keyword, idx) => (
-                            <button
-                              key={`${keyword}-${idx}`}
-                              type="button"
-                              onClick={() => {
-                                setLocalSearch(keyword);
-                                executeSearch(keyword);
-                              }}
-                              className="inline-flex items-center px-3 py-1 bg-surface-container-low hover:bg-surface-container-high text-on-surface rounded-full text-xs font-medium border border-line/60 cursor-pointer transition-colors"
-                            >
-                              <span>{keyword}</span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-secondary italic">Chưa có lịch sử tìm kiếm</p>
-                      )}
-                    </div>
-
-                    {/* Sản phẩm vừa xem */}
-                    <div className="pt-3 border-t border-line/60">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-[15px]">visibility</span>
-                          Sản phẩm vừa xem
-                        </span>
-                        {recentViews.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              clearRecentViews();
-                              setRecentViews([]);
-                            }}
-                            className="text-[11px] text-secondary hover:text-rose-600 transition-colors cursor-pointer"
-                          >
-                            Xóa lịch sử
-                          </button>
-                        )}
-                      </div>
-                      {recentViews.length > 0 ? (
-                        <div className="grid grid-cols-1 gap-1.5">
-                          {recentViews.slice(0, 4).map((prod) => (
-                            <div
-                              key={prod.id}
-                              onClick={() => {
-                                setIsSearchFocused(false);
-                                const targetUrl = toProductPath(prod.name, prod.id);
-                                if (window.nexusNavigate) window.nexusNavigate(targetUrl);
-                                else {
-                                  window.history.pushState({}, '', targetUrl);
-                                  window.dispatchEvent(new PopStateEvent('popstate'));
-                                }
-                              }}
-                              className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-surface-container-low cursor-pointer transition-colors group"
-                            >
-                              <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
-                                {prod.thumbnail ? (
-                                  <img
-                                    src={prod.thumbnail}
-                                    alt={prod.name}
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-secondary">
-                                    <span className="material-symbols-outlined text-[16px]">image</span>
-                                  </div>
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <h4 className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
-                                  {prod.name}
-                                </h4>
-                                <p className="text-xs font-bold text-primary tabular-nums">
-                                  {formatVND(prod.displayPrice)}
-                                </p>
-                              </div>
-                              {prod.isAuction && (
-                                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
-                                  Đấu giá
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-secondary italic">Chưa xem sản phẩm nào gần đây</p>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  /* 2. KHI ĐANG GÕ: AUTOCOMPLETE TỨC THÌ (5 TỪ KHÓA + 3-5 SẢN PHẨM TIÊU BIỂU) */
-                  <div className="p-3 max-h-[480px] overflow-y-auto space-y-3">
-                    {/* Từ khóa gợi ý */}
-                    {autocompleteData.keywords.length > 0 && (
-                      <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-secondary px-2 mb-1 block">
-                          Gợi ý từ khóa
-                        </span>
-                        <div className="space-y-0.5">
-                          {autocompleteData.keywords.map((kw, idx) => (
-                            <div
-                              key={`${kw}-${idx}`}
-                              onClick={() => {
-                                setLocalSearch(kw);
-                                executeSearch(kw);
-                              }}
-                              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-surface-container-low text-xs text-on-surface font-medium cursor-pointer transition-colors"
-                            >
-                              <span className="material-symbols-outlined text-[16px] text-secondary">search</span>
-                              <span className="truncate">{kw}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Sản phẩm tiêu biểu */}
-                    {autocompleteData.products.length > 0 && (
-                      <div className="pt-2 border-t border-line/60">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-secondary px-2 mb-1.5 block">
-                          Sản phẩm tiêu biểu
-                        </span>
-                        <div className="space-y-1.5">
-                          {autocompleteData.products.map((p) => (
-                            <div
-                              key={p.id}
-                              onClick={() => {
-                                setIsSearchFocused(false);
-                                const targetUrl = toProductPath(p.name, p.id);
-                                if (window.nexusNavigate) window.nexusNavigate(targetUrl);
-                                else {
-                                  window.history.pushState({}, '', targetUrl);
-                                  window.dispatchEvent(new PopStateEvent('popstate'));
-                                }
-                              }}
-                              className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-surface-container-low cursor-pointer transition-colors group"
-                            >
-                              <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-container shrink-0 border border-line/60">
-                                {p.thumbnail ? (
-                                  <img
-                                    src={p.thumbnail}
-                                    alt={p.name}
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-secondary">
-                                    <span className="material-symbols-outlined text-[16px]">image</span>
-                                  </div>
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <h4 className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
-                                  {p.name}
-                                </h4>
-                                <p className="text-xs font-bold text-primary tabular-nums">
-                                  {formatVND(p.displayPrice)}
-                                </p>
-                              </div>
-                              {p.isAuction && (
-                                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
-                                  Đấu giá
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {autocompleteData.keywords.length === 0 && autocompleteData.products.length === 0 && (
-                      <div className="py-6 text-center text-secondary text-xs">
-                        {isAutocompleteLoading ? 'Đang tìm kiếm gợi ý...' : 'Không có gợi ý phù hợp'}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {isSearchFocused && renderSearchDropdown()}
           </form>
         </div>
 
@@ -1131,28 +1157,14 @@ export const CatalogHeader = ({
                   const isTreeLoading =
                     Boolean(loadingTreeParents[activeLevel1.id]) && !level2List;
                   const treeError = treeErrorByParent[activeLevel1.id];
-                  const primaryPath = `/products?category=${encodeURIComponent(activeLevel1.id)}`;
 
                   return (
                     <div className="flex-1 p-6 sm:p-7 bg-white flex flex-col max-h-[460px] overflow-y-auto">
-                      {/* Top Bar with Active Level-1 Name and 'Xem tất cả >' */}
+                      {/* Top Bar with Active Level-1 Name */}
                       <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#f0eee9]">
                         <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a] break-words">
                           {activeLevel1.name}
                         </h3>
-                        <a
-                          href={primaryPath}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            navigateToCategory(activeLevel1.id);
-                          }}
-                          className="text-sm font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 shrink-0 whitespace-nowrap mt-1 transition-colors cursor-pointer group"
-                        >
-                          <span>Xem tất cả</span>
-                          <span className="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-0.5">
-                            chevron_right
-                          </span>
-                        </a>
                       </div>
 
                       {isTreeLoading ? (
@@ -1317,7 +1329,9 @@ export const CatalogHeader = ({
                 title="Menu tài khoản"
               >
                 <img
-                  src={headerAvatar}
+                  loading="lazy"
+decoding="async"
+src={headerAvatar}
                   alt={headerDisplayName}
                   className="w-7 h-7 rounded-full object-cover border border-slate-200 ring-1 ring-primary/20 group-hover:ring-primary transition-all duration-150"
                   onError={(e) => {
@@ -1485,6 +1499,258 @@ export const CatalogHeader = ({
           )}
         </div>
       </div>
+
+      {/* Mobile Navigation Drawer (< lg) */}
+      {isMobileMenuOpen && (
+        <div className="lg:hidden bg-surface-container-lowest border-t border-surface-container-high shadow-lg max-h-[calc(100vh-64px)] overflow-y-auto">
+          <div className="px-4 py-3 space-y-3">
+            <div ref={mobileSearchContainerRef} className="sm:hidden">
+              <form
+                onSubmit={(e) => {
+                  setIsMobileSearchFocused(false);
+                  setIsMobileMenuOpen(false);
+                  handleSearchSubmit(e);
+                }}
+                className="relative flex items-center bg-surface-container-low border border-surface-container-high rounded-full focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all duration-150"
+                role="search"
+              >
+                <input
+                  type="text"
+                  value={localSearch}
+                  onChange={handleSearchChange}
+                  onFocus={() => setIsMobileSearchFocused(true)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Tìm sản phẩm, phiên đấu giá..."
+                  className="w-full bg-transparent py-2.5 pl-4 pr-11 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  aria-label="Tìm kiếm trên di động"
+                  className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center text-secondary hover:text-primary cursor-pointer"
+                >
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">search</span>
+                </button>
+              </form>
+
+              {isMobileSearchFocused && renderSearchDropdown({ isMobile: true })}
+            </div>
+
+            <nav aria-label="Điều hướng di động" className="space-y-1">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setIsMobileMenuOpen(false);
+                  if (window.nexusNavigate) {
+                    window.nexusNavigate('/');
+                  } else {
+                    window.history.pushState({}, '', '/');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }
+                }}
+                className="flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors"
+              >
+                <span className="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">
+                  home
+                </span>
+                <span>Trang Chủ</span>
+              </a>
+
+              {/* Expandable Category Tree Accordion */}
+              <div>
+                <button
+                  type="button"
+                  aria-expanded={isMobileCategoryExpanded}
+                  onClick={() => {
+                    const nextOpen = !isMobileCategoryExpanded;
+                    setIsMobileCategoryExpanded(nextOpen);
+                    if (nextOpen && !hasLoadedRoots) {
+                      loadRootCategories();
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between gap-3 px-3 min-h-[44px] rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                    isMobileCategoryExpanded
+                      ? 'bg-[#FFF5EE] text-[#E46E2E]'
+                      : 'text-on-surface hover:bg-surface-container-low'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <span
+                      className={`material-symbols-outlined text-[20px] ${
+                        isMobileCategoryExpanded ? 'text-[#E46E2E]' : 'text-secondary'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      category
+                    </span>
+                    <span>Danh Mục Sản Phẩm</span>
+                  </span>
+                  <span
+                    className={`material-symbols-outlined text-[18px] transition-transform duration-150 ${
+                      isMobileCategoryExpanded ? 'rotate-180 text-[#E46E2E]' : 'text-secondary'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    expand_more
+                  </span>
+                </button>
+
+                {isMobileCategoryExpanded && (
+                  <div
+                    data-testid="mobile-category-accordion"
+                    className="mt-1 ml-4 pl-3 border-l border-surface-container-high space-y-1 py-1"
+                  >
+                    {isRootCategoriesLoading && rootCategories.length === 0 ? (
+                      <div className="space-y-1.5 py-1" aria-label="Đang tải ngành hàng">
+                        {[1, 2, 3, 4].map((idx) => (
+                          <div key={idx} className="h-8 rounded-lg bg-[#ECEAE4] animate-pulse" />
+                        ))}
+                      </div>
+                    ) : rootCategoriesError && rootCategories.length === 0 ? (
+                      <div className="py-2 text-xs text-rose-600 flex flex-col gap-1.5">
+                        <span>{rootCategoriesError}</span>
+                        <button
+                          type="button"
+                          onClick={() => loadRootCategories(true)}
+                          className="self-start px-2.5 py-1 rounded-lg bg-white border border-[#E5E5E0] text-[#1b1c1a] font-semibold cursor-pointer"
+                        >
+                          Thử lại
+                        </button>
+                      </div>
+                    ) : rootCategories.length === 0 ? (
+                      <div className="py-2 text-xs text-[#888880]">Chưa có ngành hàng nào.</div>
+                    ) : (
+                      rootCategories.map((cat) => {
+                        const isLvl1Open = mobileExpandedLevel1Id === cat.id;
+                        const level2List = categoryTreeByParent[cat.id];
+                        const isTreeLoading = Boolean(loadingTreeParents[cat.id]) && !level2List;
+                        const treeError = treeErrorByParent[cat.id];
+
+                        return (
+                          <div key={cat.id} className="space-y-1">
+                            <button
+                              type="button"
+                              aria-expanded={isLvl1Open}
+                              onClick={() => {
+                                const nextId = isLvl1Open ? null : cat.id;
+                                setMobileExpandedLevel1Id(nextId);
+                                if (nextId) {
+                                  loadCategoryTree(cat.id);
+                                }
+                              }}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left ${
+                                isLvl1Open
+                                  ? 'bg-[#FAF9F5] text-[#E46E2E]'
+                                  : 'text-[#434343] hover:bg-surface-container-low hover:text-[#1b1c1a]'
+                              }`}
+                            >
+                              <span className="leading-snug">{cat.name}</span>
+                              <span
+                                className={`material-symbols-outlined text-[16px] shrink-0 transition-transform duration-150 ${
+                                  isLvl1Open ? 'rotate-180 text-[#E46E2E]' : 'text-secondary'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                expand_more
+                              </span>
+                            </button>
+
+                            {isLvl1Open && (
+                              <div className="ml-2.5 pl-2.5 border-l border-[#EAE5DC] space-y-2 py-1">
+                                {isTreeLoading ? (
+                                  <div className="space-y-1 py-1">
+                                    {[1, 2, 3].map((idx) => (
+                                      <div key={idx} className="h-5 w-36 rounded bg-[#F5F4F0] animate-pulse" />
+                                    ))}
+                                  </div>
+                                ) : treeError ? (
+                                  <div className="text-xs text-rose-600 flex flex-col gap-1 py-1">
+                                    <span>{treeError}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => loadCategoryTree(cat.id, true)}
+                                      className="self-start px-2 py-1 rounded bg-[#FAF9F5] border border-[#E5E5E0] text-[11px] font-semibold text-[#1b1c1a] cursor-pointer"
+                                    >
+                                      Thử lại
+                                    </button>
+                                  </div>
+                                ) : !Array.isArray(level2List) || level2List.length === 0 ? (
+                                  <div className="text-[11px] text-[#888880] py-1">
+                                    Ngành hàng này chưa có danh mục con.
+                                  </div>
+                                ) : (
+                                  level2List.map((level2) => (
+                                    <div key={level2.id} className="space-y-1">
+                                      <a
+                                        href={`/products?category=${encodeURIComponent(level2.id)}`}
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          navigateToCategory(level2.id);
+                                        }}
+                                        className="block py-1 text-xs font-bold text-[#1b1c1a] hover:text-[#E46E2E]"
+                                      >
+                                        {level2.name}
+                                      </a>
+                                      {Array.isArray(level2.children) && level2.children.length > 0 && (
+                                        <ul className="space-y-0.5 pl-2">
+                                          {level2.children.map((level3) => (
+                                            <li key={level3.id}>
+                                              <a
+                                                href={`/products?category=${encodeURIComponent(level3.id)}`}
+                                                onClick={(e) => {
+                                                  e.preventDefault();
+                                                  navigateToCategory(level3.id);
+                                                }}
+                                                className="block py-1 text-xs text-[#57534E] hover:text-[#E46E2E]"
+                                              >
+                                                {level3.name}
+                                              </a>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {[
+                { label: 'Đấu Giá Trực Tiếp', path: '/auctions', icon: 'gavel' },
+                { label: 'Mua Ngay', path: '/products?sort=best_selling', icon: 'shopping_bag' },
+              ].map((item) => (
+                <a
+                  key={item.path}
+                  href={item.path}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setIsMobileMenuOpen(false);
+                    if (window.nexusNavigate) {
+                      window.nexusNavigate(item.path);
+                    } else {
+                      window.history.pushState({}, '', item.path);
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }
+                  }}
+                  className="flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <span>{item.label}</span>
+                </a>
+              ))}
+            </nav>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

@@ -108,6 +108,7 @@ export const ProductListPage = () => {
   // Filters state: searchTerm is draft input; submittedSearch applies only when Enter is pressed
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -222,7 +223,6 @@ export const ProductListPage = () => {
   const [reviewSummaries, setReviewSummaries] = useState(
     () => (!isTestEnv && reduxStore?.getState()?.catalog?.reviewSummariesById) || {}
   );
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortRef = useRef(null);
 
@@ -497,9 +497,6 @@ export const ProductListPage = () => {
   };
 
   const handleResetFilters = () => {
-    setSearchTerm('');
-    setSubmittedSearch('');
-    setSelectedCategory(null);
     setMinPrice('');
     setMaxPrice('');
     setAppliedPriceRange({ min: null, max: null });
@@ -507,17 +504,11 @@ export const ProductListPage = () => {
     setInStockOnly(false);
     setAuctionOnly(false);
     setRatingFilter(0);
-    setSortBy('newest');
     setPage(1);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      url.searchParams.delete('q');
-      url.searchParams.delete('category');
-      url.searchParams.delete('categoryId');
-      url.searchParams.delete('categoryName');
       url.searchParams.delete('minPrice');
       url.searchParams.delete('maxPrice');
-      url.searchParams.delete('sort');
       url.searchParams.delete('page');
       window.history.replaceState({}, '', url.toString());
     }
@@ -706,14 +697,6 @@ export const ProductListPage = () => {
     ) || 1
   );
   const safeCurrentPage = Math.min(Math.max(1, page), resolvedTotalPages);
-  const rangeStart =
-    totalProductsCount === 0 || displayedProducts.length === 0
-      ? 0
-      : (safeCurrentPage - 1) * pageSize + 1;
-  const rangeEnd =
-    displayedProducts.length === 0
-      ? 0
-      : Math.min(totalProductsCount, (safeCurrentPage - 1) * pageSize + displayedProducts.length);
 
   return (
     <div className="min-h-screen bg-background text-on-surface antialiased flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
@@ -740,52 +723,44 @@ export const ProductListPage = () => {
               <span className="text-on-surface font-semibold">Sản phẩm Mua ngay</span>
             </nav>
 
-            {/* Toolbar: Counter, View Switcher & Sort */}
-            <div className="flex items-center gap-4 flex-wrap">
-              <span className="text-xs text-secondary tabular-nums">
-                Hiển thị{' '}
-                <span className="font-semibold text-on-surface">
-                  {rangeEnd > 0 ? `${rangeStart}–${rangeEnd}` : '0'}
-                </span>{' '}
-                trên {totalProductsCount} sản phẩm
-              </span>
-
-              <div className="h-5 w-px bg-surface-container-high hidden sm:block"></div>
-
-              {/* View Switcher */}
-              <div className="flex items-center bg-surface-container-lowest border border-surface-container-high rounded-lg p-0.5">
+            {/* Toolbar: Mobile Filter + Sort */}
+            <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-4 w-full sm:w-auto">
+              {/* Mobile Filter Trigger Button (< lg) */}
+              {Boolean(submittedSearch.trim()) && (
                 <button
                   type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`p-1.5 rounded flex items-center justify-center transition-colors cursor-pointer ${
-                    viewMode === 'grid'
-                      ? 'bg-surface-container-high text-on-surface shadow-xs'
-                      : 'text-secondary hover:bg-surface-container-low'
-                  }`}
-                  title="Xem dạng lưới"
+                  onClick={() => setIsMobileFilterOpen(true)}
+                  aria-label="Mở bộ lọc sản phẩm"
+                  className="lg:hidden inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-white border border-[#E5E5E0] hover:border-[#E46E2E] text-xs font-semibold text-[#222222] shadow-2xs transition-colors cursor-pointer shrink-0"
                 >
-                  <span className="material-symbols-outlined text-[1.15rem]">grid_view</span>
+                  <span className="material-symbols-outlined text-[16px] text-[#E46E2E]" aria-hidden="true">
+                    tune
+                  </span>
+                  <span>Bộ lọc</span>
+                  {(() => {
+                    const activeCount = [
+                      Boolean(selectedCategory),
+                      Boolean(minPrice || maxPrice),
+                      conditionFilter && conditionFilter !== 'all',
+                      Number(ratingFilter || 0) > 0,
+                      Boolean(inStockOnly),
+                      Boolean(auctionOnly),
+                    ].filter(Boolean).length;
+                    return activeCount > 0 ? (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-primary text-white tabular-nums">
+                        {activeCount}
+                      </span>
+                    ) : null;
+                  })()}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  className={`p-1.5 rounded flex items-center justify-center transition-colors cursor-pointer ${
-                    viewMode === 'list'
-                      ? 'bg-surface-container-high text-on-surface shadow-xs'
-                      : 'text-secondary hover:bg-surface-container-low'
-                  }`}
-                  title="Xem dạng danh sách"
-                >
-                  <span className="material-symbols-outlined text-[1.15rem]">view_list</span>
-                </button>
-              </div>
+              )}
 
               {/* Custom Styled Sort Dropdown */}
-              <div className="relative" ref={sortRef}>
+              <div className="relative flex-1 sm:flex-none min-w-0" ref={sortRef}>
                 <button
                   type="button"
                   onClick={() => setIsSortOpen((prev) => !prev)}
-                  className={`flex items-center justify-between gap-2.5 bg-white border rounded-xl py-2 px-3.5 text-xs font-semibold text-[#222222] transition-all duration-150 cursor-pointer shadow-2xs min-w-[210px] ${
+                  className={`w-full sm:w-auto flex items-center justify-between gap-2 bg-white border rounded-xl py-2 px-3 sm:px-3.5 min-h-[38px] text-xs font-semibold text-[#222222] transition-all duration-150 cursor-pointer shadow-2xs sm:min-w-[210px] ${
                     isSortOpen
                       ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20'
                       : 'border-[#E5E5E0] hover:border-[#222222]'
@@ -871,46 +846,130 @@ export const ProductListPage = () => {
           )}
         </section>
 
-        {/* 2-Column Catalog Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Filter Sidebar */}
-          <div className="lg:col-span-3">
-            <FilterSidebar
-              categories={categories}
-              onCategoriesLoaded={setCategories}
-              selectedCategory={selectedCategory}
-              onSelectCategory={handleSelectCategory}
-              minPrice={minPrice}
-              maxPrice={maxPrice}
-              onPriceChange={handlePriceChange}
-              onApplyPrice={handleApplyPrice}
-              onSelectPricePreset={handleSelectPricePreset}
-              conditionFilter={conditionFilter}
-              onConditionChange={(val) => {
-                setConditionFilter(val);
-                setPage(1);
-              }}
-              inStockOnly={inStockOnly}
-              onToggleInStock={(val) => {
-                setInStockOnly(val);
-                setPage(1);
-              }}
-              auctionOnly={auctionOnly}
-              onToggleAuction={handleToggleAuction}
-              ratingFilter={ratingFilter}
-              onRatingChange={(val) => {
-                setRatingFilter(val);
-                setPage(1);
-              }}
-              onResetFilters={handleResetFilters}
-            />
-          </div>
+        {/* 2-Column Catalog Layout (show filter sidebar only when a search query is active) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Left Column: Filter Sidebar (Desktop >= lg) */}
+          {Boolean(submittedSearch.trim()) && (
+            <div className="hidden lg:block lg:col-span-3">
+              <FilterSidebar
+                categories={categories}
+                products={products}
+                onCategoriesLoaded={setCategories}
+                selectedCategory={selectedCategory}
+                onSelectCategory={handleSelectCategory}
+                minPrice={minPrice}
+                maxPrice={maxPrice}
+                onPriceChange={handlePriceChange}
+                onApplyPrice={handleApplyPrice}
+                onSelectPricePreset={handleSelectPricePreset}
+                conditionFilter={conditionFilter}
+                onConditionChange={(val) => {
+                  setConditionFilter(val);
+                  setPage(1);
+                }}
+                inStockOnly={inStockOnly}
+                onToggleInStock={(val) => {
+                  setInStockOnly(val);
+                  setPage(1);
+                }}
+                auctionOnly={auctionOnly}
+                onToggleAuction={handleToggleAuction}
+                ratingFilter={ratingFilter}
+                onRatingChange={(val) => {
+                  setRatingFilter(val);
+                  setPage(1);
+                }}
+                onResetFilters={handleResetFilters}
+              />
+            </div>
+          )}
+
+          {/* Mobile Filter Drawer (< lg) */}
+          {Boolean(submittedSearch.trim()) && isMobileFilterOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Bộ lọc sản phẩm trên di động"
+              className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[1px]"
+              onClick={() => setIsMobileFilterOpen(false)}
+            >
+              <div
+                className="w-full max-w-sm h-full bg-[#FAF9F5] flex flex-col shadow-2xl overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-surface-container-high shrink-0">
+                  <span className="text-sm font-bold text-on-surface flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+                      tune
+                    </span>
+                    Bộ lọc sản phẩm
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileFilterOpen(false)}
+                    aria-label="Đóng bộ lọc"
+                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] -mr-2 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container-low cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4">
+                  <FilterSidebar
+                    categories={categories}
+                    products={products}
+                    onCategoriesLoaded={setCategories}
+                    selectedCategory={selectedCategory}
+                    onSelectCategory={handleSelectCategory}
+                    minPrice={minPrice}
+                    maxPrice={maxPrice}
+                    onPriceChange={handlePriceChange}
+                    onApplyPrice={(...args) => {
+                      handleApplyPrice(...args);
+                      setIsMobileFilterOpen(false);
+                    }}
+                    onSelectPricePreset={handleSelectPricePreset}
+                    conditionFilter={conditionFilter}
+                    onConditionChange={(val) => {
+                      setConditionFilter(val);
+                      setPage(1);
+                    }}
+                    inStockOnly={inStockOnly}
+                    onToggleInStock={(val) => {
+                      setInStockOnly(val);
+                      setPage(1);
+                    }}
+                    auctionOnly={auctionOnly}
+                    onToggleAuction={handleToggleAuction}
+                    ratingFilter={ratingFilter}
+                    onRatingChange={(val) => {
+                      setRatingFilter(val);
+                      setPage(1);
+                    }}
+                    onResetFilters={handleResetFilters}
+                  />
+                </div>
+
+                <div className="p-4 bg-white border-t border-surface-container-high shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileFilterOpen(false)}
+                    className="w-full min-h-[44px] rounded-xl bg-[#E46E2E] hover:bg-[#D45E20] text-white text-sm font-semibold cursor-pointer transition-colors"
+                  >
+                    Xem {totalProductsCount} sản phẩm
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Right Main Area: Product Grid */}
-          <section className="lg:col-span-9 space-y-6">
+          <section className={`${submittedSearch.trim() ? 'lg:col-span-9' : 'lg:col-span-12'} space-y-6`}>
             {/* Loading Skeleton */}
             {loading && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
                 {[...Array(8)].map((_, idx) => (
                   <div
                     key={idx}
@@ -942,13 +1001,7 @@ export const ProductListPage = () => {
 
             {/* Product Card Grid */}
             {!loading && !error && displayedProducts.length > 0 && (
-              <div
-                className={
-                  viewMode === 'grid'
-                    ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5'
-                    : 'space-y-4'
-                }
-              >
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
                 {displayedProducts.map((item) => {
                   const stats = salesStats[String(item.id)];
                   const enrichedItem =
