@@ -258,4 +258,140 @@ describe('LiveBiddingCockpit component', () => {
     expect(screen.getByText(/Hệ thống không nhận đặt cọc trước/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Phiên chưa bắt đầu/i })).toBeDisabled();
   });
+
+  it('allows clearing and typing a custom bid digit by digit without clamping to minValidBid mid-typing', async () => {
+    const handlePlaceBid = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+        onPlaceBid={handlePlaceBid}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    expect(input).toHaveValue('50.000.000');
+
+    await user.clear(input);
+    expect(input).toHaveValue('');
+
+    await user.type(input, '5');
+    expect(input).toHaveValue('5');
+
+    await user.type(input, '5000000');
+    expect(input).toHaveValue('55.000.000');
+
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
+    expect(handlePlaceBid).toHaveBeenCalledTimes(1);
+    expect(handlePlaceBid).toHaveBeenCalledWith(55000000);
+  });
+
+  it('blocks submit and normalizes with validation notice when typed bid is below minValidBid', async () => {
+    const handlePlaceBid = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+        onPlaceBid={handlePlaceBid}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    await user.clear(input);
+    await user.type(input, '10000000{Enter}');
+
+    expect(handlePlaceBid).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/50\.000\.000/);
+
+    // On blur, value adjusts cleanly back to minValidBid
+    await user.tab();
+    expect(input).toHaveValue('50.000.000');
+  });
+
+  it('keeps step buttons and quick chips working accurately after manual input', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    await user.clear(input);
+    await user.type(input, '55000000');
+
+    await user.click(screen.getByRole('button', { name: 'Tăng giá đặt' }));
+    expect(input).toHaveValue('55.500.000');
+
+    await user.click(screen.getByRole('button', { name: 'Giảm giá đặt' }));
+    expect(input).toHaveValue('55.000.000');
+
+    await user.click(screen.getByRole('button', { name: /\+2 bước/i }));
+    expect(input).toHaveValue('50.500.000');
+  });
+
+  it('syncs minValidBid from WebSocket when idle, but preserves draft while input is focused', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    expect(input).toHaveValue('50.000.000');
+
+    // Idle sync when WebSocket raises minimumNextBid
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 50500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 51000000,
+        }}
+      />
+    );
+    expect(input).toHaveValue('51.000.000');
+
+    // Focused typing must not be overwritten by WebSocket update
+    await user.clear(input);
+    await user.type(input, '55');
+    expect(input).toHaveValue('55');
+
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 51500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 52000000,
+        }}
+      />
+    );
+    expect(input).toHaveValue('55');
+  });
 });
