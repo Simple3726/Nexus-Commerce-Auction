@@ -591,7 +591,9 @@ export const ProductDetailPage = ({ productId }) => {
         setPreloadedSimilar(currentCachedExtras.similar || []);
         setPreloadedCompatible(currentCachedExtras.compatible || []);
         setPreloadedRelated(currentCachedExtras.related || []);
-        setPreloadedReviews(currentCachedExtras.reviews || []);
+        setPreloadedReviews(
+          Array.isArray(currentCachedExtras.reviews) ? currentCachedExtras.reviews : undefined
+        );
         setPreloadedReviewSummary(currentCachedExtras.reviewSummary || null);
         setLoading(false);
         return;

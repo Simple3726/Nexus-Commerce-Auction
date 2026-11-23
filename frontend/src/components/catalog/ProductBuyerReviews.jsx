@@ -12,32 +12,41 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
   const [selectedFilter, setSelectedFilter] = useState('ALL'); // 'ALL' | 5 | 4 | 3 | 2 | 1 | 'WITH_COMMENT' | 'WITH_MEDIA'
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedMedia, setSelectedMedia] = useState(null);
-  const hasPreloaded = preloadedReviews !== undefined || preloadedSummary !== undefined;
+  const hasPreloadedReviews = Array.isArray(preloadedReviews);
+  const hasPreloadedSummary = preloadedSummary !== undefined;
   const [fetchedReviews, setFetchedReviews] = useState([]);
   const [fetchedSummary, setFetchedSummary] = useState(null);
 
   const apiReviews = useMemo(
-    () => (Array.isArray(preloadedReviews) ? preloadedReviews : fetchedReviews),
-    [preloadedReviews, fetchedReviews]
+    () => (hasPreloadedReviews ? preloadedReviews : fetchedReviews),
+    [hasPreloadedReviews, preloadedReviews, fetchedReviews]
   );
-  const apiSummary = preloadedSummary !== undefined ? preloadedSummary : fetchedSummary;
+  const apiSummary = hasPreloadedSummary ? preloadedSummary : fetchedSummary;
 
   const PAGE_SIZE = 5;
 
   useEffect(() => {
     let isCancelled = false;
-    if (hasPreloaded || !product?.id || !isUuid(String(product.id))) return;
+    if ((hasPreloadedReviews && hasPreloadedSummary) || !product?.id || !isUuid(String(product.id))) return;
     if (isTestEnv && (typeof window === 'undefined' || !window.__TEST_ENABLE_REVIEWS_EFFECT__)) return;
 
     const loadReviews = async () => {
       try {
         const [reviewsRes, summaryRes] = await Promise.all([
-          getProductReviews(product.id, { page: 1, limit: 50 }),
-          getProductReviewSummary(product.id),
+          hasPreloadedReviews
+            ? Promise.resolve(null)
+            : getProductReviews(product.id, { page: 1, limit: 50 }),
+          hasPreloadedSummary
+            ? Promise.resolve(null)
+            : getProductReviewSummary(product.id),
         ]);
         if (!isCancelled) {
-          setFetchedReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : []);
-          if (summaryRes) setFetchedSummary(summaryRes);
+          if (!hasPreloadedReviews) {
+            setFetchedReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : []);
+          }
+          if (!hasPreloadedSummary && summaryRes) {
+            setFetchedSummary(summaryRes);
+          }
         }
       } catch {
         // ignore and keep fallback
@@ -48,7 +57,7 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
     return () => {
       isCancelled = true;
     };
-  }, [hasPreloaded, product?.id]);
+  }, [hasPreloadedReviews, hasPreloadedSummary, product?.id]);
 
   const rawReviews = useMemo(() => {
     let list = [...apiReviews];

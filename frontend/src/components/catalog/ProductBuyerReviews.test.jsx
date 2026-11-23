@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProductBuyerReviews } from './ProductBuyerReviews';
+import * as reviewsApi from '../../api/reviews';
 
 const testReviews = [
   {
@@ -177,5 +178,48 @@ describe('ProductBuyerReviews Component', () => {
     render(<ProductBuyerReviews product={{ id: 'empty-prod', rating: 0 }} />);
 
     expect(screen.getByText('Chưa có đánh giá nào cho sản phẩm này.')).toBeInTheDocument();
+  });
+
+  it('fetches reviews when preloadedSummary is provided without preloadedReviews', async () => {
+    window.__TEST_ENABLE_REVIEWS_EFFECT__ = true;
+    const getReviewsSpy = vi.spyOn(reviewsApi, 'getProductReviews').mockResolvedValue({
+      items: [
+        {
+          id: 'rev-fetched-1',
+          author: 'Seller Demo',
+          rating: 5,
+          date: '8/11/2026',
+          variant: 'Tiêu chuẩn',
+          comment: 'Sản phẩm chính hãng, đóng gói cẩn thận!',
+          media: [],
+        },
+      ],
+      pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+    });
+    const getSummarySpy = vi.spyOn(reviewsApi, 'getProductReviewSummary').mockResolvedValue(null);
+
+    try {
+      render(
+        <ProductBuyerReviews
+          product={{ id: '11111111-1111-4111-8111-111111111111', name: 'Galaxy S24 Ultra' }}
+          preloadedSummary={{ totalReviews: 4, averageRating: 4.8 }}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Seller Demo')).toBeInTheDocument();
+      });
+      expect(getReviewsSpy).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', {
+        page: 1,
+        limit: 50,
+      });
+      expect(getSummarySpy).not.toHaveBeenCalled();
+      expect(screen.getByText('4.8')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /5 sao \(1\)/i })).toBeInTheDocument();
+    } finally {
+      delete window.__TEST_ENABLE_REVIEWS_EFFECT__;
+      getReviewsSpy.mockRestore();
+      getSummarySpy.mockRestore();
+    }
   });
 });
