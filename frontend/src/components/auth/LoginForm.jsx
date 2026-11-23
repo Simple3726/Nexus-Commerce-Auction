@@ -22,18 +22,24 @@ function LoginForm({
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
   const emailRef = useRef(null)
+  const submitLockRef = useRef(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (isSubmitting) return
-    const trimmedIdentifier = email.trim()
-    const trimmedPassword = password.trim()
-    onSubmit({
-      identifier: trimmedIdentifier,
-      email: trimmedIdentifier,
-      password: trimmedPassword,
-      remember,
-    })
+    if (isSubmitting || submitLockRef.current) return
+    submitLockRef.current = true
+    try {
+      const trimmedIdentifier = email.trim()
+      const trimmedPassword = password.trim()
+      await onSubmit({
+        identifier: trimmedIdentifier,
+        email: trimmedIdentifier,
+        password: trimmedPassword,
+        remember,
+      })
+    } finally {
+      submitLockRef.current = false
+    }
   }
 
   const clearEmail = () => {

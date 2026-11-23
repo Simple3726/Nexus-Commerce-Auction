@@ -6,7 +6,7 @@ import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
-import { PaginationBar } from '../../components/ui';
+import { PaginationBar, ProductCardSkeleton, EmptyState } from '../../components/ui';
 import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/filterConstants';
 import { saveRecentSearch } from '../../utils/recentSearchHistory';
 import { formatPriceInput, parseVNDAmount } from '../../utils/currency';
@@ -968,21 +968,7 @@ export const ProductListPage = () => {
           {/* Right Main Area: Product Grid */}
           <section className={`${submittedSearch.trim() ? 'lg:col-span-9' : 'lg:col-span-12'} space-y-6`}>
             {/* Loading Skeleton */}
-            {loading && (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
-                {[...Array(8)].map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-surface-container-lowest border border-surface-container-high rounded-xl overflow-hidden p-4 space-y-4 animate-pulse h-96"
-                  >
-                    <div className="bg-surface-container-low aspect-square rounded-lg w-full" />
-                    <div className="h-4 bg-surface-container-low rounded w-1/3" />
-                    <div className="h-5 bg-surface-container-low rounded w-3/4" />
-                    <div className="h-8 bg-surface-container-low rounded w-full mt-4" />
-                  </div>
-                ))}
-              </div>
-            )}
+            {loading && <ProductCardSkeleton count={8} />}
 
             {/* Error Message */}
             {error && (
@@ -1015,24 +1001,13 @@ export const ProductListPage = () => {
 
             {/* Empty State */}
             {!loading && !error && displayedProducts.length === 0 && (
-              <div className="text-center py-20 bg-surface-container-lowest border border-surface-container-high rounded-xl space-y-3">
-                <span className="material-symbols-outlined text-4xl text-secondary">
-                  inventory_2
-                </span>
-                <h3 className="text-base font-semibold text-on-surface">
-                  Không tìm thấy sản phẩm phù hợp
-                </h3>
-                <p className="text-xs text-secondary max-w-sm mx-auto">
-                  Vui lòng thử tìm kiếm với từ khóa khác hoặc xóa bớt bộ lọc để khám phá thêm sản phẩm.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="mt-2 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-container transition-colors cursor-pointer"
-                >
-                  Đặt lại bộ lọc
-                </button>
-              </div>
+              <EmptyState
+                icon="inventory_2"
+                title="Không tìm thấy sản phẩm phù hợp"
+                description="Vui lòng thử tìm kiếm với từ khóa khác hoặc xóa bớt bộ lọc để khám phá thêm sản phẩm."
+                actionLabel="Đặt lại bộ lọc"
+                onAction={handleResetFilters}
+              />
             )}
 
             {/* Unified Shadcn PaginationBar across all products, categories, and searches */}

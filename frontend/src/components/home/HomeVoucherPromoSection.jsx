@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { getAvailablePromotions } from '../../api/commerce';
 import { getSavedVoucherCodes, saveVoucherCode } from '../../utils/vouchers';
 import { formatVND } from '../../utils/currency';
+import { isTestEnvironment } from '../../store';
+import { Skeleton } from '../ui/skeleton';
 
 const PLATFORM_VOUCHERS = [
   {
@@ -82,6 +84,7 @@ function mapPromotionToTicket(promo, index) {
 export const HomeVoucherPromoSection = () => {
   const [vouchers, setVouchers] = useState(PLATFORM_VOUCHERS);
   const [savedCodes, setSavedCodes] = useState(() => getSavedVoucherCodes());
+  const [isLoading, setIsLoading] = useState(() => !isTestEnvironment());
 
   useEffect(() => {
     let isCancelled = false;
@@ -101,6 +104,9 @@ export const HomeVoucherPromoSection = () => {
       })
       .catch(() => {
         // Giữ nguyên bộ voucher nền tảng khi offline hoặc dịch vụ khuyến mãi chưa sẵn sàng
+      })
+      .finally(() => {
+        if (!isCancelled) setIsLoading(false);
       });
 
     const handleSyncVouchers = () => setSavedCodes(getSavedVoucherCodes());
@@ -138,6 +144,32 @@ export const HomeVoucherPromoSection = () => {
           </p>
         </div>
 
+        {isLoading ? (
+          <div
+            role="status"
+            aria-label="Đang tải danh sách mã giảm giá"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+          >
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="bg-white border border-[#EAEAEA] rounded-2xl p-4 shadow-2xs space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-5 w-20 rounded-md" />
+                  <Skeleton className="h-4 w-16 rounded-md" />
+                </div>
+                <Skeleton className="h-6 w-2/3 rounded-lg" />
+                <Skeleton className="h-3.5 w-full rounded-md" />
+                <Skeleton className="h-3.5 w-4/5 rounded-md" />
+                <div className="pt-2.5 border-t border-dashed border-[#EAEAEA] space-y-2">
+                  <Skeleton className="h-2 w-full rounded-full" />
+                  <Skeleton className="h-9 w-full rounded-xl" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="flex lg:grid lg:grid-cols-4 gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {vouchers.map((voucher) => {
             const isSaved = savedCodes.includes(voucher.code);
@@ -216,6 +248,7 @@ export const HomeVoucherPromoSection = () => {
             );
           })}
         </div>
+        )}
       </div>
     </section>
   );

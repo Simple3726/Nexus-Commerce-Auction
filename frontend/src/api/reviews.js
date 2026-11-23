@@ -325,6 +325,9 @@ export async function getProductReviewSummariesBatch(productIds = []) {
     if (err?.status === 404 || err?.status === 405 || err?.status === 400) {
       batchSummaryEndpointSupported = false
     }
+    if (!err?.status || err.status >= 500) {
+      return resultMap
+    }
     return null
   }
 }

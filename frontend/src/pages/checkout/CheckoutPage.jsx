@@ -125,6 +125,7 @@ export const CheckoutPage = () => {
   const [shippingQuoteError, setShippingQuoteError] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const submitOrderLockRef = useRef(false);
   const [buyerWallet, setBuyerWallet] = useState(null);
   const [isLoadingWallet, setIsLoadingWallet] = useState(() => Boolean(getAccessToken()));
 
@@ -825,6 +826,9 @@ export const CheckoutPage = () => {
    * Nothing is faked on failure: the buyer stays on the form with the backend's error message.
    */
   const handleSubmitCheckout = async (orderPayload) => {
+    if (submitOrderLockRef.current || isSubmittingOrder || isRedirecting) {
+      return;
+    }
     setCheckoutError('');
 
     if (!getAccessToken()) {
@@ -845,6 +849,7 @@ export const CheckoutPage = () => {
       return;
     }
 
+    submitOrderLockRef.current = true;
     setIsSubmittingOrder(true);
     try {
       const shippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
@@ -1037,6 +1042,7 @@ export const CheckoutPage = () => {
       setIsRedirecting(false);
       setCheckoutError(err?.message || 'Không thể đặt hàng. Vui lòng thử lại.');
     } finally {
+      submitOrderLockRef.current = false;
       setIsSubmittingOrder(false);
     }
   };

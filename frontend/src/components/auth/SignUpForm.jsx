@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import SocialLoginButtons from './SocialLoginButtons'
 import NexusLoader from '../loading/NexusLoader'
@@ -42,6 +42,7 @@ function SignUpForm() {
   const [isResending, setIsResending] = useState(false)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const submitLockRef = useRef(false)
   const [errorMessage, setErrorMessage] = useState(null)
   const [successMessage, setSuccessMessage] = useState(null)
   const [showPassword, setShowPassword] = useState(false)
@@ -69,6 +70,7 @@ function SignUpForm() {
   // ── Step 1: Submit Registration Form & Request OTP ─────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (isSubmitting || submitLockRef.current) return
     setErrorMessage(null)
     setSuccessMessage(null)
 
@@ -98,6 +100,7 @@ function SignUpForm() {
       return
     }
 
+    submitLockRef.current = true
     setIsSubmitting(true)
 
     try {
@@ -132,6 +135,7 @@ function SignUpForm() {
         setErrorMessage(err.message || 'Đăng ký không thành công. Vui lòng thử lại.')
       }
     } finally {
+      submitLockRef.current = false
       setIsSubmitting(false)
     }
   }
@@ -139,6 +143,7 @@ function SignUpForm() {
   // ── Step 2: Verify Registration OTP & Complete Account Creation ───────────
   const handleVerifyOtp = async (e) => {
     e.preventDefault()
+    if (isSubmitting || submitLockRef.current) return
     setErrorMessage(null)
     setSuccessMessage(null)
 
@@ -148,6 +153,7 @@ function SignUpForm() {
       return
     }
 
+    submitLockRef.current = true
     setIsSubmitting(true)
 
     try {
@@ -182,6 +188,7 @@ function SignUpForm() {
         setErrorMessage(err.message || 'Xác thực không thành công. Vui lòng thử lại.')
       }
     } finally {
+      submitLockRef.current = false
       setIsSubmitting(false)
     }
   }
