@@ -1058,4 +1058,109 @@ class EventIngestionServiceTest {
 
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("[Nexus] Nạp tiền Ví thành công"), eq("<p>Topup</p>"));
     }
+
+    @Test
+    void ingest_walletTopupCompleted_withNullFields_shouldNotThrow500() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("userId", userId.toString());
+        payload.put("walletType", null);
+        payload.put("amount", 500000);
+        payload.put("txnRef", null);
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(payload)
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_bidOutbidEvent_shouldCreateOutbidNotification() {
+        UUID eventId = UUID.randomUUID();
+        UUID previousHighestBidderId = UUID.randomUUID();
+        UUID newHighestBidderId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.bid.outbid.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "previousHighestBidderId", previousHighestBidderId.toString(),
+                        "newHighestBidderId", newHighestBidderId.toString(),
+                        "newAmount", 2500000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.OUTBID);
+        assertThat(notifCaptor.getValue().getUserId()).isEqualTo(previousHighestBidderId);
+    }
+
+    @Test
+    void ingest_orderPaid_whenEmailChannelSaveFails_shouldNotFailIngestion() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.paid.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "buyerId", buyerId.toString(),
+                        "orderId", UUID.randomUUID().toString(),
+                        "orderNumber", "ORD-500-GUARD",
+                        "totalAmount", 990000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(buyerId)).thenReturn(Optional.of(
+                UserContact.builder().userId(buyerId).email("buyer@nexus.vn").emailStatus("VALID").locale("vi").build()
+        ));
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class)))
+                .thenThrow(new RuntimeException("Simulated DB constraint failure"));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+    }
+
+    @Test
+    void ingest_duplicateNotificationDedupKey_shouldSkipDuplicateInsert() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(Map.of("userId", userId.toString(), "amount", 100000))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.existsBySourceEventIdAndUserIdAndType(eventId, userId, "WALLET_TOPUP"))
+                .thenReturn(true);
+
+        eventIngestionService.ingest(request);
+
+        verify(notificationRepository, never()).save(any(Notification.class));
+    }
 }

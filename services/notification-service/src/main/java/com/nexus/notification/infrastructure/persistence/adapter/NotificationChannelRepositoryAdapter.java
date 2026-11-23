@@ -7,6 +7,7 @@ import com.nexus.notification.infrastructure.persistence.repository.Notification
 import com.nexus.notification.infrastructure.persistence.repository.NotificationDeliveryAttemptSpringDataRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -34,7 +35,21 @@ public class NotificationChannelRepositoryAdapter implements NotificationChannel
     }
 
     @Override
+    public int findMaxAttemptNo(UUID notificationChannelId) {
+        if (notificationChannelId == null) {
+            return 0;
+        }
+        return attemptRepository.findMaxAttemptNo(notificationChannelId);
+    }
+
+    @Override
     public NotificationDeliveryAttemptJpaEntity recordAttempt(NotificationDeliveryAttemptJpaEntity attempt) {
+        if (attempt.getNotificationChannelId() != null) {
+            int nextAttemptNo = findMaxAttemptNo(attempt.getNotificationChannelId()) + 1;
+            if (attempt.getAttemptNo() < nextAttemptNo) {
+                attempt.setAttemptNo(nextAttemptNo);
+            }
+        }
         return attemptRepository.save(attempt);
     }
 }
