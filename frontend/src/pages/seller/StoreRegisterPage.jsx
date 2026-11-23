@@ -123,6 +123,8 @@ function KycDocumentUploadCard({
             src={value}
             alt={label}
             className="w-full h-full object-cover group-hover:scale-102 group-hover:opacity-90 transition-all duration-300"
+            loading="lazy"
+            decoding="async"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex flex-col justify-end p-3">
             <div className="flex items-center justify-between gap-2">
@@ -1505,6 +1507,8 @@ export const StoreRegisterPage = () => {
                                     src={form.cccdFrontUrl}
                                     alt="Mặt trước CCCD"
                                     className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
                                   <div className="p-1 bg-neutral-50 text-[10px] font-bold text-neutral-700 truncate text-center border-t border-neutral-100">
                                     {form.businessType === 'INDIVIDUAL' ? 'CCCD Mặt trước' : 'CCCD Đại diện'}
@@ -1526,6 +1530,8 @@ export const StoreRegisterPage = () => {
                                     src={form.cccdBackUrl}
                                     alt="Mặt sau CCCD"
                                     className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
                                   <div className="p-1 bg-neutral-50 text-[10px] font-bold text-neutral-700 truncate text-center border-t border-neutral-100">
                                     CCCD Mặt sau
@@ -1547,6 +1553,8 @@ export const StoreRegisterPage = () => {
                                     src={form.taxDocumentUrl}
                                     alt="Giấy phép ĐKKD / MST"
                                     className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
                                   <div className="p-1 bg-neutral-50 text-[10px] font-bold text-neutral-700 truncate text-center border-t border-neutral-100">
                                     GPKD / MST
@@ -1654,6 +1662,8 @@ export const StoreRegisterPage = () => {
                   src={previewModal.url}
                   alt={previewModal.title}
                   className="max-h-[68vh] w-auto max-w-full object-contain mx-auto rounded-lg shadow-sm"
+                  loading="lazy"
+                  decoding="async"
                 />
               </div>
               <div className="flex justify-end pt-3">

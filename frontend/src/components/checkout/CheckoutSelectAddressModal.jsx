@@ -334,7 +334,7 @@ export const CheckoutSelectAddressModal = ({
           </div>
         )}
 
-        <DialogFooter className="pt-3 border-t border-[#E5E5E0] flex items-center justify-between gap-3">
+        <DialogFooter className="pt-3 border-t border-[#E5E5E0] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
           <Button
             type="button"
             variant="outline"
@@ -343,18 +343,19 @@ export const CheckoutSelectAddressModal = ({
               onClose();
               onOpenAddAddressModal?.();
             }}
-            className="text-xs font-semibold text-[#E46E2E] border-[#E46E2E]/30 bg-[#FFF8F5] hover:bg-[#FFEFE7] gap-1.5"
+            className="text-xs font-semibold text-[#E46E2E] border-[#E46E2E]/30 bg-[#FFF8F5] hover:bg-[#FFEFE7] gap-1.5 justify-center"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
             <span>Thêm địa chỉ mới</span>
           </Button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onClose}
+              className="flex-1 sm:flex-none justify-center"
             >
               Đóng
             </Button>
@@ -364,7 +365,7 @@ export const CheckoutSelectAddressModal = ({
               size="sm"
               onClick={handleConfirm}
               disabled={currentList.length === 0}
-              className="bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold"
+              className="flex-1 sm:flex-none justify-center bg-[#E46E2E] hover:bg-[#d05d1f] text-white font-semibold"
             >
               Giao đến địa chỉ này
             </Button>

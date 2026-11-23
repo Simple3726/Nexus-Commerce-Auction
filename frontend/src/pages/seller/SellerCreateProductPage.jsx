@@ -1,12 +1,13 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
-import SellerFooter from '../../components/layout/SellerFooter'
 import BasicInfoCard from '../../components/seller/create-product/BasicInfoCard'
 import InventoryCard from '../../components/seller/create-product/InventoryCard'
 import PricingCard from '../../components/seller/create-product/PricingCard'
 import ProductStatusCard from '../../components/seller/create-product/ProductStatusCard'
 import OrganizationCard from '../../components/seller/create-product/OrganizationCard'
-import ProductMediaCard from '../../components/seller/create-product/ProductMediaCard'
+
+const SellerFooter = lazy(() => import('../../components/layout/SellerFooter'))
+const ProductMediaCard = lazy(() => import('../../components/seller/create-product/ProductMediaCard'))
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
 import {
@@ -1376,7 +1377,9 @@ function SellerCreateProductPage() {
           <div aria-hidden="true" className="w-10 h-10 border-4 border-[#E46E2E] border-t-transparent rounded-full animate-spin mb-4" />
           <p className="text-sm font-semibold text-[#52525B]">Đang tải thông tin sản phẩm...</p>
         </main>
+        <Suspense fallback={null}>
         <SellerFooter />
+      </Suspense>
       </div>
     )
   }
@@ -1487,7 +1490,9 @@ function SellerCreateProductPage() {
               <OrganizationCard formData={formData} onChange={handleChange} />
 
               {/* 6. Images */}
-              <ProductMediaCard formData={formData} onChange={handleChange} />
+              <Suspense fallback={<div className="h-44 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProductMediaCard formData={formData} onChange={handleChange} />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -1536,7 +1541,9 @@ function SellerCreateProductPage() {
         </div>
       </div>
 
-      <SellerFooter />
+      <Suspense fallback={null}>
+        <SellerFooter />
+      </Suspense>
     </div>
   )
 }

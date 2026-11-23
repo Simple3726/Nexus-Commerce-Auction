@@ -33,6 +33,11 @@ describe('HomePage Landing Page Integration Tests', () => {
       },
     ]);
 
+    vi.spyOn(catalogApi, 'getCategories').mockResolvedValue({
+      success: false,
+      data: [],
+    });
+
     vi.spyOn(catalogApi, 'getProducts').mockImplementation(async () => ({
       success: true,
       data: {
@@ -67,7 +72,7 @@ describe('HomePage Landing Page Integration Tests', () => {
   it('renders featured live auctions with active countdown timers', async () => {
     render(<HomePage />);
 
-    expect(screen.getByText('Phiên đấu giá nổi bật')).toBeInTheDocument();
+    expect(await screen.findByText('Phiên đấu giá nổi bật')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getAllByText(/Leica M3 Rangefinder/i).length).toBeGreaterThanOrEqual(1);
@@ -82,7 +87,7 @@ describe('HomePage Landing Page Integration Tests', () => {
 
     render(<HomePage />);
 
-    expect(screen.getByText('Sản phẩm nổi bật mua ngay')).toBeInTheDocument();
+    expect(await screen.findByText('Sản phẩm nổi bật mua ngay')).toBeInTheDocument();
 
     const productCards = await screen.findAllByText('Studio Reference Planar Headphones');
     expect(productCards.length).toBeGreaterThanOrEqual(1);
@@ -199,7 +204,7 @@ describe('HomePage Landing Page Integration Tests', () => {
 
     // Personalized Feed & full scrollable Recent Views
     expect(screen.getByText('Đã xem gần đây')).toBeInTheDocument();
-    expect(screen.getByText('1 mục đã lưu')).toBeInTheDocument();
+    expect(screen.queryByText(/mục đã lưu/i)).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText('Gợi Ý Cho Bạn')).toBeInTheDocument();
     });
@@ -268,9 +273,9 @@ describe('HomePage Landing Page Integration Tests', () => {
 
     render(<HomePage />);
 
-    expect(screen.getByText('8 mục đã lưu')).toBeInTheDocument();
     expect(screen.getByText('Sản phẩm xem gần đây #8')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cuộn lịch sử sang trái' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cuộn lịch sử sang phải' })).toBeInTheDocument();
+    expect(screen.queryByText(/mục đã lưu/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cuộn lịch sử sang trái' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cuộn lịch sử sang phải' })).not.toBeInTheDocument();
   });
 });

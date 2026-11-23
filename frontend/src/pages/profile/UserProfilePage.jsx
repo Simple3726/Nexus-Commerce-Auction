@@ -1,16 +1,20 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import SellerHeader from '../../components/layout/SellerHeader';
-import SellerFooter from '../../components/layout/SellerFooter';
 import { isSellerWorkspace, setWorkspaceMode, ROLES } from '../../utils/auth';
 import { ProfileHeroCard } from '../../components/profile/ProfileHeroCard';
 import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonalInfoTab';
-import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
-import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
-import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
 import { OrdersFilterToolbar } from '../../components/orders/history/OrdersFilterToolbar';
 import { TransactionCard } from '../../components/orders/history/TransactionCard';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
+const SellerHeader = lazy(() => import('../../components/layout/SellerHeader'));
+const SellerFooter = lazy(() => import('../../components/layout/SellerFooter'));
+const ProfileSecurityTab = lazyNamed(() => import('../../components/profile/ProfileSecurityTab'), 'ProfileSecurityTab');
+const ProfileReputationTab = lazyNamed(() => import('../../components/profile/ProfileReputationTab'), 'ProfileReputationTab');
+const ProfileAddressesTab = lazyNamed(() => import('../../components/profile/ProfileAddressesTab'), 'ProfileAddressesTab');
 import { fetchOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders';
 import {
   Tabs,
@@ -515,7 +519,13 @@ export const UserProfilePage = () => {
   if (isLoading || !profile) {
     return (
       <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans">
-        {isSellerMode ? <SellerHeader activeTab="" /> : <CatalogHeader user={null} />}
+        {isSellerMode ? (
+          <Suspense fallback={<div className="h-16 bg-[#FAF9F5] border-b border-[#E5E2DA]" />}>
+            <SellerHeader activeTab="" />
+          </Suspense>
+        ) : (
+          <CatalogHeader user={null} />
+        )}
         <main className="flex-1 flex items-center justify-center p-12">
           {isLoading ? (
             <div className="flex flex-col items-center space-y-3">
@@ -532,7 +542,9 @@ export const UserProfilePage = () => {
             </div>
           )}
         </main>
-        <CatalogFooter />
+        <Suspense fallback={null}>
+          <CatalogFooter />
+        </Suspense>
       </div>
     );
   }
@@ -547,7 +559,9 @@ export const UserProfilePage = () => {
       </a>
       {/* 1. Global Navigation Header */}
       {isSellerMode ? (
-        <SellerHeader activeTab="" />
+        <Suspense fallback={<div className="h-16 bg-[#FAF9F5] border-b border-[#E5E2DA]" />}>
+          <SellerHeader activeTab="" />
+        </Suspense>
       ) : (
         <CatalogHeader
           user={{
@@ -715,25 +729,31 @@ export const UserProfilePage = () => {
             </TabsContent>
 
             <TabsContent value="security">
-              <ProfileSecurityTab
-                profile={profile}
-                onRevokeSession={handleRevokeSession}
-                onChangePassword={handleChangePassword}
-              />
+              <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProfileSecurityTab
+                  profile={profile}
+                  onRevokeSession={handleRevokeSession}
+                  onChangePassword={handleChangePassword}
+                />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="reputation">
-              <ProfileReputationTab profile={profile} />
+              <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProfileReputationTab profile={profile} />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="addresses">
-              <ProfileAddressesTab
-                profile={profile}
-                onAddAddress={handleAddAddress}
-                onUpdateAddress={handleUpdateAddress}
-                onDeleteAddress={handleDeleteAddress}
-                onSetDefaultAddress={handleSetDefaultAddress}
-              />
+              <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProfileAddressesTab
+                  profile={profile}
+                  onAddAddress={handleAddAddress}
+                  onUpdateAddress={handleUpdateAddress}
+                  onDeleteAddress={handleDeleteAddress}
+                  onSetDefaultAddress={handleSetDefaultAddress}
+                />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="orders">
@@ -855,7 +875,9 @@ export const UserProfilePage = () => {
       </div>
 
       {/* 4. Global Footer */}
-      {isSellerMode ? <SellerFooter /> : <CatalogFooter />}
+      <Suspense fallback={null}>
+        {isSellerMode ? <SellerFooter /> : <CatalogFooter />}
+      </Suspense>
     </div>
   );
 };

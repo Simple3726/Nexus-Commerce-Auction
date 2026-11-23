@@ -64,6 +64,8 @@ export const LiveBiddingCockpit = ({
   bidSuccess: bidSuccessProp = null,
   successFeedback = null,
   walletBalance = null,
+  walletBalanceError = false,
+  onRetryWalletBalance = null,
   walletShortfall = null,
   onQuickTopUp = null,
   isToppingUp = false,
@@ -104,13 +106,29 @@ export const LiveBiddingCockpit = ({
           ? currentBid >= auction.reservePrice
           : true;
 
-  const [userBid, setUserBid] = useState(null);
-  const bidAmount =
-    userBid === null
-      ? minValidBid
-      : userBid === 0
+  const [draftBidInput, setDraftBidInput] = useState(null);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [bidValidationError, setBidValidationError] = useState(null);
+
+  const parsedDraft =
+    draftBidInput === null
+      ? null
+      : draftBidInput === ''
         ? 0
-        : Math.max(userBid, minValidBid);
+        : parseInt(draftBidInput, 10);
+  const bidAmount = isInputFocused
+    ? parsedDraft !== null
+      ? parsedDraft
+      : minValidBid
+    : parsedDraft !== null && parsedDraft >= minValidBid
+      ? parsedDraft
+      : minValidBid;
+  const displayedInputValue =
+    isInputFocused && draftBidInput !== null
+      ? draftBidInput === ''
+        ? ''
+        : parsedDraft.toLocaleString('vi-VN')
+      : bidAmount.toLocaleString('vi-VN');
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
@@ -123,17 +141,42 @@ export const LiveBiddingCockpit = ({
 
   const handleStep = (multiplier) => {
     const base = Math.max(bidAmount || minValidBid, minValidBid);
-    const next = base + bidStep * multiplier;
-    setUserBid(next < minValidBid ? minValidBid : next);
+    const next = Math.max(minValidBid, base + bidStep * multiplier);
+    setBidValidationError(null);
+    setDraftBidInput(String(next));
   };
 
   const handleQuickChip = (steps) => {
-    setUserBid(currentBid + bidStep * steps);
+    const next = Math.max(minValidBid, currentBid + bidStep * steps);
+    setBidValidationError(null);
+    setDraftBidInput(String(next));
   };
 
   const handleInputChange = (e) => {
     const raw = e.target.value.replace(/[^0-9]/g, '');
-    setUserBid(raw ? parseInt(raw, 10) : 0);
+    setBidValidationError(null);
+    setDraftBidInput(raw);
+  };
+
+  const handleInputFocus = () => {
+    setIsInputFocused(true);
+  };
+
+  const handleInputBlur = () => {
+    setIsInputFocused(false);
+    if (draftBidInput === null) return;
+    if (draftBidInput === '') {
+      setDraftBidInput(null);
+      setBidValidationError(null);
+      return;
+    }
+    const numeric = parseInt(draftBidInput, 10);
+    if (!Number.isFinite(numeric) || numeric < minValidBid) {
+      setDraftBidInput(null);
+      setBidValidationError(
+        `Giá đặt tối thiểu tiếp theo là ${formatVND(minValidBid)}, đã tự điều chỉnh về mức hợp lệ.`
+      );
+    }
   };
 
   const attemptBidOrBuyNow = (targetAmount, actionType) => {
@@ -172,7 +215,12 @@ export const LiveBiddingCockpit = ({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (isEnded || isScheduled || isSubmitting) return;
-    attemptBidOrBuyNow(bidAmount || minValidBid, 'BID');
+    if (!bidAmount || bidAmount < minValidBid) {
+      setBidValidationError(`Giá đặt phải tối thiểu ${formatVND(minValidBid)}.`);
+      return;
+    }
+    setBidValidationError(null);
+    attemptBidOrBuyNow(bidAmount, 'BID');
   };
 
   return (
@@ -350,6 +398,26 @@ export const LiveBiddingCockpit = ({
             </div>
           )}
 
+          {!walletBalance && walletBalanceError && (
+            <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high flex items-center justify-between gap-2 text-xs text-secondary">
+              <div className="flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[16px] text-amber-600" aria-hidden="true">
+                  account_balance_wallet
+                </span>
+                <span>Chưa tải được số dư ví</span>
+              </div>
+              {onRetryWalletBalance && (
+                <button
+                  type="button"
+                  onClick={onRetryWalletBalance}
+                  className="text-[11px] font-semibold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer shrink-0"
+                >
+                  Thử lại
+                </button>
+              )}
+            </div>
+          )}
+
           {isScheduled && !isEnded && (
             <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex items-start gap-2">
               <span className="material-symbols-outlined text-[17px] text-sky-600 shrink-0 mt-0.5">
@@ -482,8 +550,10 @@ export const LiveBiddingCockpit = ({
                 inputMode="numeric"
                 aria-label="Số tiền đặt giá"
                 disabled={isEnded || isScheduled || isSubmitting}
-                value={bidAmount ? bidAmount.toLocaleString('vi-VN') : ''}
+                value={displayedInputValue}
                 onChange={handleInputChange}
+                onFocus={handleInputFocus}
+                onBlur={handleInputBlur}
                 className="border-0 bg-transparent text-center font-bold tabular-nums text-base text-on-surface shadow-none focus-visible:ring-0 h-9"
               />
 
@@ -514,6 +584,11 @@ export const LiveBiddingCockpit = ({
                     : `Đặt giá thầu • ${formatVND(bidAmount)}`}
             </Button>
           </div>
+          {bidValidationError && (
+            <p role="alert" className="text-xs font-medium text-rose-600">
+              {bidValidationError}
+            </p>
+          )}
 
           {hasBuyNow && !isEnded && (
             <div className="pt-2 border-t border-surface-container-high/60">

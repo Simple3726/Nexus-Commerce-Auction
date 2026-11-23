@@ -167,7 +167,7 @@ export const HomeLiveAuctionsSection = () => {
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {AUCTION_FILTER_TABS.map((tab) => {
             const isSelected = activeFilter === tab.id;
             return (
@@ -229,7 +229,7 @@ export const HomeLiveAuctionsSection = () => {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {displayedAuctions.map((lot) => {
               const remaining = Math.max(0, lot.endsInSeconds - elapsedSeconds);
               const isUpcoming = lot.status === 'UPCOMING' || activeFilter === 'UPCOMING';
@@ -238,7 +238,7 @@ export const HomeLiveAuctionsSection = () => {
                 <div
                   key={lot.id}
                   onClick={() => navigate(`/auctions/${lot.id}`)}
-                  className="bg-white border border-[#EAEAEA] hover:border-[#E46E2E]/50 rounded-2xl overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer"
+                  className="w-[78%] min-w-[260px] sm:w-auto sm:min-w-0 shrink-0 snap-start bg-white border border-[#EAEAEA] hover:border-[#E46E2E]/50 rounded-2xl overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer"
                 >
                   <div className="relative aspect-[4/3] bg-[#FAF9F5] overflow-hidden">
                     <img

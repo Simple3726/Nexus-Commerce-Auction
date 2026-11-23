@@ -261,6 +261,8 @@ export const PrivateSalesPage = () => {
                         src={lot.image}
                         alt={lot.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        loading="lazy"
+                        decoding="async"
                       />
                       <div className="absolute top-3 left-3">
                         <span className="px-2.5 py-1 rounded-md bg-black/85 backdrop-blur-md text-amber-300 text-[10px] font-bold tracking-wider uppercase">

@@ -10,11 +10,12 @@ import {
   AuctionDiscoverySkeleton,
   ShoppingCartSkeleton,
 } from './components/ui/skeleton'
-import { ChatWidget } from './components/chat/ChatWidget'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
   lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
+
+const ChatWidget = lazyNamed(() => import('./components/chat/ChatWidget'), 'ChatWidget')
 
 // Home & Private Sales (Lazy loaded)
 const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
@@ -795,9 +796,13 @@ function App() {
           {renderCurrentRoute()}
         </Suspense>
       </ErrorBoundary>
-      <ErrorBoundary variant="widget" resetKey={routePath}>
-        <ChatWidget />
-      </ErrorBoundary>
+      {currentUser ? (
+        <ErrorBoundary variant="widget" resetKey={routePath}>
+          <Suspense fallback={null}>
+            <ChatWidget />
+          </Suspense>
+        </ErrorBoundary>
+      ) : null}
     </ChatProvider>
   )
 }

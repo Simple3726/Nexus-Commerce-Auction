@@ -14,7 +14,7 @@ describe('SellerCreateProductPage', () => {
     window.sessionStorage.clear()
   })
 
-  it('renders create product header, form sections and action buttons', () => {
+  it('renders create product header, form sections and action buttons', async () => {
     render(<SellerCreateProductPage />)
 
     expect(screen.getAllByText('Tạo sản phẩm mới').length).toBeGreaterThan(0)
@@ -22,7 +22,7 @@ describe('SellerCreateProductPage', () => {
     expect(screen.getByText('Phân loại & Biến thể')).toBeInTheDocument()
     expect(screen.getByText('Định giá & Vận chuyển')).toBeInTheDocument()
     expect(screen.getByText('Phân loại & Tổ chức')).toBeInTheDocument()
-    expect(screen.getByText('Hình ảnh sản phẩm')).toBeInTheDocument()
+    expect(await screen.findByText('Hình ảnh sản phẩm')).toBeInTheDocument()
     expect(screen.getByText('Hủy')).toBeInTheDocument()
     expect(screen.getByText('Lưu bản nháp')).toBeInTheDocument()
     expect(screen.getByText('Lưu & Đăng bán sản phẩm')).toBeInTheDocument()

@@ -685,39 +685,39 @@ export const CheckoutStepForm = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 font-sans">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-3.5 pb-28 sm:py-8 lg:py-12 font-sans">
       {checkoutError && (
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center justify-between gap-3">
+        <div className="mb-4 sm:mb-6 rounded-xl border border-amber-200 bg-amber-50 px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs text-amber-800 flex items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px] text-amber-600">info</span>
+            <span className="material-symbols-outlined text-[18px] text-amber-600 shrink-0">info</span>
             <span>{checkoutError}</span>
           </div>
         </div>
       )}
 
       <form onSubmit={handleSubmit} noValidate>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-6 lg:gap-8 items-start">
           {/* Left Column: 7 Cols - Shipping, Delivery & Payment Details */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 space-y-3.5 sm:space-y-6">
             {/* Card 1: Shipping Information */}
-            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
-              <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-[#E5E5E0]">
-                <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
-                    <span className="material-symbols-outlined text-[20px]">location_on</span>
+            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-3.5 sm:p-6 shadow-xs">
+              <div className="flex items-center justify-between gap-2.5 mb-3.5 sm:mb-5 pb-2.5 sm:pb-3 border-b border-[#E5E5E0]">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20 shrink-0">
+                    <span className="material-symbols-outlined text-[18px] sm:text-[20px]">location_on</span>
                   </span>
-                  <div>
-                    <h2 className="text-base font-bold text-[#222222]">Thông tin giao hàng</h2>
-                    <p className="text-xs text-[#71717A]">Chọn địa chỉ đã lưu hoặc nhập thông tin người nhận mới.</p>
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-bold text-[#222222] truncate">Thông tin giao hàng</h2>
+                    <p className="hidden sm:block text-xs text-[#71717A]">Chọn địa chỉ đã lưu hoặc nhập thông tin người nhận mới.</p>
                   </div>
                 </div>
               </div>
 
               {/* Saved Addresses Section & Selected Address Display */}
-              <div className="mb-4">
-                <div className="flex items-center justify-between mb-2.5">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71717A] uppercase tracking-wider">
-                    <span className="material-symbols-outlined text-[17px] text-[#E46E2E]">
+              <div className="mb-3.5 sm:mb-4">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-[#71717A] uppercase tracking-wider">
+                    <span className="material-symbols-outlined text-[15px] sm:text-[17px] text-[#E46E2E]">
                       bookmark
                     </span>
                     <span>Địa chỉ đã lưu ({savedDeliveryAddresses.length > 0 ? savedDeliveryAddresses.length : savedAddressesList.length})</span>
@@ -726,81 +726,82 @@ export const CheckoutStepForm = ({
 
                 {/* Outside Active Delivery Address Banner */}
                 {selectedAddress ? (
-                  <div className={`p-4 rounded-xl border relative transition-all shadow-2xs ${
+                  <div className={`p-3 sm:p-4 rounded-xl border relative transition-all shadow-2xs ${
                     isPickupAddress(selectedAddress)
                       ? 'border-amber-400 bg-amber-50/50'
                       : 'border-[#E46E2E] bg-[#FFF8F5]'
                   }`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-[#222222]">
-                            {selectedAddress.tag || selectedAddress.label || (isPickupAddress(selectedAddress) ? 'Kho hàng / Địa chỉ lấy hàng' : 'Nhà riêng')}
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+                        <span className="text-xs font-bold text-[#222222]">
+                          {selectedAddress.tag || selectedAddress.label || (isPickupAddress(selectedAddress) ? 'Kho hàng / Địa chỉ lấy hàng' : 'Nhà riêng')}
+                        </span>
+                        {isPickupAddress(selectedAddress) ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                            <span className="material-symbols-outlined text-[12px] sm:text-[13px]">warehouse</span>
+                            <span>Kho hàng / Địa chỉ lấy hàng (Shop)</span>
                           </span>
-                          {isPickupAddress(selectedAddress) ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
-                              <span className="material-symbols-outlined text-[13px]">warehouse</span>
-                              <span>Kho hàng / Địa chỉ lấy hàng (Shop)</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                              <span className="material-symbols-outlined text-[13px]">home_pin</span>
-                              <span>Địa chỉ giao hàng đã chọn</span>
-                            </span>
-                          )}
-                          {selectedAddress.isDefault && (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
-                              Mặc định
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-medium text-[#222222]">
-                          {selectedAddress.fullName || selectedAddress.recipientName} • {selectedAddress.phone || selectedAddress.phoneNumber}
-                        </p>
-                        <p className="text-xs text-[#71717A] mt-0.5 leading-relaxed">
-                          {selectedAddress.fullAddress ||
-                            [
-                              selectedAddress.street || selectedAddress.addressLine,
-                              selectedAddress.ward,
-                              selectedAddress.city || selectedAddress.province,
-                            ]
-                              .filter(Boolean)
-                              .join(', ')}
-                        </p>
-
-                        {isPickupAddress(selectedAddress) && (
-                          <div className="pt-1.5 flex items-center gap-2 text-[11px] text-amber-800 font-medium">
-                            <span className="material-symbols-outlined text-[14px]">info</span>
-                            <span>Lưu ý: Bạn đang dùng địa chỉ kho của shop để nhận hàng.</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingAddress(null);
-                                setIsAddModalOpen(true);
-                              }}
-                              className="text-[#E46E2E] font-bold hover:underline cursor-pointer ml-1"
-                            >
-                              + Thêm địa chỉ nhận hàng cá nhân
-                            </button>
-                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                            <span className="material-symbols-outlined text-[12px] sm:text-[13px]">home_pin</span>
+                            <span>Địa chỉ giao hàng đã chọn</span>
+                          </span>
+                        )}
+                        {selectedAddress.isDefault && (
+                          <span className="text-[10px] font-semibold px-1.5 sm:px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200">
+                            Mặc định
+                          </span>
                         )}
                       </div>
 
                       <button
                         type="button"
                         onClick={() => setIsSelectModalOpen(true)}
-                        className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E46E2E]/40 text-[#E46E2E] bg-white hover:bg-[#FFF8F5] transition-colors shrink-0 cursor-pointer shadow-2xs flex items-center gap-1"
+                        className="px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg border border-[#E46E2E]/40 text-[#E46E2E] bg-white hover:bg-[#FFF8F5] transition-colors shrink-0 cursor-pointer shadow-2xs flex items-center gap-1 whitespace-nowrap"
                       >
-                        <span className="material-symbols-outlined text-[15px]">sync_alt</span>
+                        <span className="material-symbols-outlined text-[14px] sm:text-[15px]">sync_alt</span>
                         <span>Thay đổi</span>
                       </button>
                     </div>
+
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold sm:font-medium text-[#222222]">
+                        {selectedAddress.fullName || selectedAddress.recipientName} • {selectedAddress.phone || selectedAddress.phoneNumber}
+                      </p>
+                      <p className="text-xs text-[#71717A] leading-relaxed">
+                        {selectedAddress.fullAddress ||
+                          [
+                            selectedAddress.street || selectedAddress.addressLine,
+                            selectedAddress.ward,
+                            selectedAddress.city || selectedAddress.province,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                      </p>
+
+                      {isPickupAddress(selectedAddress) && (
+                        <div className="pt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-amber-800 font-medium">
+                          <span className="material-symbols-outlined text-[14px]">info</span>
+                          <span>Lưu ý: Bạn đang dùng địa chỉ kho của shop để nhận hàng.</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingAddress(null);
+                              setIsAddModalOpen(true);
+                            }}
+                            className="text-[#E46E2E] font-bold hover:underline cursor-pointer"
+                          >
+                            + Thêm địa chỉ nhận hàng cá nhân
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ) : (
-                  <div className="p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
-                    <span className="material-symbols-outlined text-neutral-400 text-3xl">location_off</span>
+                  <div className="p-4 sm:p-5 rounded-xl border border-dashed border-[#E5E5E0] bg-[#FAFAF8] text-center space-y-2">
+                    <span className="material-symbols-outlined text-neutral-400 text-2xl sm:text-3xl">location_off</span>
                     <p className="text-xs text-neutral-600 font-medium">Chưa chọn địa chỉ giao hàng.</p>
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                       {savedAddressesList.length > 0 && (
                         <button
                           type="button"
@@ -829,7 +830,7 @@ export const CheckoutStepForm = ({
 
               {/* Order Notes / Delivery Instructions */}
               <div>
-                <label className="block text-xs font-semibold text-[#71717A] mb-1.5">
+                <label className="block text-[11px] sm:text-xs font-semibold text-[#71717A] mb-1.5">
                   Ghi chú đơn hàng / Hướng dẫn giao hàng
                 </label>
                 <textarea
@@ -840,21 +841,21 @@ export const CheckoutStepForm = ({
                     setOrderNote(e.target.value);
                   }}
                   placeholder="VD: Gọi trước khi giao 15 phút, hàng dễ vỡ xin nhẹ tay..."
-                  className="w-full p-3 text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
+                  className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#E5E5E0] bg-white text-[#222222] shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-1 transition-all placeholder:text-neutral-400"
                 />
               </div>
             </section>
 
             {/* Card 2: Delivery Method */}
-            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
-              <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-[#E5E5E0]">
-                <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
-                    <span className="material-symbols-outlined text-[20px]">local_shipping</span>
+            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-3.5 sm:p-6 shadow-xs">
+              <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-4 pb-2.5 sm:pb-3 border-b border-[#E5E5E0]">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20 shrink-0">
+                    <span className="material-symbols-outlined text-[18px] sm:text-[20px]">local_shipping</span>
                   </span>
-                  <div>
-                    <h2 className="text-base font-bold text-[#222222]">Phương thức vận chuyển</h2>
-                    <p className="text-xs text-[#71717A]">Biểu phí thời gian thực từ các đơn vị vận chuyển đối tác.</p>
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-bold text-[#222222] truncate">Phương thức vận chuyển</h2>
+                    <p className="hidden sm:block text-xs text-[#71717A]">Biểu phí thời gian thực từ các đơn vị vận chuyển đối tác.</p>
                   </div>
                 </div>
 
@@ -863,16 +864,16 @@ export const CheckoutStepForm = ({
                     type="button"
                     onClick={() => onRefreshShippingOptions(addressForm)}
                     disabled={shippingQuoteStatus === 'loading'}
-                    className="text-xs font-semibold text-[#E46E2E] no-underline hover:opacity-80 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="text-[11px] sm:text-xs font-semibold text-[#E46E2E] no-underline hover:opacity-80 flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
                   >
-                    <span className="material-symbols-outlined text-[16px]">refresh</span>
+                    <span className="material-symbols-outlined text-[15px] sm:text-[16px]">refresh</span>
                     <span>{shippingQuoteStatus === 'loading' ? 'Đang tính phí...' : 'Cập nhật phí vận chuyển'}</span>
                   </button>
                 )}
               </div>
 
               {shippingQuoteStatus === 'loading' && (
-                <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50 p-5 flex flex-col items-center justify-center gap-2 text-center">
+                <div className="mb-3.5 sm:mb-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4 sm:p-5 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center">
                   <span className="material-symbols-outlined text-[#E46E2E] animate-spin text-2xl">progress_activity</span>
                   <p className="text-xs font-semibold text-neutral-800">Đang tính phí vận chuyển GHN...</p>
                   <p className="text-[11px] text-neutral-500">Đang gửi trọng lượng ({resolvedParcelMetrics.weightKgText}) và kích thước ({resolvedParcelMetrics.dimensionsText}) tới GHN</p>
@@ -880,8 +881,8 @@ export const CheckoutStepForm = ({
               )}
 
               {shippingQuoteStatus === 'fulfillment_pending' && (
-                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800 flex items-start gap-2">
-                  <span className="material-symbols-outlined text-[16px] text-amber-600 mt-0.5">schedule</span>
+                <div className="mb-3.5 sm:mb-4 rounded-xl border border-amber-200 bg-amber-50/80 px-3 sm:px-3.5 py-2.5 text-xs text-amber-800 flex items-start gap-2">
+                  <span className="material-symbols-outlined text-[16px] text-amber-600 mt-0.5 shrink-0">schedule</span>
                   <div>
                     <p className="font-semibold">Đang chờ API tính phí vận chuyển từ Fulfillment Service</p>
                     <p className="text-[11px] text-amber-700 mt-0.5">
@@ -901,7 +902,7 @@ export const CheckoutStepForm = ({
                   </p>
                 </div>
               ) : availableDeliveryOptions.length === 0 ? (
-                <div className="p-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-center space-y-2.5">
+                <div className="p-4 sm:p-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 text-center space-y-2.5">
                   <span className="material-symbols-outlined text-neutral-400 text-2xl">local_shipping</span>
                   <p className="text-xs font-semibold text-neutral-800">Chưa có bảng giá vận chuyển</p>
                   <p className="text-[11px] text-neutral-500 max-w-sm mx-auto">
@@ -919,45 +920,45 @@ export const CheckoutStepForm = ({
                   )}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5 sm:space-y-3">
                   {availableDeliveryOptions.map((opt) => {
                     const isSelected = deliveryMethod === opt.id || deliveryMethod === opt.quoteId;
                     return (
                       <label
                         key={opt.quoteId || opt.id}
-                        className={`flex items-start justify-between p-4 rounded-xl border transition-all cursor-pointer ${
+                        className={`flex items-start justify-between gap-2.5 p-3 sm:p-4 rounded-xl border transition-all cursor-pointer ${
                           isSelected
                             ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                             : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
                         }`}
                       >
-                        <div className="flex items-start gap-3.5">
+                        <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                           <input
                             type="radio"
                             name="deliveryMethod"
                             value={opt.id || opt.quoteId}
                             checked={isSelected}
                             onChange={() => handleDeliveryOptionChange(opt)}
-                            className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                            className="mt-0.5 sm:mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] shrink-0"
                           />
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-[#222222]">{opt.name || opt.serviceTypeName}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                              <span className="text-xs sm:text-sm font-bold text-[#222222] leading-snug">{opt.name || opt.serviceTypeName}</span>
                               {opt.estimate && (
-                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span className="text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
                                   {opt.estimate}
                                 </span>
                               )}
                             </div>
                             {opt.description && (
-                              <p className="text-xs text-[#71717A] mt-1">{opt.description}</p>
+                              <p className="text-[11px] sm:text-xs text-[#71717A] mt-0.5 sm:mt-1 leading-relaxed">{opt.description}</p>
                             )}
-                            <p className="text-[11px] text-[#71717A] mt-1 font-medium">
+                            <p className="text-[11px] text-[#71717A] mt-0.5 sm:mt-1 font-medium">
                               Đơn vị vận chuyển: {opt.carrier || opt.carrierName || 'GHN'}
                             </p>
                           </div>
                         </div>
-                        <span className="text-sm font-bold text-[#222222] whitespace-nowrap ml-4">
+                        <span className="text-xs sm:text-sm font-extrabold sm:font-bold text-[#E46E2E] sm:text-[#222222] whitespace-nowrap shrink-0 tabular-nums">
                           {formatVND(opt.price)}
                         </span>
                       </label>
@@ -968,52 +969,52 @@ export const CheckoutStepForm = ({
             </section>
 
             {/* Card 3: Payment Method */}
-            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
-              <div className="flex items-center gap-3 mb-5 pb-3 border-b border-[#E5E5E0]">
-                <span className="w-8 h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
-                  <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+            <section className="bg-white rounded-2xl border border-[#E5E5E0] p-3.5 sm:p-6 shadow-xs">
+              <div className="flex items-center gap-2.5 sm:gap-3 mb-3.5 sm:mb-5 pb-2.5 sm:pb-3 border-b border-[#E5E5E0]">
+                <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20 shrink-0">
+                  <span className="material-symbols-outlined text-[18px] sm:text-[20px]">account_balance_wallet</span>
                 </span>
-                <div>
-                  <h2 className="text-base font-bold text-[#222222]">Phương thức thanh toán</h2>
-                  <p className="text-xs text-[#71717A]">Chọn cổng thanh toán trực tuyến VNPAY, Ví NEXUS hoặc thanh toán tiền mặt khi nhận hàng.</p>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-bold text-[#222222] truncate">Phương thức thanh toán</h2>
+                  <p className="hidden sm:block text-xs text-[#71717A]">Chọn cổng thanh toán trực tuyến VNPAY, Ví NEXUS hoặc thanh toán tiền mặt khi nhận hàng.</p>
                 </div>
               </div>
 
-              <div className="space-y-3.5">
+              <div className="space-y-2.5 sm:space-y-3.5">
                 {/* Option 1: VNPAY Gateway (Default & Recommended) */}
                 <div
                   onClick={() => setPaymentMethod('VNPAY')}
-                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                  className={`p-3 sm:p-4 rounded-xl border transition-all cursor-pointer ${
                     paymentMethod === 'VNPAY'
                       ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                       : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
                   }`}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-3.5">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                       <input
                         type="radio"
                         name="paymentMethod"
                         value="VNPAY"
                         checked={paymentMethod === 'VNPAY'}
                         onChange={() => setPaymentMethod('VNPAY')}
-                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                        className="mt-0.5 sm:mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] shrink-0"
                       />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-[#222222]">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <span className="text-xs sm:text-sm font-bold text-[#222222] leading-snug">
                             Cổng thanh toán VNPAY (ATM / QR Code / Visa / Napas)
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E46E2E] text-white tracking-wide uppercase whitespace-nowrap shrink-0">
                             Khuyên dùng
                           </span>
                         </div>
-                        <p className="text-xs text-[#71717A] mt-1">
+                        <p className="text-[11px] sm:text-xs text-[#71717A] mt-1 leading-relaxed">
                           Chuyển hướng an toàn tới Cổng thanh toán VNPAY Sandbox. Quét mã VietQR hoặc thanh toán thẻ ngân hàng.
                         </p>
                       </div>
                     </div>
-                    <span className="material-symbols-outlined text-blue-600 text-[24px]">
+                    <span className="material-symbols-outlined text-blue-600 text-[20px] sm:text-[24px] shrink-0">
                       credit_card
                     </span>
                   </div>
@@ -1022,28 +1023,28 @@ export const CheckoutStepForm = ({
                 {/* Option 2: COD */}
                 <div
                   onClick={() => setPaymentMethod('COD')}
-                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                  className={`p-3 sm:p-4 rounded-xl border transition-all cursor-pointer ${
                     paymentMethod === 'COD'
                       ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                       : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
                   }`}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-3.5">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                       <input
                         type="radio"
                         name="paymentMethod"
                         value="COD"
                         checked={paymentMethod === 'COD'}
                         onChange={() => setPaymentMethod('COD')}
-                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                        className="mt-0.5 sm:mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] shrink-0"
                       />
-                      <div>
-                        <span className="text-sm font-bold text-[#222222]">Thanh toán khi nhận hàng (COD)</span>
-                        <p className="text-xs text-[#71717A] mt-0.5">Thanh toán tiền mặt trực tiếp sau khi đồng kiểm sản phẩm khi nhận hàng.</p>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs sm:text-sm font-bold text-[#222222] block leading-snug">Thanh toán khi nhận hàng (COD)</span>
+                        <p className="text-[11px] sm:text-xs text-[#71717A] mt-0.5 leading-relaxed">Thanh toán tiền mặt trực tiếp sau khi đồng kiểm sản phẩm khi nhận hàng.</p>
                       </div>
                     </div>
-                    <span className="material-symbols-outlined text-[#71717A] text-[24px]">
+                    <span className="material-symbols-outlined text-[#71717A] text-[20px] sm:text-[24px] shrink-0">
                       payments
                     </span>
                   </div>
@@ -1052,28 +1053,28 @@ export const CheckoutStepForm = ({
                 {/* Option 3: NEXUS Buyer Wallet */}
                 <div
                   onClick={() => setPaymentMethod('WALLET')}
-                  className={`p-4 rounded-xl border transition-all cursor-pointer ${
+                  className={`p-3 sm:p-4 rounded-xl border transition-all cursor-pointer ${
                     paymentMethod === 'WALLET'
                       ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                       : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3.5">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                       <input
                         type="radio"
                         name="paymentMethod"
                         value="WALLET"
                         checked={paymentMethod === 'WALLET'}
                         onChange={() => setPaymentMethod('WALLET')}
-                        className="mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E]"
+                        className="mt-0.5 sm:mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] shrink-0"
                       />
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-[#222222]">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <span className="text-xs sm:text-sm font-bold text-[#222222] leading-snug">
                             Ví NEXUS (Ví Mua Hàng)
                           </span>
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
                             {isLoadingWallet
                               ? 'Đang tải số dư...'
                               : buyerWallet != null
@@ -1081,7 +1082,7 @@ export const CheckoutStepForm = ({
                                 : 'Thanh toán nhanh qua ví'}
                           </span>
                         </div>
-                        <p className="text-xs text-[#71717A] mt-1">
+                        <p className="text-[11px] sm:text-xs text-[#71717A] mt-1 leading-relaxed">
                           Thanh toán tức thì từ số dư Ví Mua Hàng NEXUS. Tiền được bảo vệ ký quỹ cho đến khi bạn xác nhận nhận hàng.
                         </p>
                         {isWalletInsufficient && (
@@ -1103,68 +1104,68 @@ export const CheckoutStepForm = ({
                         )}
                       </div>
                     </div>
-                    <span className="material-symbols-outlined text-[#E46E2E] text-[24px] shrink-0">
+                    <span className="material-symbols-outlined text-[#E46E2E] text-[20px] sm:text-[24px] shrink-0">
                       account_balance_wallet
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Payment Button directly under Payment Method */}
-              <div className="pt-4 border-t border-[#E5E5E0] mt-4">
+              {/* Payment Button: Fixed bottom action bar on mobile (<lg), inline under Payment Method on desktop (lg+) */}
+              <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] px-3.5 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] lg:static lg:bg-transparent lg:backdrop-blur-none lg:px-0 lg:py-0 lg:pt-4 lg:mt-4 lg:shadow-none">
                 <Button
                   type="submit"
                   disabled={!canSubmit}
-                  className="w-full h-12 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:bg-neutral-200 disabled:text-neutral-500 disabled:border-neutral-200 disabled:shadow-none disabled:opacity-100 disabled:cursor-not-allowed"
+                  className="w-full h-11 sm:h-12 rounded-xl font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2 shadow-md hover:shadow-lg disabled:bg-neutral-200 disabled:text-neutral-500 disabled:border-neutral-200 disabled:shadow-none disabled:opacity-100 disabled:cursor-not-allowed"
                 >
                   {isRedirecting ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px] animate-spin">progress_activity</span>
                       <span>Đang chuyển hướng tới VNPAY Sandbox...</span>
                     </>
                   ) : isSubmittingOrder ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px] animate-spin">progress_activity</span>
                       <span>Đang xử lý đặt hàng...</span>
                     </>
                   ) : isShippingCalculating ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px] animate-spin">progress_activity</span>
                       <span>Đang tính phí vận chuyển...</span>
                     </>
                   ) : !hasValidAddress ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px]">location_on</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px]">location_on</span>
                       <span>Vui lòng chọn địa chỉ giao hàng</span>
                     </>
                   ) : !hasRealShippingQuote ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px]">error_outline</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px]">error_outline</span>
                       <span>Chưa thể lấy cước vận chuyển</span>
                     </>
                   ) : isWalletInsufficient ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px]">account_balance_wallet</span>
                       <span>Số dư Ví NEXUS không đủ</span>
                     </>
                   ) : paymentMethod === 'VNPAY' ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px]">open_in_new</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px]">open_in_new</span>
                       <span>{`Thanh toán qua VNPAY • ${formatVND(totalAmount)}`}</span>
                     </>
                   ) : paymentMethod === 'WALLET' ? (
                     <>
-                      <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px]">account_balance_wallet</span>
                       <span>{`Thanh toán bằng Ví NEXUS • ${formatVND(totalAmount)}`}</span>
                     </>
                   ) : (
                     <>
-                      <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                      <span className="material-symbols-outlined text-[18px] sm:text-[20px]">check_circle</span>
                       <span>{`Đặt hàng • ${formatVND(totalAmount)}`}</span>
                     </>
                   )}
                 </Button>
-                <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+                <div className="hidden lg:flex mt-3 items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
                   <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
                   <span>Khoản tiền được bảo vệ an toàn trong tài khoản ký quỹ NEXUS cho đến khi bạn xác nhận nhận hàng.</span>
                 </div>
@@ -1173,24 +1174,26 @@ export const CheckoutStepForm = ({
           </div>
 
           {/* Right Column: 5 Cols - Sticky Order Summary Card */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
-            <div className="bg-white rounded-2xl border border-[#E5E5E0] p-6 shadow-xs">
-              <div className="flex items-center justify-between pb-4 border-b border-[#E5E5E0]">
-                <h2 className="text-base font-bold text-[#222222]">Tóm tắt đơn hàng</h2>
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
+          <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-3.5 sm:space-y-6">
+            <div className="bg-white rounded-2xl border border-[#E5E5E0] p-3.5 sm:p-6 shadow-xs">
+              <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-[#E5E5E0]">
+                <h2 className="text-sm sm:text-base font-bold text-[#222222]">Tóm tắt đơn hàng</h2>
+                <span className="text-[11px] sm:text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
                   {items.length} sản phẩm
                 </span>
               </div>
 
               {/* Item List Compact Preview */}
-              <div className="divide-y divide-[#E5E5E0] max-h-56 overflow-y-auto pr-1 my-3">
+              <div className="divide-y divide-[#E5E5E0] max-h-56 overflow-y-auto pr-1 my-2.5 sm:my-3">
                 {items.map((item) => (
-                  <div key={item.cartItemId || item.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                  <div key={item.cartItemId || item.id} className="py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       <img
-                        src={item.thumbnail || item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                        loading="lazy"
+decoding="async"
+src={item.thumbnail || item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                         alt={item.name}
-                        className="w-12 h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
                         onError={(e) => {
                           const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
                           if (e.target.src !== placeholder) {
@@ -1223,22 +1226,22 @@ export const CheckoutStepForm = ({
               </div>
 
               {/* Cost Breakdown (matches ShoppingCartPage summary) */}
-              <div className="space-y-3 pt-4 border-t border-[#E5E5E0] text-xs mb-5">
+              <div className="space-y-2.5 sm:space-y-3 pt-3.5 sm:pt-4 border-t border-[#E5E5E0] text-xs mb-4 sm:mb-5">
                 <div className="flex items-center justify-between text-[#71717A]">
                   <span>Tạm tính</span>
-                  <span className="font-bold text-[#222222] tabular-nums text-sm">
+                  <span className="font-bold text-[#222222] tabular-nums text-xs sm:text-sm">
                     {formatVND(subtotal)}
                   </span>
                 </div>
 
                 {/* Product/Order voucher discount */}
                 {appliedOrderVoucher && globalDiscountAmount > 0 && (
-                  <div className="flex items-center justify-between text-[#71717A]">
-                    <span className="flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">sell</span>
-                      <span>Mã giảm giá <span>{appliedOrderVoucher.code}</span></span>
+                  <div className="flex items-center justify-between text-[#71717A] gap-2">
+                    <span className="flex items-center gap-1 min-w-0 truncate">
+                      <span className="material-symbols-outlined text-[14px] text-[#E46E2E] shrink-0">sell</span>
+                      <span className="truncate">Mã giảm giá <span>{appliedOrderVoucher.code}</span></span>
                     </span>
-                    <span className="font-semibold tabular-nums text-rose-600">
+                    <span className="font-semibold tabular-nums text-rose-600 shrink-0">
                       -{formatVND(globalDiscountAmount)}
                     </span>
                   </div>
@@ -1264,7 +1267,7 @@ export const CheckoutStepForm = ({
                 )}
 
                 {/* Shipping Fee */}
-                <div className="flex items-center justify-between text-[#71717A]">
+                <div className="flex items-center justify-between text-[#71717A] gap-2">
                   <span>Phí vận chuyển</span>
                   {isShippingCalculating ? (
                     <span className="text-amber-600 font-medium flex items-center gap-1 text-[11px]">
@@ -1294,12 +1297,12 @@ export const CheckoutStepForm = ({
 
                 {/* Shipping Voucher Discount */}
                 {appliedShippingVoucher && shippingFeeDiscount > 0 && (
-                  <div className="flex items-center justify-between text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 text-xs">
-                    <span className="flex items-center gap-1 font-medium">
-                      <span className="material-symbols-outlined text-[14px] text-emerald-600">local_shipping</span>
-                      <span>Giảm phí vận chuyển <span>{appliedShippingVoucher.code}</span></span>
+                  <div className="flex items-center justify-between text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 text-xs gap-2">
+                    <span className="flex items-center gap-1 font-medium min-w-0 truncate">
+                      <span className="material-symbols-outlined text-[14px] text-emerald-600 shrink-0">local_shipping</span>
+                      <span className="truncate">Giảm phí vận chuyển <span>{appliedShippingVoucher.code}</span></span>
                     </span>
-                    <span className="font-bold tabular-nums">
+                    <span className="font-bold tabular-nums shrink-0">
                       -{formatVND(shippingFeeDiscount)}
                     </span>
                   </div>
@@ -1307,7 +1310,7 @@ export const CheckoutStepForm = ({
               </div>
 
               {/* Voucher Promo Code Dropdown Selector */}
-              <div className="pt-4 border-t border-[#E5E5E0] mb-5">
+              <div className="pt-3.5 sm:pt-4 border-t border-[#E5E5E0] mb-4 sm:mb-5">
                 <VoucherDropdownSelector
                   items={items}
                   subtotal={subtotal}
@@ -1326,19 +1329,19 @@ export const CheckoutStepForm = ({
               </div>
 
               {/* Total Payment Due */}
-              <div className="pt-4 border-t border-[#E5E5E0] flex justify-between items-baseline">
-                <div>
-                  <span className="text-xs uppercase font-bold text-[#71717A] tracking-wider block">
+              <div className="pt-3.5 sm:pt-4 border-t border-[#E5E5E0] flex justify-between items-baseline gap-2">
+                <div className="min-w-0">
+                  <span className="text-[11px] sm:text-xs uppercase font-bold text-[#71717A] tracking-wider block">
                     Tổng thanh toán
                   </span>
-                  <span className="text-[11px] text-[#71717A]">Đã bao gồm thuế & bảo vệ ký quỹ</span>
+                  <span className="text-[10px] sm:text-[11px] text-[#71717A]">Đã bao gồm thuế & bảo vệ ký quỹ</span>
                 </div>
-                <div className="text-right">
-                  <span className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
+                <div className="text-right shrink-0">
+                  <span className="text-lg sm:text-2xl font-extrabold text-[#E46E2E] tabular-nums">
                     {isShippingCalculating ? (
-                      <span className="text-sm font-medium text-amber-600 animate-pulse">Đang tính tổng...</span>
+                      <span className="text-xs sm:text-sm font-medium text-amber-600 animate-pulse">Đang tính tổng...</span>
                     ) : !hasRealShippingQuote ? (
-                      <span className="text-sm font-medium text-neutral-400">Chưa có cước phí</span>
+                      <span className="text-xs sm:text-sm font-medium text-neutral-400">Chưa có cước phí</span>
                     ) : (
                       formatVND(totalAmount)
                     )}
@@ -1346,8 +1349,8 @@ export const CheckoutStepForm = ({
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-[#E5E5E0] flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
-                <span className="material-symbols-outlined text-[14px] text-emerald-600">verified_user</span>
+              <div className="mt-3.5 sm:mt-4 pt-3 border-t border-[#E5E5E0] flex items-center justify-center gap-1.5 text-[11px] text-[#71717A]">
+                <span className="material-symbols-outlined text-[14px] text-emerald-600 shrink-0">verified_user</span>
                 <span>Khoản tiền được bảo vệ an toàn trong tài khoản ký quỹ NEXUS cho đến khi bạn xác nhận nhận hàng.</span>
               </div>
             </div>

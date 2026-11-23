@@ -141,19 +141,19 @@ describe('UserProfilePage', () => {
     // Tab 2: Bảo mật & Phiên đăng nhập
     const securityTabBtn = screen.getByRole('button', { name: /Bảo mật & Phiên đăng nhập/i });
     fireEvent.click(securityTabBtn);
-    expect(screen.getByText('Xác thực & Mật khẩu')).toBeInTheDocument();
+    expect(await screen.findByText('Xác thực & Mật khẩu')).toBeInTheDocument();
     expect(screen.getByText('Xác thực hai lớp (2FA)')).toBeInTheDocument();
 
     // Tab 3: Lịch sử uy tín
     const repTabBtn = screen.getByRole('button', { name: /Lịch sử uy tín/i });
     fireEvent.click(repTabBtn);
-    expect(screen.getByText('Hồ sơ uy tín & Sổ cái đồng thuận')).toBeInTheDocument();
+    expect(await screen.findByText('Hồ sơ uy tín & Sổ cái đồng thuận')).toBeInTheDocument();
     expect(screen.getByText('Nhật ký kiểm toán & Lịch sử tuân thủ')).toBeInTheDocument();
 
     // Tab 4: Sổ địa chỉ
     const addrTabBtn = screen.getByRole('button', { name: /Sổ địa chỉ/i });
     fireEvent.click(addrTabBtn);
-    expect(screen.getByText('Địa chỉ giao hàng đã lưu')).toBeInTheDocument();
+    expect(await screen.findByText('Địa chỉ giao hàng đã lưu')).toBeInTheDocument();
     expect(screen.getByText('Biệt thự Tây Hồ (Hà Nội)')).toBeInTheDocument();
 
     // Tab 5: Đơn hàng của tôi

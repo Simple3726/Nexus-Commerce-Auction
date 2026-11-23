@@ -302,7 +302,7 @@ describe('ChatWidget & ChatContext', () => {
     });
   });
 
-  it('collapses to compact overlapping avatar pill (no orange header), expands full list on hover, and opens conversation on click', async () => {
+  it('collapses to single round chat icon (no stacked avatar pill), and reopens on click or collapses on outside click', async () => {
     render(
       <ChatProvider>
         <ChatTriggerHarness />
@@ -320,29 +320,23 @@ describe('ChatWidget & ChatContext', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn hộp thoại chat' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
       expect(screen.queryByText('Tin nhắn & Trao đổi NEXUS')).not.toBeInTheDocument();
     });
 
-    // Hovering expands the full horizontal scrollable list
-    fireEvent.mouseEnter(screen.getByTestId('nexus-chatbox-dialog'));
+    // Clicking the single chat icon reopens the chat dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' }));
 
     await waitFor(() => {
-      expect(screen.getByTitle('Horizon Horology')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTitle('Horizon Horology'));
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
       expect(screen.getByPlaceholderText('Nhập tin nhắn trao đổi...')).toBeInTheDocument();
     });
 
-    // Clicking outside collapses the chatbox
+    // Clicking outside collapses the chatbox back to the single chat icon
     fireEvent.mouseDown(document.body);
 
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
     });
   });
 
@@ -379,13 +373,12 @@ describe('ChatWidget & ChatContext', () => {
     fireEvent.change(input, { target: { value: 'Xin chào shop!' } });
     fireEvent.submit(input.closest('form'));
 
-    // Collapse chat
+    // Collapse chat — keeps single round chat icon at bottom-right
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn hộp thoại chat' }));
 
-    // Now the avatar dock has replaced the round chat icon at bottom-right
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
     });
   });
 
@@ -568,7 +561,7 @@ describe('ChatWidget & ChatContext', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn hộp thoại chat' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
       const badge = screen.getByTestId('nexus-chatbox-unread-badge');
       expect(badge).toBeInTheDocument();
       expect(badge).toHaveTextContent('2');

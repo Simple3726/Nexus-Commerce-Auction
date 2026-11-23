@@ -84,6 +84,8 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
               }
               alt={product.name}
               className="w-12 h-12 object-cover rounded-lg border border-[#DDD8CE] bg-white shrink-0"
+              loading="lazy"
+              decoding="async"
             />
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-xs text-[#1A1A1A] truncate">{product.name}</div>

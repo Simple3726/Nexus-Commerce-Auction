@@ -662,7 +662,7 @@ export default function AdminPromotionManagementPage() {
             className="bg-white border border-[#E5E5E0] rounded-2xl p-3 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 shadow-xs"
           >
             {/* Left: Search with Keyboard shortcut */}
-            <div className="relative flex-1 min-w-[260px]">
+            <div className="relative flex-1 w-full sm:min-w-[260px]">
               <label htmlFor="promotion-search-input" className="sr-only">
                 Tìm voucher theo mã code hoặc tên chiến dịch
               </label>

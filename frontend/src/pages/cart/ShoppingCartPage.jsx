@@ -712,9 +712,9 @@ export const ShoppingCartPage = () => {
       <CatalogHeader disableCartAnimation />
 
       {/* Main Cart Workspace */}
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-8 py-8 lg:py-12">
-        {/* Breadcrumb Context */}
-        <div className="flex items-center gap-2 text-xs text-[#71717A] mb-6">
+      <main className={`flex-1 max-w-[1360px] w-full mx-auto px-3 sm:px-8 py-4 sm:py-8 lg:py-12 ${items.length > 0 ? 'pb-28 lg:pb-12' : ''}`}>
+        {/* Breadcrumb Context (hidden on mobile) */}
+        <div className="hidden sm:flex items-center gap-2 text-xs text-[#71717A] mb-6">
           <a href="/products" className="hover:text-[#E46E2E] transition-colors">
             Danh mục & Sản phẩm
           </a>
@@ -810,9 +810,9 @@ export const ShoppingCartPage = () => {
           </section>
         ) : (
           /* Separate Standalone Shopping Cart Page: Left 8 Cols (Items) + Right 4 Cols (Summary & Checkout CTA) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start">
             {/* Left 8 Columns: Items List Only */}
-            <div className="lg:col-span-8 space-y-6">
+            <div className="lg:col-span-8 space-y-4 sm:space-y-6">
               <CartItemsList
                 items={items}
                 stockByItemKey={stockByItemKey}
@@ -832,17 +832,17 @@ export const ShoppingCartPage = () => {
             </div>
 
             {/* Right 4 Columns: Sticky Summary, Voucher Code, and Confirm Order Button */}
-            <div className="lg:col-span-4 sticky top-28 space-y-6">
-              <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 sm:p-7 shadow-xs space-y-6 font-sans">
+            <div className="lg:col-span-4 lg:sticky lg:top-28 space-y-4 sm:space-y-6">
+              <div className="bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-7 shadow-xs space-y-4 sm:space-y-6 font-sans">
                 {/* Header */}
-                <div className="pb-4 border-b border-[#E5E5E0]">
+                <div className="pb-3 sm:pb-4 border-b border-[#E5E5E0]">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-base sm:text-lg font-bold text-[#222222]">Tóm tắt đơn hàng</h3>
-                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
+                    <h3 className="text-sm sm:text-lg font-bold text-[#222222]">Tóm tắt đơn hàng</h3>
+                    <span className="text-[11px] sm:text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
                       {selectedItems.length} sản phẩm
                     </span>
                   </div>
-                  <p className="text-xs text-[#71717A] mt-0.5">
+                  <p className="hidden sm:block text-xs text-[#71717A] mt-0.5">
                     Kiểm tra lại sản phẩm và tiến hành giao hàng & thanh toán.
                   </p>
                 </div>
@@ -896,37 +896,37 @@ export const ShoppingCartPage = () => {
                   />
                 </div>
 
-                {/* Total Payment Due */}
-                <div className="pt-4 border-t border-[#E5E5E0] flex items-baseline justify-between">
-                  <div>
-                    <span className="text-xs uppercase font-bold text-[#71717A] tracking-wider block">
-                      Tổng thanh toán
-                    </span>
-                    <span className="text-[11px] text-[#71717A]">Đã bao gồm thuế</span>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
+                {/* Total Payment Due + Checkout CTA (Fixed bottom bar on mobile, inline in summary card on desktop) */}
+                <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] px-4 py-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] lg:static lg:bg-transparent lg:backdrop-blur-none lg:px-0 lg:py-0 lg:pt-4 lg:shadow-none flex items-center justify-between gap-3 lg:block lg:space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-baseline lg:justify-between min-w-0 lg:w-full">
+                    <div>
+                      <span className="text-[10px] lg:text-xs uppercase font-bold text-[#71717A] tracking-wider block">
+                        Tổng thanh toán
+                      </span>
+                      <span className="hidden lg:inline text-[11px] text-[#71717A]">Đã bao gồm thuế</span>
+                    </div>
+                    <div className="text-base lg:text-2xl font-extrabold text-[#E46E2E] tabular-nums leading-tight truncate lg:text-right">
                       {formatVND(totalAmount)}
                     </div>
                   </div>
-                </div>
 
-                {/* Confirm Order / Proceed to Checkout CTA Button */}
-                <div className="space-y-2">
-                  {items.length > 0 && selectedItems.length === 0 && (
-                    <p className="text-xs text-rose-600 font-medium text-center">
-                      Vui lòng chọn ít nhất 1 sản phẩm để thanh toán
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    disabled={isProceedingToCheckout || selectedItems.length === 0}
-                    onClick={handleProceedToCheckout}
-                    className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    <span>{isProceedingToCheckout ? 'Đang đồng bộ giỏ hàng...' : 'Tiến hành thanh toán'}</span>
-                    <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-                  </button>
+                  {/* Confirm Order / Proceed to Checkout CTA Button */}
+                  <div className="space-y-2 shrink-0 lg:w-full">
+                    {items.length > 0 && selectedItems.length === 0 && (
+                      <p className="hidden lg:block text-xs text-rose-600 font-medium text-center">
+                        Vui lòng chọn ít nhất 1 sản phẩm để thanh toán
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isProceedingToCheckout || selectedItems.length === 0}
+                      onClick={handleProceedToCheckout}
+                      className="h-11 lg:h-12 px-4 sm:px-5 lg:w-full rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-xs sm:text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-1.5 lg:gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap"
+                    >
+                      <span>{isProceedingToCheckout ? 'Đang đồng bộ giỏ hàng...' : 'Tiến hành thanh toán'}</span>
+                      <span className="material-symbols-outlined text-[18px] lg:text-[20px]">arrow_forward</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

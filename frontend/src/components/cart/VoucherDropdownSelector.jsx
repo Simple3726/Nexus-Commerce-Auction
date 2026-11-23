@@ -318,16 +318,16 @@ export const VoucherDropdownSelector = ({
   return (
     <div ref={containerRef} className={`space-y-2 relative ${className}`}>
       {/* Label and Quick Toggle Button */}
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-bold text-[#71717A] uppercase tracking-wider block">
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-[11px] sm:text-xs font-bold text-[#71717A] uppercase tracking-wide sm:tracking-wider whitespace-nowrap truncate min-w-0">
           {label}
         </label>
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          className="text-xs font-bold text-[#E46E2E] hover:text-[#C55317] no-underline flex items-center gap-1 cursor-pointer transition-colors"
+          className="text-[11px] sm:text-xs font-bold text-[#E46E2E] hover:text-[#C55317] no-underline flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
         >
-          <span className="material-symbols-outlined text-[15px]">sell</span>
+          <span className="material-symbols-outlined text-[14px] sm:text-[15px]">sell</span>
           <span>{isOpen ? 'Đóng danh sách' : 'Chọn mã giảm giá'}</span>
         </button>
       </div>
@@ -364,9 +364,8 @@ export const VoucherDropdownSelector = ({
               title={isOpen ? 'Thu gọn' : 'Xem danh sách mã giảm giá'}
             >
               <span
-                className={`material-symbols-outlined text-[18px] transition-transform duration-200 ${
-                  isOpen ? 'rotate-180' : ''
-                }`}
+                className={`material-symbols-outlined text-[18px] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''
+                  }`}
               >
                 expand_more
               </span>
@@ -385,15 +384,14 @@ export const VoucherDropdownSelector = ({
         {/* DROPDOWN POPUP LIST */}
         {isOpen && (
           <div
-            className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E5E5E0] rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150 max-h-[440px] flex flex-col"
-            style={{ minWidth: '320px' }}
+            className="absolute left-0 right-0 top-full mt-2 z-50 bg-white border border-[#E5E5E0] rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150 max-h-[440px] flex flex-col sm:min-w-[320px]"
           >
             {/* Header */}
-            <div className="p-3.5 sm:p-4 border-b border-[#E5E5E0] flex items-center justify-between bg-neutral-50/50">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">sell</span>
-                <h4 className="font-bold text-sm text-[#222222]">Mã giảm giá</h4>
-                <span className="text-[11px] font-semibold text-[#71717A] bg-white px-2 py-0.5 rounded-full border border-[#E5E5E0]">
+            <div className="p-3 sm:p-4 border-b border-[#E5E5E0] flex items-center justify-between bg-neutral-50/50 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <span className="material-symbols-outlined text-[#E46E2E] text-[18px] shrink-0">sell</span>
+                <h4 className="font-bold text-sm text-[#222222] whitespace-nowrap">Mã giảm giá</h4>
+                <span className="text-[11px] font-semibold text-[#71717A] bg-white px-2 py-0.5 rounded-full border border-[#E5E5E0] whitespace-nowrap shrink-0">
                   {availableVouchers.length > 0
                     ? `${availableVouchers.length} mã khả dụng`
                     : 'Chưa có mã giảm giá'}
@@ -402,7 +400,7 @@ export const VoucherDropdownSelector = ({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="w-7 h-7 rounded-full hover:bg-neutral-200/60 flex items-center justify-center text-neutral-400 hover:text-neutral-700 transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-full hover:bg-neutral-200/60 flex items-center justify-center text-neutral-400 hover:text-neutral-700 transition-colors cursor-pointer shrink-0"
                 title="Đóng danh sách"
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
@@ -410,11 +408,11 @@ export const VoucherDropdownSelector = ({
             </div>
 
             {/* Category Filter Tabs */}
-            <div className="flex items-center gap-1.5 px-3 py-2 border-b border-[#E5E5E0] bg-neutral-50/80 text-[11px] font-semibold overflow-x-auto">
+            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 border-b border-[#E5E5E0] bg-neutral-50/80 text-[11px] font-semibold overflow-x-auto overflow-y-hidden shrink-0 no-scrollbar">
               <button
                 type="button"
                 onClick={() => setActiveCategoryTab('ALL')}
-                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap leading-none ${
                   activeCategoryTab === 'ALL'
                     ? 'bg-[#E46E2E] text-white shadow-2xs'
                     : 'bg-white border border-[#E5E5E0] text-neutral-600 hover:bg-neutral-100'
@@ -425,31 +423,31 @@ export const VoucherDropdownSelector = ({
               <button
                 type="button"
                 onClick={() => setActiveCategoryTab('SHIPPING')}
-                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0 flex items-center gap-1 ${
+                className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap leading-none flex items-center gap-1 ${
                   activeCategoryTab === 'SHIPPING'
                     ? 'bg-emerald-600 text-white shadow-2xs'
                     : 'bg-white border border-[#E5E5E0] text-emerald-700 hover:bg-emerald-50'
                 }`}
               >
-                <span className="material-symbols-outlined text-[13px]">local_shipping</span>
+                <span className="material-symbols-outlined text-[13px] shrink-0">local_shipping</span>
                 <span>Vận chuyển ({shippingVouchersList.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveCategoryTab('ORDER')}
-                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0 flex items-center gap-1 ${
+                className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap leading-none flex items-center gap-1 ${
                   activeCategoryTab === 'ORDER'
                     ? 'bg-[#E46E2E] text-white shadow-2xs'
                     : 'bg-white border border-[#E5E5E0] text-neutral-600 hover:bg-neutral-100'
                 }`}
               >
-                <span className="material-symbols-outlined text-[13px]">sell</span>
+                <span className="material-symbols-outlined text-[13px] shrink-0">sell</span>
                 <span>Sản phẩm & Sàn ({orderVouchersList.length})</span>
               </button>
             </div>
 
             {/* Scrollable list of vouchers */}
-            <div className="p-3 space-y-2.5 overflow-y-auto flex-1 divide-y-0">
+            <div className="p-3 space-y-2.5 overflow-y-auto flex-1 min-h-0 divide-y-0">
               {displayedVouchers.length === 0 ? (
                 <div className="py-8 px-4 text-center text-xs text-[#71717A]">
                   Chưa có mã giảm giá khả dụng
@@ -472,21 +470,19 @@ export const VoucherDropdownSelector = ({
                   return (
                     <div
                       key={voucher.id || voucher.code}
-                      className={`border rounded-xl flex overflow-hidden shadow-2xs transition-all ${
-                        isCurrentApplied
-                          ? isShip
-                            ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
-                            : 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20 bg-[#FFF8F5]'
-                          : isEligible
+                      className={`border rounded-xl flex overflow-hidden shadow-2xs transition-all ${isCurrentApplied
+                        ? isShip
+                          ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+                          : 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20 bg-[#FFF8F5]'
+                        : isEligible
                           ? 'border-[#E5E5E0] hover:border-[#E46E2E]/60 bg-white'
                           : 'border-neutral-200 bg-neutral-50/60 opacity-60'
-                      }`}
+                        }`}
                     >
                       {/* Left Stub with Brand and Scissors Scallop */}
                       <div
-                        className={`w-24 sm:w-28 p-2.5 flex flex-col items-center justify-center text-center text-white shrink-0 relative overflow-hidden select-none ${
-                          isShip ? 'bg-emerald-600' : 'bg-[#E46E2E]'
-                        }`}
+                        className={`w-24 sm:w-28 p-2.5 flex flex-col items-center justify-center text-center text-white shrink-0 relative overflow-hidden select-none ${isShip ? 'bg-emerald-600' : 'bg-[#E46E2E]'
+                          }`}
                       >
                         <span className="material-symbols-outlined text-white text-[18px] mb-0.5">
                           {isShip ? 'local_shipping' : 'sell'}
@@ -507,11 +503,10 @@ export const VoucherDropdownSelector = ({
                           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                             {/* Prominent Voucher Code */}
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-extrabold text-[11px] tracking-wider shadow-2xs ${
-                                isShip
-                                  ? 'bg-emerald-50 text-emerald-900 border border-emerald-300'
-                                  : 'bg-amber-50 text-amber-900 border border-amber-300'
-                              }`}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-extrabold text-[11px] tracking-wider shadow-2xs ${isShip
+                                ? 'bg-emerald-50 text-emerald-900 border border-emerald-300'
+                                : 'bg-amber-50 text-amber-900 border border-amber-300'
+                                }`}
                             >
                               <span className="material-symbols-outlined text-[13px] text-[#E46E2E]">
                                 {isShip ? 'local_shipping' : 'sell'}
@@ -521,11 +516,10 @@ export const VoucherDropdownSelector = ({
 
                             {voucher.tag && (
                               <span
-                                className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                  isShip
-                                    ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                                    : 'text-[#E46E2E] bg-[#FFF8F5] border border-[#E46E2E]/20'
-                                }`}
+                                className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${isShip
+                                  ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                                  : 'text-[#E46E2E] bg-[#FFF8F5] border border-[#E46E2E]/20'
+                                  }`}
                               >
                                 {voucher.tag}
                               </span>
@@ -599,13 +593,12 @@ export const VoucherDropdownSelector = ({
                               onClick={() => handleSelectVoucherFromList(voucher)}
                               disabled={!isEligible}
                               title={!isEligible ? ineligibilityReason : 'Áp dụng mã giảm giá'}
-                              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                                isEligible
-                                  ? isShip
-                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer'
-                                    : 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer'
-                                  : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
-                              }`}
+                              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${isEligible
+                                ? isShip
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer'
+                                  : 'bg-[#E46E2E] hover:bg-[#ce5e20] text-white shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer'
+                                : 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
+                                }`}
                             >
                               {isEligible ? 'Áp dụng' : 'Chưa đủ điều kiện'}
                             </button>

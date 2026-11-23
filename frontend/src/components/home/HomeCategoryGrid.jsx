@@ -183,7 +183,7 @@ export const HomeCategoryGrid = () => {
           </h2>
         </div>
 
-        {/* Multi-row Desktop Grid / Responsive Grid displaying all categories */}
+        {/* Single-row horizontal scroll on mobile (no visible scrollbar), Multi-row Grid on >= sm */}
         {isLoading ? (
           <div
             role="status"
@@ -204,13 +204,13 @@ export const HomeCategoryGrid = () => {
             ))}
           </div>
         ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="flex sm:grid sm:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {categories.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => navigate(cat.path)}
-              className="group relative min-w-[160px] sm:min-w-0 bg-[#FAF9F5] hover:bg-white border border-[#EAEAEA] hover:border-[#E46E2E] rounded-2xl p-4 text-left transition-all duration-200 hover:shadow-md cursor-pointer flex flex-col justify-between gap-3"
+              className="group relative w-[46%] min-w-[155px] sm:w-auto sm:min-w-0 shrink-0 snap-start bg-[#FAF9F5] hover:bg-white border border-[#EAEAEA] hover:border-[#E46E2E] rounded-2xl p-3.5 sm:p-4 text-left transition-all duration-200 hover:shadow-md cursor-pointer flex flex-col justify-between gap-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="w-11 h-11 rounded-xl bg-white border border-[#EAEAEA] group-hover:border-[#E46E2E]/40 group-hover:bg-[#FFF5EE] text-[#222222] group-hover:text-[#E46E2E] flex items-center justify-center transition-colors shrink-0">

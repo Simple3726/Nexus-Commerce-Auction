@@ -1,8 +1,12 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm, isMockAddress } from '../../components/checkout/CheckoutStepForm';
-import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const CheckoutStepSuccess = lazyNamed(() => import('../../components/checkout/CheckoutStepSuccess'), 'CheckoutStepSuccess');
+const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
 import {
   getCartItems,
   getCartItemKey,
@@ -1113,12 +1117,16 @@ export const CheckoutPage = () => {
             )}
 
             {currentStep === 'success' && (
-              <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
+              <Suspense fallback={<div className="h-64 rounded-2xl bg-[#F3EFE8]/60 animate-pulse my-6" />}>
+                <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
+              </Suspense>
             )}
       </main>
 
       {/* Global Footer */}
-      <CatalogFooter />
+      <Suspense fallback={null}>
+        <CatalogFooter />
+      </Suspense>
     </div>
   );
 };

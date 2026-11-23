@@ -1674,6 +1674,8 @@ export function CreateAuctionModal({
                                 src={imgItem.url}
                                 alt={imgItem.name || `Ảnh sản phẩm ${idx + 1}`}
                                 className="w-full h-full object-cover"
+                                loading="lazy"
+                                decoding="async"
                               />
                               {idx === 0 ? (
                                 <span className="absolute bottom-0 inset-x-0 bg-[#C2410C]/90 text-white text-[9px] font-bold text-center py-0.5 leading-tight">
@@ -2360,6 +2362,8 @@ export function CreateAuctionModal({
                       src={image}
                       alt="Xem trước ảnh đấu giá"
                       className="w-full h-full object-cover"
+                      loading="lazy"
+                      decoding="async"
                     />
                     {isUploadingImage && (
                       <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-white">

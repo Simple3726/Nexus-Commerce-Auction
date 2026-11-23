@@ -733,6 +733,8 @@ export default function AdminStoreApprovalsPage() {
                             src={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
                             alt="Mặt trước CCCD"
                             className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
+                            loading="lazy"
+                            decoding="async"
                           />
                           <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
                             Mặt trước CCCD ↗
@@ -750,6 +752,8 @@ export default function AdminStoreApprovalsPage() {
                             src={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
                             alt="Mặt sau CCCD"
                             className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
+                            loading="lazy"
+                            decoding="async"
                           />
                           <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
                             Mặt sau CCCD ↗
@@ -780,6 +784,8 @@ export default function AdminStoreApprovalsPage() {
                             }
                             alt="Giấy phép ĐKKD / Mã số thuế"
                             className="w-full h-28 object-cover group-hover:scale-105 transition-transform"
+                            loading="lazy"
+                            decoding="async"
                           />
                           <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
                             Giấy phép ĐKKD / Mã số thuế ↗

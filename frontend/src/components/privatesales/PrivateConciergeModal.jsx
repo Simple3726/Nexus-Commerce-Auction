@@ -72,6 +72,8 @@ export const PrivateConciergeModal = ({ isOpen, onClose, selectedLot = null }) =
                   src={selectedLot.image}
                   alt={selectedLot.title}
                   className="w-12 h-12 rounded-lg object-cover bg-stone-900 border border-white/10 shrink-0"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold text-amber-400 uppercase tracking-widest block">

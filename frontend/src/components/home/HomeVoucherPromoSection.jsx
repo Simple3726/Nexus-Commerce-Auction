@@ -126,20 +126,20 @@ export const HomeVoucherPromoSection = () => {
     <section
       id="voucher-hub"
       aria-label="Kho Voucher & Ưu Đãi Nhanh"
-      className="py-10 bg-[#FAF9F5] border-b border-[#EAEAEA] scroll-mt-24"
+      className="py-6 sm:py-10 bg-[#FAF9F5] border-b border-[#EAEAEA] scroll-mt-24"
     >
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#E46E2E]">
-              <span className="material-symbols-outlined text-[16px]">confirmation_number</span>
+      <div className="max-w-[1360px] mx-auto px-3 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1.5 sm:gap-3">
+          <div className="space-y-0.5 sm:space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#E46E2E]">
+              <span className="material-symbols-outlined text-[14px] sm:text-[16px]">confirmation_number</span>
               <span>KHO VOUCHER &amp; DEAL HOT</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-[#222222] tracking-tight">
+            <h2 className="text-base sm:text-2xl font-extrabold text-[#222222] tracking-tight">
               Lưu mã giảm giá &amp; Freeship hôm nay
             </h2>
           </div>
-          <p className="text-xs text-[#434343]">
+          <p className="text-[11px] sm:text-xs text-[#434343]">
             Mã đã lưu sẽ tự động gợi ý trong Giỏ hàng &amp; Trang thanh toán
           </p>
         </div>
@@ -170,7 +170,7 @@ export const HomeVoucherPromoSection = () => {
             ))}
           </div>
         ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="flex lg:grid lg:grid-cols-4 gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {vouchers.map((voucher) => {
             const isSaved = savedCodes.includes(voucher.code);
             const remainingPercent = Math.min(
@@ -181,47 +181,47 @@ export const HomeVoucherPromoSection = () => {
             return (
               <div
                 key={voucher.id}
-                className="relative bg-white border border-[#EAEAEA] rounded-2xl p-4 shadow-2xs hover:border-[#E46E2E]/50 hover:shadow-sm transition-all flex flex-col justify-between gap-3 overflow-hidden"
+                className="w-[68%] min-w-[210px] sm:w-[240px] lg:w-auto lg:min-w-0 shrink-0 snap-start relative bg-white border border-[#EAEAEA] rounded-xl sm:rounded-2xl p-2.5 sm:p-4 shadow-2xs hover:border-[#E46E2E]/50 hover:shadow-sm transition-all flex flex-col justify-between gap-2 sm:gap-3 overflow-hidden"
               >
                 {/* Ticket edge cutouts */}
                 <span
                   aria-hidden="true"
-                  className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#FAF9F5] border-r border-[#EAEAEA]"
+                  className="hidden sm:block absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#FAF9F5] border-r border-[#EAEAEA]"
                 />
                 <span
                   aria-hidden="true"
-                  className="absolute -right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#FAF9F5] border-l border-[#EAEAEA]"
+                  className="hidden sm:block absolute -right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#FAF9F5] border-l border-[#EAEAEA]"
                 />
 
-                <div className="space-y-2 px-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-[#FFF5EE] text-[#E46E2E] text-[10px] font-bold tracking-wider uppercase border border-[#FCD9C7]">
+                <div className="space-y-1.5 sm:space-y-2 sm:px-1">
+                  <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                    <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-[#FFF5EE] text-[#E46E2E] text-[9px] sm:text-[10px] font-bold tracking-wider uppercase border border-[#FCD9C7] shrink-0">
                       {voucher.badge}
                     </span>
-                    <span className="text-[11px] font-mono font-bold text-[#434343]">
+                    <span className="text-[9px] sm:text-[11px] font-mono font-bold text-[#434343] truncate">
                       {voucher.code}
                     </span>
                   </div>
 
                   <div>
-                    <h3 className="text-lg font-extrabold text-[#222222] tracking-tight">
+                    <h3 className="text-sm sm:text-lg font-extrabold text-[#222222] tracking-tight leading-snug">
                       {voucher.title}
                     </h3>
-                    <p className="text-xs text-[#434343] line-clamp-2 mt-0.5 leading-relaxed">
+                    <p className="text-[10px] sm:text-xs text-[#434343] line-clamp-2 mt-0.5 leading-snug sm:leading-relaxed">
                       {voucher.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-2.5 pt-2.5 border-t border-dashed border-[#EAEAEA] px-1">
+                <div className="space-y-1.5 sm:space-y-2.5 pt-2 sm:pt-2.5 border-t border-dashed border-[#EAEAEA] sm:px-1">
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-[#434343]">
-                      <span>{voucher.minSpendText}</span>
+                    <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-[#434343]">
+                      <span className="hidden sm:inline">{voucher.minSpendText}</span>
                       <span className="font-semibold text-[#E46E2E] tabular-nums">
                         Còn {voucher.remainingQuota} lượt
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#FAF9F5] overflow-hidden">
+                    <div className="h-1 sm:h-1.5 w-full rounded-full bg-[#FAF9F5] overflow-hidden">
                       <div
                         className="h-full rounded-full bg-[#E46E2E] transition-all"
                         style={{ width: `${remainingPercent}%` }}
@@ -232,13 +232,13 @@ export const HomeVoucherPromoSection = () => {
                   <button
                     type="button"
                     onClick={() => handleSaveVoucher(voucher.code)}
-                    className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    className={`w-full py-1.5 sm:py-2 px-2 sm:px-3 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 ${
                       isSaved
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : 'bg-[#E46E2E] hover:bg-[#cf5e22] text-white shadow-2xs'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-[15px]">
+                    <span className="material-symbols-outlined text-[13px] sm:text-[15px]">
                       {isSaved ? 'check_circle' : 'bookmark_add'}
                     </span>
                     <span>{isSaved ? 'Đã lưu mã' : 'Lưu mã'}</span>

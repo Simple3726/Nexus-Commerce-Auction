@@ -531,6 +531,8 @@ export const RealEstateDetailView = ({ product }) => {
                   src={images[activeImageIndex]}
                   alt={`${formatTitle(product?.name)} - Photo ${activeImageIndex + 1}`}
                   className="w-full h-full object-cover transition-transform duration-300"
+                  loading="lazy"
+                  decoding="async"
                 />
 
                 {/* Photo Counter Pill */}
@@ -625,6 +627,8 @@ export const RealEstateDetailView = ({ product }) => {
                       src={img}
                       alt={`Thumbnail ${idx + 1}`}
                       className="w-full h-full object-cover"
+                      loading="lazy"
+                      decoding="async"
                     />
                   </button>
                 ))}
@@ -878,6 +882,8 @@ export const RealEstateDetailView = ({ product }) => {
                     src={seller.avatar}
                     alt={formatSellerName(seller.name)}
                     className="w-14 h-14 rounded-full object-cover border-2 border-orange-200"
+                    loading="lazy"
+                    decoding="async"
                   />
                   <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center">
                     <Icon name="check" className="size-2.5 text-white" />
@@ -1155,6 +1161,8 @@ export const RealEstateDetailView = ({ product }) => {
                   src={seller.avatar}
                   alt={formatSellerName(seller.name)}
                   className="w-9 h-9 rounded-full object-cover"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div>
                   <div className="text-sm font-bold text-[#222222]">{formatSellerName(seller.name)}</div>

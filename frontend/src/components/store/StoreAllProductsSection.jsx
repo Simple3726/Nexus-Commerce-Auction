@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { ProductCard } from '../catalog/ProductCard';
 import { Card } from '../ui/card';
 import { Button } from '../ui/button';
@@ -26,9 +26,30 @@ export const StoreAllProductsSection = ({
   const [prevActiveCategory, setPrevActiveCategory] = useState(activeCategory);
 
   const [sortBy, setSortBy] = useState('popular'); // 'popular' | 'newest' | 'bestseller' | 'price_asc' | 'price_desc'
+  const [isPriceDropdownOpen, setIsPriceDropdownOpen] = useState(false);
+  const priceDropdownRef = useRef(null);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 16; // 4 rows of 4 columns
   const productsTopRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (priceDropdownRef.current && !priceDropdownRef.current.contains(event.target)) {
+        setIsPriceDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsPriceDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const handlePageChange = (nextPage) => {
     setCurrentPage((prev) =>
@@ -124,8 +145,8 @@ export const StoreAllProductsSection = ({
 
   return (
     <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left Sidebar: Danh Mục (3 columns on lg) */}
-      <Card as="aside" aria-label="Danh mục cửa hàng" className="lg:col-span-3 p-4 rounded-xl border border-surface-container-high bg-surface-container-lowest shadow-2xs">
+      {/* Left Sidebar: Danh Mục (3 columns on lg, hidden on mobile) */}
+      <Card as="aside" aria-label="Danh mục cửa hàng" className="hidden lg:block lg:col-span-3 p-4 rounded-xl border border-surface-container-high bg-surface-container-lowest shadow-2xs">
         <h2 className="text-sm font-bold text-on-surface uppercase flex items-center gap-2 pb-3 border-b border-surface-container-high">
           <span className="material-symbols-outlined text-[18px]">format_list_bulleted</span>
           <span>Danh Mục</span>
@@ -207,9 +228,9 @@ export const StoreAllProductsSection = ({
       {/* Right Column: Toolbar + Product Grid + Pagination (9 columns on lg) */}
       <main ref={productsTopRef} className="lg:col-span-9 space-y-4 scroll-mt-24">
         {/* Toolbar: Sắp xếp theo */}
-        <div className="bg-surface-container-low p-3 rounded-xl border border-surface-container-high flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-secondary font-medium mr-1">Sắp xếp theo</span>
+        <div className="bg-surface-container-low p-2.5 sm:p-3 rounded-xl border border-surface-container-high flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 text-xs">
+          <div className="flex items-center gap-1.5 sm:gap-2 w-full lg:w-auto">
+            <span className="hidden sm:inline text-secondary font-medium mr-1 shrink-0">Sắp xếp theo</span>
 
             {/* Phổ Biến */}
             <Button
@@ -219,8 +240,9 @@ export const StoreAllProductsSection = ({
               onClick={() => {
                 setSortBy('popular');
                 setCurrentPage(1);
+                setIsPriceDropdownOpen(false);
               }}
-              className={`h-8 px-4 rounded-lg font-medium cursor-pointer transition-colors ${
+              className={`h-8 px-2.5 sm:px-4 rounded-lg text-[11px] sm:text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 sortBy === 'popular'
                   ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
                   : 'bg-surface-container-lowest border-surface-container-high text-on-surface hover:bg-surface-container'
@@ -237,8 +259,9 @@ export const StoreAllProductsSection = ({
               onClick={() => {
                 setSortBy('newest');
                 setCurrentPage(1);
+                setIsPriceDropdownOpen(false);
               }}
-              className={`h-8 px-4 rounded-lg font-medium cursor-pointer transition-colors ${
+              className={`h-8 px-2.5 sm:px-4 rounded-lg text-[11px] sm:text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 sortBy === 'newest'
                   ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
                   : 'bg-surface-container-lowest border-surface-container-high text-on-surface hover:bg-surface-container'
@@ -255,8 +278,9 @@ export const StoreAllProductsSection = ({
               onClick={() => {
                 setSortBy('bestseller');
                 setCurrentPage(1);
+                setIsPriceDropdownOpen(false);
               }}
-              className={`h-8 px-4 rounded-lg font-medium cursor-pointer transition-colors ${
+              className={`h-8 px-2.5 sm:px-4 rounded-lg text-[11px] sm:text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 sortBy === 'bestseller'
                   ? 'bg-primary hover:bg-primary-container text-white shadow-2xs'
                   : 'bg-surface-container-lowest border-surface-container-high text-on-surface hover:bg-surface-container'
@@ -265,30 +289,91 @@ export const StoreAllProductsSection = ({
               Bán Chạy
             </Button>
 
-            {/* Giá Dropdown */}
-            <div className="relative">
-              <select
+            {/* Custom Styled Giá Dropdown */}
+            <div className="relative shrink-0" ref={priceDropdownRef}>
+              <button
+                type="button"
                 aria-label="Sắp xếp theo giá"
-                value={sortBy.startsWith('price') ? sortBy : ''}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    setSortBy(e.target.value);
-                    setCurrentPage(1);
-                  }
-                }}
-                className={`h-8 py-1 px-3 pr-8 rounded-lg font-medium bg-surface-container-lowest border cursor-pointer text-xs appearance-none focus:outline-hidden ${
-                  sortBy.startsWith('price')
-                    ? 'border-primary text-primary'
-                    : 'border-surface-container-high text-on-surface hover:bg-surface-container'
+                aria-haspopup="listbox"
+                aria-expanded={isPriceDropdownOpen}
+                onClick={() => setIsPriceDropdownOpen((prev) => !prev)}
+                className={`w-auto sm:min-w-[155px] h-8 py-1 px-2.5 sm:px-3 rounded-lg font-medium bg-white border cursor-pointer text-[11px] sm:text-xs flex items-center justify-between gap-1 sm:gap-1.5 transition-all duration-150 shadow-2xs ${
+                  isPriceDropdownOpen
+                    ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20 text-[#222222]'
+                    : sortBy.startsWith('price')
+                      ? 'border-[#E46E2E] text-[#E46E2E] font-semibold'
+                      : 'border-[#E5E5E0] text-[#222222] hover:border-[#222222]'
                 }`}
               >
-                <option value="">Giá</option>
-                <option value="price_asc">Giá: Thấp đến Cao</option>
-                <option value="price_desc">Giá: Cao đến Thấp</option>
-              </select>
-              <span className="material-symbols-outlined text-[16px] absolute right-2 top-2 pointer-events-none text-tertiary">
-                arrow_drop_down
-              </span>
+                <span
+                  aria-hidden="true"
+                  className="material-symbols-outlined text-[17px] sm:hidden shrink-0"
+                >
+                  {sortBy === 'price_asc'
+                    ? 'arrow_upward'
+                    : sortBy === 'price_desc'
+                      ? 'arrow_downward'
+                      : 'swap_vert'}
+                </span>
+                <span className="hidden sm:inline truncate">
+                  {sortBy === 'price_asc'
+                    ? 'Giá: Thấp đến Cao'
+                    : sortBy === 'price_desc'
+                      ? 'Giá: Cao đến Thấp'
+                      : 'Giá'}
+                </span>
+                <span
+                  className={`material-symbols-outlined text-[16px] shrink-0 transition-transform duration-200 ${
+                    isPriceDropdownOpen
+                      ? 'rotate-180 text-[#E46E2E]'
+                      : sortBy.startsWith('price')
+                        ? 'text-[#E46E2E]'
+                        : 'text-[#71717A]'
+                  }`}
+                >
+                  expand_more
+                </span>
+              </button>
+
+              {isPriceDropdownOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Tùy chọn sắp xếp theo giá"
+                  className="absolute right-0 top-full mt-1.5 w-48 bg-white border border-[#E5E5E0] rounded-2xl shadow-xl p-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                >
+                  {[
+                    { value: 'price_asc', label: 'Giá: Thấp đến Cao' },
+                    { value: 'price_desc', label: 'Giá: Cao đến Thấp' },
+                  ].map((opt) => {
+                    const isSelected = sortBy === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          setSortBy(opt.value);
+                          setCurrentPage(1);
+                          setIsPriceDropdownOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl transition-all cursor-pointer text-left ${
+                          isSelected
+                            ? 'bg-[#FFF8F5] text-[#E46E2E] font-bold'
+                            : 'text-[#222222] hover:bg-neutral-50 hover:text-[#E46E2E] font-medium'
+                        }`}
+                      >
+                        <span className="truncate">{opt.label}</span>
+                        {isSelected && (
+                          <span className="material-symbols-outlined text-[16px] text-[#E46E2E] shrink-0 ml-2">
+                            check
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -320,29 +405,9 @@ export const StoreAllProductsSection = ({
           </div>
         </div>
 
-        {/* Active Category Filter Tag Pill */}
-        {activeCategory && activeCategory !== 'all' && (
-          <div className="flex items-center justify-between bg-primary/5 border border-primary/20 px-3.5 py-2 rounded-xl text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-secondary font-medium">Đang lọc theo:</span>
-              <span className="font-bold text-primary">
-                {selectedCategoryObj?.name || activeCategory}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleCategoryChange('all')}
-              className="text-primary hover:text-primary-container font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[15px]">close</span>
-              <span>Xóa bộ lọc</span>
-            </button>
-          </div>
-        )}
-
         {/* 4-column Product Grid using standard ProductCard */}
         {paginatedProducts.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {paginatedProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

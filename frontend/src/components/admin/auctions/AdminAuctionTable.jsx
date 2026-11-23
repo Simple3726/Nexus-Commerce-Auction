@@ -146,6 +146,8 @@ export default function AdminAuctionTable({
                             src={auction.image}
                             alt={auction.title}
                             className="w-full h-full object-cover"
+                            loading="lazy"
+                            decoding="async"
                           />
                         </div>
                         <div className="flex flex-col min-w-0 max-w-[280px]">

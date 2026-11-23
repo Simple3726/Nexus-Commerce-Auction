@@ -189,7 +189,7 @@ export async function getMyWallets() {
  * Get a specific wallet by type ('BUYER' or 'SELLER').
  * Endpoints: GET /api/v1/wallets/me/{type}
  */
-export async function getWalletByType(walletType = 'BUYER') {
+export async function getWalletByType(walletType = 'BUYER', { allowFallback = true } = {}) {
   const normType = walletType.toUpperCase()
   try {
     const res = await request(`/wallets/me/${normType}`, { method: 'GET' })
@@ -197,7 +197,13 @@ export async function getWalletByType(walletType = 'BUYER') {
     if (rawData && rawData.type) {
       return normalizeWallet(rawData)
     }
+    if (!allowFallback) {
+      throw new Error(`Không nhận được dữ liệu ví ${normType} từ máy chủ.`)
+    }
   } catch (err) {
+    if (!allowFallback) {
+      throw err
+    }
     console.info(`getWalletByType(${normType}) offline fallback:`, err?.message || err)
   }
 

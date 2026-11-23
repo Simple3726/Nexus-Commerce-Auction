@@ -41,6 +41,8 @@ export default function TicketConversationTimeline({
                           src={msg.author.avatar}
                           alt={msg.author.name}
                           className="w-full h-full object-cover"
+                          loading="lazy"
+                          decoding="async"
                         />
                       ) : (
                         <span className="material-symbols-outlined text-xl text-[#434343]">
@@ -188,6 +190,8 @@ export default function TicketConversationTimeline({
                           src={msg.author.avatar}
                           alt={msg.author.name}
                           className="w-full h-full object-cover"
+                          loading="lazy"
+                          decoding="async"
                         />
                       ) : (
                         <span className="material-symbols-outlined text-xl text-[#434343]">
