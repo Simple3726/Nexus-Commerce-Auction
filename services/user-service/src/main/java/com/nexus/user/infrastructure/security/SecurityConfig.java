@@ -230,7 +230,7 @@ public class SecurityConfig {
                     "/api/v1/users/*/reputation", // Public reputation overview (SRS 3.1.2.6)
                     "/api/v1/users/*/public-profile", // Public user profile overview
                     "/api/v1/users/*/store",          // Public seller store info
-                    "/api/v1/users/geocoding/**", // Geocoding & Map autocomplete/reverse proxy
+                    "/api/v1/users/addresses/admin-divisions/**", // Unified 2-level administrative catalog (read-only)
                     "/api/v1/wallets/vnpay-ipn",  // VNPay Webhook IPN
                     "/api/v1/wallets/top-up/vnpay-return", // VNPay Return URL redirect
                     "/api/v1/seller-registrations/check-slug", // Check slug availability
@@ -288,7 +288,11 @@ public class SecurityConfig {
 
     @Bean
     public RestTemplate restTemplate() {
-        return new RestTemplate();
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(5000);
+        return new RestTemplate(factory);
     }
 }
 

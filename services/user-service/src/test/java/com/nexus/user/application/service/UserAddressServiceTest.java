@@ -5,6 +5,10 @@ import com.nexus.user.application.dto.UserAddressRequest;
 import com.nexus.user.application.dto.UserAddressResponse;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.model.User;
+import com.nexus.user.domain.model.address.AddressVerificationMode;
+import com.nexus.user.domain.port.address.AddressSuggestionProvider;
+import com.nexus.user.domain.port.address.AddressVerificationService;
+import com.nexus.user.infrastructure.address.*;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.UserAddressJpaEntity;
 import com.nexus.user.infrastructure.persistence.UserAddressJpaRepository;
@@ -12,7 +16,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -35,7 +38,6 @@ class UserAddressServiceTest {
     @Mock
     private UserRepository userRepository;
 
-    @InjectMocks
     private UserAddressServiceImpl userAddressService;
 
     private UUID userId;
@@ -43,6 +45,18 @@ class UserAddressServiceTest {
 
     @BeforeEach
     void setUp() {
+        AddressVerificationProperties props = new AddressVerificationProperties();
+        props.setMode(AddressVerificationMode.SHADOW);
+        AddressSuggestionProvider unavailableProvider = new GooglePlacesAddressProvider(props, new VersionedAdministrativeDivisionCatalog());
+        AddressVerificationService verificationService = new AddressVerificationServiceImpl(
+                props,
+                unavailableProvider,
+                new VersionedAdministrativeDivisionCatalog(),
+                new UnavailableSpatialBoundaryChecker(),
+                null
+        );
+        userAddressService = new UserAddressServiceImpl(addressRepository, userRepository, verificationService);
+
         userId = UUID.randomUUID();
         sampleUser = User.builder()
                 .id(userId)

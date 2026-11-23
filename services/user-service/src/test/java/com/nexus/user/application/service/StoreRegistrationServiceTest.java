@@ -3,13 +3,14 @@ package com.nexus.user.application.service;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
+import com.nexus.user.domain.model.address.AddressVerificationMode;
+import com.nexus.user.infrastructure.address.*;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -41,7 +42,6 @@ class StoreRegistrationServiceTest {
     @Mock
     private DomainEventPublisher eventPublisher;
 
-    @InjectMocks
     private StoreRegistrationServiceImpl storeRegistrationService;
 
     private UUID userId;
@@ -51,6 +51,24 @@ class StoreRegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
+        AddressVerificationProperties props = new AddressVerificationProperties();
+        props.setMode(AddressVerificationMode.SHADOW);
+        VersionedAdministrativeDivisionCatalog catalog = new VersionedAdministrativeDivisionCatalog();
+        AddressVerificationServiceImpl verificationService = new AddressVerificationServiceImpl(
+                props,
+                new GooglePlacesAddressProvider(props, catalog),
+                catalog,
+                new UnavailableSpatialBoundaryChecker(),
+                null
+        );
+        storeRegistrationService = new StoreRegistrationServiceImpl(
+                storeRegistrationRepository,
+                userRepository,
+                userAddressRepository,
+                eventPublisher,
+                verificationService
+        );
+
         userId = UUID.randomUUID();
         adminId = UUID.randomUUID();
 

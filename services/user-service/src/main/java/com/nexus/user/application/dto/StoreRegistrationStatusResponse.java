@@ -21,6 +21,18 @@ public record StoreRegistrationStatusResponse(
         String pickupAddress,
         String city,
         String ward,
+        String pickupProvinceCode,
+        String pickupWardCode,
+        Long ghnProvinceId,
+        Long ghnWardId,
+        String ghnMappingStatus,
+        String verifiedPickupAddress,
+        String pickupAddressDetail,
+        String addressVerificationStatus,
+        String pickupLocationPrecision,
+        String spatialVerificationStatus,
+        Instant addressVerifiedAt,
+        String addressVerificationFailureReason,
         String description,
         String bankName,
         String bankAccountNumber,
@@ -31,5 +43,19 @@ public record StoreRegistrationStatusResponse(
         String rejectionReason,
         Instant submittedAt,
         Instant reviewedAt
-) {}
+) {
+    public StoreRegistrationStatusResponse(
+            boolean hasSubmitted, String status, UUID registrationId, String storeName, String phone, String email,
+            String businessType, String identificationNumber, String pickupAddress, String city, String ward,
+            String description, String bankName, String bankAccountNumber, String bankAccountHolder,
+            String cccdFrontUrl, String cccdBackUrl, String taxDocumentUrl, String rejectionReason,
+            Instant submittedAt, Instant reviewedAt
+    ) {
+        this(hasSubmitted, status, registrationId, storeName, phone, email, businessType, identificationNumber,
+                pickupAddress, city, ward, null, null, null, null, null, null, null,
+                null, null, null, null, null,
+                description, bankName, bankAccountNumber, bankAccountHolder, cccdFrontUrl, cccdBackUrl,
+                taxDocumentUrl, rejectionReason, submittedAt, reviewedAt);
+    }
+}
 
