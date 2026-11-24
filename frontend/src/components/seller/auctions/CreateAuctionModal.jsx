@@ -54,7 +54,7 @@ function getProductThumbnail(p) {
 
 function defaultWindow() {
   const start = new Date(Date.now() + 15 * 60 * 1000)
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000)
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
   return {
     startTime: toLocalDateTimeInput(start),
     endTime: toLocalDateTimeInput(end),
@@ -2177,7 +2177,17 @@ export function CreateAuctionModal({
                 required
                 ariaLabel="Chọn thời gian bắt đầu"
                 value={startTime}
-                onChange={setStartTime}
+                onChange={(nextStart) => {
+                  setStartTime(nextStart)
+                  const sDate = new Date(nextStart)
+                  const eDate = new Date(endTime)
+                  if (
+                    !Number.isNaN(sDate.getTime()) &&
+                    (Number.isNaN(eDate.getTime()) || eDate <= sDate)
+                  ) {
+                    setEndTime(toLocalDateTimeInput(new Date(sDate.getTime() + 2 * 3600 * 1000)))
+                  }
+                }}
                 presets={[
                   {
                     label: 'Bây giờ',
@@ -2207,6 +2217,22 @@ export function CreateAuctionModal({
                 onChange={setEndTime}
                 presets={[
                   {
+                    label: '+1 giờ',
+                    getValue: () => {
+                      const base = startTime ? new Date(startTime) : new Date()
+                      const validBase = Number.isNaN(base.getTime()) ? new Date() : base
+                      return toLocalDateTimeInput(new Date(validBase.getTime() + 1 * 3600 * 1000))
+                    },
+                  },
+                  {
+                    label: '+2 giờ',
+                    getValue: () => {
+                      const base = startTime ? new Date(startTime) : new Date()
+                      const validBase = Number.isNaN(base.getTime()) ? new Date() : base
+                      return toLocalDateTimeInput(new Date(validBase.getTime() + 2 * 3600 * 1000))
+                    },
+                  },
+                  {
                     label: '+6 giờ',
                     getValue: () => {
                       const base = startTime ? new Date(startTime) : new Date()
@@ -2220,22 +2246,6 @@ export function CreateAuctionModal({
                       const base = startTime ? new Date(startTime) : new Date()
                       const validBase = Number.isNaN(base.getTime()) ? new Date() : base
                       return toLocalDateTimeInput(new Date(validBase.getTime() + 24 * 3600 * 1000))
-                    },
-                  },
-                  {
-                    label: '+3 ngày',
-                    getValue: () => {
-                      const base = startTime ? new Date(startTime) : new Date()
-                      const validBase = Number.isNaN(base.getTime()) ? new Date() : base
-                      return toLocalDateTimeInput(new Date(validBase.getTime() + 3 * 24 * 3600 * 1000))
-                    },
-                  },
-                  {
-                    label: '+7 ngày',
-                    getValue: () => {
-                      const base = startTime ? new Date(startTime) : new Date()
-                      const validBase = Number.isNaN(base.getTime()) ? new Date() : base
-                      return toLocalDateTimeInput(new Date(validBase.getTime() + 7 * 24 * 3600 * 1000))
                     },
                   },
                 ]}

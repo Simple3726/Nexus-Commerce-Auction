@@ -38,16 +38,16 @@ describe('Admin Auction APIs & Normalization (auction-service)', () => {
       expect(normalized.title).toBe('Patek Philippe Nautilus 5711/1R')
       expect(normalized.image).toBe('https://images.example.com/patek.jpg')
       expect(normalized.status).toBe('live')
-      expect(normalized.statusLabel).toBe('LIVE')
+      expect(normalized.statusLabel).toBe('ĐANG DIỄN RA')
       expect(normalized.currentBid).toBe(112500)
-      expect(normalized.currentBidFormatted).toBe('$112,500.00')
+      expect(normalized.currentBidFormatted).toBe('112.500 đ')
       expect(normalized.startingPrice).toBe(80000)
-      expect(normalized.startPriceFormatted).toBe('$80,000.00')
+      expect(normalized.startPriceFormatted).toBe('80.000 đ')
       expect(normalized.bidCount).toBe(24)
-      expect(normalized.timeStatus).toMatch(/Ends in \d+h \d+m/)
+      expect(normalized.timeStatus).toMatch(/Còn \d+g \d+p/)
     })
 
-    it('correctly maps SCHEDULED auction to upcoming', () => {
+    it('correctly maps SCHEDULED auction to upcoming with Vietnamese status label', () => {
       const futureStart = new Date(Date.now() + 86400000 * 2).toISOString()
       const raw = {
         id: '22222222-2222-3333-4444-555555555555',
@@ -63,8 +63,8 @@ describe('Admin Auction APIs & Normalization (auction-service)', () => {
       const normalized = normalizeAdminAuction(raw)
 
       expect(normalized.status).toBe('upcoming')
-      expect(normalized.statusLabel).toBe('UPCOMING')
-      expect(normalized.timeStatus).toMatch(/Starts in \d+d/)
+      expect(normalized.statusLabel).toBe('SẮP DIỄN RA')
+      expect(normalized.timeStatus).toMatch(/Mở sau \d+ ngày/)
     })
 
     it('correctly maps ENDED and SETTLED auctions', () => {
