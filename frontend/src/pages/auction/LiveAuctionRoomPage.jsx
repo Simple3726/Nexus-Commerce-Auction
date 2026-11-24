@@ -128,39 +128,39 @@ function ScrollRevealSection({ children, scrollRootRef, className = '' }) {
 
   useEffect(() => {
     const el = sectionRef.current;
-    if (!el || isVisible || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setIsVisible(true);
-            observer.disconnect();
-            break;
-          }
+          setIsVisible(entry.isIntersecting);
         }
       },
       {
         root: scrollRootRef?.current || null,
         threshold: 0.05,
-        rootMargin: '0px 0px 60px 0px',
+        rootMargin: '0px 0px 40px 0px',
       }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isVisible, scrollRootRef]);
+  }, [scrollRootRef]);
 
   return (
     <div
       ref={sectionRef}
-      className={`transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
-        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+      className={`transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] motion-reduce:transition-none ${
+        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
       } ${className}`}
     >
       {children}
     </div>
   );
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 export const LiveAuctionRoomPage = ({ auctionId }) => {
@@ -199,16 +199,112 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [isToppingUp, setIsToppingUp] = useState(false);
   const mainContentRef = useRef(null);
   const specsSectionRef = useRef(null);
+  const scrollAnimRafRef = useRef(null);
+  const isAnimatingScrollRef = useRef(false);
+
+  const animateScrollTo = useCallback((targetTop, duration = 350) => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl) return;
+
+    if (scrollAnimRafRef.current) {
+      cancelAnimationFrame(scrollAnimRafRef.current);
+      scrollAnimRafRef.current = null;
+      isAnimatingScrollRef.current = false;
+    }
+
+    const startTop = mainEl.scrollTop;
+    const distance = targetTop - startTop;
+    if (Math.abs(distance) < 2) {
+      mainEl.scrollTop = targetTop;
+      return;
+    }
+
+    isAnimatingScrollRef.current = true;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      mainEl.scrollTop = startTop + distance * easeInOutCubic(progress);
+
+      if (progress < 1) {
+        scrollAnimRafRef.current = requestAnimationFrame(step);
+      } else {
+        mainEl.scrollTop = targetTop;
+        scrollAnimRafRef.current = null;
+        setTimeout(() => {
+          isAnimatingScrollRef.current = false;
+        }, 20);
+      }
+    };
+
+    scrollAnimRafRef.current = requestAnimationFrame(step);
+  }, []);
 
   const scrollToSpecs = useCallback(() => {
     const targetEl = specsSectionRef.current;
     if (!targetEl) return;
-    if (typeof targetEl.scrollIntoView === 'function') {
-      targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else if (mainContentRef.current) {
-      mainContentRef.current.scrollTop = Math.max(0, targetEl.offsetTop);
-    }
-  }, []);
+    animateScrollTo(Math.max(0, targetEl.offsetTop), 350);
+  }, [animateScrollTo]);
+
+  const hasAuction = Boolean(auction);
+
+  useEffect(() => {
+    const mainEl = mainContentRef.current;
+    if (!mainEl || !hasAuction) return undefined;
+
+    const handleWheel = (e) => {
+      if (Math.abs(e.deltaY) < 4 || e.ctrlKey) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[role="dialog"], [role="listbox"]')
+      ) {
+        return;
+      }
+
+      const sections = Array.from(mainEl.querySelectorAll(':scope > section'));
+      if (sections.length === 0) return;
+
+      if (isAnimatingScrollRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      const scrollTop = mainEl.scrollTop;
+      const viewHeight = mainEl.clientHeight;
+      const direction = e.deltaY > 0 ? 1 : -1;
+
+      let currentIdx = 0;
+      for (let i = 0; i < sections.length; i += 1) {
+        if (sections[i].offsetTop <= scrollTop + 12) {
+          currentIdx = i;
+        }
+      }
+
+      const currentSection = sections[currentIdx];
+      const sectionTop = currentSection.offsetTop;
+      const sectionBottom = sectionTop + currentSection.offsetHeight;
+
+      if (direction > 0 && scrollTop + viewHeight < sectionBottom - 8) return;
+      if (direction < 0 && scrollTop > sectionTop + 8) return;
+
+      const nextIdx = Math.max(0, Math.min(sections.length - 1, currentIdx + direction));
+      if (nextIdx === currentIdx) return;
+
+      e.preventDefault();
+      animateScrollTo(sections[nextIdx].offsetTop, 350);
+    };
+
+    mainEl.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      mainEl.removeEventListener('wheel', handleWheel);
+      if (scrollAnimRafRef.current) {
+        cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = null;
+      }
+      isAnimatingScrollRef.current = false;
+    };
+  }, [animateScrollTo, isLoading, hasAuction]);
 
   const handleNavigate = (path) => {
     if (window.nexusNavigate) {
@@ -1144,12 +1240,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       {/* 1. Top Navigation Bar */}
       <CatalogHeader />
 
-      {/* 2. Main Live Auction Room Scrollable Canvas (native smooth scroll without wheel hijacking) */}
+      {/* 2. Main Live Auction Room Scrollable Canvas (animated smooth section glide below header) */}
       <main
         id="main-content"
         ref={mainContentRef}
         style={{ WebkitOverflowScrolling: 'touch' }}
-        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-smooth w-full"
+        className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain w-full"
       >
         {connection === 'reconnecting' && (
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
