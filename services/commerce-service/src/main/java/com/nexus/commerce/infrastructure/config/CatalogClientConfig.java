@@ -12,8 +12,8 @@ public class CatalogClientConfig {
     @Bean
     public RestClient catalogRestClient(
             @Value("${nexus.catalog-service.base-url:http://localhost:8082}") String catalogServiceBaseUrl,
-            @Value("${nexus.catalog-service.connect-timeout-ms:3000}") int connectTimeoutMs,
-            @Value("${nexus.catalog-service.read-timeout-ms:5000}") int readTimeoutMs) {
+            @Value("${nexus.catalog-service.connect-timeout-ms:5000}") int connectTimeoutMs,
+            @Value("${nexus.catalog-service.read-timeout-ms:8000}") int readTimeoutMs) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(connectTimeoutMs);
         requestFactory.setReadTimeout(readTimeoutMs);

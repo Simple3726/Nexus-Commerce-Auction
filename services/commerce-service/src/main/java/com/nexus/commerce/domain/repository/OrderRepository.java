@@ -36,6 +36,14 @@ public interface OrderRepository {
         return List.of();
     }
 
+    default List<Order> findByUserId(UUID userId, int page, int limit) {
+        return findByUserId(userId);
+    }
+
+    default List<Order> findByUserIdAndStatus(UUID userId, OrderStatus status, int page, int limit) {
+        return findByUserIdAndStatus(userId, status);
+    }
+
     default List<Order> findBySellerId(UUID sellerId) {
         return List.of();
     }
