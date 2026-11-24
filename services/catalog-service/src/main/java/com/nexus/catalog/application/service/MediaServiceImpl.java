@@ -56,6 +56,12 @@ public class MediaServiceImpl implements MediaService {
         return uploadBatch("avatars", ownerId, validated).get(0);
     }
 
+    @Override
+    public MediaFileResponse uploadKycDocument(UUID ownerId, MultipartFile file) {
+        List<ValidatedImage> validated = validate(file == null ? List.of() : List.of(file));
+        return uploadBatch("kyc", ownerId, validated).get(0);
+    }
+
     private List<MediaFileResponse> uploadBatch(String prefix, UUID ownerId, List<ValidatedImage> validated) {
         List<String> uploadedKeys = new ArrayList<>();
         List<MediaFileResponse> results = new ArrayList<>();

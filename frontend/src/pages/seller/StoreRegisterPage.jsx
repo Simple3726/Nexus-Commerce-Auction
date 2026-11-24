@@ -21,7 +21,7 @@ import {
   resubmitStoreRegistration,
   getStoreRegistrationStatus,
 } from '../../api/storeRegistration';
-import { uploadProductImages } from '../../api/media';
+import { uploadKycDocumentImage, isInvalidLocalMediaUrl } from '../../api/media';
 import {
   FALLBACK_VIETNAM_PROVINCES,
   fetchProvinces,
@@ -394,18 +394,28 @@ export const StoreRegisterPage = () => {
     });
   };
 
-  // Upload handler for document images
+  // Upload handler for document images (KYC endpoint accessible to BUYER; never stores blob: fallback)
   const handleUploadDocument = async (fieldKey, files) => {
     if (!files || files.length === 0) return;
     const file = files[0];
     setUploadingSlots((prev) => ({ ...prev, [fieldKey]: true }));
+    setFieldErrors((prev) => ({ ...prev, [fieldKey]: '' }));
     try {
-      const res = await uploadProductImages([file]);
-      if (res && res[0] && res[0].url) {
-        updateField(fieldKey, res[0].url);
+      const res = await uploadKycDocumentImage(file);
+      if (res && res.url && !isInvalidLocalMediaUrl(res.url)) {
+        updateField(fieldKey, res.url);
+      } else {
+        setFieldErrors((prev) => ({
+          ...prev,
+          [fieldKey]: 'Hệ thống lưu trữ không trả về đường dẫn ảnh hợp lệ. Vui lòng thử lại.',
+        }));
       }
     } catch (err) {
       console.warn('Lỗi tải ảnh tài liệu KYC:', err);
+      setFieldErrors((prev) => ({
+        ...prev,
+        [fieldKey]: err?.message || 'Không thể tải ảnh giấy tờ lên máy chủ. Vui lòng thử lại.',
+      }));
     } finally {
       setUploadingSlots((prev) => ({ ...prev, [fieldKey]: false }));
     }
@@ -480,21 +490,40 @@ export const StoreRegisterPage = () => {
       if (form.businessType === 'INDIVIDUAL') {
         if (!form.cccdFrontUrl) {
           errors.cccdFrontUrl = 'Vui lòng tải lên ảnh Mặt trước Căn cước công dân (CCCD)';
+        } else if (isInvalidLocalMediaUrl(form.cccdFrontUrl)) {
+          errors.cccdFrontUrl = 'Ảnh Mặt trước CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
         if (!form.cccdBackUrl) {
           errors.cccdBackUrl = 'Vui lòng tải lên ảnh Mặt sau Căn cước công dân (CCCD)';
+        } else if (isInvalidLocalMediaUrl(form.cccdBackUrl)) {
+          errors.cccdBackUrl = 'Ảnh Mặt sau CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
       } else {
         if (!form.taxDocumentUrl) {
           errors.taxDocumentUrl = 'Vui lòng tải lên ảnh Giấy phép ĐKKD hoặc Mã số thuế';
+        } else if (isInvalidLocalMediaUrl(form.taxDocumentUrl)) {
+          errors.taxDocumentUrl = 'Ảnh Giấy phép ĐKKD / MST chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
         if (!form.cccdFrontUrl) {
           errors.cccdFrontUrl = 'Vui lòng tải lên ảnh CCCD của Người đại diện pháp luật';
+        } else if (isInvalidLocalMediaUrl(form.cccdFrontUrl)) {
+          errors.cccdFrontUrl = 'Ảnh CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
+      }
+      if (form.cccdBackUrl && isInvalidLocalMediaUrl(form.cccdBackUrl)) {
+        errors.cccdBackUrl = 'Ảnh Mặt sau CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
       }
     }
 
     if (step === 4) {
+      if (
+        isInvalidLocalMediaUrl(form.cccdFrontUrl) ||
+        isInvalidLocalMediaUrl(form.cccdBackUrl) ||
+        isInvalidLocalMediaUrl(form.taxDocumentUrl)
+      ) {
+        errors.cccdFrontUrl =
+          'Ảnh giấy tờ KYC không hợp lệ (URL cục bộ/tạm thời). Vui lòng quay lại Bước 3 để tải lại ảnh.';
+      }
       if (!form.agreedToTerms) {
         errors.agreedToTerms =
           'Vui lòng tích chọn đồng ý cam kết bán hàng chính hãng và tuân thủ quy chế ký quỹ Escrow';

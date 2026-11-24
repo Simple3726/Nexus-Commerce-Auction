@@ -291,5 +291,41 @@ class StoreRegistrationServiceTest {
         assertEquals(5L, result.approvedCount());
         assertEquals(2L, result.rejectedCount());
     }
+
+    @Test
+    @DisplayName("Nộp hồ sơ thất bại khi cccd_front_url là URL tạm blob: hoặc localhost")
+    void submitRegistration_rejectsBlobAndLocalhostDocumentUrls() {
+        when(userRepository.findByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(buyerUser));
+        when(storeRegistrationRepository.existsByUserIdAndStatus(userId, "PENDING_REVIEW")).thenReturn(false);
+        when(storeRegistrationRepository.existsByStoreNameIgnoreCaseAndStatus(anyString(), eq("APPROVED"))).thenReturn(false);
+
+        StoreRegistrationRequest blobReq = new StoreRegistrationRequest(
+                "Simple Store", "0916671227", "simple@nexus.vn", "INDIVIDUAL", "079201009988",
+                "123 Nguyễn Huệ", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "Mô tả",
+                "Vietcombank", "1903688999", "NGUYEN VAN A",
+                "blob:http://localhost:5173/d0626fc2-06b1-4e57-8e18-ad9fa084412e",
+                "https://nexuscommerce.online/nexus-product-images/kyc/back.jpg",
+                null
+        );
+
+        BusinessException blobEx = assertThrows(BusinessException.class, () ->
+                storeRegistrationService.submitRegistration(userId, blobReq));
+        assertEquals(UserErrorCode.USR_VALIDATION_FAILED.code(), blobEx.getErrorCode().code());
+
+        StoreRegistrationRequest localhostReq = new StoreRegistrationRequest(
+                "Simple Store", "0916671227", "simple@nexus.vn", "INDIVIDUAL", "079201009988",
+                "123 Nguyễn Huệ", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "Mô tả",
+                "Vietcombank", "1903688999", "NGUYEN VAN A",
+                "https://nexuscommerce.online/nexus-product-images/kyc/front.jpg",
+                "http://localhost:5173/back.jpg",
+                null
+        );
+
+        BusinessException localhostEx = assertThrows(BusinessException.class, () ->
+                storeRegistrationService.submitRegistration(userId, localhostReq));
+        assertEquals(UserErrorCode.USR_VALIDATION_FAILED.code(), localhostEx.getErrorCode().code());
+
+        verify(storeRegistrationRepository, never()).save(any());
+    }
 }
 
