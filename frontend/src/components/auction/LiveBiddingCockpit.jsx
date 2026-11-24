@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { memo, useState, useEffect, useRef } from 'react';
 import { formatVND } from '../../utils/currency';
 import {
   Badge,
@@ -17,7 +17,7 @@ import {
 
 const CLOSED_STATUSES = ['ENDED', 'SETTLED', 'COMPLETED', 'UNPAID', 'FAILED', 'CANCELLED'];
 
-const resolveEndTimestampMs = (auction) => {
+const resolveEndTimestampMs = (auction, fallbackBaseMs = 0) => {
   if (typeof auction?.endsAtMs === 'number' && Number.isFinite(auction.endsAtMs)) {
     return auction.endsAtMs;
   }
@@ -26,7 +26,7 @@ const resolveEndTimestampMs = (auction) => {
     if (Number.isFinite(parsed)) return parsed;
   }
   if (typeof auction?.endsInSeconds === 'number' && Number.isFinite(auction.endsInSeconds)) {
-    return Date.now() + auction.endsInSeconds * 1000;
+    return fallbackBaseMs + auction.endsInSeconds * 1000;
   }
   return 0;
 };
@@ -53,7 +53,176 @@ const parseTimeRemaining = (endTimestampMs, nowMs) => {
   };
 };
 
-export const LiveBiddingCockpit = ({
+/**
+ * Isolated 1Hz Countdown Component:
+ * Keeps per-second state updates strictly inside the clock UI so the bidding form,
+ * wallet balance box, and confirmation dialogs do NOT re-render every second.
+ */
+const AuctionCountdownSection = memo(function AuctionCountdownSection({
+  endTimestampMs,
+  isClosedStatus,
+  isScheduled,
+  isExtended,
+  extensionCount = 0,
+  maxExtensions,
+  realtimeMode = 'polling',
+  onTimerExpired,
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiredNotifiedForEndRef = useRef(null);
+
+  useEffect(() => {
+    if (isClosedStatus || !endTimestampMs) return undefined;
+
+    const tick = () => {
+      const currentNow = Date.now();
+      setNowMs(currentNow);
+      if (endTimestampMs <= currentNow) {
+        if (expiredNotifiedForEndRef.current !== endTimestampMs) {
+          expiredNotifiedForEndRef.current = endTimestampMs;
+          onTimerExpired?.();
+        }
+        return true;
+      }
+      return false;
+    };
+
+    const immediateTimer = setTimeout(tick, 0);
+    const interval = setInterval(() => {
+      if (tick()) {
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    return () => {
+      clearTimeout(immediateTimer);
+      clearInterval(interval);
+    };
+  }, [endTimestampMs, isClosedStatus, onTimerExpired]);
+
+  const timeLeft = parseTimeRemaining(endTimestampMs, nowMs);
+  const isEnded = isClosedStatus || (!isScheduled && timeLeft.totalMs <= 0);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
+            Thời gian còn lại
+          </span>
+          {!isEnded && (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                realtimeMode === 'ws'
+                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700'
+                  : realtimeMode === 'reconnecting'
+                    ? 'bg-amber-50/90 border-amber-200 text-amber-800'
+                    : 'bg-surface-container-low border-surface-container-high text-secondary'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`w-1.5 h-1.5 rounded-full ${
+                  realtimeMode === 'ws'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : realtimeMode === 'reconnecting'
+                      ? 'bg-amber-500 animate-ping'
+                      : 'bg-emerald-500'
+                }`}
+              />
+              <span>
+                {realtimeMode === 'ws'
+                  ? 'LIVE • Thời gian thực'
+                  : realtimeMode === 'reconnecting'
+                    ? 'Đang kết nối lại'
+                    : 'Trực tuyến'}
+              </span>
+            </span>
+          )}
+        </div>
+
+        {isEnded ? (
+          <Badge variant="outline" className="border-rose-200 bg-rose-50 text-rose-700 text-[11px]">
+            Đã kết thúc
+          </Badge>
+        ) : isScheduled ? (
+          <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700 text-[11px]">
+            Chờ bắt đầu
+          </Badge>
+        ) : timeLeft.isUrgent ? (
+          <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] animate-pulse">
+            Dưới 30 giây
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px]">
+            Đang nhận giá
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 sm:gap-3">
+        {[
+          { value: timeLeft.hours, label: 'Giờ' },
+          { value: timeLeft.minutes, label: 'Phút' },
+          { value: timeLeft.seconds, label: 'Giây' },
+        ].map((unit, idx) => (
+          <React.Fragment key={unit.label}>
+            <div
+              className={`rounded-xl border px-3 py-3 text-center transition-colors ${
+                timeLeft.isUrgent && !isEnded
+                  ? 'border-amber-400 bg-amber-50/70'
+                  : 'border-brand/30 bg-surface-container-low/60'
+              }`}
+            >
+              <div className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-on-surface leading-none">
+                {unit.value}
+              </div>
+              <div className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-secondary">
+                {unit.label}
+              </div>
+            </div>
+            {idx < 2 && (
+              <span className="text-xl font-bold text-secondary/70 select-none">:</span>
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+
+      {isExtended && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
+          <span className="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5">bolt</span>
+          <span>
+            <strong>⚡ Cảnh báo gia hạn chống giật thầu:</strong>{' '}
+            {extensionCount > 0 && (
+              <span>
+                Đã gia hạn (lần {extensionCount}
+                {maxExtensions ? `/${maxExtensions}` : ''}).{' '}
+              </span>
+            )}
+            Phiên vừa được tự động gia hạn thêm 5 phút.
+          </span>
+        </div>
+      )}
+
+      {!isExtended && timeLeft.isUrgent && !isEnded && (
+        <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+          <strong>30 giây quyết định:</strong> Mọi lượt đặt giá mới sẽ tự động gia hạn thêm 5 phút (tối đa 2 lần).
+        </div>
+      )}
+
+      {!isExtended && !timeLeft.isUrgent && !isEnded && (
+        <p className="text-[11px] text-secondary flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-[14px] text-brand">shield</span>
+          <span>
+            <strong>Bảo vệ chống giật thầu phút chót:</strong> Tự động cộng 5 phút khi có giá mới trong 30 giây cuối (tối đa 2 lần).
+          </span>
+        </p>
+      )}
+    </div>
+  );
+});
+
+const LiveBiddingCockpitInner = ({
   auction,
   onPlaceBid,
   onBuyNow,
@@ -70,14 +239,20 @@ export const LiveBiddingCockpit = ({
   onQuickTopUp = null,
   isToppingUp = false,
   onClearShortfall = null,
+  realtimeMode = 'polling',
+  outbidAlert = null,
+  onDismissOutbid = null,
   transparent = false,
 }) => {
   const [showBuyNowConfirm, setShowBuyNowConfirm] = useState(false);
   const [pendingFirstBid, setPendingFirstBid] = useState(null);
   const [localShortfall, setLocalShortfall] = useState(null);
-  const endTimestampMs = resolveEndTimestampMs(auction);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const timeLeft = parseTimeRemaining(endTimestampMs, nowMs);
+  const [mountNowMs] = useState(() => Date.now());
+  const endTimestampMs = resolveEndTimestampMs(auction, mountNowMs);
+  const [expiredForEndMs, setExpiredForEndMs] = useState(() =>
+    endTimestampMs > 0 && endTimestampMs <= mountNowMs ? endTimestampMs : null
+  );
+  const [isPriceFlashing, setIsPriceFlashing] = useState(false);
 
   const isSubmitting = isSubmittingProp || isPlacingBid;
   const bidError = bidErrorProp ?? error;
@@ -85,6 +260,22 @@ export const LiveBiddingCockpit = ({
 
   const currentBid = auction?.currentBid ?? auction?.currentHighestBid ?? 0;
   const startingBid = auction?.startingBid ?? auction?.startingPrice ?? 0;
+  const prevBidRef = useRef(currentBid);
+
+  useEffect(() => {
+    if (currentBid > prevBidRef.current && prevBidRef.current > 0) {
+      prevBidRef.current = currentBid;
+      const tStart = setTimeout(() => setIsPriceFlashing(true), 0);
+      const tEnd = setTimeout(() => setIsPriceFlashing(false), 1200);
+      return () => {
+        clearTimeout(tStart);
+        clearTimeout(tEnd);
+      };
+    }
+    prevBidRef.current = currentBid;
+    return undefined;
+  }, [currentBid]);
+
   const isScheduled = String(auction?.status || '').toUpperCase() === 'SCHEDULED';
   const isDepositRequired = Boolean(auction?.depositRequired);
   const hasDeposited = auction?.myDepositStatus === 'HELD';
@@ -130,13 +321,12 @@ export const LiveBiddingCockpit = ({
         : parsedDraft.toLocaleString('vi-VN')
       : bidAmount.toLocaleString('vi-VN');
 
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const isClosedStatus = CLOSED_STATUSES.includes(String(auction?.status || '').toUpperCase());
-  const isEnded = isClosedStatus || (!isScheduled && timeLeft.totalMs <= 0);
+  const isTimerExpired =
+    !endTimestampMs ||
+    expiredForEndMs === endTimestampMs ||
+    (expiredForEndMs === null && endTimestampMs <= mountNowMs);
+  const isEnded = isClosedStatus || (!isScheduled && isTimerExpired);
   const isExtended = Boolean(auction?.antiSnipingExtended || (auction?.extensionCount ?? 0) > 0);
 
   const handleStep = (multiplier) => {
@@ -239,90 +429,17 @@ export const LiveBiddingCockpit = ({
             : 'p-6 sm:p-7 flex flex-col justify-between h-full gap-6'
         }
       >
-        {/* PART 1: Thời gian đấu giá còn lại */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
-              Thời gian còn lại
-            </span>
-            {isEnded ? (
-              <Badge variant="outline" className="border-rose-200 bg-rose-50 text-rose-700 text-[11px]">
-                Đã kết thúc
-              </Badge>
-            ) : isScheduled ? (
-              <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700 text-[11px]">
-                Chờ bắt đầu
-              </Badge>
-            ) : timeLeft.isUrgent ? (
-              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] animate-pulse">
-                Dưới 30 giây
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px]">
-                Đang nhận giá
-              </Badge>
-            )}
-          </div>
-
-          <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 sm:gap-3">
-            {[
-              { value: timeLeft.hours, label: 'Giờ' },
-              { value: timeLeft.minutes, label: 'Phút' },
-              { value: timeLeft.seconds, label: 'Giây' },
-            ].map((unit, idx) => (
-              <React.Fragment key={unit.label}>
-                <div
-                  className={`rounded-xl border px-3 py-3 text-center transition-colors ${
-                    timeLeft.isUrgent && !isEnded
-                      ? 'border-amber-400 bg-amber-50/70'
-                      : 'border-brand/30 bg-surface-container-low/60'
-                  }`}
-                >
-                  <div className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-on-surface leading-none">
-                    {unit.value}
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-secondary">
-                    {unit.label}
-                  </div>
-                </div>
-                {idx < 2 && (
-                  <span className="text-xl font-bold text-secondary/70 select-none">:</span>
-                )}
-              </React.Fragment>
-            ))}
-          </div>
-
-          {isExtended && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
-              <span className="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5">bolt</span>
-              <span>
-                <strong>⚡ Cảnh báo gia hạn chống giật thầu:</strong>{' '}
-                {(auction?.extensionCount ?? 0) > 0 && (
-                  <span>
-                    Đã gia hạn (lần {auction.extensionCount}
-                    {auction?.maxExtensions ? `/${auction.maxExtensions}` : ''}).{' '}
-                  </span>
-                )}
-                Phiên vừa được tự động gia hạn thêm 5 phút.
-              </span>
-            </div>
-          )}
-
-          {!isExtended && timeLeft.isUrgent && !isEnded && (
-            <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-xs text-amber-900">
-              <strong>30 giây quyết định:</strong> Mọi lượt đặt giá mới sẽ tự động gia hạn thêm 5 phút (tối đa 2 lần).
-            </div>
-          )}
-
-          {!isExtended && !timeLeft.isUrgent && !isEnded && (
-            <p className="text-[11px] text-secondary flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[14px] text-brand">shield</span>
-              <span>
-                <strong>Bảo vệ chống giật thầu phút chót:</strong> Tự động cộng 5 phút khi có giá mới trong 30 giây cuối (tối đa 2 lần).
-              </span>
-            </p>
-          )}
-        </div>
+        {/* PART 1: Thời gian đấu giá còn lại (Isolated 1Hz Countdown) */}
+        <AuctionCountdownSection
+          endTimestampMs={endTimestampMs}
+          isClosedStatus={isClosedStatus}
+          isScheduled={isScheduled}
+          isExtended={isExtended}
+          extensionCount={auction?.extensionCount ?? 0}
+          maxExtensions={auction?.maxExtensions}
+          realtimeMode={realtimeMode}
+          onTimerExpired={() => setExpiredForEndMs(endTimestampMs)}
+        />
 
         <Separator className="bg-surface-container-high" />
 
@@ -352,7 +469,13 @@ export const LiveBiddingCockpit = ({
                 </Badge>
               )}
             </div>
-            <span className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-brand">
+            <span
+              className={`text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-brand rounded-lg transition-all duration-300 ${
+                isPriceFlashing
+                  ? 'bg-amber-100/80 ring-2 ring-brand/40 px-2 py-0.5 scale-[1.03]'
+                  : ''
+              }`}
+            >
               {formatVND(currentBid)}
             </span>
           </div>
@@ -362,6 +485,31 @@ export const LiveBiddingCockpit = ({
 
         {/* PART 3: Giá muốn trả & Button đặt giá mới */}
         <form onSubmit={handleSubmit} className="space-y-3">
+          {outbidAlert && !isEnded && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start justify-between gap-2 animate-fadeIn"
+            >
+              <div className="flex items-start gap-2">
+                <span className="material-symbols-outlined text-[17px] text-[#E46E2E] shrink-0 mt-0.5" aria-hidden="true">
+                  trending_up
+                </span>
+                <span>
+                  <strong>Có người vừa đặt giá cao hơn bạn!</strong> {outbidAlert}
+                </span>
+              </div>
+              {onDismissOutbid && (
+                <button
+                  type="button"
+                  aria-label="Đóng thông báo vượt giá"
+                  onClick={onDismissOutbid}
+                  className="text-amber-700 hover:text-amber-950 shrink-0 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+                </button>
+              )}
+            </div>
+          )}
           {walletBalance && typeof walletBalance.availableBalance === 'number' && (
             <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high flex items-center justify-between gap-2 flex-wrap text-xs">
               <div className="flex items-center gap-1.5 text-secondary flex-wrap">
@@ -751,5 +899,7 @@ export const LiveBiddingCockpit = ({
     </Card>
   );
 };
+
+export const LiveBiddingCockpit = memo(LiveBiddingCockpitInner);
 
 export default LiveBiddingCockpit;
