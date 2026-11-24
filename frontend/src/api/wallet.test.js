@@ -58,6 +58,38 @@ describe('wallet API module', () => {
     expect(norm.referenceType).toBe('TOP_UP')
     expect(norm.referenceId).toBe('REF-123')
     expect(norm.description).toBe('Test Top-up')
+    expect(norm.availableBalanceAfter).toBe(0)
+  })
+
+  it('normalizeWalletTransaction parses holdBalanceAfter and availableBalanceAfter for AUCTION_DEPOSIT_HOLD', () => {
+    const raw = {
+      id: 'tx-hold-1',
+      amount: 2800000,
+      direction: 'DEBIT',
+      referenceType: 'AUCTION_DEPOSIT_HOLD',
+      referenceId: 'AUC-1:DEP-1',
+      balanceBefore: 100000000,
+      balanceAfter: 100000000,
+      holdBalanceBefore: 0,
+      holdBalanceAfter: 2800000,
+      availableBalanceAfter: 97200000,
+      description: 'Đặt cọc tham gia đấu giá',
+    }
+    const norm = normalizeWalletTransaction(raw)
+    expect(norm.balanceAfter).toBe(100000000)
+    expect(norm.holdBalanceBefore).toBe(0)
+    expect(norm.holdBalanceAfter).toBe(2800000)
+    expect(norm.availableBalanceAfter).toBe(97200000)
+
+    const computedFallback = normalizeWalletTransaction({
+      id: 'tx-hold-2',
+      amount: 1420000,
+      direction: 'DEBIT',
+      reference_type: 'AUCTION_DEPOSIT_HOLD',
+      balance_after: 100000000,
+      hold_balance_after: 1420000,
+    })
+    expect(computedFallback.availableBalanceAfter).toBe(98580000)
   })
 
   it('normalizePayout parses payout payload correctly', () => {

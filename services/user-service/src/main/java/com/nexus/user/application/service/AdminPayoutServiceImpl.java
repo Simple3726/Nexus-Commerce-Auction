@@ -64,8 +64,11 @@ public class AdminPayoutServiceImpl implements AdminPayoutService {
             // Deduct balance and release hold
             BigDecimal balanceBefore = wallet.getBalance();
             BigDecimal balanceAfter = balanceBefore.subtract(payout.getAmount());
+            BigDecimal holdBefore = wallet.getHoldBalance() != null ? wallet.getHoldBalance() : BigDecimal.ZERO;
+            BigDecimal holdAfter = holdBefore.subtract(payout.getAmount()).max(BigDecimal.ZERO);
+            BigDecimal availableBalanceAfter = balanceAfter.subtract(holdAfter).max(BigDecimal.ZERO);
             wallet.setBalance(balanceAfter);
-            wallet.setHoldBalance(wallet.getHoldBalance().subtract(payout.getAmount()).max(BigDecimal.ZERO));
+            wallet.setHoldBalance(holdAfter);
             walletRepository.save(wallet);
 
             // Record Debit Transaction
@@ -76,6 +79,9 @@ public class AdminPayoutServiceImpl implements AdminPayoutService {
                     .amount(payout.getAmount())
                     .balanceBefore(balanceBefore)
                     .balanceAfter(balanceAfter)
+                    .holdBalanceBefore(holdBefore)
+                    .holdBalanceAfter(holdAfter)
+                    .availableBalanceAfter(availableBalanceAfter)
                     .direction("DEBIT")
                     .status("COMPLETED")
                     .description("Rút tiền về tài khoản ngân hàng " + payout.getBankCode() + " - " + payout.getBankAccountNumber())

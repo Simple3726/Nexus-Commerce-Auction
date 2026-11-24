@@ -585,7 +585,7 @@ export default function SellerWalletPage() {
                       <th className="py-4 px-4 whitespace-nowrap">Phân loại</th>
                       <th className="py-4 px-4 whitespace-nowrap">Mô tả / Tham chiếu</th>
                       <th className="py-4 px-4 text-right whitespace-nowrap">Biến động</th>
-                      <th className="py-4 px-4 text-right whitespace-nowrap">Số dư sau GD</th>
+                      <th className="py-4 px-4 text-right whitespace-nowrap">Số dư khả dụng sau GD</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0ECE1]">
@@ -633,7 +633,16 @@ export default function SellerWalletPage() {
                             </span>
                           </td>
                           <td className="py-4 px-4 text-right text-[15px] font-semibold text-[#333333] tabular-nums whitespace-nowrap">
-                            {tx.balanceAfter != null ? formatVND(tx.balanceAfter) : '---'}
+                            <div>
+                              {(tx.availableBalanceAfter ?? tx.balanceAfter) != null
+                                ? formatVND(tx.availableBalanceAfter ?? tx.balanceAfter)
+                                : '---'}
+                            </div>
+                            {tx.holdBalanceAfter > 0 && (
+                              <div className="text-xs font-normal text-amber-700 mt-0.5">
+                                Đang giữ: {formatVND(tx.holdBalanceAfter)}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       )

@@ -140,6 +140,51 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       expect(screen.queryByText('9704198526191432198')).toBeNull()
     })
 
+    it('displays availableBalanceAfter and holdBalanceAfter for AUCTION_DEPOSIT_HOLD statements', async () => {
+      walletApi.getWalletByType.mockResolvedValue({
+        id: 'w-buyer-hold',
+        type: 'BUYER',
+        balance: 100000000,
+        availableBalance: 97200000,
+        holdBalance: 2800000,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+
+      walletApi.getWalletTransactions.mockResolvedValue({
+        content: [
+          {
+            id: 'tx-deposit-hold',
+            direction: 'DEBIT',
+            amount: 2800000,
+            balanceBefore: 100000000,
+            balanceAfter: 100000000,
+            holdBalanceBefore: 0,
+            holdBalanceAfter: 2800000,
+            availableBalanceAfter: 97200000,
+            referenceId: 'AUC-1:DEP-1',
+            referenceType: 'AUCTION_DEPOSIT_HOLD',
+            status: 'COMPLETED',
+            description: 'Đặt cọc tham gia đấu giá đồng hồ',
+            createdAt: '2026-11-23T08:00:00Z',
+          },
+        ],
+        totalElements: 1,
+      })
+
+      walletApi.getMyPayouts.mockResolvedValue({
+        content: [],
+        totalElements: 0,
+      })
+
+      render(<BuyerWalletPage />)
+
+      await waitFor(() => {
+        expect(screen.getAllByText(formatVND(97200000)).length).toBeGreaterThanOrEqual(2)
+        expect(screen.getAllByText(/Đang giữ:/i).length).toBeGreaterThanOrEqual(1)
+      })
+    })
+
     it('allows seller user to dismiss the seller wallet cross-link banner', async () => {
       localStorage.setItem(
         'nexus_user',

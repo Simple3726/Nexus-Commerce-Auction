@@ -770,9 +770,16 @@ export default function BuyerWalletPage() {
                             timeStyle: 'short',
                           })}
                         </span>
-                        <span className="tabular-nums font-medium text-neutral-600">
-                          Số dư: {formatVND(tx.balanceAfter)}
-                        </span>
+                        <div className="text-right">
+                          <span className="tabular-nums font-medium text-neutral-600 block">
+                            Số dư khả dụng: {formatVND(tx.availableBalanceAfter ?? tx.balanceAfter)}
+                          </span>
+                          {tx.holdBalanceAfter > 0 && (
+                            <span className="tabular-nums text-[10px] text-amber-700 block">
+                              Đang giữ: {formatVND(tx.holdBalanceAfter)}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )
@@ -790,7 +797,7 @@ export default function BuyerWalletPage() {
                     <th scope="col" className="py-3.5 px-3 whitespace-nowrap">Phân loại</th>
                     <th scope="col" className="py-3.5 px-3">Diễn giải</th>
                     <th scope="col" className="py-3.5 px-3 text-right whitespace-nowrap">Số tiền</th>
-                    <th scope="col" className="py-3.5 px-3 text-right whitespace-nowrap">Số dư sau GD</th>
+                    <th scope="col" className="py-3.5 px-3 text-right whitespace-nowrap">Số dư khả dụng sau GD</th>
                     <th scope="col" className="py-3.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
                   </tr>
                 </thead>
@@ -836,7 +843,12 @@ export default function BuyerWalletPage() {
                             {isCredit ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
                           </td>
                           <td className="py-3.5 px-3 text-right font-medium text-neutral-600 tabular-nums whitespace-nowrap align-top">
-                            {formatVND(tx.balanceAfter)}
+                            <div>{formatVND(tx.availableBalanceAfter ?? tx.balanceAfter)}</div>
+                            {tx.holdBalanceAfter > 0 && (
+                              <div className="text-[10px] text-amber-700 font-normal mt-0.5">
+                                Đang giữ: {formatVND(tx.holdBalanceAfter)}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3.5 px-3 text-center whitespace-nowrap align-top">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">

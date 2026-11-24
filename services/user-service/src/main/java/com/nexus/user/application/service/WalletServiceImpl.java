@@ -303,6 +303,8 @@ public class WalletServiceImpl implements WalletService {
 
             BigDecimal balanceBefore = wallet.getBalance();
             BigDecimal balanceAfter = balanceBefore.add(payment.getAmount());
+            BigDecimal holdBalance = wallet.getHoldBalance() != null ? wallet.getHoldBalance() : BigDecimal.ZERO;
+            BigDecimal availableBalanceAfter = balanceAfter.subtract(holdBalance).max(BigDecimal.ZERO);
             wallet.setBalance(balanceAfter);
             walletRepository.save(wallet);
 
@@ -314,6 +316,9 @@ public class WalletServiceImpl implements WalletService {
                     .amount(payment.getAmount())
                     .balanceBefore(balanceBefore)
                     .balanceAfter(balanceAfter)
+                    .holdBalanceBefore(holdBalance)
+                    .holdBalanceAfter(holdBalance)
+                    .availableBalanceAfter(availableBalanceAfter)
                     .direction("CREDIT")
                     .status("COMPLETED")
                     .description("Nạp tiền ví thành công qua VNPay (Mã GD: " + transactionNo + ", Ngân hàng: " + bankCode + ")")
@@ -467,6 +472,8 @@ public class WalletServiceImpl implements WalletService {
 
         BigDecimal balanceBefore = wallet.getBalance();
         BigDecimal balanceAfter = balanceBefore.subtract(pending.amount());
+        BigDecimal holdBalance = wallet.getHoldBalance() != null ? wallet.getHoldBalance() : BigDecimal.ZERO;
+        BigDecimal availableBalanceAfter = balanceAfter.subtract(holdBalance).max(BigDecimal.ZERO);
         wallet.setBalance(balanceAfter);
         walletRepository.save(wallet);
 
@@ -497,6 +504,9 @@ public class WalletServiceImpl implements WalletService {
                 .amount(pending.amount())
                 .balanceBefore(balanceBefore)
                 .balanceAfter(balanceAfter)
+                .holdBalanceBefore(holdBalance)
+                .holdBalanceAfter(holdBalance)
+                .availableBalanceAfter(availableBalanceAfter)
                 .direction("DEBIT")
                 .status("COMPLETED")
                 .description("Rút tiền về " + pending.bankCode() + " - STK " + pending.bankAccountNumber() + " (Xác thực OTP Email)")
@@ -801,6 +811,8 @@ public class WalletServiceImpl implements WalletService {
                 ? request.description().trim()
                 : ("Giao dịch Escrow " + op + " cho tham chiếu " + request.referenceId());
 
+        BigDecimal availableBalanceAfter = balanceAfter.subtract(holdAfter).max(BigDecimal.ZERO);
+
         WalletTransactionJpaEntity tx = WalletTransactionJpaEntity.builder()
                 .walletId(wallet.getId())
                 .referenceId(request.referenceId())
@@ -808,6 +820,9 @@ public class WalletServiceImpl implements WalletService {
                 .amount(amount)
                 .balanceBefore(balanceBefore)
                 .balanceAfter(balanceAfter)
+                .holdBalanceBefore(holdBefore)
+                .holdBalanceAfter(holdAfter)
+                .availableBalanceAfter(availableBalanceAfter)
                 .direction(direction)
                 .status("COMPLETED")
                 .description(description)
