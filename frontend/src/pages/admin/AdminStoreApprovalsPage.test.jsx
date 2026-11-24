@@ -94,6 +94,27 @@ describe('AdminStoreApprovalsPage Component', () => {
     expect(screen.getByText('Chuyên đồng hồ cơ Thụy Sỹ')).toBeInTheDocument();
   });
 
+  it('renders warning instead of broken <img> when legacy registration contains blob: localhost URLs', async () => {
+    storeApi.adminGetStoreRegistrationDetail.mockResolvedValueOnce({
+      ...mockItems[0],
+      storeName: 'Simple Store',
+      phone: '0916671227',
+      email: 'simple@nexus.io',
+      pickupAddress: '123 Lê Lợi',
+      cccdFrontUrl: 'blob:http://localhost:5173/d0626fc2-06b1-4e57-8e18-ad9fa084412e',
+      cccdBackUrl: 'blob:http://localhost:5173/278e5d27-a8e6-48a6-b54b-24390c276351',
+    });
+
+    const { container } = render(<AdminStoreApprovalsPage />);
+
+    const row = await screen.findByText('NEXUS Mechanical Watch');
+    fireEvent.click(row);
+
+    expect(await screen.findByTestId('invalid-kyc-doc-cccdFront')).toBeInTheDocument();
+    expect(screen.getByTestId('invalid-kyc-doc-cccdBack')).toBeInTheDocument();
+    expect(container.querySelector('img[src^="blob:"]')).toBeNull();
+  });
+
   it('opens approve confirm modal and approves application successfully', async () => {
     storeApi.adminApproveStoreRegistration.mockResolvedValueOnce({
       id: 'reg-1',

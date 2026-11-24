@@ -22,6 +22,12 @@ public interface MediaService {
     MediaFileResponse uploadAvatar(UUID ownerId, MultipartFile file);
 
     /**
+     * Validates and uploads a single KYC verification document image under {@code kyc/{ownerId}/...}.
+     * Available to any authenticated user (BUYER applying for seller KYC, SELLER, ADMIN).
+     */
+    MediaFileResponse uploadKycDocument(UUID ownerId, MultipartFile file);
+
+    /**
      * Deletes an uploaded image from object storage and cleans up product_images association if present.
      *
      * @param actorId the authenticated user (JWT subject) requesting deletion

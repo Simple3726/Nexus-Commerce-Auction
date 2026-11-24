@@ -612,7 +612,7 @@ class AddressVerificationSecurityHardeningTest {
                 "Seller One", "seller-one", "Bio", null, null, "m@nexus.vn", "0901234567",
                 "123 Đường Lê Lợi", "Thành phố Hồ Chí Minh", null, "Phường Bến Thành",
                 "Merchant", "079201001122", LocalDate.of(2020, 1, 1), "Cục CS",
-                "front", "back", "portrait", "INDIVIDUAL", "0123456789", "Merchant", "123 Le Loi", null,
+                "https://cdn.nexus.com/kyc/front.jpg", "https://cdn.nexus.com/kyc/back.jpg", "https://cdn.nexus.com/kyc/portrait.jpg", "INDIVIDUAL", "0123456789", "Merchant", "123 Le Loi", null,
                 "VCB", "0123456789", "MERCHANT", true,
                 "VN-79", "VN-79-26743", "Kho 1", "fake-hcm-ben-thanh-123", null, null, null, null, sellerToken
         );
@@ -628,7 +628,7 @@ class AddressVerificationSecurityHardeningTest {
                 "Seller Two", "seller-two", "Bio", null, null, "m@nexus.vn", "0901234567",
                 "123 Đường Lê Lợi", "Thành phố Hồ Chí Minh", null, "Phường Bến Thành",
                 "Merchant", "079201001122", LocalDate.of(2020, 1, 1), "Cục CS",
-                "front", "back", "portrait", "INDIVIDUAL", "0123456789", "Merchant", "123 Le Loi", null,
+                "https://cdn.nexus.com/kyc/front.jpg", "https://cdn.nexus.com/kyc/back.jpg", "https://cdn.nexus.com/kyc/portrait.jpg", "INDIVIDUAL", "0123456789", "Merchant", "123 Le Loi", null,
                 "VCB", "0123456789", "MERCHANT", true,
                 "VN-79", "VN-79-26743", "Kho 1", "fake-hcm-ben-thanh-123", null, null, null, null, expShadowToken
         );

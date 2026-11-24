@@ -18,11 +18,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
@@ -48,6 +52,12 @@ public class WalletServiceImpl implements WalletService {
 
     @Autowired(required = false)
     private AdminAuditLogService auditLogService;
+
+    @Autowired(required = false)
+    private StoreJpaRepository storeRepository;
+
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     private static final DateTimeFormatter VNPAY_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
@@ -75,6 +85,7 @@ public class WalletServiceImpl implements WalletService {
     @Transactional
     public List<WalletResponse> getMyWallets(UUID userId) {
         ensureBuyerWalletExists(userId);
+        ensureSellerWalletExists(userId);
         return walletRepository.findAllByUserId(userId).stream()
                 .map(WalletResponse::fromEntity)
                 .toList();
@@ -86,6 +97,8 @@ public class WalletServiceImpl implements WalletService {
         String type = (walletType != null && !walletType.isBlank()) ? walletType.trim().toUpperCase() : "BUYER";
         if ("BUYER".equalsIgnoreCase(type)) {
             ensureBuyerWalletExists(userId);
+        } else if ("SELLER".equalsIgnoreCase(type)) {
+            ensureSellerWalletExists(userId);
         }
 
         WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
@@ -98,10 +111,15 @@ public class WalletServiceImpl implements WalletService {
     @Transactional(readOnly = true)
     public Page<WalletTransactionResponse> getWalletTransactions(UUID userId, String walletType, Pageable pageable) {
         String type = (walletType != null && !walletType.isBlank()) ? walletType.trim().toUpperCase() : "BUYER";
-        WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
-                .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+        Optional<WalletJpaEntity> walletOpt = walletRepository.findByUserIdAndType(userId, type);
+        if (walletOpt.isEmpty()) {
+            if ("BUYER".equalsIgnoreCase(type) || ("SELLER".equalsIgnoreCase(type) && isSellerUser(userId))) {
+                return Page.empty(pageable);
+            }
+            throw new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND);
+        }
 
-        return transactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId(), pageable)
+        return transactionRepository.findByWalletIdOrderByCreatedAtDesc(walletOpt.get().getId(), pageable)
                 .map(WalletTransactionResponse::fromEntity);
     }
 
@@ -116,6 +134,8 @@ public class WalletServiceImpl implements WalletService {
 
         if ("BUYER".equalsIgnoreCase(type)) {
             ensureBuyerWalletExists(userId);
+        } else if ("SELLER".equalsIgnoreCase(type)) {
+            ensureSellerWalletExists(userId);
         }
 
         WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
@@ -336,6 +356,12 @@ public class WalletServiceImpl implements WalletService {
                 ? request.walletType().trim().toUpperCase()
                 : "BUYER";
 
+        if ("BUYER".equalsIgnoreCase(type)) {
+            ensureBuyerWalletExists(userId);
+        } else if ("SELLER".equalsIgnoreCase(type)) {
+            ensureSellerWalletExists(userId);
+        }
+
         WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, type)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
 
@@ -555,6 +581,11 @@ public class WalletServiceImpl implements WalletService {
     }
 
     private WalletJpaEntity requireActiveWalletWithSufficientAvailable(UUID userId, String walletType, BigDecimal amount) {
+        if ("BUYER".equalsIgnoreCase(walletType)) {
+            ensureBuyerWalletExists(userId);
+        } else if ("SELLER".equalsIgnoreCase(walletType)) {
+            ensureSellerWalletExists(userId);
+        }
         WalletJpaEntity wallet = walletRepository.findByUserIdAndType(userId, walletType)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
         if (!"ACTIVE".equalsIgnoreCase(wallet.getStatus())) {
@@ -842,8 +873,12 @@ public class WalletServiceImpl implements WalletService {
     private WalletJpaEntity ensureWalletExistsByType(UUID userId, String type) {
         return walletRepository.findByUserIdAndType(userId, type)
                 .orElseGet(() -> {
+                    UUID storeId = ("SELLER".equalsIgnoreCase(type) && storeRepository != null)
+                            ? storeRepository.findBySellerId(userId).map(StoreJpaEntity::getId).orElse(null)
+                            : null;
                     WalletJpaEntity created = WalletJpaEntity.builder()
                             .userId(userId)
+                            .storeId(storeId)
                             .type(type)
                             .currency("VND")
                             .balance(BigDecimal.ZERO)
@@ -852,6 +887,36 @@ public class WalletServiceImpl implements WalletService {
                             .build();
                     return walletRepository.save(created);
                 });
+    }
+
+    private boolean isSellerUser(UUID userId) {
+        return userRepository.findById(userId)
+                .map(u -> "SELLER".equalsIgnoreCase(u.getRole()))
+                .orElse(false);
+    }
+
+    private void ensureSellerWalletExists(UUID userId) {
+        if (walletRepository.findByUserIdAndType(userId, "SELLER").isPresent()) {
+            return;
+        }
+        if (!isSellerUser(userId)) {
+            return;
+        }
+        UUID storeId = storeRepository != null
+                ? storeRepository.findBySellerId(userId).map(StoreJpaEntity::getId).orElse(null)
+                : null;
+        WalletJpaEntity sellerWallet = WalletJpaEntity.builder()
+                .userId(userId)
+                .storeId(storeId)
+                .type("SELLER")
+                .currency("VND")
+                .balance(BigDecimal.ZERO)
+                .holdBalance(BigDecimal.ZERO)
+                .status("ACTIVE")
+                .build();
+        if (saveWalletIdempotently(sellerWallet)) {
+            log.info("Auto-created SELLER wallet (lazy-init) for userId: {}, storeId: {}", userId, storeId);
+        }
     }
 
     private void ensureBuyerWalletExists(UUID userId) {
@@ -865,11 +930,29 @@ public class WalletServiceImpl implements WalletService {
                         .holdBalance(BigDecimal.ZERO)
                         .status("ACTIVE")
                         .build();
-                walletRepository.save(buyerWallet);
-                log.info("Auto-created BUYER wallet for userId: {}", userId);
+                if (saveWalletIdempotently(buyerWallet)) {
+                    log.info("Auto-created BUYER wallet for userId: {}", userId);
+                }
             }
         } catch (Exception e) {
             log.error("Failed to initialize BUYER wallet for userId {}: {}", userId, e.getMessage());
+        }
+    }
+
+    private boolean saveWalletIdempotently(WalletJpaEntity wallet) {
+        try {
+            if (transactionManager != null) {
+                TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+                requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                requiresNew.executeWithoutResult(status -> walletRepository.saveAndFlush(wallet));
+            } else {
+                walletRepository.save(wallet);
+            }
+            return true;
+        } catch (DataIntegrityViolationException ex) {
+            // Another concurrent request created the wallet first (uq_wallets_user_type)
+            log.debug("Wallet {} for userId {} already created concurrently", wallet.getType(), wallet.getUserId());
+            return false;
         }
     }
 }

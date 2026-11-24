@@ -4,18 +4,20 @@ import { StoreRegisterPage } from './StoreRegisterPage';
 import * as storeApi from '../../api/storeRegistration';
 import * as userApi from '../../api/user';
 
-vi.mock('../../api/media', () => ({
-  uploadProductImages: vi.fn().mockImplementation((files) =>
-    Promise.resolve(
-      (files || []).map((file, i) => ({
-        mediaId: `med-${i + 1}`,
-        url: `https://cdn.nexus.vn/${file.name || 'test.jpg'}`,
-        name: file.name,
-      }))
-    )
-  ),
-  deleteUploadedImage: vi.fn().mockResolvedValue(true),
-}));
+vi.mock('../../api/media', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    uploadKycDocumentImage: vi.fn().mockImplementation((file) =>
+      Promise.resolve({
+        mediaId: 'med-kyc-1',
+        url: `https://nexuscommerce.online/nexus-product-images/kyc/${file?.name || 'test.jpg'}`,
+        name: file?.name || 'test.jpg',
+      })
+    ),
+    deleteUploadedImage: vi.fn().mockResolvedValue(true),
+  };
+});
 
 vi.mock('../../api/storeRegistration', () => ({
   submitStoreRegistration: vi.fn(),
