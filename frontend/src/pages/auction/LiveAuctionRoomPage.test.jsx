@@ -285,5 +285,22 @@ describe('LiveAuctionRoomPage realtime updates', () => {
 
     expect(bidsSpy).toHaveBeenCalledWith('auc-1', { sort: 'AMOUNT_DESC', size: 4 });
   });
+
+  it('does not call getAuctionSettlement when auction status is CANCELLED (SUB-BUG-02)', async () => {
+    vi.useRealTimers();
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({ status: 'CANCELLED', endsInSeconds: 3600, endsAtMs: NOW + 3600 * 1000 })
+    );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([]);
+    const settlementSpy = vi.spyOn(auctionApi, 'getAuctionSettlement').mockResolvedValue({
+      success: false,
+      data: null,
+    });
+
+    render(<LiveAuctionRoomPage auctionId="auc-cancelled" />);
+
+    expect(await screen.findByTestId('media')).toBeInTheDocument();
+    expect(settlementSpy).not.toHaveBeenCalled();
+  });
 });
 

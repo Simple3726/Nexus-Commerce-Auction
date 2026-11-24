@@ -446,7 +446,7 @@ export default function BuyerWalletPage() {
         </div>
       )}
 
-      <main id="main-content" className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main id="main-content" className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-24 sm:pb-12">
         {/* Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-neutral-600 mb-6">
           <a
@@ -585,7 +585,7 @@ export default function BuyerWalletPage() {
             </div>
 
             {/* 3. Tổng số dư ví */}
-            <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200/90 relative overflow-hidden">
+            <div className="p-5 pr-12 sm:pr-5 rounded-2xl bg-neutral-50 border border-neutral-200/90 relative overflow-hidden">
               <div className="flex items-center justify-between text-neutral-500 mb-2">
                 <span className="text-xs font-medium uppercase tracking-wider">Tổng tài sản ví</span>
                 <span className="material-symbols-outlined text-neutral-400 text-[20px]">account_balance</span>
@@ -605,7 +605,7 @@ export default function BuyerWalletPage() {
           ref={tabSectionRef}
           role="tablist"
           aria-label="Chức năng ví"
-          className="flex border-b border-neutral-200 mb-6 gap-2 sm:gap-6 overflow-x-auto scroll-mt-24"
+          className="grid grid-cols-2 sm:flex border-b border-neutral-200 mb-6 gap-2 sm:gap-6 scroll-mt-24"
         >
           <button
             id="tab-transactions"
@@ -739,20 +739,32 @@ export default function BuyerWalletPage() {
                   return (
                     <div key={`m-${tx.id}`} className="p-4 space-y-2 bg-white">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
-                          {tx.referenceType}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
+                            {tx.referenceType}
+                          </span>
+                          {tx.status && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {tx.status}
+                            </span>
+                          )}
+                        </div>
                         <span
-                          className={`text-sm font-bold tabular-nums ${
+                          className={`text-sm font-bold tabular-nums shrink-0 ${
                             isCredit ? 'text-emerald-600' : 'text-rose-600'
                           }`}
                         >
                           {isCredit ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
                         </span>
                       </div>
+                      {tx.referenceId && (
+                        <p className="text-[11px] font-mono text-neutral-500 break-all">
+                          Mã tham chiếu: <span className="font-medium text-neutral-700">{tx.referenceId}</span>
+                        </p>
+                      )}
                       <p className="text-xs text-neutral-800 font-medium break-words">{tx.description}</p>
                       <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 pt-1">
-                        <span>
+                        <span className="tabular-nums">
                           {new Date(tx.createdAt).toLocaleString('vi-VN', {
                             dateStyle: 'short',
                             timeStyle: 'short',
@@ -797,8 +809,11 @@ export default function BuyerWalletPage() {
                     displayedTransactions.map((tx) => {
                       const isCredit = tx.direction === 'CREDIT'
                       return (
-                        <tr key={tx.id} className="hover:bg-neutral-50/80 transition-colors">
-                          <td className="py-3.5 px-3 text-neutral-500 whitespace-nowrap align-top">
+                        <tr
+                          key={tx.id}
+                          className="hover:bg-neutral-50/80 transition-colors"
+                        >
+                          <td className="py-3.5 px-3 text-neutral-500 whitespace-nowrap align-top tabular-nums">
                             {new Date(tx.createdAt).toLocaleString('vi-VN', {
                               dateStyle: 'short',
                               timeStyle: 'short',

@@ -108,20 +108,20 @@ export const AuctionMediaViewer = ({
         {/* Top Right Viewer & Bidder Counts (replacing zoom/share buttons) */}
         <div
           aria-label="Thống kê người xem và người trả giá"
-          className="absolute top-3 right-3 z-10 flex items-center gap-4 text-xs sm:text-sm text-secondary font-medium"
+          className="absolute top-2.5 right-2.5 z-20 flex items-center gap-2.5 sm:gap-4 text-[11px] sm:text-sm text-[#1b1c1a] font-medium bg-[#FAF9F5]/90 backdrop-blur-xs border border-black/10 rounded-full px-3 py-1 shadow-xs max-w-[calc(100%-1.25rem)] flex-wrap justify-end"
         >
-          <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-[#C2410C]">visibility</span>
+          <span className="inline-flex items-center gap-1 sm:gap-1.5 tabular-nums">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] sm:text-[17px] text-[#C2410C]">visibility</span>
             <span>{Number(viewerCount) || 0} đã xem</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <span aria-hidden="true" className="material-symbols-outlined text-[17px] text-[#C2410C]">gavel</span>
+          <span className="inline-flex items-center gap-1 sm:gap-1.5 tabular-nums">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] sm:text-[17px] text-[#C2410C]">gavel</span>
             <span>{Number(bidderCount) || 0} người đã trả giá</span>
           </span>
         </div>
 
         {/* Centered Hero Showcase Stage (no border, transparent background) */}
-        <div className="w-full h-[360px] sm:h-[440px] md:h-[500px] relative group overflow-hidden bg-transparent select-none flex items-center justify-center">
+        <div className="w-full h-[360px] sm:h-[440px] md:h-[500px] relative group overflow-hidden rounded-2xl bg-transparent select-none flex items-center justify-center">
           <img
             src={currentImage.url}
             alt={currentImage.title || title || 'Ảnh vật phẩm đấu giá'}
@@ -139,17 +139,24 @@ export const AuctionMediaViewer = ({
             }}
           />
 
-          {/* Bottom-Right Transparent Borderless Toggle Button */}
+          {/* Bottom Dark Gradient Overlay for High-Contrast Price Readability on Any Photo */}
+          {hasPriceAnimation && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/35 to-transparent z-10"
+            />
+          )}
+
           {/* Bottom-Right Price Transition Animation: Giá khởi điểm (gạch ngang) -> Giá cao nhất hiện tại */}
           {hasPriceAnimation && (
             <div
               aria-live="polite"
-              className="absolute bottom-2 right-2 z-20 min-h-[48px] flex flex-col items-end justify-end text-right bg-transparent border-0 pointer-events-none select-none px-2 py-1"
+              className="absolute bottom-2.5 right-2.5 left-2.5 sm:left-auto z-20 min-h-[48px] max-w-[calc(100%-1.25rem)] flex flex-col items-end justify-end text-right bg-black/70 backdrop-blur-md border border-white/15 rounded-xl shadow-lg pointer-events-none select-none px-3 py-2"
             >
-              <div className="relative inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-all duration-500">
+              <div className="relative inline-flex flex-wrap items-center justify-end gap-1.5 text-xs sm:text-sm font-medium transition-all duration-500">
                 <span
                   className={`transition-colors duration-500 ${
-                    pricePhase === 'starting' ? 'text-on-surface' : 'text-secondary opacity-70'
+                    pricePhase === 'starting' ? 'text-white' : 'text-white/75'
                   }`}
                 >
                   Giá khởi điểm:{' '}
@@ -157,22 +164,22 @@ export const AuctionMediaViewer = ({
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`absolute left-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-brand transition-all duration-500 ease-out ${
+                  className={`absolute left-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-[#E46E2E] transition-all duration-500 ease-out ${
                     pricePhase === 'starting' ? 'w-0 opacity-0' : 'w-full opacity-100'
                   }`}
                 />
               </div>
 
               <div
-                className={`overflow-hidden transition-all duration-500 ease-out ${
+                className={`w-full overflow-hidden transition-all duration-500 ease-out ${
                   pricePhase === 'current'
-                    ? 'max-h-10 opacity-100 translate-y-0 mt-0.5'
+                    ? 'max-h-14 opacity-100 translate-y-0 mt-0.5'
                     : 'max-h-0 opacity-0 translate-y-2'
                 }`}
               >
-                <div className="text-xs sm:text-sm font-bold text-[#C2410C] flex items-center justify-end gap-1.5">
-                  <span>Giá cao nhất hiện tại:</span>
-                  <span className="text-sm sm:text-base tabular-nums">
+                <div className="text-xs sm:text-sm font-bold text-[#FF8A4C] flex flex-wrap items-baseline justify-end gap-1.5">
+                  <span className="text-white/90">Giá cao nhất hiện tại:</span>
+                  <span className="text-sm sm:text-base text-[#FF8A4C] tabular-nums">
                     {formatPriceVnd(effectiveCurrentPrice)}
                   </span>
                 </div>

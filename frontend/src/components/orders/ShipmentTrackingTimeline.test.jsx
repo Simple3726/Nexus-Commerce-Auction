@@ -264,5 +264,19 @@ describe('ShipmentTrackingTimeline', () => {
     expect(screen.getByText('Ghi chú: Admin xác nhận đã giao hàng')).toBeInTheDocument();
     expect(screen.getByText('Đã khởi tạo vận đơn GHN (LYUFME) thành công')).toBeInTheDocument();
   });
+
+  it('does not call getBuyerOrderTracking when order status is PENDING_PAYMENT (SUB-BUG-07)', () => {
+    const trackingSpy = vi.spyOn(shippingApi, 'getBuyerOrderTracking').mockResolvedValueOnce(null);
+
+    render(
+      <ShipmentTrackingTimeline
+        orderId="order-pending-payment"
+        order={{ status: 'PENDING_PAYMENT' }}
+      />
+    );
+
+    expect(screen.getByText('Tiếp nhận đơn hàng')).toBeInTheDocument();
+    expect(trackingSpy).not.toHaveBeenCalled();
+  });
 });
 

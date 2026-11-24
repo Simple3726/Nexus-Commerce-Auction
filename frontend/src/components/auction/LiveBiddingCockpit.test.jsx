@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import LiveBiddingCockpit from './LiveBiddingCockpit';
@@ -257,6 +257,74 @@ describe('LiveBiddingCockpit component', () => {
     expect(screen.getByText('Chờ bắt đầu')).toBeInTheDocument();
     expect(screen.getByText(/Hệ thống không nhận đặt cọc trước/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Phiên chưa bắt đầu/i })).toBeDisabled();
+  });
+
+  it('opens a single unified Buy Now modal including 10% deposit notice when user has not deposited yet (SUB-BUG-03)', async () => {
+    const handleBuyNow = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          startingPrice: 30000000,
+          buyNowPrice: 60000000,
+          depositRequired: true,
+          depositAmount: 3000000,
+          myDepositStatus: 'NONE',
+        }}
+        walletBalance={{ availableBalance: 70000000, holdBalance: 0 }}
+        onBuyNow={handleBuyNow}
+      />
+    );
+
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay • 60\.000\.000/i });
+    await user.click(buyNowBtn);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByText('Xác nhận Mua ngay')).toBeInTheDocument();
+    expect(screen.queryByText(/Xác nhận giữ cọc 10% & Đặt giá/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/Tiền cọc tự động tạm giữ \(10%\):/i)).toBeInTheDocument();
+    expect(within(dialog).getByText('3.000.000 đ')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xác nhận mua ngay' }));
+    expect(handleBuyNow).toHaveBeenCalledTimes(1);
+    expect(handleBuyNow).toHaveBeenCalledWith(60000000);
+  });
+
+  it('freezes countdown at 00:00:00 and updates reserve badge immediately when auction is CANCELLED or SETTLED (SUB-BUG-04)', () => {
+    const { rerender } = render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          status: 'CANCELLED',
+          endsInSeconds: 86400,
+          endsAtMs: Date.now() + 86400 * 1000,
+        }}
+      />
+    );
+
+    expect(screen.getByText('Đã kết thúc')).toBeInTheDocument();
+    expect(screen.getAllByText('00')).toHaveLength(3);
+
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          status: 'SETTLED',
+          endedByBuyNow: true,
+          reserveMet: false,
+          buyNowPrice: 60000000,
+          currentHighestBid: 60000000,
+          endsInSeconds: 86400,
+          endsAtMs: Date.now() + 86400 * 1000,
+        }}
+      />
+    );
+
+    expect(screen.getAllByText('00')).toHaveLength(3);
+    expect(screen.getByText('Đã đạt giá sàn')).toBeInTheDocument();
   });
 
   it('allows clearing and typing a custom bid digit by digit without clamping to minValidBid mid-typing', async () => {

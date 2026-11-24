@@ -77,7 +77,7 @@ export const LiveBiddingCockpit = ({
   const [localShortfall, setLocalShortfall] = useState(null);
   const endTimestampMs = resolveEndTimestampMs(auction);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const timeLeft = parseTimeRemaining(endTimestampMs, nowMs);
+  const rawTimeLeft = parseTimeRemaining(endTimestampMs, nowMs);
 
   const isSubmitting = isSubmittingProp || isPlacingBid;
   const bidError = bidErrorProp ?? error;
@@ -85,7 +85,18 @@ export const LiveBiddingCockpit = ({
 
   const currentBid = auction?.currentBid ?? auction?.currentHighestBid ?? 0;
   const startingBid = auction?.startingBid ?? auction?.startingPrice ?? 0;
-  const isScheduled = String(auction?.status || '').toUpperCase() === 'SCHEDULED';
+  const statusUpper = String(auction?.status || '').toUpperCase();
+  const isScheduled = statusUpper === 'SCHEDULED';
+  const isClosedStatus = CLOSED_STATUSES.includes(statusUpper);
+  const isSettledOrCompleted =
+    statusUpper === 'SETTLED' ||
+    statusUpper === 'COMPLETED' ||
+    Boolean(auction?.endedByBuyNow);
+  const isEnded = isClosedStatus || (!isScheduled && rawTimeLeft.totalMs <= 0);
+  const timeLeft = isEnded
+    ? { totalMs: 0, hours: '00', minutes: '00', seconds: '00', isUrgent: false }
+    : rawTimeLeft;
+
   const isDepositRequired = Boolean(auction?.depositRequired);
   const hasDeposited = auction?.myDepositStatus === 'HELD';
   const depositAmount = auction?.depositAmount || Math.round(startingBid * 0.1);
@@ -98,13 +109,15 @@ export const LiveBiddingCockpit = ({
     auction?.bidStep ?? auction?.minimumBidIncrement ?? auction?.bidIncrement ?? 250000;
   const minValidBid = auction?.minimumNextBid ?? currentBid + bidStep;
   const isReserveMet =
-    auction?.reserveMet !== undefined
-      ? Boolean(auction.reserveMet)
-      : auction?.isReserveMet !== undefined
-        ? Boolean(auction.isReserveMet)
-        : auction?.reservePrice !== undefined
-          ? currentBid >= auction.reservePrice
-          : true;
+    isSettledOrCompleted || (hasBuyNow && buyNowPrice > 0 && currentBid >= buyNowPrice)
+      ? true
+      : auction?.reserveMet !== undefined
+        ? Boolean(auction.reserveMet)
+        : auction?.isReserveMet !== undefined
+          ? Boolean(auction.isReserveMet)
+          : auction?.reservePrice !== undefined
+            ? currentBid >= auction.reservePrice
+            : true;
 
   const [draftBidInput, setDraftBidInput] = useState(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -131,12 +144,11 @@ export const LiveBiddingCockpit = ({
       : bidAmount.toLocaleString('vi-VN');
 
   useEffect(() => {
+    if (isEnded) return undefined;
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [isEnded]);
 
-  const isClosedStatus = CLOSED_STATUSES.includes(String(auction?.status || '').toUpperCase());
-  const isEnded = isClosedStatus || (!isScheduled && timeLeft.totalMs <= 0);
   const isExtended = Boolean(auction?.antiSnipingExtended || (auction?.extensionCount ?? 0) > 0);
 
   const handleStep = (multiplier) => {
@@ -200,16 +212,17 @@ export const LiveBiddingCockpit = ({
       }
     }
 
+    if (actionType === 'BUY_NOW') {
+      setShowBuyNowConfirm(true);
+      return;
+    }
+
     if (needsFirstBidDepositConfirm) {
       setPendingFirstBid({ amount: targetAmount, actionType });
       return;
     }
 
-    if (actionType === 'BUY_NOW') {
-      setShowBuyNowConfirm(true);
-    } else {
-      onPlaceBid?.(targetAmount);
-    }
+    onPlaceBid?.(targetAmount);
   };
 
   const handleSubmit = (e) => {
@@ -701,6 +714,8 @@ export const LiveBiddingCockpit = ({
         <Dialog open={showBuyNowConfirm} onOpenChange={setShowBuyNowConfirm}>
           <DialogContent
             size="sm"
+            role="dialog"
+            aria-modal="true"
             onClose={() => setShowBuyNowConfirm(false)}
             aria-labelledby="buy-now-confirm-modal-title"
             className="font-nimbus max-w-sm rounded-2xl p-6 space-y-4"
@@ -714,6 +729,25 @@ export const LiveBiddingCockpit = ({
                 <DialogDescription>Chốt phiên lập tức</DialogDescription>
               </div>
             </DialogHeader>
+            {needsFirstBidDepositConfirm && (
+              <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3.5 space-y-2 text-xs text-neutral-800">
+                <div className="flex justify-between items-center">
+                  <span>Giá Mua ngay:</span>
+                  <strong className="text-on-surface tabular-nums text-sm">
+                    {formatVND(buyNowPrice)}
+                  </strong>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span>Tiền cọc tự động tạm giữ (10%):</span>
+                  <strong className="text-[#C2410C] tabular-nums text-sm">
+                    {formatVND(depositAmount)}
+                  </strong>
+                </div>
+                <p className="text-[11px] text-secondary leading-relaxed pt-1 border-t border-amber-200/70">
+                  Khoản cọc 10% ({formatVND(depositAmount)}) sẽ được tự động tạm giữ từ Ví NEXUS và cấn trừ trực tiếp vào hóa đơn thắng phiên của bạn.
+                </p>
+              </div>
+            )}
             <p className="text-xs text-secondary leading-relaxed">
               Bạn có chắc chắn muốn chốt mua ngay lô đấu giá này với mức giá{' '}
               <strong className="text-[#C2410C] font-bold text-sm tabular-nums">{formatVND(buyNowPrice)}</strong>?
