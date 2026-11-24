@@ -11,6 +11,8 @@ import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.TaxLookupPort;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.event.SellerRegistrationSubmitted;
+import com.nexus.user.domain.model.address.*;
+import com.nexus.user.domain.port.address.AddressVerificationService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaEntity;
 import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaRepository;
@@ -37,6 +39,7 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
     private final UserRepository userRepository;
     private final TaxLookupPort taxLookupPort;
     private final DomainEventPublisher eventPublisher;
+    private final AddressVerificationService addressVerificationService;
 
     @Autowired(required = false)
     private KycMediaUrlValidator kycMediaUrlValidator;
@@ -87,6 +90,26 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
             lookupStatus = "NOT_FOUND";
         }
 
+        // 5.5 Verify pickup/warehouse address through shared policy
+        VerificationResult verification = addressVerificationService.enforceOrAudit(new AddressVerificationCommand(
+                "SELLER_REGISTRATION",
+                null,
+                userId,
+                "CREATE",
+                trimOrNull(request.pickupProvinceCode()),
+                request.pickupCity().trim(),
+                trimOrNull(request.pickupWardCode()),
+                trimOrNull(request.pickupWard()),
+                request.pickupAddress().trim(),
+                trimOrNull(request.pickupAddressDetail()),
+                trimOrNull(request.pickupProviderPlaceId()),
+                request.pickupLatitude(),
+                request.pickupLongitude(),
+                trimOrNull(request.verificationStatus()),
+                request.verified(),
+                trimOrNull(request.verificationToken())
+        ));
+
         // 6. Build and save registration entity
         SellerRegistrationJpaEntity entity = SellerRegistrationJpaEntity.builder()
                 .userId(userId)
@@ -97,10 +120,30 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
                 .storeBannerUrl(request.storeBannerUrl())
                 .contactEmail(request.contactEmail() != null ? request.contactEmail().trim() : user.getEmail())
                 .contactPhone(request.contactPhone() != null ? request.contactPhone().trim() : user.getPhone())
-                .pickupAddress(request.pickupAddress().trim())
-                .pickupCity(request.pickupCity().trim())
+                .pickupAddress(verification.isVerified() && verification.verifiedStreetAddress() != null
+                        ? verification.verifiedStreetAddress()
+                        : request.pickupAddress().trim())
+                .pickupCity(verification.provinceName() != null ? verification.provinceName() : request.pickupCity().trim())
                 .pickupDistrict(request.pickupDistrict())
-                .pickupWard(request.pickupWard())
+                .pickupWard(verification.wardName() != null ? verification.wardName() : request.pickupWard())
+                .pickupProvinceCode(verification.provinceCode())
+                .pickupWardCode(verification.wardCode())
+                .ghnProvinceId(verification.ghnProvinceId())
+                .ghnWardId(verification.ghnWardId())
+                .ghnMappingStatus(verification.ghnMappingStatus() != null ? verification.ghnMappingStatus().name() : GhnMappingStatus.UNMAPPED.name())
+                .adminCatalogVersion(verification.catalogVersion())
+                .verifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null)
+                .pickupAddressDetail(trimOrNull(request.pickupAddressDetail()))
+                .pickupFormattedAddress(verification.formattedAddress())
+                .pickupLatitude(verification.isVerified() ? verification.latitude() : request.pickupLatitude())
+                .pickupLongitude(verification.isVerified() ? verification.longitude() : request.pickupLongitude())
+                .pickupProviderPlaceId(verification.isVerified() ? verification.providerPlaceId() : trimOrNull(request.pickupProviderPlaceId()))
+                .addressVerificationStatus(verification.status().name())
+                .addressVerificationProvider(verification.provider())
+                .pickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name())
+                .spatialVerificationStatus(verification.spatialVerification() != null ? verification.spatialVerification().name() : SpatialVerificationState.NOT_AVAILABLE.name())
+                .addressVerifiedAt(verification.verifiedAt())
+                .addressVerificationFailureReason(verification.failureReason() != null ? verification.failureReason().name() : null)
                 .identityFullName(request.identityFullName().trim())
                 .identityNumber(request.identityNumber().trim())
                 .identityIssueDate(request.identityIssueDate())
@@ -182,6 +225,26 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
         String lookupStatus = taxResult.isValid() ? "MATCHED" :
                 (taxResult.statusMessage() != null && taxResult.statusMessage().contains("429") ? "RATE_LIMITED" : "NOT_FOUND");
 
+        // Re-verify pickup/warehouse address through shared policy
+        VerificationResult verification = addressVerificationService.enforceOrAudit(new AddressVerificationCommand(
+                "SELLER_REGISTRATION",
+                registrationId,
+                userId,
+                "RESUBMIT",
+                trimOrNull(request.pickupProvinceCode()),
+                request.pickupCity().trim(),
+                trimOrNull(request.pickupWardCode()),
+                trimOrNull(request.pickupWard()),
+                request.pickupAddress().trim(),
+                trimOrNull(request.pickupAddressDetail()),
+                trimOrNull(request.pickupProviderPlaceId()),
+                request.pickupLatitude(),
+                request.pickupLongitude(),
+                trimOrNull(request.verificationStatus()),
+                request.verified(),
+                trimOrNull(request.verificationToken())
+        ));
+
         entity.setStoreName(request.storeName().trim());
         entity.setStoreSlug(cleanSlug);
         entity.setStoreBio(request.storeBio());
@@ -189,10 +252,30 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
         entity.setStoreBannerUrl(request.storeBannerUrl());
         entity.setContactEmail(request.contactEmail() != null ? request.contactEmail().trim() : entity.getContactEmail());
         entity.setContactPhone(request.contactPhone() != null ? request.contactPhone().trim() : entity.getContactPhone());
-        entity.setPickupAddress(request.pickupAddress().trim());
-        entity.setPickupCity(request.pickupCity().trim());
+        entity.setPickupAddress(verification.isVerified() && verification.verifiedStreetAddress() != null
+                ? verification.verifiedStreetAddress()
+                : request.pickupAddress().trim());
+        entity.setPickupCity(verification.provinceName() != null ? verification.provinceName() : request.pickupCity().trim());
         entity.setPickupDistrict(request.pickupDistrict());
-        entity.setPickupWard(request.pickupWard());
+        entity.setPickupWard(verification.wardName() != null ? verification.wardName() : request.pickupWard());
+        entity.setPickupProvinceCode(verification.provinceCode());
+        entity.setPickupWardCode(verification.wardCode());
+        entity.setGhnProvinceId(verification.ghnProvinceId());
+        entity.setGhnWardId(verification.ghnWardId());
+        entity.setGhnMappingStatus(verification.ghnMappingStatus() != null ? verification.ghnMappingStatus().name() : GhnMappingStatus.UNMAPPED.name());
+        entity.setAdminCatalogVersion(verification.catalogVersion());
+        entity.setVerifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null);
+        entity.setPickupAddressDetail(trimOrNull(request.pickupAddressDetail()));
+        entity.setPickupFormattedAddress(verification.formattedAddress());
+        entity.setPickupLatitude(verification.isVerified() ? verification.latitude() : request.pickupLatitude());
+        entity.setPickupLongitude(verification.isVerified() ? verification.longitude() : request.pickupLongitude());
+        entity.setPickupProviderPlaceId(verification.isVerified() ? verification.providerPlaceId() : trimOrNull(request.pickupProviderPlaceId()));
+        entity.setAddressVerificationStatus(verification.status().name());
+        entity.setAddressVerificationProvider(verification.provider());
+        entity.setPickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name());
+        entity.setSpatialVerificationStatus(verification.spatialVerification() != null ? verification.spatialVerification().name() : SpatialVerificationState.NOT_AVAILABLE.name());
+        entity.setAddressVerifiedAt(verification.verifiedAt());
+        entity.setAddressVerificationFailureReason(verification.failureReason() != null ? verification.failureReason().name() : null);
         entity.setIdentityFullName(request.identityFullName().trim());
         entity.setIdentityNumber(request.identityNumber().trim());
         entity.setIdentityIssueDate(request.identityIssueDate());
@@ -245,6 +328,10 @@ public class SellerRegistrationServiceImpl implements SellerRegistrationService 
         String cleanSlug = slug.trim().toLowerCase(Locale.ROOT);
         boolean exists = storeRepository.existsBySlug(cleanSlug);
         return new CheckSlugResponse(cleanSlug, !exists);
+    }
+
+    private static String trimOrNull(String val) {
+        return (val != null && !val.isBlank()) ? val.trim() : null;
     }
 }
 

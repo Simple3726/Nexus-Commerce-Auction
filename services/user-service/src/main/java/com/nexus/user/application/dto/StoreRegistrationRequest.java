@@ -81,8 +81,49 @@ public record StoreRegistrationRequest(
 
         @JsonProperty("tax_document_url")
         @JsonAlias({"taxDocumentUrl", "tax_document_url", "businessLicenseUrl", "business_license_url"})
-        String taxDocumentUrl
+        String taxDocumentUrl,
+
+        @JsonProperty("province_code")
+        @JsonAlias({"provinceCode", "province_code", "pickupProvinceCode", "pickup_province_code"})
+        String provinceCode,
+
+        @JsonProperty("ward_code")
+        @JsonAlias({"wardCode", "ward_code", "pickupWardCode", "pickup_ward_code"})
+        String wardCode,
+
+        @JsonProperty("pickup_address_detail")
+        @JsonAlias({"pickupAddressDetail", "pickup_address_detail", "addressDetail", "address_detail"})
+        String pickupAddressDetail,
+
+        @JsonProperty("provider_place_id")
+        @JsonAlias({"providerPlaceId", "provider_place_id", "pickupProviderPlaceId", "pickup_provider_place_id", "placeId", "place_id"})
+        String providerPlaceId,
+
+        @JsonProperty("pickup_latitude")
+        @JsonAlias({"pickupLatitude", "pickup_latitude", "latitude", "lat"})
+        java.math.BigDecimal pickupLatitude,
+
+        @JsonProperty("pickup_longitude")
+        @JsonAlias({"pickupLongitude", "pickup_longitude", "longitude", "lng"})
+        java.math.BigDecimal pickupLongitude,
+
+        @JsonProperty("verification_status")
+        @JsonAlias({"verificationStatus", "verification_status"})
+        String verificationStatus,
+
+        @JsonProperty("verified")
+        @JsonAlias({"verified", "isVerified", "is_verified"})
+        Boolean verified,
+
+        @JsonProperty("verification_token")
+        @JsonAlias({"verificationToken", "verification_token"})
+        @Size(max = 2048, message = "Verification token must not exceed 2048 characters")
+        String verificationToken
 ) {
+    @com.fasterxml.jackson.annotation.JsonCreator
+    public StoreRegistrationRequest {
+    }
+
     public StoreRegistrationRequest(
             String storeName,
             String phone,
@@ -94,7 +135,59 @@ public record StoreRegistrationRequest(
             String ward,
             String description) {
         this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null);
+    }
+
+    public StoreRegistrationRequest(
+            String storeName,
+            String phone,
+            String email,
+            String businessType,
+            String identificationNumber,
+            String pickupAddress,
+            String city,
+            String ward,
+            String description,
+            String bankName,
+            String bankAccountNumber,
+            String bankAccountHolder,
+            String cccdFrontUrl,
+            String cccdBackUrl,
+            String taxDocumentUrl) {
+        this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
+                bankName, bankAccountNumber, bankAccountHolder, cccdFrontUrl, cccdBackUrl, taxDocumentUrl,
+                null, null, null, null, null, null, null, null, null);
+    }
+
+    public StoreRegistrationRequest(
+            String storeName,
+            String phone,
+            String email,
+            String businessType,
+            String identificationNumber,
+            String pickupAddress,
+            String city,
+            String ward,
+            String description,
+            String bankName,
+            String bankAccountNumber,
+            String bankAccountHolder,
+            String cccdFrontUrl,
+            String cccdBackUrl,
+            String taxDocumentUrl,
+            String provinceCode,
+            String wardCode,
+            String pickupAddressDetail,
+            String providerPlaceId,
+            java.math.BigDecimal pickupLatitude,
+            java.math.BigDecimal pickupLongitude,
+            String verificationStatus,
+            Boolean verified) {
+        this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
+                bankName, bankAccountNumber, bankAccountHolder, cccdFrontUrl, cccdBackUrl, taxDocumentUrl,
+                provinceCode, wardCode, pickupAddressDetail, providerPlaceId, pickupLatitude, pickupLongitude,
+                verificationStatus, verified, null);
     }
 }
 

@@ -86,10 +86,91 @@ public record UserAddressRequest(
 
         @JsonProperty("is_default")
         @JsonAlias({"isDefault", "is_default"})
-        Boolean isDefault
+        Boolean isDefault,
+
+        @JsonProperty("address_type")
+        @JsonAlias({"addressType", "address_type"})
+        @Size(max = 20, message = "Address type must not exceed 20 characters")
+        String addressType,
+
+        @JsonProperty("province_code")
+        @JsonAlias({"provinceCode", "province_code"})
+        @Size(max = 32, message = "Province code must not exceed 32 characters")
+        String provinceCode,
+
+        @JsonProperty("ward_code")
+        @JsonAlias({"wardCode", "ward_code"})
+        @Size(max = 32, message = "Ward code must not exceed 32 characters")
+        String wardCode,
+
+        @JsonProperty("address_detail")
+        @JsonAlias({"addressDetail", "address_detail"})
+        @Size(max = 255, message = "Address detail must not exceed 255 characters")
+        String addressDetail,
+
+        @JsonProperty("verification_status")
+        @JsonAlias({"verificationStatus", "verification_status"})
+        String verificationStatus,
+
+        @JsonProperty("verified")
+        @JsonAlias({"verified", "isVerified", "is_verified"})
+        Boolean verified,
+
+        @JsonProperty("verification_token")
+        @JsonAlias({"verificationToken", "verification_token"})
+        @Size(max = 2048, message = "Verification token must not exceed 2048 characters")
+        String verificationToken
 ) {
     @JsonCreator
     public UserAddressRequest {
+    }
+
+    public UserAddressRequest(
+            String label,
+            String recipientName,
+            String phoneNumber,
+            String province,
+            String ward,
+            String streetAddress,
+            String fullAddress,
+            String country,
+            String deliveryNotes,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            String providerPlaceId,
+            String mapProvider,
+            Boolean isDefault
+    ) {
+        this(label, recipientName, phoneNumber, province, ward, streetAddress, fullAddress,
+                country, deliveryNotes, latitude, longitude, providerPlaceId, mapProvider, isDefault,
+                null, null, null, null, null, null, null);
+    }
+
+    public UserAddressRequest(
+            String label,
+            String recipientName,
+            String phoneNumber,
+            String province,
+            String ward,
+            String streetAddress,
+            String fullAddress,
+            String country,
+            String deliveryNotes,
+            BigDecimal latitude,
+            BigDecimal longitude,
+            String providerPlaceId,
+            String mapProvider,
+            Boolean isDefault,
+            String addressType,
+            String provinceCode,
+            String wardCode,
+            String addressDetail,
+            String verificationStatus,
+            Boolean verified
+    ) {
+        this(label, recipientName, phoneNumber, province, ward, streetAddress, fullAddress,
+                country, deliveryNotes, latitude, longitude, providerPlaceId, mapProvider, isDefault,
+                addressType, provinceCode, wardCode, addressDetail, verificationStatus, verified, null);
     }
 }
 

@@ -11,6 +11,8 @@ import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.event.SellerRegistrationReviewed;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.domain.model.UserRole;
+import com.nexus.user.domain.model.address.*;
+import com.nexus.user.domain.port.address.AddressVerificationService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.*;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ public class AdminSellerRegistrationServiceImpl implements AdminSellerRegistrati
     private final WalletJpaRepository walletRepository;
     private final TaxLookupPort taxLookupPort;
     private final DomainEventPublisher eventPublisher;
+    private final AddressVerificationService addressVerificationService;
 
     @Override
     @Transactional(readOnly = true)
@@ -80,6 +83,28 @@ public class AdminSellerRegistrationServiceImpl implements AdminSellerRegistrati
                 throw new BusinessException(UserErrorCode.USR_STORE_SLUG_ALREADY_EXISTS);
             }
 
+            // 1.5 Verify store pickup/warehouse address on admin approval in ENFORCE mode
+            VerificationResult approvalVerif = null;
+            if (addressVerificationService.currentMode() == AddressVerificationMode.ENFORCE) {
+                approvalVerif = addressVerificationService.enforceOrAuditAdminReverification(new AddressVerificationCommand(
+                        "STORE",
+                        null,
+                        reg.getUserId(),
+                        "ADMIN_APPROVE",
+                        reg.getPickupProvinceCode(),
+                        reg.getPickupCity(),
+                        reg.getPickupWardCode(),
+                        reg.getPickupWard(),
+                        reg.getPickupAddress(),
+                        reg.getPickupAddressDetail(),
+                        reg.getPickupProviderPlaceId(),
+                        reg.getPickupLatitude(),
+                        reg.getPickupLongitude(),
+                        null,
+                        null
+                ));
+            }
+
             // 2. Fetch User & upgrade role to SELLER
             User user = userRepository.findById(reg.getUserId())
                     .orElseThrow(() -> new BusinessException(UserErrorCode.USR_USER_NOT_FOUND));
@@ -89,7 +114,11 @@ public class AdminSellerRegistrationServiceImpl implements AdminSellerRegistrati
             }
             userRepository.save(user);
 
-            // 3. Create Store entity
+            // 3. Create Store entity (propagate real verification status without auto-upgrading legacy data)
+            String storeVerifStatus = approvalVerif != null
+                    ? approvalVerif.status().name()
+                    : (reg.getAddressVerificationStatus() != null ? reg.getAddressVerificationStatus() : AddressVerificationStatus.UNVERIFIED.name());
+
             StoreJpaEntity store = StoreJpaEntity.builder()
                     .sellerId(user.getId())
                     .name(reg.getStoreName())
@@ -98,10 +127,36 @@ public class AdminSellerRegistrationServiceImpl implements AdminSellerRegistrati
                     .logoUrl(reg.getStoreLogoUrl())
                     .bannerUrl(reg.getStoreBannerUrl())
                     .status("ACTIVE")
-                    .pickupAddress(reg.getPickupAddress())
-                    .pickupCity(reg.getPickupCity())
+                    .pickupAddress(approvalVerif != null && approvalVerif.verifiedStreetAddress() != null
+                            ? approvalVerif.verifiedStreetAddress()
+                            : reg.getPickupAddress())
+                    .pickupCity(approvalVerif != null && approvalVerif.provinceName() != null
+                            ? approvalVerif.provinceName()
+                            : reg.getPickupCity())
                     .pickupDistrict(reg.getPickupDistrict())
-                    .pickupWard(reg.getPickupWard())
+                    .pickupWard(approvalVerif != null && approvalVerif.wardName() != null
+                            ? approvalVerif.wardName()
+                            : reg.getPickupWard())
+                    .pickupProvinceCode(approvalVerif != null ? approvalVerif.provinceCode() : reg.getPickupProvinceCode())
+                    .pickupWardCode(approvalVerif != null ? approvalVerif.wardCode() : reg.getPickupWardCode())
+                    .ghnProvinceId(approvalVerif != null ? approvalVerif.ghnProvinceId() : reg.getGhnProvinceId())
+                    .ghnWardId(approvalVerif != null ? approvalVerif.ghnWardId() : reg.getGhnWardId())
+                    .ghnMappingStatus(reg.getGhnMappingStatus() != null ? reg.getGhnMappingStatus() : GhnMappingStatus.UNMAPPED.name())
+                    .adminCatalogVersion(reg.getAdminCatalogVersion())
+                    .verifiedPickupAddress(reg.getVerifiedPickupAddress())
+                    .pickupAddressDetail(reg.getPickupAddressDetail())
+                    .pickupFormattedAddress(reg.getPickupFormattedAddress())
+                    .pickupLatitude(approvalVerif != null ? approvalVerif.latitude() : reg.getPickupLatitude())
+                    .pickupLongitude(approvalVerif != null ? approvalVerif.longitude() : reg.getPickupLongitude())
+                    .pickupProviderPlaceId(approvalVerif != null ? approvalVerif.providerPlaceId() : reg.getPickupProviderPlaceId())
+                    .addressVerificationStatus(storeVerifStatus)
+                    .addressVerificationProvider(approvalVerif != null ? approvalVerif.provider() : reg.getAddressVerificationProvider())
+                    .pickupLocationPrecision(reg.getPickupLocationPrecision() != null ? reg.getPickupLocationPrecision() : AddressPrecision.UNKNOWN.name())
+                    .spatialVerificationStatus(reg.getSpatialVerificationStatus() != null ? reg.getSpatialVerificationStatus() : SpatialVerificationState.NOT_AVAILABLE.name())
+                    .addressVerifiedAt(AddressVerificationStatus.VERIFIED.name().equals(storeVerifStatus)
+                            ? (approvalVerif != null ? approvalVerif.verifiedAt() : reg.getAddressVerifiedAt())
+                            : null)
+                    .addressVerificationFailureReason(reg.getAddressVerificationFailureReason())
                     .contactEmail(reg.getContactEmail())
                     .contactPhone(reg.getContactPhone())
                     .build();

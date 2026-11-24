@@ -404,6 +404,60 @@ public enum UserErrorCode implements ErrorCode {
             "USR_WITHDRAW_OTP_COOLDOWN",
             HttpStatus.TOO_MANY_REQUESTS,
             "Please wait 60 seconds before requesting a new withdrawal OTP code."
+    ),
+
+    USR_ADDRESS_SUGGESTION_REQUIRED(
+            "USR_ADDRESS_SUGGESTION_REQUIRED",
+            HttpStatus.BAD_REQUEST,
+            "Please select a verified address suggestion from autocomplete instead of entering an unverified address"
+    ),
+
+    USR_ADDRESS_PLACE_NOT_FOUND(
+            "USR_ADDRESS_PLACE_NOT_FOUND",
+            HttpStatus.BAD_REQUEST,
+            "Không tìm thấy hoặc chưa thể xác minh địa chỉ này"
+    ),
+
+    USR_ADDRESS_PRECISION_TOO_LOW(
+            "USR_ADDRESS_PRECISION_TOO_LOW",
+            HttpStatus.BAD_REQUEST,
+            "Address location precision is too low (house/street-level precision is required)"
+    ),
+
+    USR_ADDRESS_OUT_OF_WARD_BOUNDARY(
+            "USR_ADDRESS_OUT_OF_WARD_BOUNDARY",
+            HttpStatus.BAD_REQUEST,
+            "Selected address does not match or lie within the selected Ward / Commune"
+    ),
+
+    USR_ADDRESS_PROVINCE_MISMATCH(
+            "USR_ADDRESS_PROVINCE_MISMATCH",
+            HttpStatus.BAD_REQUEST,
+            "Selected address does not match or lie within the selected Province / City"
+    ),
+
+    USR_ADDRESS_PROVIDER_UNAVAILABLE(
+            "USR_ADDRESS_PROVIDER_UNAVAILABLE",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Address verification provider is currently unavailable"
+    ),
+
+    USR_ADDRESS_VERIFICATION_TAMPERED(
+            "USR_ADDRESS_VERIFICATION_TAMPERED",
+            HttpStatus.BAD_REQUEST,
+            "Address verification payload or client verification claims failed integrity validation"
+    ),
+
+    USR_ADDRESS_ADMIN_MAPPING_MISMATCH(
+            "USR_ADDRESS_ADMIN_MAPPING_MISMATCH",
+            HttpStatus.BAD_REQUEST,
+            "Administrative division does not map cleanly between catalog and carrier master data"
+    ),
+
+    USR_ADDRESS_RATE_LIMITED(
+            "USR_ADDRESS_RATE_LIMITED",
+            HttpStatus.TOO_MANY_REQUESTS,
+            "Too many address suggestion requests; please retry shortly"
     );
 
     // ─── Fields ───────────────────────────────────────────────────────────
