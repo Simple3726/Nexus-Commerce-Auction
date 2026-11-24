@@ -120,6 +120,36 @@ class MediaControllerSecurityTest {
     }
 
     @Test
+    void buyerCanUploadKycDocument() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        when(jwtDecoder.decode("buyer-token")).thenReturn(jwt(buyerId, "BUYER"));
+        when(mediaService.uploadKycDocument(eq(buyerId), any())).thenReturn(
+                new MediaFileResponse(
+                        "med_kyc_1",
+                        "cccd-front.jpg",
+                        "https://nexuscommerce.online/nexus-product-images/kyc/u1/2026/11/abc.jpg",
+                        "image/jpeg",
+                        3));
+
+        MockMultipartFile kycFile = new MockMultipartFile("file", "cccd-front.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        mockMvc.perform(multipart("/api/v1/media/kyc-documents").file(kycFile)
+                        .header("Authorization", "Bearer buyer-token"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.url")
+                        .value("https://nexuscommerce.online/nexus-product-images/kyc/u1/2026/11/abc.jpg"));
+        verify(mediaService).uploadKycDocument(eq(buyerId), any());
+    }
+
+    @Test
+    void guestCannotUploadKycDocument() throws Exception {
+        MockMultipartFile kycFile = new MockMultipartFile("file", "cccd-front.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        mockMvc.perform(multipart("/api/v1/media/kyc-documents").file(kycFile))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(mediaService);
+    }
+
+    @Test
     void deleteGuestGets401() throws Exception {
         mockMvc.perform(delete("/api/v1/media/images/med_123"))
                 .andExpect(status().isUnauthorized());

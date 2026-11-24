@@ -666,5 +666,108 @@ class WalletServiceTest {
         assertThat(txDto.holdBalanceAfter()).isNull();
         assertThat(txDto.availableBalanceAfter()).isEqualByComparingTo("1500000.00");
     }
+
+    @Test
+    @DisplayName("Get SELLER wallet: lazy-initializes zero-balance SELLER wallet for approved SELLER missing wallet row")
+    void getWalletByType_sellerWithoutWallet_lazyInitializesZeroBalanceWallet() {
+        WalletJpaEntity createdSellerWallet = WalletJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .type("SELLER")
+                .currency("VND")
+                .balance(BigDecimal.ZERO)
+                .holdBalance(BigDecimal.ZERO)
+                .status("ACTIVE")
+                .build();
+
+        when(walletRepository.findByUserIdAndType(userId, "SELLER"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(createdSellerWallet));
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().id(userId).role("SELLER").build()));
+        when(walletRepository.save(any(WalletJpaEntity.class))).thenReturn(createdSellerWallet);
+
+        WalletResponse response = walletService.getWalletByType(userId, "SELLER");
+
+        assertThat(response.type()).isEqualTo("SELLER");
+        assertThat(response.balance()).isEqualByComparingTo("0.00");
+        assertThat(response.holdBalance()).isEqualByComparingTo("0.00");
+        assertThat(response.availableBalance()).isEqualByComparingTo("0.00");
+        assertThat(response.status()).isEqualTo("ACTIVE");
+
+        ArgumentCaptor<WalletJpaEntity> captor = ArgumentCaptor.forClass(WalletJpaEntity.class);
+        verify(walletRepository).save(captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo("SELLER");
+        assertThat(captor.getValue().getUserId()).isEqualTo(userId);
+    }
+
+    @Test
+    @DisplayName("Get SELLER wallet: rejects regular BUYER without creating SELLER wallet")
+    void getWalletByType_buyerRequestingSellerWallet_throwsWalletNotFound() {
+        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().id(userId).role("BUYER").build()));
+
+        assertThatThrownBy(() -> walletService.getWalletByType(userId, "SELLER"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+        verify(walletRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Get SELLER wallet transactions: returns empty page instead of 404 when SELLER wallet is not yet initialized")
+    void getWalletTransactions_sellerWithoutWallet_returnsEmptyPage() {
+        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().id(userId).role("SELLER").build()));
+
+        Page<WalletTransactionResponse> page = walletService.getWalletTransactions(userId, "SELLER", PageRequest.of(0, 50));
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isZero();
+        verify(transactionRepository, never()).findByWalletIdOrderByCreatedAtDesc(any(), any());
+    }
+
+    @Test
+    @DisplayName("Get SELLER wallet transactions: throws 404 when regular BUYER queries SELLER transactions")
+    void getWalletTransactions_buyerRequestingSellerTransactions_throwsWalletNotFound() {
+        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().id(userId).role("BUYER").build()));
+
+        assertThatThrownBy(() -> walletService.getWalletTransactions(userId, "SELLER", PageRequest.of(0, 50)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(UserErrorCode.USR_WALLET_NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("Get my wallets: ensures both BUYER and SELLER wallets exist for SELLER user")
+    void getMyWallets_sellerUser_autoInitializesMissingSellerWallet() {
+        WalletJpaEntity sellerWallet = WalletJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .type("SELLER")
+                .currency("VND")
+                .balance(BigDecimal.ZERO)
+                .holdBalance(BigDecimal.ZERO)
+                .status("ACTIVE")
+                .build();
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().id(userId).role("SELLER").build()));
+        when(walletRepository.save(any(WalletJpaEntity.class))).thenReturn(sellerWallet);
+        when(walletRepository.findAllByUserId(userId)).thenReturn(List.of(sampleWallet, sellerWallet));
+
+        List<WalletResponse> wallets = walletService.getMyWallets(userId);
+
+        assertThat(wallets).hasSize(2);
+        assertThat(wallets).extracting(WalletResponse::type).containsExactlyInAnyOrder("BUYER", "SELLER");
+        verify(walletRepository).save(argThat(w -> "SELLER".equals(w.getType()) && userId.equals(w.getUserId())));
+    }
 }
 

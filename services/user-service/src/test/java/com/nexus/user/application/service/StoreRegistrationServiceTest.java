@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +42,12 @@ class StoreRegistrationServiceTest {
 
     @Mock
     private DomainEventPublisher eventPublisher;
+
+    @Mock
+    private WalletJpaRepository walletRepository;
+
+    @Mock
+    private StoreJpaRepository storeRepository;
 
     @InjectMocks
     private StoreRegistrationServiceImpl storeRegistrationService;
@@ -184,6 +192,8 @@ class StoreRegistrationServiceTest {
 
         when(storeRegistrationRepository.findById(regId)).thenReturn(Optional.of(reg));
         when(userRepository.findByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(buyerUser));
+        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
+        when(storeRepository.findBySellerId(userId)).thenReturn(Optional.empty());
 
         StoreRegistrationResponse response = storeRegistrationService.approveRegistration(adminId, regId);
 
@@ -194,6 +204,15 @@ class StoreRegistrationServiceTest {
 
         verify(storeRegistrationRepository).save(reg);
         verify(userRepository).save(buyerUser);
+        ArgumentCaptor<WalletJpaEntity> walletCaptor = ArgumentCaptor.forClass(WalletJpaEntity.class);
+        verify(walletRepository).save(walletCaptor.capture());
+        WalletJpaEntity createdWallet = walletCaptor.getValue();
+        assertEquals(userId, createdWallet.getUserId());
+        assertEquals("SELLER", createdWallet.getType());
+        assertEquals("VND", createdWallet.getCurrency());
+        assertEquals(0, BigDecimal.ZERO.compareTo(createdWallet.getBalance()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(createdWallet.getHoldBalance()));
+        assertEquals("ACTIVE", createdWallet.getStatus());
         verify(userAddressRepository).save(any(UserAddressJpaEntity.class));
         verify(eventPublisher).publish(eq("STORE_REGISTRATION"), eq(regId.toString()), eq("STORE_APPROVED"), any());
     }
@@ -271,6 +290,42 @@ class StoreRegistrationServiceTest {
         assertEquals(1L, result.pendingCount());
         assertEquals(5L, result.approvedCount());
         assertEquals(2L, result.rejectedCount());
+    }
+
+    @Test
+    @DisplayName("Nộp hồ sơ thất bại khi cccd_front_url là URL tạm blob: hoặc localhost")
+    void submitRegistration_rejectsBlobAndLocalhostDocumentUrls() {
+        when(userRepository.findByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(buyerUser));
+        when(storeRegistrationRepository.existsByUserIdAndStatus(userId, "PENDING_REVIEW")).thenReturn(false);
+        when(storeRegistrationRepository.existsByStoreNameIgnoreCaseAndStatus(anyString(), eq("APPROVED"))).thenReturn(false);
+
+        StoreRegistrationRequest blobReq = new StoreRegistrationRequest(
+                "Simple Store", "0916671227", "simple@nexus.vn", "INDIVIDUAL", "079201009988",
+                "123 Nguyễn Huệ", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "Mô tả",
+                "Vietcombank", "1903688999", "NGUYEN VAN A",
+                "blob:http://localhost:5173/d0626fc2-06b1-4e57-8e18-ad9fa084412e",
+                "https://nexuscommerce.online/nexus-product-images/kyc/back.jpg",
+                null
+        );
+
+        BusinessException blobEx = assertThrows(BusinessException.class, () ->
+                storeRegistrationService.submitRegistration(userId, blobReq));
+        assertEquals(UserErrorCode.USR_VALIDATION_FAILED.code(), blobEx.getErrorCode().code());
+
+        StoreRegistrationRequest localhostReq = new StoreRegistrationRequest(
+                "Simple Store", "0916671227", "simple@nexus.vn", "INDIVIDUAL", "079201009988",
+                "123 Nguyễn Huệ", "Thành phố Hồ Chí Minh", "Phường Bến Nghé", "Mô tả",
+                "Vietcombank", "1903688999", "NGUYEN VAN A",
+                "https://nexuscommerce.online/nexus-product-images/kyc/front.jpg",
+                "http://localhost:5173/back.jpg",
+                null
+        );
+
+        BusinessException localhostEx = assertThrows(BusinessException.class, () ->
+                storeRegistrationService.submitRegistration(userId, localhostReq));
+        assertEquals(UserErrorCode.USR_VALIDATION_FAILED.code(), localhostEx.getErrorCode().code());
+
+        verify(storeRegistrationRepository, never()).save(any());
     }
 }
 

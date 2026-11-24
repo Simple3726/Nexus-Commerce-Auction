@@ -23,6 +23,7 @@ import {
   adminApproveStoreRegistration,
   adminRejectStoreRegistration,
 } from '../../api/storeRegistration';
+import { isInvalidLocalMediaUrl } from '../../api/media';
 import { useNotifications } from '../../context/NotificationContext';
 
 const STORE_ROWS_PER_PAGE_OPTIONS = [
@@ -722,76 +723,81 @@ export default function AdminStoreApprovalsPage() {
                       Ảnh chụp giấy tờ định danh &amp; pháp lý đã nộp:
                     </span>
                     <div className="grid grid-cols-2 gap-2">
-                      {(selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url) && (
-                        <a
-                          href={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all"
-                        >
-                          <img
-                            src={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
-                            alt="Mặt trước CCCD"
-                            className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
-                            Mặt trước CCCD ↗
-                          </div>
-                        </a>
-                      )}
-                      {(selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url) && (
-                        <a
-                          href={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all"
-                        >
-                          <img
-                            src={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
-                            alt="Mặt sau CCCD"
-                            className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
-                            Mặt sau CCCD ↗
-                          </div>
-                        </a>
-                      )}
-                      {(selectedDetail.taxDocumentUrl ||
-                        selectedDetail.tax_document_url ||
-                        selectedDetail.businessLicenseUrl ||
-                        selectedDetail.business_license_url) && (
-                        <a
-                          href={
-                            selectedDetail.taxDocumentUrl ||
-                            selectedDetail.tax_document_url ||
-                            selectedDetail.businessLicenseUrl ||
-                            selectedDetail.business_license_url
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all col-span-2"
-                        >
-                          <img
-                            src={
+                      {(() => {
+                        const docs = [
+                          {
+                            key: 'cccdFront',
+                            label: 'Mặt trước CCCD',
+                            url: selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url,
+                            spanFull: false,
+                          },
+                          {
+                            key: 'cccdBack',
+                            label: 'Mặt sau CCCD',
+                            url: selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url,
+                            spanFull: false,
+                          },
+                          {
+                            key: 'taxDoc',
+                            label: 'Giấy phép ĐKKD / Mã số thuế',
+                            url:
                               selectedDetail.taxDocumentUrl ||
                               selectedDetail.tax_document_url ||
                               selectedDetail.businessLicenseUrl ||
-                              selectedDetail.business_license_url
-                            }
-                            alt="Giấy phép ĐKKD / Mã số thuế"
-                            className="w-full h-28 object-cover group-hover:scale-105 transition-transform"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
-                            Giấy phép ĐKKD / Mã số thuế ↗
-                          </div>
-                        </a>
-                      )}
+                              selectedDetail.business_license_url,
+                            spanFull: true,
+                          },
+                        ].filter((doc) => Boolean(doc.url));
+
+                        return docs.map((doc) => {
+                          if (isInvalidLocalMediaUrl(doc.url)) {
+                            return (
+                              <div
+                                key={doc.key}
+                                data-testid={`invalid-kyc-doc-${doc.key}`}
+                                className={`rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-center space-y-1 ${
+                                  doc.spanFull ? 'col-span-2' : ''
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="material-symbols-outlined text-[20px] text-amber-600"
+                                >
+                                  broken_image
+                                </span>
+                                <div className="text-[11px] font-bold text-amber-900">
+                                  {doc.label} không hợp lệ
+                                </div>
+                                <div className="text-[10px] text-amber-800 leading-snug">
+                                  URL cục bộ/tạm thời không thể tải. Vui lòng từ chối để người bán tải lại ảnh.
+                                </div>
+                              </div>
+                            );
+                          }
+                          return (
+                            <a
+                              key={doc.key}
+                              href={doc.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={`group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all ${
+                                doc.spanFull ? 'col-span-2' : ''
+                              }`}
+                            >
+                              <img
+                                src={doc.url}
+                                alt={doc.label}
+                                className={`w-full ${doc.spanFull ? 'h-28' : 'h-24'} object-cover group-hover:scale-105 transition-transform`}
+                                loading="lazy"
+                                decoding="async"
+                              />
+                              <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
+                                {doc.label} ↗
+                              </div>
+                            </a>
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
                 )}

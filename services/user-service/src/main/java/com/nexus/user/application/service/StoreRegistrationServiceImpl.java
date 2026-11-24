@@ -10,6 +10,7 @@ import com.nexus.user.infrastructure.persistence.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,18 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
     private final UserJpaRepository userRepository;
     private final UserAddressJpaRepository userAddressRepository;
     private final DomainEventPublisher eventPublisher;
+    private final WalletJpaRepository walletRepository;
+    private final StoreJpaRepository storeRepository;
+
+    @Autowired(required = false)
+    private KycMediaUrlValidator kycMediaUrlValidator;
+
+    private String validateDocumentUrl(String rawUrl, String fieldName) {
+        if (kycMediaUrlValidator != null) {
+            return kycMediaUrlValidator.validateOptional(rawUrl, fieldName);
+        }
+        return KycMediaUrlValidator.validateOptional(rawUrl, fieldName, null);
+    }
 
     @Override
     @Transactional
@@ -72,9 +86,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .bankName(request.bankName() != null ? request.bankName().trim() : null)
                 .bankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null)
                 .bankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null)
-                .cccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null)
-                .cccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null)
-                .taxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null)
+                .cccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"))
+                .cccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"))
+                .taxDocumentUrl(validateDocumentUrl(request.taxDocumentUrl(), "tax_document_url"))
                 .status("PENDING_REVIEW")
                 .build();
 
@@ -121,9 +135,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
             entityToSave.setBankName(request.bankName() != null ? request.bankName().trim() : null);
             entityToSave.setBankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null);
             entityToSave.setBankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null);
-            entityToSave.setCccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null);
-            entityToSave.setCccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null);
-            entityToSave.setTaxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null);
+            entityToSave.setCccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"));
+            entityToSave.setCccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"));
+            entityToSave.setTaxDocumentUrl(validateDocumentUrl(request.taxDocumentUrl(), "tax_document_url"));
             entityToSave.setStatus("PENDING_REVIEW");
             entityToSave.setRejectionReason(null);
             entityToSave.setReviewedBy(null);
@@ -143,9 +157,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                     .bankName(request.bankName() != null ? request.bankName().trim() : null)
                     .bankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null)
                     .bankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null)
-                    .cccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null)
-                    .cccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null)
-                    .taxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null)
+                    .cccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"))
+                    .cccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"))
+                    .taxDocumentUrl(validateDocumentUrl(request.taxDocumentUrl(), "tax_document_url"))
                     .status("PENDING_REVIEW")
                     .build();
         }
@@ -402,6 +416,24 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
             user.setBio(reg.getDescription());
         }
         userRepository.save(user);
+
+        // Tự động khởi tạo Ví SELLER (0 VND) ngay khi Admin duyệt KYC gian hàng
+        if (walletRepository != null && walletRepository.findByUserIdAndType(user.getId(), "SELLER").isEmpty()) {
+            UUID storeId = storeRepository != null
+                    ? storeRepository.findBySellerId(user.getId()).map(StoreJpaEntity::getId).orElse(null)
+                    : null;
+            WalletJpaEntity sellerWallet = WalletJpaEntity.builder()
+                    .userId(user.getId())
+                    .storeId(storeId)
+                    .type("SELLER")
+                    .currency("VND")
+                    .balance(BigDecimal.ZERO)
+                    .holdBalance(BigDecimal.ZERO)
+                    .status("ACTIVE")
+                    .build();
+            walletRepository.save(sellerWallet);
+            log.info("Auto-created SELLER wallet for user {} on store registration approval {}", user.getId(), reg.getId());
+        }
 
         // Tạo địa chỉ kho hàng mặc định
         try {
