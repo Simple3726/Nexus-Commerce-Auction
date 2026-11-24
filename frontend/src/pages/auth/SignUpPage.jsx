@@ -16,16 +16,16 @@ function SignUpPage() {
       <header className="sticky top-0 z-30 w-full border-b border-[#E5E2DA]/60 bg-[#FAF9F5]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-12">
           <a
-            href="/login"
+            href="/marketplace"
             onClick={(e) => {
               e.preventDefault()
-              navigate('/login')
+              navigate('/marketplace')
             }}
-            className="group flex items-center gap-1.5 text-sm font-medium text-[#434343] transition-colors hover:text-[#222222]"
+            className="group flex items-center gap-1.5 text-sm font-medium text-[#434343] transition-colors hover:text-[#222222] whitespace-nowrap"
           >
             <Icon
               name="arrow_back"
-              className="size-[18px] transition-transform group-hover:-translate-x-0.5"
+              className="size-[18px] transition-transform group-hover:-translate-x-0.5 shrink-0"
             />
             <span>Quay lại Cửa hàng</span>
           </a>
@@ -36,13 +36,13 @@ function SignUpPage() {
               e.preventDefault()
               navigate('/marketplace')
             }}
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 whitespace-nowrap"
           >
             <span className="text-base font-bold tracking-widest text-[#222222] uppercase">
               NEXUS
             </span>
-            <span className="size-1.5 rounded-full bg-[#E46E2E]" />
-            <span className="rounded bg-[#E5E2DA]/70 px-2 py-0.5 text-xs font-semibold tracking-wider text-[#222222] uppercase">
+            <span className="size-1.5 rounded-full bg-[#E46E2E] shrink-0" />
+            <span className="rounded bg-[#E5E2DA]/70 px-2 py-0.5 text-xs font-semibold tracking-wider text-[#222222] uppercase whitespace-nowrap">
               ĐẤU GIÁ
             </span>
           </a>

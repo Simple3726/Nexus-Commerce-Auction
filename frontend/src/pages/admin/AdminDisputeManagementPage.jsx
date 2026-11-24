@@ -125,6 +125,7 @@ export default function AdminDisputeManagementPage() {
   // Drawers & Modals
   const [selectedDisputeForDetail, setSelectedDisputeForDetail] = useState(null)
   const [disputeToArbitrate, setDisputeToArbitrate] = useState(null)
+  const [initialResolutionType, setInitialResolutionType] = useState('refund_buyer')
   const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = useCallback((msg) => {
@@ -266,28 +267,35 @@ export default function AdminDisputeManagementPage() {
     setIsSubmittingRuling(true)
     try {
       const updated = await arbitrateAdminDispute({ disputeId, resolutionType, trustPenalty, adminNotes })
+      const applyDisputeUpdate = (d) => {
+        const rawBase = String(updated?.item?.escrowAmount || d.item?.escrowAmount || '0 đ')
+          .replace(/\s*\(Đã (hoàn tiền|giải ngân)\)\s*$/i, '')
+          .trim()
+        const nextEscrowState = resolutionType === 'refund_buyer' ? 'refunded' : 'released'
+        const nextEscrowAmount =
+          resolutionType === 'refund_buyer'
+            ? `${rawBase} (Đã hoàn tiền)`
+            : `${rawBase} (Đã giải ngân)`
+        return {
+          ...d,
+          ...(updated || {}),
+          status: updated?.status || 'RESOLVED',
+          statusLabel: 'ĐÃ GIẢI QUYẾT',
+          resolutionType: updated?.resolutionType || resolutionType,
+          item: {
+            ...(d.item || {}),
+            ...(updated?.item || {}),
+            escrowState: nextEscrowState,
+            escrowAmount: nextEscrowAmount,
+          },
+        }
+      }
+
       setDisputes((prev) =>
-        prev.map((d) => {
-          if (d.id === disputeId) {
-            const baseAmount = updated?.item?.escrowAmount || d.item?.escrowAmount || '0 đ'
-            return {
-              ...d,
-              ...(updated || {}),
-              status: updated?.status || 'RESOLVED',
-              resolutionType: updated?.resolutionType || resolutionType,
-              item: {
-                ...(d.item || {}),
-                ...(updated?.item || {}),
-                escrowState: resolutionType === 'refund_buyer' ? 'refunded' : 'released',
-                escrowAmount:
-                  resolutionType === 'refund_buyer'
-                    ? `${baseAmount} (Đã hoàn tiền)`
-                    : `${baseAmount} (Đã giải ngân)`,
-              },
-            }
-          }
-          return d
-        })
+        prev.map((d) => (d.id === disputeId ? applyDisputeUpdate(d) : d))
+      )
+      setSelectedDisputeForDetail((prev) =>
+        prev && prev.id === disputeId ? applyDisputeUpdate(prev) : prev
       )
       showToast(`Đã ban hành phán quyết trọng tài cho #${disputeId}. Trạng thái: ĐÃ GIẢI QUYẾT.`)
       setDisputeToArbitrate(null)
@@ -302,41 +310,10 @@ export default function AdminDisputeManagementPage() {
     showToast(`Đã mở giao diện đánh giá điểm uy tín cho ${dispute?.buyer?.name || 'Người mua'} & ${dispute?.seller?.name || 'Người bán'}`)
   }
 
-  const handleOverrideEscrow = async (dispute) => {
+  const handleOverrideEscrow = (dispute) => {
     if (!dispute?.id || isSubmittingRuling) return
-    setIsSubmittingRuling(true)
-    try {
-      const updated = await arbitrateAdminDispute({
-        disputeId: dispute.id,
-        resolutionType: 'release_seller',
-        trustPenalty: '0',
-        adminNotes: 'Admin giải ngân quỹ ký quỹ Escrow thủ công',
-      })
-      setDisputes((prev) =>
-        prev.map((d) => {
-          if (d.id === dispute.id) {
-            const baseAmount = updated?.item?.escrowAmount || d.item?.escrowAmount || '0 đ'
-            return {
-              ...d,
-              ...(updated || {}),
-              status: updated?.status || 'RESOLVED',
-              item: {
-                ...(d.item || {}),
-                ...(updated?.item || {}),
-                escrowState: updated?.item?.escrowState || 'released',
-                escrowAmount: `${baseAmount} (Đã giải ngân)`,
-              },
-            }
-          }
-          return d
-        })
-      )
-      showToast(`Đã giải phóng quỹ ký quỹ Escrow cho #${dispute.id}`)
-    } catch (err) {
-      showToast(`Lỗi giải phóng quỹ Escrow: ${err?.message || 'Không thể thực hiện'}`)
-    } finally {
-      setIsSubmittingRuling(false)
-    }
+    setInitialResolutionType('release_seller')
+    setDisputeToArbitrate(dispute)
   }
 
   return (
@@ -411,7 +388,10 @@ export default function AdminDisputeManagementPage() {
             onToggleSelectAll={handleToggleSelectAll}
             onToggleSelectRow={handleToggleSelectRow}
             onViewDetails={(dispute) => setSelectedDisputeForDetail(dispute)}
-            onArbitrate={(dispute) => setDisputeToArbitrate(dispute)}
+            onArbitrate={(dispute) => {
+              setInitialResolutionType('refund_buyer')
+              setDisputeToArbitrate(dispute)
+            }}
             onAdjustScore={handleAdjustScore}
             onOverrideEscrow={handleOverrideEscrow}
           />
@@ -514,7 +494,7 @@ export default function AdminDisputeManagementPage() {
             onClose={() => setSelectedDisputeForDetail(null)}
             dispute={selectedDisputeForDetail}
             onArbitrate={(dispute) => {
-              setSelectedDisputeForDetail(null)
+              setInitialResolutionType('refund_buyer')
               setDisputeToArbitrate(dispute)
             }}
             onAdjustScore={handleAdjustScore}
@@ -524,11 +504,13 @@ export default function AdminDisputeManagementPage() {
 
         {disputeToArbitrate && (
           <ArbitrateDisputeModal
+            key={`${disputeToArbitrate.id}-${initialResolutionType}`}
             isOpen={Boolean(disputeToArbitrate)}
             onClose={() => {
               if (!isSubmittingRuling) setDisputeToArbitrate(null)
             }}
             dispute={disputeToArbitrate}
+            initialResolutionType={initialResolutionType}
             onConfirmRuling={handleConfirmRuling}
             isSubmitting={isSubmittingRuling}
           />

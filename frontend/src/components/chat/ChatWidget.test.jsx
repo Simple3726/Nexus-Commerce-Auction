@@ -567,4 +567,19 @@ describe('ChatWidget & ChatContext', () => {
       expect(badge).toHaveTextContent('2');
     });
   });
+
+  it('hides minimized floating chat FAB on /admin/* routes so it never overlaps Admin Drawer action buttons (SCRUM-190-FE-02)', async () => {
+    window.history.pushState({}, '', '/admin/disputes');
+    try {
+      render(
+        <ChatProvider>
+          <ChatWidget />
+        </ChatProvider>
+      );
+      expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
 });

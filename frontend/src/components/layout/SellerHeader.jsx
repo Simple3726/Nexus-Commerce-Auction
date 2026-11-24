@@ -166,6 +166,13 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           width: activeEl.offsetWidth,
           opacity: 1,
         })
+        if (typeof activeEl.scrollIntoView === 'function') {
+          try {
+            activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+          } catch {
+            // ignore in environments without full scrollIntoView options
+          }
+        }
       }
     }
     updateGlider()

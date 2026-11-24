@@ -79,7 +79,11 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
   if (!isOpen || !auction) return null
 
   const displayedBids = liveBids.length > 0 ? liveBids : auction.bidHistory || []
-  const displayedPrice = livePrice ?? auction.currentBidFormatted
+  const fallbackVndPrice =
+    Number.isFinite(Number(auction.currentBid)) && Number(auction.currentBid) > 0
+      ? formatVND(Number(auction.currentBid))
+      : auction.currentBidFormatted
+  const displayedPrice = livePrice ?? fallbackVndPrice
   const displayedBidCount = liveBidCount ?? auction.bidCount ?? 0
 
   return (

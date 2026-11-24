@@ -15,12 +15,22 @@ export default function ArbitrateDisputeModal({
   dispute,
   onConfirmRuling,
   isSubmitting = false,
+  initialResolutionType = 'refund_buyer',
 }) {
-  const [resolutionType, setResolutionType] = useState('refund_buyer')
-  const [trustPenalty, setTrustPenalty] = useState('10')
+  const [resolutionType, setResolutionType] = useState(initialResolutionType || 'refund_buyer')
+  const [trustPenalty, setTrustPenalty] = useState(
+    initialResolutionType === 'release_seller' ? '0' : '10'
+  )
   const [adminNotes, setAdminNotes] = useState('')
 
   if (!isOpen || !dispute) return null
+
+  const recipientLabel =
+    resolutionType === 'release_seller'
+      ? `Người bán: ${dispute?.seller?.name || 'Người bán'} (#${dispute?.seller?.id || 'N/A'})`
+      : resolutionType === 'refund_buyer'
+        ? `Người mua: ${dispute?.buyer?.name || 'Người mua'} (#${dispute?.buyer?.id || 'N/A'})`
+        : 'Chế tài điểm uy tín (Không giải ngân quỹ Escrow)'
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -30,12 +40,21 @@ export default function ArbitrateDisputeModal({
       disputeId: dispute.id,
       resolutionType,
       trustPenalty,
-      adminNotes: (adminNotes || '').trim(),
+      adminNotes:
+        (adminNotes || '').trim() ||
+        (resolutionType === 'release_seller'
+          ? 'Admin xác nhận giải ngân quỹ ký quỹ Escrow cho người bán'
+          : 'Admin xác nhận hoàn tiền ký quỹ Escrow cho người mua'),
     })
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Xác nhận phán quyết và giải ngân Escrow"
+    >
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity animate-in fade-in"
@@ -201,6 +220,26 @@ export default function ArbitrateDisputeModal({
               placeholder="Nhập căn cứ chứng cứ đối chiếu (ví dụ: Chứng thư giám định serial khớp với nhà sản xuất)..."
               className="w-full bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg p-2.5 text-xs text-[#222222] focus:outline-none focus:border-[#E46E2E] transition-colors"
             />
+          </div>
+
+          {/* 2-Step Confirmation Summary & Irreversible Warning */}
+          <div
+            data-testid="escrow-confirmation-warning"
+            className="p-3.5 rounded-xl bg-rose-50/90 border border-rose-200 space-y-1.5 text-xs"
+          >
+            <div className="flex items-center justify-between text-[#222222]">
+              <span className="font-semibold text-rose-900">Số tiền Escrow thực thi:</span>
+              <span className="font-bold font-mono tabular-nums text-[#DC2626]">
+                {dispute?.item?.escrowAmount || '0 đ'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[#222222] gap-2">
+              <span className="font-semibold text-rose-900 shrink-0">Bên thụ hưởng:</span>
+              <span className="font-bold text-right truncate">{recipientLabel}</span>
+            </div>
+            <p className="text-[11px] text-rose-800 leading-relaxed pt-1 border-t border-rose-200/70">
+              <strong>Cảnh báo:</strong> Lệnh giải ngân hoặc hoàn tiền quỹ ký quỹ Escrow sẽ chuyển tiền trực tiếp vào ví của bên thụ hưởng và <strong>KHÔNG THỂ HOÀN TÁC</strong> sau khi xác nhận.
+            </p>
           </div>
 
           {/* Footer Actions */}

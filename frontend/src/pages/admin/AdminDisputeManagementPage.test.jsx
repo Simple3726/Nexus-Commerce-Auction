@@ -39,14 +39,25 @@ describe('AdminDisputeManagementPage VND & Arbitration integration', () => {
     })
   })
 
-  it('displays dispute escrow amount in VND without localStorage and calls arbitrateAdminDispute on release', async () => {
+  it('requires 2-step confirmation modal with amount, recipient, and irreversible warning before calling arbitrateAdminDispute on release', async () => {
     render(<AdminDisputeManagementPage />)
 
     expect(await screen.findByText('#DSP-8821')).toBeInTheDocument()
     expect(screen.getAllByText('8.725.000 đ').length).toBeGreaterThanOrEqual(1)
     expect(localStorage.getItem('nexus_admin_disputes')).toBeNull()
 
+    // Step 1: Click release escrow button -> MUST NOT fire API in 1 click
     fireEvent.click(screen.getByRole('button', { name: /Giải phóng quỹ Escrow \/ Hoàn tiền/i }))
+    expect(disputesApi.arbitrateAdminDispute).not.toHaveBeenCalled()
+
+    // Confirmation modal opens with escrow amount, recipient, and irreversible warning
+    const warningBox = await screen.findByTestId('escrow-confirmation-warning')
+    expect(warningBox).toHaveTextContent('8.725.000 đ')
+    expect(warningBox).toHaveTextContent('Nexus Audio')
+    expect(warningBox).toHaveTextContent('KHÔNG THỂ HOÀN TÁC')
+
+    // Step 2: Confirm inside modal -> now calls API
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận Phán quyết/i }))
 
     await waitFor(() => {
       expect(disputesApi.arbitrateAdminDispute).toHaveBeenCalledWith(

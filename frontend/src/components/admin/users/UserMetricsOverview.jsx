@@ -97,10 +97,10 @@ export default function UserMetricsOverview({ metrics = {} }) {
           {/* Sub-row: Left & Right Stats */}
           <div className="flex items-center justify-between text-xs text-[#434343] mt-3 pt-0.5">
             <span className="truncate">
-              <strong className="text-[#222222] font-semibold">1,204</strong> Cấp Doanh Nghiệp
+              <strong className="text-[#222222] font-semibold">{sellers.total}</strong> Gian hàng đối tác
             </span>
             <span className="text-[11px] text-emerald-700 font-semibold shrink-0">
-              99.4% Đã Xác Thực
+              Đã xác thực KYC
             </span>
           </div>
 
