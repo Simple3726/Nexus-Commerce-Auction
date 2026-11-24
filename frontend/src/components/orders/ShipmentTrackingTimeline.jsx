@@ -142,9 +142,12 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
   const [isLogOpen, setIsLogOpen] = useState(true);
 
   const effectiveId = orderId || order?.orderId || order?.id;
+  const orderStatusUpper = order?.status ? String(order.status).toUpperCase() : null;
+  const shouldSkipRemoteTracking =
+    orderStatusUpper === 'PENDING_PAYMENT' || orderStatusUpper === 'CANCELLED';
 
   const loadTracking = useCallback(async () => {
-    if (!effectiveId) return;
+    if (!effectiveId || shouldSkipRemoteTracking) return;
     setLoading(true);
     try {
       const res = await getBuyerOrderTracking(effectiveId);
@@ -157,10 +160,10 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
     } finally {
       setLoading(false);
     }
-  }, [effectiveId]);
+  }, [effectiveId, shouldSkipRemoteTracking]);
 
   useEffect(() => {
-    if (!effectiveId) return;
+    if (!effectiveId || shouldSkipRemoteTracking) return;
     let active = true;
 
     Promise.resolve().then(() => {
@@ -184,7 +187,7 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
     return () => {
       active = false;
     };
-  }, [effectiveId]);
+  }, [effectiveId, shouldSkipRemoteTracking]);
 
   const trackingNumber =
     (isRealTrackingCode(remoteShipment?.trackingNumber) && remoteShipment.trackingNumber) ||
