@@ -126,7 +126,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 request.pickupLongitude(),
                 trimOrNull(request.verificationStatus()),
                 request.verified(),
-                trimOrNull(request.verificationToken())
+                trimOrNull(request.verificationToken()),
+                "Vietnam",
+                trimOrNull(request.pinConfirmationToken())
         ));
 
         StoreRegistrationJpaEntity entity = StoreRegistrationJpaEntity.builder()
@@ -150,9 +152,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .verifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null)
                 .pickupAddressDetail(trimOrNull(request.pickupAddressDetail()))
                 .pickupFormattedAddress(verification.formattedAddress())
-                .pickupLatitude(verification.isVerified() ? verification.latitude() : request.pickupLatitude())
-                .pickupLongitude(verification.isVerified() ? verification.longitude() : request.pickupLongitude())
-                .pickupProviderPlaceId(verification.isVerified() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()))
+                .pickupLatitude(verification.isAcceptedForWrite() ? verification.latitude() : request.pickupLatitude())
+                .pickupLongitude(verification.isAcceptedForWrite() ? verification.longitude() : request.pickupLongitude())
+                .pickupProviderPlaceId(verification.isAcceptedForWrite() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()))
                 .addressVerificationStatus(verification.status().name())
                 .addressVerificationProvider(verification.provider())
                 .pickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name())
@@ -213,7 +215,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 request.pickupLongitude(),
                 trimOrNull(request.verificationStatus()),
                 request.verified(),
-                trimOrNull(request.verificationToken())
+                trimOrNull(request.verificationToken()),
+                "Vietnam",
+                trimOrNull(request.pinConfirmationToken())
         ));
 
         String effectiveStreet = verification.isVerified() && verification.verifiedStreetAddress() != null
@@ -242,9 +246,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
             entityToSave.setVerifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null);
             entityToSave.setPickupAddressDetail(trimOrNull(request.pickupAddressDetail()));
             entityToSave.setPickupFormattedAddress(verification.formattedAddress());
-            entityToSave.setPickupLatitude(verification.isVerified() ? verification.latitude() : request.pickupLatitude());
-            entityToSave.setPickupLongitude(verification.isVerified() ? verification.longitude() : request.pickupLongitude());
-            entityToSave.setPickupProviderPlaceId(verification.isVerified() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()));
+            entityToSave.setPickupLatitude(verification.isAcceptedForWrite() ? verification.latitude() : request.pickupLatitude());
+            entityToSave.setPickupLongitude(verification.isAcceptedForWrite() ? verification.longitude() : request.pickupLongitude());
+            entityToSave.setPickupProviderPlaceId(verification.isAcceptedForWrite() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()));
             entityToSave.setAddressVerificationStatus(verification.status().name());
             entityToSave.setAddressVerificationProvider(verification.provider());
             entityToSave.setPickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name());
@@ -282,9 +286,9 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                     .verifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null)
                     .pickupAddressDetail(trimOrNull(request.pickupAddressDetail()))
                     .pickupFormattedAddress(verification.formattedAddress())
-                    .pickupLatitude(verification.isVerified() ? verification.latitude() : request.pickupLatitude())
-                    .pickupLongitude(verification.isVerified() ? verification.longitude() : request.pickupLongitude())
-                    .pickupProviderPlaceId(verification.isVerified() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()))
+                    .pickupLatitude(verification.isAcceptedForWrite() ? verification.latitude() : request.pickupLatitude())
+                    .pickupLongitude(verification.isAcceptedForWrite() ? verification.longitude() : request.pickupLongitude())
+                    .pickupProviderPlaceId(verification.isAcceptedForWrite() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()))
                     .addressVerificationStatus(verification.status().name())
                     .addressVerificationProvider(verification.provider())
                     .pickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name())
@@ -565,7 +569,7 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                     reg.getPickupProviderPlaceId(),
                     reg.getPickupLatitude(),
                     reg.getPickupLongitude(),
-                    null,
+                    reg.getAddressVerificationStatus(),
                     null
             ));
         }
@@ -642,7 +646,8 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .verificationProvider(approvedVerification != null ? approvedVerification.provider() : reg.getAddressVerificationProvider())
                 .locationPrecision(reg.getPickupLocationPrecision() != null ? reg.getPickupLocationPrecision() : AddressPrecision.UNKNOWN.name())
                 .spatialVerificationStatus(reg.getSpatialVerificationStatus() != null ? reg.getSpatialVerificationStatus() : SpatialVerificationState.NOT_AVAILABLE.name())
-                .verifiedAt(AddressVerificationStatus.VERIFIED.name().equals(verifStatus)
+                .verifiedAt((AddressVerificationStatus.VERIFIED.name().equals(verifStatus)
+                        || AddressVerificationStatus.PIN_CONFIRMED.name().equals(verifStatus))
                         ? (approvedVerification != null ? approvedVerification.verifiedAt() : reg.getAddressVerifiedAt())
                         : null)
                 .verificationFailureReason(reg.getAddressVerificationFailureReason())

@@ -367,4 +367,34 @@ class AddressVerificationTokenServiceTest {
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }
     }
+
+    @Test
+    @DisplayName("PCT challenge binds textFingerprint & bounds and prevents AVT/PCT token type confusion")
+    void pctChallenge_preventsTypeConfusionAndTextModification() {
+        AddressVerificationProperties props = propsWithSecret(TEST_SECRET);
+        props.setPinConfirmationTtlSeconds(900L);
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-11-23T12:00:00Z"), ZoneOffset.UTC);
+        AddressVerificationTokenService svc = new AddressVerificationTokenService(props, fixedClock, new ObjectMapper());
+
+        UUID actorId = UUID.randomUUID();
+        String textFp = CanonicalAddressFingerprint.computeTextOnly(
+                "Vietnam", "VN-79", "VN-79-26743", "123/45 Hẻm 12 Lê Văn Sỹ", "Tầng 1"
+        );
+        var issuedPct = svc.mintPinChallengeToken(
+                actorId, "USER_ADDRESS", "GOOGLE_PLACES", "ChIJ-alley",
+                textFp, "VN-79", "VN-79-26743",
+                new BigDecimal("10.7890"), new BigDecimal("106.6780"), 1500, null, CATALOG_VERSION
+        );
+        var claims = svc.verifyPinChallengeToken(
+                issuedPct.token(), actorId, "USER_ADDRESS", "VN-79", "VN-79-26743", textFp, CATALOG_VERSION
+        );
+        assertEquals(1500, claims.maxRadiusMeters());
+
+        // Type confusion: PCT cannot verify as AVT, and AVT cannot verify as PCT
+        assertThrows(BusinessException.class, () ->
+                svc.verifyToken(issuedPct.token(), actorId, "USER_ADDRESS", "GOOGLE_PLACES", "ChIJ-alley", sampleFingerprint(), CATALOG_VERSION));
+        var issuedAvt = svc.mintToken(actorId, "USER_ADDRESS", "GOOGLE_PLACES", PLACE_ID, sampleFingerprint(), CATALOG_VERSION);
+        assertThrows(BusinessException.class, () ->
+                svc.verifyPinChallengeToken(issuedAvt.token(), actorId, "USER_ADDRESS", "VN-79", "VN-79-26743", textFp, CATALOG_VERSION));
+    }
 }

@@ -20,7 +20,8 @@ public record AddressVerificationCommand(
         String clientVerificationStatus,
         Boolean clientVerifiedFlag,
         String verificationToken,
-        String country
+        String country,
+        String pinConfirmationToken
 ) {
     public AddressVerificationCommand(
             String targetType,
@@ -44,7 +45,7 @@ public record AddressVerificationCommand(
                 provinceCode, provinceName, wardCode, wardName,
                 streetAddress, addressDetail, providerPlaceId,
                 clientLatitude, clientLongitude, clientVerificationStatus, clientVerifiedFlag,
-                null, "Vietnam"
+                null, "Vietnam", null
         );
     }
 
@@ -71,7 +72,35 @@ public record AddressVerificationCommand(
                 provinceCode, provinceName, wardCode, wardName,
                 streetAddress, addressDetail, providerPlaceId,
                 clientLatitude, clientLongitude, clientVerificationStatus, clientVerifiedFlag,
-                verificationToken, "Vietnam"
+                verificationToken, "Vietnam", null
+        );
+    }
+
+    public AddressVerificationCommand(
+            String targetType,
+            UUID targetId,
+            UUID userId,
+            String actionType,
+            String provinceCode,
+            String provinceName,
+            String wardCode,
+            String wardName,
+            String streetAddress,
+            String addressDetail,
+            String providerPlaceId,
+            BigDecimal clientLatitude,
+            BigDecimal clientLongitude,
+            String clientVerificationStatus,
+            Boolean clientVerifiedFlag,
+            String verificationToken,
+            String country
+    ) {
+        this(
+                targetType, targetId, userId, actionType,
+                provinceCode, provinceName, wardCode, wardName,
+                streetAddress, addressDetail, providerPlaceId,
+                clientLatitude, clientLongitude, clientVerificationStatus, clientVerifiedFlag,
+                verificationToken, country, null
         );
     }
 }

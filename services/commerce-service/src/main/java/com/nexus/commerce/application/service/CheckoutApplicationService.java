@@ -2,7 +2,9 @@ package com.nexus.commerce.application.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.commerce.application.dto.CanonicalShippingSnapshot;
 import com.nexus.commerce.application.dto.CarrierShippingQuote;
+import com.nexus.commerce.application.dto.ShippingAddressDto;
 import com.nexus.commerce.application.dto.ShippingQuoteSnapshot;
 import com.nexus.commerce.application.dto.request.ConfirmShippingRequest;
 import com.nexus.commerce.application.dto.request.GetShippingOptionsRequest;
@@ -15,6 +17,8 @@ import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CatalogVariantDetails;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort.UserAddressSnapshot;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
 import com.nexus.commerce.domain.model.Cart;
 import com.nexus.commerce.domain.model.CartItem;
@@ -25,25 +29,31 @@ import com.nexus.commerce.domain.model.CheckoutStatus;
 import com.nexus.commerce.infrastructure.persistence.CouponJpaEntity;
 import com.nexus.commerce.infrastructure.persistence.CouponJpaRepository;
 import com.nexus.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class CheckoutApplicationService {
 
     private static final int DEFAULT_EXPIRATION_MINUTES = 15;
+    private static final String MODE_ENFORCE = "ENFORCE";
+    private static final String MODE_SHADOW = "SHADOW";
 
     private final CheckoutRepositoryPort checkoutRepositoryPort;
     private final CartRepositoryPort cartRepositoryPort;
@@ -51,6 +61,59 @@ public class CheckoutApplicationService {
     private final FulfillmentClientPort fulfillmentClientPort;
     private final CouponJpaRepository couponJpaRepository;
     private final ObjectMapper objectMapper;
+    private UserAddressClientPort userAddressClientPort;
+    private String addressVerificationMode;
+    @Value("${nexus.address.verification.allow-user-pin-in-shipping-snapshot:false}")
+    private boolean allowUserPinInShippingSnapshot;
+
+    public CheckoutApplicationService(
+            CheckoutRepositoryPort checkoutRepositoryPort,
+            CartRepositoryPort cartRepositoryPort,
+            CatalogClientPort catalogClientPort,
+            FulfillmentClientPort fulfillmentClientPort,
+            CouponJpaRepository couponJpaRepository,
+            ObjectMapper objectMapper
+    ) {
+        this(checkoutRepositoryPort, cartRepositoryPort, catalogClientPort, fulfillmentClientPort,
+                couponJpaRepository, objectMapper, null, MODE_SHADOW);
+    }
+
+    @Autowired
+    public CheckoutApplicationService(
+            CheckoutRepositoryPort checkoutRepositoryPort,
+            CartRepositoryPort cartRepositoryPort,
+            CatalogClientPort catalogClientPort,
+            FulfillmentClientPort fulfillmentClientPort,
+            CouponJpaRepository couponJpaRepository,
+            ObjectMapper objectMapper,
+            @Autowired(required = false) @Nullable UserAddressClientPort userAddressClientPort,
+            @Value("${nexus.address.verification.mode:SHADOW}") String addressVerificationMode
+    ) {
+        this.checkoutRepositoryPort = checkoutRepositoryPort;
+        this.cartRepositoryPort = cartRepositoryPort;
+        this.catalogClientPort = catalogClientPort;
+        this.fulfillmentClientPort = fulfillmentClientPort;
+        this.couponJpaRepository = couponJpaRepository;
+        this.objectMapper = objectMapper;
+        this.userAddressClientPort = userAddressClientPort;
+        this.addressVerificationMode = normalizeVerificationMode(addressVerificationMode);
+    }
+
+    void setUserAddressClientPort(UserAddressClientPort userAddressClientPort) {
+        this.userAddressClientPort = userAddressClientPort;
+    }
+
+    void setAddressVerificationMode(String addressVerificationMode) {
+        this.addressVerificationMode = normalizeVerificationMode(addressVerificationMode);
+    }
+
+    void setAllowUserPinInShippingSnapshot(boolean allowUserPinInShippingSnapshot) {
+        this.allowUserPinInShippingSnapshot = allowUserPinInShippingSnapshot;
+    }
+
+    private static String normalizeVerificationMode(String mode) {
+        return (mode != null && MODE_ENFORCE.equalsIgnoreCase(mode.trim())) ? MODE_ENFORCE : MODE_SHADOW;
+    }
 
     @Transactional
     public CheckoutResponse initializeCheckout(UUID buyerId, InitializeCheckoutRequest request) {
@@ -264,7 +327,7 @@ public class CheckoutApplicationService {
         if (checkoutId == null) {
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout ID is required");
         }
-        if (request == null || request.shippingAddress() == null) {
+        if (request == null || (request.shippingAddressId() == null && request.shippingAddress() == null)) {
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address is required");
         }
 
@@ -298,7 +361,9 @@ public class CheckoutApplicationService {
             throw new BusinessException(CommerceErrorCode.CART_EMPTY, "Cannot calculate shipping for empty checkout");
         }
 
-        String destinationAddress = request.shippingAddress().toFullAddressString();
+        ResolvedShippingAddress resolved = resolveShippingAddress(buyerId, request.shippingAddressId(), request.shippingAddress());
+        ShippingAddressDto authoritativeDto = resolved.fulfillmentAddress();
+        String destinationAddress = authoritativeDto.toFullAddressString();
 
         List<CarrierShippingQuote> carrierQuotes = null;
         try {
@@ -306,14 +371,14 @@ public class CheckoutApplicationService {
                     || request.widthCm() != null || request.heightCm() != null)
                     ? fulfillmentClientPort.getShippingQuotes(
                     "WH_001",
-                    request.shippingAddress(),
+                    authoritativeDto,
                     checkout.getItems(),
                     request.totalWeightGrams(),
                     request.lengthCm(),
                     request.widthCm(),
                     request.heightCm()
             )
-                    : fulfillmentClientPort.getShippingQuotes("WH_001", request.shippingAddress(), checkout.getItems());
+                    : fulfillmentClientPort.getShippingQuotes("WH_001", authoritativeDto, checkout.getItems());
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -377,13 +442,16 @@ public class CheckoutApplicationService {
                     .isDefault(isDefault)
                     .destinationAddress(destinationAddress)
                     .quotedAt(now)
+                    .shippingAddressId(resolved.shippingAddressId())
+                    .addressFingerprint(resolved.fingerprint())
+                    .snapshotSource(resolved.snapshot().snapshotSource())
                     .build();
             snapshots.add(snapshot);
         }
 
         try {
             checkout.setAvailableShippingQuotes(objectMapper.writeValueAsString(snapshots));
-            checkout.setShippingAddress(objectMapper.writeValueAsString(request.shippingAddress()));
+            checkout.setShippingAddress(objectMapper.writeValueAsString(resolved.snapshot()));
             checkoutRepositoryPort.save(checkout);
         } catch (Exception ex) {
             log.error("Failed to serialize available shipping quotes for checkout {}: {}", checkoutId, ex.getMessage());
@@ -401,7 +469,7 @@ public class CheckoutApplicationService {
         if (checkoutId == null) {
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_FOUND, "Checkout ID is required");
         }
-        if (request == null || request.shippingAddress() == null) {
+        if (request == null || (request.shippingAddressId() == null && request.shippingAddress() == null)) {
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address is required");
         }
         if (request.quoteId() == null || request.quoteId().isBlank()) {
@@ -457,12 +525,14 @@ public class CheckoutApplicationService {
                     "No shipping quotes available. Please query shipping options first.");
         }
 
-        String requestedAddress = request.shippingAddress().toFullAddressString();
+        ResolvedShippingAddress resolved = resolveShippingAddress(buyerId, request.shippingAddressId(), request.shippingAddress());
+        String requestedAddress = resolved.fulfillmentAddress().toFullAddressString();
         boolean addressMatches = snapshots.stream()
-                .anyMatch(s -> s.destinationAddress() != null && s.destinationAddress().equalsIgnoreCase(requestedAddress));
+                .anyMatch(s -> matchesSnapshotAddress(s, resolved, requestedAddress));
 
         if (!addressMatches) {
-            log.warn("Shipping address changed for checkout {}. Requested: {}", checkoutId, requestedAddress);
+            log.warn("Shipping address changed for checkout {}. Requested: {} (shippingAddressId={})",
+                    checkoutId, requestedAddress, resolved.shippingAddressId());
             throw new BusinessException(CommerceErrorCode.SHIPPING_ADDRESS_CHANGED,
                     "Shipping address has changed. Please refresh shipping options.");
         }
@@ -667,7 +737,7 @@ public class CheckoutApplicationService {
 
         String shippingAddressJson;
         try {
-            shippingAddressJson = objectMapper.writeValueAsString(request.shippingAddress());
+            shippingAddressJson = objectMapper.writeValueAsString(resolved.snapshot());
         } catch (Exception ex) {
             log.error("Failed to serialize shipping address for checkout {}: {}", checkoutId, ex.getMessage());
             throw new BusinessException(CommerceErrorCode.INTERNAL_ERROR, "Failed to serialize shipping address");
@@ -801,5 +871,203 @@ public class CheckoutApplicationService {
             log.warn("Failed to parse json string list: {}", json);
             return List.of();
         }
+    }
+
+    private ResolvedShippingAddress resolveShippingAddress(
+            UUID buyerId,
+            @Nullable UUID shippingAddressId,
+            @Nullable ShippingAddressDto rawDto
+    ) {
+        if (shippingAddressId != null) {
+            if (userAddressClientPort == null) {
+                throw new BusinessException(CommerceErrorCode.USER_SERVICE_UNAVAILABLE,
+                        "Saved shipping address lookup service is unavailable");
+            }
+            UserAddressSnapshot saved = userAddressClientPort.getUserAddress(buyerId, shippingAddressId)
+                    .orElseThrow(() -> new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                            "Saved shipping address was not found or does not belong to your account"));
+            validateSavedAddressUsable(saved);
+
+            ShippingAddressDto authoritativeDto = new ShippingAddressDto(
+                    saved.recipientName(),
+                    saved.phoneNumber(),
+                    saved.streetAddress(),
+                    saved.ward(),
+                    null,
+                    saved.province(),
+                    saved.country()
+            );
+            String computedFullAddress = (saved.fullAddress() != null && !saved.fullAddress().isBlank())
+                    ? saved.fullAddress()
+                    : authoritativeDto.toFullAddressString();
+
+            boolean userOwnedCoordinates = "USER_GPS".equalsIgnoreCase(saved.mapProvider())
+                    || (allowUserPinInShippingSnapshot && "USER_CONFIRMED_PIN".equalsIgnoreCase(saved.mapProvider()));
+
+            CanonicalShippingSnapshot snapshot = CanonicalShippingSnapshot.builder()
+                    .shippingAddressId(saved.addressId())
+                    .addressType(saved.addressType())
+                    .fullName(saved.recipientName())
+                    .phone(saved.phoneNumber())
+                    .street(saved.streetAddress())
+                    .addressDetail(saved.addressDetail())
+                    .ward(saved.ward())
+                    .district(null)
+                    .city(saved.province())
+                    .country(authoritativeDto.country())
+                    .fullAddress(computedFullAddress)
+                    // Never copy restricted Google-formatted text or Google-derived lat/lng into permanent order snapshots
+                    .formattedAddress(null)
+                    .provinceCode(saved.provinceCode())
+                    .wardCode(saved.wardCode())
+                    .ghnProvinceId(saved.ghnProvinceId())
+                    .ghnWardId(saved.ghnWardId())
+                    .ghnMappingStatus(saved.ghnMappingStatus())
+                    .adminCatalogVersion(saved.adminCatalogVersion())
+                    .verificationStatus(saved.verificationStatus())
+                    .verificationProvider(saved.verificationProvider())
+                    .locationPrecision(saved.locationPrecision())
+                    .spatialVerificationStatus(saved.spatialVerificationStatus())
+                    .verifiedAt(saved.verifiedAt())
+                    .verifiedStreetAddress(saved.verifiedStreetAddress())
+                    .latitude(userOwnedCoordinates ? saved.latitude() : null)
+                    .longitude(userOwnedCoordinates ? saved.longitude() : null)
+                    .providerPlaceId(saved.providerPlaceId())
+                    .mapProvider(saved.mapProvider())
+                    .snapshotSource("USER_SERVICE_SAVED")
+                    .resolvedAt(Instant.now())
+                    .build();
+
+            return new ResolvedShippingAddress(
+                    saved.addressId(),
+                    authoritativeDto,
+                    snapshot,
+                    computeAddressFingerprint(saved.addressId(), snapshot)
+            );
+        }
+
+        if (rawDto == null) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Shipping address is required");
+        }
+        if (rawDto.verificationStatus() != null
+                && ("VERIFIED".equalsIgnoreCase(rawDto.verificationStatus().trim())
+                        || "PIN_CONFIRMED".equalsIgnoreCase(rawDto.verificationStatus().trim()))) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Client cannot claim VERIFIED or PIN_CONFIRMED address status without server-side verification");
+        }
+        if (MODE_ENFORCE.equals(addressVerificationMode)) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "A verified saved shipping address is required");
+        }
+        validateUnsavedAddressFields(rawDto);
+
+        ShippingAddressDto sanitizedDto = new ShippingAddressDto(
+                rawDto.fullName().trim(),
+                rawDto.phone().trim(),
+                rawDto.street().trim(),
+                trimToNull(rawDto.ward()),
+                trimToNull(rawDto.district()),
+                rawDto.city().trim(),
+                rawDto.country()
+        );
+        CanonicalShippingSnapshot snapshot = CanonicalShippingSnapshot.builder()
+                .fullName(sanitizedDto.fullName())
+                .phone(sanitizedDto.phone())
+                .street(sanitizedDto.street())
+                .ward(sanitizedDto.ward())
+                .district(sanitizedDto.district())
+                .city(sanitizedDto.city())
+                .country(sanitizedDto.country())
+                .fullAddress(sanitizedDto.toFullAddressString())
+                .verificationStatus("UNVERIFIED")
+                .snapshotSource("UNSAVED_SHADOW")
+                .resolvedAt(Instant.now())
+                .build();
+
+        return new ResolvedShippingAddress(
+                null,
+                sanitizedDto,
+                snapshot,
+                computeAddressFingerprint(null, snapshot)
+        );
+    }
+
+    private void validateSavedAddressUsable(UserAddressSnapshot saved) {
+        if (isBlank(saved.recipientName()) || isBlank(saved.phoneNumber())
+                || isBlank(saved.streetAddress()) || isBlank(saved.province())) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Saved shipping address is incomplete");
+        }
+        if (MODE_ENFORCE.equals(addressVerificationMode)
+                && !"VERIFIED".equalsIgnoreCase(saved.verificationStatus())
+                && !"PIN_CONFIRMED".equalsIgnoreCase(saved.verificationStatus())) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Saved shipping address must be verified before checkout");
+        }
+    }
+
+    private static void validateUnsavedAddressFields(ShippingAddressDto dto) {
+        if (isBlank(dto.fullName()) || isBlank(dto.phone())
+                || isBlank(dto.street()) || isBlank(dto.city())) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Recipient fullName, phone, street, and city are required");
+        }
+    }
+
+    private static boolean matchesSnapshotAddress(
+            ShippingQuoteSnapshot quoteSnapshot,
+            ResolvedShippingAddress resolved,
+            String resolvedDestinationAddress
+    ) {
+        if (quoteSnapshot.addressFingerprint() != null && !quoteSnapshot.addressFingerprint().isBlank()) {
+            return Objects.equals(quoteSnapshot.shippingAddressId(), resolved.shippingAddressId())
+                    && Objects.equals(quoteSnapshot.addressFingerprint(), resolved.fingerprint());
+        }
+        return resolved.shippingAddressId() == null
+                && quoteSnapshot.destinationAddress() != null
+                && quoteSnapshot.destinationAddress().equalsIgnoreCase(resolvedDestinationAddress);
+    }
+
+    private static String computeAddressFingerprint(@Nullable UUID addressId, CanonicalShippingSnapshot s) {
+        String raw = String.join("|",
+                addressId != null ? addressId.toString() : "UNSAVED",
+                safeLower(s.street()),
+                safeLower(s.ward()),
+                safeLower(s.district()),
+                safeLower(s.city()),
+                safeLower(s.provinceCode()),
+                safeLower(s.wardCode()),
+                safeLower(s.verificationStatus()),
+                safeLower(s.fullName()),
+                safeLower(s.phone())
+        );
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private static String safeLower(@Nullable String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isBlank(@Nullable String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static @Nullable String trimToNull(@Nullable String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private record ResolvedShippingAddress(
+            @Nullable UUID shippingAddressId,
+            ShippingAddressDto fulfillmentAddress,
+            CanonicalShippingSnapshot snapshot,
+            String fingerprint
+    ) {
     }
 }

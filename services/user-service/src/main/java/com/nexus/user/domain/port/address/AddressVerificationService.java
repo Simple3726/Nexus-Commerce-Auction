@@ -12,6 +12,10 @@ public interface AddressVerificationService {
 
     VerificationResult verify(AddressVerificationCommand command);
 
+    default VerificationResult evaluateManualOrPlaceChallenge(AddressVerificationCommand command) {
+        return verify(command);
+    }
+
     VerificationResult enforceOrAudit(AddressVerificationCommand command);
 
     VerificationResult enforceOrAuditAdminReverification(AddressVerificationCommand command);

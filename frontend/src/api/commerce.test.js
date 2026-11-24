@@ -233,6 +233,64 @@ describe('Commerce API Client (frontend/src/api/commerce.js)', () => {
       expect(order.paymentUrl).toContain('sandbox.vnpayment.vn');
       expect(reqSpy).toHaveBeenCalledTimes(4);
     });
+
+    it('forwards shippingAddressId ONLY when valid UUID and omits raw shippingAddress on placeOrder when null', async () => {
+      const validAddrId = '11111111-1111-4111-8111-111111111111';
+      const checkoutId = '22222222-2222-4222-8222-222222222222';
+      const reqSpy = vi
+        .spyOn(client, 'request')
+        .mockResolvedValueOnce({ data: [] })
+        .mockResolvedValueOnce({ data: [] })
+        .mockResolvedValueOnce({ data: { checkoutId, status: 'CONFIRMED', shippingFee: 22000, totalAmount: 122000 } })
+        .mockResolvedValueOnce({ data: { orderId: 'ord-1', checkoutId, status: 'PENDING_PAYMENT' } });
+
+      await getShippingOptions(checkoutId, {
+        id: validAddrId,
+        fullName: 'Buyer',
+        phone: '0901234567',
+        street: '12 Nguyen Hue',
+        ward: 'Phường Sài Gòn',
+        city: 'Hồ Chí Minh',
+      });
+      const quoteBody = JSON.parse(reqSpy.mock.calls[0][1].body);
+      expect(quoteBody.shippingAddressId).toBe(validAddrId);
+
+      await getShippingOptions(checkoutId, {
+        id: 'profile-default-1',
+        fullName: 'Buyer',
+        phone: '0901234567',
+        street: '12 Nguyen Hue',
+        ward: 'Phường Sài Gòn',
+        city: 'Hồ Chí Minh',
+      });
+      const unsavedQuoteBody = JSON.parse(reqSpy.mock.calls[1][1].body);
+      expect(unsavedQuoteBody.shippingAddressId).toBeUndefined();
+
+      await confirmShipping(checkoutId, {
+        quoteId: 'Q-1',
+        carrierCode: 'GHN',
+        serviceTypeCode: '2',
+        shippingAddress: {
+          fullName: 'Buyer',
+          phone: '0901234567',
+          street: '12 Nguyen Hue',
+          ward: 'Phường Sài Gòn',
+          city: 'Hồ Chí Minh',
+        },
+        shippingAddressId: validAddrId,
+      });
+      const confirmBody = JSON.parse(reqSpy.mock.calls[2][1].body);
+      expect(confirmBody.shippingAddressId).toBe(validAddrId);
+
+      await placeOrder({
+        checkoutId,
+        paymentMethod: 'COD',
+        note: 'Checkout authoritative address',
+      });
+      const orderBody = JSON.parse(reqSpy.mock.calls[3][1].body);
+      expect(orderBody.checkoutId).toBe(checkoutId);
+      expect(orderBody.shippingAddress).toBeUndefined();
+    });
   });
 
   describe('Payment APIs (/api/v1/payments)', () => {

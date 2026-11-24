@@ -1,9 +1,13 @@
 package com.nexus.user.infrastructure.persistence;
 
 import com.nexus.common.exception.BusinessException;
+import com.nexus.user.domain.model.address.CanonicalAddressFingerprint;
+import com.nexus.user.domain.model.address.GeoBoundingBox;
 import com.nexus.user.infrastructure.address.AddressTokenReplayGuard;
 import com.nexus.user.infrastructure.address.AddressVerificationProperties;
+import com.nexus.user.infrastructure.address.AddressVerificationTokenService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -307,6 +311,116 @@ class V18AddressTokenReplayLedgerIntegrationTest extends AbstractPostgresIntegra
         jdbcTemplate.update(
                 "DELETE FROM user_svc.consumed_address_tokens WHERE jti IN (?, ?)",
                 inSkewJti, futureJti
+        );
+    }
+
+    @Test
+    @DisplayName("G2 Scenario 16: Signed PCT (typ=PCT) enforces single-use replay & rollback protection on PostgreSQL")
+    void pctToken_postgresqlReplayAndRollbackProtection() throws Exception {
+        UserJpaEntity user = userJpaRepository.save(UserJpaEntity.builder()
+                .email("pct-" + UUID.randomUUID() + "@nexus.vn")
+                .passwordHash("hashed")
+                .fullName("PCT Replay User")
+                .role("BUYER")
+                .status("ACTIVE")
+                .active(true)
+                .build());
+
+        AddressVerificationProperties signingProps = new AddressVerificationProperties();
+        signingProps.setHmacSecret("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        AddressVerificationTokenService tokenService = new AddressVerificationTokenService(
+                signingProps, Clock.systemUTC(), new ObjectMapper()
+        );
+
+        String textFp = CanonicalAddressFingerprint.computeTextOnly(
+                "Vietnam", "VN-79", "VN-79-26743", "123/45 Hẻm 12 Lê Văn Sỹ", null
+        );
+        AddressVerificationTokenService.IssuedVerificationToken pct = tokenService.mintPinChallengeToken(
+                user.getId(),
+                "USER_ADDRESS",
+                "GOOGLE_PLACES",
+                "ChIJ-pct-pg-1",
+                textFp,
+                "VN-79",
+                "VN-79-26743",
+                new java.math.BigDecimal("10.7890000"),
+                new java.math.BigDecimal("106.6780000"),
+                300,
+                new GeoBoundingBox(
+                        new java.math.BigDecimal("10.7850"),
+                        new java.math.BigDecimal("106.6740"),
+                        new java.math.BigDecimal("10.7930"),
+                        new java.math.BigDecimal("106.6820")
+                ),
+                "vn-2level-2026.09"
+        );
+
+        AddressVerificationTokenService.VerifiedPinChallengeClaims claims = tokenService.verifyPinChallengeToken(
+                pct.token(), user.getId(), "USER_ADDRESS", "VN-79", "VN-79-26743", textFp, "vn-2level-2026.09"
+        );
+        assertEquals("VN-79", claims.provinceCode());
+        assertEquals(300, claims.maxRadiusMeters());
+
+        // Rollback releases PCT jti
+        transactionTemplate.executeWithoutResult(status -> {
+            replayGuard.consumeToken(claims.jti(), user.getId(), "USER_ADDRESS", claims.expiresAt());
+            status.setRollbackOnly();
+        });
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_svc.consumed_address_tokens WHERE jti = ?",
+                Integer.class, claims.jti()
+        ));
+
+        // Commit consumes PCT jti; replay is rejected
+        transactionTemplate.executeWithoutResult(status ->
+                replayGuard.consumeToken(claims.jti(), user.getId(), "USER_ADDRESS", claims.expiresAt())
+        );
+        BusinessException replayEx = assertThrows(BusinessException.class, () ->
+                transactionTemplate.executeWithoutResult(status ->
+                        replayGuard.consumeToken(claims.jti(), user.getId(), "USER_ADDRESS", claims.expiresAt())
+                )
+        );
+        assertEquals(UserErrorCode.USR_ADDRESS_VERIFICATION_TAMPERED, replayEx.getErrorCode());
+
+        // Concurrent PostgreSQL threads racing on the same fresh PCT jti: 1 winner, rest rejected
+        AddressVerificationTokenService.IssuedVerificationToken concurrentPct = tokenService.mintPinChallengeToken(
+                user.getId(), "USER_ADDRESS", "GOOGLE_PLACES", "ChIJ-pct-pg-race",
+                textFp, "VN-79", "VN-79-26743",
+                new java.math.BigDecimal("10.7890000"), new java.math.BigDecimal("106.6780000"),
+                300, null, "vn-2level-2026.09"
+        );
+        var concurrentClaims = tokenService.verifyPinChallengeToken(
+                concurrentPct.token(), user.getId(), "USER_ADDRESS", "VN-79", "VN-79-26743", textFp, "vn-2level-2026.09"
+        );
+        int threads = 6;
+        var executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch gate = new CountDownLatch(1);
+        List<Callable<Boolean>> racers = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            racers.add(() -> {
+                gate.await();
+                try {
+                    transactionTemplate.executeWithoutResult(status ->
+                            replayGuard.consumeToken(concurrentClaims.jti(), user.getId(), "USER_ADDRESS", concurrentClaims.expiresAt())
+                    );
+                    return true;
+                } catch (BusinessException ex) {
+                    assertEquals(UserErrorCode.USR_ADDRESS_VERIFICATION_TAMPERED, ex.getErrorCode());
+                    return false;
+                }
+            });
+        }
+        gate.countDown();
+        int pctWins = 0;
+        for (Future<Boolean> f : executor.invokeAll(racers)) {
+            if (f.get()) pctWins++;
+        }
+        executor.shutdown();
+        assertEquals(1, pctWins);
+
+        jdbcTemplate.update(
+                "DELETE FROM user_svc.consumed_address_tokens WHERE jti IN (?, ?)",
+                claims.jti(), concurrentClaims.jti()
         );
     }
 }

@@ -118,7 +118,12 @@ public record StoreRegistrationRequest(
         @JsonProperty("verification_token")
         @JsonAlias({"verificationToken", "verification_token"})
         @Size(max = 2048, message = "Verification token must not exceed 2048 characters")
-        String verificationToken
+        String verificationToken,
+
+        @JsonProperty("pin_confirmation_token")
+        @JsonAlias({"pinConfirmationToken", "pin_confirmation_token"})
+        @Size(max = 2048, message = "Pin confirmation token must not exceed 2048 characters")
+        String pinConfirmationToken
 ) {
     @com.fasterxml.jackson.annotation.JsonCreator
     public StoreRegistrationRequest {
@@ -136,7 +141,7 @@ public record StoreRegistrationRequest(
             String description) {
         this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
                 null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     public StoreRegistrationRequest(
@@ -157,7 +162,7 @@ public record StoreRegistrationRequest(
             String taxDocumentUrl) {
         this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
                 bankName, bankAccountNumber, bankAccountHolder, cccdFrontUrl, cccdBackUrl, taxDocumentUrl,
-                null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     public StoreRegistrationRequest(
@@ -187,7 +192,38 @@ public record StoreRegistrationRequest(
         this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
                 bankName, bankAccountNumber, bankAccountHolder, cccdFrontUrl, cccdBackUrl, taxDocumentUrl,
                 provinceCode, wardCode, pickupAddressDetail, providerPlaceId, pickupLatitude, pickupLongitude,
-                verificationStatus, verified, null);
+                verificationStatus, verified, null, null);
+    }
+
+    public StoreRegistrationRequest(
+            String storeName,
+            String phone,
+            String email,
+            String businessType,
+            String identificationNumber,
+            String pickupAddress,
+            String city,
+            String ward,
+            String description,
+            String bankName,
+            String bankAccountNumber,
+            String bankAccountHolder,
+            String cccdFrontUrl,
+            String cccdBackUrl,
+            String taxDocumentUrl,
+            String provinceCode,
+            String wardCode,
+            String pickupAddressDetail,
+            String providerPlaceId,
+            java.math.BigDecimal pickupLatitude,
+            java.math.BigDecimal pickupLongitude,
+            String verificationStatus,
+            Boolean verified,
+            String verificationToken) {
+        this(storeName, phone, email, businessType, identificationNumber, pickupAddress, city, ward, description,
+                bankName, bankAccountNumber, bankAccountHolder, cccdFrontUrl, cccdBackUrl, taxDocumentUrl,
+                provinceCode, wardCode, pickupAddressDetail, providerPlaceId, pickupLatitude, pickupLongitude,
+                verificationStatus, verified, verificationToken, null);
     }
 }
 

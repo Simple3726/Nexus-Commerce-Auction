@@ -80,10 +80,11 @@ nexus:
   address:
     verification:
       # Rollout mode: SHADOW (default while API key / polygons are pending) or ENFORCE (fail-closed)
-      mode: ${ADDRESS_VERIFICATION_MODE:SHADOW}
+      mode: ${USER_ADDRESS_VERIFICATION_MODE:${ADDRESS_VERIFICATION_MODE:SHADOW}}
       provider: ${ADDRESS_VERIFICATION_PROVIDER:GOOGLE_PLACES}
       google-places-api-key: ${GOOGLE_PLACES_API_KEY:}
       google-places-base-url: ${GOOGLE_PLACES_BASE_URL:https://places.googleapis.com/v1}
+      google-geocoding-base-url: ${GOOGLE_GEOCODING_BASE_URL:https://maps.googleapis.com/maps/api/geocode/json}
       vietmap-api-key: ${VIETMAP_API_KEY:}
       vietmap-base-url: ${VIETMAP_BASE_URL:https://maps.vietmap.vn}
       vietmap-display-type: ${VIETMAP_DISPLAY_TYPE:1}
@@ -102,6 +103,8 @@ nexus:
       hmac-key-id: ${NEXUS_ADDRESS_VERIFICATION_HMAC_KEY_ID:v1}
       hmac-previous-key-id: ${NEXUS_ADDRESS_VERIFICATION_HMAC_PREVIOUS_KEY_ID:}
       evidence-ttl-seconds: ${ADDRESS_VERIFICATION_EVIDENCE_TTL_SECONDS:1800}
+      pin-confirmation-ttl-seconds: ${ADDRESS_PIN_CONFIRMATION_TTL_SECONDS:900}
+      allow-range-interpolated: ${ADDRESS_ALLOW_RANGE_INTERPOLATED:false}
       allowed-clock-skew-seconds: ${ADDRESS_VERIFICATION_ALLOWED_CLOCK_SKEW_SECONDS:30}
       max-local-rate-limit-entries: ${ADDRESS_RATE_LIMIT_MAX_LOCAL_ENTRIES:4096}
       require-verification-token: ${ADDRESS_VERIFICATION_REQUIRE_TOKEN:false}

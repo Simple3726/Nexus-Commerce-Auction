@@ -306,10 +306,21 @@ class H1WalletV16AndAddressV17ToV19CompatibilityIntegrationTest {
                     verifiedAddrId, userId
             );
 
-            // Verify G1 application invariant: PIN_CONFIRMED is not in G1 enum and cannot certify VERIFIED
-            for (AddressVerificationStatus status : AddressVerificationStatus.values()) {
-                assertNotEquals("PIN_CONFIRMED", status.name());
-            }
+            // Verify G2 domain invariant: PIN_CONFIRMED exists distinctly from VERIFIED and isVerified() strictly requires VERIFIED
+            assertEquals(AddressVerificationStatus.PIN_CONFIRMED, AddressVerificationStatus.valueOf("PIN_CONFIRMED"));
+            VerificationResult pinOnlyResult = new VerificationResult(
+                    AddressVerificationStatus.PIN_CONFIRMED, "vn-2level-2026.09",
+                    "VN-79", "Thành phố Hồ Chí Minh", "VN-79-26743", "Phường Bến Thành",
+                    null, null, com.nexus.user.domain.model.address.GhnMappingStatus.UNMAPPED,
+                    com.nexus.user.domain.model.address.AddressPrecision.STREET,
+                    com.nexus.user.domain.model.address.SpatialVerificationState.NOT_AVAILABLE,
+                    "GOOGLE_PLACES", null, "pin_confirmed:anchor_dist=10m",
+                    null, null, new BigDecimal("10.7720000"), new BigDecimal("106.6970000"),
+                    Instant.now(), null, null
+            );
+            assertFalse(pinOnlyResult.isVerified());
+            assertTrue(pinOnlyResult.isPinConfirmed());
+            assertTrue(pinOnlyResult.isAcceptedForWrite());
             DatabaseAdministrativeDivisionCatalog dbCatalog = new DatabaseAdministrativeDivisionCatalog(
                     jdbc, new ObjectMapper(), new VersionedAdministrativeDivisionCatalog(), false
             );
@@ -330,7 +341,8 @@ class H1WalletV16AndAddressV17ToV19CompatibilityIntegrationTest {
             AddressTokenReplayGuard replayGuard = new AddressTokenReplayGuard(props, jdbc);
             assertTrue(replayGuard.isDurableLedgerReady());
 
-            // Verify client sending PIN_CONFIRMED cannot become VERIFIED in SHADOW or ENFORCE
+            // Verify client spoofing PIN_CONFIRMED without valid server PCT fails TAMPERED in SHADOW & ENFORCE,
+            // and unverified manual addresses remain UNVERIFIED in SHADOW mode.
             AddressVerificationServiceImpl verifShadow = new AddressVerificationServiceImpl(
                     props,
                     new FakeDeterministicAddressSuggestionProvider(),
@@ -340,14 +352,22 @@ class H1WalletV16AndAddressV17ToV19CompatibilityIntegrationTest {
                     null,
                     replayGuard
             );
-            VerificationResult shadowPinAttempt = verifShadow.enforceOrAudit(new AddressVerificationCommand(
+            assertThrows(BusinessException.class, () ->
+                    verifShadow.enforceOrAudit(new AddressVerificationCommand(
+                            "USER_ADDRESS", null, userId, "CREATE",
+                            "VN-79", "Thành phố Hồ Chí Minh", "VN-79-26743", "Phường Bến Thành",
+                            "123 Lê Lợi", null, null, null, null,
+                            "PIN_CONFIRMED", false, null, "Vietnam"
+                    ))
+            );
+            VerificationResult shadowUnverified = verifShadow.enforceOrAudit(new AddressVerificationCommand(
                     "USER_ADDRESS", null, userId, "CREATE",
-                    "VN-79", "Thành phố Hồ Chí Minh", "VN-79-26734", "Phường Bến Thành",
-                    "123 Lê Lợi", null, null, null, null,
-                    "PIN_CONFIRMED", false, null, "Vietnam"
+                    "VN-79", "Thành phố Hồ Chí Minh", "VN-79-26743", "Phường Bến Thành",
+                    "123 Đường Chưa Rõ", null, null, null, null,
+                    null, false, null, "Vietnam"
             ));
-            assertFalse(shadowPinAttempt.isVerified());
-            assertEquals(AddressVerificationStatus.UNVERIFIED, shadowPinAttempt.status());
+            assertFalse(shadowUnverified.isVerified());
+            assertEquals(AddressVerificationStatus.UNVERIFIED, shadowUnverified.status());
 
             AddressVerificationProperties enforceProps = new AddressVerificationProperties();
             enforceProps.setMode(AddressVerificationMode.ENFORCE);
@@ -363,7 +383,7 @@ class H1WalletV16AndAddressV17ToV19CompatibilityIntegrationTest {
             assertThrows(BusinessException.class, () ->
                     verifEnforce.enforceOrAudit(new AddressVerificationCommand(
                             "USER_ADDRESS", null, userId, "CREATE",
-                            "VN-79", "Thành phố Hồ Chí Minh", "VN-79-26734", "Phường Bến Thành",
+                            "VN-79", "Thành phố Hồ Chí Minh", "VN-79-26743", "Phường Bến Thành",
                             "123 Lê Lợi", null, null, null, null,
                             "PIN_CONFIRMED", false, null, "Vietnam"
                     ))
