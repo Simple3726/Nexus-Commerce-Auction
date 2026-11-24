@@ -74,6 +74,9 @@ vnpay:
   curr-code: "VND"
 
 nexus:
+  address:
+    verification:
+      mode: ${COMMERCE_ADDRESS_VERIFICATION_MODE:${ADDRESS_VERIFICATION_MODE:SHADOW}}
   real-estate:
     appointment:
       min-lead-time-minutes: ${RE_APPOINTMENT_MIN_LEAD_TIME_MINUTES:120}
@@ -82,7 +85,7 @@ nexus:
     connect-timeout-ms: ${CATALOG_CONNECT_TIMEOUT_MS:3000}
     read-timeout-ms: ${CATALOG_READ_TIMEOUT_MS:5000}
   internal:
-    token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
+    token: ${INTERNAL_API_TOKEN:${NEXUS_INTERNAL_TOKEN:nexus-internal-secret-token}}
   services:
     user:
       url: ${USER_SERVICE_URL:http://localhost:8081}

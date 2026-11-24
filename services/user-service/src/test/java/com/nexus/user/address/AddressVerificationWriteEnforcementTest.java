@@ -141,7 +141,7 @@ class AddressVerificationWriteEnforcementTest {
                 null, "Vietnam", null, null, null, null, null, false
         );
         BusinessException ex = assertThrows(BusinessException.class, () -> userAddressService.createAddress(userId, unverifiedReq));
-        assertEquals(UserErrorCode.USR_ADDRESS_SUGGESTION_REQUIRED, ex.getErrorCode());
+        assertEquals(UserErrorCode.USR_ADDRESS_PLACE_NOT_FOUND, ex.getErrorCode());
     }
 
     @Test
@@ -189,7 +189,7 @@ class AddressVerificationWriteEnforcementTest {
                 null, "Vietnam", null, null, null, null, null, false
         );
         BusinessException ex = assertThrows(BusinessException.class, () -> userAddressService.updateAddress(userId, addrId, streetChangeReq));
-        assertEquals(UserErrorCode.USR_ADDRESS_SUGGESTION_REQUIRED, ex.getErrorCode());
+        assertEquals(UserErrorCode.USR_ADDRESS_PLACE_NOT_FOUND, ex.getErrorCode());
     }
 
     @Test
@@ -225,7 +225,7 @@ class AddressVerificationWriteEnforcementTest {
                 "079201009988", "Dia chi ma khong co that", "Thành phố Hồ Chí Minh", "Phường Bến Thành", "Bio"
         );
         BusinessException ex = assertThrows(BusinessException.class, () -> storeRegistrationService.submitRegistration(userId, invalidStoreReq));
-        assertEquals(UserErrorCode.USR_ADDRESS_SUGGESTION_REQUIRED, ex.getErrorCode());
+        assertEquals(UserErrorCode.USR_ADDRESS_PLACE_NOT_FOUND, ex.getErrorCode());
 
         // Verified pickup succeeds and admin approval propagates VERIFIED warehouse UserAddress
         StoreRegistrationRequest validStoreReq = new StoreRegistrationRequest(
@@ -309,7 +309,7 @@ class AddressVerificationWriteEnforcementTest {
         BusinessException approveEx = assertThrows(BusinessException.class, () ->
                 adminSellerRegistrationService.reviewRegistration(adminId, regId,
                         new AdminReviewSellerRegistrationRequest("APPROVED", null, "ok")));
-        assertEquals(UserErrorCode.USR_ADDRESS_SUGGESTION_REQUIRED, approveEx.getErrorCode());
+        assertEquals(UserErrorCode.USR_ADDRESS_PLACE_NOT_FOUND, approveEx.getErrorCode());
 
         // Verified seller registration approved cleanly -> StoreJpaEntity receives VERIFIED metadata
         SubmitSellerRegistrationRequest verifiedSellerReq = new SubmitSellerRegistrationRequest(

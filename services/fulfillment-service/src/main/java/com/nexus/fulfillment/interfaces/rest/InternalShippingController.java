@@ -8,8 +8,11 @@ import com.nexus.fulfillment.application.dto.ShippingDtos.QuoteRequest;
 import com.nexus.fulfillment.application.dto.ShippingDtos.ShipmentView;
 import com.nexus.fulfillment.application.service.ShipmentService;
 import com.nexus.fulfillment.application.service.ShippingQuoteService;
-import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
+import com.nexus.fulfillment.infrastructure.config.FulfillmentInternalAuth;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,12 +26,26 @@ public class InternalShippingController {
     private final ShippingQuoteService quoteService;
     private final ShipmentService shipmentService;
     private final String internalToken;
+    private final Environment environment;
 
     public InternalShippingController(ShippingQuoteService quoteService, ShipmentService shipmentService,
                                       @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken) {
+        this(quoteService, shipmentService, internalToken, null);
+    }
+
+    @Autowired
+    public InternalShippingController(ShippingQuoteService quoteService, ShipmentService shipmentService,
+                                      @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
+                                      @Autowired(required = false) Environment environment) {
         this.quoteService = quoteService;
         this.shipmentService = shipmentService;
         this.internalToken = internalToken;
+        this.environment = environment;
+    }
+
+    @PostConstruct
+    void validateConfig() {
+        FulfillmentInternalAuth.validateProdConfiguration(environment, internalToken);
     }
 
     @PostMapping("/shipping/quotes")
@@ -75,8 +92,6 @@ public class InternalShippingController {
     }
 
     private void auth(String token) {
-        if (token == null || !token.equals(internalToken)) {
-            throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
-        }
+        FulfillmentInternalAuth.requireValidToken(token, internalToken);
     }
 }

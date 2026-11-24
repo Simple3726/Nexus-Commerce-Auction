@@ -3,6 +3,7 @@ package com.nexus.user.application.dto;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.nexus.user.domain.model.address.GeoBoundingBox;
 import lombok.Builder;
 
 import java.math.BigDecimal;
@@ -28,7 +29,15 @@ public record GeocodeLocationResponse(
         @JsonProperty("has_street_number") Boolean hasStreetNumber,
         @JsonProperty("premise_type") String premiseType,
         @JsonProperty("verification_token") String verificationToken,
-        @JsonProperty("evidence_expires_at") Instant evidenceExpiresAt
+        @JsonProperty("evidence_expires_at") Instant evidenceExpiresAt,
+        @JsonProperty("verification_outcome") String verificationOutcome,
+        @JsonProperty("pin_confirmation_token") String pinConfirmationToken,
+        @JsonProperty("suggested_latitude") BigDecimal suggestedLatitude,
+        @JsonProperty("suggested_longitude") BigDecimal suggestedLongitude,
+        @JsonProperty("max_pin_drift_meters") Integer maxPinDriftMeters,
+        GeoBoundingBox viewport,
+        @JsonProperty("reason_code") String reasonCode,
+        String message
 ) {
     @JsonProperty("provinceCode")
     public String getProvinceCodeCamel() {
@@ -39,6 +48,7 @@ public record GeocodeLocationResponse(
     public String getWardCodeCamel() {
         return wardCode;
     }
+
     @JsonProperty("placeId")
     public String getPlaceIdCamel() {
         return placeId;
@@ -73,5 +83,34 @@ public record GeocodeLocationResponse(
     public Instant getEvidenceExpiresAtCamel() {
         return evidenceExpiresAt;
     }
-}
 
+    @JsonProperty("verificationOutcome")
+    public String getVerificationOutcomeCamel() {
+        return verificationOutcome;
+    }
+
+    @JsonProperty("pinConfirmationToken")
+    public String getPinConfirmationTokenCamel() {
+        return pinConfirmationToken;
+    }
+
+    @JsonProperty("suggestedLatitude")
+    public BigDecimal getSuggestedLatitudeCamel() {
+        return suggestedLatitude;
+    }
+
+    @JsonProperty("suggestedLongitude")
+    public BigDecimal getSuggestedLongitudeCamel() {
+        return suggestedLongitude;
+    }
+
+    @JsonProperty("maxPinDriftMeters")
+    public Integer getMaxPinDriftMetersCamel() {
+        return maxPinDriftMeters;
+    }
+
+    @JsonProperty("reasonCode")
+    public String getReasonCodeCamel() {
+        return reasonCode;
+    }
+}

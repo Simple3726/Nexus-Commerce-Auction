@@ -2,6 +2,7 @@ package com.nexus.user.domain.model.address;
 
 public enum AddressFailureReason {
     SUGGESTION_REQUIRED,
+    PIN_CONFIRMATION_REQUIRED,
     NOT_FOUND,
     LOW_PRECISION,
     OUT_OF_WARD,

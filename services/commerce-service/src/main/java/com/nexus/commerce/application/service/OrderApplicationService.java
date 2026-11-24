@@ -211,13 +211,16 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.SHIPPING_FEE_NOT_CONFIRMED, "Shipping fee has not been confirmed");
         }
 
-        String shippingAddress = (request.shippingAddress() != null && !request.shippingAddress().isBlank())
-                ? request.shippingAddress()
-                : checkoutSnapshot.getShippingAddress();
+        String shippingAddress = checkoutSnapshot.getShippingAddress();
 
         if (shippingAddress == null || shippingAddress.isBlank()) {
             log.warn("Checkout {} missing shipping address snapshot", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address has not been confirmed");
+        }
+        if (request.shippingAddress() != null && !request.shippingAddress().isBlank()
+                && !request.shippingAddress().trim().equals(shippingAddress.trim())) {
+            log.warn("Ignoring client-supplied shippingAddress override on placeOrder for checkout {}",
+                    checkoutSnapshot.getCheckoutId());
         }
 
         // 7. Synchronous Inventory Reservation with Fulfillment (OUTSIDE DB Lock)
@@ -346,7 +349,6 @@ public class OrderApplicationService {
                         .build();
                 orderStatusHistoryRepository.save(history);
 
-                checkout.setShippingAddress(shippingAddress);
                 checkout.setInventoryReservationRef(reservation.reservationId().toString());
                 checkout.markCompleted();
                 checkoutRepositoryPort.save(checkout);

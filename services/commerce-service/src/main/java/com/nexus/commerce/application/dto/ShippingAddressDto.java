@@ -1,33 +1,37 @@
 package com.nexus.commerce.application.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Builder;
 
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record ShippingAddressDto(
-        @NotBlank(message = "Recipient full name is required")
         String fullName,
-
-        @NotBlank(message = "Recipient phone is required")
         String phone,
-
-        @NotBlank(message = "Street address is required")
         String street,
-
         String ward,
-
         // Optional: omitted in Vietnam 2-level administrative system (province + ward)
         String district,
-
-        @NotBlank(message = "City or Province is required")
         String city,
-
-        String country
+        String country,
+        String verificationStatus
 ) {
     public ShippingAddressDto {
         if (country == null || country.isBlank()) {
             country = "Vietnam";
         }
+    }
+
+    public ShippingAddressDto(
+            String fullName,
+            String phone,
+            String street,
+            String ward,
+            String district,
+            String city,
+            String country
+    ) {
+        this(fullName, phone, street, ward, district, city, country, null);
     }
 
     public String toFullAddressString() {

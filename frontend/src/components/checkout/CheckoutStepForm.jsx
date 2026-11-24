@@ -13,7 +13,7 @@ import { VoucherDropdownSelector } from '../cart/VoucherDropdownSelector';
 import { getAuthUser } from '../../utils/auth';
 import { getAccessToken, getRefreshToken } from '../../api/client';
 import { calculateParcelMetrics } from '../../api/shipping';
-import { buildShippingAddressDto, parseDistrictAndCity } from '../../api/commerce';
+import { buildShippingAddressDto, extractValidShippingAddressId, parseDistrictAndCity } from '../../api/commerce';
 import { formatVND } from '../../utils/currency';
 import { calculateVoucherDiscount, calculateShippingDiscount, isShippingVoucher } from '../../utils/vouchers';
 import { resolveSellerInfo } from '../../utils/seller';
@@ -109,6 +109,7 @@ export const CheckoutStepForm = ({
 
   // Form input states for address (matching backend ShippingAddressDto)
   const [addressForm, setAddressForm] = useState({
+    id: selectedAddress?.id || initialDefaultAddr?.id || null,
     fullName: defaultFullName,
     phone: defaultPhone,
     street: defaultStreet,
@@ -166,6 +167,7 @@ export const CheckoutStepForm = ({
     const parsed = parseDistrictAndCity(addr.city || addr.province, addr.district);
     setSelectedAddress(addr);
     const nextAddress = {
+      id: addr.id || null,
       fullName: addr.fullName || addr.recipientName || user?.name || user?.fullName || '',
       phone: addr.phone || addr.phoneNumber || user?.phone || user?.phoneNumber || '',
       street: addr.street || addr.addressLine || '',
@@ -656,12 +658,15 @@ export const CheckoutStepForm = ({
       return;
     }
     const shippingAddressDto = buildShippingAddressDto(addressForm);
+    const shippingAddressId = extractValidShippingAddressId(selectedAddress?.id, addressForm);
     const combinedCouponCode = [appliedShippingVoucher?.code, appliedOrderVoucher?.code].filter(Boolean).join(',') || null;
 
     onSubmitCheckout({
+      shippingAddressId,
       shippingDetails: {
         ...addressForm,
         ...shippingAddressDto,
+        ...(shippingAddressId ? { shippingAddressId } : {}),
         deliveryMethod: activeDelivery,
       },
       shippingAddressDto,

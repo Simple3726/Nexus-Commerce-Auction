@@ -25,7 +25,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> business(BusinessException ex) {
         var ec = ex.getErrorCode();
         return ResponseEntity.status(ec.status())
-                .body(ApiResponse.fail(ec.code(), ex.getMessage(), null, MDC.get(TraceIdFilter.MDC_KEY)));
+                .body(ApiResponse.fail(ec.code(), ex.getMessage(), ex.getDetails(), MDC.get(TraceIdFilter.MDC_KEY)));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

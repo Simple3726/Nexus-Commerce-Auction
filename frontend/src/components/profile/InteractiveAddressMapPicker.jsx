@@ -5,12 +5,71 @@ import {
   getPlaceDetail,
   reverseGeocode,
 } from '../../api/user';
+import { getBrowserGoogleMapsApiKey } from '../address/googleMapsConfig';
 
 const DEFAULT_CENTER = { lat: 10.7769, lng: 106.7009 }; // Phường Bến Thành, TP. Hồ Chí Minh
 const DEFAULT_ZOOM = 15;
 const MIN_ZOOM = 5;
 const MAX_ZOOM = 19;
 const TILE_SIZE = 256;
+
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  if (!Number.isFinite(lat1) || !Number.isFinite(lng1) || !Number.isFinite(lat2) || !Number.isFinite(lng2)) {
+    return 0;
+  }
+  const R = 6371000;
+  const p1 = (lat1 * Math.PI) / 180;
+  const p2 = (lat2 * Math.PI) / 180;
+  const dp = ((lat2 - lat1) * Math.PI) / 180;
+  const dl = ((lng2 - lng1) * Math.PI) / 180;
+  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+let googleMapsPromise = null;
+function loadGoogleMapsJsApi(apiKey) {
+  if (!apiKey || typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (typeof window.google?.maps?.Map === 'function') {
+    return Promise.resolve(window.google.maps);
+  }
+  if (!googleMapsPromise) {
+    googleMapsPromise = new Promise((resolve) => {
+      const existing = document.querySelector('script[data-nexus-gmaps="1"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(window.google?.maps || null), { once: true });
+        existing.addEventListener('error', () => {
+          googleMapsPromise = null;
+          resolve(null);
+        }, { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&language=vi`;
+      script.async = true;
+      script.defer = true;
+      script.dataset.nexusGmaps = '1';
+      script.onload = () => resolve(window.google?.maps || null);
+      script.onerror = () => {
+        googleMapsPromise = null;
+        resolve(null);
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return googleMapsPromise;
+}
+
+function normalizeLocationProvenance(raw) {
+  const value = String(raw || '').trim().toUpperCase();
+  return value || 'NONE';
+}
+
+function isGoogleDerivedProvenance(provenance) {
+  const norm = normalizeLocationProvenance(provenance);
+  return norm === 'GOOGLE_PLACES' || norm === 'GOOGLE_GEOCODING' || norm === 'GOOGLE';
+}
 
 // Web Mercator projection helpers (EPSG:4326 <-> World Pixels at zoom)
 function lngToWorldX(lng, zoom) {
@@ -41,16 +100,16 @@ function worldYToLat(worldY, zoom) {
 }
 
 function buildTileUrls(mapLayer, zoom, tileX, tileY) {
-  const sub = Math.abs(tileX + tileY) % 4;
+  const sub = ['a', 'b', 'c'][Math.abs(tileX + tileY) % 3];
   if (mapLayer === 'satellite') {
     return {
-      url: `https://mt${sub}.google.com/vt/lyrs=y&hl=vi&x=${tileX}&y=${tileY}&z=${zoom}`,
-      fallbackUrl: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${tileY}/${tileX}`,
+      url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${tileY}/${tileX}`,
+      fallbackUrl: `https://${sub}.tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`,
     };
   }
   return {
-    url: `https://mt${sub}.google.com/vt/lyrs=m&hl=vi&x=${tileX}&y=${tileY}&z=${zoom}`,
-    fallbackUrl: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${tileY}/${tileX}`,
+    url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${tileY}/${tileX}`,
+    fallbackUrl: `https://${sub}.tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`,
   };
 }
 
@@ -58,7 +117,14 @@ const InteractiveAddressMapPickerComponent = ({
   latitude,
   longitude,
   onLocationSelect,
+  pinChallengeMode = false,
+  locationProvenance = 'NONE',
+  anchorCenter = null,
+  maxDriftMeters = null,
+  onPinDrag = null,
+  onGoogleMapStateChange = null,
 }) => {
+  const googleMapsApiKey = getBrowserGoogleMapsApiKey();
   const hasInitialCoords =
     latitude !== null &&
     latitude !== undefined &&
@@ -98,6 +164,56 @@ const InteractiveAddressMapPickerComponent = ({
   const mapContainerRef = useRef(null);
   const worldLayerRef = useRef(null);
   const markerElRef = useRef(null);
+  const googleLayerRef = useRef(null);
+  const googleMapInstanceRef = useRef(null);
+  const googleMarkerRef = useRef(null);
+  const [googleMapReady, setGoogleMapReady] = useState(false);
+  const [googleMapLoadFailed, setGoogleMapLoadFailed] = useState(false);
+
+  const [prevPropProvenance, setPrevPropProvenance] = useState(locationProvenance);
+  const [internalProvenance, setInternalProvenance] = useState(() =>
+    normalizeLocationProvenance(locationProvenance)
+  );
+  if (locationProvenance !== prevPropProvenance) {
+    setPrevPropProvenance(locationProvenance);
+    setInternalProvenance(normalizeLocationProvenance(locationProvenance));
+  }
+
+  const effectiveProvenance = normalizeLocationProvenance(internalProvenance);
+  const isGoogleDerived = Boolean(pinChallengeMode) || isGoogleDerivedProvenance(effectiveProvenance);
+  const googleMapUnavailable = isGoogleDerived && (!googleMapsApiKey || googleMapLoadFailed);
+
+  const anchorLat = anchorCenter?.lat ?? null;
+  const anchorLng = anchorCenter?.lng ?? null;
+
+  const coordSyncKey = hasInitialCoords
+    ? `${Number(latitude).toFixed(7)},${Number(longitude).toFixed(7)}`
+    : '';
+  const [prevPinMode, setPrevPinMode] = useState(pinChallengeMode);
+  const [prevChallengeCoordKey, setPrevChallengeCoordKey] = useState(
+    pinChallengeMode ? coordSyncKey : ''
+  );
+  if (pinChallengeMode !== prevPinMode || (pinChallengeMode && coordSyncKey && coordSyncKey !== prevChallengeCoordKey)) {
+    if (pinChallengeMode !== prevPinMode) {
+      setPrevPinMode(pinChallengeMode);
+    }
+    if (pinChallengeMode && coordSyncKey) {
+      setPrevChallengeCoordKey(coordSyncKey);
+      const nextPos = { lat: Number(latitude), lng: Number(longitude) };
+      setMarkerPos(nextPos);
+      setMapCenter(nextPos);
+      setZoom(17);
+    }
+  }
+
+  const currentDriftMeters = useMemo(() => {
+    if (!pinChallengeMode || anchorLat == null || anchorLng == null) return null;
+    return Math.round(
+      haversineMeters(anchorLat, anchorLng, markerPos.lat, markerPos.lng)
+    );
+  }, [pinChallengeMode, anchorLat, anchorLng, markerPos.lat, markerPos.lng]);
+
+  const performReverseGeocodeRef = useRef(null);
   const coordPreviewRef = useRef(null);
   const debounceTimerRef = useRef(null);
   const searchAbortRef = useRef(null);
@@ -206,6 +322,32 @@ const InteractiveAddressMapPickerComponent = ({
         setMapCenter({ lat: cleanLat, lng: cleanLng });
       }
 
+      if (pinChallengeMode) {
+        if (!googleMapsApiKey || googleMapLoadFailed) {
+          return;
+        }
+        const distMeters =
+          anchorLat != null && anchorLng != null
+            ? Math.round(haversineMeters(anchorLat, anchorLng, cleanLat, cleanLng))
+            : 0;
+        setStatusNote(`Đã cập nhật ghim tại (${cleanLat.toFixed(5)}, ${cleanLng.toFixed(5)}) — cách điểm gợi ý ${distMeters}m`);
+        if (onPinDrag) {
+          onPinDrag({ latitude: cleanLat, longitude: cleanLng, distanceMeters: distMeters });
+        }
+        if (onLocationSelect) {
+          onLocationSelect({
+            latitude: cleanLat,
+            longitude: cleanLng,
+            source: 'pin_challenge',
+          });
+        }
+        return;
+      }
+
+      if (sourceLabel !== 'GPS hiện tại') {
+        setInternalProvenance('USER_PIN');
+      }
+
       const cacheKey = `${cleanLat.toFixed(4)},${cleanLng.toFixed(4)}`;
       if (reverseCacheRef.current.has(cacheKey)) {
         const cached = reverseCacheRef.current.get(cacheKey);
@@ -257,7 +399,7 @@ const InteractiveAddressMapPickerComponent = ({
           suggestedLabel: res?.suggestedLabel || res?.placeName || '',
           source: 'reverse',
           providerPlaceId: res?.placeId || res?.place_id || null,
-          mapProvider: res?.provider || 'GOONG',
+          mapProvider: res?.provider || 'APPROXIMATE',
         };
 
         reverseCacheRef.current.set(cacheKey, { formatted, payload });
@@ -274,14 +416,95 @@ const InteractiveAddressMapPickerComponent = ({
             longitude: cleanLng,
           });
         }
+        return;
       } finally {
         if (reverseAbortRef.current === abortController) {
           setIsReversing(false);
         }
       }
     },
-    [onLocationSelect]
+    [onLocationSelect, pinChallengeMode, anchorLat, anchorLng, onPinDrag, googleMapsApiKey, googleMapLoadFailed]
   );
+
+  useEffect(() => {
+    performReverseGeocodeRef.current = performReverseGeocode;
+  }, [performReverseGeocode]);
+
+  useEffect(() => {
+    if (typeof onGoogleMapStateChange === 'function') {
+      onGoogleMapStateChange({
+        required: isGoogleDerived,
+        ready: Boolean(googleMapsApiKey && googleMapReady && !googleMapLoadFailed),
+        unavailable: googleMapUnavailable,
+        provenance: effectiveProvenance,
+      });
+    }
+  }, [
+    onGoogleMapStateChange,
+    isGoogleDerived,
+    googleMapsApiKey,
+    googleMapReady,
+    googleMapLoadFailed,
+    googleMapUnavailable,
+    effectiveProvenance,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    if (!googleMapsApiKey || !googleLayerRef.current) {
+      return undefined;
+    }
+    loadGoogleMapsJsApi(googleMapsApiKey).then((gmaps) => {
+      if (!active || !googleLayerRef.current) return;
+      if (!gmaps || typeof gmaps.Map !== 'function') {
+        setGoogleMapLoadFailed(true);
+        setGoogleMapReady(false);
+        return;
+      }
+      setGoogleMapLoadFailed(false);
+      if (!googleMapInstanceRef.current) {
+        const map = new gmaps.Map(googleLayerRef.current, {
+          center: markerPos,
+          zoom: pinChallengeMode ? 17 : zoom,
+          mapTypeId: mapLayer === 'satellite' ? 'hybrid' : 'roadmap',
+          disableDefaultUI: false,
+          gestureHandling: 'greedy',
+        });
+        const marker = new gmaps.Marker({
+          position: markerPos,
+          map,
+          draggable: true,
+        });
+        marker.addListener('dragend', () => {
+          const pos = marker.getPosition();
+          if (pos && performReverseGeocodeRef.current) {
+            performReverseGeocodeRef.current(pos.lat(), pos.lng(), 'kéo thả ghim Google Maps', { recenter: false });
+          }
+        });
+        map.addListener('click', (ev) => {
+          if (ev?.latLng && performReverseGeocodeRef.current) {
+            marker.setPosition(ev.latLng);
+            performReverseGeocodeRef.current(ev.latLng.lat(), ev.latLng.lng(), 'chọn trên Google Maps', { recenter: false });
+          }
+        });
+        googleMapInstanceRef.current = map;
+        googleMarkerRef.current = marker;
+      }
+      setGoogleMapReady(true);
+    });
+    return () => {
+      active = false;
+    };
+    // Initialize Google Maps JS instance once when API key is provided
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [googleMapsApiKey]);
+
+  useEffect(() => {
+    if (googleMapReady && googleMapInstanceRef.current && googleMarkerRef.current) {
+      googleMarkerRef.current.setPosition(markerPos);
+      googleMapInstanceRef.current.panTo(markerPos);
+    }
+  }, [googleMapReady, markerPos]);
 
   // Autocomplete input handler with 250ms debounce & AbortController
   const handleSearchChange = (e) => {
@@ -406,12 +629,20 @@ const InteractiveAddressMapPickerComponent = ({
         suggestion.description ||
         '';
 
+      const selectedProvenance = normalizeLocationProvenance(
+        detail?.provider || suggestion?.provider || 'NONE'
+      );
+      setInternalProvenance(selectedProvenance);
       setSearchQuery(formatted);
       setMarkerPos({ lat: nextLat, lng: nextLng });
       setMapCenter({ lat: nextLat, lng: nextLng });
       setZoom(17);
       setResolvedAddressText(formatted);
-      setStatusNote('Đã chọn địa điểm từ gợi ý bản đồ');
+      setStatusNote(
+        isGoogleDerivedProvenance(selectedProvenance) && (!googleMapsApiKey || googleMapLoadFailed)
+          ? 'Đã nhận gợi ý từ Google nhưng thiếu Google Maps JavaScript API key để hiển thị bản đồ.'
+          : 'Đã chọn địa điểm từ gợi ý bản đồ'
+      );
 
       if (onLocationSelect) {
         onLocationSelect({
@@ -430,7 +661,7 @@ const InteractiveAddressMapPickerComponent = ({
             suggestion.placeId ||
             suggestion.place_id ||
             null,
-          mapProvider: detail?.provider || suggestion.provider || 'GOONG',
+          mapProvider: detail?.provider || suggestion.provider || 'NONE',
         });
       }
     } finally {
@@ -488,6 +719,10 @@ const InteractiveAddressMapPickerComponent = ({
 
   // Browser Geolocation API ("Use Current Location")
   const handleUseCurrentLocation = () => {
+    if (pinChallengeMode && googleMapUnavailable) {
+      setStatusNote('Không thể định vị trên bản đồ khi chưa cấu hình Google Maps JavaScript API.');
+      return;
+    }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setStatusNote('Trình duyệt không hỗ trợ định vị GPS.');
       return;
@@ -499,6 +734,9 @@ const InteractiveAddressMapPickerComponent = ({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocatingGps(false);
+        if (!pinChallengeMode) {
+          setInternalProvenance('USER_GPS');
+        }
         const lat = Number(pos.coords.latitude.toFixed(7));
         const lng = Number(pos.coords.longitude.toFixed(7));
         setZoom(17);
@@ -771,11 +1009,10 @@ const InteractiveAddressMapPickerComponent = ({
             <button
               type="button"
               onClick={() => setMapLayer('street')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
-                mapLayer === 'street'
-                  ? 'bg-neutral-600 text-white shadow-2xs'
-                  : 'text-secondary hover:text-on-surface hover:bg-surface-container-low'
-              }`}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${mapLayer === 'street'
+                ? 'bg-neutral-600 text-white shadow-2xs'
+                : 'text-secondary hover:text-on-surface hover:bg-surface-container-low'
+                }`}
               title="Bản đồ đường phố chi tiết tiếng Việt"
             >
               <span className="material-symbols-outlined text-[13px]">map</span>
@@ -784,11 +1021,10 @@ const InteractiveAddressMapPickerComponent = ({
             <button
               type="button"
               onClick={() => setMapLayer('satellite')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
-                mapLayer === 'satellite'
-                  ? 'bg-neutral-600 text-white shadow-2xs'
-                  : 'text-secondary hover:text-on-surface hover:bg-surface-container-low'
-              }`}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${mapLayer === 'satellite'
+                ? 'bg-neutral-600 text-white shadow-2xs'
+                : 'text-secondary hover:text-on-surface hover:bg-surface-container-low'
+                }`}
               title="Ảnh vệ tinh thực tế kèm tên đường tiếng Việt"
             >
               <span className="material-symbols-outlined text-[13px]">satellite_alt</span>
@@ -798,6 +1034,7 @@ const InteractiveAddressMapPickerComponent = ({
 
           <button
             type="button"
+            disabled={googleMapUnavailable}
             onClick={() =>
               performReverseGeocode(
                 markerPos.lat,
@@ -806,7 +1043,7 @@ const InteractiveAddressMapPickerComponent = ({
                 { recenter: true }
               )
             }
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl shadow-2xs transition-colors duration-150 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl shadow-2xs transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[14px]">
               pin_drop
@@ -925,113 +1162,191 @@ const InteractiveAddressMapPickerComponent = ({
       <div
         ref={mapContainerRef}
         data-testid="interactive-map-canvas"
-        onClick={handleFallbackClick}
-        onPointerDown={handleCanvasPointerDown}
-        onPointerMove={handleCanvasPointerMove}
-        onPointerUp={finishPointerInteraction}
-        onPointerCancel={finishPointerInteraction}
+        data-provenance={effectiveProvenance}
+        onClick={googleMapUnavailable ? undefined : handleFallbackClick}
+        onPointerDown={googleMapUnavailable ? undefined : handleCanvasPointerDown}
+        onPointerMove={googleMapUnavailable ? undefined : handleCanvasPointerMove}
+        onPointerUp={googleMapUnavailable ? undefined : finishPointerInteraction}
+        onPointerCancel={googleMapUnavailable ? undefined : finishPointerInteraction}
         style={{ touchAction: 'none' }}
-        className="relative w-full h-72 sm:h-80 md:h-96 lg:h-[400px] xl:h-[450px] rounded-xl overflow-hidden border border-line bg-surface-container select-none shadow-inner cursor-grab"
+        className={`relative w-full h-72 sm:h-80 md:h-96 lg:h-[400px] xl:h-[450px] rounded-xl overflow-hidden border border-line bg-surface-container select-none shadow-inner ${googleMapUnavailable ? 'cursor-not-allowed' : 'cursor-grab'
+          }`}
       >
-        {/* GPU-Translated World Layer (Tiles + Marker move together smoothly at 60/120fps) */}
-        <div
-          ref={worldLayerRef}
-          className="absolute left-1/2 top-1/2 w-0 h-0 will-change-transform"
-          style={{ transform: 'translate3d(0px, 0px, 0px)' }}
-        >
-          {/* Overscan Tile Layer */}
-          {tiles.map((t) => (
-            <img
-              loading="lazy"
-key={t.key}
-              src={t.url}
-              alt=""
-              draggable={false}
-              decoding="async"
-              onError={(e) => {
-                if (!e.currentTarget.dataset.fallback && t.fallbackUrl) {
-                  e.currentTarget.dataset.fallback = '1';
-                  e.currentTarget.src = t.fallbackUrl;
-                }
-              }}
-              className="absolute w-[256px] h-[256px] max-w-none pointer-events-none select-none will-change-transform"
-              style={{
-                left: 0,
-                top: 0,
-                transform: `translate3d(${t.offsetX}px, ${t.offsetY}px, 0)`,
-              }}
-            />
-          ))}
-
-          {/* Draggable Map Marker */}
+        {googleMapUnavailable ? (
           <div
-            ref={markerElRef}
-            role="button"
-            tabIndex={0}
-            aria-label="Kéo thả ghim vị trí giao hàng"
-            data-testid="map-draggable-marker"
-            onPointerDown={handleMarkerPointerDown}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              left: 0,
-              top: 0,
-              transform: `translate3d(${markerOffsetX}px, ${markerOffsetY}px, 0) translate(-50%, -100%)`,
-            }}
-            className="absolute z-10 flex flex-col items-center cursor-grab active:cursor-grabbing will-change-transform"
-            title="Kéo thả ghim đỏ để tinh chỉnh đúng vị trí giao hàng"
+            role="alert"
+            data-testid="google-maps-unavailable-error"
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-rose-50/95 text-rose-900"
           >
-            <span className="material-symbols-outlined text-[36px] text-rose-600 drop-shadow-md">
-              location_on
+            <span className="material-symbols-outlined text-[32px] text-rose-600 mb-2">
+              wrong_location
             </span>
-            <span className="w-2.5 h-1 bg-ink/45 rounded-full -mt-1"></span>
+            <p className="text-xs font-bold">
+              Không thể hiển thị bản đồ Google Maps để xác nhận vị trí
+            </p>
+            <p className="text-[11px] text-rose-700 mt-1 max-w-md">
+              {!googleMapsApiKey
+                ? 'Thiếu cấu hình khóa trình duyệt Google Maps (VITE_GOOGLE_MAPS_API_KEY). Không cho phép hiển thị tọa độ Google hoặc xác nhận ghim PIN_CONFIRMED trên bản đồ khác.'
+                : 'Không thể tải Google Maps JavaScript API. Vui lòng thử lại hoặc kiểm tra kết nối mạng.'}
+            </p>
           </div>
-        </div>
+        ) : (
+          <>
+            {/* GPU-Translated World Layer (strictly for non-Google provenance only) */}
+            {!isGoogleDerived && !googleMapReady && (
+              <div
+                ref={worldLayerRef}
+                className="absolute left-1/2 top-1/2 w-0 h-0 will-change-transform"
+                style={{ transform: 'translate3d(0px, 0px, 0px)' }}
+              >
+                {/* Overscan Tile Layer */}
+                {tiles.map((t) => (
+                  <img
+                    loading="lazy"
+                    key={t.key}
+                    src={t.url}
+                    alt=""
+                    draggable={false}
+                    decoding="async"
+                    onError={(e) => {
+                      if (!e.currentTarget.dataset.fallback && t.fallbackUrl) {
+                        e.currentTarget.dataset.fallback = '1';
+                        e.currentTarget.src = t.fallbackUrl;
+                      }
+                    }}
+                    className="absolute w-[256px] h-[256px] max-w-none pointer-events-none select-none will-change-transform"
+                    style={{
+                      left: 0,
+                      top: 0,
+                      transform: `translate3d(${t.offsetX}px, ${t.offsetY}px, 0)`,
+                    }}
+                  />
+                ))}
 
-        {/* Zoom + Recenter Controls */}
-        <div
-          className="absolute top-2.5 right-2.5 z-20 flex flex-col bg-surface-container-lowest/95 border border-line rounded-xl shadow-xs overflow-hidden"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + 1))}
-            className="w-7 h-7 flex items-center justify-center text-on-surface hover:bg-surface-container-low font-bold text-sm cursor-pointer border-b border-line"
-            title="Phóng to (hoặc lăn chuột)"
-            aria-label="Phóng to"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - 1))}
-            className="w-7 h-7 flex items-center justify-center text-on-surface hover:bg-surface-container-low font-bold text-sm cursor-pointer border-b border-line"
-            title="Thu nhỏ (hoặc lăn chuột)"
-            aria-label="Thu nhỏ"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            onClick={() => setMapCenter({ ...markerPos })}
-            className="w-7 h-7 flex items-center justify-center text-primary hover:bg-brand-light cursor-pointer"
-            title="Đưa tâm bản đồ về ghim đỏ"
-            aria-label="Đưa tâm bản đồ về ghim đỏ"
-          >
-            <span className="material-symbols-outlined text-[15px]">center_focus_strong</span>
-          </button>
-        </div>
+                {/* Draggable Map Marker */}
+                <div
+                  ref={markerElRef}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Kéo thả ghim vị trí giao hàng"
+                  data-testid="map-draggable-marker"
+                  onPointerDown={handleMarkerPointerDown}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    left: 0,
+                    top: 0,
+                    transform: `translate3d(${markerOffsetX}px, ${markerOffsetY}px, 0) translate(-50%, -100%)`,
+                  }}
+                  className="absolute z-10 flex flex-col items-center cursor-grab active:cursor-grabbing will-change-transform"
+                  title="Kéo thả ghim đỏ để tinh chỉnh đúng vị trí giao hàng"
+                >
+                  <span className="material-symbols-outlined text-[36px] text-rose-600 drop-shadow-md">
+                    location_on
+                  </span>
+                  <span className="w-2.5 h-1 bg-ink/45 rounded-full -mt-1"></span>
+                </div>
+              </div>
+            )}
 
-        {/* Map Helper Overlay */}
-        <div className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between gap-2 pointer-events-none">
-          <span className="px-2.5 py-0.5 rounded-lg bg-ink/75 text-white text-[10px] font-normal">
-            Kéo để di chuyển • Lăn chuột để thu phóng • Nhấp để đặt ghim
-          </span>
-          <span className="px-2 py-0.5 rounded-lg bg-surface-container-lowest/90 text-on-surface text-[10px] border border-line font-semibold">
-            {mapLayer === 'satellite' ? 'Vệ tinh thực tế VN' : 'Bản đồ đường phố VN'}
-          </span>
-        </div>
+            {/* Loading placeholder while Google Maps JS initializes for Google provenance (zero non-Google tiles) */}
+            {isGoogleDerived && !googleMapReady && (
+              <div
+                data-testid="google-maps-loading-placeholder"
+                className="absolute inset-0 z-10 flex items-center justify-center bg-surface-container text-xs text-muted"
+              >
+                Đang tải Google Maps...
+              </div>
+            )}
+
+            {/* Zoom + Recenter Controls */}
+            {!isGoogleDerived && !googleMapReady && (
+              <div
+                className="absolute top-2.5 right-2.5 z-20 flex flex-col bg-surface-container-lowest/95 border border-line rounded-xl shadow-xs overflow-hidden"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + 1))}
+                  className="w-7 h-7 flex items-center justify-center text-on-surface hover:bg-surface-container-low font-bold text-sm cursor-pointer border-b border-line"
+                  title="Phóng to (hoặc lăn chuột)"
+                  aria-label="Phóng to"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - 1))}
+                  className="w-7 h-7 flex items-center justify-center text-on-surface hover:bg-surface-container-low font-bold text-sm cursor-pointer border-b border-line"
+                  title="Thu nhỏ (hoặc lăn chuột)"
+                  aria-label="Thu nhỏ"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapCenter({ ...markerPos })}
+                  className="w-7 h-7 flex items-center justify-center text-primary hover:bg-brand-light cursor-pointer"
+                  title="Đưa tâm bản đồ về ghim đỏ"
+                  aria-label="Đưa tâm bản đồ về ghim đỏ"
+                >
+                  <span className="material-symbols-outlined text-[15px]">center_focus_strong</span>
+                </button>
+              </div>
+            )}
+
+            {/* Official Google Maps JS container */}
+            {googleMapsApiKey && (
+              <div
+                ref={googleLayerRef}
+                data-testid="google-maps-js-container"
+                className={`absolute inset-0 z-15 ${googleMapReady ? 'block' : 'hidden'}`}
+              />
+            )}
+
+            {/* Keep Google's native bottom attribution/logo completely unobstructed when Google Maps is active */}
+            <div
+              className={`absolute left-2 right-2 z-20 flex items-center justify-between gap-2 pointer-events-none ${googleMapReady ? 'top-2.5' : 'bottom-2'
+                }`}
+            >
+              <span className="px-2.5 py-0.5 rounded-lg bg-ink/75 text-white text-[10px] font-normal">
+                Kéo để di chuyển • Lăn chuột để thu phóng • Nhấp để đặt ghim
+              </span>
+              <span
+                data-testid="map-provider-badge"
+                className="px-2 py-0.5 rounded-lg bg-surface-container-lowest/90 text-on-surface text-[10px] border border-line font-semibold"
+              >
+                {googleMapReady
+                  ? 'Google Maps'
+                  : (isGoogleDerived
+                      ? 'Google Maps'
+                      : (mapLayer === 'satellite' ? 'ArcGIS Satellite' : 'ArcGIS / OSM Map'))}
+              </span>
+            </div>
+          </>
+        )}
       </div>
+
+      {pinChallengeMode && anchorCenter && (
+        <div
+          data-testid="pin-drift-banner"
+          className={`text-xs rounded-xl px-3 py-2 border flex items-center justify-between gap-2 ${maxDriftMeters && currentDriftMeters > maxDriftMeters
+            ? 'bg-rose-50 border-rose-200 text-rose-800'
+            : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+        >
+          <span className="flex items-center gap-1.5 font-medium">
+            <span className="material-symbols-outlined text-[16px]">pin_drop</span>
+            <span>
+              Vị trí ghim cách điểm gợi ý <strong>{currentDriftMeters ?? 0}m</strong>
+              {maxDriftMeters ? ` / tối đa ${maxDriftMeters}m` : ''}
+            </span>
+          </span>
+          {maxDriftMeters && currentDriftMeters > maxDriftMeters && (
+            <span className="text-[11px] font-semibold">Vượt phạm vi cho phép</span>
+          )}
+        </div>
+      )}
 
       {/* Visually hidden coordinate preview for accessibility & automated tests */}
       <span

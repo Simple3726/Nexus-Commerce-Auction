@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 /**
@@ -89,6 +90,35 @@ public class RoutingAddressSuggestionProvider implements AddressSuggestionProvid
     ) {
         AddressProviderAdapter adapter = requireActiveAdapter();
         return adapter.getPlaceDetail(placeId, expectedProvinceCode, expectedWardCode);
+    }
+
+    @Override
+    public Optional<PlaceDetailResult> getPlaceDetail(
+            String placeId,
+            String expectedProvinceCode,
+            String expectedWardCode,
+            String sessionToken
+    ) {
+        AddressProviderAdapter adapter = requireActiveAdapter();
+        return adapter.getPlaceDetail(placeId, expectedProvinceCode, expectedWardCode, sessionToken);
+    }
+
+    @Override
+    public Optional<PlaceDetailResult> geocodeManualAddress(
+            String streetAddress,
+            String wardName,
+            String provinceName,
+            String expectedProvinceCode,
+            String expectedWardCode
+    ) {
+        AddressProviderAdapter adapter = requireActiveAdapter();
+        return adapter.geocodeManualAddress(streetAddress, wardName, provinceName, expectedProvinceCode, expectedWardCode);
+    }
+
+    @Override
+    public Optional<PlaceDetailResult> reverseGeocodeCoordinates(BigDecimal latitude, BigDecimal longitude) {
+        AddressProviderAdapter adapter = requireActiveAdapter();
+        return adapter.reverseGeocodeCoordinates(latitude, longitude);
     }
 
     private Optional<AddressProviderAdapter> resolveActiveAdapter() {

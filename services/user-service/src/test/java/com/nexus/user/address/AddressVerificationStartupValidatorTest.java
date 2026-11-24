@@ -150,5 +150,20 @@ class AddressVerificationStartupValidatorTest {
                         healthyCatalog, healthyProvider, healthySpatial, missingLedger, prodEnv, false
                 ).validateStartupReadiness());
         assertTrue(exReplay.getMessage().contains("consumed_address_tokens"));
+
+        // 6. Staging/prod missing backend GOOGLE_PLACES_API_KEY in ENFORCE mode blocks startup
+        AddressVerificationProperties missingKeyProps = readyEnforceProps();
+        missingKeyProps.setProvider("GOOGLE_PLACES");
+        missingKeyProps.setGooglePlacesApiKey("");
+        Environment stagingEnv = mock(Environment.class);
+        when(stagingEnv.getActiveProfiles()).thenReturn(new String[]{"staging"});
+        com.nexus.user.infrastructure.address.GooglePlacesAddressProvider unconfiguredGoogle =
+                new com.nexus.user.infrastructure.address.GooglePlacesAddressProvider(missingKeyProps, healthyCatalog);
+        IllegalStateException exMissingKey = assertThrows(IllegalStateException.class, () ->
+                new AddressVerificationStartupValidator(
+                        missingKeyProps, new AddressVerificationTokenService(missingKeyProps),
+                        healthyCatalog, unconfiguredGoogle, unavailableSpatial, healthyReplay, stagingEnv, false
+                ).validateStartupReadiness());
+        assertTrue(exMissingKey.getMessage().contains("unavailable") || exMissingKey.getMessage().contains("not configured"));
     }
 }
