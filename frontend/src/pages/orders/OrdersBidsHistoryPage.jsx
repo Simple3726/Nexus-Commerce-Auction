@@ -233,7 +233,7 @@ export const OrdersBidsHistoryPage = () => {
       console.error('Error fetching my bids:', err);
       const msg =
         err?.status === 403
-          ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+          ? 'Tài khoản hiện tại không có quyền xem lịch sử đặt giá cá nhân.'
           : err?.message || 'Không thể tải lịch sử đặt giá cá nhân.';
       setBidsError(msg);
     } finally {
@@ -286,7 +286,7 @@ export const OrdersBidsHistoryPage = () => {
           console.error('Error fetching my bids:', err);
           const msg =
             err?.status === 403
-              ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+              ? 'Tài khoản hiện tại không có quyền xem lịch sử đặt giá cá nhân.'
               : err?.message || 'Không thể tải lịch sử đặt giá cá nhân.';
           setBidsError(msg);
         }

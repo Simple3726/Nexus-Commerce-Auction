@@ -347,9 +347,9 @@ export function AuctionDiscoveryPage() {
         );
       } catch (err) {
         if (err?.status === 401) {
-          setBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
+          setBidsError('Vui lòng đăng nhập để xem lịch sử đặt giá cá nhân.');
         } else if (err?.status === 403) {
-          setBidsError('Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.');
+          setBidsError('Tài khoản hiện tại không có quyền xem lịch sử đặt giá cá nhân.');
         } else {
           setBidsError(err?.message || 'Không thể tải lịch sử đặt giá cá nhân.');
         }
@@ -426,9 +426,9 @@ export function AuctionDiscoveryPage() {
       } catch (err) {
         if (active) {
           if (err?.status === 401) {
-            setBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
+            setBidsError('Vui lòng đăng nhập để xem lịch sử đặt giá cá nhân.');
           } else if (err?.status === 403) {
-            setBidsError('Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.');
+            setBidsError('Tài khoản hiện tại không có quyền xem lịch sử đặt giá cá nhân.');
           } else {
             setBidsError(err?.message || 'Không thể tải lịch sử đặt giá cá nhân.');
           }
