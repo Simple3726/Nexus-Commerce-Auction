@@ -15,6 +15,7 @@ import com.nexus.commerce.application.dto.response.OrderStatusHistoryResponse;
 import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.port.out.AuctionDepositClientPort;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
+import com.nexus.commerce.application.port.out.CatalogCategorySnapshot;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
