@@ -64,6 +64,19 @@ public class MediaController {
                 .body(ApiResponse.ok("Avatar uploaded successfully", uploaded, MDC.get(TraceIdFilter.MDC_KEY)));
     }
 
+    @PostMapping(value = "/kyc-documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload KYC verification document image",
+            description = "Any authenticated user (BUYER applying for seller KYC, SELLER, ADMIN). "
+                    + "Multipart field 'file'. JPEG/PNG/WEBP only, max 10 MB.")
+    public ResponseEntity<ApiResponse<MediaFileResponse>> uploadKycDocument(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            Authentication auth) {
+        Jwt jwt = requireJwt(auth);
+        MediaFileResponse uploaded = mediaService.uploadKycDocument(extractUserId(jwt), file);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("KYC document uploaded successfully", uploaded, MDC.get(TraceIdFilter.MDC_KEY)));
+    }
+
     @DeleteMapping("/images/{id}")
     @Operation(summary = "Delete uploaded image",
             description = "SELLER or ADMIN. Deletes an uploaded image within caller ownership scope by mediaId or key.")

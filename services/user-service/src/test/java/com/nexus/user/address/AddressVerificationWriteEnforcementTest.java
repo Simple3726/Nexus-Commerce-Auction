@@ -290,7 +290,7 @@ class AddressVerificationWriteEnforcementTest {
                 "Shop Chuan", "shop-chuan", "bio", null, null, "s@nexus.vn", "0901234567",
                 "999 Duong Tu Che", "Thành phố Hồ Chí Minh", null, "Phường Bến Thành",
                 "Nguyen Van A", "079200000001", LocalDate.of(2020, 1, 1), "HCM",
-                "front", "back", "selfie", "INDIVIDUAL", "0312345678", null, null, null,
+                "https://cdn.nexus.com/kyc/front.jpg", "https://cdn.nexus.com/kyc/back.jpg", "https://cdn.nexus.com/kyc/selfie.jpg", "INDIVIDUAL", "0312345678", null, null, null,
                 "MB", "123456", "NGUYEN VAN A", true
         );
         assertThrows(BusinessException.class, () -> sellerRegistrationService.submitRegistration(userId, unverifiedSellerReq));
@@ -316,7 +316,7 @@ class AddressVerificationWriteEnforcementTest {
                 "Shop Chuan", "shop-chuan", "bio", null, null, "s@nexus.vn", "0901234567",
                 "123 Đường Lê Lợi", "Thành phố Hồ Chí Minh", null, "Phường Bến Thành",
                 "Nguyen Van A", "079200000001", LocalDate.of(2020, 1, 1), "HCM",
-                "front", "back", "selfie", "INDIVIDUAL", "0312345678", null, null, null,
+                "https://cdn.nexus.com/kyc/front.jpg", "https://cdn.nexus.com/kyc/back.jpg", "https://cdn.nexus.com/kyc/selfie.jpg", "INDIVIDUAL", "0312345678", null, null, null,
                 "MB", "123456", "NGUYEN VAN A", true,
                 "VN-79", "VN-79-26743", "Kho 1", "fake-hcm-ben-thanh-123", null, null, null, null
         );

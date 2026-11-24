@@ -107,3 +107,83 @@ export async function uploadAvatarImage(fileOrBlob, filename = 'avatar.jpg') {
     url,
   }
 }
+
+/**
+ * Checks whether a media URL is an invalid temporary/local browser URL
+ * (blob:, data:, file:, javascript:, localhost, or loopback IP) that must
+ * never be persisted or rendered across origins.
+ *
+ * @param {string} url
+ * @returns {boolean}
+ */
+export function isInvalidLocalMediaUrl(url) {
+  if (!url || typeof url !== 'string') return false
+  const trimmed = url.trim()
+  if (!trimmed) return false
+  const lower = trimmed.toLowerCase()
+  if (
+    lower.startsWith('blob:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('file:') ||
+    lower.startsWith('javascript:')
+  ) {
+    return true
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return true
+    }
+    const host = (parsed.hostname || '').toLowerCase()
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.endsWith('.localhost')
+    )
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Upload a single KYC verification document image to MinIO/S3 via Backend Media API.
+ * Available to any authenticated user (including BUYER applying for Seller KYC).
+ * Never falls back to blob:/data: URLs.
+ *
+ * @param {File|Blob} fileOrBlob
+ * @param {string} [filename]
+ * @returns {Promise<{ mediaId: string, url: string, name: string }>}
+ */
+export async function uploadKycDocumentImage(fileOrBlob, filename = 'kyc-document.jpg') {
+  if (!fileOrBlob) {
+    throw new Error('Vui lòng chọn tệp ảnh giấy tờ KYC.')
+  }
+
+  const formData = new FormData()
+  if (typeof File !== 'undefined' && fileOrBlob instanceof File) {
+    formData.append('file', fileOrBlob)
+  } else {
+    formData.append('file', fileOrBlob, filename)
+  }
+
+  const res = await request('/media/kyc-documents', {
+    method: 'POST',
+    body: formData,
+  })
+
+  const data = res?.data !== undefined ? res.data : res
+  const url = data?.url || data?.imageUrl || data?.image_url
+  if (!url || isInvalidLocalMediaUrl(url)) {
+    throw new Error('Hệ thống lưu trữ không trả về URL ảnh hợp lệ. Vui lòng thử lại.')
+  }
+
+  return {
+    mediaId: data?.mediaId || data?.id || '',
+    url,
+    name: fileOrBlob?.name || data?.fileName || filename,
+  }
+}
