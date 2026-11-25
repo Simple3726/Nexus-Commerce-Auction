@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getAuthUser } from '../../utils/auth';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
@@ -18,7 +18,11 @@ import { getAccessToken, getRefreshToken } from '../../api/client';
 import { ensureAuctionOrder } from '../../api/orders';
 import { getProductById, getProductSellerInfo } from '../../api/catalog';
 import { getPublicUserProfile } from '../../api/user';
-import { AUCTION_POLL_INTERVAL_MS, useAuctionPolling } from '../../hooks/useAuctionPolling';
+import {
+  AUCTION_POLL_INTERVAL_MS,
+  AUCTION_WS_WATCHDOG_INTERVAL_MS,
+  useAuctionPolling,
+} from '../../hooks/useAuctionPolling';
 import { useAuctionSocket } from '../../hooks/useAuctionSocket';
 import { formatVND } from '../../utils/currency';
 import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
@@ -146,10 +150,8 @@ function ScrollRevealSection({ children, scrollRootRef, className = '' }) {
   return (
     <div
       ref={sectionRef}
-      className={`transition-[opacity,transform,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform,filter] ${
-        isVisible
-          ? 'opacity-100 translate-y-0 blur-0'
-          : 'opacity-0 translate-y-4 blur-[3px]'
+      className={`transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[opacity,transform] motion-reduce:transition-none ${
+        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
       } ${className}`}
     >
       {children}
@@ -177,6 +179,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const topUpLockRef = useRef(false);
   const [bidError, setBidError] = useState(null);
   const [successFeedback, setSuccessFeedback] = useState(null);
+  const [outbidAlert, setOutbidAlert] = useState(null);
   const BID_PAGE_STEP = 4;
   const [settlement, setSettlement] = useState(null);
   const [settlementLoading, setSettlementLoading] = useState(false);
@@ -252,7 +255,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
 
     const handleWheel = (e) => {
       if (Math.abs(e.deltaY) < 4 || e.ctrlKey) return;
-      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[role="dialog"], [role="listbox"]')
+      ) {
+        return;
+      }
 
       const sections = Array.from(mainEl.querySelectorAll(':scope > section'));
       if (sections.length === 0) return;
@@ -266,7 +274,6 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       const viewHeight = mainEl.clientHeight;
       const direction = e.deltaY > 0 ? 1 : -1;
 
-      // Find the section currently occupying the top of the viewport
       let currentIdx = 0;
       for (let i = 0; i < sections.length; i += 1) {
         if (sections[i].offsetTop <= scrollTop + 12) {
@@ -278,7 +285,6 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       const sectionTop = currentSection.offsetTop;
       const sectionBottom = sectionTop + currentSection.offsetHeight;
 
-      // Allow natural scrolling inside a section taller than the viewport until its edge
       if (direction > 0 && scrollTop + viewHeight < sectionBottom - 8) return;
       if (direction < 0 && scrollTop > sectionTop + 8) return;
 
@@ -601,19 +607,53 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   );
 
   // Realtime: WebSocket STOMP (/ws/auctions -> /topic/auctions/{id}) + Polling fallback
+  const postponeWatchdogRef = useRef(() => {});
+  const refreshSnapshotRef = useRef(() => {});
+
   const handleSnapshot = useCallback(({ auction: fresh, bids }) => {
     setAuction((prev) => {
       if (!prev) return prev;
+      const wasLeading = Boolean(prev.isLeading || prev.bids?.[0]?.isMine);
+      const nextBids = bids ?? fresh.bids ?? prev.bids;
+      const nowLeading =
+        fresh.isLeading !== undefined
+          ? Boolean(fresh.isLeading)
+          : Boolean(nextBids?.[0]?.isMine);
+      if (wasLeading && !nowLeading && !isAuctionClosed(fresh.status ?? prev.status)) {
+        const minNext =
+          fresh.minimumNextBid ??
+          (fresh.currentHighestBid ?? prev.currentHighestBid ?? 0) +
+            (fresh.minimumBidIncrement ?? prev.minimumBidIncrement ?? 250000);
+        setOutbidAlert(`Mức đặt tối thiểu tiếp theo là ${formatVND(minNext)}.`);
+      } else if (nowLeading) {
+        setOutbidAlert(null);
+      }
       return {
         ...prev,
         ...definedOnly(fresh),
-        bids: bids ?? fresh.bids ?? prev.bids,
+        bids: nextBids,
       };
     });
   }, []);
 
   const handleSocketUpdate = useCallback((update) => {
     if (!update || typeof update !== 'object') return;
+    postponeWatchdogRef.current?.();
+
+    const latestBidRaw = update.latest_bid ?? update.latestBid;
+    const currentUserId = getAuthUser()?.id;
+    const latestBidderId = latestBidRaw?.bidder_id ?? latestBidRaw?.bidderId ?? null;
+    const isMineLatest =
+      latestBidRaw && typeof latestBidRaw === 'object'
+        ? latestBidRaw.is_mine !== undefined
+          ? Boolean(latestBidRaw.is_mine)
+          : Boolean(
+              currentUserId &&
+                latestBidderId &&
+                String(currentUserId) === String(latestBidderId)
+            )
+        : null;
+
     setAuction((prev) => {
       if (!prev) return prev;
       const nextPrice = Number(update.current_price ?? update.currentPrice);
@@ -630,18 +670,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           ? new Date(nextEndTime).getTime()
           : prev.endsAtMs;
 
-      const latestBidRaw = update.latest_bid ?? update.latestBid;
+      const wasLeading = Boolean(prev.isLeading || prev.bids?.[0]?.isMine);
       let nextBids = prev.bids || [];
       if (latestBidRaw && typeof latestBidRaw === 'object') {
-        const currentUserId = getAuthUser()?.id;
-        const latestBidderId = latestBidRaw.bidder_id ?? latestBidRaw.bidderId ?? null;
-        const isMineLatest =
-          latestBidRaw.is_mine !== undefined
-            ? Boolean(latestBidRaw.is_mine)
-            : Boolean(currentUserId && latestBidderId && String(currentUserId) === String(latestBidderId));
         const normalizedLatest = normalizeBid({
           ...latestBidRaw,
-          is_mine: isMineLatest,
+          is_mine: Boolean(isMineLatest),
           is_winning: true,
         });
         if (normalizedLatest && !nextBids.some((b) => b.id === normalizedLatest.id)) {
@@ -652,11 +686,23 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         }
       }
 
+      const resolvedPrice = Number.isFinite(nextPrice) ? nextPrice : prev.currentHighestBid;
+      const step = prev.bidStep ?? prev.minimumBidIncrement ?? prev.bidIncrement ?? 250000;
+      const resolvedMinBid = Number.isFinite(nextMinBid)
+        ? nextMinBid
+        : (resolvedPrice ?? 0) + step;
+
+      if (isMineLatest === false && wasLeading && !isAuctionClosed(nextStatus)) {
+        setOutbidAlert(`Mức đặt tối thiểu tiếp theo là ${formatVND(resolvedMinBid)}.`);
+      } else if (isMineLatest === true) {
+        setOutbidAlert(null);
+      }
+
       return {
         ...prev,
         status: nextStatus,
-        currentHighestBid: Number.isFinite(nextPrice) ? nextPrice : prev.currentHighestBid,
-        minimumNextBid: Number.isFinite(nextMinBid) ? nextMinBid : prev.minimumNextBid,
+        currentHighestBid: resolvedPrice,
+        minimumNextBid: resolvedMinBid,
         bidCount: Number.isFinite(nextBidCount) ? nextBidCount : prev.bidCount,
         uniqueBidderCount: Number.isFinite(nextUniqueBidders)
           ? nextUniqueBidders
@@ -666,24 +712,76 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         endsAtMs: Number.isFinite(endsAtMs) ? endsAtMs : prev.endsAtMs,
         extensionCount: Number.isFinite(nextExtCount) ? nextExtCount : prev.extensionCount,
         antiSnipingExtended: Boolean(update.anti_sniping_extended ?? update.antiSnipingExtended),
+        isLeading: isMineLatest !== null ? isMineLatest : prev.isLeading,
         bids: nextBids,
       };
     });
+
+    if (latestBidRaw && typeof latestBidRaw === 'object') {
+      setMyBids((prev) => {
+        if (prev.length === 0 && !isMineLatest) return prev;
+        const demoted = prev.map((b) =>
+          String(b.auctionId) === String(auctionId) && b.status === 'WINNING'
+            ? { ...b, status: 'OUTBID', isWinning: false }
+            : b
+        );
+        if (!isMineLatest) return demoted;
+        const bidId = latestBidRaw.id ?? latestBidRaw.bid_id;
+        if (bidId && demoted.some((b) => String(b.id) === String(bidId))) {
+          return demoted.map((b) =>
+            String(b.id) === String(bidId)
+              ? { ...b, status: 'WINNING', isWinning: true }
+              : b
+          );
+        }
+        return [
+          {
+            id: bidId ?? `ws-my-bid-${Date.now()}`,
+            auctionId,
+            productName: update.title ?? update.product_name ?? 'Phiên đấu giá',
+            amount: Number(latestBidRaw.amount ?? update.current_price ?? 0),
+            status: 'WINNING',
+            isWinning: true,
+            isMine: true,
+            placedAt: latestBidRaw.placed_at ?? latestBidRaw.placedAt ?? new Date().toISOString(),
+          },
+          ...demoted,
+        ];
+      });
+    }
+  }, [auctionId]);
+
+  const handleSocketReconnect = useCallback(() => {
+    refreshSnapshotRef.current?.({ includeBids: true });
   }, []);
 
-  const { connected: wsConnected } = useAuctionSocket({
+  const { connected: wsConnected, status: wsStatus } = useAuctionSocket({
     auctionId,
     enabled: Boolean(auction) && !isAuctionClosed(auction?.status),
     onUpdate: handleSocketUpdate,
+    onReconnect: handleSocketReconnect,
   });
 
-  const { refresh, connection: pollConnection } = useAuctionPolling({
+  const { refresh, postpone, connection: pollConnection } = useAuctionPolling({
     auctionId,
     enabled: Boolean(auction),
-    intervalMs: wsConnected ? 15000 : AUCTION_POLL_INTERVAL_MS,
+    wsConnected,
+    knownBidCount: auction?.bidCount,
+    intervalMs: wsConnected ? AUCTION_WS_WATCHDOG_INTERVAL_MS : AUCTION_POLL_INTERVAL_MS,
     onSnapshot: handleSnapshot,
   });
+
+  useEffect(() => {
+    postponeWatchdogRef.current = postpone;
+    refreshSnapshotRef.current = refresh;
+  }, [postpone, refresh]);
+
   const connection = wsConnected ? 'live' : pollConnection;
+  const realtimeMode = wsConnected
+    ? 'ws'
+    : connection === 'reconnecting' || wsStatus === 'reconnecting'
+      ? 'reconnecting'
+      : 'polling';
 
   useEffect(() => {
     if (!auction || auctionClosed || isTestEnvironment()) return undefined;
@@ -784,7 +882,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     setBidError(null);
     setWalletShortfall(null);
     setSuccessFeedback(null);
+    setOutbidAlert(null);
 
+    let placedSuccessfully = false;
     try {
       const res = await placeBid({
         auctionId: auction.id,
@@ -792,10 +892,98 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       });
 
       if (res.success) {
-        const confirmedPrice = Number(res.data?.current_price ?? res.data?.currentPrice);
-        if (Number.isFinite(confirmedPrice)) {
-          setAuction((prev) => (prev ? { ...prev, currentHighestBid: confirmedPrice } : prev));
-        }
+        placedSuccessfully = true;
+        const d = res.data || {};
+        const confirmedPrice = Number(d.current_price ?? d.currentPrice ?? amount);
+        const confirmedMinNext = Number(d.minimum_next_bid ?? d.minimumNextBid);
+        const confirmedBidCount = Number(d.bid_count ?? d.bidCount);
+        const confirmedExtCount = Number(d.extension_count ?? d.extensionCount);
+        const confirmedEndsIn = Number(d.ends_in_seconds ?? d.endsInSeconds);
+        const confirmedEndTime = d.end_time ?? d.endTime;
+
+        setAuction((prev) => {
+          if (!prev) return prev;
+          const step =
+            prev.bidStep ?? prev.minimumBidIncrement ?? prev.bidIncrement ?? 250000;
+          const resolvedPrice = Number.isFinite(confirmedPrice)
+            ? Math.max(prev.currentHighestBid ?? 0, confirmedPrice)
+            : prev.currentHighestBid;
+          const resolvedMinNext = Number.isFinite(confirmedMinNext)
+            ? confirmedMinNext
+            : resolvedPrice + step;
+          const nextEndsAtMs = Number.isFinite(confirmedEndsIn)
+            ? Date.now() + Math.max(0, confirmedEndsIn) * 1000
+            : confirmedEndTime
+              ? new Date(confirmedEndTime).getTime()
+              : prev.endsAtMs;
+
+          const currentUserName = getAuthUser()?.name || 'Bạn';
+          const optimisticBid = normalizeBid({
+            id: d.bid_id ?? d.id ?? `bid-${Date.now()}`,
+            bidder_id: getAuthUser()?.id ?? null,
+            masked_bidder_name: currentUserName,
+            amount: resolvedPrice,
+            placed_at: new Date().toISOString(),
+            is_mine: true,
+            is_winning: true,
+          });
+          const prevBids = Array.isArray(prev.bids) ? prev.bids : [];
+          const nextBids =
+            optimisticBid && !prevBids.some((b) => String(b.id) === String(optimisticBid.id))
+              ? [
+                  optimisticBid,
+                  ...prevBids.map((b) => ({ ...b, isWinning: false, badge: 'Bị vượt giá' })),
+                ]
+              : prevBids;
+
+          return {
+            ...prev,
+            currentHighestBid: resolvedPrice,
+            minimumNextBid: resolvedMinNext,
+            bidCount: Number.isFinite(confirmedBidCount)
+              ? confirmedBidCount
+              : Math.max((prev.bidCount ?? 0) + 1, nextBids.length),
+            extensionCount: Number.isFinite(confirmedExtCount)
+              ? confirmedExtCount
+              : prev.extensionCount,
+            endTime: confirmedEndTime ?? prev.endTime,
+            endsInSeconds: Number.isFinite(confirmedEndsIn)
+              ? confirmedEndsIn
+              : prev.endsInSeconds,
+            endsAtMs: Number.isFinite(nextEndsAtMs) ? nextEndsAtMs : prev.endsAtMs,
+            antiSnipingExtended:
+              Boolean(d.anti_sniping_extended ?? d.antiSnipingExtended) ||
+              prev.antiSnipingExtended,
+            isLeading: true,
+            myDepositStatus: prev.depositRequired ? 'HELD' : prev.myDepositStatus,
+            bids: nextBids,
+          };
+        });
+
+        setMyBids((prev) => {
+          const bidId = d.bid_id ?? d.id ?? `local-my-bid-${Date.now()}`;
+          const demoted = prev.map((b) =>
+            String(b.auctionId) === String(auction.id) && b.status === 'WINNING'
+              ? { ...b, status: 'OUTBID', isWinning: false }
+              : b
+          );
+          if (demoted.some((b) => String(b.id) === String(bidId))) {
+            return demoted;
+          }
+          return [
+            {
+              id: bidId,
+              auctionId: auction.id,
+              productName: auction.title || 'Phiên đấu giá',
+              amount,
+              status: 'WINNING',
+              isWinning: true,
+              isMine: true,
+              placedAt: new Date().toISOString(),
+            },
+            ...demoted,
+          ];
+        });
 
         setSuccessFeedback(`Đặt giá thành công ở mức ${formatVND(amount)}! Bạn hiện là người trả giá cao nhất.`);
         setTimeout(() => setSuccessFeedback(null), 5000);
@@ -830,8 +1018,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     } finally {
       bidLockRef.current = false;
       setIsPlacingBid(false);
-      // Đồng bộ ngay giá/sổ cái/thời gian gia hạn từ server thay vì tự dựng dữ liệu cục bộ
-      refresh();
+      // Nếu WebSocket đang kết nối và đặt giá thành công, STOMP đã đẩy bản tin chuẩn về phòng đấu giá nên tránh bắn trùng 2 GET request
+      if (!wsConnected || !placedSuccessfully) {
+        refresh();
+      } else {
+        postpone();
+      }
       refreshWalletBalance();
     }
   };
@@ -898,6 +1090,69 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     return handlePlaceBid(price || auction.buyNowPrice);
   };
 
+  const productGalleryImages = useMemo(
+    () =>
+      productGalleryState.productId === auctionProductId ? productGalleryState.images : [],
+    [productGalleryState, auctionProductId]
+  );
+
+  const effectiveImages = useMemo(() => {
+    if (!auction) return [];
+    const base = Array.isArray(auction.images) ? auction.images : [];
+    const combined = productGalleryImages.length > 0 ? [...productGalleryImages, ...base] : base;
+    const seen = new Set();
+    const deduped = [];
+    for (const img of combined) {
+      const url = typeof img === 'string' ? img : img?.url ?? img?.imageUrl ?? img?.image_url;
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      deduped.push(
+        typeof img === 'string'
+          ? {
+              url,
+              title: auction.title || 'Ảnh vật phẩm đấu giá',
+              tag: deduped.length === 0 ? 'Góc chính' : `Góc ${deduped.length + 1}`,
+            }
+          : img
+      );
+    }
+    if (deduped.length === 0 && (auction.imageUrl || auction.image_url || auction.thumbnail)) {
+      deduped.push({
+        url: auction.imageUrl || auction.image_url || auction.thumbnail,
+        title: auction.title || 'Ảnh vật phẩm đấu giá',
+        tag: 'Góc chính',
+      });
+    }
+    return deduped;
+  }, [auction, productGalleryImages]);
+
+  const specsList = useMemo(() => (auction ? buildAuctionSpecs(auction) : []), [auction]);
+
+  const bidHistory = useMemo(() => {
+    if (!auction) return [];
+    if (Array.isArray(auction.bids)) return auction.bids;
+    if (Array.isArray(auction.recentBids)) return auction.recentBids;
+    return [];
+  }, [auction]);
+
+  const uniqueBiddersFromHistory = useMemo(
+    () =>
+      new Set(
+        bidHistory
+          .map((b) => {
+            if (b?.bidderId) return `id:${b.bidderId}`;
+            const base =
+              b?.baseBidderName ||
+              String(b?.bidderName || '')
+                .replace(/\s*\(Bạn\)\s*$/i, '')
+                .trim();
+            return base ? `name:${base}` : null;
+          })
+          .filter(Boolean)
+      ).size,
+    [bidHistory]
+  );
+
   if (isLoading) {
     return (
       <div
@@ -956,35 +1211,6 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     );
   }
 
-  const productGalleryImages =
-    productGalleryState.productId === auctionProductId ? productGalleryState.images : [];
-
-  const effectiveImages = (() => {
-    const base = Array.isArray(auction.images) ? auction.images : [];
-    const combined = productGalleryImages.length > 0 ? [...productGalleryImages, ...base] : base;
-    const seen = new Set();
-    const deduped = [];
-    for (const img of combined) {
-      const url = typeof img === 'string' ? img : img?.url ?? img?.imageUrl ?? img?.image_url;
-      if (!url || seen.has(url)) continue;
-      seen.add(url);
-      deduped.push(
-        typeof img === 'string'
-          ? { url, title: auction.title || 'Ảnh vật phẩm đấu giá', tag: deduped.length === 0 ? 'Góc chính' : `Góc ${deduped.length + 1}` }
-          : img
-      );
-    }
-    if (deduped.length === 0 && (auction.imageUrl || auction.image_url || auction.thumbnail)) {
-      deduped.push({
-        url: auction.imageUrl || auction.image_url || auction.thumbnail,
-        title: auction.title || 'Ảnh vật phẩm đấu giá',
-        tag: 'Góc chính',
-      });
-    }
-    return deduped;
-  })();
-
-  const specsList = buildAuctionSpecs(auction);
   const firstRowSpecs = specsList.slice(0, 4);
   const fifthSpec = specsList[4];
   const heroBgImage =
@@ -994,30 +1220,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const secondBgImage =
     effectiveImages[1]?.url ||
     heroBgImage;
-  const bidHistory = Array.isArray(auction.bids)
-    ? auction.bids
-    : Array.isArray(auction.recentBids)
-      ? auction.recentBids
-      : [];
   const visibleBidHistory = bidHistory.slice(0, bidSize);
   const totalRecordedBids = Math.max(auction.bidCount ?? 0, bidHistory.length);
   const visibleMyBids = myBids.slice(0, myBidSize);
   const baseStartingPrice = auction.startingPrice ?? auction.startingBid ?? 0;
   const currentHighestPrice =
     auction.currentHighestBid ?? auction.currentBid ?? baseStartingPrice;
-  const uniqueBiddersFromHistory = new Set(
-    bidHistory
-      .map((b) => {
-        if (b?.bidderId) return `id:${b.bidderId}`;
-        const base =
-          b?.baseBidderName ||
-          String(b?.bidderName || '')
-            .replace(/\s*\(Bạn\)\s*$/i, '')
-            .trim();
-        return base ? `name:${base}` : null;
-      })
-      .filter(Boolean)
-  ).size;
   const serverUniqueBidders = auction.uniqueBidderCount ?? auction.bidderCount ?? null;
   const bidderCount =
     serverUniqueBidders !== null && serverUniqueBidders !== undefined
@@ -1198,6 +1406,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                     onQuickTopUp={handleQuickTopUp}
                     isToppingUp={isToppingUp}
                     onClearShortfall={() => setWalletShortfall(null)}
+                    realtimeMode={realtimeMode}
+                    outbidAlert={outbidAlert}
+                    onDismissOutbid={() => setOutbidAlert(null)}
                     transparent
                   />
 

@@ -1,10 +1,10 @@
-import { useState, useRef, useEffect } from 'react';
+import { memo, useState, useRef, useEffect } from 'react';
 import { Button } from '../ui';
 
 const formatPriceVnd = (amount) =>
   `${new Intl.NumberFormat('vi-VN').format(Number(amount) || 0)} đ`;
 
-export const AuctionMediaViewer = ({
+const AuctionMediaViewerInner = ({
   images = [],
   title = '',
   description = '',
@@ -15,8 +15,19 @@ export const AuctionMediaViewer = ({
 }) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
-  const [pricePhase, setPricePhase] = useState('starting'); // 'starting' -> 'strike' -> 'current'
+  const [pricePhase, setPricePhase] = useState(() => {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 'current';
+    }
+    return 'starting';
+  });
   const touchStartXRef = useRef(null);
+  const hasPlayedInitialRevealRef = useRef(false);
+  const prevPriceRef = useRef(currentPrice);
 
   const hasPriceAnimation = Number(startingPrice) > 0 || Number(currentPrice) > 0;
   const effectiveCurrentPrice =
@@ -25,23 +36,35 @@ export const AuctionMediaViewer = ({
   useEffect(() => {
     if (!hasPriceAnimation) return undefined;
 
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      return undefined;
+    }
+
+    let t0;
     let t1;
     let t2;
-    const runCycle = () => {
-      setPricePhase('starting');
-      t1 = setTimeout(() => setPricePhase('strike'), 1400);
-      t2 = setTimeout(() => setPricePhase('current'), 2400);
-    };
-
-    runCycle();
-    const interval = setInterval(runCycle, 5500);
+    if (!hasPlayedInitialRevealRef.current) {
+      hasPlayedInitialRevealRef.current = true;
+      prevPriceRef.current = effectiveCurrentPrice;
+      t1 = setTimeout(() => setPricePhase('strike'), 900);
+      t2 = setTimeout(() => setPricePhase('current'), 1600);
+    } else if (effectiveCurrentPrice !== prevPriceRef.current) {
+      prevPriceRef.current = effectiveCurrentPrice;
+      t0 = setTimeout(() => setPricePhase('strike'), 0);
+      t2 = setTimeout(() => setPricePhase('current'), 320);
+    }
 
     return () => {
-      clearInterval(interval);
+      clearTimeout(t0);
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [hasPriceAnimation, startingPrice, effectiveCurrentPrice]);
+  }, [hasPriceAnimation, effectiveCurrentPrice]);
 
   const safeImages =
     Array.isArray(images) && images.length > 0
@@ -245,5 +268,7 @@ export const AuctionMediaViewer = ({
     </div>
   );
 };
+
+export const AuctionMediaViewer = memo(AuctionMediaViewerInner);
 
 export default AuctionMediaViewer;

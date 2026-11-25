@@ -286,6 +286,52 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     expect(bidsSpy).toHaveBeenCalledWith('auc-1', { sort: 'AMOUNT_DESC', size: 4 });
   });
 
+  it('surfaces real-time outbid alert when buyer loses the lead on a live snapshot update', async () => {
+    vi.spyOn(auctionApi, 'getAuctionDetail')
+      .mockResolvedValueOnce(
+        detail({
+          isLeading: true,
+          currentHighestBid: 31250000,
+          minimumNextBid: 31750000,
+        })
+      )
+      .mockResolvedValue(
+        detail({
+          isLeading: false,
+          currentHighestBid: 32500000,
+          minimumNextBid: 33000000,
+        })
+      );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      {
+        id: 'b-outbid',
+        bidderName: 'Tr***99',
+        amount: 32500000,
+        isMine: false,
+        isWinning: true,
+      },
+    ]);
+
+    render(<LiveAuctionRoomPage auctionId="auc-1" />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.queryByText(/Có người vừa đặt giá cao hơn bạn/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(screen.getByText(/Có người vừa đặt giá cao hơn bạn/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Mức đặt tối thiểu tiếp theo là 33\.000\.000\s*đ/i
+    );
+    expect(
+      screen.getByRole('button', { name: /Đặt giá thầu • 33\.000\.000\s*đ/i })
+    ).toBeInTheDocument();
+  });
+
   it('does not call getAuctionSettlement when auction status is CANCELLED (SUB-BUG-02)', async () => {
     vi.useRealTimers();
     vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
