@@ -4,6 +4,7 @@ import com.nexus.auction.application.dto.AuctionDepositResponse;
 import com.nexus.auction.application.port.in.AuctionDepositUseCase;
 import com.nexus.auction.application.port.out.AuctionDepositRepository;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.WalletEscrowPort;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.Auction;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,12 @@ public class AuctionDepositService implements AuctionDepositUseCase {
     private final AuctionRepository auctionRepository;
     private final AuctionDepositRepository depositRepository;
     private final WalletEscrowPort walletEscrowPort;
+    private AuctionRoomCache roomCache;
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
 
     public AuctionDepositService(
             AuctionRepository auctionRepository,
@@ -88,6 +96,9 @@ public class AuctionDepositService implements AuctionDepositUseCase {
 
         AuctionDeposit deposit = AuctionDeposit.createWithId(depositId, auctionId, bidderId, amount, txId, now);
         AuctionDeposit saved = depositRepository.save(deposit);
+        if (roomCache != null) {
+            roomCache.evictDepositStatus(auctionId, bidderId);
+        }
         log.info("Placed deposit {} (ref={}) for bidder {} on auction {}", saved.getId(), refId, bidderId, auctionId);
         return AuctionDepositResponse.fromDomain(saved);
     }
@@ -229,6 +240,9 @@ public class AuctionDepositService implements AuctionDepositUseCase {
             walletEscrowPort.releaseDeposit(bidderId, dep.getAmount(), referenceKey(auctionId, dep.getId()), auctionId,
                     "Hoàn trả ngay tiền cọc do lượt đặt giá đầu tiên không thành công");
             depositRepository.deleteById(dep.getId());
+            if (roomCache != null) {
+                roomCache.evictDepositStatus(auctionId, bidderId);
+            }
             log.info("Rolled back failed first-bid deposit {} for bidder {} on auction {}", dep.getId(), bidderId, auctionId);
         }
     }

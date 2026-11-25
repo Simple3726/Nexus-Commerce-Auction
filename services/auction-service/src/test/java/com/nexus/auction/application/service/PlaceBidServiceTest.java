@@ -11,6 +11,7 @@ import com.nexus.auction.application.dto.PlaceBidCommand;
 import com.nexus.auction.application.port.in.AuctionDepositUseCase;
 import com.nexus.auction.application.port.out.AuctionDepositRepository;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.BidRepository;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.HighestBidCache;
@@ -788,5 +789,36 @@ class PlaceBidServiceTest {
         assertEquals(AuctionErrorCode.INSUFFICIENT_WALLET_BALANCE, ex.getErrorCode());
         verify(depositService, never()).placeDeposit(any(), any());
         verifyNoInteractions(txExecutor);
+    }
+
+    @Test
+    void placeBid_evictsAuctionRoomCacheOnSuccess() {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID bidderId = UUID.randomUUID();
+
+        AuctionRoomCache roomCache = mock(AuctionRoomCache.class);
+        PlaceBidTxExecutor txExecutor = new PlaceBidTxExecutor(auctionRepository, bidRepository, highestBidCache, eventPublisher);
+        txExecutor.setRoomCache(roomCache);
+        PlaceBidService svc = new PlaceBidService(auctionRepository, bidRepository, txExecutor, clock, true);
+
+        Auction active = new Auction(
+                auctionId, sellerId, AuctionStatus.ACTIVE,
+                new BigDecimal("100"), new BigDecimal("10"), new BigDecimal("100"),
+                null, now.minusSeconds(600), now.plusSeconds(3600), 0
+        );
+
+        when(bidRepository.findByAuctionIdAndBidderIdAndIdempotencyKey(auctionId, bidderId, "idem-cache-evict"))
+                .thenReturn(Optional.empty());
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(active));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(bidRepository.save(any(Bid.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BidResult result = svc.placeBid(new PlaceBidCommand(auctionId, bidderId, new BigDecimal("110"), "idem-cache-evict"));
+
+        assertNotNull(result);
+        assertEquals(new BigDecimal("110"), result.currentPrice());
+        verify(highestBidCache).put(auctionId, new BigDecimal("110"), bidderId);
+        verify(roomCache).evict(auctionId);
     }
 }

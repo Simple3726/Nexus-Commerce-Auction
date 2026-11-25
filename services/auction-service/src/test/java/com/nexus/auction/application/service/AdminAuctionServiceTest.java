@@ -5,9 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
 import com.nexus.auction.application.dto.AuctionResponse;
 import com.nexus.auction.application.dto.PageResponse;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.InventoryReservationPort;
 import com.nexus.auction.domain.event.AuctionCancelled;
@@ -48,6 +51,12 @@ class AdminAuctionServiceTest {
     @Mock
     private DomainEventPublisher eventPublisher;
 
+    @Mock
+    private AuctionRealtimePublisher realtimePublisher;
+
+    @Mock
+    private AuctionRoomCache roomCache;
+
     private AdminAuctionService service;
 
     private final UUID adminId = UUID.randomUUID();
@@ -58,6 +67,8 @@ class AdminAuctionServiceTest {
     @BeforeEach
     void setUp() {
         service = new AdminAuctionService(auctionRepository, inventoryPort, eventPublisher, clock);
+        service.setRealtimePublisher(realtimePublisher);
+        service.setRoomCache(roomCache);
     }
 
     @Test
@@ -137,6 +148,13 @@ class AdminAuctionServiceTest {
         // Xác thực nhả kho và phát sự kiện hủy qua Outbox
         verify(inventoryPort).releaseReservation(eq("RES-ADMIN-CANCEL"), eq(skuId), eq(auctionId), contains("Vi phạm"));
         verify(eventPublisher).publish(eq("Auction"), eq(auctionId.toString()), eq(AuctionCancelled.TYPE), any());
+        verify(roomCache).evict(auctionId);
+        org.mockito.ArgumentCaptor<AuctionRealtimeUpdate> wsCaptor = org.mockito.ArgumentCaptor.forClass(AuctionRealtimeUpdate.class);
+        verify(realtimePublisher).publishAuctionUpdate(wsCaptor.capture());
+        assertEquals("AUCTION_CANCELLED", wsCaptor.getValue().type());
+        assertEquals("CANCELLED", wsCaptor.getValue().status());
+        assertEquals(auctionId, wsCaptor.getValue().auctionId());
+        assertEquals(0L, wsCaptor.getValue().endsInSeconds());
     }
 
     @Test

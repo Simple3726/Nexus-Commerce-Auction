@@ -39,6 +39,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: ${REDIS_TIMEOUT:500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
   security:
     oauth2:
       resourceserver:
@@ -79,5 +81,8 @@ nexus:
     anti-sniping-enabled: ${ANTI_SNIPING_ENABLED:true}
     payment-deadline-hours: ${AUCTION_PAYMENT_DEADLINE_HOURS:24}
     dev-fallback-enabled: ${AUCTION_DEV_FALLBACK_ENABLED:false}
+    cache:
+      room-ttl-seconds: ${AUCTION_ROOM_CACHE_TTL_SECONDS:3}
+      failure-backoff-ms: ${AUCTION_ROOM_CACHE_FAILURE_BACKOFF_MS:3000}
 
 

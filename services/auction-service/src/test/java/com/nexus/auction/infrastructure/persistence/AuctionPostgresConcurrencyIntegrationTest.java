@@ -2,9 +2,12 @@ package com.nexus.auction.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import com.nexus.auction.application.dto.BidResult;
 import com.nexus.auction.application.dto.PlaceBidCommand;
+import com.nexus.auction.application.port.out.WalletBalancePort;
 import com.nexus.auction.application.service.PlaceBidService;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.AuctionStatus;
@@ -27,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +56,20 @@ class AuctionPostgresConcurrencyIntegrationTest extends AbstractPostgresIntegrat
 
     @MockBean
     private JwtDecoder jwtDecoder;
+
+    @MockBean
+    private WalletBalancePort walletBalancePort;
+
+    @BeforeEach
+    void stubWalletBalance() {
+        when(walletBalancePort.getBuyerBalance(any(UUID.class)))
+                .thenReturn(new WalletBalancePort.WalletBalanceSnapshot(
+                        new BigDecimal("100000000"),
+                        BigDecimal.ZERO,
+                        new BigDecimal("100000000"),
+                        "ACTIVE"
+                ));
+    }
 
     @Test
     @DisplayName("CAS Concurrency: 2 threads đặt cùng mức giá - duy nhất 1 thắng, thread 2 thất bại an toàn, không UnexpectedRollbackException")

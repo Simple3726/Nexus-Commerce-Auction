@@ -5,11 +5,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.nexus.auction.application.dto.AuctionRoomPublicSnapshot;
 import com.nexus.auction.application.dto.AuctionSettlementResponse;
 import com.nexus.auction.application.dto.BuyerAuctionDetailResponse;
 import com.nexus.auction.application.dto.BuyerAuctionSummaryResponse;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.BidRepository;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.Auction;
@@ -272,6 +274,82 @@ class BuyerAuctionServiceTest {
         BuyerAuctionDetailResponse thirdViewer = buyerAuctionService.getAuctionDetail(auctionId, UUID.randomUUID(), false);
         assertEquals(2, thirdViewer.uniqueBidderCount());
         assertEquals(3, thirdViewer.viewCount());
+    }
+
+    @Test
+    void getAuctionDetail_twentyViewersWithinTtl_hitsCacheAndQueriesDatabaseOnlyOnce() {
+        UUID auctionId = UUID.randomUUID();
+        UUID leadingBidder = UUID.randomUUID();
+        Auction auction = new Auction(
+                auctionId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Patek Philippe", "http://image.png",
+                new BigDecimal("1000000"), new BigDecimal("50000"),
+                VisibilityType.PUBLIC, new BigDecimal("1200000"), leadingBidder, 1,
+                now.minusSeconds(3600), now.plusSeconds(3600), now.plusSeconds(3600),
+                0, 2, AuctionStatus.ACTIVE,
+                null, null, null, null, null, null, null, null, null,
+                null, 0, now.minusSeconds(7200), now, List.of()
+        );
+        Bid leadingBid = new Bid(UUID.randomUUID(), auctionId, leadingBidder, new BigDecimal("1200000"), BidStatus.WINNING, "k1", "L***D #0001", now);
+
+        java.util.concurrent.atomic.AtomicReference<AuctionRoomPublicSnapshot> store = new java.util.concurrent.atomic.AtomicReference<>();
+        AuctionRoomCache inMemoryCache = mock(AuctionRoomCache.class);
+        when(inMemoryCache.getPublicSnapshot(auctionId)).thenAnswer(inv -> Optional.ofNullable(store.get()));
+        doAnswer(inv -> {
+            store.set(inv.getArgument(1));
+            return null;
+        }).when(inMemoryCache).putPublicSnapshot(eq(auctionId), any(AuctionRoomPublicSnapshot.class));
+        buyerAuctionService.setRoomCache(inMemoryCache);
+
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(auction));
+        when(bidRepository.findByAuctionIdPaged(eq(auctionId), any())).thenReturn(new PageImpl<>(List.of(leadingBid)));
+        when(bidRepository.countDistinctBiddersByAuctionId(auctionId)).thenReturn(1L);
+
+        // 20 viewers polling within TTL window (including leading bidder, guests, and other buyers)
+        BuyerAuctionDetailResponse guestFirst = buyerAuctionService.getAuctionDetail(auctionId, null, false);
+        assertFalse(guestFirst.isLeading());
+        assertFalse(guestFirst.isParticipating());
+
+        BuyerAuctionDetailResponse leaderView = buyerAuctionService.getAuctionDetail(auctionId, leadingBidder, false);
+        assertTrue(leaderView.isLeading());
+        assertTrue(leaderView.isParticipating());
+        assertTrue(leaderView.recentBids().get(0).isMine());
+
+        for (int i = 0; i < 18; i++) {
+            BuyerAuctionDetailResponse otherView = buyerAuctionService.getAuctionDetail(auctionId, UUID.randomUUID(), false);
+            assertFalse(otherView.isLeading());
+            assertFalse(otherView.isParticipating());
+            assertFalse(otherView.recentBids().get(0).isMine());
+        }
+
+        // DB queried only ONCE across all 20 requests!
+        verify(auctionRepository, times(1)).findById(auctionId);
+        verify(bidRepository, times(1)).findByAuctionIdPaged(eq(auctionId), any());
+        verify(bidRepository, times(1)).countDistinctBiddersByAuctionId(auctionId);
+        verify(bidRepository, never()).existsByAuctionIdAndBidderId(any(), any());
+    }
+
+    @Test
+    void getAuctionDetail_whenRedisCacheFails_fallsBackSafelyToDatabase() {
+        UUID auctionId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        Auction auction = createSampleAuction(auctionId, VisibilityType.PUBLIC, AuctionStatus.ACTIVE, UUID.randomUUID(), List.of());
+
+        AuctionRoomCache failingCache = mock(AuctionRoomCache.class);
+        when(failingCache.getPublicSnapshot(auctionId)).thenThrow(new RuntimeException("Redis connection refused"));
+        doThrow(new RuntimeException("Redis connection refused")).when(failingCache).putPublicSnapshot(eq(auctionId), any());
+        buyerAuctionService.setRoomCache(failingCache);
+
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(auction));
+        when(bidRepository.findByAuctionIdPaged(eq(auctionId), any())).thenReturn(Page.empty());
+        when(bidRepository.existsByAuctionIdAndBidderId(auctionId, viewerId)).thenReturn(false);
+
+        BuyerAuctionDetailResponse response = buyerAuctionService.getAuctionDetail(auctionId, viewerId, false);
+
+        assertNotNull(response);
+        assertEquals(auctionId, response.id());
+        assertEquals("Sample Product", response.productName());
+        verify(auctionRepository, times(1)).findById(auctionId);
     }
 }
 

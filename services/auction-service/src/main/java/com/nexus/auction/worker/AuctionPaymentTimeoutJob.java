@@ -1,6 +1,7 @@
 package com.nexus.auction.worker;
 
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.domain.event.AuctionPaymentTimeout;
 import com.nexus.auction.domain.model.Auction;
@@ -41,6 +42,12 @@ public class AuctionPaymentTimeoutJob {
     private final DatabaseTimeProvider timeProvider;
     private final TransactionTemplate transactionTemplate;
     private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
+    private AuctionRoomCache roomCache;
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
 
     @Autowired
     public AuctionPaymentTimeoutJob(
@@ -141,6 +148,9 @@ public class AuctionPaymentTimeoutJob {
             } catch (Exception ex) {
                 log.error("Failed to forfeit deposit for unpaid auction {}: {}", saved.getId(), ex.getMessage());
             }
+        }
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
         }
         return true;
     }

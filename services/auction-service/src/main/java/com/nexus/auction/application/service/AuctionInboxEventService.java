@@ -2,7 +2,10 @@ package com.nexus.auction.application.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.domain.event.AuctionCancelled;
 import com.nexus.auction.domain.event.AuctionCompleted;
@@ -61,6 +64,18 @@ public class AuctionInboxEventService {
     private final DomainEventPublisher eventPublisher;
     private final DatabaseTimeProvider timeProvider;
     private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
+    private AuctionRoomCache roomCache;
+    private AuctionRealtimePublisher realtimePublisher;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRealtimePublisher(AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AuctionInboxEventService(
@@ -212,6 +227,9 @@ public class AuctionInboxEventService {
                 log.error("Failed to handle winner deposit on order.paid for auction {}: {}", auctionId, ex.getMessage());
             }
         }
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
+        }
     }
 
     private void handleOrderCancelled(Map<String, Object> payload, Instant now) {
@@ -279,6 +297,9 @@ public class AuctionInboxEventService {
                     log.error("Failed to forfeit winner deposit on order cancel for auction {}: {}", saved.getId(), ex.getMessage());
                 }
             }
+            if (roomCache != null) {
+                roomCache.evict(saved.getId());
+            }
             log.info("Auction [{}] marked UNPAID (buyer default) upon receiving order.cancelled.v1 (reason={})", auctionId, reason);
         } else {
             // Hủy do Seller / Admin / Hệ thống -> chuyển sang CANCELLED và phát sinh AuctionCancelled (nhả kho, KHÔNG phạt Buyer)
@@ -320,6 +341,14 @@ public class AuctionInboxEventService {
                 } catch (Exception ex) {
                     log.error("Failed to refund deposit on non-buyer order cancel for auction {}: {}", saved.getId(), ex.getMessage());
                 }
+            }
+            if (roomCache != null) {
+                roomCache.evict(saved.getId());
+            }
+            if (realtimePublisher != null) {
+                realtimePublisher.publishAuctionUpdate(
+                        AuctionRealtimeUpdate.forStatusChange("AUCTION_CANCELLED", saved, now)
+                );
             }
             log.info("Auction [{}] marked CANCELLED (non-buyer fault) upon receiving order.cancelled.v1 (reason={})", auctionId, reason);
         }
@@ -462,6 +491,14 @@ public class AuctionInboxEventService {
                 } catch (Exception ex) {
                     log.error("Failed to release deposits for cancelled auction {}: {}", saved.getId(), ex.getMessage());
                 }
+            }
+            if (roomCache != null) {
+                roomCache.evict(saved.getId());
+            }
+            if (realtimePublisher != null) {
+                realtimePublisher.publishAuctionUpdate(
+                        AuctionRealtimeUpdate.forStatusChange("AUCTION_CANCELLED", saved, now)
+                );
             }
         }
     }

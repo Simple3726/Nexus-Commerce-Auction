@@ -1,6 +1,7 @@
 package com.nexus.auction.worker;
 
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.domain.event.AuctionFailed;
 import com.nexus.auction.domain.event.AuctionSettled;
@@ -63,6 +64,9 @@ class AuctionSettlementJobTest {
     @Mock
     private TransactionTemplate transactionTemplate;
 
+    @Mock
+    private AuctionRoomCache roomCache;
+
     private AuctionSettlementJob job;
     private Instant dbNow;
 
@@ -85,6 +89,7 @@ class AuctionSettlementJobTest {
                 transactionTemplate,
                 24L
         );
+        job.setRoomCache(roomCache);
     }
 
     @Test
@@ -124,6 +129,7 @@ class AuctionSettlementJobTest {
         assertThat(eventCaptor.getValue().winnerId()).isEqualTo(bidderId);
         assertThat(eventCaptor.getValue().finalPrice()).isEqualByComparingTo("150000");
         assertThat(eventCaptor.getValue().paymentDeadlineAt()).isEqualTo(dbNow.plus(Duration.ofHours(24)));
+        verify(roomCache).evict(active.getId());
     }
 
     @Test
@@ -156,6 +162,7 @@ class AuctionSettlementJobTest {
                 eventCaptor.capture()
         );
         assertThat(eventCaptor.getValue().reservationId()).isEqualTo("RES-ZERO-BIDS");
+        verify(roomCache).evict(active.getId());
     }
 
     @Test

@@ -1,8 +1,11 @@
 package com.nexus.auction.worker;
 
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
 import com.nexus.auction.application.port.out.ActivationEligibilityPort;
 import com.nexus.auction.application.port.out.ActivationEligibilityPort.EligibilityResult;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.domain.event.AuctionCancelled;
 import com.nexus.auction.domain.event.AuctionStarted;
@@ -16,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -38,6 +42,18 @@ public class AuctionActivationJob {
     private final DomainEventPublisher eventPublisher;
     private final DatabaseTimeProvider timeProvider;
     private final TransactionTemplate transactionTemplate;
+    private AuctionRealtimePublisher realtimePublisher;
+    private AuctionRoomCache roomCache;
+
+    @Autowired(required = false)
+    public void setRealtimePublisher(AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
 
     public AuctionActivationJob(
             AuctionJpaRepository auctionJpaRepository,
@@ -124,6 +140,14 @@ public class AuctionActivationJob {
                     saved.getCancelledAt()
             );
             eventPublisher.publish("AUCTION", saved.getId().toString(), AuctionCancelled.TYPE, cancelledEvent);
+            if (roomCache != null) {
+                roomCache.evict(saved.getId());
+            }
+            if (realtimePublisher != null) {
+                realtimePublisher.publishAuctionUpdate(
+                        AuctionRealtimeUpdate.forStatusChange("AUCTION_CANCELLED", saved, dbNow)
+                );
+            }
             log.info("Auto-cancelled ineligible scheduled auction [{}] for SKU [{}]: {}",
                     saved.getId(), saved.getSkuId(), cancelReason);
             return true;
@@ -145,6 +169,14 @@ public class AuctionActivationJob {
                 dbNow
         );
         eventPublisher.publish("AUCTION", saved.getId().toString(), AuctionStarted.TYPE, startedEvent);
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
+        }
+        if (realtimePublisher != null) {
+            realtimePublisher.publishAuctionUpdate(
+                    AuctionRealtimeUpdate.forStatusChange("AUCTION_STARTED", saved, dbNow)
+            );
+        }
         log.info("Activated auction [{}] for SKU [{}] at [{}]", saved.getId(), saved.getSkuId(), dbNow);
         return true;
     }
