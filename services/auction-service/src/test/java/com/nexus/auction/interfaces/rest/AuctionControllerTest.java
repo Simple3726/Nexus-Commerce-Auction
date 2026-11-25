@@ -2,6 +2,7 @@ package com.nexus.auction.interfaces.rest;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -34,6 +35,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -324,22 +327,122 @@ class AuctionControllerTest {
     }
 
     @Test
-    @DisplayName("API 3 - Role SELLER bị từ chối đặt giá ở Security filter (403 Forbidden)")
-    void placeBid_asSeller_returns403() throws Exception {
-        PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("11000000"));
+    @DisplayName("API 3 / T02 - Role SELLER đặt giá phiên của shop khác thành công (201 Created)")
+    void placeBid_asSellerOnOtherShopAuction_returns201() throws Exception {
+        UUID bidId = UUID.randomUUID();
+        UUID crossShopSellerId = UUID.randomUUID();
+        PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("14910000"));
+        BidResult result = new BidResult(bidId, auctionId, new BigDecimal("14910000"), new BigDecimal("14910000"), now);
+
+        when(placeBid.placeBid(eq(new PlaceBidCommand(auctionId, crossShopSellerId, new BigDecimal("14910000"), "key-seller-cross-shop"))))
+                .thenReturn(result);
+
+        mockMvc.perform(post("/api/v1/auctions/{id}/bids", auctionId)
+                        .with(jwt().jwt(j -> j.subject(crossShopSellerId.toString()).claim("role", "SELLER"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SELLER")))
+                        .header("Idempotency-Key", "key-seller-cross-shop")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.bid_id").value(bidId.toString()))
+                .andExpect(jsonPath("$.data.amount").value(14910000));
+    }
+
+    @Test
+    @DisplayName("API 3 / T03 - Role SELLER tự đặt giá phiên của chính mình trả về 403 AUC_004")
+    void placeBid_asSellerSelfBid_returns403WithAuc004() throws Exception {
+        PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("14910000"));
+
+        when(placeBid.placeBid(any(PlaceBidCommand.class)))
+                .thenThrow(new BusinessException(AuctionErrorCode.SELLER_CANNOT_BID));
 
         mockMvc.perform(post("/api/v1/auctions/{id}/bids", auctionId)
                         .with(jwt().jwt(j -> j.subject(buyerId.toString()).claim("role", "SELLER"))
                                 .authorities(new SimpleGrantedAuthority("ROLE_SELLER")))
-                        .header("Idempotency-Key", "key-123")
+                        .header("Idempotency-Key", "key-seller-self")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("AUC_004"));
     }
 
     @Test
-    @DisplayName("API 3 - Role ADMIN bị từ chối đặt giá ở Security filter (403 Forbidden)")
-    void placeBid_asAdmin_returns403() throws Exception {
+    @DisplayName("API 3 / T14 - Seller sau khi nâng cấp role và refresh token (claim role=SELLER) đặt giá hợp lệ 201")
+    void placeBid_afterSellerRoleUpgradeAndTokenRefresh_authorizesWithRoleSellerClaim() throws Exception {
+        UUID upgradedUserId = UUID.randomUUID();
+        UUID bidId = UUID.randomUUID();
+        PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("12500000"));
+        BidResult result = new BidResult(bidId, auctionId, new BigDecimal("12500000"), new BigDecimal("12500000"), now);
+
+        when(placeBid.placeBid(any(PlaceBidCommand.class))).thenReturn(result);
+
+        Jwt refreshedSellerJwt = Jwt.withTokenValue("refreshed-seller-token")
+                .header("alg", "RS256")
+                .subject(upgradedUserId.toString())
+                .claim("role", "SELLER")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(1800))
+                .build();
+        when(jwtDecoder.decode("refreshed-seller-token")).thenReturn(refreshedSellerJwt);
+
+        mockMvc.perform(post("/api/v1/auctions/{id}/bids", auctionId)
+                        .header("Authorization", "Bearer refreshed-seller-token")
+                        .header("Idempotency-Key", "key-refreshed-seller")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.bid_id").value(bidId.toString()));
+    }
+
+    @Test
+    @DisplayName("API 3 / T15 - Seller dùng stale BUYER token đặt giá vào phiên của chính mình vẫn bị chặn bởi sub (403 AUC_004)")
+    void placeBid_sellerWithStaleBuyerToken_stillEnforcesSelfBidPreventionBySub() throws Exception {
+        PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("12500000"));
+        when(placeBid.placeBid(eq(new PlaceBidCommand(auctionId, buyerId, new BigDecimal("12500000"), "key-stale-token"))))
+                .thenThrow(new BusinessException(AuctionErrorCode.SELLER_CANNOT_BID));
+
+        mockMvc.perform(post("/api/v1/auctions/{id}/bids", auctionId)
+                        .with(buyerJwt())
+                        .header("Idempotency-Key", "key-stale-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("AUC_004"));
+    }
+
+    @Test
+    @DisplayName("T21 - JwtAuthenticationConverter ánh xạ đúng claim role/roles/scope cho BUYER và SELLER")
+    void jwtConverter_roleAndRolesClaimsForBuyerAndSeller_grantExpectedAuthorities() {
+        JwtAuthenticationConverter converter = new SecurityConfig().jwtAuthenticationConverter();
+
+        Jwt sellerJwt = Jwt.withTokenValue("tok-seller")
+                .header("alg", "RS256")
+                .subject(UUID.randomUUID().toString())
+                .claim("role", "seller")
+                .build();
+        var sellerAuth = converter.convert(sellerJwt);
+        org.assertj.core.api.Assertions.assertThat(sellerAuth.getAuthorities())
+                .extracting("authority")
+                .containsExactly("ROLE_SELLER");
+
+        Jwt dualClaimJwt = Jwt.withTokenValue("tok-both")
+                .header("alg", "RS256")
+                .subject(UUID.randomUUID().toString())
+                .claim("roles", List.of("BUYER", "SELLER"))
+                .claim("scope", "bids.write")
+                .build();
+        var dualAuth = converter.convert(dualClaimJwt);
+        org.assertj.core.api.Assertions.assertThat(dualAuth.getAuthorities())
+                .extracting("authority")
+                .contains("ROLE_BUYER", "ROLE_SELLER", "SCOPE_bids.write");
+    }
+
+    @Test
+    @DisplayName("API 3 / T24 - Role ADMIN và role lạ bị từ chối đặt giá ở Security filter (403 Forbidden)")
+    void adminAndUnknownRoles_deniedOnPlaceBidAndGetMyBids() throws Exception {
         PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("11000000"));
 
         mockMvc.perform(post("/api/v1/auctions/{id}/bids", auctionId)
@@ -348,6 +451,20 @@ class AuctionControllerTest {
                         .header("Idempotency-Key", "key-123")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/auctions/{id}/bids", auctionId)
+                        .with(jwt().jwt(j -> j.subject(buyerId.toString()).claim("role", "MODERATOR"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_MODERATOR")))
+                        .header("Idempotency-Key", "key-mod")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isForbidden());
+
+        // Task 1: default-deny anyRequest().denyAll() must remain active for unmapped routes
+        mockMvc.perform(get("/api/v1/unmapped-endpoint-check")
+                        .with(jwt().jwt(j -> j.subject(buyerId.toString()).claim("role", "SELLER"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SELLER"))))
                 .andExpect(status().isForbidden());
     }
 
@@ -508,12 +625,69 @@ class AuctionControllerTest {
     }
 
     @Test
-    @DisplayName("API 5 - Role SELLER gọi /users/me/bids bị từ chối 403 Forbidden")
-    void getMyBids_asSeller_returns403() throws Exception {
+    @DisplayName("API 5 / T11 - Role SELLER gọi /users/me/bids thành công trả về danh sách bid của chính mình (200 OK)")
+    void getMyBids_asSeller_returns200() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UserBidItemResponse item = new UserBidItemResponse(
+                UUID.randomUUID(), auctionId, new BigDecimal("14910000"),
+                BidStatus.WINNING, true, true, now,
+                "Vintage Chronometer", "https://cdn.nexus.test/watch.png", AuctionStatus.ACTIVE,
+                new BigDecimal("14910000"), now.plusSeconds(3600),
+                null, null, null, null
+        );
+
+        when(buyerBidUseCase.getUserBids(eq(sellerId), any(), eq(0), eq(10)))
+                .thenReturn(new PageResponse<>(List.of(item), 1, 10, 1, 1, false));
+
         mockMvc.perform(get("/api/v1/users/me/bids")
-                        .with(jwt().jwt(j -> j.subject(buyerId.toString()).claim("role", "SELLER"))
+                        .with(jwt().jwt(j -> j.subject(sellerId.toString()).claim("role", "SELLER"))
                                 .authorities(new SimpleGrantedAuthority("ROLE_SELLER"))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.items[0].is_mine").value(true))
+                .andExpect(jsonPath("$.data.items[0].amount").value(14910000));
+
+        verify(buyerBidUseCase).getUserBids(eq(sellerId), eq(null), eq(0), eq(10));
+    }
+
+    @Test
+    @DisplayName("API 5 / T12 - Truyền userId/bidderId giả mạo vào /users/me/bids luôn bị bỏ qua, chỉ truy vấn JWT sub")
+    void getMyBids_asSellerWithSpoofedUserIdParam_ignoresParamAndQueriesJwtSub() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID victimUserId = UUID.randomUUID();
+
+        when(buyerBidUseCase.getUserBids(eq(sellerId), any(), eq(0), eq(10)))
+                .thenReturn(new PageResponse<>(List.of(), 0, 10, 0, 0, false));
+
+        mockMvc.perform(get("/api/v1/users/me/bids")
+                        .param("userId", victimUserId.toString())
+                        .param("bidderId", victimUserId.toString())
+                        .with(jwt().jwt(j -> j.subject(sellerId.toString()).claim("role", "SELLER"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SELLER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(buyerBidUseCase).getUserBids(eq(sellerId), eq(null), eq(0), eq(10));
+    }
+
+    @Test
+    @DisplayName("API 5 / T13 - Role SELLER chưa có lượt đặt giá nào nhận 200 OK với danh sách rỗng")
+    void getMyBids_asSellerEmptyHistory_returns200WithEmptyItems() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+
+        when(buyerBidUseCase.getUserBids(eq(sellerId), any(), eq(1), eq(5)))
+                .thenReturn(new PageResponse<>(List.of(), 1, 5, 0, 0, false));
+
+        mockMvc.perform(get("/api/v1/users/me/bids")
+                        .param("page", "1")
+                        .param("size", "5")
+                        .with(jwt().jwt(j -> j.subject(sellerId.toString()).claim("role", "SELLER"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_SELLER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.total_elements").value(0));
     }
 
     @Test

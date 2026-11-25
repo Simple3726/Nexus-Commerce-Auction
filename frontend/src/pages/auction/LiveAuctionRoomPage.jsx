@@ -571,7 +571,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         );
         if (!hasSession) {
           setMyBids([]);
-          setMyBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
+          setMyBidsError('Vui lòng đăng nhập để xem lịch sử đặt giá cá nhân.');
           return;
         }
         setMyBidSize(BID_PAGE_STEP);
@@ -587,9 +587,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         } catch (err) {
           const msg =
             err?.status === 401
-              ? 'Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.'
+              ? 'Vui lòng đăng nhập để xem lịch sử đặt giá cá nhân.'
               : err?.status === 403
-                ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+                ? 'Tài khoản hiện tại không có quyền xem lịch sử đặt giá cá nhân.'
                 : err?.message || 'Không thể tải lịch sử đặt giá của bạn.';
           setMyBidsError(msg);
         } finally {
