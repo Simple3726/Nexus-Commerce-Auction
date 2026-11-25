@@ -26,8 +26,6 @@ import { getAuthUser, ROLES } from '../../utils/auth'
 import {
   useDispatch,
   useStore,
-  isCacheFresh,
-  WALLET_TTL_MS,
   selectCachedBuyerWallet,
   selectCachedWalletTransactions,
   selectCachedWalletPayouts,
@@ -42,10 +40,11 @@ const TOPUP_PRESETS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000]
 export default function BuyerWalletPage() {
   const dispatch = useDispatch()
   const reduxStore = useStore()
-  const [currentUser] = useState(() => getAuthUser())
-  const initialWalletCache = selectCachedBuyerWallet(reduxStore?.getState())
-  const initialTxCache = selectCachedWalletTransactions(reduxStore?.getState())
-  const initialPayoutsCache = selectCachedWalletPayouts(reduxStore?.getState())
+  const [currentUser, setCurrentUser] = useState(() => getAuthUser())
+  const currentUserId = currentUser?.id ? String(currentUser.id) : null
+  const initialWalletCache = selectCachedBuyerWallet(reduxStore?.getState(), currentUserId)
+  const initialTxCache = selectCachedWalletTransactions(reduxStore?.getState(), currentUserId)
+  const initialPayoutsCache = selectCachedWalletPayouts(reduxStore?.getState(), currentUserId)
 
   const [wallet, setWallet] = useState(() => initialWalletCache?.data || null)
   const [transactions, setTransactions] = useState(() => initialTxCache?.items || [])
@@ -111,11 +110,11 @@ export default function BuyerWalletPage() {
       setTxTotalPages(
         txData?.totalPages ?? Math.max(1, Math.ceil((txData?.totalElements ?? txList.length) / nextSize))
       )
-      dispatch(setBuyerWalletTransactionsCache(txList))
+      dispatch(setBuyerWalletTransactionsCache({ items: txList, userId: currentUserId }))
     } catch (err) {
       console.warn('Lỗi tải lịch sử giao dịch ví:', err)
     }
-  }, [dispatch])
+  }, [dispatch, currentUserId])
 
   const fetchPayoutsPage = useCallback(async (nextPage = 1, nextSize = 10) => {
     try {
@@ -129,18 +128,18 @@ export default function BuyerWalletPage() {
       setPayoutTotalPages(
         poData?.totalPages ?? Math.max(1, Math.ceil((poData?.totalElements ?? poList.length) / nextSize))
       )
-      dispatch(setBuyerPayoutsCache(poList))
+      dispatch(setBuyerPayoutsCache({ items: poList, userId: currentUserId }))
     } catch (err) {
       console.warn('Lỗi tải danh sách yêu cầu rút tiền:', err)
     }
-  }, [dispatch])
+  }, [dispatch, currentUserId])
 
   const loadWalletData = useCallback(async () => {
     try {
       dispatch(invalidateBuyerWalletCache())
       const w = await getWalletByType('BUYER')
       setWallet(w)
-      dispatch(setBuyerWalletCache(w))
+      dispatch(setBuyerWalletCache({ data: w, userId: currentUserId || w?.userId || null }))
       await Promise.allSettled([
         fetchTransactionsPage(txPage, txPageSize),
         fetchPayoutsPage(payoutPage, payoutPageSize),
@@ -150,23 +149,40 @@ export default function BuyerWalletPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [dispatch, fetchTransactionsPage, fetchPayoutsPage, txPage, txPageSize, payoutPage, payoutPageSize])
+  }, [dispatch, currentUserId, fetchTransactionsPage, fetchPayoutsPage, txPage, txPageSize, payoutPage, payoutPageSize])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const handleAuthSync = () => {
+      const nextUser = getAuthUser()
+      const nextUserId = nextUser?.id ? String(nextUser.id) : null
+      setCurrentUser(nextUser)
+      if (nextUserId !== currentUserId) {
+        const nextCachedWallet = selectCachedBuyerWallet(reduxStore?.getState(), nextUserId)
+        const nextCachedTx = selectCachedWalletTransactions(reduxStore?.getState(), nextUserId)
+        const nextCachedPayouts = selectCachedWalletPayouts(reduxStore?.getState(), nextUserId)
+        setWallet(nextCachedWallet?.data || null)
+        setTransactions(nextCachedTx?.items || [])
+        setPayouts(nextCachedPayouts?.items || [])
+        setIsLoading(!nextCachedWallet?.data)
+      }
+    }
+    window.addEventListener('nexus_auth_changed', handleAuthSync)
+    window.addEventListener('nexus_user_updated', handleAuthSync)
+    return () => {
+      window.removeEventListener('nexus_auth_changed', handleAuthSync)
+      window.removeEventListener('nexus_user_updated', handleAuthSync)
+    }
+  }, [reduxStore, currentUserId])
 
   useEffect(() => {
     let isMounted = true
-    const cachedWallet = selectCachedBuyerWallet(reduxStore?.getState())
-
-    if (cachedWallet?.data && isCacheFresh(cachedWallet.loadedAt, WALLET_TTL_MS)) {
-      return () => {
-        isMounted = false
-      }
-    }
 
     getWalletByType('BUYER')
       .then((w) => {
         if (!isMounted) return
         setWallet(w)
-        dispatch(setBuyerWalletCache(w))
+        dispatch(setBuyerWalletCache({ data: w, userId: currentUserId || w?.userId || null }))
         return Promise.allSettled([
           getWalletTransactions('BUYER', { page: 0, size: 10 }),
           getMyPayouts({ page: 0, size: 10 }),
@@ -182,7 +198,7 @@ export default function BuyerWalletPage() {
           setTxTotalPages(
             txRes?.totalPages ?? Math.max(1, Math.ceil((txRes?.totalElements ?? txList.length) / 10))
           )
-          dispatch(setBuyerWalletTransactionsCache(txList))
+          dispatch(setBuyerWalletTransactionsCache({ items: txList, userId: currentUserId }))
         }
         if (results[1].status === 'fulfilled') {
           const poRes = results[1].value
@@ -192,7 +208,7 @@ export default function BuyerWalletPage() {
           setPayoutTotalPages(
             poRes?.totalPages ?? Math.max(1, Math.ceil((poRes?.totalElements ?? poList.length) / 10))
           )
-          dispatch(setBuyerPayoutsCache(poList))
+          dispatch(setBuyerPayoutsCache({ items: poList, userId: currentUserId }))
         }
       })
       .catch((err) => {
@@ -205,7 +221,7 @@ export default function BuyerWalletPage() {
     return () => {
       isMounted = false
     }
-  }, [dispatch, reduxStore])
+  }, [dispatch, reduxStore, currentUserId])
 
   // 2. Handle VNPay Return URL params verification if redirected back from payment gateway
   useEffect(() => {

@@ -352,6 +352,7 @@ export async function request(endpoint, options = {}) {
             localStorage.removeItem('nexus_user')
             localStorage.removeItem('nexus_user_profile')
           }
+          clearApiCache()
           window.dispatchEvent(new Event('nexus_auth_changed'))
         }
 

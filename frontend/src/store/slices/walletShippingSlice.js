@@ -26,10 +26,13 @@ const walletShippingSlice = createSlice({
   name: 'walletShipping',
   initialState: () => ({
     buyerWallet: null,
+    buyerWalletOwnerId: null,
     buyerWalletFetchedAt: 0,
     transactions: null,
+    transactionsOwnerId: null,
     transactionsFetchedAt: 0,
     payouts: null,
+    payoutsOwnerId: null,
     payoutsFetchedAt: 0,
     provinces: null,
     provincesFetchedAt: 0,
@@ -40,26 +43,82 @@ const walletShippingSlice = createSlice({
   }),
   reducers: {
     setBuyerWalletCache(state, action) {
-      if (action.payload) {
-        state.buyerWallet = action.payload;
-        state.buyerWalletFetchedAt = Date.now();
+      const payload = action.payload;
+      if (!payload) return;
+      const isEnvelope =
+        typeof payload === 'object' &&
+        'data' in payload &&
+        payload.data !== undefined &&
+        !('balance' in payload) &&
+        !('availableBalance' in payload);
+      const walletData = isEnvelope ? payload.data : payload;
+      if (!walletData) return;
+      const rawOwner = isEnvelope
+        ? payload.userId || walletData.userId || null
+        : walletData.userId || null;
+      const normalizedOwner = rawOwner ? String(rawOwner) : null;
+
+      if (
+        state.buyerWalletOwnerId &&
+        normalizedOwner &&
+        state.buyerWalletOwnerId !== normalizedOwner
+      ) {
+        state.transactions = null;
+        state.transactionsOwnerId = null;
+        state.transactionsFetchedAt = 0;
+        state.payouts = null;
+        state.payoutsOwnerId = null;
+        state.payoutsFetchedAt = 0;
       }
+
+      state.buyerWallet = walletData;
+      state.buyerWalletOwnerId = normalizedOwner;
+      state.buyerWalletFetchedAt = Date.now();
     },
     setBuyerWalletTransactionsCache(state, action) {
-      if (Array.isArray(action.payload)) {
-        state.transactions = action.payload;
+      const payload = action.payload;
+      const isEnvelope =
+        payload &&
+        !Array.isArray(payload) &&
+        typeof payload === 'object' &&
+        Array.isArray(payload.items);
+      const items = Array.isArray(payload) ? payload : isEnvelope ? payload.items : null;
+      if (Array.isArray(items)) {
+        const rawOwner = isEnvelope ? payload.userId || state.buyerWalletOwnerId : state.buyerWalletOwnerId;
+        state.transactions = items;
+        state.transactionsOwnerId = rawOwner ? String(rawOwner) : null;
         state.transactionsFetchedAt = Date.now();
       }
     },
     setBuyerPayoutsCache(state, action) {
-      if (Array.isArray(action.payload)) {
-        state.payouts = action.payload;
+      const payload = action.payload;
+      const isEnvelope =
+        payload &&
+        !Array.isArray(payload) &&
+        typeof payload === 'object' &&
+        Array.isArray(payload.items);
+      const items = Array.isArray(payload) ? payload : isEnvelope ? payload.items : null;
+      if (Array.isArray(items)) {
+        const rawOwner = isEnvelope ? payload.userId || state.buyerWalletOwnerId : state.buyerWalletOwnerId;
+        state.payouts = items;
+        state.payoutsOwnerId = rawOwner ? String(rawOwner) : null;
         state.payoutsFetchedAt = Date.now();
       }
     },
     invalidateBuyerWalletCache(state) {
       state.buyerWalletFetchedAt = 0;
       state.transactionsFetchedAt = 0;
+      state.payoutsFetchedAt = 0;
+    },
+    clearBuyerWalletCache(state) {
+      state.buyerWallet = null;
+      state.buyerWalletOwnerId = null;
+      state.buyerWalletFetchedAt = 0;
+      state.transactions = null;
+      state.transactionsOwnerId = null;
+      state.transactionsFetchedAt = 0;
+      state.payouts = null;
+      state.payoutsOwnerId = null;
       state.payoutsFetchedAt = 0;
     },
     setShippingProvincesCache(state, action) {
@@ -112,6 +171,7 @@ export const {
   setBuyerWalletTransactionsCache,
   setBuyerPayoutsCache,
   invalidateBuyerWalletCache,
+  clearBuyerWalletCache,
   setShippingProvincesCache,
   setShippingWardsCache,
   setShippingQuotesCache,
@@ -122,30 +182,48 @@ export const {
 export const setProvincesCache = setShippingProvincesCache;
 export const setWardsForProvinceCache = setShippingWardsCache;
 
-export const selectCachedBuyerWallet = (state) => {
+export const selectCachedBuyerWallet = (state, expectedUserId = null) => {
   if (isTestEnvironment()) return null;
   const ws = state?.walletShipping;
   if (!ws?.buyerWallet) return null;
+  if (expectedUserId) {
+    const ownerId = ws.buyerWalletOwnerId || ws.buyerWallet?.userId || null;
+    if (!ownerId || String(ownerId) !== String(expectedUserId)) {
+      return null;
+    }
+  }
   return {
     data: ws.buyerWallet,
     loadedAt: ws.buyerWalletFetchedAt || 0,
   };
 };
 
-export const selectCachedWalletTransactions = (state) => {
+export const selectCachedWalletTransactions = (state, expectedUserId = null) => {
   if (isTestEnvironment()) return null;
   const ws = state?.walletShipping;
   if (!Array.isArray(ws?.transactions)) return null;
+  if (expectedUserId) {
+    const ownerId = ws.transactionsOwnerId || ws.buyerWalletOwnerId || ws.buyerWallet?.userId || null;
+    if (!ownerId || String(ownerId) !== String(expectedUserId)) {
+      return null;
+    }
+  }
   return {
     items: ws.transactions,
     loadedAt: ws.transactionsFetchedAt || 0,
   };
 };
 
-export const selectCachedWalletPayouts = (state) => {
+export const selectCachedWalletPayouts = (state, expectedUserId = null) => {
   if (isTestEnvironment()) return null;
   const ws = state?.walletShipping;
   if (!Array.isArray(ws?.payouts)) return null;
+  if (expectedUserId) {
+    const ownerId = ws.payoutsOwnerId || ws.buyerWalletOwnerId || ws.buyerWallet?.userId || null;
+    if (!ownerId || String(ownerId) !== String(expectedUserId)) {
+      return null;
+    }
+  }
   return {
     items: ws.payouts,
     loadedAt: ws.payoutsFetchedAt || 0,
