@@ -360,7 +360,7 @@ describe('LiveBiddingCockpit component', () => {
     expect(handlePlaceBid).toHaveBeenCalledWith(55000000);
   });
 
-  it('blocks submit and normalizes with validation notice when typed bid is below minValidBid', async () => {
+  it('blocks submit and preserves manual input (never forces back to minValidBid) on blur or submit click when typed bid is below minValidBid', async () => {
     const handlePlaceBid = vi.fn();
     const user = userEvent.setup();
 
@@ -382,10 +382,56 @@ describe('LiveBiddingCockpit component', () => {
 
     expect(handlePlaceBid).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(/50\.000\.000/);
+    expect(input).toHaveValue('10.000.000');
 
-    // On blur, value adjusts cleanly back to minValidBid
+    // On blur (e.g. clicking outside or tabbing), user's manual draft is NEVER forced back to minValidBid
     await user.tab();
+    expect(input).toHaveValue('10.000.000');
+
+    // Clicking "Đặt giá thầu" with the mouse also must NOT snap to 50.000.000 or submit an unintended bid
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
+    expect(handlePlaceBid).not.toHaveBeenCalled();
+    expect(input).toHaveValue('10.000.000');
+
+    // User can continue editing their typed number (e.g. append '0' -> 100.000.000) and submit cleanly
+    await user.type(input, '0');
+    expect(input).toHaveValue('100.000.000');
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
+    expect(handlePlaceBid).toHaveBeenCalledTimes(1);
+    expect(handlePlaceBid).toHaveBeenCalledWith(100000000);
+  });
+
+  it('allows explicit reset to minValidBid via helper button and preserves caret when editing mid-string digits', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    await user.clear(input);
+    await user.type(input, '12000000');
+    await user.tab();
+
+    expect(input).toHaveValue('12.000.000');
+    const resetBtn = screen.getByRole('button', { name: /Đặt về mức tối thiểu/i });
+    await user.click(resetBtn);
     expect(input).toHaveValue('50.000.000');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Focus and insert digit in the middle ('5|0.000.000' -> type '5' -> '55|0.000.000')
+    await user.click(input);
+    input.setSelectionRange(1, 1);
+    await user.keyboard('5');
+    expect(input).toHaveValue('550.000.000');
+    expect(input.selectionStart).toBe(2);
   });
 
   it('keeps step buttons and quick chips working accurately after manual input', async () => {

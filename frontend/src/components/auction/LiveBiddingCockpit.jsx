@@ -310,28 +310,69 @@ const LiveBiddingCockpitInner = ({
             : true;
 
   const [draftBidInput, setDraftBidInput] = useState(null);
+  const [draftSource, setDraftSource] = useState('auto'); // 'auto' | 'chip' | 'manual'
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [bidValidationError, setBidValidationError] = useState(null);
+  const bidInputRef = useRef(null);
+  const pendingCursorDigitsRef = useRef(null);
 
   const parsedDraft =
     draftBidInput === null
       ? null
       : draftBidInput === ''
         ? 0
-        : parseInt(draftBidInput, 10);
-  const bidAmount = isInputFocused
-    ? parsedDraft !== null
+        : (() => {
+            const parsed = parseInt(draftBidInput, 10);
+            return Number.isFinite(parsed) ? parsed : 0;
+          })();
+
+  const isManualDraft = draftSource === 'manual' && draftBidInput !== null;
+  const bidAmount = isManualDraft
+    ? parsedDraft
+    : isInputFocused && parsedDraft !== null
       ? parsedDraft
-      : minValidBid
-    : parsedDraft !== null && parsedDraft >= minValidBid
-      ? parsedDraft
-      : minValidBid;
-  const displayedInputValue =
-    isInputFocused && draftBidInput !== null
+      : parsedDraft !== null && parsedDraft >= minValidBid
+        ? parsedDraft
+        : minValidBid;
+
+  const isBidBelowMin = isManualDraft && bidAmount < minValidBid;
+
+  const displayedInputValue = isManualDraft
+    ? draftBidInput === ''
+      ? ''
+      : parsedDraft.toLocaleString('vi-VN')
+    : isInputFocused && draftBidInput !== null
       ? draftBidInput === ''
         ? ''
         : parsedDraft.toLocaleString('vi-VN')
       : bidAmount.toLocaleString('vi-VN');
+
+  React.useLayoutEffect(() => {
+    const targetDigits = pendingCursorDigitsRef.current;
+    if (targetDigits === null) return;
+    pendingCursorDigitsRef.current = null;
+
+    const inputEl = bidInputRef.current;
+    if (!inputEl || document.activeElement !== inputEl) return;
+
+    if (targetDigits <= 0 || displayedInputValue === '') {
+      inputEl.setSelectionRange(0, 0);
+      return;
+    }
+
+    let seenDigits = 0;
+    let nextPos = displayedInputValue.length;
+    for (let i = 0; i < displayedInputValue.length; i += 1) {
+      if (displayedInputValue[i] >= '0' && displayedInputValue[i] <= '9') {
+        seenDigits += 1;
+        if (seenDigits === targetDigits) {
+          nextPos = i + 1;
+          break;
+        }
+      }
+    }
+    inputEl.setSelectionRange(nextPos, nextPos);
+  }, [displayedInputValue, draftBidInput]);
 
   const isTimerExpired =
     !endTimestampMs ||
@@ -341,22 +382,46 @@ const LiveBiddingCockpitInner = ({
   const isExtended = Boolean(auction?.antiSnipingExtended || (auction?.extensionCount ?? 0) > 0);
 
   const handleStep = (multiplier) => {
-    const base = Math.max(bidAmount || minValidBid, minValidBid);
-    const next = Math.max(minValidBid, base + bidStep * multiplier);
+    const next =
+      multiplier > 0 && bidAmount < minValidBid
+        ? minValidBid
+        : Math.max(minValidBid, (bidAmount || minValidBid) + bidStep * multiplier);
     setBidValidationError(null);
+    setDraftSource('chip');
     setDraftBidInput(String(next));
   };
 
   const handleQuickChip = (steps) => {
     const next = Math.max(minValidBid, currentBid + bidStep * steps);
     setBidValidationError(null);
+    setDraftSource('chip');
     setDraftBidInput(String(next));
   };
 
-  const handleInputChange = (e) => {
-    const raw = e.target.value.replace(/[^0-9]/g, '');
+  const handleResetToMinBid = () => {
     setBidValidationError(null);
-    setDraftBidInput(raw);
+    setDraftSource('auto');
+    setDraftBidInput(null);
+  };
+
+  const handleInputChange = (e) => {
+    const rawVal = e.target.value;
+    const rawSelection = e.target.selectionStart ?? rawVal.length;
+    const rawDigits = rawVal.replace(/[^0-9]/g, '');
+    const digitsBeforeRaw = rawVal.slice(0, rawSelection).replace(/[^0-9]/g, '').length;
+    const normalizedDigits = rawDigits.replace(/^0+(?=\d)/, '').slice(0, 15);
+    const strippedLeadingZeros = rawDigits.replace(/^0+(?=\d)/, '').length < rawDigits.length
+      ? rawDigits.length - rawDigits.replace(/^0+(?=\d)/, '').length
+      : 0;
+    const targetDigits = Math.min(
+      normalizedDigits.length,
+      Math.max(0, digitsBeforeRaw - strippedLeadingZeros)
+    );
+
+    pendingCursorDigitsRef.current = targetDigits;
+    setBidValidationError(null);
+    setDraftSource('manual');
+    setDraftBidInput(normalizedDigits);
   };
 
   const handleInputFocus = () => {
@@ -365,18 +430,13 @@ const LiveBiddingCockpitInner = ({
 
   const handleInputBlur = () => {
     setIsInputFocused(false);
-    if (draftBidInput === null) return;
+    if (draftSource !== 'manual' || draftBidInput === null) return;
     if (draftBidInput === '') {
-      setDraftBidInput(null);
-      setBidValidationError(null);
+      setBidValidationError(`Vui lòng nhập mức giá đặt tối thiểu ${formatVND(minValidBid)}.`);
       return;
     }
-    const numeric = parseInt(draftBidInput, 10);
-    if (!Number.isFinite(numeric) || numeric < minValidBid) {
-      setDraftBidInput(null);
-      setBidValidationError(
-        `Giá đặt tối thiểu tiếp theo là ${formatVND(minValidBid)}, đã tự điều chỉnh về mức hợp lệ.`
-      );
+    if (parsedDraft === null || parsedDraft < minValidBid) {
+      setBidValidationError(`Giá đặt phải tối thiểu ${formatVND(minValidBid)}.`);
     }
   };
 
@@ -405,6 +465,8 @@ const LiveBiddingCockpitInner = ({
       setShowBuyNowConfirm(true);
       return;
     }
+
+    setDraftSource('chip');
 
     if (needsFirstBidDepositConfirm) {
       setPendingFirstBid({ amount: targetAmount, actionType });
@@ -706,6 +768,7 @@ const LiveBiddingCockpitInner = ({
               </Button>
 
               <Input
+                ref={bidInputRef}
                 type="text"
                 inputMode="numeric"
                 aria-label="Số tiền đặt giá"
@@ -714,7 +777,7 @@ const LiveBiddingCockpitInner = ({
                 onChange={handleInputChange}
                 onFocus={handleInputFocus}
                 onBlur={handleInputBlur}
-                className="border-0 bg-transparent text-center font-bold tabular-nums text-base text-on-surface shadow-none focus-visible:ring-0 h-9"
+                className="border-0 bg-transparent hover:bg-transparent focus:bg-transparent text-center font-bold tabular-nums text-base text-on-surface shadow-none focus:ring-0 focus-visible:ring-0 h-9"
               />
 
               <Button
@@ -733,7 +796,13 @@ const LiveBiddingCockpitInner = ({
             <Button
               type="submit"
               disabled={isEnded || isScheduled || isSubmitting}
-              className="h-11 px-5 rounded-xl bg-brand hover:bg-brand-hover text-white font-semibold text-sm shadow-xs shrink-0 cursor-pointer disabled:opacity-50"
+              aria-disabled={isBidBelowMin || undefined}
+              title={isBidBelowMin ? `Giá đặt phải tối thiểu ${formatVND(minValidBid)}` : undefined}
+              className={
+                isBidBelowMin
+                  ? 'h-11 px-5 rounded-xl bg-surface-container-high text-secondary hover:bg-surface-container-high font-semibold text-sm shadow-none shrink-0 cursor-not-allowed'
+                  : 'h-11 px-5 rounded-xl bg-brand hover:bg-brand-hover text-white font-semibold text-sm shadow-xs shrink-0 cursor-pointer disabled:opacity-50'
+              }
             >
               {isEnded
                 ? 'Phiên đấu giá đã khép lại'
@@ -741,13 +810,26 @@ const LiveBiddingCockpitInner = ({
                   ? 'Phiên chưa bắt đầu'
                   : isSubmitting
                     ? 'Đang đặt giá...'
-                    : `Đặt giá thầu • ${formatVND(bidAmount)}`}
+                    : isBidBelowMin
+                      ? 'Đặt giá thầu • Chưa hợp lệ'
+                      : `Đặt giá thầu • ${formatVND(bidAmount)}`}
             </Button>
           </div>
           {bidValidationError && (
-            <p role="alert" className="text-xs font-medium text-rose-600">
-              {bidValidationError}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="alert" className="text-xs font-medium text-rose-600">
+                {bidValidationError}
+              </p>
+              {isManualDraft && bidAmount < minValidBid && (
+                <button
+                  type="button"
+                  onClick={handleResetToMinBid}
+                  className="text-xs font-semibold text-brand hover:underline cursor-pointer"
+                >
+                  Đặt về mức tối thiểu ({formatVND(minValidBid)})
+                </button>
+              )}
+            </div>
           )}
 
           {hasBuyNow && !isEnded && (
