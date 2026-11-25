@@ -1,8 +1,11 @@
 package com.nexus.auction.worker;
 
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
 import com.nexus.auction.application.port.out.ActivationEligibilityPort;
 import com.nexus.auction.application.port.out.ActivationEligibilityPort.EligibilityResult;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.domain.event.AuctionCancelled;
 import com.nexus.auction.domain.event.AuctionStarted;
@@ -61,6 +64,12 @@ class AuctionActivationJobTest {
     @Mock
     private TransactionTemplate transactionTemplate;
 
+    @Mock
+    private AuctionRealtimePublisher realtimePublisher;
+
+    @Mock
+    private AuctionRoomCache roomCache;
+
     private AuctionActivationJob job;
     private Instant dbNow;
 
@@ -82,6 +91,8 @@ class AuctionActivationJobTest {
                 timeProvider,
                 transactionTemplate
         );
+        job.setRealtimePublisher(realtimePublisher);
+        job.setRoomCache(roomCache);
     }
 
     @Test
@@ -110,6 +121,14 @@ class AuctionActivationJobTest {
                 eventCaptor.capture()
         );
         assertThat(eventCaptor.getValue().auctionId()).isEqualTo(scheduled.getId());
+
+        verify(roomCache).evict(scheduled.getId());
+        ArgumentCaptor<AuctionRealtimeUpdate> wsCaptor = ArgumentCaptor.forClass(AuctionRealtimeUpdate.class);
+        verify(realtimePublisher).publishAuctionUpdate(wsCaptor.capture());
+        assertThat(wsCaptor.getValue().type()).isEqualTo("AUCTION_STARTED");
+        assertThat(wsCaptor.getValue().status()).isEqualTo("ACTIVE");
+        assertThat(wsCaptor.getValue().auctionId()).isEqualTo(scheduled.getId());
+        assertThat(wsCaptor.getValue().endsInSeconds()).isPositive();
     }
 
     @Test
@@ -145,6 +164,13 @@ class AuctionActivationJobTest {
         );
         assertThat(eventCaptor.getValue().reservationId()).isEqualTo("RES-123");
         assertThat(eventCaptor.getValue().previousStatus()).isEqualTo(AuctionStatus.SCHEDULED);
+
+        verify(roomCache).evict(scheduled.getId());
+        ArgumentCaptor<AuctionRealtimeUpdate> wsCaptor = ArgumentCaptor.forClass(AuctionRealtimeUpdate.class);
+        verify(realtimePublisher).publishAuctionUpdate(wsCaptor.capture());
+        assertThat(wsCaptor.getValue().type()).isEqualTo("AUCTION_CANCELLED");
+        assertThat(wsCaptor.getValue().status()).isEqualTo("CANCELLED");
+        assertThat(wsCaptor.getValue().endsInSeconds()).isZero();
     }
 
     @Test
@@ -160,6 +186,8 @@ class AuctionActivationJobTest {
 
         assertThat(result).isFalse();
         verify(eventPublisher, never()).publish(any(), any(), any(), any());
+        verify(roomCache, never()).evict(any());
+        verify(realtimePublisher, never()).publishAuctionUpdate(any());
     }
 
     private Auction createScheduledAuction() {

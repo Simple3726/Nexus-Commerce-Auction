@@ -1,9 +1,12 @@
 package com.nexus.auction.application.service;
 
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
 import com.nexus.auction.application.dto.AuctionResponse;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.port.in.AdminAuctionUseCase;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.InventoryReservationPort;
 import com.nexus.auction.domain.event.AuctionCancelled;
@@ -34,6 +37,18 @@ public class AdminAuctionService implements AdminAuctionUseCase {
     private final DomainEventPublisher events;
     private final Clock clock;
     private final AuctionDepositService depositService;
+    private AuctionRealtimePublisher realtimePublisher;
+    private AuctionRoomCache roomCache;
+
+    @Autowired(required = false)
+    public void setRealtimePublisher(AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
 
     @Autowired
     public AdminAuctionService(
@@ -119,6 +134,15 @@ public class AdminAuctionService implements AdminAuctionUseCase {
             } catch (Exception ex) {
                 log.error("Failed to release deposits on admin force cancel for auction {}: {}", saved.getId(), ex.getMessage());
             }
+        }
+
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
+        }
+        if (realtimePublisher != null) {
+            realtimePublisher.publishAuctionUpdate(
+                    AuctionRealtimeUpdate.forStatusChange("AUCTION_CANCELLED", saved, now)
+            );
         }
 
         log.info("Admin {} force-cancelled auction {} (prev status: {}) with reason: {}",

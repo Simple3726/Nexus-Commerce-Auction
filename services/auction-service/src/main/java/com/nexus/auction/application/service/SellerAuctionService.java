@@ -1,12 +1,15 @@
 package com.nexus.auction.application.service;
 
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
 import com.nexus.auction.application.dto.AuctionResponse;
 import com.nexus.auction.application.dto.CreateSellerAuctionCommand;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.dto.SellerDashboardDto;
 import com.nexus.auction.application.dto.UpdateSellerAuctionCommand;
 import com.nexus.auction.application.port.in.SellerAuctionUseCase;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.CatalogOwnershipPort;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.InventoryReservationPort;
@@ -48,6 +51,18 @@ public class SellerAuctionService implements SellerAuctionUseCase {
     private final long minDurationMinutes;
     private final long maxDurationHours;
     private final int maxActiveAuctions;
+    private AuctionRealtimePublisher realtimePublisher;
+    private AuctionRoomCache roomCache;
+
+    @Autowired(required = false)
+    public void setRealtimePublisher(AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
 
     @Autowired
     public SellerAuctionService(
@@ -244,6 +259,9 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 now
         );
         events.publish("Auction", saved.getId().toString(), AuctionUpdated.TYPE, updatedEvent);
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
+        }
 
         return AuctionResponse.fromDomain(saved);
     }
@@ -297,6 +315,15 @@ public class SellerAuctionService implements SellerAuctionUseCase {
             } catch (Exception ex) {
                 log.error("Failed to release deposits on seller cancellation for auction {}: {}", saved.getId(), ex.getMessage());
             }
+        }
+
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
+        }
+        if (realtimePublisher != null) {
+            realtimePublisher.publishAuctionUpdate(
+                    AuctionRealtimeUpdate.forStatusChange("AUCTION_CANCELLED", saved, now)
+            );
         }
 
         return AuctionResponse.fromDomain(saved);
