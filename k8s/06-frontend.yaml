@@ -23,6 +23,13 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
+          env:
+            - name: VITE_GOOGLE_MAPS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secrets
+                  key: VITE_GOOGLE_MAPS_API_KEY
+                  optional: true
           resources:
             requests:
               cpu: "50m"

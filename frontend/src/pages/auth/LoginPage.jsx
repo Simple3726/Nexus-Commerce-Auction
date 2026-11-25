@@ -7,6 +7,8 @@ import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { getUserProfile } from '../../api/user'
+import { clearApiCache } from '../../api/client'
+import { resetReduxStore } from '../../store'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -29,6 +31,8 @@ function LoginPage() {
         window.sessionStorage?.removeItem('nexus_user')
         window.localStorage?.removeItem('nexus_user')
       }
+      clearApiCache()
+      resetReduxStore()
 
       // Store tokens into cookies matching backend TokenResponse DTO
       setAuthCookies(result, { remember })

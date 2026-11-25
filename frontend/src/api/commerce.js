@@ -7,6 +7,13 @@ export function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value.trim());
 }
 
+export function extractValidShippingAddressId(candidateId = null, addressObj = null) {
+  const raw = candidateId ?? addressObj?.shippingAddressId ?? addressObj?.id ?? null;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return isValidUuid(trimmed) ? trimmed : null;
+}
+
 /**
  * Generates a unique idempotency key for commerce mutations.
  */
@@ -571,14 +578,21 @@ const inFlightShippingOptionsMap = new Map();
  * Queries carrier shipping quotes for a checkout session.
  * Note: commerce-service delegates quote calculation to fulfillment-service.
  */
-export async function getShippingOptions(checkoutId, shippingAddress, parcelMetrics = null) {
+export async function getShippingOptions(
+  checkoutId,
+  shippingAddress,
+  parcelMetrics = null,
+  shippingAddressId = null
+) {
   if (!checkoutId) {
     throw new Error('checkoutId is required to query shipping options');
   }
 
+  const validShippingAddressId = extractValidShippingAddressId(shippingAddressId, shippingAddress);
   const addressDto = buildShippingAddressDto(shippingAddress);
   const payload = {
     shippingAddress: addressDto,
+    ...(validShippingAddressId ? { shippingAddressId: validShippingAddressId } : {}),
   };
   if (parcelMetrics?.totalWeightGrams) {
     payload.totalWeightGrams = parcelMetrics.totalWeightGrams;
@@ -625,18 +639,20 @@ export async function getShippingOptions(checkoutId, shippingAddress, parcelMetr
  */
 export async function confirmShipping(
   checkoutId,
-  { quoteId, carrierCode, serviceTypeCode, shippingAddress, couponCode = null }
+  { quoteId, carrierCode, serviceTypeCode, shippingAddress, couponCode = null, shippingAddressId = null }
 ) {
   if (!checkoutId) {
     throw new Error('checkoutId is required to confirm shipping');
   }
 
+  const validShippingAddressId = extractValidShippingAddressId(shippingAddressId, shippingAddress);
   const addressDto = buildShippingAddressDto(shippingAddress);
   const payload = {
     quoteId: String(quoteId).trim(),
     carrierCode: String(carrierCode).trim(),
     serviceTypeCode: String(serviceTypeCode).trim(),
     shippingAddress: addressDto,
+    ...(validShippingAddressId ? { shippingAddressId: validShippingAddressId } : {}),
     ...(couponCode ? { couponCode: String(couponCode).trim() } : {}),
   };
 
@@ -711,7 +727,7 @@ export function normalizeOrderResponse(raw = {}) {
 export async function placeOrder({
   checkoutId,
   idempotencyKey = null,
-  shippingAddress = '',
+  shippingAddress = null,
   paymentMethod = 'COD',
   note = '',
 }) {
@@ -722,12 +738,14 @@ export async function placeOrder({
   const formattedAddress =
     typeof shippingAddress === 'object' && shippingAddress !== null
       ? JSON.stringify(buildShippingAddressDto(shippingAddress))
-      : String(shippingAddress || '').trim();
+      : typeof shippingAddress === 'string' && shippingAddress.trim()
+        ? shippingAddress.trim()
+        : null;
 
   const payload = {
     checkoutId,
     idempotencyKey: idempotencyKey || generateIdempotencyKey('ord'),
-    shippingAddress: formattedAddress,
+    ...(formattedAddress ? { shippingAddress: formattedAddress } : {}),
     paymentMethod: mapPaymentMethodToBackend(paymentMethod),
     note: note ? String(note).trim() : null,
   };

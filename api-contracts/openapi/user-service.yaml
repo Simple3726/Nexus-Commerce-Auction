@@ -233,6 +233,413 @@ paths:
         "200":
           description: Paginated admin audit logs
 
+  /api/v1/users/addresses/admin-divisions/metadata:
+    get:
+      summary: Get versioned 2-level administrative catalog metadata & address verification rollout mode
+      operationId: getAdminDivisionMetadata
+      responses:
+        "200":
+          description: Catalog version, rolloutMode (SHADOW|ENFORCE), and spatialBoundaryAvailable flag
+
+  /api/v1/users/addresses/admin-divisions/provinces:
+    get:
+      summary: List unified 2-level provinces/cities with GHN mapping metadata
+      operationId: listAdminProvinces
+      responses:
+        "200":
+          description: List of 2-level provinces
+
+  /api/v1/users/addresses/admin-divisions/wards:
+    get:
+      summary: List unified 2-level wards/communes by provinceCode
+      operationId: listAdminWards
+      parameters:
+        - name: provinceCode
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of wards in the selected province
+
+  /api/v1/users/addresses/admin-divisions/mergers:
+    get:
+      summary: List historical pre-July-2025 to post-July-2025 province merger mappings
+      operationId: listAdminDivisionMergers
+      responses:
+        "200":
+          description: Read-only NQ 202/2025/QH15 pre-merger to post-merger province crosswalk
+
+  /api/v1/users/geocoding/autocomplete:
+    get:
+      summary: Authenticated, rate-limited address autocomplete scoped by administrative division
+      operationId: autocompleteAddresses
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 200
+        - name: provinceCode
+          in: query
+          schema:
+            type: string
+        - name: wardCode
+          in: query
+          schema:
+            type: string
+        - name: sessionToken
+          in: query
+          required: false
+          description: UUID billing session token matching Places API (New) autocomplete and terminating place-detail lookup
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Suggestion list with authoritative/precision flags
+        "429":
+          description: Rate limit exceeded (USR_ADDRESS_RATE_LIMITED)
+        "503":
+          description: Address verification provider unavailable (USR_ADDRESS_PROVIDER_UNAVAILABLE)
+
+  /api/v1/users/geocoding/place-detail:
+    get:
+      summary: Resolve authoritative place detail, coordinates, and signed verification evidence by placeId
+      operationId: getAddressPlaceDetail
+      parameters:
+        - name: placeId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: provinceCode
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: wardCode
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: purpose
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [USER_ADDRESS, STORE_REGISTRATION, SELLER_REGISTRATION]
+            default: USER_ADDRESS
+        - name: addressDetail
+          in: query
+          required: false
+          description: Optional normalized sub-premise detail (apartment, floor, tower, gate, warehouse) bound into the canonical destination fingerprint
+          schema:
+            type: string
+            maxLength: 150
+        - name: sessionToken
+          in: query
+          required: false
+          description: Optional Google Places API (New) session token matching the preceding autocomplete session
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Resolved location detail (VERIFIED AVT or NEEDS_PIN_CONFIRMATION PCT challenge) wrapped in standard ApiResponse envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodeLocationResponseEnvelope'
+        "400":
+          description: Place not found, invalid purpose, or smuggled addressDetail (USR_ADDRESS_PLACE_NOT_FOUND, USR_VALIDATION_FAILED, USR_ADDRESS_VERIFICATION_TAMPERED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "429":
+          description: Rate limit exceeded (USR_ADDRESS_RATE_LIMITED)
+        "503":
+          description: Provider unavailable (USR_ADDRESS_PROVIDER_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/users/geocoding/verify-manual:
+    post:
+      summary: Evaluate manual address via Google Geocoding API and mint AVT (VERIFIED) or single-use PCT (NEEDS_PIN_CONFIRMATION)
+      operationId: verifyManualAddress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualAddressVerifyRequest'
+      responses:
+        "200":
+          description: Manual geocoding evaluation result (VERIFIED or NEEDS_PIN_CONFIRMATION)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodeLocationResponseEnvelope'
+        "400":
+          description: Province/ward mismatch, centroid-only precision, or address not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "429":
+          description: Provider quota/rate limit exceeded (USR_ADDRESS_RATE_LIMITED)
+        "503":
+          description: Address verification provider unavailable (USR_ADDRESS_PROVIDER_UNAVAILABLE)
+
+  /api/v1/users/addresses:
+    get:
+      summary: List saved shipping and pickup addresses with server verification metadata
+      operationId: listUserAddresses
+      responses:
+        "200":
+          description: User addresses list
+    post:
+      summary: Create address enforced via shared AddressVerificationService
+      operationId: createUserAddress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserAddressWriteRequest'
+      responses:
+        "201":
+          description: Address created
+        "400":
+          description: Validation/verification failure (USR_ADDRESS_SUGGESTION_REQUIRED, USR_ADDRESS_PLACE_NOT_FOUND, USR_ADDRESS_PRECISION_TOO_LOW, USR_ADDRESS_OUT_OF_WARD_BOUNDARY, USR_ADDRESS_PROVINCE_MISMATCH, USR_ADDRESS_VERIFICATION_TAMPERED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "422":
+          description: Address requires interactive map pin confirmation (USR_ADDRESS_PIN_CONFIRMATION_REQUIRED) with PCT challenge details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "503":
+          description: Verification provider unavailable in ENFORCE mode (USR_ADDRESS_PROVIDER_UNAVAILABLE)
+
+  /api/v1/users/addresses/{id}:
+    put:
+      summary: Update address (preserves non-spatial metadata edits; re-verifies location changes)
+      operationId: updateUserAddress
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserAddressWriteRequest'
+      responses:
+        "200":
+          description: Address updated
+        "400":
+          description: Verification failure when location changed or payload tampered
+
+  /api/v1/users/geocoding/reverse:
+    get:
+      summary: Reverse geocode map pin coordinates (advisory display only; never mints a verification token)
+      operationId: reverseGeocode
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+      responses:
+        "200":
+          description: Advisory reverse geocoding response without verificationToken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodeLocationResponseEnvelope'
+        "400":
+          description: Coordinates outside supported bounds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "503":
+          description: Geocoding provider unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/users/store-registration:
+    post:
+      summary: Submit store registration with verified pickup address evidence (purpose=STORE_REGISTRATION)
+      operationId: submitStoreRegistration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreRegistrationWriteRequest'
+      responses:
+        "201":
+          description: Store registration created
+        "400":
+          description: Address verification or validation failure (USR_ADDRESS_VERIFICATION_TAMPERED, USR_ADDRESS_SUGGESTION_REQUIRED, USR_ADDRESS_PROVINCE_MISMATCH)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "503":
+          description: Verification provider unavailable in ENFORCE mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/users/store-registration/resubmit:
+    put:
+      summary: Resubmit rejected store registration with fresh pickup verification evidence
+      operationId: resubmitStoreRegistration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreRegistrationWriteRequest'
+      responses:
+        "200":
+          description: Store registration resubmitted
+        "400":
+          description: Address verification or validation failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "503":
+          description: Verification provider unavailable in ENFORCE mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/seller-registrations:
+    post:
+      summary: Submit seller KYC & pickup address registration (purpose=SELLER_REGISTRATION)
+      operationId: submitSellerRegistration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SellerRegistrationWriteRequest'
+      responses:
+        "201":
+          description: Seller registration submitted
+        "400":
+          description: Address verification or validation failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "503":
+          description: Verification provider unavailable in ENFORCE mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/seller-registrations/{id}:
+    put:
+      summary: Update rejected seller registration (preserves unchanged location; verifies new token when location changes)
+      operationId: updateSellerRegistration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SellerRegistrationWriteRequest'
+      responses:
+        "200":
+          description: Seller registration resubmitted
+        "400":
+          description: Address verification or validation failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        "503":
+          description: Verification provider unavailable in ENFORCE mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
+  /api/v1/internal/users/{userId}/addresses/{addressId}:
+    get:
+      summary: Internal authoritative lookup for a user's saved address with strict userId ownership
+      operationId: getInternalUserAddress
+      parameters:
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Authoritative saved address snapshot returned faithfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/InternalUserAddressResponse' }
+                  traceId: { type: string }
+        "401":
+          description: Missing or invalid internal token (USR_INVALID_INTERNAL_TOKEN)
+        "404":
+          description: Address not found or does not belong to specified userId (USR_ADDRESS_NOT_FOUND)
+
 components:
   schemas:
     RegisterData:
@@ -305,3 +712,250 @@ components:
         error: { $ref: '#/components/schemas/ApiError' }
         traceId: { type: string }
         timestamp: { type: string, format: date-time }
+
+    UserAddressWriteRequest:
+      type: object
+      required: [recipient_name, phone_number, province, street_address]
+      properties:
+        address_type:
+          type: string
+          enum: [SHIPPING, PICKUP]
+        label: { type: string }
+        recipient_name: { type: string }
+        phone_number: { type: string }
+        province: { type: string }
+        province_code: { type: string }
+        ward: { type: string }
+        ward_code: { type: string }
+        street_address: { type: string }
+        address_detail: { type: string }
+        provider_place_id: { type: string }
+        verification_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+        pin_confirmation_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+        delivery_notes: { type: string }
+        is_default: { type: boolean }
+
+    ManualAddressVerifyRequest:
+      type: object
+      required: [provinceCode, wardCode, streetAddress]
+      properties:
+        provinceCode: { type: string, maxLength: 32 }
+        wardCode: { type: string, maxLength: 32 }
+        streetAddress: { type: string, maxLength: 255 }
+        addressDetail: { type: string, maxLength: 255, nullable: true }
+        purpose:
+          type: string
+          enum: [USER_ADDRESS, STORE_REGISTRATION, SELLER_REGISTRATION]
+          nullable: true
+
+    GeoBoundingBox:
+      type: object
+      properties:
+        southLat: { type: number, format: double }
+        westLng: { type: number, format: double }
+        northLat: { type: number, format: double }
+        eastLng: { type: number, format: double }
+
+    GeocodeLocationResponseEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/GeocodeLocationDetailResponse' }
+        error: { nullable: true }
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+
+    GeocodeLocationDetailResponse:
+      type: object
+      properties:
+        placeId: { type: string, nullable: true }
+        formattedAddress: { type: string }
+        streetAddress: { type: string }
+        ward: { type: string }
+        province: { type: string }
+        provinceCode: { type: string }
+        wardCode: { type: string }
+        country: { type: string }
+        latitude: { type: number, format: double }
+        longitude: { type: number, format: double }
+        precision: { type: string }
+        authoritative: { type: boolean }
+        provider: { type: string }
+        hasStreetNumber: { type: boolean, nullable: true }
+        premiseType: { type: string, nullable: true }
+        verificationToken: { type: string, nullable: true }
+        evidenceExpiresAt: { type: string, format: date-time, nullable: true }
+        verificationOutcome:
+          type: string
+          enum: [VERIFIED, NEEDS_PIN_CONFIRMATION]
+          nullable: true
+        pinConfirmationToken: { type: string, nullable: true }
+        suggestedLatitude: { type: number, format: double, nullable: true }
+        suggestedLongitude: { type: number, format: double, nullable: true }
+        maxPinDriftMeters: { type: integer, nullable: true }
+        viewport:
+          allOf:
+            - $ref: '#/components/schemas/GeoBoundingBox'
+          nullable: true
+        reasonCode: { type: string, nullable: true }
+        message: { type: string, nullable: true }
+
+    AddressVerificationMetadata:
+      type: object
+      properties:
+        verificationStatus:
+          type: string
+          enum: [UNVERIFIED, VERIFIED, PIN_CONFIRMED, PENDING_REVIEW, REJECTED]
+        locationPrecision:
+          type: string
+          enum: [ROOFTOP, RANGE_INTERPOLATED, STREET, WARD_CENTROID, PROVINCE_CENTROID, APPROXIMATE, UNKNOWN]
+        spatialVerificationStatus:
+          type: string
+          enum: [VERIFIED_POLYGON, NOT_AVAILABLE, OUT_OF_BOUNDARY]
+        ghnMappingStatus:
+          type: string
+          enum: [MATCHED, UNMAPPED, MISMATCH]
+        provinceCode: { type: string }
+        wardCode: { type: string }
+        ghnProvinceId: { type: integer, format: int64, nullable: true }
+        ghnWardId: { type: integer, format: int64, nullable: true }
+        verifiedAt: { type: string, format: date-time, nullable: true }
+        verificationFailureReason: { type: string, nullable: true }
+
+    StoreRegistrationWriteRequest:
+      type: object
+      required: [store_name, phone, email, identification_number, pickup_address, city]
+      properties:
+        store_name: { type: string, maxLength: 120 }
+        phone: { type: string, maxLength: 20 }
+        email: { type: string, format: email, maxLength: 200 }
+        business_type: { type: string, nullable: true }
+        identification_number: { type: string, maxLength: 50 }
+        pickup_address: { type: string, maxLength: 255 }
+        city: { type: string, maxLength: 100 }
+        ward: { type: string, maxLength: 100, nullable: true }
+        description: { type: string, nullable: true }
+        bank_name: { type: string, nullable: true }
+        bank_account_number: { type: string, nullable: true }
+        bank_account_holder: { type: string, nullable: true }
+        cccd_front_url: { type: string, nullable: true }
+        cccd_back_url: { type: string, nullable: true }
+        tax_document_url: { type: string, nullable: true }
+        province_code: { type: string, nullable: true }
+        ward_code: { type: string, nullable: true }
+        pickup_address_detail: { type: string, nullable: true }
+        provider_place_id: { type: string, nullable: true }
+        pickup_latitude: { type: number, format: double, nullable: true }
+        pickup_longitude: { type: number, format: double, nullable: true }
+        verification_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+          description: Single-use HMAC token minted by /api/v1/users/geocoding/place-detail with purpose=STORE_REGISTRATION (optional in SHADOW, required in ENFORCE)
+        pin_confirmation_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+          description: Single-use HMAC PCT challenge token for map-confirmed alley/manual pickup coordinates (purpose=STORE_REGISTRATION)
+
+    SellerRegistrationWriteRequest:
+      type: object
+      required:
+        - storeName
+        - storeSlug
+        - pickupAddress
+        - pickupCity
+        - identityFullName
+        - identityNumber
+        - cccdFrontUrl
+        - cccdBackUrl
+        - portraitUrl
+        - taxCode
+        - bankCode
+        - bankAccountNumber
+        - bankAccountHolder
+        - termsAccepted
+      properties:
+        storeName: { type: string }
+        storeSlug: { type: string, pattern: '^[a-z0-9-]+$' }
+        storeBio: { type: string, nullable: true }
+        storeLogoUrl: { type: string, nullable: true }
+        storeBannerUrl: { type: string, nullable: true }
+        contactEmail: { type: string, format: email, nullable: true }
+        contactPhone: { type: string, nullable: true }
+        pickupAddress: { type: string }
+        pickupCity: { type: string }
+        pickupDistrict: { type: string, nullable: true }
+        pickupWard: { type: string, nullable: true }
+        identityFullName: { type: string }
+        identityNumber: { type: string, pattern: '^[0-9]{9,12}$' }
+        identityIssueDate: { type: string, format: date, nullable: true }
+        identityIssuePlace: { type: string, nullable: true }
+        cccdFrontUrl: { type: string }
+        cccdBackUrl: { type: string }
+        portraitUrl: { type: string }
+        businessType: { type: string, nullable: true }
+        taxCode: { type: string }
+        taxRegisteredName: { type: string, nullable: true }
+        taxRegisteredAddress: { type: string, nullable: true }
+        businessLicenseUrl: { type: string, nullable: true }
+        bankCode: { type: string }
+        bankAccountNumber: { type: string }
+        bankAccountHolder: { type: string }
+        termsAccepted: { type: boolean }
+        pickupProvinceCode: { type: string, nullable: true }
+        pickupWardCode: { type: string, nullable: true }
+        pickupAddressDetail: { type: string, nullable: true }
+        pickupProviderPlaceId: { type: string, nullable: true }
+        pickupLatitude: { type: number, format: double, nullable: true }
+        pickupLongitude: { type: number, format: double, nullable: true }
+        verification_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+          description: Single-use HMAC token minted by /api/v1/users/geocoding/place-detail with purpose=SELLER_REGISTRATION (optional in SHADOW, required in ENFORCE)
+        pin_confirmation_token:
+          type: string
+          maxLength: 2048
+          nullable: true
+          description: Single-use HMAC PCT challenge token for map-confirmed alley/manual pickup coordinates (purpose=SELLER_REGISTRATION)
+
+    InternalUserAddressResponse:
+      type: object
+      properties:
+        addressId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        addressType: { type: string }
+        label: { type: string, nullable: true }
+        recipientName: { type: string }
+        phoneNumber: { type: string }
+        streetAddress: { type: string }
+        addressDetail: { type: string, nullable: true }
+        ward: { type: string, nullable: true }
+        province: { type: string }
+        country: { type: string }
+        fullAddress: { type: string }
+        formattedAddress: { type: string, nullable: true }
+        provinceCode: { type: string, nullable: true }
+        wardCode: { type: string, nullable: true }
+        ghnProvinceId: { type: integer, format: int64, nullable: true }
+        ghnWardId: { type: integer, format: int64, nullable: true }
+        ghnMappingStatus: { type: string, nullable: true }
+        adminCatalogVersion: { type: string, nullable: true }
+        verificationStatus: { type: string, nullable: true }
+        verificationProvider: { type: string, nullable: true }
+        locationPrecision: { type: string, nullable: true }
+        spatialVerificationStatus: { type: string, nullable: true }
+        verifiedAt: { type: string, format: date-time, nullable: true }
+        verifiedStreetAddress: { type: string, nullable: true }
+        latitude: { type: number, format: double, nullable: true }
+        longitude: { type: number, format: double, nullable: true }
+        providerPlaceId: { type: string, nullable: true }
+        mapProvider: { type: string, nullable: true }
+        isDefault: { type: boolean, nullable: true }

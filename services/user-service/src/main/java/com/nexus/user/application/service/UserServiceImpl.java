@@ -56,7 +56,18 @@ public class UserServiceImpl implements UserService {
     private UserPermissionService userPermissionService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nexus.user.domain.port.address.AddressVerificationService addressVerificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.nexus.user.infrastructure.persistence.WalletJpaRepository walletRepository;
+
+    private static String normalizeFreeTextAddress(String rawAddress) {
+        if (rawAddress == null || rawAddress.isBlank()) {
+            return null;
+        }
+        String collapsed = rawAddress.trim().replaceAll("\\s+", " ");
+        return collapsed.length() > 255 ? collapsed.substring(0, 255) : collapsed;
+    }
 
     private String resolveStoreName(User user) {
         if (user == null || user.getId() == null) return null;
@@ -169,7 +180,11 @@ public class UserServiceImpl implements UserService {
             user.setGender(request.gender());
         }
         if (request.address() != null) {
-            user.setAddress(request.address());
+            String cleanAddress = normalizeFreeTextAddress(request.address());
+            if (cleanAddress != null && addressVerificationService != null) {
+                addressVerificationService.recordProfileAddressAttempt(user.getId(), cleanAddress, user.getAddress());
+            }
+            user.setAddress(cleanAddress);
         }
         if (request.dob() != null) {
             user.setDob(request.dob());
@@ -310,6 +325,7 @@ if (request.phone() != null) {
                 ? request.status().trim().toUpperCase()
                 : "ACTIVE";
         boolean active = "ACTIVE".equalsIgnoreCase(status);
+        String cleanAddress = normalizeFreeTextAddress(request.address());
 
         User user = User.builder()
                 .fullName(request.fullName().trim())
@@ -323,12 +339,22 @@ if (request.phone() != null) {
                 .auctionsWon(0)
                 .totalTx(0)
                 .gender(request.gender())
-                .address(request.address())
+                .address(cleanAddress)
                 .dob(request.dob())
                 .identificationNumber(request.identificationNumber())
                 .build();
 
         User saved = userRepository.save(user);
+
+        if (cleanAddress != null && addressVerificationService != null) {
+            addressVerificationService.recordAdminUserAddressAttempt(
+                    adminId,
+                    saved.getId(),
+                    "ADMIN_USER_CREATE",
+                    cleanAddress,
+                    null
+            );
+        }
 
         // Phát tán Outbox domain event UserRegistered (đồng bộ user_contact và welcome email)
         var event = new UserRegistered(
@@ -480,7 +506,17 @@ if (request.phone() != null) {
             user.setGender(request.gender());
         }
         if (request.address() != null) {
-            user.setAddress(request.address());
+            String cleanAddress = normalizeFreeTextAddress(request.address());
+            if (cleanAddress != null && addressVerificationService != null) {
+                addressVerificationService.recordAdminUserAddressAttempt(
+                        adminId,
+                        user.getId(),
+                        "ADMIN_USER_UPDATE",
+                        cleanAddress,
+                        user.getAddress()
+                );
+            }
+            user.setAddress(cleanAddress);
         }
         if (request.dob() != null) {
             user.setDob(request.dob());

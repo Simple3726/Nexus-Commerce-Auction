@@ -113,7 +113,7 @@ paths:
   /api/v1/auctions/{id}/bids:
     post:
       summary: Đặt giá thầu vào phiên đấu giá (API 3)
-      description: Đặt giá thầu cho phiên đấu giá đang diễn ra (ACTIVE). Yêu cầu Bearer JWT hợp lệ và header Idempotency-Key chống trùng lặp.
+      description: Đặt giá thầu cho phiên đấu giá đang diễn ra (ACTIVE). Cho phép tài khoản BUYER hoặc SELLER (tham gia đấu giá chéo phiên của shop khác bằng Ví BUYER; bị chặn tự đấu giá phiên của chính mình với AUC_004). Yêu cầu Bearer JWT hợp lệ và header Idempotency-Key chống trùng lặp.
       security:
         - BearerAuth: []
       parameters:
@@ -235,8 +235,8 @@ paths:
 
   /api/v1/users/me/bids:
     get:
-      summary: Lịch sử đặt giá cá nhân của người mua (API 5)
-      description: Trả về danh sách các lượt đặt giá của chính người dùng đang đăng nhập dựa trên JWT claim sub, ghép kèm thông tin snapshot của phiên đấu giá.
+      summary: Lịch sử đặt giá cá nhân (API 5)
+      description: Trả về danh sách các lượt đặt giá của chính người dùng đang đăng nhập (BUYER hoặc SELLER) dựa trên JWT claim sub, ghép kèm thông tin snapshot của phiên đấu giá.
       security:
         - BearerAuth: []
       parameters:

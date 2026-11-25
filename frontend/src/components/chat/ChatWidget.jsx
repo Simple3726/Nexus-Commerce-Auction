@@ -209,6 +209,9 @@ export function ChatWidget() {
   const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
   const [showSharedItemsPanel, setShowSharedItemsPanel] = useState(false);
   const [mobileView, setMobileView] = useState('list');
+  const [pathname, setPathname] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
   const containerRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -302,7 +305,22 @@ export function ChatWidget() {
     }
   }, [isOpen, isMinimized, activeConversationId]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncRoute = () => {
+      setPathname(window.location.pathname || '/');
+    };
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, []);
+
   if (!isAuthenticated) return null;
+
+  const isAdminRoute =
+    pathname.startsWith('/admin') ||
+    (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'));
 
   const activeChannelMeta =
     CHANNEL_META[activeConversation?.channelType] || CHANNEL_META[CHAT_CHANNEL_TYPES.COMMERCE];
@@ -341,6 +359,9 @@ export function ChatWidget() {
   };
 
   if (!isOpen || isMinimized) {
+    if (isAdminRoute) {
+      return null;
+    }
     const conversationsUnreadSum = conversations.reduce(
       (sum, c) => sum + Number(c.unreadCount || 0),
       0
@@ -365,7 +386,7 @@ export function ChatWidget() {
     return (
       <div
         ref={containerRef}
-        className="fixed bottom-4 right-4 z-50 origin-bottom-right animate-chatbox-dock"
+        className="fixed bottom-4 right-4 z-30 origin-bottom-right animate-chatbox-dock"
       >
         <button
           type="button"

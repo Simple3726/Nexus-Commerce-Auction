@@ -47,7 +47,6 @@ public class EmailRetryWorker {
     }
 
     @Scheduled(fixedDelayString = "${notification.retry.fixed-delay-ms:10000}")
-    @Transactional
     public void retryPendingChannels() {
         Instant now = Instant.now();
         List<NotificationChannelJpaEntity> pendingChannels = channelRepository.findPendingRetryable(now);
@@ -62,12 +61,32 @@ public class EmailRetryWorker {
             if (!"EMAIL".equalsIgnoreCase(channel.getChannel())) {
                 continue;
             }
-            processChannelRetry(channel);
+            try {
+                processChannelRetry(channel);
+            } catch (Exception ex) {
+                log.error("Unexpected error while retrying channel [{}]: {}", channel.getId(), ex.getMessage(), ex);
+            }
         }
     }
 
     public void processChannelRetry(NotificationChannelJpaEntity channel) {
-        int attemptNo = channel.getRetryCount() + 1;
+        int maxRecordedAttempt = channel.getId() != null ? channelRepository.findMaxAttemptNo(channel.getId()) : 0;
+        int effectivePreviousAttempts = Math.max(channel.getRetryCount(), maxRecordedAttempt);
+
+        if (channel.getRetryLimit() > 0 && effectivePreviousAttempts >= channel.getRetryLimit()) {
+            log.warn("Channel [{}] already reached retry limit [{}] (dbMaxAttempt={}). Marking FAILED",
+                    channel.getId(), channel.getRetryLimit(), maxRecordedAttempt);
+            channel.setStatus("FAILED");
+            channel.setRetryCount(effectivePreviousAttempts);
+            channel.setRetryable(false);
+            channel.setFailedAt(Instant.now());
+            channel.setNextRetryAt(null);
+            channel.setUpdatedAt(Instant.now());
+            channelRepository.save(channel);
+            return;
+        }
+
+        int attemptNo = effectivePreviousAttempts + 1;
         Instant startTime = Instant.now();
 
         Notification notif = notificationRepository.findById(channel.getNotificationId()).orElse(null);
@@ -107,9 +126,11 @@ public class EmailRetryWorker {
             emailSenderPort.sendHtmlEmail(channel.getRecipient(), notif.getTitle(), html);
 
             channel.setStatus("SENT");
+            channel.setRetryCount(attemptNo);
             channel.setSentAt(Instant.now());
             channel.setErrorMessage(null);
             channel.setNextRetryAt(null);
+            channel.setUpdatedAt(Instant.now());
             channelRepository.save(channel);
 
             channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
@@ -127,6 +148,7 @@ public class EmailRetryWorker {
             boolean isPermanent = isPermanentBounce(e);
             channel.setRetryCount(attemptNo);
             channel.setErrorMessage(e.getMessage());
+            channel.setUpdatedAt(Instant.now());
 
             if (attemptNo >= channel.getRetryLimit() || isPermanent) {
                 channel.setStatus("FAILED");

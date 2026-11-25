@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
 import { setWorkspaceMode } from '../../utils/auth'
+import { clearApiCache } from '../../api/client'
+import { resetReduxStore } from '../../store'
 
 function GoogleIcon({ className = 'size-5 shrink-0' }) {
   return (
@@ -106,6 +108,8 @@ function SocialLoginButtons({ onError = null }) {
         window.sessionStorage?.removeItem('nexus_user')
         window.localStorage?.removeItem('nexus_user')
       }
+      clearApiCache()
+      resetReduxStore()
 
       // Lưu cookie phiên đăng nhập theo DTO TokenResponse
       setAuthCookies(result, { remember: true })

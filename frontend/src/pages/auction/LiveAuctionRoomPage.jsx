@@ -485,10 +485,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     };
   }, [auctionId, auctionProductId, auctionSellerId]);
 
-  // Fetch settlement summary khi phiên đấu giá đã kết thúc
+  // Fetch settlement summary khi phiên đấu giá đã kết thúc (trừ phiên CANCELLED)
+  const auctionStatusUpper = String(auction?.status || '').toUpperCase();
   const auctionClosed = isAuctionClosed(auction?.status);
+  const shouldFetchSettlement = auctionClosed && auctionStatusUpper !== 'CANCELLED';
   useEffect(() => {
-    if (!auctionId || !auctionClosed) return undefined;
+    if (!auctionId || !shouldFetchSettlement) return undefined;
     const isPreviewMock =
       auctionId === 'preview' ||
       (typeof window !== 'undefined' &&
@@ -508,8 +510,15 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           return;
         }
       } catch (err) {
-        console.error('Không thể tải thông tin chốt phiên:', err);
-        if (active && !isTestEnvironment() && attempts < 4) {
+        const status = Number(err?.status ?? err?.statusCode ?? 0);
+        const isNonRetryable =
+          status === 404 ||
+          status === 422 ||
+          err?.code === 'AUC_020';
+        if (!isNonRetryable) {
+          console.error('Không thể tải thông tin chốt phiên:', err);
+        }
+        if (active && !isNonRetryable && !isTestEnvironment() && attempts < 4) {
           attempts += 1;
           retryTimer = setTimeout(fetchSettlement, 2500);
         }
@@ -523,7 +532,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       active = false;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [auctionId, auctionClosed]);
+  }, [auctionId, shouldFetchSettlement]);
 
   // Tải thêm lịch sử đặt giá phòng đấu giá (Mới nhất)
   const handleLoadMoreRoomBids = useCallback(
@@ -568,7 +577,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         );
         if (!hasSession) {
           setMyBids([]);
-          setMyBidsError('Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.');
+          setMyBidsError('Vui lòng đăng nhập để xem lịch sử đặt giá cá nhân.');
           return;
         }
         setMyBidSize(BID_PAGE_STEP);
@@ -584,9 +593,9 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         } catch (err) {
           const msg =
             err?.status === 401
-              ? 'Vui lòng đăng nhập bằng tài khoản Người mua để xem lịch sử đặt giá cá nhân.'
+              ? 'Vui lòng đăng nhập để xem lịch sử đặt giá cá nhân.'
               : err?.status === 403
-                ? 'Chỉ tài khoản Người mua (BUYER) mới có lịch sử đặt giá cá nhân.'
+                ? 'Tài khoản hiện tại không có quyền xem lịch sử đặt giá cá nhân.'
                 : err?.message || 'Không thể tải lịch sử đặt giá của bạn.';
           setMyBidsError(msg);
         } finally {
@@ -980,7 +989,17 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         setTimeout(() => setSuccessFeedback(null), 5000);
       }
     } catch (err) {
-      const msg = err?.message || 'Không thể đặt giá thầu. Vui lòng thử lại.';
+      const rawMsg = err?.message || '';
+      const isForbiddenSeller =
+        err?.status === 403 ||
+        err?.statusCode === 403 ||
+        /insufficient_scope|403|forbidden/i.test(String(rawMsg)) ||
+        (getAuthUser()?.role === 'SELLER' && /an error occurred/i.test(String(rawMsg)));
+      const msg = isForbiddenSeller
+        ? 'Tài khoản Người bán (SELLER) hiện không có quyền đặt giá đấu giá. Vui lòng sử dụng tài khoản Người mua (BUYER).'
+        : !rawMsg || /^an error occurred/i.test(String(rawMsg).trim())
+          ? 'Không thể đặt giá thầu. Vui lòng kiểm tra quyền tài khoản hoặc thử lại.'
+          : rawMsg;
       setBidError(msg);
       if (
         err?.code === 'AUC_031' ||

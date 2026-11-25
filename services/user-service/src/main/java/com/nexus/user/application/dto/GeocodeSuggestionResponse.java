@@ -16,10 +16,23 @@ public record GeocodeSuggestionResponse(
         String province,
         String ward,
         @JsonProperty("street_address") String streetAddress,
+        @JsonProperty("province_code") String provinceCode,
+        @JsonProperty("ward_code") String wardCode,
         BigDecimal latitude,
         BigDecimal longitude,
+        String precision,
+        Boolean authoritative,
         String provider
 ) {
+    @JsonProperty("provinceCode")
+    public String getProvinceCodeCamel() {
+        return provinceCode;
+    }
+
+    @JsonProperty("wardCode")
+    public String getWardCodeCamel() {
+        return wardCode;
+    }
     @JsonProperty("placeId")
     public String getPlaceIdCamel() {
         return placeId;

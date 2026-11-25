@@ -8,7 +8,7 @@ import {
   invalidateUserProfileCache,
 } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
-import { getAccessToken } from '../../api/client';
+import { getAccessToken, clearApiCache } from '../../api/client';
 import { getCartCount, getCartProductCount, loadCartFromServer } from '../../utils/cart';
 import { NotificationBell } from '../notifications/NotificationBell';
 import {
@@ -26,6 +26,7 @@ import {
   setMegaMenuRoots,
   setMegaMenuActiveCategory,
   setMegaMenuTreeForParent,
+  resetReduxStore,
 } from '../../store';
 import {
   getRecentSearches,
@@ -705,6 +706,8 @@ export const CatalogHeader = ({
     const clearAllAuthStorage = () => {
       clearAuthCookies();
       invalidateUserProfileCache();
+      clearApiCache();
+      resetReduxStore();
       dispatch(setUserProfile(null));
       if (typeof window !== 'undefined') {
         const authKeys = [

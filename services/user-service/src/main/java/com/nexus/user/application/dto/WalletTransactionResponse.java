@@ -18,6 +18,9 @@ public record WalletTransactionResponse(
         BigDecimal amount,
         BigDecimal balanceBefore,
         BigDecimal balanceAfter,
+        BigDecimal holdBalanceBefore,
+        BigDecimal holdBalanceAfter,
+        BigDecimal availableBalanceAfter,
         String direction,
         String status,
         String description,
@@ -25,6 +28,13 @@ public record WalletTransactionResponse(
 ) {
     public static WalletTransactionResponse fromEntity(WalletTransactionJpaEntity entity) {
         if (entity == null) return null;
+        BigDecimal holdAfter = entity.getHoldBalanceAfter();
+        BigDecimal availableAfter = entity.getAvailableBalanceAfter();
+        if (availableAfter == null && entity.getBalanceAfter() != null) {
+            availableAfter = holdAfter != null
+                    ? entity.getBalanceAfter().subtract(holdAfter).max(BigDecimal.ZERO)
+                    : entity.getBalanceAfter();
+        }
         return WalletTransactionResponse.builder()
                 .id(entity.getId())
                 .walletId(entity.getWalletId())
@@ -33,6 +43,9 @@ public record WalletTransactionResponse(
                 .amount(entity.getAmount())
                 .balanceBefore(entity.getBalanceBefore())
                 .balanceAfter(entity.getBalanceAfter())
+                .holdBalanceBefore(entity.getHoldBalanceBefore())
+                .holdBalanceAfter(holdAfter)
+                .availableBalanceAfter(availableAfter)
                 .direction(entity.getDirection())
                 .status(entity.getStatus())
                 .description(entity.getDescription())

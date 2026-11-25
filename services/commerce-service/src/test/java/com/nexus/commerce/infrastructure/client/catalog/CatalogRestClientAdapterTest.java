@@ -169,4 +169,46 @@ class CatalogRestClientAdapterTest {
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommerceErrorCode.CATALOG_SERVICE_UNAVAILABLE);
     }
+
+    @Test
+    @DisplayName("getVariantDetailsById caches product and variants to avoid duplicate HTTP requests for the same productId")
+    void getVariantDetailsById_shouldReuseCachedProductAndVariants() {
+        UUID productId = UUID.randomUUID();
+        UUID skuId1 = UUID.randomUUID();
+        UUID skuId2 = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        RestClient.RequestHeadersUriSpec requestHeadersUriSpec = mock(RestClient.RequestHeadersUriSpec.class);
+        RestClient.RequestHeadersSpec productHeadersSpec = mock(RestClient.RequestHeadersSpec.class);
+        RestClient.ResponseSpec productResponseSpec = mock(RestClient.ResponseSpec.class);
+        RestClient.RequestHeadersSpec variantsHeadersSpec = mock(RestClient.RequestHeadersSpec.class);
+        RestClient.ResponseSpec variantsResponseSpec = mock(RestClient.ResponseSpec.class);
+
+        when(restClient.get()).thenReturn(requestHeadersUriSpec);
+        when(requestHeadersUriSpec.uri(eq("/api/v1/products/{productId}"), eq(productId))).thenReturn(productHeadersSpec);
+        when(productHeadersSpec.retrieve()).thenReturn(productResponseSpec);
+        when(productResponseSpec.body(any(ParameterizedTypeReference.class)))
+                .thenReturn(ApiResponse.ok(new CatalogProductDto(productId, sellerId, "ACTIVE"), "trace-p1"));
+
+        when(requestHeadersUriSpec.uri(eq("/api/v1/products/{productId}/variants"), eq(productId))).thenReturn(variantsHeadersSpec);
+        when(variantsHeadersSpec.retrieve()).thenReturn(variantsResponseSpec);
+        CatalogVariantDto v1 = new CatalogVariantDto(skuId1, productId, "SKU-1", "Red", BigDecimal.valueOf(100000), "ACTIVE");
+        CatalogVariantDto v2 = new CatalogVariantDto(skuId2, productId, "SKU-2", "Blue", BigDecimal.valueOf(120000), "ACTIVE");
+        when(variantsResponseSpec.body(any(ParameterizedTypeReference.class)))
+                .thenReturn(ApiResponse.ok(List.of(v1, v2), "trace-v1"));
+
+        var res1 = catalogRestClientAdapter.getVariantDetailsById(productId, skuId1);
+        var res2 = catalogRestClientAdapter.getVariantDetailsById(productId, skuId2);
+
+        assertThat(res1).isPresent();
+        assertThat(res1.get().sku()).isEqualTo("SKU-1");
+        assertThat(res2).isPresent();
+        assertThat(res2.get().sku()).isEqualTo("SKU-2");
+
+        // Verify product and variants endpoints were called only once despite 2 variant lookups on the same productId
+        org.mockito.Mockito.verify(requestHeadersUriSpec, org.mockito.Mockito.times(1))
+                .uri(eq("/api/v1/products/{productId}"), eq(productId));
+        org.mockito.Mockito.verify(requestHeadersUriSpec, org.mockito.Mockito.times(1))
+                .uri(eq("/api/v1/products/{productId}/variants"), eq(productId));
+    }
 }

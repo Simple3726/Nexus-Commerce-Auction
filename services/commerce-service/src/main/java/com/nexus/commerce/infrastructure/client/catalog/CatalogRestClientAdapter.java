@@ -11,6 +11,7 @@ import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -19,15 +20,121 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class CatalogRestClientAdapter implements CatalogClientPort {
 
+    private static final long DEFAULT_CACHE_TTL_MS = 30_000L;
+    private static final int MAX_CACHE_ENTRIES = 1_000;
+
     private final RestClient catalogRestClient;
+
+    @Value("${nexus.catalog-service.cache-ttl-ms:30000}")
+    private long cacheTtlMs = DEFAULT_CACHE_TTL_MS;
+
+    private final Map<UUID, CacheEntry<CatalogProductDto>> productCache = new ConcurrentHashMap<>();
+    private final Map<UUID, CacheEntry<List<CatalogVariantDto>>> variantsCache = new ConcurrentHashMap<>();
+    private final Map<UUID, CacheEntry<CatalogCategoryDto>> categoryCache = new ConcurrentHashMap<>();
+
+    private record CacheEntry<T>(T value, long expiresAtMillis) {
+        boolean isExpired(long nowMillis) {
+            return nowMillis >= expiresAtMillis;
+        }
+    }
+
+    public void clearCache() {
+        productCache.clear();
+        variantsCache.clear();
+        categoryCache.clear();
+    }
+
+    private <K, V> V getCached(Map<K, CacheEntry<V>> cache, K key) {
+        if (key == null ||effectiveCacheTtlMs() <= 0) {
+            return null;
+        }
+        CacheEntry<V> entry = cache.get(key);
+        if (entry == null) {
+            return null;
+        }
+        if (entry.isExpired(System.currentTimeMillis())) {
+            cache.remove(key, entry);
+            return null;
+        }
+        return entry.value();
+    }
+
+    private <K, V> void putCached(Map<K, CacheEntry<V>> cache, K key, V value) {
+        long ttl = effectiveCacheTtlMs();
+        if (key == null || value == null || ttl <= 0) {
+            return;
+        }
+        if (cache.size() >= MAX_CACHE_ENTRIES) {
+            long now = System.currentTimeMillis();
+            cache.entrySet().removeIf(e -> e.getValue().isExpired(now));
+            if (cache.size() >= MAX_CACHE_ENTRIES) {
+                cache.clear();
+            }
+        }
+        cache.put(key, new CacheEntry<>(value, System.currentTimeMillis() + ttl));
+    }
+
+    private long effectiveCacheTtlMs() {
+        return cacheTtlMs;
+    }
+
+    private CatalogProductDto fetchProductWithCache(UUID productId) {
+        CatalogProductDto cached = getCached(productCache, productId);
+        if (cached != null) {
+            return cached;
+        }
+        ApiResponse<CatalogProductDto> productResponse = catalogRestClient.get()
+                .uri("/api/v1/products/{productId}", productId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        CatalogProductDto product = productResponse != null && productResponse.success()
+                ? productResponse.data() : null;
+        if (product != null && product.id() != null) {
+            putCached(productCache, productId, product);
+        }
+        return product;
+    }
+
+    private List<CatalogVariantDto> fetchVariantsWithCache(UUID productId) {
+        List<CatalogVariantDto> cached = getCached(variantsCache, productId);
+        if (cached != null) {
+            return cached;
+        }
+        ApiResponse<List<CatalogVariantDto>> variantsResponse = catalogRestClient.get()
+                .uri("/api/v1/products/{productId}/variants", productId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        List<CatalogVariantDto> variants = variantsResponse != null && variantsResponse.success() && variantsResponse.data() != null
+                ? List.copyOf(variantsResponse.data()) : List.of();
+        putCached(variantsCache, productId, variants);
+        return variants;
+    }
+
+    private CatalogCategoryDto fetchCategoryWithCache(UUID categoryId) {
+        CatalogCategoryDto cached = getCached(categoryCache, categoryId);
+        if (cached != null) {
+            return cached;
+        }
+        ApiResponse<CatalogCategoryDto> catResp = catalogRestClient.get()
+                .uri("/api/v1/categories/{id}", categoryId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        CatalogCategoryDto category = catResp != null && catResp.success() ? catResp.data() : null;
+        if (category != null) {
+            putCached(categoryCache, categoryId, category);
+        }
+        return category;
+    }
 
     @Override
     public CatalogVariantDetails getVariantDetails(UUID productId, String sku) {
@@ -36,27 +143,15 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         }
 
         try {
-            // 1. Fetch Product
-            ApiResponse<CatalogProductDto> productResponse = catalogRestClient.get()
-                    .uri("/api/v1/products/{productId}", productId)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
-
-            CatalogProductDto product = productResponse != null && productResponse.success()
-                    ? productResponse.data() : null;
+            // 1. Fetch Product (cached)
+            CatalogProductDto product = fetchProductWithCache(productId);
 
             if (product == null || product.id() == null) {
                 throw new BusinessException(CommerceErrorCode.PRODUCT_NOT_AVAILABLE);
             }
 
-            // 2. Fetch Variants
-            ApiResponse<List<CatalogVariantDto>> variantsResponse = catalogRestClient.get()
-                    .uri("/api/v1/products/{productId}/variants", productId)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
-
-            List<CatalogVariantDto> variants = variantsResponse != null && variantsResponse.success() && variantsResponse.data() != null
-                    ? variantsResponse.data() : List.of();
+            // 2. Fetch Variants (cached)
+            List<CatalogVariantDto> variants = fetchVariantsWithCache(productId);
 
             CatalogVariantDto matchedVariant = variants.stream()
                     .filter(v -> v.sku() != null && sku.equalsIgnoreCase(v.sku()))
@@ -120,24 +215,15 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         }
 
         try {
-            ApiResponse<CatalogProductDto> productResp = null;
+            CatalogProductDto loadedProduct = null;
             try {
-                productResp = catalogRestClient.get()
-                        .uri("/api/v1/products/{productId}", productId)
-                        .retrieve()
-                        .body(new ParameterizedTypeReference<>() {});
+                loadedProduct = fetchProductWithCache(productId);
             } catch (Exception ex) {
                 log.warn("Failed to fetch product {} in getVariantDetailsById: {}", productId, ex.getMessage());
             }
-            final CatalogProductDto product = productResp != null && productResp.success() ? productResp.data() : null;
+            final CatalogProductDto product = loadedProduct;
 
-            ApiResponse<List<CatalogVariantDto>> variantsResponse = catalogRestClient.get()
-                    .uri("/api/v1/products/{productId}/variants", productId)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
-
-            List<CatalogVariantDto> variants = variantsResponse != null && variantsResponse.success() && variantsResponse.data() != null
-                    ? variantsResponse.data() : List.of();
+            List<CatalogVariantDto> variants = fetchVariantsWithCache(productId);
 
             Optional<CatalogVariantDetails> matched = variants.stream()
                     .filter(v -> skuId.equals(v.id()))
@@ -164,11 +250,7 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
                 CatalogProductDto fallbackProduct = product;
                 if (fallbackProduct == null) {
                     try {
-                        ApiResponse<CatalogProductDto> fallbackResp = catalogRestClient.get()
-                                .uri("/api/v1/products/{productId}", productId)
-                                .retrieve()
-                                .body(new ParameterizedTypeReference<>() {});
-                        fallbackProduct = fallbackResp != null && fallbackResp.success() ? fallbackResp.data() : null;
+                        fallbackProduct = fetchProductWithCache(productId);
                     } catch (Exception ex) {
                         log.warn("Failed to fetch product for variant fallback: {}", ex.getMessage());
                     }
@@ -260,23 +342,16 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
             return Optional.empty();
         }
         try {
-            ApiResponse<CatalogProductDto> productResp = catalogRestClient.get()
-                    .uri("/api/v1/products/{productId}", productId)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
-            CatalogProductDto product = productResp != null && productResp.success() ? productResp.data() : null;
+            CatalogProductDto product = fetchProductWithCache(productId);
             if (product == null || product.categoryId() == null) {
                 return Optional.empty();
             }
             UUID categoryId = product.categoryId();
             String categoryName = null;
             try {
-                ApiResponse<CatalogCategoryDto> catResp = catalogRestClient.get()
-                        .uri("/api/v1/categories/{id}", categoryId)
-                        .retrieve()
-                        .body(new ParameterizedTypeReference<>() {});
-                if (catResp != null && catResp.success() && catResp.data() != null) {
-                    categoryName = catResp.data().name();
+                CatalogCategoryDto category = fetchCategoryWithCache(categoryId);
+                if (category != null) {
+                    categoryName = category.name();
                 }
             } catch (Exception ex) {
                 log.debug("Could not resolve category name for {}: {}", categoryId, ex.getMessage());

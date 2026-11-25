@@ -114,24 +114,33 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         UUID eventId = request.getEventId();
         log.info("Received domain event [id={}, type={}, source={}]", eventId, request.getEventType(), request.getSourceService());
 
-        // 1. Deduplication check via inbox_event (Idempotency)
+        // 1. Deduplication check via inbox_event (Idempotency; retry allowed only if prior attempt FAILED)
+        InboxEvent inboxEvent = null;
         if (inboxEventRepository.existsById(eventId)) {
-            log.warn("Duplicate event skipped [id={}]", eventId);
-            return;
+            Optional<InboxEvent> existingOpt = inboxEventRepository.findById(eventId);
+            if (existingOpt.isEmpty() || !"FAILED".equalsIgnoreCase(existingOpt.get().getStatus())) {
+                log.warn("Duplicate event skipped [id={}]", eventId);
+                return;
+            }
+            inboxEvent = existingOpt.get();
+            inboxEvent.setRetryCount(inboxEvent.getRetryCount() + 1);
+            inboxEvent.setStatus("RECEIVED");
         }
 
         String payloadJson = serializePayload(request.getPayload());
 
         // 2. Persist in inbox_event
-        InboxEvent inboxEvent = InboxEvent.builder()
-                .eventId(eventId)
-                .eventType(request.getEventType())
-                .sourceService(request.getSourceService())
-                .payload(payloadJson)
-                .traceId(request.getTraceId())
-                .status("RECEIVED")
-                .receivedAt(Instant.now())
-                .build();
+        if (inboxEvent == null) {
+            inboxEvent = InboxEvent.builder()
+                    .eventId(eventId)
+                    .eventType(request.getEventType())
+                    .sourceService(request.getSourceService())
+                    .payload(payloadJson)
+                    .traceId(request.getTraceId())
+                    .status("RECEIVED")
+                    .receivedAt(Instant.now())
+                    .build();
+        }
         inboxEventRepository.save(inboxEvent);
 
         // 3. Process according to event type
@@ -158,7 +167,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         Map<String, Object> payload = request.getPayload();
 
         switch (eventType) {
-            case "auction.bid.placed.v1", "auction.bid.placed" -> handleBidPlaced(request, payload);
+            case "auction.bid.placed.v1", "auction.bid.placed", "auction.bid.outbid.v1" -> handleBidPlaced(request, payload);
             case "user.registration-otp-requested.v1" -> handleRegistrationOtpRequested(request, payload);
             case "user.registered.v1" -> handleUserRegistered(request, payload);
             case "user.updated.v1" -> handleUserUpdated(request, payload);
@@ -413,8 +422,8 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
-        String auctionTitle = payload.getOrDefault("auctionTitle", "Auction Item").toString();
-        String reason = payload.getOrDefault("reason", "Administrative cancellation").toString();
+        String auctionTitle = extractString(payload, "Auction Item", "auctionTitle");
+        String reason = extractString(payload, "Administrative cancellation", "reason");
 
         Notification cancelNotif = Notification.builder()
                 .userId(userId)
@@ -492,7 +501,9 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     }
 
     private void handleBidPlaced(InternalEventRequest request, Map<String, Object> payload) {
-        Object prevBidderObj = payload.get("previousBidderId");
+        Object prevBidderObj = payload.get("previousBidderId") != null
+                ? payload.get("previousBidderId")
+                : payload.get("previousHighestBidderId");
         if (prevBidderObj == null) {
             return;
         }
@@ -502,12 +513,15 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
-        UUID bidderId = payload.get("bidderId") != null ? parseUuid(payload.get("bidderId").toString()) : null;
+        Object bidderObj = payload.get("bidderId") != null
+                ? payload.get("bidderId")
+                : payload.get("newHighestBidderId");
+        UUID bidderId = bidderObj != null ? parseUuid(bidderObj.toString()) : null;
         if (previousBidderId.equals(bidderId)) {
             return;
         }
 
-        Object amountObj = payload.get("amount");
+        Object amountObj = payload.get("amount") != null ? payload.get("amount") : payload.get("newAmount");
         String amountStr = amountObj != null ? amountObj.toString() : "0";
         BigDecimal numericAmount = parseDecimal(amountObj);
 
@@ -524,7 +538,10 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 .createdAt(Instant.now())
                 .build();
 
-        Notification saved = notificationRepository.save(notification);
+        Notification saved = saveNotificationIdempotent(notification);
+        if (saved == null) {
+            return;
+        }
 
         // Check preference and push via WebSocket
         if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.IN_APP, false)) {
@@ -534,13 +551,10 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         // Check preference and dispatch Email
         if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.EMAIL, false)) {
             Map<String, Object> emailVars = new HashMap<>();
-            Object rawTitle = payload.get("auctionTitle");
-            String auctionTitle = (rawTitle != null && !rawTitle.toString().isBlank())
-                    ? rawTitle.toString()
-                    : "Phiên đấu giá";
+            String auctionTitle = extractString(payload, "Phiên đấu giá", "auctionTitle");
             emailVars.put("auctionTitle", auctionTitle);
             emailVars.put("newAmount", numericAmount);
-            emailVars.put("auctionId", payload.getOrDefault("auctionId", ""));
+            emailVars.put("auctionId", extractString(payload, "", "auctionId"));
             dispatchEmail(saved.getId(), previousBidderId, "outbid", emailVars);
         }
     }
@@ -704,15 +718,17 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     .createdAt(Instant.now())
                     .build();
 
-            Notification saved = notificationRepository.save(orderNotif);
-            // Mandatory notifications are always pushed via WebSocket
-            webSocketPushPort.pushToUser(buyerId, NotificationResponse.from(saved));
+            Notification saved = saveNotificationIdempotent(orderNotif);
+            if (saved != null) {
+                // Mandatory notifications are always pushed via WebSocket
+                webSocketPushPort.pushToUser(buyerId, NotificationResponse.from(saved));
 
-            // Mandatory notifications always send Email
-            dispatchEmail(saved.getId(), buyerId, "order-paid", Map.of(
-                    "orderId", orderNumber,
-                    "totalAmount", amount
-            ));
+                // Mandatory notifications always send Email
+                dispatchEmail(saved.getId(), buyerId, "order-paid", Map.of(
+                        "orderId", orderNumber,
+                        "totalAmount", amount
+                ));
+            }
         }
 
         // 2. Notify All Distinct Sellers
@@ -757,8 +773,10 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     .createdAt(Instant.now())
                     .build();
 
-            Notification savedSeller = notificationRepository.save(sellerNotif);
-            webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(savedSeller));
+            Notification savedSeller = saveNotificationIdempotent(sellerNotif);
+            if (savedSeller != null) {
+                webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(savedSeller));
+            }
         }
     }
 
@@ -904,67 +922,77 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     }
 
     private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables) {
-        UserContact contact = resolveOrBackfillContact(userId);
-        if (contact == null || !contact.isDeliverable()) {
-            log.info("User contact not deliverable or missing for [{}], skipping email dispatch", userId);
-            return;
-        }
-
-        NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
-                .notificationId(notificationId)
-                .channel("EMAIL")
-                .recipient(contact.getEmail())
-                .status("PENDING")
-                .retryCount(0)
-                .retryLimit(3)
-                .isRetryable(true)
-                .nextRetryAt(Instant.now())
-                .createdAt(Instant.now())
-                .updatedAt(Instant.now())
-                .build();
-
-        channel = channelRepository.save(channel);
-
-        Map<String, Object> fullVars = new HashMap<>(variables);
-        if (!fullVars.containsKey("fullName")) {
-            fullVars.put("fullName", contact.getFullName());
-        }
-
-        Locale locale = Locale.forLanguageTag(contact.getLocale() != null ? contact.getLocale() : "vi");
-
         try {
-            String html = templateRendererPort.renderHtml(templateName, fullVars, locale);
-            String subject = templateRendererPort.renderSubject(templateName, fullVars, locale);
+            UserContact contact = resolveOrBackfillContact(userId);
+            if (contact == null || !contact.isDeliverable()) {
+                log.info("User contact not deliverable or missing for [{}], skipping email dispatch", userId);
+                return;
+            }
 
-            emailSenderPort.sendHtmlEmail(contact.getEmail(), subject, html);
+            NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
+                    .notificationId(notificationId)
+                    .channel("EMAIL")
+                    .recipient(contact.getEmail())
+                    .status("PENDING")
+                    .retryCount(0)
+                    .retryLimit(3)
+                    .isRetryable(true)
+                    .nextRetryAt(null)
+                    .createdAt(Instant.now())
+                    .updatedAt(Instant.now())
+                    .build();
 
-            channel.setStatus("SENT");
-            channel.setSentAt(Instant.now());
-            channelRepository.save(channel);
+            channel = channelRepository.save(channel);
 
-            channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
-                    .notificationChannelId(channel.getId())
-                    .attemptNo(1)
-                    .status("SENT")
-                    .startedAt(Instant.now())
-                    .finishedAt(Instant.now())
-                    .build());
+            Map<String, Object> fullVars = new HashMap<>(variables);
+            if (!fullVars.containsKey("fullName")) {
+                fullVars.put("fullName", contact.getFullName());
+            }
+
+            Locale locale = Locale.forLanguageTag(contact.getLocale() != null ? contact.getLocale() : "vi");
+
+            try {
+                String html = templateRendererPort.renderHtml(templateName, fullVars, locale);
+                String subject = templateRendererPort.renderSubject(templateName, fullVars, locale);
+
+                emailSenderPort.sendHtmlEmail(contact.getEmail(), subject, html);
+
+                int attemptNo = channelRepository.findMaxAttemptNo(channel.getId()) + 1;
+                channel.setStatus("SENT");
+                channel.setRetryCount(attemptNo);
+                channel.setSentAt(Instant.now());
+                channel.setUpdatedAt(Instant.now());
+                channelRepository.save(channel);
+
+                channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
+                        .notificationChannelId(channel.getId())
+                        .attemptNo(attemptNo)
+                        .status("SENT")
+                        .startedAt(Instant.now())
+                        .finishedAt(Instant.now())
+                        .build());
+            } catch (Exception e) {
+                log.warn("Immediate email dispatch failed for channel [{}]: {}. Scheduled for retry", channel.getId(), e.getMessage());
+                int attemptNo = channelRepository.findMaxAttemptNo(channel.getId()) + 1;
+                channel.setStatus("PENDING");
+                channel.setRetryCount(attemptNo);
+                channel.setErrorMessage(e.getMessage());
+                channel.setNextRetryAt(Instant.now().plus(Duration.ofMinutes(1)));
+                channel.setUpdatedAt(Instant.now());
+                channelRepository.save(channel);
+
+                channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
+                        .notificationChannelId(channel.getId())
+                        .attemptNo(attemptNo)
+                        .status("FAILED")
+                        .errorMessage(e.getMessage())
+                        .startedAt(Instant.now())
+                        .finishedAt(Instant.now())
+                        .build());
+            }
         } catch (Exception e) {
-            log.warn("Immediate email dispatch failed for channel [{}]: {}. Scheduled for retry", channel.getId(), e.getMessage());
-            channel.setStatus("PENDING");
-            channel.setRetryCount(1);
-            channel.setErrorMessage(e.getMessage());
-            channel.setNextRetryAt(Instant.now().plus(Duration.ofMinutes(1)));
-            channelRepository.save(channel);
-
-            channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
-                    .notificationChannelId(channel.getId())
-                    .attemptNo(1)
-                    .status("FAILED")
-                    .errorMessage(e.getMessage())
-                    .startedAt(Instant.now())
-                    .finishedAt(Instant.now())
-                    .build());
+            log.warn("Non-fatal error dispatching email for notification [{}], user [{}]: {}",
+                    notificationId, userId, e.getMessage());
         }
     }
 
@@ -1030,7 +1058,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
-        String status = payload.getOrDefault("status", "REVIEWED").toString().toUpperCase(Locale.ROOT);
+        String status = extractString(payload, "REVIEWED", "status").toUpperCase(Locale.ROOT);
         boolean isApproved = "APPROVED".equalsIgnoreCase(status);
         String reason = payload.get("reviewReason") != null ? payload.get("reviewReason").toString().trim() : "";
         Object storeCatObj = payload.get("storeCategoryId");
@@ -1091,9 +1119,9 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     }
 
     private void handleSellerRegistrationSubmitted(InternalEventRequest request, Map<String, Object> payload) {
-        String storeName = payload.getOrDefault("storeName", "Cửa hàng mới").toString();
-        String storeSlug = payload.getOrDefault("storeSlug", "").toString();
-        String contactEmail = payload.getOrDefault("contactEmail", "").toString();
+        String storeName = extractString(payload, "Cửa hàng mới", "storeName");
+        String storeSlug = extractString(payload, "", "storeSlug");
+        String contactEmail = extractString(payload, "", "contactEmail");
 
         // 1. Alert Admin via WebSocket Broadcast
         Map<String, Object> adminNotice = new HashMap<>(payload);
@@ -1141,8 +1169,8 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             approved = false;
         }
 
-        String storeName = payload.getOrDefault("storeName", "Cửa hàng").toString();
-        String rejectionReason = payload.getOrDefault("rejectionReason", "").toString();
+        String storeName = extractString(payload, "Cửa hàng", "storeName");
+        String rejectionReason = extractString(payload, "", "rejectionReason");
 
         NotificationType notifType = approved ? NotificationType.STORE_APPROVED : NotificationType.STORE_REJECTED;
         String title = approved ? "Chúc mừng! Gian hàng của bạn đã được phê duyệt" : "Hồ sơ đăng ký Gian hàng chưa được duyệt";
@@ -1188,8 +1216,8 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         UUID userId = parseUuid(userObj.toString());
         if (userId == null) return;
 
-        String title = payload.getOrDefault("title", defaultTitle).toString();
-        String content = payload.getOrDefault("content", defaultContent).toString();
+        String title = extractString(payload, defaultTitle, "title");
+        String content = extractString(payload, defaultContent, "content");
 
         NotificationAudience audience = NotificationAudience.SYSTEM;
         if (type == NotificationType.PRODUCT_CREATED || type == NotificationType.PRODUCT_UPDATED || type == NotificationType.PRODUCT_DELETED
@@ -1219,12 +1247,13 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         UUID userId = parseUuid(userObj.toString());
         if (userId == null) return;
 
-        String walletType = payload.getOrDefault("walletType", "BUYER").toString();
+        String walletType = extractString(payload, "BUYER", "walletType");
         Object amountObj = payload.get("amount");
-        String txnRef = payload.getOrDefault("txnRef", "").toString();
+        String amountText = amountObj != null ? amountObj.toString() : "0";
+        String txnRef = extractString(payload, "", "txnRef");
 
         String title = "Nạp tiền Ví thành công";
-        String content = "Ví " + walletType + " của bạn đã được nạp thành công số tiền " + amountObj + " VND qua VNPay (Mã GD: " + txnRef + ").";
+        String content = "Ví " + walletType + " của bạn đã được nạp thành công số tiền " + amountText + " VND qua VNPay (Mã GD: " + txnRef + ").";
 
         NotificationAudience audience = "SELLER".equalsIgnoreCase(walletType)
                 ? NotificationAudience.SELLER
@@ -1242,7 +1271,10 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 .createdAt(Instant.now())
                 .build();
 
-        Notification saved = notificationRepository.save(topupNotif);
+        Notification saved = saveNotificationIdempotent(topupNotif);
+        if (saved == null) {
+            return;
+        }
         webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
 
         if (isChannelEnabled(userId, "WALLET_TOPUP", ChannelType.EMAIL, false)) {
@@ -1293,17 +1325,50 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         }
     }
 
-    private UserContact resolveOrBackfillContact(UUID userId) {
-        UserContact existing = userContactRepository.findByUserId(userId).orElse(null);
-        if (existing != null) {
-            return existing;
-        }
-        if (userContactLookupPort == null) {
+    private Notification saveNotificationIdempotent(Notification notification) {
+        if (notification.getSourceEventId() != null
+                && notification.getUserId() != null
+                && notification.getType() != null
+                && notificationRepository.existsBySourceEventIdAndUserIdAndType(
+                        notification.getSourceEventId(),
+                        notification.getUserId(),
+                        notification.getType().name())) {
+            log.info("Notification already exists for sourceEventId=[{}], userId=[{}], type=[{}]; skipping duplicate insert",
+                    notification.getSourceEventId(), notification.getUserId(), notification.getType());
             return null;
         }
-        return userContactLookupPort.lookup(userId)
-                .map(userContactRepository::save)
-                .orElse(null);
+        return notificationRepository.save(notification);
+    }
+
+    private UserContact resolveOrBackfillContact(UUID userId) {
+        try {
+            UserContact existing = userContactRepository.findByUserId(userId).orElse(null);
+            if (existing != null) {
+                return existing;
+            }
+            if (userContactLookupPort == null) {
+                return null;
+            }
+            return userContactLookupPort.lookup(userId)
+                    .map(userContactRepository::save)
+                    .orElse(null);
+        } catch (Exception e) {
+            log.warn("Failed to resolve/backfill user contact for [{}]: {}", userId, e.getMessage());
+            return null;
+        }
+    }
+
+    private String extractString(Map<String, Object> payload, String defaultValue, String... keys) {
+        if (payload == null) {
+            return defaultValue;
+        }
+        for (String key : keys) {
+            Object value = payload.get(key);
+            if (value != null) {
+                return value.toString();
+            }
+        }
+        return defaultValue;
     }
 
     private BigDecimal parseDecimal(Object amountObj) {

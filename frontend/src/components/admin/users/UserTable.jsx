@@ -1,3 +1,5 @@
+import { getAuthUser } from '../../../utils/auth'
+
 export function UserRowActions({
   user,
   onViewUserDetail,
@@ -8,6 +10,13 @@ export function UserRowActions({
 }) {
   const isSuspended = user.status === 'suspended'
   const isPending = user.status === 'pending'
+  const currentUser = getAuthUser()
+  const isSelfOrAdmin =
+    String(user.role || '').toLowerCase() === 'admin' ||
+    (currentUser?.id && String(user.id) === String(currentUser.id)) ||
+    (currentUser?.email &&
+      user.email &&
+      String(user.email).toLowerCase() === String(currentUser.email).toLowerCase())
 
   return (
     <div className="flex items-center justify-end gap-1">
@@ -62,8 +71,8 @@ export function UserRowActions({
         </button>
       )}
 
-      {/* Suspend / Unsuspend */}
-      {onToggleSuspend && (
+      {/* Suspend / Unsuspend (disabled/hidden for own Admin account) */}
+      {onToggleSuspend && !isSelfOrAdmin && (
         isSuspended ? (
           <button
             type="button"

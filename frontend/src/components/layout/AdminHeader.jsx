@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { getAuthUser } from '../../utils/auth'
 import { authApi, clearAuthCookies } from '../../api/auth'
+import { clearApiCache } from '../../api/client'
+import { resetReduxStore } from '../../store'
 import { NotificationBell } from '../notifications/NotificationBell'
 
 const NAV_GROUPS = [
@@ -293,6 +295,8 @@ export default function AdminHeader({ activeNav = 'users' }) {
     } catch {
       clearAuthCookies()
     } finally {
+      clearApiCache()
+      resetReduxStore()
       setCurrentUser(null)
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }))
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))

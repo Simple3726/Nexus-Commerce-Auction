@@ -35,8 +35,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/auctions/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/seller/**").hasAnyRole("SELLER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/auctions/*/inquiries/*/answer").hasRole("SELLER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auctions/*/bids").hasRole("BUYER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me/bids").hasRole("BUYER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auctions/*/bids").hasAnyRole("BUYER", "SELLER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me/bids").hasAnyRole("BUYER", "SELLER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auctions",
                                 "/api/v1/auctions/*",

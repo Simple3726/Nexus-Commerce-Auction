@@ -65,7 +65,7 @@ nexus:
       app-id: ${FACEBOOK_APP_ID:}
       app-secret: ${FACEBOOK_APP_SECRET:}
   internal:
-    token: ${INTERNAL_API_TOKEN:nexus-internal-secret-token}
+    token: ${INTERNAL_API_TOKEN:${NEXUS_INTERNAL_TOKEN:nexus-internal-secret-token}}
   services:
     notification:
       url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
@@ -77,6 +77,38 @@ nexus:
     goong-base-url: ${GOONG_BASE_URL:https://rsapi.goong.io}
     nominatim-base-url: ${NOMINATIM_BASE_URL:https://nominatim.openstreetmap.org}
     cache-ttl-seconds: ${GEOCODING_CACHE_TTL_SECONDS:86400}
+  address:
+    verification:
+      # Rollout mode: SHADOW (default while API key / polygons are pending) or ENFORCE (fail-closed)
+      mode: ${USER_ADDRESS_VERIFICATION_MODE:${ADDRESS_VERIFICATION_MODE:SHADOW}}
+      provider: ${ADDRESS_VERIFICATION_PROVIDER:GOOGLE_PLACES}
+      google-places-api-key: ${GOOGLE_PLACES_API_KEY:}
+      google-places-base-url: ${GOOGLE_PLACES_BASE_URL:https://places.googleapis.com/v1}
+      google-geocoding-base-url: ${GOOGLE_GEOCODING_BASE_URL:https://maps.googleapis.com/maps/api/geocode/json}
+      vietmap-api-key: ${VIETMAP_API_KEY:}
+      vietmap-base-url: ${VIETMAP_BASE_URL:https://maps.vietmap.vn}
+      vietmap-display-type: ${VIETMAP_DISPLAY_TYPE:1}
+      connect-timeout-ms: ${ADDRESS_PROVIDER_CONNECT_TIMEOUT_MS:2500}
+      read-timeout-ms: ${ADDRESS_PROVIDER_READ_TIMEOUT_MS:4000}
+      max-provider-retries: ${ADDRESS_PROVIDER_MAX_RETRIES:1}
+      suggestion-cache-ttl-seconds: ${ADDRESS_SUGGESTION_CACHE_TTL_SECONDS:300}
+      place-detail-cache-ttl-seconds: ${ADDRESS_PLACE_DETAIL_CACHE_TTL_SECONDS:86400}
+      suggestion-rate-limit-per-minute: ${ADDRESS_SUGGESTION_RATE_LIMIT_PER_MIN:30}
+      coordinate-tolerance-degrees: ${ADDRESS_COORDINATE_TOLERANCE_DEG:0.0002}
+      legacy-preserve-non-spatial-updates: ${ADDRESS_LEGACY_PRESERVE_NON_SPATIAL:true}
+      require-polygon-boundary: ${ADDRESS_REQUIRE_POLYGON_BOUNDARY:false}
+      spatial-provider: ${ADDRESS_SPATIAL_PROVIDER:UNAVAILABLE}
+      hmac-secret: ${NEXUS_ADDRESS_VERIFICATION_HMAC_SECRET:}
+      hmac-previous-secret: ${NEXUS_ADDRESS_VERIFICATION_HMAC_PREVIOUS_SECRET:}
+      hmac-key-id: ${NEXUS_ADDRESS_VERIFICATION_HMAC_KEY_ID:v1}
+      hmac-previous-key-id: ${NEXUS_ADDRESS_VERIFICATION_HMAC_PREVIOUS_KEY_ID:}
+      evidence-ttl-seconds: ${ADDRESS_VERIFICATION_EVIDENCE_TTL_SECONDS:1800}
+      pin-confirmation-ttl-seconds: ${ADDRESS_PIN_CONFIRMATION_TTL_SECONDS:900}
+      allow-range-interpolated: ${ADDRESS_ALLOW_RANGE_INTERPOLATED:false}
+      allowed-clock-skew-seconds: ${ADDRESS_VERIFICATION_ALLOWED_CLOCK_SKEW_SECONDS:30}
+      max-local-rate-limit-entries: ${ADDRESS_RATE_LIMIT_MAX_LOCAL_ENTRIES:4096}
+      require-verification-token: ${ADDRESS_VERIFICATION_REQUIRE_TOKEN:false}
+      fail-closed-replay-on-redis-error: ${ADDRESS_VERIFICATION_FAIL_CLOSED_REPLAY_ON_REDIS_ERROR:true}
   tax:
     vietqr-url: ${VIETQR_BUSINESS_URL:https://api.vietqr.io/v2/business}
     cache-ttl-seconds: ${TAX_CACHE_TTL_SECONDS:86400}

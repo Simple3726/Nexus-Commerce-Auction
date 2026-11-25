@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { isPickupAddress } from '../../api/user';
+import { isPickupAddress, getPlaceDetail, verifyManualAddress } from '../../api/user';
 import {
   validateShippingAddressForm,
 } from '../../utils/profileValidation';
-import * as vietnamProvincesApi from '../../api/vietnamProvinces';
+import * as administrativeCatalog from '../../api/administrativeCatalog';
+import { AddressAutocompleteField } from '../address/AddressAutocompleteField';
+import { formatAddressVerificationError } from '../address/addressVerificationError';
+import { getBrowserGoogleMapsApiKey } from '../address/googleMapsConfig';
 import { InteractiveAddressMapPicker } from './InteractiveAddressMapPicker';
 import {
   Card,
@@ -114,6 +117,20 @@ function composeFullAddress({ addressLine, ward, city, country } = {}) {
   return deduped.join(', ');
 }
 
+function isVietnamCountry(country) {
+  const clean = String(country || '').trim().toLowerCase();
+  return !clean || clean === 'vietnam' || clean === 'việt nam' || clean === 'vn';
+}
+
+function buildCanonicalFullAddress(addr = {}) {
+  const street = (addr.addressLine || '').trim();
+  const detail = (addr.addressDetail || '').trim();
+  return composeFullAddress({
+    ...addr,
+    addressLine: detail && street ? `${detail}, ${street}` : detail || street,
+  });
+}
+
 function translateAddressError(msg) {
   if (!msg) return null;
   const s = String(msg);
@@ -159,37 +176,51 @@ export const ProfileAddressesTab = ({
     }
   }
 
-  // Vietnam Administrative Divisions state (Open API v2)
-  const [provinces, setProvinces] = useState(vietnamProvincesApi.FALLBACK_VIETNAM_PROVINCES || []);
+  // Unified 2-level Vietnam Administrative Divisions state (no legacy 63-province fallback)
+  const [provinces, setProvinces] = useState([]);
   const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
   const [wards, setWards] = useState([]);
-  const [isLoadingProvinces, setIsLoadingProvinces] = useState(false);
+  const [isLoadingProvinces, setIsLoadingProvinces] = useState(true);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
-  const [isManualLocation, setIsManualLocation] = useState(false);
 
   const [newAddr, setNewAddr] = useState({
     label: '',
     recipientName: '',
     phone: '',
     addressLine: '',
+    addressDetail: '',
     ward: '',
+    wardCode: '',
     city: '',
-    country: 'Việt Nam',
+    provinceCode: '',
+    country: 'Vietnam',
     fullAddress: '',
     deliveryNotes: '',
     latitude: null,
     longitude: null,
     providerPlaceId: null,
-    mapProvider: 'GOONG',
+    verificationToken: null,
+    mapProvider: 'GOOGLE_PLACES',
+    verificationStatus: 'UNVERIFIED',
     isDefault: false,
   });
 
   const [suggestedPlaceLabel, setSuggestedPlaceLabel] = useState('');
   const hasManualLabelEditRef = useRef(false);
-  const hasManualFullAddressEditRef = useRef(false);
 
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
+  const [pinChallenge, setPinChallenge] = useState(null);
+  const [mapGoogleState, setMapGoogleState] = useState({
+    required: false,
+    ready: false,
+    unavailable: false,
+    provenance: 'NONE',
+  });
+  const hasBrowserGoogleMapsKey = Boolean(getBrowserGoogleMapsApiKey());
+  const isPinMapUnavailable = Boolean(
+    pinChallenge && (!hasBrowserGoogleMapsKey || mapGoogleState.unavailable)
+  );
   const [activeSubTab, setActiveSubTab] = useState('delivery'); // 'delivery' | 'pickup'
   const [addressType, setAddressType] = useState('DELIVERY'); // 'DELIVERY' | 'PICKUP'
 
@@ -228,12 +259,12 @@ export const ProfileAddressesTab = ({
     const loadProvinces = async () => {
       setIsLoadingProvinces(true);
       try {
-        const data = await vietnamProvincesApi.fetchProvinces();
-        if (isMounted && Array.isArray(data) && data.length > 0) {
+        const data = await administrativeCatalog.fetchAdminProvinces();
+        if (isMounted && Array.isArray(data)) {
           setProvinces(data);
         }
       } catch {
-        // Fallback already pre-initialized
+        if (isMounted) setProvinces([]);
       } finally {
         if (isMounted) {
           setIsLoadingProvinces(false);
@@ -248,15 +279,15 @@ export const ProfileAddressesTab = ({
 
   const showToast = (msg, isError = false) => {
     setToastMessage({ text: msg, isError });
-    setTimeout(() => setToastMessage(null), 3000);
+    setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const matchProvinceFromText = (provinceText) => findMatchingProvince(provinceText, provinces);
+  const matchProvinceFromText = (provinceText) =>
+    administrativeCatalog.findCatalogProvince(provinces, provinceText) || findMatchingProvince(provinceText, provinces);
 
   const handleOpenModal = () => {
     setEditingAddressId(null);
     hasManualLabelEditRef.current = false;
-    hasManualFullAddressEditRef.current = false;
     setSuggestedPlaceLabel('');
     const isPickup = activeSubTab === 'pickup';
     setAddressType(isPickup ? 'PICKUP' : 'DELIVERY');
@@ -265,20 +296,24 @@ export const ProfileAddressesTab = ({
       recipientName: isPickup ? (profile?.storeName || profile?.fullName || '') : (profile?.fullName || ''),
       phone: profile?.phone || '',
       addressLine: '',
+      addressDetail: '',
       ward: '',
+      wardCode: '',
       city: '',
-      country: 'Việt Nam',
+      provinceCode: '',
+      country: 'Vietnam',
       fullAddress: '',
       deliveryNotes: '',
       latitude: null,
       longitude: null,
       providerPlaceId: null,
-      mapProvider: 'GOONG',
+      verificationToken: null,
+      mapProvider: 'GOOGLE_PLACES',
+      verificationStatus: 'UNVERIFIED',
       isDefault: addresses.length === 0,
     });
     setSelectedProvinceCode('');
     setWards([]);
-    setIsManualLocation(false);
     setErrors({});
     setTouched({});
     setIsModalOpen(true);
@@ -287,18 +322,20 @@ export const ProfileAddressesTab = ({
   const handleOpenEditModal = async (addr) => {
     setEditingAddressId(addr.id);
     hasManualLabelEditRef.current = false;
-    hasManualFullAddressEditRef.current = false;
     setSuggestedPlaceLabel('');
     setAddressType(isPickupAddress(addr) ? 'PICKUP' : 'DELIVERY');
 
     const cityVal = addr.city || addr.province || '';
     const wardVal = addr.ward || addr.district || '';
     const streetVal = addr.addressLine || addr.streetAddress || addr.street || '';
+    const detailVal = addr.addressDetail || addr.address_detail || '';
     const countryVal = addr.country || 'Việt Nam';
+    const isVn = isVietnamCountry(countryVal);
     const fullVal =
       (addr.fullAddress || addr.full_address || '').trim() ||
-      composeFullAddress({
+      buildCanonicalFullAddress({
         addressLine: streetVal,
+        addressDetail: detailVal,
         ward: wardVal,
         city: cityVal,
         country: countryVal,
@@ -309,15 +346,20 @@ export const ProfileAddressesTab = ({
       recipientName: addr.recipientName || '',
       phone: addr.phone || addr.phoneNumber || '',
       addressLine: streetVal,
+      addressDetail: detailVal,
       ward: wardVal,
+      wardCode: isVn ? (addr.wardCode || addr.ward_code || '') : '',
       city: cityVal,
+      provinceCode: isVn ? (addr.provinceCode || addr.province_code || '') : '',
       country: countryVal,
       fullAddress: fullVal,
       deliveryNotes: addr.deliveryNotes || '',
       latitude: addr.latitude ?? null,
       longitude: addr.longitude ?? null,
-      providerPlaceId: addr.providerPlaceId || null,
-      mapProvider: addr.mapProvider || 'GOONG',
+      providerPlaceId: isVn ? (addr.providerPlaceId || null) : null,
+      verificationToken: null,
+      mapProvider: addr.mapProvider || 'GOOGLE_PLACES',
+      verificationStatus: isVn ? (addr.verificationStatus || 'UNVERIFIED') : 'UNVERIFIED',
       isDefault: Boolean(addr.isDefault),
     });
 
@@ -325,18 +367,16 @@ export const ProfileAddressesTab = ({
     setTouched({});
     setIsModalOpen(true);
 
-    const matchedProv = matchProvinceFromText(cityVal);
+    const matchedProv = isVn ? matchProvinceFromText(cityVal) : null;
     if (matchedProv) {
-      setIsManualLocation(false);
       setSelectedProvinceCode(String(matchedProv.code));
       try {
-        const wardsList = await vietnamProvincesApi.fetchWardsByProvince(matchedProv.code);
+        const wardsList = await administrativeCatalog.fetchAdminWards(matchedProv.code);
         setWards(wardsList || []);
       } catch {
         setWards([]);
       }
-    } else if (cityVal) {
-      setIsManualLocation(true);
+    } else {
       setSelectedProvinceCode('');
       setWards([]);
     }
@@ -346,6 +386,7 @@ export const ProfileAddressesTab = ({
     setIsModalOpen(false);
     setEditingAddressId(null);
     setSuggestedPlaceLabel('');
+    setPinChallenge(null);
     setSelectedProvinceCode('');
     setWards([]);
     setErrors({});
@@ -353,20 +394,108 @@ export const ProfileAddressesTab = ({
   };
 
   const handleFieldChange = (field, value) => {
+    if (field === 'fullAddress') {
+      return;
+    }
+
+    if (field === 'addressLine' || field === 'ward' || field === 'city' || field === 'country' || field === 'addressDetail') {
+      setPinChallenge(null);
+    }
+
+    if (field === 'addressLine') {
+      // Editing street location after selecting a suggestion invalidates prior placeId / token / verification
+      setNewAddr((prev) => {
+        const updated = {
+          ...prev,
+          addressLine: value,
+          providerPlaceId: null,
+          verificationToken: null,
+          pinConfirmationToken: null,
+          latitude: null,
+          longitude: null,
+          verificationStatus: 'UNVERIFIED',
+        };
+        updated.fullAddress = buildCanonicalFullAddress(updated);
+        return updated;
+      });
+      return;
+    }
+
+    if (field === 'ward') {
+      const matchedWard = administrativeCatalog.findCatalogWard(wards, value);
+      setNewAddr((prev) => {
+        const updated = {
+          ...prev,
+          ward: matchedWard ? matchedWard.name : value,
+          wardCode: matchedWard ? matchedWard.code : '',
+          providerPlaceId: null,
+          verificationToken: null,
+          pinConfirmationToken: null,
+          latitude: null,
+          longitude: null,
+          verificationStatus: 'UNVERIFIED',
+        };
+        updated.fullAddress = buildCanonicalFullAddress(updated);
+        return updated;
+      });
+      return;
+    }
+
+    if (field === 'country') {
+      const nextIsVn = isVietnamCountry(value);
+      if (!nextIsVn) {
+        setSelectedProvinceCode('');
+        setWards([]);
+      }
+      setNewAddr((prev) => {
+        const prevWasVn = isVietnamCountry(prev.country);
+        const crossedCountryBoundary = prevWasVn !== nextIsVn;
+        const updated = {
+          ...prev,
+          country: value,
+          provinceCode: '',
+          wardCode: '',
+          ...(crossedCountryBoundary ? { city: '', ward: '', addressLine: '' } : {}),
+          providerPlaceId: null,
+          verificationToken: null,
+          latitude: null,
+          longitude: null,
+          verificationStatus: 'UNVERIFIED',
+        };
+        updated.fullAddress = buildCanonicalFullAddress(updated);
+        return updated;
+      });
+      return;
+    }
+
     if (field === 'label') {
       hasManualLabelEditRef.current = Boolean(String(value || '').trim());
     }
-    if (field === 'fullAddress') {
-      hasManualFullAddressEditRef.current = Boolean(String(value || '').trim());
-    } else if (['addressLine', 'ward', 'city', 'country'].includes(field)) {
-      hasManualFullAddressEditRef.current = false;
-    }
 
     setNewAddr((prev) => {
-      const updated = { ...prev, [field]: value };
-      if (['addressLine', 'ward', 'city', 'country'].includes(field)) {
-        updated.fullAddress = composeFullAddress(updated);
-      }
+      const isSpatialClear = field === 'city';
+      const updated = {
+        ...prev,
+        [field]: value,
+        ...(isSpatialClear
+          ? {
+              provinceCode: '',
+              wardCode: '',
+              providerPlaceId: null,
+              verificationToken: null,
+              latitude: null,
+              longitude: null,
+              verificationStatus: 'UNVERIFIED',
+            }
+          : {}),
+        ...(field === 'addressDetail'
+          ? {
+              verificationToken: null,
+              verificationStatus: 'UNVERIFIED',
+            }
+          : {}),
+      };
+      updated.fullAddress = buildCanonicalFullAddress(updated);
       if (touched[field]) {
         const result = validateShippingAddressForm(updated);
         setErrors((prevErrs) => {
@@ -400,12 +529,22 @@ export const ProfileAddressesTab = ({
   const handleProvinceChange = async (e) => {
     const code = e.target.value;
     setSelectedProvinceCode(code);
-    hasManualFullAddressEditRef.current = false;
 
     if (!code) {
       setNewAddr((prev) => {
-        const updated = { ...prev, city: '', ward: '' };
-        updated.fullAddress = composeFullAddress(updated);
+        const updated = {
+          ...prev,
+          city: '',
+          provinceCode: '',
+          ward: '',
+          wardCode: '',
+          providerPlaceId: null,
+          verificationToken: null,
+          latitude: null,
+          longitude: null,
+          verificationStatus: 'UNVERIFIED',
+        };
+        updated.fullAddress = buildCanonicalFullAddress(updated);
         return updated;
       });
       setWards([]);
@@ -415,8 +554,19 @@ export const ProfileAddressesTab = ({
     const found = provinces.find((p) => String(p.code) === String(code));
     const cityName = found ? found.name : '';
     setNewAddr((prev) => {
-      const updated = { ...prev, city: cityName, ward: '' };
-      updated.fullAddress = composeFullAddress(updated);
+      const updated = {
+        ...prev,
+        city: cityName,
+        provinceCode: found ? found.code : code,
+        ward: '',
+        wardCode: '',
+        providerPlaceId: null,
+        verificationToken: null,
+        latitude: null,
+        longitude: null,
+        verificationStatus: 'UNVERIFIED',
+      };
+      updated.fullAddress = buildCanonicalFullAddress(updated);
       return updated;
     });
     setErrors((prev) => {
@@ -427,7 +577,7 @@ export const ProfileAddressesTab = ({
 
     setIsLoadingWards(true);
     try {
-      const wardsList = await vietnamProvincesApi.fetchWardsByProvince(code);
+      const wardsList = await administrativeCatalog.fetchAdminWards(code);
       setWards(wardsList || []);
     } catch {
       setWards([]);
@@ -445,6 +595,14 @@ export const ProfileAddressesTab = ({
   // Callback when user selects a location on InteractiveAddressMapPicker (Autocomplete, Click, Drag Marker, or GPS)
   const handleMapLocationSelect = useCallback(async (locData) => {
     if (!locData) return;
+    if (locData.source === 'pin_challenge') {
+      setNewAddr((prev) => ({
+        ...prev,
+        latitude: locData.latitude ?? prev.latitude,
+        longitude: locData.longitude ?? prev.longitude,
+      }));
+      return;
+    }
 
     const {
       provinces: curProvinces,
@@ -452,46 +610,51 @@ export const ProfileAddressesTab = ({
       wards: curWards,
     } = locationLookupRef.current;
 
-    const matchedProv = findMatchingProvince(locData.province, curProvinces);
+    const matchedProv = locData.province
+      ? (administrativeCatalog.findCatalogProvince(curProvinces, locData.province) ||
+          findMatchingProvince(locData.province, curProvinces))
+      : null;
     const resolvedCityName = matchedProv ? matchedProv.name : (locData.province || '');
     const candidateLabel = (locData.suggestedLabel || locData.placeName || '').trim();
+    const isAutocompleteSource = locData.source === 'autocomplete';
+    const nextPlaceId = isAutocompleteSource
+      ? (locData.providerPlaceId || locData.placeId || null)
+      : null;
+    const nextToken = isAutocompleteSource ? (locData.verificationToken || null) : null;
 
     if (candidateLabel) {
       setSuggestedPlaceLabel(candidateLabel);
     }
 
-    hasManualFullAddressEditRef.current = false;
-
     setNewAddr((prev) => {
       const shouldAutoFillLabel =
         Boolean(candidateLabel) &&
         (!prev.label?.trim() ||
-          (locData.source === 'autocomplete' && !hasManualLabelEditRef.current));
+          (isAutocompleteSource && !hasManualLabelEditRef.current));
 
-      const nextStreet = locData.streetAddress ? locData.streetAddress : prev.addressLine;
+      const nextStreet = locData.streetAddress ?? prev.addressLine;
       const nextCity = resolvedCityName || prev.city;
-      const nextWard = locData.ward ? locData.ward : prev.ward;
-      const nextCountry = prev.country || 'Vietnam';
+      const nextWard = locData.ward ?? prev.ward;
 
-      const composed = composeFullAddress({
-        addressLine: nextStreet,
-        ward: nextWard,
-        city: nextCity,
-        country: nextCountry,
-      });
-
-      return {
+      const updated = {
         ...prev,
         label: shouldAutoFillLabel ? candidateLabel : prev.label,
-        latitude: locData.latitude ?? prev.latitude,
-        longitude: locData.longitude ?? prev.longitude,
-        providerPlaceId: locData.providerPlaceId ?? prev.providerPlaceId,
-        mapProvider: locData.mapProvider || prev.mapProvider || 'GOONG',
+        latitude: locData.latitude ?? null,
+        longitude: locData.longitude ?? null,
+        providerPlaceId: nextPlaceId,
+        verificationToken: nextToken,
+        mapProvider: isAutocompleteSource
+          ? (locData.mapProvider || prev.mapProvider || 'GOOGLE_PLACES')
+          : 'REVERSE_COORDINATES_UNVERIFIED',
+        verificationStatus: 'UNVERIFIED',
         addressLine: nextStreet,
         city: nextCity,
+        provinceCode: matchedProv ? matchedProv.code : (resolvedCityName ? '' : prev.provinceCode),
         ward: nextWard,
-        fullAddress: composed || locData.fullAddress || prev.fullAddress,
+        wardCode: locData.ward ? '' : prev.wardCode,
       };
+      updated.fullAddress = buildCanonicalFullAddress(updated);
+      return updated;
     });
 
     setErrors((prev) => {
@@ -504,7 +667,6 @@ export const ProfileAddressesTab = ({
     });
 
     if (matchedProv) {
-      setIsManualLocation(false);
       const nextCode = String(matchedProv.code);
       const alreadyLoaded = nextCode === String(curProvCode) && curWards.length > 0;
       if (nextCode !== String(curProvCode)) {
@@ -515,18 +677,23 @@ export const ProfileAddressesTab = ({
         let safeWards = curWards;
         if (!alreadyLoaded) {
           setIsLoadingWards(true);
-          const wardsList = await vietnamProvincesApi.fetchWardsByProvince(matchedProv.code);
+          const wardsList = await administrativeCatalog.fetchAdminWards(matchedProv.code);
           safeWards = wardsList || [];
           setWards(safeWards);
         }
         if (locData.ward && safeWards.length > 0) {
-          const matchedWard = findMatchingWard(locData.ward, safeWards);
+          const matchedWard =
+            administrativeCatalog.findCatalogWard(safeWards, locData.ward) ||
+            findMatchingWard(locData.ward, safeWards);
           if (matchedWard) {
             setNewAddr((prev) => {
-              const updated = { ...prev, ward: matchedWard.name };
-              if (!hasManualFullAddressEditRef.current) {
-                updated.fullAddress = composeFullAddress(updated);
-              }
+              const updated = {
+                ...prev,
+                provinceCode: matchedProv.code,
+                ward: matchedWard.name,
+                wardCode: matchedWard.code,
+              };
+              updated.fullAddress = buildCanonicalFullAddress(updated);
               return updated;
             });
           }
@@ -541,7 +708,6 @@ export const ProfileAddressesTab = ({
     } else if (resolvedCityName) {
       setSelectedProvinceCode('');
       setWards([]);
-      setIsManualLocation(true);
     }
   }, []);
 
@@ -604,14 +770,128 @@ export const ProfileAddressesTab = ({
       return;
     }
 
-    const fullAddress =
-      (newAddr.fullAddress || '').trim() || composeFullAddress(newAddr);
+    const fullAddress = buildCanonicalFullAddress(newAddr);
+
+    let effectiveVerificationToken = newAddr.verificationToken || null;
+    let effectivePinConfirmationToken = pinChallenge?.token || newAddr.pinConfirmationToken || null;
+    let effectiveProviderPlaceId = newAddr.providerPlaceId || null;
+    let effectiveStreetAddress = newAddr.addressLine;
+    let effectiveLat = newAddr.latitude;
+    let effectiveLng = newAddr.longitude;
+
+    if (isPinMapUnavailable) {
+      showToast(
+        'Thiếu cấu hình khóa Google Maps JavaScript API (VITE_GOOGLE_MAPS_API_KEY). Không thể xác nhận ghim vị trí từ dữ liệu Google.',
+        true
+      );
+      return;
+    }
+
+    if (
+      isVietnamCountry(newAddr.country) &&
+      !effectivePinConfirmationToken &&
+      !effectiveVerificationToken &&
+      !effectiveProviderPlaceId &&
+      typeof verifyManualAddress === 'function'
+    ) {
+      try {
+        const manualResult = await verifyManualAddress({
+          provinceCode: newAddr.provinceCode,
+          wardCode: newAddr.wardCode,
+          streetAddress: newAddr.addressLine,
+          addressDetail: newAddr.addressDetail,
+          purpose: 'USER_ADDRESS',
+        });
+        if (manualResult?.verificationOutcome === 'NEEDS_PIN_CONFIRMATION' && manualResult?.pinConfirmationToken) {
+          const suggestedLat = Number(manualResult.suggestedLatitude ?? manualResult.latitude);
+          const suggestedLng = Number(manualResult.suggestedLongitude ?? manualResult.longitude);
+          setPinChallenge({
+            token: manualResult.pinConfirmationToken,
+            suggestedLatitude: suggestedLat,
+            suggestedLongitude: suggestedLng,
+            maxPinDriftMeters: manualResult.maxPinDriftMeters ?? 1500,
+            viewport: manualResult.viewport || null,
+            reasonCode: manualResult.reasonCode || 'PIN_CONFIRMATION_REQUIRED',
+          });
+          setNewAddr((prev) => ({
+            ...prev,
+            latitude: suggestedLat,
+            longitude: suggestedLng,
+            pinConfirmationToken: manualResult.pinConfirmationToken,
+          }));
+          return;
+        }
+        if (manualResult?.verificationOutcome === 'VERIFIED' && manualResult?.verificationToken) {
+          effectiveVerificationToken = manualResult.verificationToken;
+          effectiveProviderPlaceId = manualResult.placeId || effectiveProviderPlaceId;
+          effectiveStreetAddress = manualResult.streetAddress || effectiveStreetAddress;
+          effectiveLat = manualResult.latitude ?? effectiveLat;
+          effectiveLng = manualResult.longitude ?? effectiveLng;
+        }
+      } catch (err) {
+        if (err?.code?.startsWith('USR_ADDRESS_')) {
+          const formatted = formatAddressVerificationError(err);
+          setErrors((prev) => ({ ...prev, addressLine: formatted }));
+          showToast(formatted, true);
+          return;
+        }
+      }
+    } else if (
+      isVietnamCountry(newAddr.country) &&
+      !effectivePinConfirmationToken &&
+      effectiveProviderPlaceId &&
+      !effectiveVerificationToken &&
+      typeof getPlaceDetail === 'function'
+    ) {
+      try {
+        const refreshed = await getPlaceDetail(effectiveProviderPlaceId, {
+          provinceCode: newAddr.provinceCode,
+          wardCode: newAddr.wardCode,
+          purpose: 'USER_ADDRESS',
+          addressDetail: newAddr.addressDetail,
+        });
+        if (refreshed?.verificationOutcome === 'NEEDS_PIN_CONFIRMATION' && refreshed?.pinConfirmationToken) {
+          const suggestedLat = Number(refreshed.suggestedLatitude ?? refreshed.latitude);
+          const suggestedLng = Number(refreshed.suggestedLongitude ?? refreshed.longitude);
+          setPinChallenge({
+            token: refreshed.pinConfirmationToken,
+            suggestedLatitude: suggestedLat,
+            suggestedLongitude: suggestedLng,
+            maxPinDriftMeters: refreshed.maxPinDriftMeters ?? 1500,
+            viewport: refreshed.viewport || null,
+            reasonCode: refreshed.reasonCode || 'PIN_CONFIRMATION_REQUIRED',
+          });
+          setNewAddr((prev) => ({
+            ...prev,
+            latitude: suggestedLat,
+            longitude: suggestedLng,
+            pinConfirmationToken: refreshed.pinConfirmationToken,
+          }));
+          return;
+        }
+        if (refreshed?.verificationToken) {
+          effectiveVerificationToken = refreshed.verificationToken;
+        }
+      } catch {
+        // Keep verificationToken null in SHADOW mode or let backend reject in ENFORCE
+      }
+    }
+
+    const submitAddr = {
+      ...newAddr,
+      addressLine: effectiveStreetAddress,
+      providerPlaceId: effectiveProviderPlaceId,
+      latitude: effectiveLat,
+      longitude: effectiveLng,
+      verificationToken: effectiveVerificationToken,
+      pinConfirmationToken: effectivePinConfirmationToken,
+    };
 
     try {
       if (editingAddressId) {
         const updatedItem = {
           id: editingAddressId,
-          ...newAddr,
+          ...submitAddr,
           addressType: addressType === 'PICKUP' ? 'PICKUP' : 'SHIPPING',
           fullAddress,
         };
@@ -634,7 +914,7 @@ export const ProfileAddressesTab = ({
 
       const draft = {
         id: `addr-${Date.now()}`,
-        ...newAddr,
+        ...submitAddr,
         addressType: addressType === 'PICKUP' ? 'PICKUP' : 'SHIPPING',
         fullAddress,
       };
@@ -661,7 +941,11 @@ export const ProfileAddressesTab = ({
       handleCloseModal();
       showToast('Đã thêm địa chỉ giao hàng mới thành công.');
     } catch (err) {
-      showToast(err?.message || 'Không thể lưu địa chỉ giao hàng.', true);
+      const formatted = formatAddressVerificationError(err);
+      if (err?.code?.startsWith('USR_ADDRESS_')) {
+        setErrors((prev) => ({ ...prev, addressLine: formatted }));
+      }
+      showToast(formatted || 'Không thể lưu địa chỉ giao hàng.', true);
     }
   };
 
@@ -905,9 +1189,43 @@ export const ProfileAddressesTab = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
               {/* Left Column on Desktop: Enlarged Interactive Map */}
               <div className="lg:col-span-7 xl:col-span-7 space-y-3">
+                {pinChallenge && (
+                  <div
+                    data-testid="profile-pin-challenge-banner"
+                    className="p-3 rounded-xl border border-amber-300 bg-amber-50/80 text-xs text-amber-900 flex items-start gap-2"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-[#E46E2E] shrink-0 mt-0.5">
+                      where_to_vote
+                    </span>
+                    <div>
+                      <p className="font-semibold">
+                        Vui lòng xác nhận hoặc kéo ghim đúng vị trí giao/nhận hàng trên bản đồ
+                      </p>
+                      <p className="text-[11px] text-amber-800 mt-0.5">
+                        Kéo ghim tới đúng vị trí trong phạm vi tối đa {pinChallenge.maxPinDriftMeters}m rồi bấm &ldquo;Xác nhận vị trí ghim &amp; Lưu&rdquo;.
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <InteractiveAddressMapPicker
+                  pinChallengeMode={Boolean(pinChallenge)}
+                  locationProvenance={
+                    pinChallenge
+                      ? (pinChallenge.provider || 'GOOGLE_PLACES')
+                      : (newAddr.providerPlaceId ? (newAddr.mapProvider || 'GOOGLE_PLACES') : 'NONE')
+                  }
+                  anchorCenter={
+                    pinChallenge
+                      ? {
+                          lat: pinChallenge.suggestedLatitude,
+                          lng: pinChallenge.suggestedLongitude,
+                        }
+                      : null
+                  }
+                  maxDriftMeters={pinChallenge?.maxPinDriftMeters ?? null}
                   latitude={newAddr.latitude}
                   longitude={newAddr.longitude}
+                  onGoogleMapStateChange={setMapGoogleState}
                   onLocationSelect={handleMapLocationSelect}
                 />
               </div>
@@ -924,18 +1242,15 @@ export const ProfileAddressesTab = ({
                           Xem trước địa chỉ đầy đủ (Sẽ được lưu):
                         </span>
                         <span className="text-[10px] text-secondary">
-                          Có thể chỉnh sửa trực tiếp
+                          Chỉ xem — tự động tổng hợp
                         </span>
                       </div>
                       <Input
                         type="text"
                         aria-label="Xem trước địa chỉ đầy đủ"
-                        value={
-                          newAddr.fullAddress ||
-                          composeFullAddress(newAddr)
-                        }
-                        onChange={(e) => handleFieldChange('fullAddress', e.target.value)}
-                        className="h-8 text-xs font-medium bg-surface-container-lowest"
+                        value={buildCanonicalFullAddress(newAddr)}
+                        readOnly
+                        className="h-8 text-xs font-medium bg-neutral-100 text-neutral-700 cursor-default"
                       />
                       {newAddr.latitude !== null && newAddr.longitude !== null && (
                         <span className="text-[10px] font-mono text-secondary block">
@@ -1079,179 +1394,213 @@ export const ProfileAddressesTab = ({
                   </div>
                 </div>
 
-                {/* 1 & 2. Chọn Tỉnh/Thành phố rồi chọn Phường/Xã */}
-                <div className="p-2.5 bg-surface-container-low/75 border border-line rounded-xl space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-on-surface flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-[15px] text-primary">pin_drop</span>
-                      <span>1. Chọn Tỉnh / Thành phố &amp; 2. Chọn Phường / Xã</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsManualLocation(!isManualLocation);
-                        if (isManualLocation && newAddr.city) {
-                          const match = matchProvinceFromText(newAddr.city);
-                          if (match) {
-                            setSelectedProvinceCode(String(match.code));
-                            vietnamProvincesApi.fetchWardsByProvince(match.code).then((w) => setWards(w || []));
-                          }
-                        }
-                      }}
-                      className="text-[11px] text-primary hover:underline font-semibold cursor-pointer shrink-0"
-                    >
-                      {isManualLocation ? 'Chọn từ danh sách' : 'Nhập thủ công'}
-                    </button>
-                  </div>
-
-                  {!isManualLocation ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {/* Step 1: Province / City Custom Shadcn Select */}
-                      <div className="space-y-1">
-                        <Label htmlFor="city-select" className="text-[11px]">
-                          1. Tỉnh / Thành phố <span className="text-rose-500">*</span>
-                        </Label>
-                        <Select
-                          id="city-select"
-                          name="city"
-                          ariaLabel="Tỉnh / Thành phố"
-                          icon="location_city"
-                          size="sm"
-                          allowClear
-                          loading={isLoadingProvinces}
-                          value={selectedProvinceCode}
-                          onChange={handleProvinceChange}
-                          onBlur={() => handleBlur('city')}
-                          error={Boolean(touched.city && errors.city)}
-                          triggerClassName="bg-surface-container-lowest h-9 text-xs"
-                          placeholder={
-                            isLoadingProvinces
-                              ? 'Đang tải tỉnh/thành...'
-                              : 'Chọn Tỉnh / Thành phố'
-                          }
-                          searchPlaceholder="Tìm nhanh Tỉnh / Thành phố..."
-                          options={provinceSelectOptions}
-                        />
-                        {touched.city && errors.city && (
-                          <p className="text-xs text-rose-600 flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px]">error</span>
-                            <span>{errors.city}</span>
-                          </p>
-                        )}
+                {/* 1 & 2. Chọn Tỉnh/Thành phố rồi chọn Phường/Xã (Việt Nam) hoặc nhập địa chỉ quốc tế chưa xác minh */}
+                {isVietnamCountry(newAddr.country) ? (
+                  <>
+                    <div className="p-2.5 bg-surface-container-low/75 border border-line rounded-xl space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-on-surface flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[15px] text-primary">pin_drop</span>
+                          <span>1. Chọn Tỉnh / Thành phố &amp; 2. Chọn Phường / Xã (Mô hình 2 cấp)</span>
+                        </span>
                       </div>
 
-                      {/* Step 2: Ward / Commune Custom Shadcn Select */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <Label htmlFor="ward-select" className="text-[11px]">
-                            2. Phường / Xã <span className="text-rose-500">*</span>
-                          </Label>
-                          {isLoadingWards && (
-                            <span className="text-[10px] text-secondary flex items-center gap-1">
-                              <span className="w-2.5 h-2.5 border border-line border-t-primary rounded-full animate-spin"></span>
-                              <span>Đang tải...</span>
-                            </span>
-                          )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {/* Step 1: Province / City Custom Shadcn Select */}
+                          <div className="space-y-1">
+                            <Label htmlFor="city-select" className="text-[11px]">
+                              1. Tỉnh / Thành phố <span className="text-rose-500">*</span>
+                            </Label>
+                            <Select
+                              id="city-select"
+                              name="city"
+                              ariaLabel="Tỉnh / Thành phố"
+                              icon="location_city"
+                              size="sm"
+                              allowClear
+                              loading={isLoadingProvinces}
+                              value={selectedProvinceCode}
+                              onChange={handleProvinceChange}
+                              onBlur={() => handleBlur('city')}
+                              error={Boolean(touched.city && errors.city)}
+                              triggerClassName="bg-surface-container-lowest h-9 text-xs"
+                              placeholder={
+                                isLoadingProvinces
+                                  ? 'Đang tải tỉnh/thành...'
+                                  : 'Chọn Tỉnh / Thành phố'
+                              }
+                              searchPlaceholder="Tìm nhanh Tỉnh / Thành phố..."
+                              options={provinceSelectOptions}
+                            />
+                            {touched.city && errors.city && (
+                              <p className="text-xs text-rose-600 flex items-center gap-1">
+                                <span className="material-symbols-outlined text-[14px]">error</span>
+                                <span>{errors.city}</span>
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Step 2: Ward / Commune Custom Shadcn Select */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between">
+                              <Label htmlFor="ward-select" className="text-[11px]">
+                                2. Phường / Xã <span className="text-rose-500">*</span>
+                              </Label>
+                              {isLoadingWards && (
+                                <span className="text-[10px] text-secondary flex items-center gap-1">
+                                  <span className="w-2.5 h-2.5 border border-line border-t-primary rounded-full animate-spin"></span>
+                                  <span>Đang tải...</span>
+                                </span>
+                              )}
+                            </div>
+                            <Select
+                              id="ward-select"
+                              name="ward"
+                              ariaLabel="Phường / Xã"
+                              icon="signpost"
+                              size="sm"
+                              allowClear
+                              value={newAddr.ward || ''}
+                              onChange={(e) => handleFieldChange('ward', e.target.value)}
+                              disabled={!selectedProvinceCode || isLoadingWards}
+                              loading={isLoadingWards}
+                              triggerClassName="bg-surface-container-lowest h-9 text-xs"
+                              placeholder={
+                                !selectedProvinceCode
+                                  ? 'Chọn Tỉnh / Thành trước'
+                                  : isLoadingWards
+                                    ? 'Đang tải Phường / Xã...'
+                                    : wards.length === 0
+                                      ? 'Không có danh sách Phường/Xã'
+                                      : 'Chọn Phường / Xã'
+                              }
+                              searchPlaceholder="Tìm nhanh Phường / Xã..."
+                              options={wardSelectOptions}
+                            />
+                            {touched.ward && errors.ward && (
+                              <p className="text-xs text-rose-600 flex items-center gap-1">
+                                <span className="material-symbols-outlined text-[14px]">error</span>
+                                <span>{errors.ward}</span>
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <Select
-                          id="ward-select"
-                          name="ward"
-                          ariaLabel="Phường / Xã"
-                          icon="signpost"
-                          size="sm"
-                          allowClear
-                          value={newAddr.ward || ''}
-                          onChange={(e) => handleFieldChange('ward', e.target.value)}
-                          disabled={!selectedProvinceCode || isLoadingWards}
-                          loading={isLoadingWards}
-                          triggerClassName="bg-surface-container-lowest h-9 text-xs"
-                          placeholder={
-                            !selectedProvinceCode
-                              ? 'Chọn Tỉnh / Thành trước'
-                              : isLoadingWards
-                                ? 'Đang tải Phường / Xã...'
-                                : wards.length === 0
-                                  ? 'Nhập Phường / Xã thủ công'
-                                  : 'Chọn Phường / Xã'
-                          }
-                          searchPlaceholder="Tìm nhanh Phường / Xã..."
-                          options={wardSelectOptions}
-                        />
-                        {touched.ward && errors.ward && (
-                          <p className="text-xs text-rose-600 flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px]">error</span>
-                            <span>{errors.ward}</span>
-                          </p>
-                        )}
-                      </div>
                     </div>
-                  ) : (
+
+                    {/* 3. Địa chỉ cụ thể (Autocomplete gắn provider contract) */}
+                    <AddressAutocompleteField
+                      id="profile-address-autocomplete"
+                      purpose="USER_ADDRESS"
+                      province={newAddr.city}
+                      provinceCode={newAddr.provinceCode}
+                      ward={newAddr.ward}
+                      wardCode={newAddr.wardCode}
+                      value={newAddr.addressLine}
+                      addressDetail={newAddr.addressDetail}
+                      providerPlaceId={newAddr.providerPlaceId}
+                      verificationStatus={newAddr.verificationStatus}
+                      onStreetTextChange={(val) => handleFieldChange('addressLine', val)}
+                      onAddressDetailChange={(val) => handleFieldChange('addressDetail', val)}
+                      onSelectSuggestion={(loc) => {
+                        const needsPin = loc?.verificationOutcome === 'NEEDS_PIN_CONFIRMATION' && loc?.pinConfirmationToken;
+                        if (needsPin) {
+                          setPinChallenge({
+                            token: loc.pinConfirmationToken,
+                            suggestedLatitude: Number(loc.suggestedLatitude ?? loc.latitude),
+                            suggestedLongitude: Number(loc.suggestedLongitude ?? loc.longitude),
+                            maxPinDriftMeters: loc.maxPinDriftMeters ?? 1500,
+                            viewport: loc.viewport || null,
+                            reasonCode: loc.reasonCode || 'PIN_CONFIRMATION_REQUIRED',
+                          });
+                        } else {
+                          setPinChallenge(null);
+                        }
+                        setNewAddr((prev) => {
+                          const updated = {
+                            ...prev,
+                            addressLine: loc.streetAddress || loc.mainText || prev.addressLine,
+                            provinceCode: loc.provinceCode || prev.provinceCode || selectedProvinceCode || '',
+                            wardCode: loc.wardCode || prev.wardCode || '',
+                            providerPlaceId: loc.placeId || null,
+                            verificationToken: needsPin ? null : (loc.verificationToken || null),
+                            pinConfirmationToken: needsPin ? loc.pinConfirmationToken : null,
+                            latitude: loc.suggestedLatitude ?? loc.latitude ?? null,
+                            longitude: loc.suggestedLongitude ?? loc.longitude ?? null,
+                            mapProvider: loc.provider || 'GOOGLE_PLACES',
+                            verificationStatus: 'UNVERIFIED',
+                          };
+                          updated.fullAddress = buildCanonicalFullAddress(updated);
+                          return updated;
+                        });
+                        setErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.addressLine;
+                          return next;
+                        });
+                      }}
+                      onBlur={() => handleBlur('addressLine')}
+                      error={touched.addressLine ? errors.addressLine : ''}
+                    />
+                  </>
+                ) : (
+                  <div className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2.5">
+                    <div className="flex items-start gap-2 text-[11px] text-amber-800">
+                      <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">public_off</span>
+                      <span>
+                        Quốc gia ngoài Việt Nam chưa hỗ trợ danh mục hành chính 2 cấp &amp; xác minh vị trí (trạng thái lưu: <strong>UNVERIFIED</strong>).
+                      </span>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {/* Manual City input */}
                       <div className="space-y-1">
                         <Label className="text-[11px]">
-                          1. Tỉnh / Thành phố <span className="text-rose-500">*</span>
+                          Thành phố / Bang / Tỉnh <span className="text-rose-500">*</span>
                         </Label>
                         <Input
                           type="text"
-                          placeholder="Nhập Tỉnh / Thành phố"
+                          placeholder="VD: Singapore, Tokyo..."
                           value={newAddr.city}
                           onChange={(e) => handleFieldChange('city', e.target.value)}
                           onBlur={() => handleBlur('city')}
                           aria-invalid={Boolean(touched.city && errors.city)}
-                          className="bg-surface-container-lowest h-9 text-xs"
+                          className="h-9 bg-white"
                           required
                         />
                         {touched.city && errors.city && (
-                          <p className="text-xs text-rose-600 flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px]">error</span>
-                            <span>{errors.city}</span>
-                          </p>
+                          <p className="text-xs text-rose-600">{errors.city}</p>
                         )}
                       </div>
-
-                      {/* Manual Ward input */}
                       <div className="space-y-1">
-                        <Label className="text-[11px]">2. Phường / Xã</Label>
+                        <Label className="text-[11px]">Khu vực / Quận / Mã vùng</Label>
                         <Input
                           type="text"
-                          placeholder="Nhập Phường / Xã"
+                          placeholder="Không bắt buộc"
                           value={newAddr.ward}
                           onChange={(e) => handleFieldChange('ward', e.target.value)}
-                          className="bg-surface-container-lowest h-9 text-xs"
+                          onBlur={() => handleBlur('ward')}
+                          className="h-9 bg-white"
                         />
                       </div>
                     </div>
-                  )}
-                </div>
-
-                {/* 3. Địa chỉ cụ thể */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <Label>
-                      3. Địa chỉ cụ thể <span className="text-rose-500">*</span>
-                    </Label>
-                    <span className="text-[10px] text-secondary font-normal">
-                      Có thể chỉnh sửa số nhà, ngõ/ngách trước khi lưu
-                    </span>
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">
+                        Địa chỉ đường phố <span className="text-rose-500">*</span>
+                      </Label>
+                      <Input
+                        type="text"
+                        placeholder="Số nhà, tên đường..."
+                        value={newAddr.addressLine}
+                        onChange={(e) => handleFieldChange('addressLine', e.target.value)}
+                        onBlur={() => handleBlur('addressLine')}
+                        aria-invalid={Boolean(touched.addressLine && errors.addressLine)}
+                        className="h-9 bg-white"
+                        required
+                      />
+                      {touched.addressLine && errors.addressLine && (
+                        <p className="text-xs text-rose-600">{errors.addressLine}</p>
+                      )}
+                    </div>
                   </div>
-                  <Input
-                    type="text"
-                    placeholder="Số nhà, tòa nhà, ngõ/ngách, tên đường..."
-                    value={newAddr.addressLine}
-                    onChange={(e) => handleFieldChange('addressLine', e.target.value)}
-                    onBlur={() => handleBlur('addressLine')}
-                    aria-invalid={Boolean(touched.addressLine && errors.addressLine)}
-                    className="h-9"
-                    required
-                  />
-                  {touched.addressLine && errors.addressLine && (
-                    <p className="text-xs text-rose-600 flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px]">error</span>
-                      <span>{errors.addressLine}</span>
-                    </p>
-                  )}
-                </div>
+                )}
 
                 {/* Country & Delivery Instructions side-by-side on desktop */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1264,11 +1613,7 @@ export const ProfileAddressesTab = ({
                       placeholder="Việt Nam"
                       value={newAddr.country}
                       onChange={(e) => {
-                        const val = e.target.value;
-                        handleFieldChange('country', val);
-                        if (val && val.toLowerCase() !== 'vietnam' && val.toLowerCase() !== 'việt nam') {
-                          setIsManualLocation(true);
-                        }
+                        handleFieldChange('country', e.target.value);
                       }}
                       onBlur={() => handleBlur('country')}
                       aria-invalid={Boolean(touched.country && errors.country)}
@@ -1314,8 +1659,13 @@ export const ProfileAddressesTab = ({
               <Button variant="outline" size="sm" onClick={handleCloseModal}>
                 Hủy
               </Button>
-              <Button type="submit" variant="default" size="sm">
-                Lưu địa chỉ
+              <Button
+                type="submit"
+                variant="default"
+                size="sm"
+                disabled={isPinMapUnavailable}
+              >
+                {pinChallenge ? 'Xác nhận vị trí ghim & Lưu' : 'Lưu địa chỉ'}
               </Button>
             </DialogFooter>
           </form>

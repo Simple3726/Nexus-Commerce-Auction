@@ -3,11 +3,14 @@ package com.nexus.user.interfaces.rest;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
+import com.nexus.user.application.dto.InternalUserAddressResponse;
 import com.nexus.user.application.dto.InternalUserAuthorizationResponse;
+import com.nexus.user.application.dto.UserAddressResponse;
 import com.nexus.user.application.dto.WalletEscrowRequest;
 import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.dto.WalletResponse;
 import com.nexus.user.application.service.ReputationService;
+import com.nexus.user.application.service.UserAddressService;
 import com.nexus.user.application.service.UserPermissionService;
 import com.nexus.user.application.service.WalletService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
@@ -41,13 +44,14 @@ public class InternalUserController {
     private final Environment environment;
     private final UserJpaRepository userJpaRepository;
     private final UserPermissionService userPermissionService;
+    private final UserAddressService userAddressService;
 
     public InternalUserController(
             WalletService walletService,
             ReputationService reputationService,
             Environment environment
     ) {
-        this(walletService, reputationService, environment, null, null);
+        this(walletService, reputationService, environment, null, null, null);
     }
 
     public InternalUserController(
@@ -56,7 +60,17 @@ public class InternalUserController {
             Environment environment,
             @Nullable UserJpaRepository userJpaRepository
     ) {
-        this(walletService, reputationService, environment, userJpaRepository, null);
+        this(walletService, reputationService, environment, userJpaRepository, null, null);
+    }
+
+    public InternalUserController(
+            WalletService walletService,
+            ReputationService reputationService,
+            Environment environment,
+            @Nullable UserJpaRepository userJpaRepository,
+            @Nullable UserPermissionService userPermissionService
+    ) {
+        this(walletService, reputationService, environment, userJpaRepository, userPermissionService, null);
     }
 
     @Autowired
@@ -65,13 +79,15 @@ public class InternalUserController {
             ReputationService reputationService,
             Environment environment,
             @Nullable UserJpaRepository userJpaRepository,
-            @Nullable UserPermissionService userPermissionService
+            @Nullable UserPermissionService userPermissionService,
+            @Nullable UserAddressService userAddressService
     ) {
         this.walletService = walletService;
         this.reputationService = reputationService;
         this.environment = environment;
         this.userJpaRepository = userJpaRepository;
         this.userPermissionService = userPermissionService;
+        this.userAddressService = userAddressService;
     }
 
     @Value("${nexus.internal.token:nexus-internal-secret-token}")
@@ -227,6 +243,21 @@ public class InternalUserController {
         }
         InternalUserAuthorizationResponse response = userPermissionService.getInternalAuthorizationSnapshot(userId);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/users/{userId}/addresses/{addressId}")
+    @Operation(summary = "Lookup authoritative internal saved address with strict userId ownership")
+    public ApiResponse<InternalUserAddressResponse> getUserAddress(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId,
+            @PathVariable UUID addressId
+    ) {
+        verifyInternalToken(token);
+        if (userAddressService == null) {
+            throw new BusinessException(UserErrorCode.USR_INTERNAL_ERROR, "Address lookup service unavailable");
+        }
+        UserAddressResponse address = userAddressService.getAddressById(userId, addressId);
+        return ApiResponse.ok(InternalUserAddressResponse.from(address), MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     private void verifyInternalToken(String token) {

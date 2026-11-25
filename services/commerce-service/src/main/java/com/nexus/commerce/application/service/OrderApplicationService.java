@@ -15,6 +15,7 @@ import com.nexus.commerce.application.dto.response.OrderStatusHistoryResponse;
 import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.port.out.AuctionDepositClientPort;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
+import com.nexus.commerce.application.port.out.CatalogCategorySnapshot;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
@@ -211,13 +212,16 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.SHIPPING_FEE_NOT_CONFIRMED, "Shipping fee has not been confirmed");
         }
 
-        String shippingAddress = (request.shippingAddress() != null && !request.shippingAddress().isBlank())
-                ? request.shippingAddress()
-                : checkoutSnapshot.getShippingAddress();
+        String shippingAddress = checkoutSnapshot.getShippingAddress();
 
         if (shippingAddress == null || shippingAddress.isBlank()) {
             log.warn("Checkout {} missing shipping address snapshot", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.CHECKOUT_NOT_CONFIRMED, "Shipping address has not been confirmed");
+        }
+        if (request.shippingAddress() != null && !request.shippingAddress().isBlank()
+                && !request.shippingAddress().trim().equals(shippingAddress.trim())) {
+            log.warn("Ignoring client-supplied shippingAddress override on placeOrder for checkout {}",
+                    checkoutSnapshot.getCheckoutId());
         }
 
         // 7. Synchronous Inventory Reservation with Fulfillment (OUTSIDE DB Lock)
@@ -229,6 +233,18 @@ public class OrderApplicationService {
             log.warn("Inventory reservation failed for checkout {}", checkoutSnapshot.getCheckoutId());
             throw new BusinessException(CommerceErrorCode.INSUFFICIENT_STOCK,
                     "One or more items in the order are out of stock");
+        }
+
+        // 7b. Prefetch distinct product categories from Catalog (OUTSIDE DB Lock to avoid holding row locks during HTTP calls)
+        Map<UUID, CatalogCategorySnapshot> prefetchedCategories = new HashMap<>();
+        if (catalogClientPort != null && checkoutSnapshot.getItems() != null) {
+            for (CheckoutItem ci : checkoutSnapshot.getItems()) {
+                UUID productId = ci.getProductId();
+                if (productId != null && !prefetchedCategories.containsKey(productId)) {
+                    catalogClientPort.getProductCategory(productId)
+                            .ifPresent(cat -> prefetchedCategories.put(productId, cat));
+                }
+            }
         }
 
         // 8. Order DB Transaction (DEDICATED ISOLATED TRANSACTION via TransactionTemplate)
@@ -324,11 +340,18 @@ public class OrderApplicationService {
                             ci.getUnitPrice(),
                             BigDecimal.ZERO
                     );
-                    if (catalogClientPort != null && ci.getProductId() != null) {
-                        catalogClientPort.getProductCategory(ci.getProductId()).ifPresent(cat -> {
+                    if (ci.getProductId() != null) {
+                        CatalogCategorySnapshot cat = prefetchedCategories.get(ci.getProductId());
+                        if (cat == null && catalogClientPort != null && !prefetchedCategories.containsKey(ci.getProductId())) {
+                            cat = catalogClientPort.getProductCategory(ci.getProductId()).orElse(null);
+                            if (cat != null) {
+                                prefetchedCategories.put(ci.getProductId(), cat);
+                            }
+                        }
+                        if (cat != null) {
                             oi.setCategoryId(cat.categoryId());
                             oi.setCategoryName(cat.categoryName());
-                        });
+                        }
                     }
                     order.addItem(oi);
                 }
@@ -346,7 +369,6 @@ public class OrderApplicationService {
                         .build();
                 orderStatusHistoryRepository.save(history);
 
-                checkout.setShippingAddress(shippingAddress);
                 checkout.setInventoryReservationRef(reservation.reservationId().toString());
                 checkout.markCompleted();
                 checkoutRepositoryPort.save(checkout);
@@ -737,6 +759,12 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
         }
         OrderStatus orderStatus = parseStatus(status);
+        if (orderRepository.supportsNativePagination()) {
+            List<Order> orders = (orderStatus != null)
+                    ? orderRepository.findByUserIdAndStatus(buyerId, orderStatus, page, limit)
+                    : orderRepository.findByUserId(buyerId, page, limit);
+            return toResponsesBatch(orders);
+        }
         List<Order> orders = (orderStatus != null)
                 ? orderRepository.findByUserIdAndStatus(buyerId, orderStatus)
                 : orderRepository.findByUserId(buyerId);

@@ -44,6 +44,17 @@ export function normalizeWalletTransaction(t) {
   const referenceId = t.referenceId || t.reference_id || `REF-${String(id).slice(-8)}`
   const balanceBefore = Number(t.balanceBefore ?? t.balance_before ?? 0)
   const balanceAfter = Number(t.balanceAfter ?? t.balance_after ?? 0)
+  const rawHoldBefore = t.holdBalanceBefore ?? t.hold_balance_before
+  const rawHoldAfter = t.holdBalanceAfter ?? t.hold_balance_after
+  const rawAvailableAfter = t.availableBalanceAfter ?? t.available_balance_after
+  const holdBalanceBefore = rawHoldBefore != null ? Number(rawHoldBefore) : null
+  const holdBalanceAfter = rawHoldAfter != null ? Number(rawHoldAfter) : null
+  const availableBalanceAfter =
+    rawAvailableAfter != null
+      ? Number(rawAvailableAfter)
+      : holdBalanceAfter != null
+        ? Math.max(0, balanceAfter - holdBalanceAfter)
+        : balanceAfter
   const description = t.description || 'Giao dịch ví NEXUS'
   const createdAt = t.createdAt || t.created_at || new Date().toISOString()
 
@@ -56,6 +67,9 @@ export function normalizeWalletTransaction(t) {
     direction,
     balanceBefore,
     balanceAfter,
+    holdBalanceBefore,
+    holdBalanceAfter,
+    availableBalanceAfter,
     status,
     description,
     createdAt,
@@ -145,7 +159,10 @@ const SEED_TRANSACTIONS = [
     amount: 500000,
     direction: 'DEBIT',
     balanceBefore: 2500000,
-    balanceAfter: 2000000,
+    balanceAfter: 2500000,
+    holdBalanceBefore: 0,
+    holdBalanceAfter: 500000,
+    availableBalanceAfter: 2000000,
     status: 'COMPLETED',
     description: 'Tạm giữ tiền cọc tham gia đấu giá Lô #9921',
     createdAt: '2026-11-07T10:15:00Z',

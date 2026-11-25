@@ -1,8 +1,10 @@
-import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
+import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
 import { extractProductId } from './utils/productSlug'
 import { ChatProvider } from './context/ChatContext'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
+import { resetReduxStore } from './store'
+import { clearApiCache } from './api/client'
 import {
   Skeleton,
   ProductCardSkeleton,
@@ -152,6 +154,13 @@ function PageFallback({ routePath = '' }) {
   )
 }
 
+function getAuthAccountKey(user) {
+  if (!user) return null
+  if (user.id) return String(user.id)
+  if (user.email) return String(user.email).toLowerCase().trim()
+  return null
+}
+
 function App() {
   const [routePath, setRoutePath] = useState(window.location.pathname)
   const [routeSearch, setRouteSearch] = useState(() =>
@@ -161,6 +170,33 @@ function App() {
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   )
   const [currentUser, setCurrentUser] = useState(() => getAuthUser())
+  const lastAccountKeyRef = useRef(getAuthAccountKey(currentUser))
+
+  const syncAuthUser = useCallback(() => {
+    const nextUser = getAuthUser()
+    const nextKey = getAuthAccountKey(nextUser)
+    if (nextKey !== lastAccountKeyRef.current) {
+      lastAccountKeyRef.current = nextKey
+      clearApiCache()
+      resetReduxStore()
+    }
+    setCurrentUser((prevUser) => {
+      if (!prevUser && !nextUser) return prevUser
+      if (
+        prevUser &&
+        nextUser &&
+        prevUser.id === nextUser.id &&
+        prevUser.email === nextUser.email &&
+        prevUser.role === nextUser.role &&
+        prevUser.name === nextUser.name &&
+        prevUser.avatar === nextUser.avatar &&
+        prevUser.storeName === nextUser.storeName
+      ) {
+        return prevUser
+      }
+      return nextUser
+    })
+  }, [])
 
   const navigate = useCallback((path) => {
     const targetPath = path.split('?')[0].split('#')[0]
@@ -171,37 +207,21 @@ function App() {
     }
     setRoutePath(targetPath)
     setRouteSearch(typeof window !== 'undefined' ? window.location.search : '')
-    setCurrentUser(getAuthUser())
+    syncAuthUser()
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  }, [syncAuthUser])
 
   useEffect(() => {
     window.nexusNavigate = navigate
     const handlePopState = () => {
       setRoutePath(window.location.pathname)
       setRouteSearch(window.location.search)
-      setCurrentUser(getAuthUser())
+      syncAuthUser()
     }
     const handleOffline = () => setIsOffline(true)
     const handleOnline = () => setIsOffline(false)
     const handleAuthChange = () => {
-      const nextUser = getAuthUser();
-      setCurrentUser((prevUser) => {
-        if (!prevUser && !nextUser) return prevUser;
-        if (
-          prevUser &&
-          nextUser &&
-          prevUser.id === nextUser.id &&
-          prevUser.email === nextUser.email &&
-          prevUser.role === nextUser.role &&
-          prevUser.name === nextUser.name &&
-          prevUser.avatar === nextUser.avatar &&
-          prevUser.storeName === nextUser.storeName
-        ) {
-          return prevUser;
-        }
-        return nextUser;
-      });
+      syncAuthUser()
     };
 
     window.addEventListener('popstate', handlePopState)
@@ -220,7 +240,7 @@ function App() {
       window.removeEventListener('nexus_workspace_mode_changed', handleAuthChange)
       delete window.nexusNavigate
     }
-  }, [navigate])
+  }, [navigate, syncAuthUser])
 
   const renderCurrentRoute = () => {
     if (isOffline) {

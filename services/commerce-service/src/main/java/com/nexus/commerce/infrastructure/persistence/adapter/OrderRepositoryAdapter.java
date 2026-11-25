@@ -165,6 +165,42 @@ public class OrderRepositoryAdapter implements OrderRepository {
     }
 
     @Override
+    public List<Order> findByUserId(UUID userId, int page, int limit) {
+        int safePage = Math.max(0, page - 1);
+        int safeLimit = Math.max(1, limit);
+        List<UUID> ids = repository.findUserOrderIds(
+                userId,
+                org.springframework.data.domain.PageRequest.of(safePage, safeLimit)
+        );
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return repository.findByOrderIdInOrderByCreatedAtDesc(ids).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Order> findByUserIdAndStatus(UUID userId, OrderStatus status, int page, int limit) {
+        if (status == null) {
+            return findByUserId(userId, page, limit);
+        }
+        int safePage = Math.max(0, page - 1);
+        int safeLimit = Math.max(1, limit);
+        List<UUID> ids = repository.findUserOrderIdsByStatus(
+                userId,
+                status.name(),
+                org.springframework.data.domain.PageRequest.of(safePage, safeLimit)
+        );
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return repository.findByOrderIdInOrderByCreatedAtDesc(ids).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<Order> findBySellerId(UUID sellerId) {
         return repository.findBySellerIdOrderByCreatedAtDesc(sellerId).stream()
                 .map(this::toDomain)
@@ -276,9 +312,13 @@ public class OrderRepositoryAdapter implements OrderRepository {
     @Override
     public List<Order> findRecentOrders(int limit) {
         int safeLimit = Math.max(1, limit);
-        return repository.findAllByOrderByCreatedAtDesc(
-                        org.springframework.data.domain.PageRequest.of(0, safeLimit)
-                ).stream()
+        List<UUID> ids = repository.findAllOrderIds(
+                org.springframework.data.domain.PageRequest.of(0, safeLimit)
+        );
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return repository.findByOrderIdInOrderByCreatedAtDesc(ids).stream()
                 .map(this::toDomain)
                 .toList();
     }
@@ -286,10 +326,14 @@ public class OrderRepositoryAdapter implements OrderRepository {
     @Override
     public List<Order> findExpiredPendingCartOrders(Instant now, int limit) {
         int safeLimit = Math.max(1, limit);
-        return repository.findExpiredPendingCartOrders(
-                        now,
-                        org.springframework.data.domain.PageRequest.of(0, safeLimit)
-                ).stream()
+        List<UUID> ids = repository.findExpiredPendingCartOrderIds(
+                now,
+                org.springframework.data.domain.PageRequest.of(0, safeLimit)
+        );
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return repository.findByOrderIdInOrderByPaymentDeadlineAtAsc(ids).stream()
                 .map(this::toDomain)
                 .toList();
     }
@@ -297,10 +341,14 @@ public class OrderRepositoryAdapter implements OrderRepository {
     @Override
     public List<Order> findLegacyExpiredPendingCartOrders(Instant createdBefore, int limit) {
         int safeLimit = Math.max(1, limit);
-        return repository.findLegacyExpiredPendingCartOrders(
-                        createdBefore,
-                        org.springframework.data.domain.PageRequest.of(0, safeLimit)
-                ).stream()
+        List<UUID> ids = repository.findLegacyExpiredPendingCartOrderIds(
+                createdBefore,
+                org.springframework.data.domain.PageRequest.of(0, safeLimit)
+        );
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return repository.findByOrderIdInOrderByCreatedAtAsc(ids).stream()
                 .map(this::toDomain)
                 .toList();
     }

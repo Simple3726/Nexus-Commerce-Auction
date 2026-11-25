@@ -594,14 +594,21 @@ export const CheckoutPage = () => {
         try {
           options = await getShippingOptions(currentCheckoutId, addressInput, parcelMetricsRef.current);
         } catch (firstErr) {
+          const errCode = String(firstErr?.code || '');
+          const errMsg = String(firstErr?.message || '').toLowerCase();
+          const isAddressError =
+            errCode === 'COMMERCE_COM_INVALID_REQUEST' ||
+            errCode === 'FUL_INVALID_SHIPPING_ADDRESS' ||
+            errMsg.includes('shipping address') ||
+            errMsg.includes('địa chỉ');
           const isSessionError =
-            firstErr?.status === 400 ||
-            firstErr?.status === 404 ||
-            firstErr?.code === 'COMMERCE_CHECKOUT_EXPIRED' ||
-            firstErr?.code === 'COMMERCE_CHECKOUT_ALREADY_COMPLETED' ||
-            firstErr?.code === 'COMMERCE_CHECKOUT_NOT_FOUND' ||
-            String(firstErr?.message || '').toLowerCase().includes('expired') ||
-            String(firstErr?.message || '').toLowerCase().includes('closed');
+            !isAddressError &&
+            (firstErr?.status === 404 ||
+              errCode === 'COMMERCE_CHECKOUT_EXPIRED' ||
+              errCode === 'COMMERCE_CHECKOUT_ALREADY_COMPLETED' ||
+              errCode === 'COMMERCE_CHECKOUT_NOT_FOUND' ||
+              errMsg.includes('expired') ||
+              errMsg.includes('closed'));
 
           if (isSessionError) {
             const recovered = await reinitializeActiveCheckout();
@@ -852,7 +859,16 @@ export const CheckoutPage = () => {
     submitOrderLockRef.current = true;
     setIsSubmittingOrder(true);
     try {
-      const shippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
+      const rawAddressId = orderPayload.shippingAddressId || selectedAddress?.id || null;
+      const effectiveShippingAddressId =
+        typeof rawAddressId === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawAddressId.trim())
+          ? rawAddressId.trim()
+          : null;
+      const baseShippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
+      const shippingAddr = effectiveShippingAddressId
+        ? { ...baseShippingAddr, shippingAddressId: effectiveShippingAddressId }
+        : baseShippingAddr;
 
       {
         // Reuse the quote already displayed to the buyer. Query GHN again only if
@@ -865,6 +881,15 @@ export const CheckoutPage = () => {
               setShippingOptions(currentOptions);
             }
           } catch (optErr) {
+            const optCode = String(optErr?.code || '');
+            const optMsg = String(optErr?.message || '').toLowerCase();
+            if (
+              optCode === 'COMMERCE_COM_INVALID_REQUEST' ||
+              optCode === 'FUL_INVALID_SHIPPING_ADDRESS' ||
+              optMsg.includes('shipping address')
+            ) {
+              throw optErr;
+            }
             console.warn('Failed to query shipping options during checkout submit, attempting session recovery:', optErr);
             try {
               const recoveredSession = await reinitializeActiveCheckout();
@@ -910,12 +935,19 @@ export const CheckoutPage = () => {
             carrierCode: candidateOpt?.carrierCode || 'GHN',
             serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
             shippingAddress: shippingAddr,
+            ...(effectiveShippingAddressId ? { shippingAddressId: effectiveShippingAddressId } : {}),
             couponCode: orderPayload.couponCode,
           });
           setCheckoutSession(activeSession);
         } catch (confirmErr) {
           const errCode = String(confirmErr?.code || '');
           const errMsg = String(confirmErr?.message || '').toLowerCase();
+          const isSavedAddressRejected =
+            errCode === 'COMMERCE_COM_INVALID_REQUEST' &&
+            (errMsg.includes('shipping address') || errMsg.includes('does not belong'));
+          if (isSavedAddressRejected) {
+            throw confirmErr;
+          }
           const isSessionOrQuoteError =
             confirmErr?.status === 400 ||
             confirmErr?.status === 404 ||
@@ -951,6 +983,7 @@ export const CheckoutPage = () => {
               carrierCode: candidateOpt?.carrierCode || 'GHN',
               serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
               shippingAddress: shippingAddr,
+              ...(effectiveShippingAddressId ? { shippingAddressId: effectiveShippingAddressId } : {}),
               couponCode: orderPayload.couponCode,
             });
             setCheckoutSession(activeSession);
@@ -962,7 +995,6 @@ export const CheckoutPage = () => {
 
       const placedOrder = await placeOrder({
         checkoutId: activeSession.checkoutId,
-        shippingAddress: orderPayload.shippingAddressDto || orderPayload.shippingDetails,
         paymentMethod: orderPayload.paymentMethod,
         note: orderPayload.shippingDetails?.orderNote || orderNote,
       });

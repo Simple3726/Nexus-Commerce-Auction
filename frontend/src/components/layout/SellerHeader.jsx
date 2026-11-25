@@ -4,9 +4,10 @@ import { navigate } from '../../utils/navigation'
 import { setWorkspaceMode, ROLES } from '../../utils/auth'
 import { getUserProfile, getStoredAuthUser, getValidAvatar } from '../../api/user'
 import { authApi, clearAuthCookies } from '../../api/auth'
-import { getAccessToken } from '../../api/client'
+import { getAccessToken, clearApiCache } from '../../api/client'
 import { NotificationBell } from '../notifications/NotificationBell'
 import { useChat } from '../../context/ChatContext'
+import { resetReduxStore } from '../../store'
 
 const NAVIGATION_TABS = [
   { id: 'dashboard', label: 'Tổng quan', iconType: 'dashboard' },
@@ -166,6 +167,13 @@ function SellerHeader({ activeTab = 'dashboard', onTabChange }) {
           width: activeEl.offsetWidth,
           opacity: 1,
         })
+        if (typeof activeEl.scrollIntoView === 'function') {
+          try {
+            activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+          } catch {
+            // ignore in environments without full scrollIntoView options
+          }
+        }
       }
     }
     updateGlider()
@@ -226,6 +234,8 @@ const handleLogout = async () => {
     } catch {
       clearAuthCookies()
     }
+    clearApiCache()
+    resetReduxStore()
     setSyncedUser(null)
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))

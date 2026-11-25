@@ -9,6 +9,8 @@ import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.application.port.TaxLookupPort;
 import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.model.User;
+import com.nexus.user.domain.model.address.AddressVerificationMode;
+import com.nexus.user.infrastructure.address.*;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaEntity;
 import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaRepository;
@@ -17,7 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -50,7 +51,6 @@ class SellerRegistrationServiceTest {
     @Mock
     private DomainEventPublisher eventPublisher;
 
-    @InjectMocks
     private SellerRegistrationServiceImpl sellerRegistrationService;
 
     private UUID userId;
@@ -59,6 +59,25 @@ class SellerRegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
+        AddressVerificationProperties props = new AddressVerificationProperties();
+        props.setMode(AddressVerificationMode.SHADOW);
+        VersionedAdministrativeDivisionCatalog catalog = new VersionedAdministrativeDivisionCatalog();
+        AddressVerificationServiceImpl verificationService = new AddressVerificationServiceImpl(
+                props,
+                new GooglePlacesAddressProvider(props, catalog),
+                catalog,
+                new UnavailableSpatialBoundaryChecker(),
+                null
+        );
+        sellerRegistrationService = new SellerRegistrationServiceImpl(
+                registrationRepository,
+                storeRepository,
+                userRepository,
+                taxLookupPort,
+                eventPublisher,
+                verificationService
+        );
+
         userId = UUID.randomUUID();
         testUser = User.builder()
                 .id(userId)

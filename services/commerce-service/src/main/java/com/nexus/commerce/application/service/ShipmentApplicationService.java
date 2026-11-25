@@ -338,15 +338,48 @@ public class ShipmentApplicationService {
     }
 
     private ShippingAddressDto parseAddress(String json) {
+        if (json == null || json.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Order requires a complete shipping address before creating a shipment");
+        }
         try {
             JsonNode n = objectMapper.readTree(json);
-            return new ShippingAddressDto(
-                    n.path("fullName").asText(null), n.path("phone").asText(null), n.path("street").asText(null),
-                    n.path("ward").asText(null), n.path("district").asText(null), n.path("city").asText(null),
-                    n.path("country").asText(null));
+            ShippingAddressDto dto = new ShippingAddressDto(
+                    textOrNull(n, "fullName", "recipientName"),
+                    textOrNull(n, "phone", "phoneNumber"),
+                    textOrNull(n, "street", "address", "streetAddress"),
+                    textOrNull(n, "ward"),
+                    textOrNull(n, "district"),
+                    textOrNull(n, "city", "province"),
+                    textOrNull(n, "country"));
+            if (isBlank(dto.fullName()) || isBlank(dto.phone())
+                    || isBlank(dto.street()) || isBlank(dto.city())) {
+                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                        "Order requires a complete shipping address before creating a shipment");
+            }
+            return dto;
+        } catch (BusinessException ex) {
+            throw ex;
         } catch (Exception e) {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Order has no valid structured shipping address");
         }
+    }
+
+    private static String textOrNull(JsonNode node, String... keys) {
+        for (String key : keys) {
+            JsonNode child = node.path(key);
+            if (!child.isMissingNode() && !child.isNull()) {
+                String text = child.asText(null);
+                if (text != null && !text.isBlank()) {
+                    return text.trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private boolean isPlaceholderTitle(String name) {
