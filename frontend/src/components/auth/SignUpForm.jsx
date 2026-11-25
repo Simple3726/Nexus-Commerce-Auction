@@ -521,44 +521,6 @@ function SignUpForm() {
               </div>
             </div>
 
-            {/* Row 5: Role Selection */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label className="block text-xs font-semibold text-[#222222]">
-                  Vai trò tài khoản chính
-                </label>
-                {formData.role !== 'buyer' ? (
-                  <span className="text-[11px] font-medium text-[#E46E2E]">
-                    * Bắt buộc đồng ý điều khoản
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-[#434343]/60">
-                    Không bắt buộc
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { id: 'buyer', label: 'Người mua' },
-                  { id: 'seller', label: 'Người bán' },
-                ].map((role) => (
-                  <label key={role.id} className="cursor-pointer">
-                    <input
-                      type="radio"
-                      name="role"
-                      value={role.id}
-                      checked={formData.role === role.id}
-                      onChange={handleChange}
-                      className="peer sr-only"
-                    />
-                    <div className="rounded-lg border border-[#E5E2DA] px-3 py-2 text-center text-xs font-semibold text-[#434343] transition-all peer-checked:border-[#E46E2E] peer-checked:bg-[#E46E2E]/5 peer-checked:text-[#E46E2E]">
-                      {role.label}
-                    </div>
-                  </label>
-                ))}
-              </div>
-            </div>
-
             {/* Terms Checkbox */}
             <div className="flex items-start gap-2.5 pt-1">
               <input
