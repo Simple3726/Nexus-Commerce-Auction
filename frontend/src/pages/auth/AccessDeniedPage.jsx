@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { ROLES, getDefaultRouteForRole, setWorkspaceMode, getAuthUser } from '../../utils/auth'
 import { authApi, clearAuthCookies, refreshUserSession } from '../../api/auth'
+import { clearApiCache } from '../../api/client'
+import { resetReduxStore } from '../../store'
 
 export default function AccessDeniedPage({
   currentRole = 'BUYER',
@@ -98,6 +100,8 @@ export default function AccessDeniedPage({
     } catch {
       clearAuthCookies()
     } finally {
+      clearApiCache()
+      resetReduxStore()
       window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }))
       window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }))
       if (window.nexusNavigate) {

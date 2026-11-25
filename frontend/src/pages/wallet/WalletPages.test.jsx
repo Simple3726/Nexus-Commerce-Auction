@@ -7,6 +7,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import SellerHeader from '../../components/layout/SellerHeader'
 import * as walletApi from '../../api/wallet'
 import { formatVND } from '../../utils/currency'
+import { store, setBuyerWalletCache, resetReduxStore } from '../../store'
 
 vi.mock('../../api/wallet', async () => {
   const actual = await vi.importActual('../../api/wallet')
@@ -282,6 +283,59 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
         })
         expect(screen.queryByText('Xác thực OTP rút tiền')).toBeNull()
       })
+    })
+
+    it('ignores previous user cached 0đ wallet and fetches live balance for switched account without F5', async () => {
+      window.__ENABLE_REDUX_CACHE_IN_TEST__ = true
+      try {
+        store.dispatch(
+          setBuyerWalletCache({
+            data: {
+              id: 'w-user-a',
+              userId: 'user-a',
+              type: 'BUYER',
+              balance: 0,
+              availableBalance: 0,
+              holdBalance: 0,
+              currency: 'VND',
+              status: 'ACTIVE',
+            },
+            userId: 'user-a',
+          })
+        )
+
+        const accountB = {
+          id: 'user-b',
+          name: 'Nguyễn Thắng',
+          email: 'thang@nexus.io',
+          role: 'BUYER',
+        }
+        sessionStorage.setItem('nexus_user', JSON.stringify(accountB))
+        localStorage.setItem('nexus_user', JSON.stringify(accountB))
+
+        walletApi.getWalletByType.mockResolvedValue({
+          id: 'w-user-b',
+          userId: 'user-b',
+          type: 'BUYER',
+          balance: 7264800,
+          availableBalance: 7264800,
+          holdBalance: 0,
+          currency: 'VND',
+          status: 'ACTIVE',
+        })
+        walletApi.getWalletTransactions.mockResolvedValue({ content: [], totalElements: 0 })
+        walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+
+        render(<BuyerWalletPage />)
+
+        await waitFor(() => {
+          expect(walletApi.getWalletByType).toHaveBeenCalledWith('BUYER')
+          expect(screen.getAllByText(formatVND(7264800)).length).toBeGreaterThanOrEqual(2)
+        })
+      } finally {
+        delete window.__ENABLE_REDUX_CACHE_IN_TEST__
+        resetReduxStore()
+      }
     })
   })
 

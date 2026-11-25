@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
+  store,
   createBuyerStore,
+  resetReduxStore,
   isCacheFresh,
   setUserProfile,
   selectUserProfile,
@@ -17,7 +19,11 @@ import {
   setAuctionDiscoveryCache,
   selectAuctionById,
   setBuyerWalletCache,
+  setBuyerWalletTransactionsCache,
+  setBuyerPayoutsCache,
   selectCachedBuyerWallet,
+  selectCachedWalletTransactions,
+  selectCachedWalletPayouts,
   setProvincesCache,
   selectCachedProvinces,
   buildShippingQuoteCacheKey,
@@ -189,6 +195,57 @@ describe('Buyer Redux Store & Normalized Entity Cache', () => {
     const cachedQuote = selectCachedShippingQuotes(testStore.getState(), quoteKey);
     expect(cachedQuote?.checkoutId).toBe('chk-123');
     expect(cachedQuote?.options?.[0]?.price).toBe(25000);
+  });
+
+  it('isolates cached buyer wallet, transactions, and payouts by userId', () => {
+    const testStore = createBuyerStore();
+    testStore.dispatch(
+      setBuyerWalletCache({
+        data: { id: 'w-a', userId: 'user-a', balance: 0, availableBalance: 0, holdBalance: 0 },
+        userId: 'user-a',
+      })
+    );
+    testStore.dispatch(
+      setBuyerWalletTransactionsCache({
+        items: [{ id: 'tx-a', amount: 10000 }],
+        userId: 'user-a',
+      })
+    );
+    testStore.dispatch(
+      setBuyerPayoutsCache({
+        items: [{ id: 'po-a', amount: 50000 }],
+        userId: 'user-a',
+      })
+    );
+
+    expect(selectCachedBuyerWallet(testStore.getState(), 'user-a')?.data?.id).toBe('w-a');
+    expect(selectCachedWalletTransactions(testStore.getState(), 'user-a')?.items).toHaveLength(1);
+    expect(selectCachedWalletPayouts(testStore.getState(), 'user-a')?.items).toHaveLength(1);
+
+    expect(selectCachedBuyerWallet(testStore.getState(), 'user-b')).toBeNull();
+    expect(selectCachedWalletTransactions(testStore.getState(), 'user-b')).toBeNull();
+    expect(selectCachedWalletPayouts(testStore.getState(), 'user-b')).toBeNull();
+  });
+
+  it('resetReduxStore clears cached wallet, transactions, payouts, orders, and user profile', () => {
+    store.dispatch(setUserProfile({ id: 'user-a', fullName: 'User A' }));
+    store.dispatch(
+      setBuyerWalletCache({
+        data: { id: 'w-a', userId: 'user-a', balance: 0, availableBalance: 0 },
+        userId: 'user-a',
+      })
+    );
+    store.dispatch(setBuyerWalletTransactionsCache({ items: [{ id: 'tx-1' }], userId: 'user-a' }));
+    store.dispatch(setBuyerPayoutsCache({ items: [{ id: 'po-1' }], userId: 'user-a' }));
+    store.dispatch(setOrdersForTab({ tab: 'ALL', items: [{ id: 'ord-1', status: 'PAID' }] }));
+
+    resetReduxStore();
+
+    expect(selectUserProfile(store.getState())).toBeNull();
+    expect(selectCachedBuyerWallet(store.getState())).toBeNull();
+    expect(selectCachedWalletTransactions(store.getState())).toBeNull();
+    expect(selectCachedWalletPayouts(store.getState())).toBeNull();
+    expect(selectCachedOrdersForTab(store.getState(), 'ALL')).toBeNull();
   });
 });
 

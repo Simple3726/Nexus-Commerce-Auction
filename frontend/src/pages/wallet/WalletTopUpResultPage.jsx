@@ -4,6 +4,12 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter'
 import { Button } from '../../components/ui'
 import { formatVND } from '../../utils/currency'
 import { getWalletByType, verifyVnPayReturnDirect } from '../../api/wallet'
+import { getAuthUser } from '../../utils/auth'
+import {
+  useDispatch,
+  invalidateBuyerWalletCache,
+  setBuyerWalletCache,
+} from '../../store'
 
 const VNPAY_CODE_MESSAGES = {
   '00': 'Giao dịch nạp tiền thành công. Số dư ví của bạn đã được cộng tức thì.',
@@ -39,6 +45,7 @@ function readReturnAuctionFromStorage() {
 }
 
 export default function WalletTopUpResultPage() {
+  const dispatch = useDispatch()
   const [wallet, setWallet] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [returnAuction] = useState(() => readReturnAuctionFromStorage())
@@ -111,10 +118,18 @@ export default function WalletTopUpResultPage() {
       }
 
       // 2. Fetch fresh live wallet data from backend
+      dispatch(invalidateBuyerWalletCache())
       try {
         const liveWallet = await getWalletByType('BUYER')
         if (isMounted && liveWallet) {
           setWallet(liveWallet)
+          const activeUser = getAuthUser()
+          dispatch(
+            setBuyerWalletCache({
+              data: liveWallet,
+              userId: activeUser?.id || liveWallet?.userId || null,
+            })
+          )
         }
       } catch (err) {
         console.warn('Không thể tải số dư ví sau khi nạp:', err)
@@ -128,7 +143,7 @@ export default function WalletTopUpResultPage() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [dispatch])
 
   const { isSuccess, responseCode, txnRef, amount, bankCode, errorMessage } = queryParams
   const displayMessage =

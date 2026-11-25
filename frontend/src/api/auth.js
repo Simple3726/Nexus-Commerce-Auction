@@ -1,4 +1,4 @@
-import { request, getRefreshToken } from './client'
+import { request, getRefreshToken, clearApiCache } from './client'
 
 /**
  * Store authentication tokens in cookies and sessionStorage matching backend TokenResponse DTO.
@@ -10,6 +10,7 @@ import { request, getRefreshToken } from './client'
  */
 export function setAuthCookies(tokenData, { remember = true } = {}) {
   if (!tokenData) return
+  clearApiCache()
 
   const accessToken = tokenData.accessToken || tokenData.access_token
   const refreshToken = tokenData.refreshToken || tokenData.refresh_token
@@ -87,6 +88,7 @@ export function setAuthCookies(tokenData, { remember = true } = {}) {
  * Clears sessionStorage and resets cookies without forcing other active tabs to lose their session.
  */
 export function clearAuthCookies() {
+  clearApiCache()
   let currentTabUserId = null
   if (typeof window !== 'undefined') {
     try {
