@@ -17,6 +17,33 @@ public record ChatMessageResponse(
         String clientMessageId,
         List<ChatAttachmentResponse> attachments,
         JsonNode attachedItemSnapshot,
-        Instant createdAt
+        Instant createdAt,
+        long seq
 ) {
+    public ChatMessageResponse(
+            UUID messageId,
+            UUID conversationId,
+            UUID senderId,
+            ChatSenderRole senderRole,
+            ChatMessageType messageType,
+            String content,
+            String clientMessageId,
+            List<ChatAttachmentResponse> attachments,
+            JsonNode attachedItemSnapshot,
+            Instant createdAt
+    ) {
+        this(
+                messageId,
+                conversationId,
+                senderId,
+                senderRole,
+                messageType,
+                content,
+                clientMessageId,
+                attachments,
+                attachedItemSnapshot,
+                createdAt,
+                0L
+        );
+    }
 }

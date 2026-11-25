@@ -27,6 +27,7 @@ public class Conversation {
     private UUID lastMessageId;
     private String lastMessagePreview;
     private Instant lastMessageAt;
+    private long lastMessageSeq;
     private final Instant createdAt;
     private Instant updatedAt;
 
@@ -45,6 +46,7 @@ public class Conversation {
             UUID lastMessageId,
             String lastMessagePreview,
             Instant lastMessageAt,
+            long lastMessageSeq,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -68,6 +70,7 @@ public class Conversation {
         this.lastMessageId = lastMessageId;
         this.lastMessagePreview = truncate(lastMessagePreview, 300);
         this.lastMessageAt = lastMessageAt;
+        this.lastMessageSeq = Math.max(0L, lastMessageSeq);
         Instant created = createdAt != null ? createdAt : Instant.now();
         this.createdAt = created;
         this.updatedAt = updatedAt != null ? updatedAt : created;
@@ -93,6 +96,7 @@ public class Conversation {
                 null,
                 null,
                 null,
+                0L,
                 ts,
                 ts
         );
@@ -125,6 +129,7 @@ public class Conversation {
                 null,
                 null,
                 null,
+                0L,
                 ts,
                 ts
         );
@@ -148,6 +153,46 @@ public class Conversation {
             Instant createdAt,
             Instant updatedAt
     ) {
+        return reconstitute(
+                conversationId,
+                channelType,
+                status,
+                buyerId,
+                sellerId,
+                disputeId,
+                disputeCode,
+                orderId,
+                complaintItemTitle,
+                complaintReason,
+                complaintStatus,
+                lastMessageId,
+                lastMessagePreview,
+                lastMessageAt,
+                0L,
+                createdAt,
+                updatedAt
+        );
+    }
+
+    public static Conversation reconstitute(
+            UUID conversationId,
+            ChatChannelType channelType,
+            ChatConversationStatus status,
+            UUID buyerId,
+            UUID sellerId,
+            UUID disputeId,
+            String disputeCode,
+            UUID orderId,
+            String complaintItemTitle,
+            String complaintReason,
+            String complaintStatus,
+            UUID lastMessageId,
+            String lastMessagePreview,
+            Instant lastMessageAt,
+            long lastMessageSeq,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
         return new Conversation(
                 conversationId,
                 channelType,
@@ -163,9 +208,15 @@ public class Conversation {
                 lastMessageId,
                 lastMessagePreview,
                 lastMessageAt,
+                lastMessageSeq,
                 createdAt,
                 updatedAt
         );
+    }
+
+    public long allocateNextMessageSeq() {
+        this.lastMessageSeq += 1L;
+        return this.lastMessageSeq;
     }
 
     public void close(Instant now) {

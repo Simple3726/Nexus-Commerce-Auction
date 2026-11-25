@@ -518,10 +518,12 @@ public class ChatConversationServiceImpl implements ChatConversationUseCase {
 
         String sysContent = "Quản trị viên " + savedParticipant.getDisplayName()
                 + " (" + trustedRole.name() + ") đã tham gia hỗ trợ phân xử khiếu nại.";
+        long nextSeq = locked.allocateNextMessageSeq();
         ChatMessage systemMessage = ChatMessage.createSystemMessage(
                 conversationId,
                 sysContent,
                 "sys-join-" + UUID.randomUUID(),
+                nextSeq,
                 now
         );
         ChatMessage persistedMessage = messageRepository.save(systemMessage);

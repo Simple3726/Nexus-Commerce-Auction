@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_CHANNEL_TYPES,
   CHAT_PARTICIPANT_ROLES,
@@ -82,6 +82,51 @@ function formatShortTime(iso) {
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
+}
+
+function toLocalDateKey(dateObj) {
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  const mo = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const yyyy = dateObj.getFullYear();
+  return `${yyyy}-${mo}-${dd}`;
+}
+
+function getMessageDateKey(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return toLocalDateKey(d);
+}
+
+const WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const CHAT_SESSION_GAP_MS = 15 * 60 * 1000;
+
+function formatDateDividerLabel(iso, todayKey, yesterdayKey) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const key = toLocalDateKey(d);
+  if (key === todayKey) return 'Hôm nay';
+  if (key === yesterdayKey) return 'Hôm qua';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${WEEKDAY_VI[d.getDay()]} ${dd}/${mo}/${yyyy}`;
+}
+
+function formatSessionDividerLabel(iso, todayKey, yesterdayKey) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const key = toLocalDateKey(d);
+  if (key === todayKey) return `${hh}:${mm} Hôm nay`;
+  if (key === yesterdayKey) return `${hh}:${mm} Hôm qua`;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${hh}:${mm} ${dd}/${mo}/${yyyy}`;
 }
 
 function formatCurrency(price, currency = 'VND') {
@@ -212,6 +257,14 @@ export function ChatWidget() {
   const [pathname, setPathname] = useState(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
+  const [calendarDayKeys] = useState(() => {
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    return {
+      todayKey: toLocalDateKey(today),
+      yesterdayKey: toLocalDateKey(yesterday),
+    };
+  });
   const containerRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -248,6 +301,47 @@ export function ChatWidget() {
   }, []);
 
   useEffect(() => {
+    if (!isOpen || !containerRef.current) return undefined;
+    const dialogEl = containerRef.current;
+
+    const findScrollableAncestor = (startNode) => {
+      let node = startNode instanceof Element ? startNode : null;
+      while (node && node !== dialogEl) {
+        const style = window.getComputedStyle(node);
+        const canScrollY =
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          node.scrollHeight > node.clientHeight + 1;
+        if (canScrollY) {
+          return node;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
+
+    const handleWheelIsolation = (e) => {
+      e.stopPropagation();
+      const scrollable = findScrollableAncestor(e.target);
+      if (!scrollable) {
+        e.preventDefault();
+        return;
+      }
+      const deltaY = e.deltaY;
+      if (deltaY === 0) return;
+      const atTop = scrollable.scrollTop <= 0;
+      const atBottom = scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1;
+      if ((deltaY < 0 && atTop) || (deltaY > 0 && atBottom)) {
+        e.preventDefault();
+      }
+    };
+
+    dialogEl.addEventListener('wheel', handleWheelIsolation, { passive: false });
+    return () => {
+      dialogEl.removeEventListener('wheel', handleWheelIsolation);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen || isMinimized) return undefined;
     const handlePointerDownOutside = (event) => {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
@@ -264,7 +358,7 @@ export function ChatWidget() {
     const el = messagesContainerRef.current;
     const latestBottomId =
       messages.length > 0
-        ? messages[messages.length - 1]?.id || messages[messages.length - 1]?.clientMessageId
+        ? messages[messages.length - 1]?.clientMessageId || messages[messages.length - 1]?.id
         : null;
     const convChanged = lastConvIdRef.current !== activeConversationId;
     const bottomChanged = lastBottomMsgIdRef.current !== latestBottomId;
@@ -492,7 +586,7 @@ export function ChatWidget() {
           </div>
 
           {/* Conversation Items */}
-          <div className="flex-1 overflow-y-auto divide-y divide-line/60">
+          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-line/60">
             {isLoadingList && conversations.length === 0 ? (
               <div className="p-6 text-center text-xs text-secondary">Đang tải hội thoại...</div>
             ) : conversations.length === 0 ? (
@@ -808,7 +902,7 @@ export function ChatWidget() {
               <div
                 ref={messagesContainerRef}
                 onScroll={handleTimelineScroll}
-                className="flex-1 overflow-y-auto p-4 space-y-3.5 relative"
+                className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-1 relative"
                 style={{
                   background:
                     'radial-gradient(circle at 15% 20%, rgba(228, 110, 46, 0.22) 0%, transparent 45%), radial-gradient(circle at 85% 75%, rgba(251, 146, 60, 0.24) 0%, transparent 50%), radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.9) 0%, #F7F2EA 100%)',
@@ -852,7 +946,47 @@ export function ChatWidget() {
                     Hãy gửi tin nhắn đầu tiên để bắt đầu trao đổi.
                   </div>
                 ) : (
-                  messages.map((msg) => {
+                  messages.map((msg, index) => {
+                    const msgKey = msg.clientMessageId || msg.id;
+                    const dateKey = getMessageDateKey(msg.createdAt);
+                    const prevDateKey =
+                      index > 0 ? getMessageDateKey(messages[index - 1]?.createdAt) : '';
+                    const showDateDivider = Boolean(dateKey && dateKey !== prevDateKey);
+                    const prevTimeMs =
+                      index > 0 ? new Date(messages[index - 1]?.createdAt).getTime() : NaN;
+                    const currTimeMs = new Date(msg.createdAt).getTime();
+                    const showSessionDivider =
+                      !showDateDivider &&
+                      Number.isFinite(prevTimeMs) &&
+                      Number.isFinite(currTimeMs) &&
+                      currTimeMs - prevTimeMs >= CHAT_SESSION_GAP_MS;
+                    const dateLabel = showDateDivider
+                      ? formatDateDividerLabel(
+                          msg.createdAt,
+                          calendarDayKeys.todayKey,
+                          calendarDayKeys.yesterdayKey
+                        )
+                      : showSessionDivider
+                        ? formatSessionDividerLabel(
+                            msg.createdAt,
+                            calendarDayKeys.todayKey,
+                            calendarDayKeys.yesterdayKey
+                          )
+                        : '';
+                    const dateDividerNode =
+                      showDateDivider || showSessionDivider ? (
+                        <div
+                          data-testid="chat-date-divider"
+                          className="flex justify-center my-2"
+                          role="separator"
+                          aria-label={dateLabel}
+                        >
+                          <span className="px-3 py-0.5 rounded-full bg-neutral-700/35 backdrop-blur-xs text-[11px] font-medium text-white shadow-2xs">
+                            {dateLabel}
+                          </span>
+                        </div>
+                      ) : null;
+
                     const isMine = msg.senderId === currentUserId;
                     const isSystem =
                       msg.messageType === 'SYSTEM' || msg.senderRole === 'SYSTEM';
@@ -862,57 +996,101 @@ export function ChatWidget() {
                     );
                     const displaySenderName =
                       senderParticipant?.name || msg.senderName || roleMeta.label;
+                    const isStaffMsg =
+                      msg.senderRole !== 'BUYER' && msg.senderRole !== 'SELLER';
+
+                    const prevMsg = index > 0 ? messages[index - 1] : null;
+                    const prevIsSystem =
+                      prevMsg &&
+                      (prevMsg.messageType === 'SYSTEM' || prevMsg.senderRole === 'SYSTEM');
+                    const isFirstInGroup =
+                      !prevMsg ||
+                      showDateDivider ||
+                      showSessionDivider ||
+                      prevIsSystem ||
+                      prevMsg.senderId !== msg.senderId;
+
+                    const nextMsg = index < messages.length - 1 ? messages[index + 1] : null;
+                    const nextIsSystem =
+                      nextMsg &&
+                      (nextMsg.messageType === 'SYSTEM' || nextMsg.senderRole === 'SYSTEM');
+                    const nextDateKey = nextMsg ? getMessageDateKey(nextMsg.createdAt) : '';
+                    const nextTimeMs = nextMsg ? new Date(nextMsg.createdAt).getTime() : NaN;
+                    const nextHasDivider =
+                      Boolean(nextMsg) &&
+                      (Boolean(nextDateKey && nextDateKey !== dateKey) ||
+                        (Number.isFinite(currTimeMs) &&
+                          Number.isFinite(nextTimeMs) &&
+                          nextTimeMs - currTimeMs >= CHAT_SESSION_GAP_MS));
+                    const isLastInGroup =
+                      !nextMsg ||
+                      nextIsSystem ||
+                      nextHasDivider ||
+                      nextMsg.senderId !== msg.senderId;
 
                     if (isSystem) {
                       return (
-                        <div key={msg.id} className="flex justify-center">
-                          <div className="max-w-md px-3.5 py-2 rounded-xl backdrop-blur-md bg-white/40 border border-orange-200/80 text-[11px] text-[#9A3412] text-center shadow-2xs">
-                            <span className="font-semibold">{displaySenderName}: </span>
-                            <span>{msg.content}</span>
-                            <span className="block text-[10px] text-[#C2571D]/80 mt-0.5">
-                              {formatDateTime(msg.createdAt)}
-                            </span>
+                        <Fragment key={msgKey}>
+                          {dateDividerNode}
+                          <div className="flex justify-center py-1.5">
+                            <div className="max-w-md px-3.5 py-2 rounded-xl backdrop-blur-md bg-white/40 border border-orange-200/80 text-[11px] text-[#9A3412] text-center shadow-2xs">
+                              <span className="font-semibold">{displaySenderName}: </span>
+                              <span>{msg.content}</span>
+                              <span className="block text-[10px] text-[#C2571D]/80 mt-0.5">
+                                {formatDateTime(msg.createdAt)}
+                              </span>
+                            </div>
                           </div>
-                        </div>
+                        </Fragment>
                       );
                     }
 
                     return (
-                      <div
-                        key={msg.id}
-                        className={cn('flex flex-col', isMine ? 'items-end' : 'items-start')}
-                      >
-                        <div className="flex items-center gap-1.5 mb-1 px-1">
-                          <span className="text-[11px] font-semibold text-on-surface">
-                            {isMine ? 'Bạn' : displaySenderName}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className={cn('px-1.5 py-0 text-[9px] font-semibold', roleMeta.className)}
-                          >
-                            {roleMeta.label}
-                          </Badge>
-                          <span className="text-[10px] text-secondary">
-                            {formatDateTime(msg.createdAt)}
-                          </span>
-                        </div>
-
-                        <LiquidGlassCard
-                          draggable={false}
-                          shadowIntensity="xs"
-                          glowIntensity="none"
-                          blurIntensity="xl"
-                          borderRadius="16px"
+                      <Fragment key={msgKey}>
+                        {dateDividerNode}
+                        <div
                           className={cn(
-                            'max-w-[82%] px-4 py-3 text-xs transition-opacity duration-150',
-                            isMine
-                              ? 'bg-[#E46E2E]/85 text-white'
-                              : 'bg-white/20 text-on-surface',
-                            msg._optimisticStatus === 'sending' && 'opacity-85',
-                            msg._optimisticStatus === 'error' && 'ring-1 ring-red-400/70'
+                            'flex flex-col',
+                            isMine ? 'items-end' : 'items-start',
+                            isFirstInGroup && index > 0 && !showDateDivider && !showSessionDivider && 'mt-2.5'
                           )}
                         >
-                          <div className="space-y-2">
+                        {isStaffMsg && isFirstInGroup && (
+                          <div className="flex items-center gap-1.5 mb-1 px-1">
+                            <span className="text-[11px] font-semibold text-on-surface">
+                              {displaySenderName}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={cn('px-1.5 py-0 text-[9px] font-semibold', roleMeta.className)}
+                            >
+                              {roleMeta.label}
+                            </Badge>
+                          </div>
+                        )}
+
+                        <div
+                          className={cn(
+                            'flex items-start max-w-[85%]',
+                            isMine ? 'justify-end' : 'justify-start'
+                          )}
+                        >
+                          <LiquidGlassCard
+                            draggable={false}
+                            shadowIntensity="xs"
+                            glowIntensity="none"
+                            blurIntensity="xl"
+                            borderRadius="16px"
+                            className={cn(
+                              'px-3.5 py-2.5 text-xs transition-opacity duration-150',
+                              isMine
+                                ? 'bg-[#E46E2E]/85 text-white'
+                                : 'bg-white/60 text-on-surface',
+                              msg._optimisticStatus === 'sending' && 'opacity-85',
+                              msg._optimisticStatus === 'error' && 'ring-1 ring-red-400/70'
+                            )}
+                          >
+                            <div className="space-y-1.5">
                           {msg.attachedItemSnapshot && (
                             <div
                               onClick={() => navigateToItem(msg.attachedItemSnapshot.url)}
@@ -992,8 +1170,20 @@ export function ChatWidget() {
                           {msg.content && (
                             <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                           )}
+                          {isLastInGroup && (
+                            <div
+                              className={cn(
+                                'text-[10px] tabular-nums leading-none pt-0.5',
+                                isMine ? 'text-white/80 text-right' : 'text-secondary/80 text-left'
+                              )}
+                              title={formatDateTime(msg.createdAt)}
+                            >
+                              {formatShortTime(msg.createdAt) || formatDateTime(msg.createdAt)}
+                            </div>
+                          )}
                           </div>
                         </LiquidGlassCard>
+                        </div>
 
                         {msg._optimisticStatus === 'sending' && (
                           <div
@@ -1015,7 +1205,8 @@ export function ChatWidget() {
                             <span>{msg._errorText || 'Gửi thất bại'}</span>
                           </div>
                         )}
-                      </div>
+                        </div>
+                      </Fragment>
                     );
                   })
                 )}

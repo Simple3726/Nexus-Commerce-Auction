@@ -138,6 +138,7 @@ public class ConversationRepositoryAdapter implements ConversationRepository {
                 .lastMessageId(domain.getLastMessageId())
                 .lastMessagePreview(domain.getLastMessagePreview())
                 .lastMessageAt(domain.getLastMessageAt())
+                .lastMessageSeq(domain.getLastMessageSeq())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .build();
@@ -159,6 +160,7 @@ public class ConversationRepositoryAdapter implements ConversationRepository {
                 entity.getLastMessageId(),
                 entity.getLastMessagePreview(),
                 entity.getLastMessageAt(),
+                entity.getLastMessageSeq(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );

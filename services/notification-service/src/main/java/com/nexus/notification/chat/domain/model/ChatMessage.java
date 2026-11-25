@@ -28,6 +28,7 @@ public class ChatMessage {
     private final AttachedItemSnapshot attachedItemSnapshot;
     private final List<ChatMessageAttachment> attachments;
     private boolean deleted;
+    private final long seq;
     private final Instant createdAt;
 
     private ChatMessage(
@@ -41,6 +42,7 @@ public class ChatMessage {
             AttachedItemSnapshot attachedItemSnapshot,
             List<ChatMessageAttachment> attachments,
             boolean deleted,
+            long seq,
             Instant createdAt
     ) {
         this.messageId = Objects.requireNonNull(messageId, "messageId must not be null");
@@ -79,6 +81,7 @@ public class ChatMessage {
         this.attachedItemSnapshot = attachedItemSnapshot;
         this.attachments = safeAttachments;
         this.deleted = deleted;
+        this.seq = Math.max(0L, seq);
         this.createdAt = createdAt != null ? createdAt : Instant.now();
     }
 
@@ -92,6 +95,34 @@ public class ChatMessage {
             String clientMessageId,
             AttachedItemSnapshot attachedItemSnapshot,
             List<ChatMessageAttachment> attachments,
+            Instant now
+    ) {
+        return createUserMessage(
+                messageId,
+                conversationId,
+                senderId,
+                senderParticipantRole,
+                messageType,
+                content,
+                clientMessageId,
+                attachedItemSnapshot,
+                attachments,
+                0L,
+                now
+        );
+    }
+
+    public static ChatMessage createUserMessage(
+            UUID messageId,
+            UUID conversationId,
+            UUID senderId,
+            ChatParticipantRole senderParticipantRole,
+            ChatMessageType messageType,
+            String content,
+            String clientMessageId,
+            AttachedItemSnapshot attachedItemSnapshot,
+            List<ChatMessageAttachment> attachments,
+            long seq,
             Instant now
     ) {
         if (messageType == null || !messageType.isUserGenerated()) {
@@ -113,6 +144,7 @@ public class ChatMessage {
                 attachedItemSnapshot,
                 attachments,
                 false,
+                seq,
                 now
         );
     }
@@ -121,6 +153,16 @@ public class ChatMessage {
             UUID conversationId,
             String content,
             String clientMessageId,
+            Instant now
+    ) {
+        return createSystemMessage(conversationId, content, clientMessageId, 0L, now);
+    }
+
+    public static ChatMessage createSystemMessage(
+            UUID conversationId,
+            String content,
+            String clientMessageId,
+            long seq,
             Instant now
     ) {
         return new ChatMessage(
@@ -134,6 +176,7 @@ public class ChatMessage {
                 null,
                 List.of(),
                 false,
+                seq,
                 now
         );
     }
@@ -151,6 +194,36 @@ public class ChatMessage {
             boolean deleted,
             Instant createdAt
     ) {
+        return reconstitute(
+                messageId,
+                conversationId,
+                senderId,
+                senderRole,
+                messageType,
+                content,
+                clientMessageId,
+                attachedItemSnapshot,
+                attachments,
+                deleted,
+                0L,
+                createdAt
+        );
+    }
+
+    public static ChatMessage reconstitute(
+            UUID messageId,
+            UUID conversationId,
+            UUID senderId,
+            ChatSenderRole senderRole,
+            ChatMessageType messageType,
+            String content,
+            String clientMessageId,
+            AttachedItemSnapshot attachedItemSnapshot,
+            List<ChatMessageAttachment> attachments,
+            boolean deleted,
+            long seq,
+            Instant createdAt
+    ) {
         return new ChatMessage(
                 messageId,
                 conversationId,
@@ -162,6 +235,7 @@ public class ChatMessage {
                 attachedItemSnapshot,
                 attachments,
                 deleted,
+                seq,
                 createdAt
         );
     }

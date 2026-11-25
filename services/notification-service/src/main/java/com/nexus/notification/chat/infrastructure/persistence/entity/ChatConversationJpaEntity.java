@@ -64,6 +64,9 @@ public class ChatConversationJpaEntity {
     @Column(name = "last_message_at")
     private Instant lastMessageAt;
 
+    @Column(name = "last_message_seq", nullable = false)
+    private long lastMessageSeq;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
