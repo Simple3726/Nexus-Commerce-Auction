@@ -49,6 +49,12 @@ public interface OrderSpringDataRepository extends JpaRepository<OrderJpaEntity,
     @Query("SELECT DISTINCT o FROM OrderJpaEntity o JOIN o.items i WHERE i.sellerId = :sellerId AND o.status = :status ORDER BY o.createdAt DESC")
     List<OrderJpaEntity> findBySellerIdAndStatusOrderByCreatedAtDesc(@Param("sellerId") UUID sellerId, @Param("status") String status);
 
+    @Query("SELECT o.orderId FROM OrderJpaEntity o WHERE o.userId = :userId ORDER BY o.createdAt DESC")
+    List<UUID> findUserOrderIds(@Param("userId") UUID userId, Pageable pageable);
+
+    @Query("SELECT o.orderId FROM OrderJpaEntity o WHERE o.userId = :userId AND o.status = :status ORDER BY o.createdAt DESC")
+    List<UUID> findUserOrderIdsByStatus(@Param("userId") UUID userId, @Param("status") String status, Pageable pageable);
+
     @Query("SELECT o.orderId FROM OrderJpaEntity o WHERE EXISTS (SELECT 1 FROM OrderItemJpaEntity i WHERE i.order = o AND i.sellerId = :sellerId) ORDER BY o.createdAt DESC")
     List<UUID> findSellerOrderIds(@Param("sellerId") UUID sellerId, Pageable pageable);
 
@@ -65,6 +71,12 @@ public interface OrderSpringDataRepository extends JpaRepository<OrderJpaEntity,
     List<OrderJpaEntity> findByOrderIdInOrderByCreatedAtDesc(Collection<UUID> orderIds);
 
     @EntityGraph(attributePaths = {"items"})
+    List<OrderJpaEntity> findByOrderIdInOrderByPaymentDeadlineAtAsc(Collection<UUID> orderIds);
+
+    @EntityGraph(attributePaths = {"items"})
+    List<OrderJpaEntity> findByOrderIdInOrderByCreatedAtAsc(Collection<UUID> orderIds);
+
+    @EntityGraph(attributePaths = {"items"})
     List<OrderJpaEntity> findAllByOrderByCreatedAtDesc();
 
     @EntityGraph(attributePaths = {"items"})
@@ -73,9 +85,6 @@ public interface OrderSpringDataRepository extends JpaRepository<OrderJpaEntity,
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM OrderJpaEntity o WHERE o.orderId = :orderId")
     Optional<OrderJpaEntity> findByIdForUpdate(@Param("orderId") UUID orderId);
-
-    @EntityGraph(attributePaths = {"items"})
-    List<OrderJpaEntity> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
     @Query("""
             SELECT
@@ -93,20 +102,18 @@ public interface OrderSpringDataRepository extends JpaRepository<OrderJpaEntity,
             @Param("escrowStatuses") Collection<String> escrowStatuses
     );
 
-    @EntityGraph(attributePaths = {"items"})
     @Query("""
-            SELECT o FROM OrderJpaEntity o
+            SELECT o.orderId FROM OrderJpaEntity o
             WHERE o.status = 'PENDING_PAYMENT'
               AND o.source = 'CART'
               AND o.paymentDeadlineAt IS NOT NULL
               AND o.paymentDeadlineAt <= :now
             ORDER BY o.paymentDeadlineAt ASC
             """)
-    List<OrderJpaEntity> findExpiredPendingCartOrders(@Param("now") Instant now, Pageable pageable);
+    List<UUID> findExpiredPendingCartOrderIds(@Param("now") Instant now, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"items"})
     @Query("""
-            SELECT o FROM OrderJpaEntity o
+            SELECT o.orderId FROM OrderJpaEntity o
             WHERE o.status = 'PENDING_PAYMENT'
               AND o.source = 'CART'
               AND o.paymentDeadlineAt IS NULL
@@ -117,5 +124,5 @@ public interface OrderSpringDataRepository extends JpaRepository<OrderJpaEntity,
               )
             ORDER BY o.createdAt ASC
             """)
-    List<OrderJpaEntity> findLegacyExpiredPendingCartOrders(@Param("createdBefore") Instant createdBefore, Pageable pageable);
+    List<UUID> findLegacyExpiredPendingCartOrderIds(@Param("createdBefore") Instant createdBefore, Pageable pageable);
 }

@@ -82,8 +82,9 @@ nexus:
       min-lead-time-minutes: ${RE_APPOINTMENT_MIN_LEAD_TIME_MINUTES:120}
   catalog-service:
     base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
-    connect-timeout-ms: ${CATALOG_CONNECT_TIMEOUT_MS:3000}
-    read-timeout-ms: ${CATALOG_READ_TIMEOUT_MS:5000}
+    connect-timeout-ms: ${CATALOG_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${CATALOG_READ_TIMEOUT_MS:8000}
+    cache-ttl-ms: ${CATALOG_CACHE_TTL_MS:30000}
   internal:
     token: ${INTERNAL_API_TOKEN:${NEXUS_INTERNAL_TOKEN:nexus-internal-secret-token}}
   services:

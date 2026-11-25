@@ -15,6 +15,7 @@ import com.nexus.commerce.application.dto.response.OrderStatusHistoryResponse;
 import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.port.out.AuctionDepositClientPort;
 import com.nexus.commerce.application.port.out.CartRepositoryPort;
+import com.nexus.commerce.application.port.out.CatalogCategorySnapshot;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
@@ -234,6 +235,18 @@ public class OrderApplicationService {
                     "One or more items in the order are out of stock");
         }
 
+        // 7b. Prefetch distinct product categories from Catalog (OUTSIDE DB Lock to avoid holding row locks during HTTP calls)
+        Map<UUID, CatalogCategorySnapshot> prefetchedCategories = new HashMap<>();
+        if (catalogClientPort != null && checkoutSnapshot.getItems() != null) {
+            for (CheckoutItem ci : checkoutSnapshot.getItems()) {
+                UUID productId = ci.getProductId();
+                if (productId != null && !prefetchedCategories.containsKey(productId)) {
+                    catalogClientPort.getProductCategory(productId)
+                            .ifPresent(cat -> prefetchedCategories.put(productId, cat));
+                }
+            }
+        }
+
         // 8. Order DB Transaction (DEDICATED ISOLATED TRANSACTION via TransactionTemplate)
         Order savedOrder;
         try {
@@ -327,11 +340,18 @@ public class OrderApplicationService {
                             ci.getUnitPrice(),
                             BigDecimal.ZERO
                     );
-                    if (catalogClientPort != null && ci.getProductId() != null) {
-                        catalogClientPort.getProductCategory(ci.getProductId()).ifPresent(cat -> {
+                    if (ci.getProductId() != null) {
+                        CatalogCategorySnapshot cat = prefetchedCategories.get(ci.getProductId());
+                        if (cat == null && catalogClientPort != null && !prefetchedCategories.containsKey(ci.getProductId())) {
+                            cat = catalogClientPort.getProductCategory(ci.getProductId()).orElse(null);
+                            if (cat != null) {
+                                prefetchedCategories.put(ci.getProductId(), cat);
+                            }
+                        }
+                        if (cat != null) {
                             oi.setCategoryId(cat.categoryId());
                             oi.setCategoryName(cat.categoryName());
-                        });
+                        }
                     }
                     order.addItem(oi);
                 }
@@ -739,6 +759,12 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
         }
         OrderStatus orderStatus = parseStatus(status);
+        if (orderRepository.supportsNativePagination()) {
+            List<Order> orders = (orderStatus != null)
+                    ? orderRepository.findByUserIdAndStatus(buyerId, orderStatus, page, limit)
+                    : orderRepository.findByUserId(buyerId, page, limit);
+            return toResponsesBatch(orders);
+        }
         List<Order> orders = (orderStatus != null)
                 ? orderRepository.findByUserIdAndStatus(buyerId, orderStatus)
                 : orderRepository.findByUserId(buyerId);
