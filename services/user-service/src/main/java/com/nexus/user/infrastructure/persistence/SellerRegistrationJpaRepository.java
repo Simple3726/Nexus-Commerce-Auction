@@ -20,6 +20,8 @@ public interface SellerRegistrationJpaRepository extends JpaRepository<SellerReg
 
     List<SellerRegistrationJpaEntity> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    List<SellerRegistrationJpaEntity> findByUserIdInOrderByCreatedAtDesc(Collection<UUID> userIds);
+
     boolean existsByUserIdAndStatusIn(UUID userId, Collection<String> statuses);
 
     @Query("SELECT r FROM SellerRegistrationJpaEntity r WHERE r.pickupLatitude IS NOT NULL " +

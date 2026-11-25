@@ -3,6 +3,7 @@ package com.nexus.user.interfaces.rest;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
+import com.nexus.user.application.dto.InternalSellerBatchItemResponse;
 import com.nexus.user.application.dto.InternalUserAddressResponse;
 import com.nexus.user.application.dto.InternalUserAuthorizationResponse;
 import com.nexus.user.application.dto.UserAddressResponse;
@@ -14,6 +15,12 @@ import com.nexus.user.application.service.UserAddressService;
 import com.nexus.user.application.service.UserPermissionService;
 import com.nexus.user.application.service.WalletService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
+import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaEntity;
+import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaRepository;
+import com.nexus.user.infrastructure.persistence.StoreJpaEntity;
+import com.nexus.user.infrastructure.persistence.StoreJpaRepository;
+import com.nexus.user.infrastructure.persistence.StoreRegistrationJpaEntity;
+import com.nexus.user.infrastructure.persistence.StoreRegistrationJpaRepository;
 import com.nexus.user.infrastructure.persistence.UserJpaEntity;
 import com.nexus.user.infrastructure.persistence.UserJpaRepository;
 import com.nexus.user.infrastructure.security.InternalTokenAuthenticationFilter;
@@ -29,9 +36,14 @@ import org.springframework.core.env.Environment;
 import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
@@ -45,6 +57,24 @@ public class InternalUserController {
     private final UserJpaRepository userJpaRepository;
     private final UserPermissionService userPermissionService;
     private final UserAddressService userAddressService;
+    private StoreJpaRepository storeJpaRepository;
+    private StoreRegistrationJpaRepository storeRegistrationJpaRepository;
+    private SellerRegistrationJpaRepository sellerRegistrationJpaRepository;
+
+    @Autowired(required = false)
+    public void setStoreJpaRepository(@Nullable StoreJpaRepository storeJpaRepository) {
+        this.storeJpaRepository = storeJpaRepository;
+    }
+
+    @Autowired(required = false)
+    public void setStoreRegistrationJpaRepository(@Nullable StoreRegistrationJpaRepository storeRegistrationJpaRepository) {
+        this.storeRegistrationJpaRepository = storeRegistrationJpaRepository;
+    }
+
+    @Autowired(required = false)
+    public void setSellerRegistrationJpaRepository(@Nullable SellerRegistrationJpaRepository sellerRegistrationJpaRepository) {
+        this.sellerRegistrationJpaRepository = sellerRegistrationJpaRepository;
+    }
 
     public InternalUserController(
             WalletService walletService,
@@ -82,12 +112,29 @@ public class InternalUserController {
             @Nullable UserPermissionService userPermissionService,
             @Nullable UserAddressService userAddressService
     ) {
+        this(walletService, reputationService, environment, userJpaRepository, userPermissionService, userAddressService, null, null, null);
+    }
+
+    public InternalUserController(
+            WalletService walletService,
+            ReputationService reputationService,
+            Environment environment,
+            @Nullable UserJpaRepository userJpaRepository,
+            @Nullable UserPermissionService userPermissionService,
+            @Nullable UserAddressService userAddressService,
+            @Nullable StoreJpaRepository storeJpaRepository,
+            @Nullable StoreRegistrationJpaRepository storeRegistrationJpaRepository,
+            @Nullable SellerRegistrationJpaRepository sellerRegistrationJpaRepository
+    ) {
         this.walletService = walletService;
         this.reputationService = reputationService;
         this.environment = environment;
         this.userJpaRepository = userJpaRepository;
         this.userPermissionService = userPermissionService;
         this.userAddressService = userAddressService;
+        this.storeJpaRepository = storeJpaRepository;
+        this.storeRegistrationJpaRepository = storeRegistrationJpaRepository;
+        this.sellerRegistrationJpaRepository = sellerRegistrationJpaRepository;
     }
 
     @Value("${nexus.internal.token:nexus-internal-secret-token}")
@@ -258,6 +305,103 @@ public class InternalUserController {
         }
         UserAddressResponse address = userAddressService.getAddressById(userId, addressId);
         return ApiResponse.ok(InternalUserAddressResponse.from(address), MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/users/sellers/batch")
+    @Operation(summary = "Batch lookup seller/store display names for internal services")
+    public ApiResponse<List<InternalSellerBatchItemResponse>> getSellerProfilesBatch(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @RequestParam("sellerIds") List<UUID> sellerIds
+    ) {
+        verifyInternalToken(token);
+        if (sellerIds == null || sellerIds.isEmpty()) {
+            return ApiResponse.ok("Seller profiles fetched", List.of(), MDC.get(TraceIdFilter.MDC_KEY));
+        }
+
+        List<UUID> distinctIds = sellerIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .limit(100)
+                .toList();
+        if (distinctIds.isEmpty()) {
+            return ApiResponse.ok("Seller profiles fetched", List.of(), MDC.get(TraceIdFilter.MDC_KEY));
+        }
+
+        Map<UUID, UserJpaEntity> usersById = userJpaRepository != null
+                ? userJpaRepository.findAllById(distinctIds).stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toMap(UserJpaEntity::getId, Function.identity(), (a, b) -> a))
+                : Map.of();
+
+        Map<UUID, StoreJpaEntity> storesBySellerId = storeJpaRepository != null
+                ? storeJpaRepository.findBySellerIdIn(distinctIds).stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toMap(StoreJpaEntity::getSellerId, Function.identity(), (a, b) -> a))
+                : Map.of();
+
+        Map<UUID, StoreRegistrationJpaEntity> storeRegsByUserId = storeRegistrationJpaRepository != null
+                ? storeRegistrationJpaRepository.findByUserIdInOrderByCreatedAtDesc(distinctIds).stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toMap(StoreRegistrationJpaEntity::getUserId, Function.identity(), (first, second) -> first))
+                : Map.of();
+
+        Map<UUID, SellerRegistrationJpaEntity> sellerRegsByUserId = sellerRegistrationJpaRepository != null
+                ? sellerRegistrationJpaRepository.findByUserIdInOrderByCreatedAtDesc(distinctIds).stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toMap(SellerRegistrationJpaEntity::getUserId, Function.identity(), (first, second) -> first))
+                : Map.of();
+
+        List<InternalSellerBatchItemResponse> items = new ArrayList<>();
+        for (UUID sellerId : distinctIds) {
+            UserJpaEntity user = usersById.get(sellerId);
+            StoreJpaEntity store = storesBySellerId.get(sellerId);
+            StoreRegistrationJpaEntity storeReg = storeRegsByUserId.get(sellerId);
+            SellerRegistrationJpaEntity sellerReg = sellerRegsByUserId.get(sellerId);
+
+            if (user == null && store == null && storeReg == null && sellerReg == null) {
+                continue;
+            }
+
+            String storeName = firstNonBlank(
+                    store != null ? store.getName() : null,
+                    storeReg != null ? storeReg.getStoreName() : null,
+                    sellerReg != null ? sellerReg.getStoreName() : null
+            );
+            String fullName = user != null ? trimToNull(user.getFullName()) : null;
+            String alias = user != null ? trimToNull(user.getAlias()) : null;
+            String sellerName = firstNonBlank(storeName, alias, fullName);
+            String storeStatus = store != null ? trimToNull(store.getStatus()) : null;
+
+            items.add(new InternalSellerBatchItemResponse(
+                    sellerId,
+                    sellerName,
+                    storeName,
+                    fullName,
+                    storeStatus
+            ));
+        }
+
+        return ApiResponse.ok("Seller profiles fetched", items, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    private static String firstNonBlank(String... candidates) {
+        if (candidates == null) {
+            return null;
+        }
+        for (String candidate : candidates) {
+            String trimmed = trimToNull(candidate);
+            if (trimmed != null) {
+                return trimmed;
+            }
+        }
+        return null;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
     }
 
     private void verifyInternalToken(String token) {

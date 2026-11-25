@@ -3,7 +3,11 @@ import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import { formatVND } from '../../utils/currency'
 import { fetchAdminOrders, fetchAdminOrderAnalytics } from '../../api/orders'
-import { fetchAdminAuctions } from '../../api/adminAuctions'
+import {
+  fetchAdminAuctions,
+  isActiveAdminAuction,
+  getAdminAuctionSummary,
+} from '../../api/adminAuctions'
 
 // Initial state template
 const INITIAL_STATS = [
@@ -89,7 +93,8 @@ export default function AdminDashboard() {
         ? analytics.totalGmv
         : orders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
       const totalOrdersCount = analytics ? analytics.totalOrders : orders.length
-      const activeAuctions = auctions.filter((a) => a.status === 'ACTIVE' || a.status === 'RUNNING')
+      const activeAuctions = auctions.filter(isActiveAdminAuction)
+      const auctionSummary = getAdminAuctionSummary(auctions)
       const escrowOrders = orders.filter((o) =>
         ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(String(o.status || '').toUpperCase())
       )
@@ -145,14 +150,14 @@ export default function AdminDashboard() {
         {
           id: 'auctions',
           title: 'Phiên Đấu Giá Trực Tiếp',
-          value: activeAuctions.length,
+          value: auctionSummary.activeCount,
           isCurrency: false,
           unit: 'phiên',
-          change: `${auctions.length} tổng phiên`,
-          subtext: `${activeAuctions.length} phiên đang đấu giá trực tiếp`,
+          change: `${auctionSummary.totalAuctions} tổng phiên`,
+          subtext: `${auctionSummary.activeCount} phiên đang đấu giá trực tiếp`,
           icon: 'gavel',
           iconBg: 'bg-purple-50 text-purple-600 border-purple-100',
-          trend: activeAuctions.length > 0 ? 'up' : 'neutral',
+          trend: auctionSummary.activeCount > 0 ? 'up' : 'neutral',
         },
         {
           id: 'escrow',
@@ -207,7 +212,7 @@ export default function AdminDashboard() {
           activeAuctions.slice(0, 5).map((a) => ({
             id: a.id,
             title: a.title || a.productName || 'Phiên đấu giá',
-            timeLeft: a.timeLeft || 'Đang diễn ra',
+            timeLeft: a.timeLeft || a.timeStatus || 'Đang diễn ra',
             currentBid: Number(a.currentBid || a.currentPrice || a.startingPrice || 0),
             totalBids: Number(a.bidCount || a.totalBids || 0),
           }))

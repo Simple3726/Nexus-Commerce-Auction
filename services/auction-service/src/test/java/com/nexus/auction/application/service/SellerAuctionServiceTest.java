@@ -109,7 +109,7 @@ class SellerAuctionServiceTest {
         when(auctionRepository.existsOpenAuctionBySkuId(skuId)).thenReturn(false);
         when(auctionRepository.countOpenAuctionsBySellerId(sellerId)).thenReturn(1L);
         when(catalogPort.verifyOwnershipAndGetSnapshot(eq(sellerId), eq(productId), eq(skuId), any(), any()))
-                .thenReturn(new CatalogOwnershipPort.SkuProductSnapshot(productId, skuId, "Rolex Submariner", "https://image.url", true));
+                .thenReturn(new CatalogOwnershipPort.SkuProductSnapshot(productId, skuId, "Rolex Submariner", "https://image.url", true, "ROLEX-SUB-01"));
         when(inventoryPort.reserveInventory(eq(skuId), any(), eq(1), anyLong()))
                 .thenReturn(new InventoryReservationPort.ReservationResult("RES-001", true, "OK"));
         when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -119,6 +119,7 @@ class SellerAuctionServiceTest {
         assertNotNull(response);
         assertEquals(sellerId, response.sellerId());
         assertEquals("Rolex Submariner", response.productName());
+        assertEquals("ROLEX-SUB-01", response.skuCode());
         assertEquals(AuctionStatus.SCHEDULED, response.status());
         assertEquals("RES-001", response.reservationId());
         assertTrue(response.depositRequired());

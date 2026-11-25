@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,6 +75,17 @@ public class InternalCatalogController {
         validateInternalToken(internalToken);
         SkuOwnershipResponse response = skuOwnershipService.verifyOwnership(identifier, sellerId);
         return ApiResponse.ok("SKU ownership verified successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/skus/batch")
+    @Operation(summary = "Batch retrieve SKU snapshots for internal services")
+    public ApiResponse<List<SkuOwnershipResponse>> getSkuSnapshotsBatch(
+            @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
+            @RequestParam("skuIds") List<UUID> skuIds
+    ) {
+        validateInternalToken(internalToken);
+        List<SkuOwnershipResponse> response = skuOwnershipService.getSkuSnapshotsBatch(skuIds);
+        return ApiResponse.ok("SKU snapshots retrieved successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @PatchMapping("/skus/{skuId}/stock")

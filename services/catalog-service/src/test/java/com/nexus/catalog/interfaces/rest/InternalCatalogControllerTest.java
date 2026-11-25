@@ -272,5 +272,48 @@ class InternalCatalogControllerTest {
                         .param("stockQuantity", "25"))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/catalog/skus/batch without X-Internal-Token returns 401")
+    void testBatchSnapshots_MissingToken_Returns401() throws Exception {
+        UUID skuId = UUID.randomUUID();
+        mockMvc.perform(get("/api/v1/internal/catalog/skus/batch")
+                        .param("skuIds", skuId.toString()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_INVALID_INTERNAL_TOKEN"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/catalog/skus/batch with valid token returns 200 and snapshot list")
+    void testBatchSnapshots_ValidToken_Returns200() throws Exception {
+        UUID skuId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        SkuOwnershipResponse item = SkuOwnershipResponse.builder()
+                .productId(productId)
+                .variantId(skuId)
+                .sku("ROLEX-DAYTONA-01")
+                .sellerId(sellerId)
+                .productName("Rolex Daytona")
+                .variantName("Steel")
+                .imageUrl("https://cdn.nexus.com/daytona.jpg")
+                .status("ACTIVE")
+                .variantStatus("ACTIVE")
+                .build();
+
+        when(skuOwnershipService.getSkuSnapshotsBatch(any())).thenReturn(java.util.List.of(item));
+
+        mockMvc.perform(get("/api/v1/internal/catalog/skus/batch")
+                        .header("X-Internal-Token", validToken)
+                        .param("skuIds", skuId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].variantId").value(skuId.toString()))
+                .andExpect(jsonPath("$.data[0].sku").value("ROLEX-DAYTONA-01"))
+                .andExpect(jsonPath("$.data[0].productName").value("Rolex Daytona"))
+                .andExpect(jsonPath("$.data[0].imageUrl").value("https://cdn.nexus.com/daytona.jpg"));
+    }
 }
 

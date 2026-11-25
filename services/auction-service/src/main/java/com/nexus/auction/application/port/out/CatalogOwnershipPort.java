@@ -1,5 +1,7 @@
 package com.nexus.auction.application.port.out;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -13,8 +15,19 @@ public interface CatalogOwnershipPort {
             UUID skuId,
             String productName,
             String imageUrl,
-            boolean eligible
-    ) {}
+            boolean eligible,
+            String skuCode
+    ) {
+        public SkuProductSnapshot(
+                UUID productId,
+                UUID skuId,
+                String productName,
+                String imageUrl,
+                boolean eligible
+        ) {
+            this(productId, skuId, productName, imageUrl, eligible, null);
+        }
+    }
 
     SkuProductSnapshot verifyOwnershipAndGetSnapshot(
             UUID sellerId,
@@ -23,4 +36,8 @@ public interface CatalogOwnershipPort {
             String fallbackProductName,
             String fallbackImageUrl
     );
+
+    default Map<UUID, SkuProductSnapshot> getSnapshotsBySkuIds(Collection<UUID> skuIds) {
+        return Map.of();
+    }
 }

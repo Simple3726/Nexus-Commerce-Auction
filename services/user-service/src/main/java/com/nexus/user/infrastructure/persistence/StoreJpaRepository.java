@@ -6,6 +6,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import java.util.UUID;
 @Repository
 public interface StoreJpaRepository extends JpaRepository<StoreJpaEntity, UUID> {
     Optional<StoreJpaEntity> findBySellerId(UUID sellerId);
+    List<StoreJpaEntity> findBySellerIdIn(Collection<UUID> sellerIds);
     Optional<StoreJpaEntity> findBySlug(String slug);
     boolean existsBySlug(String slug);
     boolean existsBySellerId(UUID sellerId);

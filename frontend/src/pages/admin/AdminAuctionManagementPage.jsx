@@ -2,7 +2,12 @@ import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import AdminAuctionTable from '../../components/admin/auctions/AdminAuctionTable'
-import { fetchAdminAuctions, createAdminAuction, cancelAdminAuction } from '../../api/adminAuctions'
+import {
+  fetchAdminAuctions,
+  createAdminAuction,
+  cancelAdminAuction,
+  getAdminAuctionSummary,
+} from '../../api/adminAuctions'
 import { formatVND } from '../../utils/currency'
 
 const LiveBidStreamModal = lazy(() => import('../../components/admin/auctions/LiveBidStreamModal'))
@@ -57,13 +62,15 @@ export default function AdminAuctionManagementPage() {
   }
 
   const metrics = useMemo(() => {
-    const live = auctions.filter((a) => a.status === 'live' || a.status === 'LIVE').length
-    const upcoming = auctions.filter((a) => a.status === 'upcoming' || a.status === 'scheduled').length
-    const totalVolume = auctions.reduce((acc, a) => acc + (a.currentBid || 0), 0)
+    const summary = getAdminAuctionSummary(auctions)
+    const live = summary.activeCount
+    const upcoming = summary.scheduledCount
+    const totalVolume = summary.activeVolume || auctions.reduce((acc, a) => acc + (a.currentBid || 0), 0)
 
     return {
       totalAuctions: {
-        count: auctions.length.toLocaleString('vi-VN'),
+        rawCount: summary.totalAuctions,
+        count: summary.totalAuctions.toLocaleString('vi-VN'),
         growth: '0%',
         subText: 'danh mục phiên đã đăng ký',
       },
@@ -77,7 +84,7 @@ export default function AdminAuctionManagementPage() {
         subText: 'Các lô đấu giá đã lên lịch',
       },
       flagged: {
-        count: `${auctions.filter((a) => a.status === 'cancelled').length} đã hủy`,
+        count: `${summary.cancelledCount} đã hủy`,
         badge: 'Đã kiểm toán',
         subText: 'Theo quy chuẩn RFC-AUC-402',
       },
@@ -314,7 +321,7 @@ export default function AdminAuctionManagementPage() {
                     Hệ thống đấu giá hoạt động
                   </span>
                   <span className="text-[11px] text-[#434343] font-mono border-l border-[#E5E5E0] pl-2">
-                    {auctions.length} lô đấu giá
+                    {metrics.totalAuctions.rawCount} lô đấu giá
                   </span>
                 </div>
               )}
