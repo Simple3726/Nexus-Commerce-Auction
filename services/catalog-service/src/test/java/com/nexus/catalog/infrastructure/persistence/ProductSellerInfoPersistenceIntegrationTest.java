@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -33,45 +34,58 @@ class ProductSellerInfoPersistenceIntegrationTest extends AbstractPostgresIntegr
     @Autowired
     private CategoryJpaRepository categoryRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     private UUID existingCategoryId;
     private final List<UUID> testProductIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        existingCategoryId = categoryRepository.findAll().stream()
-                .findFirst()
-                .map(CategoryJpaEntity::getId)
-                .orElse(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        existingCategoryId = jdbcTemplate.queryForObject(
+                """
+                SELECT id FROM catalog_svc.categories
+                WHERE scope = 'GLOBAL' AND parent_id IS NULL AND status = 'ACTIVE' AND deleted_at IS NULL
+                ORDER BY id LIMIT 1
+                """,
+                UUID.class
+        );
     }
 
     @AfterEach
     void cleanUp() {
         for (UUID id : testProductIds) {
+            jdbcTemplate.update("DELETE FROM catalog_svc.product_category_memberships WHERE product_id = ?", id);
             hideStateRepository.deleteById(id);
             productRepository.deleteById(id);
         }
     }
 
     @Test
-    void countActivePublicProductsBySellerId_countsOnlyActiveNonDeletedNonHiddenProducts() {
+    void countActivePublicProductsBySellerId_countsOnlyEffectivelyPublicVisibleProducts() {
         UUID sellerA = UUID.randomUUID();
         UUID sellerB = UUID.randomUUID();
+        UUID storeCategoryA = createApprovedStoreCategory(sellerA, existingCategoryId);
+        UUID storeCategoryB = createApprovedStoreCategory(sellerB, existingCategoryId);
 
-        // 2 Active products for sellerA
-        ProductJpaEntity p1 = save(createProduct(sellerA, ProductStatus.ACTIVE, null));
-        ProductJpaEntity p2 = save(createProduct(sellerA, ProductStatus.ACTIVE, null));
+        // 2 Active + approved store membership products for sellerA
+        ProductJpaEntity p1 = saveWithMembership(createProduct(sellerA, storeCategoryA, ProductStatus.ACTIVE, null), storeCategoryA);
+        ProductJpaEntity p2 = saveWithMembership(createProduct(sellerA, storeCategoryA, ProductStatus.ACTIVE, null), storeCategoryA);
+
+        // 1 Active product for sellerA WITHOUT approved store-to-global mapping (must NOT be counted as public)
+        save(createProduct(sellerA, existingCategoryId, ProductStatus.ACTIVE, null));
 
         // 1 Draft product for sellerA (not active)
-        save(createProduct(sellerA, ProductStatus.DRAFT, null));
+        saveWithMembership(createProduct(sellerA, storeCategoryA, ProductStatus.DRAFT, null), storeCategoryA);
 
         // 1 Soft-deleted active product for sellerA
-        save(createProduct(sellerA, ProductStatus.ACTIVE, Instant.now()));
+        saveWithMembership(createProduct(sellerA, storeCategoryA, ProductStatus.ACTIVE, Instant.now()), storeCategoryA);
 
         // 1 Inactive product for sellerA
-        save(createProduct(sellerA, ProductStatus.INACTIVE, null));
+        saveWithMembership(createProduct(sellerA, storeCategoryA, ProductStatus.INACTIVE, null), storeCategoryA);
 
-        // 1 Active product for sellerB
-        save(createProduct(sellerB, ProductStatus.ACTIVE, null));
+        // 1 Active + approved store membership product for sellerB
+        saveWithMembership(createProduct(sellerB, storeCategoryB, ProductStatus.ACTIVE, null), storeCategoryB);
 
         long countSellerA = productRepository.countActivePublicProductsBySellerId(sellerA);
         long countSellerB = productRepository.countActivePublicProductsBySellerId(sellerB);
@@ -83,20 +97,46 @@ class ProductSellerInfoPersistenceIntegrationTest extends AbstractPostgresIntegr
 
         // Now moderate/hide p2 for sellerA
         hideStateRepository.save(ProductHideStateJpaEntity.hidden(p2.getId(), UUID.randomUUID(), "Violates policy"));
+        hideStateRepository.flush();
 
         long countSellerAAfterHide = productRepository.countActivePublicProductsBySellerId(sellerA);
         assertThat(countSellerAAfterHide).isEqualTo(1L);
     }
 
+    private UUID createApprovedStoreCategory(UUID sellerId, UUID globalCategoryId) {
+        UUID storeCategoryId = UUID.randomUUID();
+        UUID reviewerId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.categories (id, name, level, status, scope, seller_id)
+                VALUES (?, ?, 1, 'ACTIVE', 'STORE', ?)
+                """, storeCategoryId, "Store Cat " + storeCategoryId, sellerId);
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.store_category_global_mappings (
+                    store_category_id, global_category_id, status,
+                    requested_by, requested_at, reviewed_by, reviewed_at, review_reason
+                ) VALUES (?, ?, 'APPROVED', ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, 'test')
+                """, storeCategoryId, globalCategoryId, reviewerId, reviewerId);
+        return storeCategoryId;
+    }
+
+    private ProductJpaEntity saveWithMembership(ProductJpaEntity product, UUID storeCategoryId) {
+        ProductJpaEntity saved = save(product);
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.product_category_memberships (product_id, category_id)
+                VALUES (?, ?)
+                """, saved.getId(), storeCategoryId);
+        return saved;
+    }
+
     private ProductJpaEntity save(ProductJpaEntity product) {
-        ProductJpaEntity saved = productRepository.save(product);
+        ProductJpaEntity saved = productRepository.saveAndFlush(product);
         testProductIds.add(saved.getId());
         return saved;
     }
 
-    private ProductJpaEntity createProduct(UUID sellerId, ProductStatus status, Instant deletedAt) {
+    private ProductJpaEntity createProduct(UUID sellerId, UUID categoryId, ProductStatus status, Instant deletedAt) {
         ProductJpaEntity product = ProductJpaEntity.builder()
-                .categoryId(existingCategoryId)
+                .categoryId(categoryId)
                 .sellerId(sellerId)
                 .createdBy(sellerId)
                 .name("Test Product " + UUID.randomUUID())

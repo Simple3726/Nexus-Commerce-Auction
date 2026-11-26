@@ -215,4 +215,6 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
             @Param("restrictedVisibility") VisibilityType restrictedVisibility,
             Pageable pageable
     );
+
+    long countByWinnerIdAndStatusIn(UUID winnerId, Collection<AuctionStatus> statuses);
 }

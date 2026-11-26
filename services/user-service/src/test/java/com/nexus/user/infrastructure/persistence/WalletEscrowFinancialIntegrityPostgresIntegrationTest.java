@@ -734,6 +734,113 @@ class WalletEscrowFinancialIntegrityPostgresIntegrationTest extends AbstractPost
         reconcileWalletLedger(buyer, "BUYER", new BigDecimal("12000000.00"), BigDecimal.ZERO);
     }
 
+    // -------------------------------------------------------------------------
+    // Group E — Admin Analytics P2 Repository Compatibility on Real PostgreSQL 16
+    // -------------------------------------------------------------------------
+
+    @Test
+    void analyticsPaidOrderAndAuctionOrderCountsRespectSemanticsAndCrossReferenceSettlement() {
+        UUID buyer1 = createSyntheticUser("analytics-buyer-1-" + UUID.randomUUID() + "@nexus.test", "BUYER");
+        UUID buyer2 = createSyntheticUser("analytics-buyer-2-" + UUID.randomUUID() + "@nexus.test", "BUYER");
+        UUID seller1 = createSyntheticUser("analytics-seller-1-" + UUID.randomUUID() + "@nexus.test", "SELLER");
+        seedWallet(buyer1, "BUYER", new BigDecimal("10000000.00"), BigDecimal.ZERO);
+        seedWallet(buyer2, "BUYER", new BigDecimal("5000000.00"), BigDecimal.ZERO);
+        seedWallet(seller1, "SELLER", BigDecimal.ZERO, BigDecimal.ZERO);
+
+        UUID auctionId = UUID.randomUUID();
+        UUID depositId = UUID.randomUUID();
+
+        // 1. Non-order HOLD_BUYER & partial RELEASE_HOLD must NOT count as paid orders
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer1)
+                .operation("HOLD_BUYER")
+                .amount(new BigDecimal("1000000.00"))
+                .referenceId(auctionId + ":" + depositId)
+                .referenceType("AUCTION_DEPOSIT_HOLD")
+                .build());
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer1)
+                .operation("RELEASE_HOLD")
+                .amount(new BigDecimal("200000.00"))
+                .referenceId(auctionId + ":" + depositId)
+                .referenceType("AUCTION_DEPOSIT_RELEASE")
+                .build());
+        assertThat(transactionRepository.countDistinctPaidOrdersByUserId(buyer1)).isZero();
+        assertThat(transactionRepository.countDistinctPaidAuctionOrdersByUserId(buyer1)).isZero();
+
+        // 2. Cross-reference SETTLE_AND_DEBIT_BUYER (ORD-AUC-*) with explicit holdReferenceId
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer1)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("2000000.00"))
+                .settleHoldAmount(new BigDecimal("800000.00"))
+                .referenceId("ORD-AUC-STATS-001")
+                .holdReferenceId(auctionId.toString())
+                .referenceType("ORDER_PAYMENT")
+                .build());
+
+        // 3. Standard non-auction DEBIT_BUYER order
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer1)
+                .operation("DEBIT_BUYER")
+                .amount(new BigDecimal("500000.00"))
+                .referenceId("ORD-STD-STATS-002")
+                .referenceType("ORDER_PAYMENT")
+                .build());
+
+        // 4. Seller credit and buyer refund must NOT inflate buyer paid-order counts
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(seller1)
+                .operation("CREDIT_SELLER")
+                .amount(new BigDecimal("2000000.00"))
+                .referenceId("ORD-AUC-STATS-001")
+                .referenceType("ORDER_PAYOUT")
+                .build());
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer1)
+                .operation("REFUND_BUYER")
+                .amount(new BigDecimal("100000.00"))
+                .referenceId("ORD-STD-STATS-002")
+                .referenceType("REFUND")
+                .build());
+
+        // 5. Multiple ledger entries for same paid auction order + PENDING/FAILED rows must NOT inflate counts
+        WalletJpaEntity buyer1Wallet = walletRepository.findByUserIdAndType(buyer1, "BUYER").orElseThrow();
+        jdbcTemplate.update("""
+                INSERT INTO user_svc.wallet_transactions
+                    (id, wallet_id, amount, direction, balance_before, balance_after,
+                     reference_id, reference_type, status, description, created_at)
+                VALUES
+                    (?, ?, 100000.00, 'DEBIT', 7600000.00, 7500000.00, 'ORD-AUC-STATS-001', 'AUCTION_SETTLEMENT', 'COMPLETED', 'duplicate ref row', NOW()),
+                    (?, ?, 100000.00, 'DEBIT', 7500000.00, 7500000.00, 'ORD-AUC-PENDING-003', 'ORDER_PAYMENT', 'PENDING', 'pending row', NOW()),
+                    (?, ?, 100000.00, 'DEBIT', 7500000.00, 7500000.00, 'ORD-STD-FAILED-004', 'ORDER_PAYMENT', 'FAILED', 'failed row', NOW())
+                """, UUID.randomUUID(), buyer1Wallet.getId(), UUID.randomUUID(), buyer1Wallet.getId(), UUID.randomUUID(), buyer1Wallet.getId());
+
+        // 6. Another user's paid auction order must remain isolated
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer2)
+                .operation("DEBIT_BUYER")
+                .amount(new BigDecimal("750000.00"))
+                .referenceId("ORD-AUC-OTHER-999")
+                .referenceType("ORDER_PAYMENT")
+                .build());
+
+        assertThat(transactionRepository.countDistinctPaidOrdersByUserId(buyer1)).isEqualTo(2L);
+        assertThat(transactionRepository.countDistinctPaidAuctionOrdersByUserId(buyer1)).isEqualTo(1L);
+        assertThat(transactionRepository.countDistinctPaidOrdersByUserId(buyer2)).isEqualTo(1L);
+        assertThat(transactionRepository.countDistinctPaidAuctionOrdersByUserId(buyer2)).isEqualTo(1L);
+        assertThat(transactionRepository.countDistinctPaidOrdersByUserId(seller1)).isZero();
+        assertThat(transactionRepository.countDistinctPaidAuctionOrdersByUserId(seller1)).isZero();
+
+        // 7. Verify WalletServiceImpl reconciled buyer1's persisted total_tx and auctions_won
+        Integer totalTx = jdbcTemplate.queryForObject(
+                "SELECT total_tx FROM user_svc.users WHERE id = ?", Integer.class, buyer1);
+        Integer auctionsWon = jdbcTemplate.queryForObject(
+                "SELECT auctions_won FROM user_svc.users WHERE id = ?", Integer.class, buyer1);
+        assertThat(totalTx).isGreaterThanOrEqualTo(2);
+        assertThat(auctionsWon).isGreaterThanOrEqualTo(1);
+    }
+
     private Map<String, String> signedVnpayParams(String txnRef, String vnpAmount, String responseCode, String txnNo) {
         Map<String, String> params = new HashMap<>();
         params.put("vnp_TmnCode", vnPayProperties.getTmnCode());

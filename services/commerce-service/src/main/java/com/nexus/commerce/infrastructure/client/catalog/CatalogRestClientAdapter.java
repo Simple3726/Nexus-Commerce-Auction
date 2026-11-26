@@ -32,15 +32,20 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
 
     private static final long DEFAULT_CACHE_TTL_MS = 30_000L;
     private static final int MAX_CACHE_ENTRIES = 1_000;
+    private static final int CATEGORY_BATCH_CHUNK_SIZE = 50;
 
     private final RestClient catalogRestClient;
 
     @Value("${nexus.catalog-service.cache-ttl-ms:30000}")
     private long cacheTtlMs = DEFAULT_CACHE_TTL_MS;
 
+    @Value("${nexus.internal.token:nexus-internal-secret-token}")
+    private String internalToken = "nexus-internal-secret-token";
+
     private final Map<UUID, CacheEntry<CatalogProductDto>> productCache = new ConcurrentHashMap<>();
     private final Map<UUID, CacheEntry<List<CatalogVariantDto>>> variantsCache = new ConcurrentHashMap<>();
     private final Map<UUID, CacheEntry<CatalogCategoryDto>> categoryCache = new ConcurrentHashMap<>();
+    private final Map<UUID, CacheEntry<CatalogCategorySnapshot>> productCategorySnapshotCache = new ConcurrentHashMap<>();
 
     private record CacheEntry<T>(T value, long expiresAtMillis) {
         boolean isExpired(long nowMillis) {
@@ -52,6 +57,7 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         productCache.clear();
         variantsCache.clear();
         categoryCache.clear();
+        productCategorySnapshotCache.clear();
     }
 
     private <K, V> V getCached(Map<K, CacheEntry<V>> cache, K key) {
@@ -341,29 +347,126 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
         if (productId == null) {
             return Optional.empty();
         }
+        CatalogCategorySnapshot cachedSnapshot = getCached(productCategorySnapshotCache, productId);
+        if (cachedSnapshot != null && cachedSnapshot.categoryId() != null) {
+            return Optional.of(cachedSnapshot);
+        }
         try {
             CatalogProductDto product = fetchProductWithCache(productId);
-            if (product == null || product.categoryId() == null) {
-                return Optional.empty();
-            }
-            UUID categoryId = product.categoryId();
-            String categoryName = null;
-            try {
-                CatalogCategoryDto category = fetchCategoryWithCache(categoryId);
-                if (category != null) {
-                    categoryName = category.name();
+            if (product != null) {
+                UUID categoryId = product.resolvedCategoryId();
+                String categoryName = product.resolvedCategoryName();
+                if (categoryId != null) {
+                    if (categoryName == null || categoryName.isBlank()) {
+                        try {
+                            CatalogCategoryDto category = fetchCategoryWithCache(categoryId);
+                            if (category != null && category.name() != null && !category.name().isBlank()) {
+                                categoryName = category.name().trim();
+                            }
+                        } catch (Exception ex) {
+                            log.debug("Could not resolve category name for {}: {}", categoryId, ex.getMessage());
+                        }
+                    }
+                    CatalogCategorySnapshot snapshot = new CatalogCategorySnapshot(categoryId, categoryName);
+                    putCached(productCategorySnapshotCache, productId, snapshot);
+                    return Optional.of(snapshot);
                 }
-            } catch (Exception ex) {
-                log.debug("Could not resolve category name for {}: {}", categoryId, ex.getMessage());
             }
-            return Optional.of(new CatalogCategorySnapshot(categoryId, categoryName));
         } catch (Exception ex) {
-            log.debug("Could not resolve category for product {}: {}", productId, ex.getMessage());
-            return Optional.empty();
+            log.debug("Could not resolve public product category for {}: {}", productId, ex.getMessage());
+        }
+
+        Map<UUID, CatalogCategorySnapshot> batch = fetchInternalProductCategoriesBatch(List.of(productId));
+        CatalogCategorySnapshot fromInternal = batch.get(productId);
+        if (fromInternal != null && fromInternal.categoryId() != null) {
+            putCached(productCategorySnapshotCache, productId, fromInternal);
+            return Optional.of(fromInternal);
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public Map<UUID, CatalogCategorySnapshot> getProductCategories(java.util.Collection<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, CatalogCategorySnapshot> resolved = new java.util.LinkedHashMap<>();
+        List<UUID> uncached = new java.util.ArrayList<>();
+        for (UUID productId : productIds) {
+            if (productId == null || resolved.containsKey(productId) || uncached.contains(productId)) {
+                continue;
+            }
+            CatalogCategorySnapshot cached = getCached(productCategorySnapshotCache, productId);
+            if (cached != null && cached.categoryId() != null) {
+                resolved.put(productId, cached);
+            } else {
+                uncached.add(productId);
+            }
+        }
+
+        if (!uncached.isEmpty()) {
+            for (int i = 0; i < uncached.size(); i += CATEGORY_BATCH_CHUNK_SIZE) {
+                List<UUID> chunk = uncached.subList(i, Math.min(i + CATEGORY_BATCH_CHUNK_SIZE, uncached.size()));
+                Map<UUID, CatalogCategorySnapshot> batchResolved = fetchInternalProductCategoriesBatch(chunk);
+                for (Map.Entry<UUID, CatalogCategorySnapshot> entry : batchResolved.entrySet()) {
+                    if (entry.getKey() != null && entry.getValue() != null && entry.getValue().categoryId() != null) {
+                        resolved.put(entry.getKey(), entry.getValue());
+                        putCached(productCategorySnapshotCache, entry.getKey(), entry.getValue());
+                    }
+                }
+            }
+            for (UUID productId : uncached) {
+                if (!resolved.containsKey(productId)) {
+                    getProductCategory(productId).ifPresent(snapshot -> resolved.put(productId, snapshot));
+                }
+            }
+        }
+        return resolved;
+    }
+
+    private Map<UUID, CatalogCategorySnapshot> fetchInternalProductCategoriesBatch(List<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            String idsParam = productIds.stream()
+                    .filter(java.util.Objects::nonNull)
+                    .map(UUID::toString)
+                    .distinct()
+                    .reduce((a, b) -> a + "," + b)
+                    .orElse("");
+            if (idsParam.isEmpty()) {
+                return Map.of();
+            }
+            String tokenToUse = (internalToken != null && !internalToken.isBlank())
+                    ? internalToken
+                    : "nexus-internal-secret-token";
+            ApiResponse<List<InternalProductCategoryItemDto>> resp = catalogRestClient.get()
+                    .uri("/api/v1/internal/catalog/products/categories?productIds={ids}", idsParam)
+                    .header("X-Internal-Token", tokenToUse)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            if (resp == null || !resp.success() || resp.data() == null) {
+                return Map.of();
+            }
+            Map<UUID, CatalogCategorySnapshot> result = new java.util.LinkedHashMap<>();
+            for (InternalProductCategoryItemDto item : resp.data()) {
+                if (item != null && item.productId() != null && item.categoryId() != null) {
+                    result.put(item.productId(), new CatalogCategorySnapshot(item.categoryId(), item.categoryName()));
+                }
+            }
+            return result;
+        } catch (Exception ex) {
+            log.debug("Batch category lookup failed ({}): {}", productIds.size(), ex.getMessage());
+            return Map.of();
         }
     }
 
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     private record CatalogCategoryDto(UUID id, String name) {
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    record InternalProductCategoryItemDto(UUID productId, UUID categoryId, String categoryName) {
     }
 }

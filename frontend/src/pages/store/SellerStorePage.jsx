@@ -148,7 +148,12 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
 
         if (isCancelled) return;
 
-        const initialItems = initialProductsRes?.data?.items || initialProductsRes?.items || [];
+        const rawInitialItems = initialProductsRes?.data?.items || initialProductsRes?.items || [];
+        const normTargetSellerId = String(targetSellerId || '').trim().toLowerCase();
+        const initialItems = rawInitialItems.filter((item) => {
+          const itemSellerId = String(item?.seller_id ?? item?.sellerId ?? '').trim().toLowerCase();
+          return !itemSellerId || itemSellerId === normTargetSellerId;
+        });
         const initialOosList = initialItems.filter(checkIsOutOfStock);
         const initialInStockItems = initialItems.filter((p) => !checkIsOutOfStock(p));
         const initialBsList = [...initialInStockItems]
@@ -163,10 +168,14 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         setBestSellers(initialBsList);
         setNewArrivals(initialNaList);
 
-        const initialTotalCount =
-          initialProductsRes?.data?.pagination?.total_items ??
+        const initialPaginationTotal =
+          initialProductsRes?.data?.pagination?.total ??
           initialProductsRes?.data?.pagination?.totalElements ??
-          initialItems.length;
+          initialProductsRes?.data?.pagination?.total_items;
+        const initialTotalCount =
+          rawInitialItems.length === initialItems.length && initialPaginationTotal != null
+            ? Number(initialPaginationTotal)
+            : initialItems.length;
 
         const rawStoreName =
           profileRes?.store_name ||
@@ -220,14 +229,19 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
 
         // Phase 2 (Background Hydration): Fetch full product list, vouchers, categories & seller total count
         const totalAvailable =
-          initialProductsRes?.data?.pagination?.total_items ??
+          initialProductsRes?.data?.pagination?.total ??
           initialProductsRes?.data?.pagination?.totalElements ??
+          initialProductsRes?.data?.pagination?.total_items ??
           null;
         const alreadyHasAllProducts =
           (totalAvailable !== null && initialItems.length >= Number(totalAvailable)) ||
           (totalAvailable === null && initialItems.length > 0 && initialItems.length < 12);
 
-        const firstProductId = initialItems[0]?.id || null;
+        const firstOwnProduct = initialItems.find((item) => {
+          const itemSellerId = String(item?.seller_id ?? item?.sellerId ?? '').trim().toLowerCase();
+          return item?.id && (!itemSellerId || itemSellerId === normTargetSellerId);
+        });
+        const firstProductId = firstOwnProduct?.id || null;
 
         const [productsRes, storeCatRes, globalCatRes, promosRes, sellerInfoRes] =
           await Promise.all([
@@ -245,11 +259,15 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         if (isCancelled) return;
 
         // 1. Update full Products list
-        const items = productsRes?.data?.items || productsRes?.items || initialItems;
+        const rawItems = productsRes?.data?.items || productsRes?.items || initialItems;
+        const items = rawItems.filter((item) => {
+          const itemSellerId = String(item?.seller_id ?? item?.sellerId ?? '').trim().toLowerCase();
+          return !itemSellerId || itemSellerId === normTargetSellerId;
+        });
         let oosList = initialOosList;
         let bsList = initialBsList;
         let naList = initialNaList;
-        if (!alreadyHasAllProducts && items.length > 0) {
+        if (!alreadyHasAllProducts) {
           setAllProducts(items);
 
           oosList = items.filter(checkIsOutOfStock);
@@ -303,14 +321,23 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
           setVouchers([]);
         }
 
-        const authoritativelyCountedProducts =
+        const listingPaginationTotal =
+          productsRes?.data?.pagination?.total ??
+          productsRes?.data?.pagination?.totalElements ??
+          productsRes?.data?.pagination?.total_items;
+        const resolvedListingTotal =
+          rawItems.length === items.length && listingPaginationTotal != null
+            ? Number(listingPaginationTotal)
+            : items.length;
+        const sellerEndpointCount =
           sellerInfoRes?.store?.totalProducts ??
           sellerInfoRes?.store?.total_products ??
           sellerInfoRes?.data?.store?.totalProducts ??
-          sellerInfoRes?.data?.store?.total_products ??
-          productsRes?.data?.pagination?.total_items ??
-          productsRes?.data?.pagination?.totalElements ??
-          items.length;
+          sellerInfoRes?.data?.store?.total_products;
+        const authoritativelyCountedProducts =
+          productsRes != null
+            ? resolvedListingTotal
+            : (sellerEndpointCount ?? resolvedListingTotal);
 
         const storeProductIds = items.map((p) => p?.id).filter(Boolean);
         const storeReviewSummary =
@@ -486,6 +513,17 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
 
                   {/* Image 5: HẾT HÀNG (Products with stock === 0 / variants quantity === 0) */}
                   <StoreOutOfStockSection products={outOfStock} />
+
+                  {bestSellers.length === 0 && newArrivals.length === 0 && outOfStock.length === 0 && (
+                    <div className="p-10 bg-white rounded-xl border border-neutral-200 text-center">
+                      <span className="material-symbols-outlined text-4xl text-neutral-300">
+                        inventory_2
+                      </span>
+                      <p className="mt-2 text-sm font-medium text-neutral-600">
+                        Cửa hàng hiện chưa có sản phẩm công khai nào.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 

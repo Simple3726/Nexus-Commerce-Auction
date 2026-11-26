@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -1512,35 +1513,56 @@ public class OrderApplicationService {
 
         if (sellerAmounts.size() == 1) {
             UUID singleSellerId = sellerAmounts.keySet().iterator().next();
-            BigDecimal totalDisburse = order.getTotalAmount() != null && order.getTotalAmount().compareTo(BigDecimal.ZERO) > 0
-                    ? order.getTotalAmount()
-                    : sellerAmounts.get(singleSellerId);
-            try {
-                userWalletClientPort.creditSeller(
-                        singleSellerId,
-                        totalDisburse,
-                        order.getOrderNumber() + ":" + singleSellerId,
-                        "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber()
-                );
-                log.info("Disbursed total {} VND to seller {} for order {}", totalDisburse, singleSellerId, order.getOrderNumber());
-            } catch (Exception ex) {
-                log.error("Failed to disburse escrow to seller {} for order {}: {}", singleSellerId, order.getOrderNumber(), ex.getMessage());
+            BigDecimal sellerGross = sellerAmounts.get(singleSellerId);
+            BigDecimal base = (sellerGross != null && sellerGross.compareTo(BigDecimal.ZERO) > 0)
+                    ? sellerGross
+                    : (order.getSubtotal() != null && order.getSubtotal().compareTo(BigDecimal.ZERO) > 0
+                        ? order.getSubtotal()
+                        : (order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO));
+            BigDecimal discount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
+            BigDecimal totalDisburse = base.subtract(discount).max(BigDecimal.ZERO);
+            if (totalDisburse.compareTo(BigDecimal.ZERO) > 0) {
+                String referenceId = order.getOrderNumber() + ":" + singleSellerId;
+                String description = "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber();
+                try {
+                    userWalletClientPort.creditSeller(
+                            singleSellerId,
+                            totalDisburse,
+                            referenceId,
+                            description
+                    );
+                    log.info("Disbursed total {} VND to seller {} for order {}", totalDisburse, singleSellerId, order.getOrderNumber());
+                } catch (Exception ex) {
+                    log.error("Failed to disburse escrow to seller {} for order {}: {}", singleSellerId, order.getOrderNumber(), ex.getMessage());
+                    emitSellerDisbursementRetryOutbox(order, singleSellerId, totalDisburse, referenceId, description);
+                }
             }
         } else if (!sellerAmounts.isEmpty()) {
+            BigDecimal allSellersGross = sellerAmounts.values().stream()
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal orderDiscount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
             for (Map.Entry<UUID, BigDecimal> entry : sellerAmounts.entrySet()) {
                 UUID sId = entry.getKey();
                 BigDecimal amt = entry.getValue();
+                if (amt.compareTo(BigDecimal.ZERO) > 0 && orderDiscount.compareTo(BigDecimal.ZERO) > 0 && allSellersGross.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal proportionalDiscount = orderDiscount.multiply(amt)
+                            .divide(allSellersGross, 0, RoundingMode.HALF_UP);
+                    amt = amt.subtract(proportionalDiscount).max(BigDecimal.ZERO);
+                }
                 if (amt.compareTo(BigDecimal.ZERO) > 0) {
+                    String referenceId = order.getOrderNumber() + ":" + sId;
+                    String description = "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber();
                     try {
                         userWalletClientPort.creditSeller(
                                 sId,
                                 amt,
-                                order.getOrderNumber() + ":" + sId,
-                                "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber()
+                                referenceId,
+                                description
                         );
                         log.info("Disbursed {} VND to multi-item seller {} for order {}", amt, sId, order.getOrderNumber());
                     } catch (Exception ex) {
                         log.error("Failed to disburse escrow to seller {} for order {}: {}", sId, order.getOrderNumber(), ex.getMessage());
+                        emitSellerDisbursementRetryOutbox(order, sId, amt, referenceId, description);
                     }
                 }
             }
@@ -1559,6 +1581,41 @@ public class OrderApplicationService {
                     log.info("Updated dispute {} to RESOLVED/released for delivered order {}", d.getDisputeCode(), order.getOrderNumber());
                 }
             });
+        }
+    }
+
+    private void emitSellerDisbursementRetryOutbox(
+            Order order,
+            UUID sellerId,
+            BigDecimal amount,
+            String referenceId,
+            String description
+    ) {
+        if (outboxEventRepository == null || objectMapper == null) {
+            return;
+        }
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("orderId", order.getOrderId());
+            payload.put("orderNumber", order.getOrderNumber());
+            payload.put("sellerId", sellerId);
+            payload.put("amount", amount);
+            payload.put("referenceId", referenceId);
+            payload.put("description", description);
+
+            outboxEventRepository.save(OutboxEvent.builder()
+                    .id(UUID.randomUUID())
+                    .eventType("seller.disbursement.retry.v1")
+                    .aggregateType("ORDER")
+                    .aggregateId(order.getOrderId())
+                    .payload(objectMapper.writeValueAsString(payload))
+                    .createdAt(Instant.now())
+                    .build());
+            log.info("Queued seller.disbursement.retry.v1 outbox event for order {} seller {} amount {}",
+                    order.getOrderNumber(), sellerId, amount);
+        } catch (Exception ex) {
+            log.error("Failed to queue seller.disbursement.retry.v1 outbox event for order {} seller {}: {}",
+                    order.getOrderNumber(), sellerId, ex.getMessage());
         }
     }
 

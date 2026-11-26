@@ -20,6 +20,30 @@ public interface WalletTransactionJpaRepository extends JpaRepository<WalletTran
     Optional<WalletTransactionJpaEntity> findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
             UUID walletId, String referenceId, String referenceType);
 
+    @Query("""
+            SELECT COUNT(DISTINCT wt.referenceId)
+            FROM WalletTransactionJpaEntity wt, WalletJpaEntity w
+            WHERE wt.walletId = w.id
+              AND w.userId = :userId
+              AND w.type = 'BUYER'
+              AND wt.referenceType IN ('ORDER_PAYMENT', 'AUCTION_SETTLEMENT')
+              AND wt.direction = 'DEBIT'
+              AND wt.status = 'COMPLETED'
+              AND wt.referenceId LIKE 'ORD-AUC-%'
+            """)
+    long countDistinctPaidAuctionOrdersByUserId(@Param("userId") UUID userId);
+
+    @Query("""
+            SELECT COUNT(DISTINCT wt.referenceId)
+            FROM WalletTransactionJpaEntity wt, WalletJpaEntity w
+            WHERE wt.walletId = w.id
+              AND w.userId = :userId
+              AND wt.status = 'COMPLETED'
+              AND wt.referenceType IN ('ORDER_PAYMENT', 'AUCTION_SETTLEMENT')
+              AND wt.direction = 'DEBIT'
+            """)
+    long countDistinctPaidOrdersByUserId(@Param("userId") UUID userId);
+
     /**
      * Sum of positive hold additions (HOLD_BUYER) recorded for a specific business reference
      * or auction-level prefix (e.g. auctionId matching auctionId:depositId).

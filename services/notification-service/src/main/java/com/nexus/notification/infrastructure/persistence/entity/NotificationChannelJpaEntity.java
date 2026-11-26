@@ -63,6 +63,15 @@ public class NotificationChannelJpaEntity {
     @Column(name = "retry_limit", nullable = false)
     private int retryLimit;
 
+    @Column(name = "template_name", length = 100)
+    private String templateName;
+
+    @Column(name = "template_vars", columnDefinition = "text")
+    private String templateVars;
+
+    @Column(name = "rendered_subject", length = 255)
+    private String renderedSubject;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

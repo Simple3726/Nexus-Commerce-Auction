@@ -1,5 +1,6 @@
 package com.nexus.catalog.application.service;
 
+import com.nexus.catalog.application.dto.response.ProductCategorySnapshotResponse;
 import com.nexus.catalog.application.dto.response.SkuOwnershipResponse;
 
 import java.util.Collection;
@@ -24,6 +25,16 @@ public interface SkuOwnershipService {
      * @return danh sách SkuOwnershipResponse
      */
     List<SkuOwnershipResponse> getSkuSnapshotsBatch(Collection<UUID> skuIds);
+
+    /**
+     * Resolve canonical category snapshots (preferring GLOBAL mapped targets) for internal analytics/orders.
+     *
+     * @param productIds collection of product UUIDs
+     * @return resolved category snapshots per product
+     */
+    default List<ProductCategorySnapshotResponse> getProductCategoriesBatch(Collection<UUID> productIds) {
+        return List.of();
+    }
 
     /**
      * Cập nhật số lượng tồn kho tuyệt đối của SKU từ fulfillment-service.
