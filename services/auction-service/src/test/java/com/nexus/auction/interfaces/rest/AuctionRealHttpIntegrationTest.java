@@ -659,4 +659,39 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(data.get("winner_id")).isNull();
         assertThat(data.get("masked_winner_name")).isNotNull();
     }
+
+    // --- Admin API: GET /api/v1/admin/auctions & GET /api/v1/admin/auctions/stats ---
+
+    @Test
+    @DisplayName("HTTP Admin API - Admin lấy danh sách và thống kê toàn DB qua PostgreSQL thật (200 OK)")
+    void adminApi_listAndStats_asAdmin_returnsSnapshotAndConsistentCounts() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(ADMIN_TOKEN);
+
+        ResponseEntity<Map> listResp = restTemplate.exchange(
+                baseUrl("/api/v1/admin/auctions?page=0&size=2"),
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                Map.class
+        );
+        assertThat(listResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(listResp.getBody()).isNotNull();
+        Map listData = (Map) listResp.getBody().get("data");
+        assertThat(listData.get("items")).isInstanceOf(java.util.List.class);
+        Map summary = (Map) listData.get("summary");
+        assertThat(summary).isNotNull();
+
+        ResponseEntity<Map> statsResp = restTemplate.exchange(
+                baseUrl("/api/v1/admin/auctions/stats"),
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                Map.class
+        );
+        assertThat(statsResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(statsResp.getBody()).isNotNull();
+        Map statsData = (Map) statsResp.getBody().get("data");
+        assertThat(statsData).isNotNull();
+        assertThat(statsData.get("active_count")).isEqualTo(summary.get("active_count"));
+        assertThat(statsData.get("total_auctions")).isEqualTo(summary.get("total_auctions"));
+    }
 }

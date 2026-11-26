@@ -201,7 +201,13 @@ public class SellerAuctionService implements SellerAuctionUseCase {
         );
         events.publish("Auction", saved.getId().toString(), AuctionCreated.TYPE, createdEvent);
 
-        return AuctionResponse.fromDomain(saved);
+        return AuctionResponse.fromDomain(
+                saved,
+                saved.getProductNameSnapshot(),
+                saved.getImageUrlSnapshot(),
+                null,
+                snapshot.skuCode()
+        );
     }
 
     @Override

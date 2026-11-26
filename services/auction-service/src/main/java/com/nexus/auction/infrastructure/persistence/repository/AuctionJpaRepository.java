@@ -106,6 +106,40 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
     List<Object[]> getSellerStatsGroupedByStatus(@Param("sellerId") UUID sellerId);
 
     /**
+     * Thống kê toàn bộ phiên đấu giá theo trạng thái cho Admin Dashboard (toàn DB theo bộ lọc phạm vi).
+     */
+    @Query("""
+        SELECT a.status, count(a), coalesce(sum(a.bidCount), 0), coalesce(sum(a.currentPrice), 0)
+        FROM AuctionEntity a
+        WHERE (:filterBySeller = false OR a.sellerId = :sellerId)
+          AND (:filterByVisibility = false OR a.visibility = :visibility)
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(COALESCE(a.productNameSnapshot, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+        GROUP BY a.status
+    """)
+    List<Object[]> getAdminStatsGroupedByStatusInternal(
+            @Param("filterBySeller") boolean filterBySeller,
+            @Param("sellerId") UUID sellerId,
+            @Param("filterByVisibility") boolean filterByVisibility,
+            @Param("visibility") VisibilityType visibility,
+            @Param("keyword") String keyword
+    );
+
+    default List<Object[]> getAdminStatsGroupedByStatus(
+            UUID sellerId,
+            VisibilityType visibility,
+            String keyword
+    ) {
+        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
+        return getAdminStatsGroupedByStatusInternal(
+                sellerId != null,
+                sellerId != null ? sellerId : new UUID(0L, 0L),
+                visibility != null,
+                visibility != null ? visibility : VisibilityType.PUBLIC,
+                cleanKeyword
+        );
+    }
+
+    /**
      * Khám phá danh sách phiên đấu giá công khai cho Guest / Anonymous viewers (không cần viewerId).
      */
     @Query(value = """

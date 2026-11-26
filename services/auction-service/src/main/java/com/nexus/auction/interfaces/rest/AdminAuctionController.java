@@ -1,5 +1,6 @@
 package com.nexus.auction.interfaces.rest;
 
+import com.nexus.auction.application.dto.AdminAuctionSummaryDto;
 import com.nexus.auction.application.dto.AuctionResponse;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.port.in.AdminAuctionUseCase;
@@ -52,6 +53,19 @@ public class AdminAuctionController {
                 PageRequest.of(Math.max(0, page), Math.max(1, size))
         );
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    /**
+     * Thống kê tổng hợp toàn DB cho Admin Dashboard & Admin Auction Management.
+     */
+    @GetMapping("/stats")
+    public ApiResponse<AdminAuctionSummaryDto> getAdminAuctionStats(
+            @RequestParam(name = "seller_id", required = false) UUID sellerId,
+            @RequestParam(required = false) VisibilityType visibility,
+            @RequestParam(required = false) String keyword
+    ) {
+        AdminAuctionSummaryDto stats = adminService.getAdminAuctionStats(sellerId, visibility, keyword);
+        return ApiResponse.ok(stats, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     /**

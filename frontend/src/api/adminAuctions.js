@@ -18,11 +18,9 @@ export function normalizeAdminAuction(raw) {
   if (!raw) return null
 
   const id = raw.id || `auc-${Date.now()}`
-  const rawStatus = String(raw.status || 'SCHEDULED').toUpperCase()
+  const rawStatus = String(raw.rawStatus || raw.status || 'SCHEDULED').toUpperCase()
   const startTimeRaw = raw.start_time ?? raw.startTime ?? null
   const endTimeRaw = raw.end_time ?? raw.endTime ?? null
-  const endMs = endTimeRaw ? new Date(endTimeRaw).getTime() : NaN
-  const isPastEnd = Number.isFinite(endMs) && endMs <= Date.now()
 
   // Map backend status to UI normalized statuses with Vietnamese labels
   let status = 'upcoming'
@@ -40,14 +38,13 @@ export function normalizeAdminAuction(raw) {
     rawStatus === 'SETTLED' ||
     rawStatus === 'COMPLETED' ||
     rawStatus === 'UNPAID' ||
-    rawStatus === 'EXPIRED' ||
-    isPastEnd
+    rawStatus === 'EXPIRED'
   ) {
     status = 'ended'
     statusLabel = 'ĐÃ KẾT THÚC'
     timeIcon = 'event_available'
     timeIconColor = 'text-gray-500'
-  } else if (rawStatus === 'ACTIVE' || rawStatus === 'LIVE') {
+  } else if (rawStatus === 'ACTIVE' || rawStatus === 'LIVE' || rawStatus === 'RUNNING') {
     status = 'live'
     statusLabel = 'ĐANG DIỄN RA'
     timeIcon = 'timer'
@@ -101,38 +98,64 @@ export function normalizeAdminAuction(raw) {
     dateRange = `${s} → ${e}`
   }
 
-  const skuSource = raw.sku || raw.skuCode || raw.sku_code || raw.sku_id || raw.skuId
+  const skuCodeRaw = raw.skuCode || raw.sku_code || raw.sku || null
+  const skuCode = skuCodeRaw && String(skuCodeRaw).trim() ? String(skuCodeRaw).trim() : null
+  const skuIdFallback = raw.sku_id || raw.skuId
+  const skuDisplay = skuCode
+    ? skuCode
+    : skuIdFallback
+      ? `SKU-${String(skuIdFallback).slice(0, 6).toUpperCase()}`
+      : 'SKU-GEN'
+
   const sellerIdSource = raw.seller_id || raw.sellerId
+  const productNameSnapshot =
+    raw.productNameSnapshot ||
+    raw.product_name_snapshot ||
+    raw.productName ||
+    raw.product_name ||
+    raw.title ||
+    raw.name ||
+    null
+  const imageUrlSnapshot =
+    raw.imageUrlSnapshot ||
+    raw.image_url_snapshot ||
+    raw.imageUrl ||
+    raw.image_url ||
+    raw.image ||
+    raw.thumbnailUrl ||
+    null
+  const sellerName =
+    raw.sellerName ||
+    raw.seller_name ||
+    raw.storeName ||
+    raw.store_name ||
+    raw.shopName ||
+    raw.shop_name ||
+    raw.seller?.name ||
+    null
 
   return {
     id,
     code: raw.code || `#AUC-${String(id).slice(0, 4).toUpperCase()}`,
-    sku: skuSource
-      ? String(skuSource).startsWith('SKU-')
-        ? String(skuSource)
-        : `SKU-${String(skuSource).slice(0, 6).toUpperCase()}`
-      : 'SKU-GEN',
-    title:
-      raw.title ||
-      raw.product_name_snapshot ||
-      raw.productNameSnapshot ||
-      raw.productName ||
-      raw.name ||
-      'Lô đấu giá chưa đặt tên',
-    image:
-      raw.image ||
-      raw.image_url_snapshot ||
-      raw.imageUrlSnapshot ||
-      raw.imageUrl ||
-      raw.thumbnailUrl ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=60',
+    sku: skuDisplay,
+    skuCode,
+    title: productNameSnapshot || 'Lô đấu giá chưa đặt tên',
+    productNameSnapshot,
+    image: imageUrlSnapshot || '/placeholder-product.svg',
+    imageUrlSnapshot,
     category: raw.category || raw.categoryName || 'Danh mục đấu giá',
-    seller: raw.seller || {
-      name: raw.sellerName || raw.seller_name || raw.storeName || raw.store_name || 'Đối tác đã xác minh',
-      id: sellerIdSource ? `#USR-${String(sellerIdSource).slice(0, 6)}` : '#USR-0001',
-      badge: 'Đã xác minh',
-      score: '99.0%',
-    },
+    sellerName,
+    seller: raw.seller
+      ? {
+          ...raw.seller,
+          name: raw.seller.name || sellerName || 'Đối tác đã xác minh',
+        }
+      : {
+          name: sellerName || 'Đối tác đã xác minh',
+          id: sellerIdSource ? `#USR-${String(sellerIdSource).slice(0, 6)}` : '#USR-0001',
+          badge: 'Đã xác minh',
+          score: '99.0%',
+        },
     currentBid,
     currentBidFormatted: formatVND(currentBid) || '0 đ',
     bidCount,
@@ -148,13 +171,98 @@ export function normalizeAdminAuction(raw) {
           ? currentBid >= reservePrice
           : true,
     timeStatus,
+    timeLeft: raw.timeLeft || timeStatus,
     timeIcon,
     timeIconColor,
     dateRange: dateRange || 'Đã lên lịch',
     status,
+    rawStatus,
     statusLabel,
     bidHistory: Array.isArray(raw.bidHistory) ? raw.bidHistory : [],
     isNoReserve: Boolean(raw.isNoReserve ?? !(reservePrice > 0)),
+  }
+}
+
+export function isActiveAdminAuction(auction) {
+  if (!auction) return false
+  const raw = String(auction.rawStatus || '').toUpperCase()
+  if (raw) {
+    return raw === 'ACTIVE' || raw === 'LIVE' || raw === 'RUNNING'
+  }
+  const st = String(auction.status || '').toUpperCase()
+  return st === 'LIVE' || st === 'ACTIVE' || st === 'RUNNING'
+}
+
+export function getAdminAuctionSummary(auctions = []) {
+  const list = Array.isArray(auctions) ? auctions : []
+  const backendSummary = list.meta?.summary || null
+
+  const fallbackActiveCount = list.filter(isActiveAdminAuction).length
+  const fallbackScheduledCount = list.filter((a) => {
+    const raw = String(a?.rawStatus || '').toUpperCase()
+    if (raw) return raw === 'SCHEDULED' || raw === 'UPCOMING'
+    const st = String(a?.status || '').toLowerCase()
+    return st === 'upcoming' || st === 'scheduled'
+  }).length
+  const fallbackCancelledCount = list.filter((a) => {
+    const raw = String(a?.rawStatus || '').toUpperCase()
+    if (raw) return raw === 'CANCELLED' || raw === 'FAILED'
+    return String(a?.status || '').toLowerCase() === 'cancelled'
+  }).length
+  const fallbackEndedCount = list.filter((a) => {
+    const raw = String(a?.rawStatus || '').toUpperCase()
+    if (raw) {
+      return ['ENDED', 'SETTLED', 'COMPLETED', 'UNPAID', 'EXPIRED'].includes(raw)
+    }
+    return String(a?.status || '').toLowerCase() === 'ended'
+  }).length
+  const fallbackActiveVolume = list
+    .filter(isActiveAdminAuction)
+    .reduce((sum, a) => sum + Number(a?.currentBid ?? a?.currentPrice ?? 0), 0)
+  const fallbackTotalVolume = list.reduce(
+    (sum, a) => sum + Number(a?.currentBid ?? a?.currentPrice ?? 0),
+    0
+  )
+
+  if (!backendSummary) {
+    return {
+      totalAuctions: list.length,
+      activeCount: fallbackActiveCount,
+      scheduledCount: fallbackScheduledCount,
+      endedCount: fallbackEndedCount,
+      cancelledCount: fallbackCancelledCount,
+      activeVolume: fallbackActiveVolume,
+      totalVolume: fallbackTotalVolume,
+    }
+  }
+
+  const activeCount = Number(
+    backendSummary.activeCount ?? backendSummary.active_count ?? fallbackActiveCount
+  )
+  const scheduledCount = Number(
+    backendSummary.scheduledCount ?? backendSummary.scheduled_count ?? fallbackScheduledCount
+  )
+  const endedCount = Number(
+    backendSummary.endedCount ?? backendSummary.ended_count ?? fallbackEndedCount
+  )
+  const cancelledCount = Number(
+    backendSummary.cancelledCount ?? backendSummary.cancelled_count ?? fallbackCancelledCount
+  )
+  const totalAuctions = Number(
+    backendSummary.totalAuctions ?? backendSummary.total_auctions ?? list.length
+  )
+  const activeVolume = Number(
+    backendSummary.activeVolume ?? backendSummary.active_volume ?? fallbackActiveVolume
+  )
+
+  return {
+    totalAuctions,
+    activeCount,
+    scheduledCount,
+    endedCount,
+    cancelledCount,
+    activeVolume,
+    totalVolume: activeVolume || fallbackTotalVolume,
   }
 }
 
@@ -162,20 +270,44 @@ export function normalizeAdminAuction(raw) {
  * Fetch all admin auctions directly from auction-service backend.
  * Endpoints: GET /api/v1/admin/auctions
  */
-export async function fetchAdminAuctions() {
-  const res = await request('/admin/auctions', {
+export async function fetchAdminAuctions(params = {}) {
+  const query = new URLSearchParams()
+  if (params && params.page !== undefined) query.set('page', String(params.page))
+  if (params && params.size !== undefined) query.set('size', String(params.size))
+  if (params && params.status) query.set('status', String(params.status))
+  if (params && params.keyword) query.set('keyword', String(params.keyword))
+  const qs = query.toString()
+  const path = qs ? `/admin/auctions?${qs}` : '/admin/auctions'
+
+  const res = await request(path, {
     method: 'GET',
   })
 
+  const pageData = res?.data && !Array.isArray(res.data) ? res.data : res
   const list = Array.isArray(res)
     ? res
     : res?.items || res?.data?.items || (Array.isArray(res?.data) ? res.data : [])
 
-  if (!Array.isArray(list)) {
-    return []
-  }
+  const normalized = Array.isArray(list) ? list.map(normalizeAdminAuction).filter(Boolean) : []
+  const summary = pageData?.summary || res?.summary || null
+  const pagination =
+    pageData && !Array.isArray(pageData)
+      ? {
+          page: pageData.page ?? 1,
+          size: pageData.size ?? normalized.length,
+          totalElements: pageData.totalElements ?? pageData.total_elements ?? normalized.length,
+          totalPages: pageData.totalPages ?? pageData.total_pages ?? 1,
+          hasNext: Boolean(pageData.hasNext ?? pageData.has_next ?? false),
+        }
+      : null
 
-  return list.map(normalizeAdminAuction)
+  Object.defineProperty(normalized, 'meta', {
+    value: { summary, pagination },
+    enumerable: false,
+    configurable: true,
+  })
+
+  return normalized
 }
 
 /**

@@ -2,6 +2,8 @@ package com.nexus.catalog.application.service;
 
 import com.nexus.catalog.application.dto.response.SkuOwnershipResponse;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 public interface SkuOwnershipService {
@@ -14,6 +16,14 @@ public interface SkuOwnershipService {
      * @return SkuOwnershipResponse chứa thông tin snapshot và trường eligible
      */
     SkuOwnershipResponse verifyOwnership(String identifier, UUID sellerId);
+
+    /**
+     * Lấy thông tin snapshot hàng loạt theo danh sách SKU/Variant ID (hoặc legacy single-variant Product ID).
+     *
+     * @param skuIds danh sách SKU ID (tối đa 100 phần tử duy nhất)
+     * @return danh sách SkuOwnershipResponse
+     */
+    List<SkuOwnershipResponse> getSkuSnapshotsBatch(Collection<UUID> skuIds);
 
     /**
      * Cập nhật số lượng tồn kho tuyệt đối của SKU từ fulfillment-service.

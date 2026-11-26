@@ -173,6 +173,12 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
     }
 
     @Override
+    public List<Object[]> getAdminStatsGroupedByStatus(UUID sellerId, VisibilityType visibility, String keyword) {
+        String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
+        return jpa.getAdminStatsGroupedByStatus(sellerId, visibility, cleanKeyword);
+    }
+
+    @Override
     public Page<Auction> findDiscoveryAuctions(
             Collection<AuctionStatus> statuses,
             boolean filterByStatus,

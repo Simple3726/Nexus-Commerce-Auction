@@ -395,6 +395,21 @@ class AuctionPersistenceTest {
         assertTrue(exists);
     }
 
+    @Test
+    void auctionRepositoryAdapter_getAdminStatsGroupedByStatus_delegatesToJpaRepository() {
+        UUID sellerId = UUID.randomUUID();
+        List<Object[]> expected = List.of(
+                new Object[]{AuctionStatus.ACTIVE, 3L, 12L, new BigDecimal("45000000")},
+                new Object[]{AuctionStatus.SCHEDULED, 2L, 0L, new BigDecimal("20000000")}
+        );
+        when(auctionJpaRepository.getAdminStatsGroupedByStatus(sellerId, VisibilityType.PUBLIC, "Rolex"))
+                .thenReturn(expected);
+
+        List<Object[]> actual = auctionRepositoryAdapter.getAdminStatsGroupedByStatus(sellerId, VisibilityType.PUBLIC, "  Rolex  ");
+        assertEquals(2, actual.size());
+        verify(auctionJpaRepository).getAdminStatsGroupedByStatus(sellerId, VisibilityType.PUBLIC, "Rolex");
+    }
+
     private String readResource(String path) throws IOException {
         try (InputStream is = getClass().getResourceAsStream(path)) {
             assertNotNull(is, "Missing classpath resource: " + path);

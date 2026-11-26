@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,8 @@ import java.util.UUID;
 public interface StoreRegistrationJpaRepository extends JpaRepository<StoreRegistrationJpaEntity, UUID> {
 
     Optional<StoreRegistrationJpaEntity> findFirstByUserIdOrderByCreatedAtDesc(UUID userId);
+
+    List<StoreRegistrationJpaEntity> findByUserIdInOrderByCreatedAtDesc(Collection<UUID> userIds);
 
     Optional<StoreRegistrationJpaEntity> findByUserIdAndStatus(UUID userId, String status);
 

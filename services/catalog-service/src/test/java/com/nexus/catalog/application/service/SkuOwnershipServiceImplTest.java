@@ -264,5 +264,86 @@ class SkuOwnershipServiceImplTest {
         assertNotNull(response.getIneligibleReason());
         assertTrue(response.getIneligibleReason().contains("hết hàng"));
     }
+
+    @Test
+    @DisplayName("getSkuSnapshotsBatch: null or empty returns empty list without repository calls")
+    void testGetSkuSnapshotsBatch_NullOrEmpty() {
+        assertTrue(skuOwnershipService.getSkuSnapshotsBatch(null).isEmpty());
+        assertTrue(skuOwnershipService.getSkuSnapshotsBatch(List.of()).isEmpty());
+        verifyNoInteractions(variantRepository, productRepository, imageRepository);
+    }
+
+    @Test
+    @DisplayName("getSkuSnapshotsBatch: resolves multi-SKU variants, legacy single-variant product, primary vs fallback image, and skips deleted product")
+    void testGetSkuSnapshotsBatch_MultiSkuAndEdgeCases() {
+        UUID prod1Id = UUID.randomUUID();
+        UUID var1AId = UUID.randomUUID();
+        UUID var1BId = UUID.randomUUID();
+        UUID legacyProdId = UUID.randomUUID();
+        UUID legacyVarId = UUID.randomUUID();
+        UUID deletedProdId = UUID.randomUUID();
+        UUID deletedProdVarId = UUID.randomUUID();
+        UUID missingId = UUID.randomUUID();
+
+        ProductVariantJpaEntity var1A = ProductVariantJpaEntity.builder()
+                .id(var1AId).productId(prod1Id).sku("PLANAR-BLK-01").variantName("Black").status("ACTIVE").build();
+        ProductVariantJpaEntity var1B = ProductVariantJpaEntity.builder()
+                .id(var1BId).productId(prod1Id).sku("PLANAR-SLV-02").variantName("Silver").status("ACTIVE").build();
+        ProductVariantJpaEntity legacyVar = ProductVariantJpaEntity.builder()
+                .id(legacyVarId).productId(legacyProdId).sku("LEGACY-SINGLE-01").variantName("Default").status("ACTIVE").build();
+        ProductVariantJpaEntity deletedProdVar = ProductVariantJpaEntity.builder()
+                .id(deletedProdVarId).productId(deletedProdId).sku("DELETED-PROD-01").variantName("Old").status("ACTIVE").build();
+
+        ProductJpaEntity prod1 = ProductJpaEntity.builder()
+                .id(prod1Id).sellerId(sellerId).name("HiFiMan Planar").status(ProductStatus.ACTIVE).build();
+        ProductJpaEntity legacyProd = ProductJpaEntity.builder()
+                .id(legacyProdId).sellerId(sellerId).name("Legacy Watch").status(ProductStatus.ACTIVE).build();
+        ProductJpaEntity deletedProd = ProductJpaEntity.builder()
+                .id(deletedProdId).sellerId(sellerId).name("Deleted Item").status(ProductStatus.INACTIVE)
+                .deletedAt(java.time.Instant.now()).build();
+
+        List<UUID> requestedIds = List.of(var1AId, var1BId, var1AId, legacyProdId, deletedProdVarId, missingId);
+
+        when(variantRepository.findAllById(any()))
+                .thenReturn(List.of(var1A, var1B, deletedProdVar));
+        when(variantRepository.findByProductIdInAndDeletedAtIsNull(any()))
+                .thenReturn(List.of(legacyVar));
+        when(productRepository.findAllById(any()))
+                .thenReturn(List.of(prod1, legacyProd, deletedProd));
+
+        ProductImageJpaEntity nonPrimaryFirst = ProductImageJpaEntity.builder()
+                .id(UUID.randomUUID()).productId(prod1Id).imageUrl("https://cdn.nexus.com/first.jpg")
+                .isPrimary(false).sortOrder(0).build();
+        ProductImageJpaEntity primarySecond = ProductImageJpaEntity.builder()
+                .id(UUID.randomUUID()).productId(prod1Id).imageUrl("https://cdn.nexus.com/primary.jpg")
+                .isPrimary(true).sortOrder(1).build();
+        when(imageRepository.findByProductIdInOrderBySortOrderAscIdAsc(any()))
+                .thenReturn(List.of(nonPrimaryFirst, primarySecond));
+
+        List<SkuOwnershipResponse> result = skuOwnershipService.getSkuSnapshotsBatch(requestedIds);
+
+        assertEquals(3, result.size());
+
+        SkuOwnershipResponse r1 = result.get(0);
+        assertEquals(prod1Id, r1.getProductId());
+        assertEquals(var1AId, r1.getVariantId());
+        assertEquals("PLANAR-BLK-01", r1.getSku());
+        assertEquals("HiFiMan Planar", r1.getProductName());
+        assertEquals("https://cdn.nexus.com/primary.jpg", r1.getImageUrl());
+
+        SkuOwnershipResponse r2 = result.get(1);
+        assertEquals(var1BId, r2.getVariantId());
+        assertEquals("PLANAR-SLV-02", r2.getSku());
+
+        SkuOwnershipResponse rLegacy = result.get(2);
+        assertEquals(legacyProdId, rLegacy.getProductId());
+        assertEquals(legacyVarId, rLegacy.getVariantId());
+        assertEquals("LEGACY-SINGLE-01", rLegacy.getSku());
+        assertNull(rLegacy.getImageUrl());
+
+        verify(variantRepository, times(1)).findAllById(any());
+        verify(productRepository, times(1)).findAllById(any());
+        verify(imageRepository, times(1)).findByProductIdInOrderBySortOrderAscIdAsc(any());
+    }
 }
 

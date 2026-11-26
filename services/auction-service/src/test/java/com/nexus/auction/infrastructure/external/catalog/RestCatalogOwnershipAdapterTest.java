@@ -101,6 +101,7 @@ class RestCatalogOwnershipAdapterTest {
         assertTrue(snapshot.eligible());
         assertEquals("Rolex Submariner Date", snapshot.productName());
         assertEquals("https://cdn.nexus.com/rolex.jpg", snapshot.imageUrl());
+        assertEquals("ROLEX-SUB-01", snapshot.skuCode());
         assertEquals(productId, snapshot.productId());
         assertEquals(skuId, snapshot.skuId());
         assertEquals(expectedToken, lastReceivedToken.get());
@@ -306,6 +307,66 @@ class RestCatalogOwnershipAdapterTest {
                     new RestCatalogOwnershipAdapter(baseUrl, RestCatalogOwnershipAdapter.DEFAULT_TOKEN, false, env)
             );
         }
+    }
+
+    @Test
+    @DisplayName("getSnapshotsBySkuIds: calls batch endpoint once, caches 60s TTL, and degrades gracefully on error")
+    void testGetSnapshotsBySkuIds_BatchCacheAndFallback() {
+        UUID prodId = UUID.randomUUID();
+        UUID sku1 = UUID.randomUUID();
+        UUID sku2 = UUID.randomUUID();
+        AtomicInteger batchCalls = new AtomicInteger(0);
+
+        server.removeContext("/api/v1/internal/catalog/skus/");
+        server.createContext("/api/v1/internal/catalog/skus/batch", exchange -> {
+            batchCalls.incrementAndGet();
+            lastReceivedToken.set(exchange.getRequestHeaders().getFirst("X-Internal-Token"));
+            lastReceivedPath.set(exchange.getRequestURI().toString());
+            String body = """
+                    {
+                      "success": true,
+                      "data": [
+                        {
+                          "productId": "%s",
+                          "variantId": "%s",
+                          "sku": "PLANAR-STD-01",
+                          "productName": "HiFiMan Susvara",
+                          "imageUrl": "https://cdn.nexus.com/susvara.jpg"
+                        },
+                        {
+                          "productId": "%s",
+                          "variantId": "%s",
+                          "sku": "PLANAR-PRO-02",
+                          "productName": "HiFiMan Susvara",
+                          "imageUrl": "https://cdn.nexus.com/susvara-pro.jpg"
+                        }
+                      ]
+                    }
+                    """.formatted(prodId, sku1, prodId, sku2);
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+
+        RestCatalogOwnershipAdapter adapter = new RestCatalogOwnershipAdapter(baseUrl, expectedToken, false);
+        var first = adapter.getSnapshotsBySkuIds(java.util.List.of(sku1, sku2, sku1));
+        assertEquals(2, first.size());
+        assertEquals("PLANAR-STD-01", first.get(sku1).skuCode());
+        assertEquals("PLANAR-PRO-02", first.get(sku2).skuCode());
+        assertEquals(1, batchCalls.get());
+        assertEquals(expectedToken, lastReceivedToken.get());
+
+        // Second call uses 60s TTL cache -> 0 HTTP requests
+        var second = adapter.getSnapshotsBySkuIds(java.util.List.of(sku1, sku2));
+        assertEquals(2, second.size());
+        assertEquals(1, batchCalls.get());
+
+        // Unreachable URL degrades gracefully to empty map
+        RestCatalogOwnershipAdapter unreachable = new RestCatalogOwnershipAdapter("http://localhost:1", expectedToken, false);
+        assertTrue(unreachable.getSnapshotsBySkuIds(java.util.List.of(sku1)).isEmpty());
     }
 }
 

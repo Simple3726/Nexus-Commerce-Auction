@@ -52,6 +52,10 @@ public interface AuctionRepository {
         return List.of();
     }
 
+    default List<Object[]> getAdminStatsGroupedByStatus(UUID sellerId, VisibilityType visibility, String keyword) {
+        return List.of();
+    }
+
     default Page<Auction> findDiscoveryAuctions(
             Collection<AuctionStatus> statuses,
             boolean filterByStatus,

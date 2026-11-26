@@ -76,5 +76,61 @@ describe('AdminDashboard and Commerce analytics integration', () => {
       expect(screen.getByText('80%')).toBeInTheDocument()
     })
   })
+
+  it('AdminDashboard counts ACTIVE normalized auctions consistently and renders timeStatus in Đấu Giá Đang Mở', async () => {
+    const mockNormalizedAuctions = [
+      auctionsApi.normalizeAdminAuction({
+        id: 'auc-1',
+        product_name: 'Rolex Submariner 41mm',
+        image_url: 'https://cdn.nexus.com/rolex.jpg',
+        seller_name: 'Luxury Watch Store',
+        sku_code: 'ROLEX-SUB-01',
+        current_price: 250000000,
+        bid_count: 5,
+        status: 'ACTIVE',
+        end_time: new Date(Date.now() + 2 * 3600000).toISOString(),
+      }),
+      auctionsApi.normalizeAdminAuction({
+        id: 'auc-2',
+        product_name: 'HiFiMan Susvara',
+        current_price: 90000000,
+        bid_count: 2,
+        status: 'ACTIVE',
+        end_time: new Date(Date.now() - 60000).toISOString(), // still persisted ACTIVE
+      }),
+      auctionsApi.normalizeAdminAuction({
+        id: 'auc-3',
+        product_name: 'Scheduled Lot',
+        current_price: 10000000,
+        bid_count: 0,
+        status: 'SCHEDULED',
+      }),
+    ]
+    Object.defineProperty(mockNormalizedAuctions, 'meta', {
+      value: {
+        summary: {
+          total_auctions: 12,
+          active_count: 3,
+          scheduled_count: 4,
+          ended_count: 4,
+          cancelled_count: 1,
+        },
+      },
+      enumerable: false,
+    })
+
+    vi.spyOn(auctionsApi, 'fetchAdminAuctions').mockResolvedValue(mockNormalizedAuctions)
+
+    render(<AdminDashboard />)
+
+    await waitFor(() => {
+      expect(screen.getByText('3 phiên')).toBeInTheDocument()
+      expect(screen.getByText('12 tổng phiên')).toBeInTheDocument()
+      expect(screen.getByText('3 phiên đang đấu giá trực tiếp')).toBeInTheDocument()
+      expect(screen.getByText('Rolex Submariner 41mm')).toBeInTheDocument()
+      expect(screen.getByText('HiFiMan Susvara')).toBeInTheDocument()
+      expect(screen.getByText('Sắp đóng phiên')).toBeInTheDocument()
+    })
+  })
 })
 

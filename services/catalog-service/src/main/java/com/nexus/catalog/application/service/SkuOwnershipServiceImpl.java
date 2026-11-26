@@ -11,9 +11,15 @@ import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaRepository;
 import com.nexus.common.exception.BusinessException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -69,12 +75,7 @@ public class SkuOwnershipServiceImpl implements SkuOwnershipService {
         }
 
         // Lấy ảnh đại diện chính (isPrimary = true hoặc ảnh đầu tiên)
-        List<ProductImageJpaEntity> images = imageRepository.findByProductIdOrderBySortOrderAscIdAsc(product.getId());
-        String imageUrl = images.stream()
-                .filter(ProductImageJpaEntity::isPrimary)
-                .map(ProductImageJpaEntity::getImageUrl)
-                .findFirst()
-                .orElseGet(() -> images.isEmpty() ? null : images.get(0).getImageUrl());
+        String imageUrl = resolvePrimaryImageUrl(imageRepository.findByProductIdOrderBySortOrderAscIdAsc(product.getId()));
 
         return SkuOwnershipResponse.builder()
                 .productId(product.getId())
@@ -91,6 +92,117 @@ public class SkuOwnershipServiceImpl implements SkuOwnershipService {
                 .eligible(eligible)
                 .ineligibleReason(ineligibleReason)
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SkuOwnershipResponse> getSkuSnapshotsBatch(Collection<UUID> skuIds) {
+        if (skuIds == null || skuIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> distinctIds = skuIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .limit(100)
+                .toList();
+        if (distinctIds.isEmpty()) {
+            return List.of();
+        }
+
+        Map<UUID, ProductVariantJpaEntity> variantByInputId = new LinkedHashMap<>();
+        List<ProductVariantJpaEntity> directVariants = variantRepository.findAllById(distinctIds);
+        if (directVariants != null) {
+            for (ProductVariantJpaEntity variant : directVariants) {
+                if (variant != null && variant.getDeletedAt() == null) {
+                    variantByInputId.put(variant.getId(), variant);
+                }
+            }
+        }
+
+        List<UUID> missingIds = distinctIds.stream()
+                .filter(id -> !variantByInputId.containsKey(id))
+                .toList();
+        if (!missingIds.isEmpty()) {
+            List<ProductVariantJpaEntity> legacyVariants = variantRepository.findByProductIdInAndDeletedAtIsNull(missingIds);
+            if (legacyVariants != null && !legacyVariants.isEmpty()) {
+                Map<UUID, List<ProductVariantJpaEntity>> variantsByProductId = legacyVariants.stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.groupingBy(ProductVariantJpaEntity::getProductId));
+                for (UUID missingId : missingIds) {
+                    List<ProductVariantJpaEntity> candidates = variantsByProductId.get(missingId);
+                    if (candidates != null && candidates.size() == 1) {
+                        variantByInputId.put(missingId, candidates.get(0));
+                    }
+                }
+            }
+        }
+
+        if (variantByInputId.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> productIds = variantByInputId.values().stream()
+                .map(ProductVariantJpaEntity::getProductId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (productIds.isEmpty()) {
+            return List.of();
+        }
+
+        Map<UUID, ProductJpaEntity> productsById = productRepository.findAllById(productIds).stream()
+                .filter(p -> p != null && p.getDeletedAt() == null)
+                .collect(Collectors.toMap(ProductJpaEntity::getId, Function.identity(), (a, b) -> a));
+        if (productsById.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> activeProductIds = new ArrayList<>(productsById.keySet());
+        List<ProductImageJpaEntity> allImages = imageRepository.findByProductIdInOrderBySortOrderAscIdAsc(activeProductIds);
+        Map<UUID, List<ProductImageJpaEntity>> imagesByProductId = allImages == null
+                ? Map.of()
+                : allImages.stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.groupingBy(ProductImageJpaEntity::getProductId));
+
+        List<SkuOwnershipResponse> results = new ArrayList<>();
+        for (UUID inputId : distinctIds) {
+            ProductVariantJpaEntity variant = variantByInputId.get(inputId);
+            if (variant == null) {
+                continue;
+            }
+            ProductJpaEntity product = productsById.get(variant.getProductId());
+            if (product == null) {
+                continue;
+            }
+
+            String imageUrl = resolvePrimaryImageUrl(imagesByProductId.get(product.getId()));
+            results.add(SkuOwnershipResponse.builder()
+                    .productId(product.getId())
+                    .variantId(variant.getId())
+                    .sku(variant.getSku())
+                    .sellerId(product.getSellerId())
+                    .productName(product.getName())
+                    .variantName(variant.getVariantName())
+                    .imageUrl(imageUrl)
+                    .status(product.getStatus() != null ? product.getStatus().name() : null)
+                    .variantStatus(variant.getStatus())
+                    .build());
+        }
+
+        return results;
+    }
+
+    private String resolvePrimaryImageUrl(List<ProductImageJpaEntity> images) {
+        if (images == null || images.isEmpty()) {
+            return null;
+        }
+        return images.stream()
+                .filter(ProductImageJpaEntity::isPrimary)
+                .map(ProductImageJpaEntity::getImageUrl)
+                .findFirst()
+                .orElseGet(() -> images.get(0).getImageUrl());
     }
 
     private ProductVariantJpaEntity resolveVariant(String identifier) {
