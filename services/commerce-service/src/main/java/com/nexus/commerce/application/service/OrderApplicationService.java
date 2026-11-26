@@ -1237,13 +1237,24 @@ public class OrderApplicationService {
 
         WalletEscrowResult escrowResult;
         if (heldDeposit.compareTo(BigDecimal.ZERO) > 0) {
-            escrowResult = userWalletClientPort.settleAndDebitBuyer(
-                    buyerId,
-                    order.getTotalAmount(),
-                    heldDeposit,
-                    order.getOrderNumber(),
-                    "Thanh toán đơn đấu giá #" + order.getOrderNumber() + " qua Ví NEXUS (đã cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString() + " đ)"
-            );
+            String holdRef = order.getAuctionId() != null ? order.getAuctionId().toString() : null;
+            String description = "Thanh toán đơn đấu giá #" + order.getOrderNumber() + " qua Ví NEXUS (đã cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString() + " đ)";
+            escrowResult = holdRef != null
+                    ? userWalletClientPort.settleAndDebitBuyer(
+                            buyerId,
+                            order.getTotalAmount(),
+                            heldDeposit,
+                            order.getOrderNumber(),
+                            holdRef,
+                            description
+                    )
+                    : userWalletClientPort.settleAndDebitBuyer(
+                            buyerId,
+                            order.getTotalAmount(),
+                            heldDeposit,
+                            order.getOrderNumber(),
+                            description
+                    );
         } else {
             escrowResult = userWalletClientPort.debitBuyer(
                     buyerId,

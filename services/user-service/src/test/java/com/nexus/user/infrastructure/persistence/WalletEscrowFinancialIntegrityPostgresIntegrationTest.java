@@ -570,38 +570,168 @@ class WalletEscrowFinancialIntegrityPostgresIntegrationTest extends AbstractPost
         BigDecimal sellerBalAfterPay = walletRepository.findByUserIdAndType(seller, "SELLER").orElseThrow().getBalance();
         assertThat(buyerBalAfterPay.add(sellerBalAfterPay)).isEqualByComparingTo("1000000.00");
 
-        // Partial refund 500,000 succeeds
-        walletService.processEscrowOperation(WalletEscrowRequest.builder()
-                .userId(buyer)
-                .operation("REFUND_BUYER")
-                .amount(new BigDecimal("500000.00"))
-                .referenceId("ORD-CONS-1")
-                .referenceType("REFUND_PARTIAL_1")
-                .build());
-
-        // Over-refund attempt 400,000 (500k + 400k = 900k > 800k paid) -> MUST REJECT even with distinct referenceType
+        // Over-refund attempt 900,000 (> 800k paid) using real caller referenceType "REFUND" -> MUST REJECT
         assertThatThrownBy(() -> walletService.processEscrowOperation(WalletEscrowRequest.builder()
                 .userId(buyer)
                 .operation("REFUND_BUYER")
-                .amount(new BigDecimal("400000.00"))
+                .amount(new BigDecimal("900000.00"))
                 .referenceId("ORD-CONS-1")
-                .referenceType("REFUND_PARTIAL_2")
+                .referenceType("REFUND")
                 .build()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(UserErrorCode.USR_WALLET_INVALID_AMOUNT);
 
-        // Exact remaining refund 300,000 (500k + 300k == 800k) succeeds
-        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+        // Exact authorized refund 800,000 using real caller referenceType "REFUND" succeeds
+        WalletEscrowResponse fullRefund = walletService.processEscrowOperation(WalletEscrowRequest.builder()
                 .userId(buyer)
                 .operation("REFUND_BUYER")
-                .amount(new BigDecimal("300000.00"))
+                .amount(new BigDecimal("800000.00"))
                 .referenceId("ORD-CONS-1")
-                .referenceType("REFUND_PARTIAL_2")
+                .referenceType("REFUND")
                 .build());
+        assertThat(fullRefund.idempotentReplay()).isFalse();
+
+        // Duplicate refund replay -> idempotentReplay=true, no double refund
+        WalletEscrowResponse dupRefund = walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("REFUND_BUYER")
+                .amount(new BigDecimal("800000.00"))
+                .referenceId("ORD-CONS-1")
+                .referenceType("REFUND")
+                .build());
+        assertThat(dupRefund.idempotentReplay()).isTrue();
 
         reconcileWalletLedger(buyer, "BUYER", new BigDecimal("1000000.00"), BigDecimal.ZERO);
         reconcileWalletLedger(seller, "SELLER", BigDecimal.ZERO, BigDecimal.ZERO);
+    }
+
+    // -------------------------------------------------------------------------
+    // Cross-Reference Settlement Verification (Auction Hold -> Commerce Order)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void crossReferenceAuctionOrderSettlementEnforcesExplicitHoldObligationLinkage() {
+        UUID buyer = createSyntheticUser("buyer-xref-" + UUID.randomUUID() + "@nexus.test", "BUYER");
+        seedWallet(buyer, "BUYER", new BigDecimal("12000000.00"), BigDecimal.ZERO);
+
+        UUID auctionA = UUID.randomUUID();
+        UUID depositA = UUID.randomUUID();
+        UUID auctionB = UUID.randomUUID();
+        UUID depositB = UUID.randomUUID();
+        UUID unrelatedAuctionC = UUID.randomUUID();
+
+        // 1. Auction Service places two independent deposits using real format "<auctionId>:<depositId>"
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("HOLD_BUYER")
+                .amount(new BigDecimal("3000000.00"))
+                .referenceId(auctionA + ":" + depositA)
+                .referenceType("AUCTION_DEPOSIT_HOLD")
+                .build());
+        walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("HOLD_BUYER")
+                .amount(new BigDecimal("4000000.00"))
+                .referenceId(auctionB + ":" + depositB)
+                .referenceType("AUCTION_DEPOSIT_HOLD")
+                .build());
+        // State: balance=12M, hold=7M (3M A + 4M B), available=5M
+
+        // 2. Cross-reference settlement for Auction A exceeding Auction A's 3M deposit -> MUST REJECT (cannot steal Auction B)
+        assertThatThrownBy(() -> walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("6000000.00"))
+                .settleHoldAmount(new BigDecimal("5000000.00"))
+                .referenceId("ORD-AUC-OVER-A")
+                .holdReferenceId(auctionA.toString())
+                .referenceType("ORDER_PAYMENT")
+                .build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+
+        // 3. Cross-reference settlement targeting nonexistent Auction C -> MUST REJECT (cannot steal Auction A or B)
+        assertThatThrownBy(() -> walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("4000000.00"))
+                .settleHoldAmount(new BigDecimal("2000000.00"))
+                .referenceId("ORD-AUC-WRONG-C")
+                .holdReferenceId(unrelatedAuctionC.toString())
+                .referenceType("ORDER_PAYMENT")
+                .build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+
+        // 4. Insufficient additional available balance (total 9M = 3M hold A + 6M extra, but available is only 5M) -> full rollback
+        assertThatThrownBy(() -> walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("9000000.00"))
+                .settleHoldAmount(new BigDecimal("3000000.00"))
+                .referenceId("ORD-AUC-INSUFF-AVAIL")
+                .holdReferenceId(auctionA.toString())
+                .referenceType("ORDER_PAYMENT")
+                .build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+
+        // 5. Legitimate auction order settles Auction A's 3M deposit + 4M extra = 7M total
+        WalletEscrowResponse settledOrder = walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("7000000.00"))
+                .settleHoldAmount(new BigDecimal("3000000.00"))
+                .referenceId("ORD-AUC-A-001")
+                .holdReferenceId(auctionA.toString())
+                .referenceType("ORDER_PAYMENT")
+                .build());
+        assertThat(settledOrder.balanceAfter()).isEqualByComparingTo("5000000.00");
+        assertThat(settledOrder.holdBalance()).isEqualByComparingTo("4000000.00"); // Auction B's 4M hold untouched!
+        assertThat(settledOrder.availableBalance()).isEqualByComparingTo("1000000.00");
+
+        // 6. Retry of same order payment -> safe idempotent replay
+        WalletEscrowResponse retryOrder = walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("7000000.00"))
+                .settleHoldAmount(new BigDecimal("3000000.00"))
+                .referenceId("ORD-AUC-A-001")
+                .holdReferenceId(auctionA.toString())
+                .referenceType("ORDER_PAYMENT")
+                .build());
+        assertThat(retryOrder.idempotentReplay()).isTrue();
+
+        // 7. A SECOND different order attempting to consume Auction A's already-settled deposit -> MUST REJECT!
+        assertThatThrownBy(() -> walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("SETTLE_AND_DEBIT_BUYER")
+                .amount(new BigDecimal("3000000.00"))
+                .settleHoldAmount(new BigDecimal("3000000.00"))
+                .referenceId("ORD-AUC-A-002-DUP")
+                .holdReferenceId(auctionA.toString())
+                .referenceType("ORDER_PAYMENT")
+                .build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
+
+        // 8. Auction B's 4M hold remains completely intact and releasable
+        WalletEscrowResponse releaseB = walletService.processEscrowOperation(WalletEscrowRequest.builder()
+                .userId(buyer)
+                .operation("RELEASE_HOLD")
+                .amount(new BigDecimal("4000000.00"))
+                .referenceId(auctionB + ":" + depositB)
+                .referenceType("AUCTION_DEPOSIT_RELEASE")
+                .build());
+        assertThat(releaseB.holdBalance()).isEqualByComparingTo("0.00");
+        assertThat(releaseB.availableBalance()).isEqualByComparingTo("5000000.00");
+
+        reconcileWalletLedger(buyer, "BUYER", new BigDecimal("12000000.00"), BigDecimal.ZERO);
     }
 
     private Map<String, String> signedVnpayParams(String txnRef, String vnpAmount, String responseCode, String txnNo) {

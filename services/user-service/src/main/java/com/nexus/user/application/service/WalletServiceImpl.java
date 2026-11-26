@@ -866,7 +866,17 @@ public class WalletServiceImpl implements WalletService {
                             "Held deposit balance is insufficient to settle order");
                 }
                 if (holdToSettle.compareTo(BigDecimal.ZERO) > 0) {
-                    enforcePerReferenceHoldOwnership(wallet.getId(), request.referenceId(), holdToSettle, holdBefore, true);
+                    String explicitHoldRef = (request.holdReferenceId() != null && !request.holdReferenceId().isBlank())
+                            ? request.holdReferenceId().trim()
+                            : null;
+                    String holdRefToCheck = explicitHoldRef != null ? explicitHoldRef : request.referenceId();
+                    enforcePerReferenceHoldOwnership(
+                            wallet.getId(),
+                            holdRefToCheck,
+                            holdToSettle,
+                            holdBefore,
+                            explicitHoldRef == null
+                    );
                 }
                 BigDecimal extraDebit = amount.subtract(holdToSettle);
                 BigDecimal available = balanceBefore.subtract(holdBefore);
@@ -905,10 +915,15 @@ public class WalletServiceImpl implements WalletService {
 
         BigDecimal availableBalanceAfter = balanceAfter.subtract(holdAfter);
 
+        String persistedHoldRef = (request.holdReferenceId() != null && !request.holdReferenceId().isBlank())
+                ? request.holdReferenceId().trim()
+                : null;
+
         WalletTransactionJpaEntity tx = WalletTransactionJpaEntity.builder()
                 .walletId(wallet.getId())
                 .referenceId(request.referenceId())
                 .referenceType(refType)
+                .holdReferenceId(persistedHoldRef)
                 .amount(amount)
                 .balanceBefore(balanceBefore)
                 .balanceAfter(balanceAfter)

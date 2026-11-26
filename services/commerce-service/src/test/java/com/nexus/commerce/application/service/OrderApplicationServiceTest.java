@@ -1446,6 +1446,7 @@ class OrderApplicationServiceTest {
                 eq(new BigDecimal("3500000")),
                 eq(new BigDecimal("300000")),
                 eq("ORD-AUC-3500"),
+                eq(auctionId.toString()),
                 anyString()
         )).thenReturn(new WalletEscrowResult(
                 UUID.randomUUID(), UUID.randomUUID(), buyerId, "BUYER",
@@ -1463,6 +1464,7 @@ class OrderApplicationServiceTest {
                 eq(new BigDecimal("3500000")),
                 eq(new BigDecimal("300000")),
                 eq("ORD-AUC-3500"),
+                eq(auctionId.toString()),
                 anyString()
         );
         verify(userWalletClientPort, never()).debitBuyer(any(), any(), any(), any());

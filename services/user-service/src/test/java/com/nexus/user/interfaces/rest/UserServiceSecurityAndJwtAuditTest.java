@@ -285,6 +285,15 @@ class UserServiceSecurityAndJwtAuditTest {
                 .andExpect(status().isOk());
         verify(walletService).getWalletTransactions(eq(buyerA), eq("BUYER"), any());
 
+        // SEC-005 / SEC-006 / SEC-007: Profile read & update always scope strictly to authenticated JWT subject (buyerA)
+        when(userService.getProfile(buyerA)).thenReturn(new com.nexus.user.application.dto.UserProfileResponse(
+                buyerA, "Buyer A", "buyer-a@nexus.test", null, null, null, null, null, "BUYER", 100, 0, 0));
+        mockMvc.perform(get("/api/v1/users/me")
+                        .header("Authorization", "Bearer " + buyerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(buyerA.toString()));
+        verify(userService).getProfile(buyerA);
+
         // SEC-008 & SEC-009: Buyer A accessing/deleting Buyer B's address -> 404 anti-enumeration, zero exposure/mutation
         when(userAddressService.getAddressById(buyerA, buyerBAddressId))
                 .thenThrow(new BusinessException(UserErrorCode.USR_ADDRESS_NOT_FOUND));

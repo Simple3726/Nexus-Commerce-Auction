@@ -68,7 +68,7 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
 
     @Override
     public WalletEscrowResult debitBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(buyerId, "DEBIT_BUYER", amount, null, referenceId, "ORDER_PAYMENT", description);
+        return executeEscrowOperation(buyerId, "DEBIT_BUYER", amount, null, referenceId, null, "ORDER_PAYMENT", description);
     }
 
     @Override
@@ -79,21 +79,33 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
             String referenceId,
             String description
     ) {
+        return settleAndDebitBuyer(buyerId, totalAmount, settleHoldAmount, referenceId, null, description);
+    }
+
+    @Override
+    public WalletEscrowResult settleAndDebitBuyer(
+            UUID buyerId,
+            BigDecimal totalAmount,
+            BigDecimal settleHoldAmount,
+            String referenceId,
+            String holdReferenceId,
+            String description
+    ) {
         BigDecimal hold = settleHoldAmount != null ? settleHoldAmount.max(BigDecimal.ZERO) : BigDecimal.ZERO;
         if (hold.compareTo(BigDecimal.ZERO) <= 0) {
             return debitBuyer(buyerId, totalAmount, referenceId, description);
         }
-        return executeEscrowOperation(buyerId, "SETTLE_AND_DEBIT_BUYER", totalAmount, hold, referenceId, "ORDER_PAYMENT", description);
+        return executeEscrowOperation(buyerId, "SETTLE_AND_DEBIT_BUYER", totalAmount, hold, referenceId, holdReferenceId, "ORDER_PAYMENT", description);
     }
 
     @Override
     public WalletEscrowResult creditSeller(UUID sellerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(sellerId, "CREDIT_SELLER", amount, null, referenceId, "ESCROW_RELEASE", description);
+        return executeEscrowOperation(sellerId, "CREDIT_SELLER", amount, null, referenceId, null, "ESCROW_RELEASE", description);
     }
 
     @Override
     public WalletEscrowResult refundBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(buyerId, "REFUND_BUYER", amount, null, referenceId, "REFUND", description);
+        return executeEscrowOperation(buyerId, "REFUND_BUYER", amount, null, referenceId, null, "REFUND", description);
     }
 
     private WalletEscrowResult executeEscrowOperation(
@@ -102,6 +114,7 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
             BigDecimal amount,
             BigDecimal settleHoldAmount,
             String referenceId,
+            String holdReferenceId,
             String referenceType,
             String description
     ) {
@@ -121,6 +134,9 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
         payload.put("description", description != null ? description : ("Escrow " + operation + " for " + referenceId));
         if (settleHoldAmount != null && settleHoldAmount.compareTo(BigDecimal.ZERO) > 0) {
             payload.put("settleHoldAmount", settleHoldAmount);
+        }
+        if (holdReferenceId != null && !holdReferenceId.isBlank()) {
+            payload.put("holdReferenceId", holdReferenceId.trim());
         }
 
         log.info("Sending internal wallet escrow request: op={}, userId={}, amount={}, ref={}",
