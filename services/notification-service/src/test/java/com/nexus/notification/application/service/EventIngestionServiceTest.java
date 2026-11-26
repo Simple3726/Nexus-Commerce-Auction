@@ -681,12 +681,82 @@ class EventIngestionServiceTest {
 
         when(inboxEventRepository.existsById(eventId)).thenReturn(false);
         when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(existingContact));
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         eventIngestionService.ingest(request);
 
         verify(userContactRepository).save(existingContact);
         org.junit.jupiter.api.Assertions.assertEquals("updated@nexus.vn", existingContact.getEmail());
         org.junit.jupiter.api.Assertions.assertEquals("Nguyen Van Updated", existingContact.getFullName());
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.PROFILE_UPDATED);
+        assertThat(notifCaptor.getValue().getAudience()).isEqualTo(NotificationAudience.SYSTEM);
+        assertThat(notifCaptor.getValue().getTitle()).isEqualTo("Cập nhật hồ sơ cá nhân");
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+    }
+
+    @Test
+    void ingest_userProfileUpdatedAlias_shouldCreateProfileUpdatedNotificationAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.profile_updated.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", "alias@nexus.vn",
+                        "fullName", "Alias User"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.PROFILE_UPDATED);
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+    }
+
+    @Test
+    void ingest_auctionFailed_shouldNotifySellerWithAuctionEndedAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID auctionId = UUID.fromString("8ca06405-870a-4cb1-9bec-4dbc3f820ef4");
+        UUID sellerId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.failed.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", auctionId.toString(),
+                        "productId", UUID.randomUUID().toString(),
+                        "skuId", UUID.randomUUID().toString(),
+                        "sellerId", sellerId.toString(),
+                        "reservationId", "res-123",
+                        "failedAt", "2026-11-25T09:41:03Z"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        Notification saved = notifCaptor.getValue();
+        assertThat(saved.getUserId()).isEqualTo(sellerId);
+        assertThat(saved.getType()).isEqualTo(NotificationType.AUCTION_ENDED);
+        assertThat(saved.getAudience()).isEqualTo(NotificationAudience.SELLER);
+        assertThat(saved.getTitle()).isEqualTo("Phiên đấu giá kết thúc không có người thắng");
+        assertThat(saved.getContent()).contains(auctionId.toString()).contains("không có lượt đặt giá hợp lệ");
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
     }
 
     @Test
