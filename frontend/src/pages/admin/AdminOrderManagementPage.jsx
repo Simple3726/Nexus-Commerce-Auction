@@ -90,8 +90,9 @@ function normalizeAdminOrder(raw) {
   const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
   const subtotal = Number(raw.subtotal || totalAmount);
   const shippingFee = Number(raw.shippingFee || 0);
-  const platformFee = Math.round(totalAmount * 0.05);
-  const netSellerPayout = Math.max(0, totalAmount - platformFee);
+  const discountAmount = Number(raw.discountAmount || 0);
+  const platformFee = 0;
+  const netSellerPayout = Math.max(0, subtotal - discountAmount);
   const upperStatus = String(raw.status || 'PAID').toUpperCase();
   const escrowLocked = ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(upperStatus) ? 0 : totalAmount;
 

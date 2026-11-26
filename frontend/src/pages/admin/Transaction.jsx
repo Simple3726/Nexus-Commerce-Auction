@@ -40,9 +40,11 @@ function mapOrderToTransaction(order) {
   const orderCode = order.orderNumber || String(orderId || '')
   const upperStatus = String(order.status || 'PENDING_PAYMENT').toUpperCase()
   const amount = Number(order.totalAmount || 0)
+  const subtotal = Number(order.subtotal ?? amount)
+  const discountAmount = Number(order.discountAmount ?? 0)
   const shippingFee = Number(order.shippingFee || 0)
-  const platformFee = Math.round(amount * 0.05)
-  const netPayout = Math.max(0, amount - platformFee)
+  const platformFee = 0
+  const netPayout = Math.max(0, subtotal - discountAmount)
   const isAuction =
     order.type === 'AUCTION_WIN' ||
     String(order.source || '').toUpperCase().includes('AUCTION')
@@ -198,15 +200,15 @@ export default function Transaction() {
     const escrowLocked = transactions
       .filter((t) => t.status === 'ESCROW_HELD')
       .reduce((sum, t) => sum + t.amount, 0)
-    const totalPlatformFee = transactions
+    const totalDisbursed = transactions
       .filter((t) => t.status === 'COMPLETED')
-      .reduce((sum, t) => sum + t.platformFee, 0)
+      .reduce((sum, t) => sum + t.netPayout, 0)
     const pendingCount = transactions.filter((t) => t.status === 'PENDING').length
 
     return {
       totalGmv,
       escrowLocked,
-      totalPlatformFee,
+      totalDisbursed,
       pendingCount,
       totalTxnCount: transactions.length,
     }
@@ -288,7 +290,6 @@ export default function Transaction() {
       'Loại',
       'Cổng Thanh Toán',
       'Số Tiền (VNĐ)',
-      'Phí Sàn (VNĐ)',
       'Thực Nhận Seller (VNĐ)',
       'Trạng Thái',
     ]
@@ -298,7 +299,6 @@ export default function Transaction() {
       `"${t.typeLabel}"`,
       t.paymentMethod,
       t.amount,
-      t.platformFee,
       t.netPayout,
       `"${t.statusLabel}"`,
     ])
@@ -433,19 +433,19 @@ export default function Transaction() {
             </div>
           </Card>
 
-          {/* 3. Platform Commission Earned */}
+          {/* 3. Total Disbursed to Sellers */}
           <Card className="bg-white border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider">
-                Doanh Thu Phí Sàn
+                Đã Giải Ngân Người Bán
               </span>
               <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center" aria-hidden="true">
                 <Icon name="account_balance" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-purple-700 tabular-nums">{formatVND(metrics.totalPlatformFee)}</div>
+            <div className="text-2xl font-black text-purple-700 tabular-nums">{formatVND(metrics.totalDisbursed)}</div>
             <div className="mt-2 text-[11px] text-purple-700 font-medium">
-              Phí hoa hồng 5% và phí dịch vụ đấu giá
+              Tổng tiền hàng đã chuyển về ví Seller (0% phí sàn)
             </div>
           </Card>
 
@@ -542,7 +542,6 @@ export default function Transaction() {
                   <th scope="col" className="py-3 px-4">Người Mua ➔ Người Bán</th>
                   <th scope="col" className="py-3 px-4">Phương Thức</th>
                   <th scope="col" className="py-3 px-4">Số Tiền (VNĐ)</th>
-                  <th scope="col" className="py-3 px-4">Phí Sàn</th>
                   <th scope="col" className="py-3 px-4">Trạng Thái</th>
                   <th scope="col" className="py-3 px-4 text-right">Thao Tác</th>
                 </tr>
@@ -550,14 +549,14 @@ export default function Transaction() {
               <tbody className="divide-y divide-[#E5E2DA] text-xs">
                 {isLoading && transactions.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-[#574239]" aria-live="polite">
+                    <td colSpan={6} className="py-12 text-center text-[#574239]" aria-live="polite">
                       <Icon name="sync" className="size-7 mx-auto text-[#E46E2E] animate-spin mb-2" aria-hidden="true" />
                       <p className="font-semibold text-sm text-[#222222]">Đang đồng bộ sổ cái giao dịch...</p>
                     </td>
                   </tr>
                 ) : filteredTransactions.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-[#574239]">
+                    <td colSpan={6} className="py-12 text-center text-[#574239]">
                       <Icon name="receipt_long" className="size-8 mx-auto text-gray-300 mb-2" aria-hidden="true" />
                       <p className="font-semibold text-sm text-[#222222]">Chưa có dữ liệu giao dịch nào</p>
                       <p className="text-xs text-[#574239] mt-1">Các giao dịch thanh toán đơn hàng và đấu giá mới sẽ tự động hiển thị tại đây.</p>
@@ -613,11 +612,6 @@ export default function Transaction() {
                         <div className="text-[10px] text-[#574239] tabular-nums">
                           Thực nhận: {formatVND(t.netPayout)}
                         </div>
-                      </td>
-
-                      {/* Platform Fee */}
-                      <td className="py-3.5 px-4 whitespace-nowrap font-medium text-purple-700 tabular-nums">
-                        {formatVND(t.platformFee)}
                       </td>
 
                       {/* Status */}
