@@ -31,7 +31,7 @@ public class MediaExceptionHandler {
         var code = isCvUpload ? CatalogErrorCode.CV_FILE_TOO_LARGE : CatalogErrorCode.MEDIA_FILE_TOO_LARGE;
         String message = isCvUpload
                 ? "CV file exceeds the maximum allowed size of 10MB"
-                : "Upload exceeds the size limit (10 MB per image, 50 MB per request)";
+                : "Upload exceeds the size limit (5 MB per image, 50 MB per request)";
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(ApiResponse.fail(
                 code.code(),
                 message,

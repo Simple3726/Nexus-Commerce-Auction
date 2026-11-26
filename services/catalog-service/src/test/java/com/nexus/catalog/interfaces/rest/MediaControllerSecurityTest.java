@@ -123,22 +123,61 @@ class MediaControllerSecurityTest {
     void buyerCanUploadKycDocument() throws Exception {
         UUID buyerId = UUID.randomUUID();
         when(jwtDecoder.decode("buyer-token")).thenReturn(jwt(buyerId, "BUYER"));
-        when(mediaService.uploadKycDocument(eq(buyerId), any())).thenReturn(
-                new MediaFileResponse(
+        when(mediaService.uploadKycDocument(eq(buyerId), any(), eq("cccd_front"), eq("https://cdn.test/kyc/old.jpg")))
+                .thenReturn(new MediaFileResponse(
                         "med_kyc_1",
                         "cccd-front.jpg",
-                        "https://nexuscommerce.online/nexus-product-images/kyc/u1/2026/11/abc.jpg",
+                        "https://nexuscommerce.online/nexus-product-images/kyc/u1/cccd_front/2026/11/abc.jpg",
                         "image/jpeg",
                         3));
 
         MockMultipartFile kycFile = new MockMultipartFile("file", "cccd-front.jpg", "image/jpeg", new byte[] {1, 2, 3});
-        mockMvc.perform(multipart("/api/v1/media/kyc-documents").file(kycFile)
+        mockMvc.perform(multipart("/api/v1/media/kyc-documents")
+                        .file(kycFile)
+                        .param("documentType", "cccd_front")
+                        .param("previousUrl", "https://cdn.test/kyc/old.jpg")
                         .header("Authorization", "Bearer buyer-token"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.url")
-                        .value("https://nexuscommerce.online/nexus-product-images/kyc/u1/2026/11/abc.jpg"));
-        verify(mediaService).uploadKycDocument(eq(buyerId), any());
+                        .value("https://nexuscommerce.online/nexus-product-images/kyc/u1/cccd_front/2026/11/abc.jpg"));
+        verify(mediaService).uploadKycDocument(eq(buyerId), any(), eq("cccd_front"), eq("https://cdn.test/kyc/old.jpg"));
+    }
+
+    @Test
+    void buyerCanDeleteOwnKycDocument() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        String targetUrl = "https://cdn.test/kyc/" + buyerId + "/cccd_front/2026/11/abc.jpg";
+        when(jwtDecoder.decode("buyer-token")).thenReturn(jwt(buyerId, "BUYER"));
+        doNothing().when(mediaService).deleteKycDocument(eq(buyerId), eq(targetUrl));
+
+        mockMvc.perform(delete("/api/v1/media/kyc-documents")
+                        .param("target", targetUrl)
+                        .header("Authorization", "Bearer buyer-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("KYC document deleted successfully"));
+
+        verify(mediaService).deleteKycDocument(eq(buyerId), eq(targetUrl));
+    }
+
+    @Test
+    void guestCannotDeleteKycDocument() throws Exception {
+        mockMvc.perform(delete("/api/v1/media/kyc-documents").param("target", "med_123"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(mediaService);
+    }
+
+    @Test
+    void oversizedImageReturns413MediaFileTooLarge() throws Exception {
+        when(jwtDecoder.decode("seller-token")).thenReturn(jwt(UUID.randomUUID(), "SELLER"));
+        when(mediaService.uploadImages(any(), any()))
+                .thenThrow(new BusinessException(CatalogErrorCode.MEDIA_FILE_TOO_LARGE, "Each image must be at most 5 MB"));
+
+        mockMvc.perform(multipart("/api/v1/media/images").file(image())
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error.code").value("CAT_MEDIA_FILE_TOO_LARGE"));
     }
 
     @Test
