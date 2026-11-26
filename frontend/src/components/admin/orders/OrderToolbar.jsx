@@ -76,13 +76,8 @@ export default function OrderToolbar({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm mã đơn (#ORD-...), người mua, người bán, mã vận đơn hoặc SKU..."
-            className="w-full h-10 pl-10 pr-16 text-xs text-[#1b1c1a] bg-[#faf9f5] border-[#e3e2df] rounded-xl focus-visible:border-[#E46E2E] focus-visible:bg-white placeholder:text-[#757575]"
+            className="w-full h-10 pl-10 pr-4 text-xs text-[#1b1c1a] bg-[#faf9f5] border-[#e3e2df] rounded-xl focus-visible:border-[#E46E2E] focus-visible:bg-white placeholder:text-[#757575]"
           />
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none" aria-hidden="true">
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-[#574239] bg-white border border-[#e3e2df] rounded shadow-2xs">
-              ⌘K
-            </kbd>
-          </div>
         </div>
 
         {/* Filter Controls */}

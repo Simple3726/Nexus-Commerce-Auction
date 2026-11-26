@@ -402,7 +402,7 @@ export default function AdminUserManagementPage() {
 
   return (
     <div
-      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-['Nimbus_Sans',sans-serif] antialiased"
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus antialiased"
       style={{ fontFamily: "'Nimbus Sans', 'Helvetica Neue', Arial, sans-serif" }}
     >
       {/* Toast Notification */}
@@ -426,11 +426,11 @@ export default function AdminUserManagementPage() {
       <main className="w-full flex-1 bg-[#FAF9F5]">
         <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-8">
           {/* Section 1: Page Header & Quick Overview Metric Pills */}
-          <UserMetricsOverview metrics={metrics} />
+          <UserMetricsOverview metrics={metrics} isLoading={isLoading && users.length === 0} />
 
           {loadError && (
-            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-amber-600">warning</span>
+            <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-amber-600" aria-hidden="true">warning</span>
               <span>{loadError} (Đảm bảo `user-service` đang chạy để đồng bộ dữ liệu Supabase.)</span>
             </div>
           )}

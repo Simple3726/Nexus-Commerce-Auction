@@ -953,15 +953,9 @@ export default function AdminCategoryManagementPage() {
                       }}
                       aria-label="Tìm kiếm danh mục theo tên hoặc đường dẫn"
                       placeholder="Tìm kiếm danh mục..."
-                      className="h-9 pl-9 pr-12 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+                      className="h-9 pl-9 pr-4 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
                       type="text"
                     />
-                    <kbd
-                      aria-hidden="true"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-semibold font-mono text-[#434343] bg-[#efeeea] border border-[#E5E5E0] pointer-events-none"
-                    >
-                      ⌘K
-                    </kbd>
                   </div>
 
                   {/* Hierarchy Depth Filter */}

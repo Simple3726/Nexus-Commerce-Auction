@@ -49,13 +49,8 @@ export default function EventToolbar({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm nhật ký sự kiện theo hành động, nội dung hoặc tác nhân..."
-            className="w-full pl-10 pr-16 py-2 rounded-lg bg-[#FAF9F5] border border-[#efeeea] text-xs text-[#222222] placeholder:text-[#434343] focus:outline-none focus:bg-white focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
+            className="w-full pl-10 pr-4 py-2 rounded-lg bg-[#FAF9F5] border border-[#efeeea] text-xs text-[#222222] placeholder:text-[#434343] focus:outline-none focus:bg-white focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-colors"
           />
-          <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-            <kbd className="px-1.5 py-0.5 text-[10px] font-semibold text-[#434343] bg-[#e9e8e4] rounded shadow-2xs font-mono">
-              ⌘K
-            </kbd>
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

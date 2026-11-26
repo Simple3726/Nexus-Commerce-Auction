@@ -572,14 +572,8 @@ export default function AdminAuctionManagementPage() {
                 placeholder="Tìm phiên đấu giá theo tên lô, mã phiên, SKU, người bán..."
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                className="w-full h-10 pl-10 pr-16 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#757575] focus-visible:border-[#E46E2E]"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#757575] focus-visible:border-[#E46E2E]"
               />
-              <span
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-gray-500 bg-[#E5E5E0]/40 px-1.5 py-0.5 rounded border border-[#E5E5E0] pointer-events-none"
-                aria-hidden="true"
-              >
-                ⌘K
-              </span>
             </div>
 
             <div className="min-w-[180px]">
