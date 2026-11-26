@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { updateAdminOrderStatus, ORDER_STATUS_LABELS_VI, getPaymentMethodMeta } from '../../../api/orders'
 import { getPublicUserProfile, getAdminUserDetail } from '../../../api/user'
+import { Badge, Button, Input, Label, Select } from '../../ui'
 
 function getInitials(name) {
   const parts = String(name || 'NX').trim().split(/\s+/).filter(Boolean);
@@ -146,6 +147,17 @@ export default function OrderDetailDrawer({
     };
   }, [isOpen, order?.id, order?.seller?.id, order?.buyer?.id, order?.userId, order?.items]);
 
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
   if (!isOpen || !order) return null
 
   const activeResolved = resolvedProfiles.orderId === order.id ? resolvedProfiles : { seller: null, buyer: null };
@@ -190,11 +202,17 @@ export default function OrderDetailDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 overflow-hidden font-nimbus"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="order-detail-drawer-title"
+    >
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
+        aria-hidden="true"
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
@@ -202,35 +220,38 @@ export default function OrderDetailDrawer({
           {/* Drawer Header */}
           <div className="p-6 border-b border-[#efeeea] bg-[#faf9f5] flex items-center justify-between">
             <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold text-[#E46E2E] bg-[#E46E2E]/10 px-2 py-0.5 rounded">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge className="text-xs font-mono font-bold text-[#E46E2E] bg-[#E46E2E]/10 px-2 py-0.5 rounded border-0">
                   {order.orderNumber}
-                </span>
-                <span className="text-xs font-semibold uppercase px-2 py-0.5 rounded bg-white border border-[#dec0b4] text-[#1b1c1a]">
+                </Badge>
+                <Badge variant="outline" className="text-xs font-semibold uppercase px-2 py-0.5 rounded bg-white border-[#dec0b4] text-[#1b1c1a]">
                   {order.type === 'AUCTION_WIN' || order.type === 'auction' ? 'Đấu giá thắng' : 'Mua trực tiếp'}
-                </span>
+                </Badge>
                 {(() => {
                   const pm = getPaymentMethodMeta(order.paymentMethod)
                   return (
-                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${pm.badgeClass}`}>
+                    <Badge className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${pm.badgeClass}`}>
                       {pm.shortLabel}
-                    </span>
+                    </Badge>
                   )
                 })()}
                 <span className="text-xs text-[#574239]">{order.displayTime || order.createdAt}</span>
               </div>
-              <h2 className="text-lg font-bold text-[#1b1c1a] mt-1">
+              <h2 id="order-detail-drawer-title" className="text-lg font-bold text-[#1b1c1a] mt-1">
                 Chi tiết &amp; Xử lý đơn hàng
               </h2>
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={onClose}
-              className="p-2 text-[#574239] hover:text-[#1b1c1a] hover:bg-white rounded-xl transition-colors cursor-pointer"
+              aria-label="Đóng chi tiết đơn hàng"
+              className="text-[#574239] hover:text-[#1b1c1a] hover:bg-white rounded-xl"
             >
-              <span className="material-symbols-outlined text-[20px]">close</span>
-            </button>
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </Button>
           </div>
 
           {/* Drawer Body */}
@@ -238,19 +259,19 @@ export default function OrderDetailDrawer({
             {/* Status & Lock Indicator Banner */}
             <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 shrink-0" aria-hidden="true">
                   <span className="material-symbols-outlined text-[22px]">verified</span>
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="font-bold text-sm text-blue-950">
                       Trạng thái hiện tại: {currentStatusLabel}
                     </h4>
                     {order.statusLockedByAdmin && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                        <span className="material-symbols-outlined text-[12px]">lock</span>
+                      <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">lock</span>
                         Khóa tự động bởi Admin
-                      </span>
+                      </Badge>
                     )}
                   </div>
                   <p className="text-blue-800 text-[11px] mt-0.5">
@@ -259,20 +280,22 @@ export default function OrderDetailDrawer({
                 </div>
               </div>
 
-              <button
+              <Button
                 type="button"
+                variant="default"
+                size="sm"
                 onClick={() => onOpenEscrowModal(order)}
-                className="px-3.5 py-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-xs shrink-0 cursor-pointer"
+                className="text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg shrink-0"
               >
                 Quản lý ký quỹ
-              </button>
+              </Button>
             </div>
 
             {/* ADMIN STATUS OVERRIDE SECTION */}
             <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-amber-700 text-base">admin_panel_settings</span>
+                  <span className="material-symbols-outlined text-amber-700 text-base" aria-hidden="true">admin_panel_settings</span>
                   <h3 className="font-bold text-xs uppercase tracking-wider text-amber-950">
                     Điều chỉnh trạng thái đơn hàng (Quản trị viên)
                   </h3>
@@ -285,26 +308,27 @@ export default function OrderDetailDrawer({
               <form onSubmit={handleUpdateStatus} className="space-y-3 pt-1">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#574239] mb-1">
+                    <Label className="block text-[11px] font-semibold text-[#574239] mb-1">
                       Chọn trạng thái mới:
-                    </label>
-                    <select
+                    </Label>
+                    <Select
                       value={adminStatus}
-                      onChange={(e) => setAdminStatus(e.target.value)}
-                      className="w-full bg-white border border-[#DDD8CE] rounded-lg px-2.5 py-2 text-xs font-semibold text-[#1A1A1A] focus:outline-none focus:ring-1 focus:ring-[#E46E2E]"
-                    >
-                      {ADMIN_STATUS_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label} ({opt.value})
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={setAdminStatus}
+                      searchable={false}
+                      size="sm"
+                      ariaLabel="Chọn trạng thái mới cho đơn hàng"
+                      options={ADMIN_STATUS_OPTIONS.map((opt) => ({
+                        value: opt.value,
+                        label: `${opt.label} (${opt.value})`,
+                      }))}
+                      className="w-full bg-white border-[#DDD8CE] rounded-lg text-xs font-semibold text-[#1A1A1A]"
+                    />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#574239] mb-1">
+                    <Label htmlFor="resumeCarrierSync" className="block text-[11px] font-semibold text-[#574239] mb-1">
                       Chế độ đồng bộ GHN:
-                    </label>
+                    </Label>
                     <div className="flex items-center gap-2 pt-2">
                       <input
                         type="checkbox"
@@ -321,27 +345,30 @@ export default function OrderDetailDrawer({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#574239] mb-1">
+                  <Label htmlFor="drawer-admin-note" className="block text-[11px] font-semibold text-[#574239] mb-1">
                     Lý do thay đổi trạng thái <span className="text-rose-600">*</span>:
-                  </label>
-                  <input
+                  </Label>
+                  <Input
+                    id="drawer-admin-note"
                     type="text"
                     value={adminNote}
                     onChange={(e) => setAdminNote(e.target.value)}
                     placeholder="VD: Khách hàng khiếu nại chưa nhận hàng / Đã hòa giải và hoàn tiền..."
-                    className="w-full bg-white border border-[#DDD8CE] rounded-lg px-3 py-2 text-xs text-[#1A1A1A] placeholder-[#888888] focus:outline-none focus:ring-1 focus:ring-[#E46E2E]"
+                    className="w-full bg-white border-[#DDD8CE] rounded-lg px-3 py-2 text-xs text-[#1A1A1A] placeholder:text-[#757575]"
                   />
                 </div>
 
                 {statusFeedback && (
                   <div
+                    role="status"
+                    aria-live="polite"
                     className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
                       statusFeedback.type === 'success'
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                         : 'bg-rose-50 text-rose-800 border border-rose-200'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-sm">
+                    <span className="material-symbols-outlined text-sm" aria-hidden="true">
                       {statusFeedback.type === 'success' ? 'check_circle' : 'error'}
                     </span>
                     <span>{statusFeedback.message}</span>
@@ -349,13 +376,15 @@ export default function OrderDetailDrawer({
                 )}
 
                 <div className="flex justify-end pt-1">
-                  <button
+                  <Button
                     type="submit"
+                    variant="brand"
+                    size="sm"
                     disabled={updatingStatus}
-                    className="px-4 py-2 bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                    className="bg-[#E46E2E] hover:bg-[#D05C1E] text-white rounded-lg text-xs font-bold shadow-xs"
                   >
                     {updatingStatus ? 'Đang cập nhật...' : 'Áp dụng trạng thái'}
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>
@@ -522,14 +551,17 @@ src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https:/
                       {order.fulfillment?.trackingNumber || order.trackingNumber || 'Chưa tạo vận đơn'}
                     </span>
                     {order.fulfillment?.trackingNumber && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={() => onCopyTracking(order.fulfillment.trackingNumber)}
                         className="text-[#574239] hover:text-[#1b1c1a]"
+                        aria-label={`Sao chép mã vận đơn ${order.fulfillment.trackingNumber}`}
                         title="Sao chép"
                       >
-                        <span className="material-symbols-outlined text-[13px]">content_copy</span>
-                      </button>
+                        <span className="material-symbols-outlined text-[13px]" aria-hidden="true">content_copy</span>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -556,7 +588,7 @@ src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https:/
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5 font-medium">
                           <span className="text-[#666666]">{item.fromStatusLabel || item.fromStatus || 'Bắt đầu'}</span>
-                          <span>→</span>
+                          <span aria-hidden="true">→</span>
                           <span className="font-bold text-[#1A1A1A]">{item.toStatusLabel || item.toStatus}</span>
                         </div>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -576,36 +608,40 @@ src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https:/
                           Ghi chú: {item.note}
                         </p>
                       )}
-                      <div className="text-[10px] text-[#888888] text-right">
+                      <div className="text-[10px] text-[#757575] text-right">
                         {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : ''}
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-[11px] text-[#888888] italic">Chưa có bản ghi lịch sử trạng thái nào.</p>
+                <p className="text-[11px] text-[#757575] italic">Chưa có bản ghi lịch sử trạng thái nào.</p>
               )}
             </div>
           </div>
 
           {/* Drawer Footer Actions */}
           <div className="p-4 border-t border-[#efeeea] bg-[#faf9f5] flex items-center justify-between gap-3">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-[#574239] bg-white border border-[#e3e2df] rounded-xl hover:text-[#1b1c1a] transition-colors cursor-pointer"
+              className="text-xs font-semibold text-[#574239] bg-white border-[#e3e2df] rounded-xl hover:text-[#1b1c1a]"
             >
               Đóng
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="default"
+              size="sm"
               onClick={() => onOpenEscrowModal(order)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors shadow-xs cursor-pointer"
+              className="gap-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-xs"
             >
-              <span className="material-symbols-outlined text-[16px]">verified</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">verified</span>
               <span>Giải ngân ký quỹ</span>
-            </button>
+            </Button>
           </div>
         </div>
       </div>

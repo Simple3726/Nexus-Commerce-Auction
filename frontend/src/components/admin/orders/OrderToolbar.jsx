@@ -1,4 +1,24 @@
 import { useRef, useEffect } from 'react'
+import { Badge, Button, Card, Input, Select } from '../../ui'
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả trạng thái' },
+  { value: 'SHIPPING', label: 'Đang giao vận (Vận đơn)' },
+  { value: 'PENDING_PAYMENT', label: 'Chờ thanh toán' },
+  { value: 'PAID', label: 'Đã thanh toán' },
+  { value: 'CONFIRMED', label: 'Đã xác nhận' },
+  { value: 'PROCESSING', label: 'Đang chuẩn bị hàng' },
+  { value: 'SHIPPED', label: 'Đang giao hàng' },
+  { value: 'DELIVERED', label: 'Đã giao thành công' },
+  { value: 'CANCELLED', label: 'Đã hủy' },
+  { value: 'REFUNDED', label: 'Đã hoàn tiền' },
+]
+
+const TYPE_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả hình thức' },
+  { value: 'auction', label: 'Đấu giá thắng' },
+  { value: 'retail', label: 'Mua trực tiếp' },
+]
 
 export default function OrderToolbar({
   searchQuery,
@@ -32,22 +52,33 @@ export default function OrderToolbar({
     searchQuery.trim() !== '' || statusFilter !== 'all' || typeFilter !== 'all'
 
   return (
-    <div className="bg-white p-4 rounded-2xl border border-[#efeeea] shadow-xs flex flex-col gap-3">
+    <Card
+      role="region"
+      aria-label="Bộ lọc và tìm kiếm đơn hàng"
+      className="bg-white p-4 rounded-2xl border-[#efeeea] shadow-xs flex flex-col gap-3"
+    >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Search Input */}
         <div className="relative flex-1 w-full sm:min-w-[280px]">
-          <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] text-[#574239]">
+          <label htmlFor="admin-order-search" className="sr-only">
+            Tìm kiếm đơn hàng theo mã đơn, người mua, người bán, mã vận đơn hoặc SKU
+          </label>
+          <span
+            className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] text-[#574239] pointer-events-none"
+            aria-hidden="true"
+          >
             search
           </span>
-          <input
+          <Input
+            id="admin-order-search"
             ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm mã đơn (#ORD-...), người mua, người bán, mã vận đơn hoặc SKU..."
-            className="w-full pl-10 pr-16 py-2.5 text-xs text-[#1b1c1a] bg-[#faf9f5] border border-[#e3e2df] rounded-xl focus:outline-none focus:border-[#E46E2E] focus:bg-white transition-colors placeholder:text-[#999]"
+            className="w-full h-10 pl-10 pr-16 text-xs text-[#1b1c1a] bg-[#faf9f5] border-[#e3e2df] rounded-xl focus-visible:border-[#E46E2E] focus-visible:bg-white placeholder:text-[#757575]"
           />
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none">
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none" aria-hidden="true">
             <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-[#574239] bg-white border border-[#e3e2df] rounded shadow-2xs">
               ⌘K
             </kbd>
@@ -57,53 +88,43 @@ export default function OrderToolbar({
         {/* Filter Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Status Filter */}
-          <div className="relative">
-            <select
+          <div className="min-w-[200px]">
+            <Select
               value={statusFilter}
-              onChange={(e) => onStatusFilterChange(e.target.value)}
-              className="appearance-none pl-3 pr-8 py-2 text-xs font-medium text-[#1b1c1a] bg-[#faf9f5] border border-[#e3e2df] rounded-xl focus:outline-none focus:border-[#E46E2E] cursor-pointer"
-            >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="PENDING_PAYMENT">Chờ thanh toán</option>
-              <option value="PAID">Đã thanh toán</option>
-              <option value="CONFIRMED">Đã xác nhận</option>
-              <option value="PROCESSING">Đang chuẩn bị hàng</option>
-              <option value="SHIPPED">Đang giao hàng</option>
-              <option value="DELIVERED">Đã giao thành công</option>
-              <option value="CANCELLED">Đã hủy</option>
-              <option value="REFUNDED">Đã hoàn tiền</option>
-            </select>
-            <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#574239] pointer-events-none">
-              expand_more
-            </span>
+              onValueChange={onStatusFilterChange}
+              searchable={false}
+              size="default"
+              ariaLabel="Lọc theo trạng thái đơn hàng"
+              options={STATUS_FILTER_OPTIONS}
+              className="h-10 text-xs font-medium bg-[#faf9f5] border-[#e3e2df] rounded-xl"
+            />
           </div>
 
           {/* Type Filter */}
-          <div className="relative">
-            <select
+          <div className="min-w-[165px]">
+            <Select
               value={typeFilter}
-              onChange={(e) => onTypeFilterChange(e.target.value)}
-              className="appearance-none pl-3 pr-8 py-2 text-xs font-medium text-[#1b1c1a] bg-[#faf9f5] border border-[#e3e2df] rounded-xl focus:outline-none focus:border-[#E46E2E] cursor-pointer"
-            >
-              <option value="all">Tất cả hình thức</option>
-              <option value="auction">Đấu giá thắng</option>
-              <option value="retail">Mua trực tiếp</option>
-            </select>
-            <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[16px] text-[#574239] pointer-events-none">
-              expand_more
-            </span>
+              onValueChange={onTypeFilterChange}
+              searchable={false}
+              size="default"
+              ariaLabel="Lọc theo hình thức giao dịch"
+              options={TYPE_FILTER_OPTIONS}
+              className="h-10 text-xs font-medium bg-[#faf9f5] border-[#e3e2df] rounded-xl"
+            />
           </div>
 
           {/* Reset Filters */}
           {hasActiveFilters && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={onResetFilters}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100/70 rounded-xl transition-colors cursor-pointer"
+              className="h-10 gap-1.5 px-3 text-xs font-medium text-rose-700 hover:text-rose-800 bg-rose-50 hover:bg-rose-100/70 rounded-xl"
             >
-              <span className="material-symbols-outlined text-[16px]">clear_all</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">clear_all</span>
               <span>Đặt lại</span>
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -115,34 +136,38 @@ export default function OrderToolbar({
             Hiển thị <strong className="text-[#1b1c1a]">{totalFiltered}</strong> đơn hàng phù hợp
           </span>
           {selectedCount > 0 && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#1b1c1a] text-white font-medium text-[11px]">
+            <Badge className="rounded-full bg-[#1b1c1a] text-white font-medium text-[11px] px-2 py-0.5 border-0">
               {selectedCount} đã chọn
-            </span>
+            </Badge>
           )}
         </div>
 
         {selectedCount > 0 && (
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => onBatchAction('release')}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold text-xs transition-colors cursor-pointer"
+              className="h-8 gap-1 px-3 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold text-xs"
             >
-              <span className="material-symbols-outlined text-[15px]">verified</span>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">verified</span>
               <span>Giải ngân hàng loạt</span>
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => onBatchAction('freeze')}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold text-xs transition-colors cursor-pointer"
+              className="h-8 gap-1 px-3 rounded-lg bg-rose-50 text-rose-800 hover:bg-rose-100 font-semibold text-xs"
             >
-              <span className="material-symbols-outlined text-[15px]">ac_unit</span>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">ac_unit</span>
               <span>Đóng băng ký quỹ</span>
-            </button>
+            </Button>
           </div>
         )}
       </div>
-    </div>
+    </Card>
   )
 }
