@@ -55,11 +55,12 @@ class OrderAnalyticsApplicationServiceTest {
     }
 
     @Test
-    void sellerAnalytics7D_excludesCancelledAndFillsMissingDaysWithZero() {
+    void sellerAnalytics7D_excludesCancelledPendingAndRefundedAndFillsMissingDaysWithZero() {
         UUID sellerId = UUID.randomUUID();
         UUID o1 = UUID.randomUUID();
         UUID o2 = UUID.randomUUID();
         UUID o3 = UUID.randomUUID();
+        UUID o4 = UUID.randomUUID();
         UUID oPrev = UUID.randomUUID();
 
         List<SellerOrderItemRow> rows = List.of(
@@ -70,6 +71,8 @@ class OrderAnalyticsApplicationServiceTest {
                         Instant.parse("2026-11-13T03:00:00Z"), new BigDecimal("300000")),
                 new SellerOrderItemRow(o3, OrderStatus.CANCELLED.name(), "CART",
                         Instant.parse("2026-11-13T04:00:00Z"), new BigDecimal("999000")),
+                new SellerOrderItemRow(o4, OrderStatus.REFUNDED.name(), "CART",
+                        Instant.parse("2026-11-12T04:00:00Z"), new BigDecimal("250000")),
                 // Previous 7D: 2026-11-01 .. 2026-11-07
                 new SellerOrderItemRow(oPrev, OrderStatus.DELIVERED.name(), "CART",
                         Instant.parse("2026-11-06T03:00:00Z"), new BigDecimal("400000"))
@@ -82,15 +85,15 @@ class OrderAnalyticsApplicationServiceTest {
 
         assertThat(res.timeframe()).isEqualTo("7D");
         assertThat(res.series()).hasSize(7);
-        assertThat(res.totalRevenue()).isEqualByComparingTo("800000"); // 500k + 300k, excludes CANCELLED 999k
+        assertThat(res.totalRevenue()).isEqualByComparingTo("500000"); // excludes PENDING_PAYMENT 300k, CANCELLED 999k, REFUNDED 250k
         assertThat(res.directRevenue()).isEqualByComparingTo("500000");
-        assertThat(res.auctionRevenue()).isEqualByComparingTo("300000");
+        assertThat(res.auctionRevenue()).isEqualByComparingTo("0");
         assertThat(res.previousPeriodTotal()).isEqualByComparingTo("400000");
-        assertThat(res.growthRate()).isEqualTo(100.0);
-        assertThat(res.totalOrders()).isEqualTo(2); // o1 + o2
+        assertThat(res.growthRate()).isEqualTo(25.0);
+        assertThat(res.totalOrders()).isEqualTo(1); // o1 only
         assertThat(res.completedOrders()).isEqualTo(1); // o1
-        // paidBaseOrders = {o1, o3} (excludes PENDING_PAYMENT o2, includes CANCELLED o3) -> 1/2 = 50.0%
-        assertThat(res.completionRate()).isEqualTo(50.0);
+        // paidBaseOrders = {o1, o3, o4} (excludes PENDING_PAYMENT o2) -> 1/3 = 33.33%
+        assertThat(res.completionRate()).isEqualTo(33.33);
 
         // Empty days have 0
         assertThat(res.series().get(0).revenue()).isEqualByComparingTo("0");
