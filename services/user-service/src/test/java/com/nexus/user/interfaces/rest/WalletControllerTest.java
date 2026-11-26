@@ -197,5 +197,41 @@ class WalletControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.resendCooldownSeconds").value(60));
     }
+
+    @Test
+    @DisplayName("PageJsonConfig.PageSerializer serializes PageImpl without warning while preserving top-level and nested page fields")
+    void pageSerializer_preservesTopLevelAndNestedFields() throws Exception {
+        com.fasterxml.jackson.databind.module.SimpleModule module = new com.fasterxml.jackson.databind.module.SimpleModule();
+        module.addSerializer(org.springframework.data.domain.Page.class, new com.nexus.user.infrastructure.config.PageJsonConfig.PageSerializer());
+        ObjectMapper customMapper = new ObjectMapper().registerModule(module);
+
+        WalletTransactionResponse tx = WalletTransactionResponse.builder()
+                .id(UUID.randomUUID())
+                .walletId(UUID.randomUUID())
+                .referenceId("REF-001")
+                .referenceType("TOP_UP")
+                .amount(new BigDecimal("100000.00"))
+                .direction("CREDIT")
+                .status("COMPLETED")
+                .build();
+        org.springframework.data.domain.Page<WalletTransactionResponse> page =
+                new org.springframework.data.domain.PageImpl<>(
+                        List.of(tx),
+                        org.springframework.data.domain.PageRequest.of(0, 20),
+                        1
+                );
+
+        String json = customMapper.writeValueAsString(page);
+        com.fasterxml.jackson.databind.JsonNode root = customMapper.readTree(json);
+
+        org.assertj.core.api.Assertions.assertThat(root.path("content").isArray()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(root.path("content").size()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(root.path("totalElements").asLong()).isEqualTo(1L);
+        org.assertj.core.api.Assertions.assertThat(root.path("totalPages").asInt()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(root.path("number").asInt()).isEqualTo(0);
+        org.assertj.core.api.Assertions.assertThat(root.path("size").asInt()).isEqualTo(20);
+        org.assertj.core.api.Assertions.assertThat(root.path("page").path("totalElements").asLong()).isEqualTo(1L);
+        org.assertj.core.api.Assertions.assertThat(root.path("page").path("totalPages").asInt()).isEqualTo(1);
+    }
 }
 
