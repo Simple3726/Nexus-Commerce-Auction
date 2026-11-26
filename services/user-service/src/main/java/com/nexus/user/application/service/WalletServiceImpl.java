@@ -832,6 +832,7 @@ public class WalletServiceImpl implements WalletService {
                             "Held balance is insufficient to release"
                     );
                 }
+                enforcePerReferenceHoldOwnership(wallet.getId(), request.referenceId(), amount, holdBefore, false);
                 holdAfter = holdBefore.subtract(amount);
                 direction = "CREDIT";
             }
@@ -845,6 +846,7 @@ public class WalletServiceImpl implements WalletService {
                 if (balanceBefore.compareTo(amount) < 0) {
                     throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
                 }
+                enforcePerReferenceHoldOwnership(wallet.getId(), request.referenceId(), amount, holdBefore, false);
                 holdAfter = holdBefore.subtract(amount);
                 balanceAfter = balanceBefore.subtract(amount);
                 direction = "DEBIT";
@@ -863,6 +865,9 @@ public class WalletServiceImpl implements WalletService {
                     throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE,
                             "Held deposit balance is insufficient to settle order");
                 }
+                if (holdToSettle.compareTo(BigDecimal.ZERO) > 0) {
+                    enforcePerReferenceHoldOwnership(wallet.getId(), request.referenceId(), holdToSettle, holdBefore, true);
+                }
                 BigDecimal extraDebit = amount.subtract(holdToSettle);
                 BigDecimal available = balanceBefore.subtract(holdBefore);
                 if (available.compareTo(extraDebit) < 0) {
@@ -872,7 +877,12 @@ public class WalletServiceImpl implements WalletService {
                 balanceAfter = balanceBefore.subtract(amount);
                 direction = "DEBIT";
             }
-            case "CREDIT_SELLER", "REFUND_BUYER" -> {
+            case "CREDIT_SELLER" -> {
+                balanceAfter = balanceBefore.add(amount);
+                direction = "CREDIT";
+            }
+            case "REFUND_BUYER" -> {
+                enforceCumulativeRefundLimit(wallet.getId(), request.referenceId(), amount);
                 balanceAfter = balanceBefore.add(amount);
                 direction = "CREDIT";
             }
@@ -965,6 +975,60 @@ public class WalletServiceImpl implements WalletService {
                 .idempotentReplay(false)
                 .processedAt(savedTx.getCreatedAt() != null ? savedTx.getCreatedAt() : Instant.now())
                 .build();
+    }
+
+    private void enforcePerReferenceHoldOwnership(
+            UUID walletId,
+            String referenceId,
+            BigDecimal requestedHoldConsumption,
+            BigDecimal aggregateHoldBefore,
+            boolean allowCrossReferenceOrderSettlement
+    ) {
+        BigDecimal totalHeldForRef = safeZero(transactionRepository.sumHeldAmountForReference(walletId, referenceId));
+        BigDecimal totalConsumedForRef = safeZero(transactionRepository.sumConsumedHoldForReference(walletId, referenceId));
+
+        if (totalHeldForRef.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal outstandingForRef = totalHeldForRef.subtract(totalConsumedForRef).max(BigDecimal.ZERO);
+            if (requestedHoldConsumption.compareTo(outstandingForRef) > 0) {
+                throw new BusinessException(
+                        UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE,
+                        "Requested amount exceeds outstanding hold for reference " + referenceId
+                );
+            }
+            return;
+        }
+
+        if (!allowCrossReferenceOrderSettlement) {
+            BigDecimal otherRefsOutstanding = safeZero(
+                    transactionRepository.sumNetOutstandingHoldForOtherReferences(walletId, referenceId)
+            ).max(BigDecimal.ZERO);
+            BigDecimal unallocatedHold = aggregateHoldBefore.subtract(otherRefsOutstanding).max(BigDecimal.ZERO);
+            if (requestedHoldConsumption.compareTo(unallocatedHold) > 0) {
+                throw new BusinessException(
+                        UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE,
+                        "Cannot consume hold belonging to another business reference"
+                );
+            }
+        }
+    }
+
+    private void enforceCumulativeRefundLimit(UUID walletId, String referenceId, BigDecimal requestedRefund) {
+        BigDecimal totalDebited = safeZero(transactionRepository.sumDebitedAmountForReference(walletId, referenceId));
+        if (totalDebited.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal alreadyRefunded = safeZero(transactionRepository.sumRefundedAmountForReference(walletId, referenceId));
+        BigDecimal remainingRefundable = totalDebited.subtract(alreadyRefunded).max(BigDecimal.ZERO);
+        if (requestedRefund.compareTo(remainingRefundable) > 0) {
+            throw new BusinessException(
+                    UserErrorCode.USR_WALLET_INVALID_AMOUNT,
+                    "Cumulative refund exceeds original paid obligation for reference " + referenceId
+            );
+        }
+    }
+
+    private static BigDecimal safeZero(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
     }
 
     private Optional<WalletJpaEntity> lockWalletByUserIdAndType(UUID userId, String type) {

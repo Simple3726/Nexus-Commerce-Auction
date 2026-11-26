@@ -139,17 +139,24 @@ public class JwtIssuerImpl implements JwtIssuer {
      */
     @Override
     public TokenResponse refresh(String refreshToken) {
-        // 1. Tra Redis: key "rt:{token}" phải tồn tại
+        // 1. Atomically consume refresh token (single-use rotation across Redis and local fallback)
         String redisKey = RT_PREFIX + refreshToken;
         String storedValue = null;
         try {
-            storedValue = redisTemplate.opsForValue().get(redisKey);
+            storedValue = redisTemplate.opsForValue().getAndDelete(redisKey);
+            if (storedValue == null) {
+                storedValue = redisTemplate.opsForValue().get(redisKey);
+                if (storedValue != null) {
+                    redisTemplate.delete(redisKey);
+                }
+            }
         } catch (Exception e) {
             log.warn("Redis unavailable during token refresh: {}", e.getMessage());
         }
 
+        String localValue = localRefreshTokenStore.remove(refreshToken);
         if (storedValue == null) {
-            storedValue = localRefreshTokenStore.get(refreshToken);
+            storedValue = localValue;
         }
 
         if (storedValue == null) {
@@ -170,15 +177,7 @@ public class JwtIssuerImpl implements JwtIssuer {
             throw new BusinessException(UserErrorCode.USR_ACCOUNT_INACTIVE);
         }
 
-        // 4. Thu hồi Refresh Token cũ (Rotation – token cũ không còn dùng được nữa)
-        localRefreshTokenStore.remove(refreshToken);
-        try {
-            redisTemplate.delete(redisKey);
-        } catch (Exception e) {
-            log.warn("Redis unavailable to delete old token: {}", e.getMessage());
-        }
-
-        // 5. Tạo cặp token mới và trả về
+        // 4. Tạo cặp token mới và trả về (token cũ đã được tiêu thụ nguyên tử ở bước 1)
         return issue(user);
     }
 

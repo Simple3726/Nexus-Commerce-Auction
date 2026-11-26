@@ -13,16 +13,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nexus.common.api.GlobalExceptionHandler;
 import com.nexus.common.exception.BusinessException;
+import com.nexus.user.application.dto.TokenResponse;
+import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.dto.WalletResponse;
+import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.application.service.ReputationService;
 import com.nexus.user.application.service.UserAddressService;
 import com.nexus.user.application.service.UserPermissionService;
 import com.nexus.user.application.service.UserService;
 import com.nexus.user.application.service.WalletService;
+import com.nexus.user.domain.model.User;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.gateway.vnpay.VnPayProperties;
 import com.nexus.user.infrastructure.security.InternalTokenAuthenticationFilter;
+import com.nexus.user.infrastructure.security.JwtIssuerImpl;
 import com.nexus.user.infrastructure.security.SecurityConfig;
+import org.springframework.data.domain.Page;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.ArrayList;
+import java.util.List;
+import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -60,6 +78,8 @@ import org.springframework.test.web.servlet.MockMvc;
         InternalUserController.class,
         WalletController.class,
         SellerWalletController.class,
+        UserController.class,
+        UserAddressController.class,
         AdminUserController.class,
         JwkSetController.class
 })
@@ -241,6 +261,151 @@ class UserServiceSecurityAndJwtAuditTest {
                 .getResponse()
                 .getContentAsString();
         assertThat(jwksBody).doesNotContain("\"d\":", "\"p\":", "\"q\":", "\"dp\":", "\"dq\":", "\"qi\":");
+    }
+
+    // -------------------------------------------------------------------------
+    // Gate E — Extended IDOR (wallet history, profile, addresses) & Positive Controls
+    // -------------------------------------------------------------------------
+
+    @Test
+    void extendedIdorAndAuthorizedPositiveControlsEnforced() throws Exception {
+        UUID buyerA = UUID.randomUUID();
+        UUID buyerBAddressId = UUID.randomUUID();
+        UUID sellerA = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+
+        String buyerJwt = issueToken(buyerA, "BUYER", Instant.now().plusSeconds(600));
+        String sellerJwt = issueToken(sellerA, "SELLER", Instant.now().plusSeconds(600));
+        String adminJwt = issueToken(adminId, "ADMIN", Instant.now().plusSeconds(600));
+
+        // SEC-003: Wallet history always scopes to authenticated JWT subject (buyerA)
+        when(walletService.getWalletTransactions(eq(buyerA), eq("BUYER"), any())).thenReturn(Page.empty());
+        mockMvc.perform(get("/api/v1/wallets/me/BUYER/transactions")
+                        .header("Authorization", "Bearer " + buyerJwt))
+                .andExpect(status().isOk());
+        verify(walletService).getWalletTransactions(eq(buyerA), eq("BUYER"), any());
+
+        // SEC-008 & SEC-009: Buyer A accessing/deleting Buyer B's address -> 404 anti-enumeration, zero exposure/mutation
+        when(userAddressService.getAddressById(buyerA, buyerBAddressId))
+                .thenThrow(new BusinessException(UserErrorCode.USR_ADDRESS_NOT_FOUND));
+        mockMvc.perform(get("/api/v1/users/addresses/{id}", buyerBAddressId)
+                        .header("Authorization", "Bearer " + buyerJwt))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false));
+
+        org.mockito.Mockito.doThrow(new BusinessException(UserErrorCode.USR_ADDRESS_NOT_FOUND))
+                .when(userAddressService).deleteAddress(buyerA, buyerBAddressId);
+        mockMvc.perform(delete("/api/v1/users/addresses/{id}", buyerBAddressId)
+                        .header("Authorization", "Bearer " + buyerJwt))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // Positive control: SELLER reads own seller wallet -> 200
+        when(walletService.getWalletByType(sellerA, "SELLER")).thenReturn(
+                new WalletResponse(UUID.randomUUID(), sellerA, null, "SELLER", "VND",
+                        new BigDecimal("250000"), BigDecimal.ZERO, new BigDecimal("250000"), "ACTIVE", Instant.now(), Instant.now()));
+        mockMvc.perform(get("/api/v1/seller/wallet")
+                        .header("Authorization", "Bearer " + sellerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.type").value("SELLER"));
+
+        // Positive control: ADMIN reads /api/v1/admin/users -> 200
+        when(userService.searchUsers(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any()))
+                .thenReturn(new com.nexus.user.application.dto.AdminUserPageResponse(
+                        List.of(), new com.nexus.user.application.dto.PaginationResponse(1, 20, 0L, 0)));
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminJwt))
+                .andExpect(status().isOk());
+
+        // INT-010: Valid internal token on /api/v1/internal/wallets/escrow -> 200
+        when(walletService.processEscrowOperation(any())).thenReturn(WalletEscrowResponse.builder()
+                .transactionId(UUID.randomUUID())
+                .walletId(UUID.randomUUID())
+                .userId(buyerA)
+                .walletType("BUYER")
+                .operation("HOLD_BUYER")
+                .referenceId("INT-VALID-1")
+                .referenceType("ESCROW_HOLD")
+                .amount(new BigDecimal("100000"))
+                .balanceBefore(new BigDecimal("500000"))
+                .balanceAfter(new BigDecimal("500000"))
+                .holdBalance(new BigDecimal("100000"))
+                .availableBalance(new BigDecimal("400000"))
+                .status("COMPLETED")
+                .idempotentReplay(false)
+                .processedAt(Instant.now())
+                .build());
+        mockMvc.perform(post("/api/v1/internal/wallets/escrow")
+                        .header("X-Internal-Token", InternalTokenAuthenticationFilter.DEFAULT_LOCAL_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + buyerA + "\",\"operation\":\"HOLD_BUYER\",\"amount\":100000,\"referenceId\":\"INT-VALID-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    // -------------------------------------------------------------------------
+    // Gate F (DEF-06) — Single-Use Refresh Token Rotation & Concurrency Safety
+    // -------------------------------------------------------------------------
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void refreshTokenRotationRejectsReusedTokenAndAllowsExactlyOneConcurrentRefresh() throws Exception {
+        StringRedisTemplate mockRedis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> mockOps = mock(ValueOperations.class);
+        when(mockRedis.opsForValue()).thenReturn(mockOps);
+        when(mockOps.getAndDelete(any())).thenReturn(null);
+        when(mockOps.get(any())).thenReturn(null);
+
+        UserRepository mockUserRepo = mock(UserRepository.class);
+        UUID userId = UUID.randomUUID();
+        User activeUser = User.builder()
+                .id(userId)
+                .email("rotate@nexus.test")
+                .fullName("Rotate User")
+                .role("BUYER")
+                .active(true)
+                .build();
+        when(mockUserRepo.findById(userId)).thenReturn(Optional.of(activeUser));
+
+        JwtIssuerImpl issuer = new JwtIssuerImpl(jwtEncoder, mockRedis, mockUserRepo);
+        org.springframework.test.util.ReflectionTestUtils.setField(issuer, "accessTokenTtlSeconds", 1800L);
+        TokenResponse initial = issuer.issue(activeUser);
+
+        // Concurrent refresh with same single-use token -> EXACTLY 1 succeeds, 4 rejected
+        ExecutorService pool = Executors.newFixedThreadPool(5);
+        CountDownLatch gate = new CountDownLatch(1);
+        AtomicInteger succeeded = new AtomicInteger();
+        AtomicInteger rejected = new AtomicInteger();
+        List<TokenResponse> rotated = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            futures.add(pool.submit(() -> {
+                try {
+                    gate.await();
+                    TokenResponse next = issuer.refresh(initial.refreshToken());
+                    rotated.add(next);
+                    succeeded.incrementAndGet();
+                } catch (BusinessException ex) {
+                    rejected.incrementAndGet();
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+        }
+        gate.countDown();
+        for (Future<?> f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        assertThat(succeeded.get()).isEqualTo(1);
+        assertThat(rejected.get()).isEqualTo(4);
+
+        // Newly issued refresh token IS accepted on subsequent refresh
+        TokenResponse third = issuer.refresh(rotated.get(0).refreshToken());
+        assertThat(third.accessToken()).isNotBlank();
+        assertThat(third.refreshToken()).isNotEqualTo(rotated.get(0).refreshToken());
     }
 
     private String issueToken(UUID userId, String role, Instant expiresAt) {

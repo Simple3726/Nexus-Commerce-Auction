@@ -3,16 +3,93 @@ package com.nexus.user.infrastructure.persistence;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface WalletTransactionJpaRepository extends JpaRepository<WalletTransactionJpaEntity, UUID> {
     Page<WalletTransactionJpaEntity> findByWalletIdOrderByCreatedAtDesc(UUID walletId, Pageable pageable);
+
     Optional<WalletTransactionJpaEntity> findByReferenceId(String referenceId);
+
     Optional<WalletTransactionJpaEntity> findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
             UUID walletId, String referenceId, String referenceType);
-}
 
+    /**
+     * Sum of positive hold additions (HOLD_BUYER) recorded for a specific business reference.
+     */
+    @Query("""
+            SELECT COALESCE(SUM(t.holdBalanceAfter - t.holdBalanceBefore), 0)
+            FROM WalletTransactionJpaEntity t
+            WHERE t.walletId = :walletId
+              AND t.referenceId = :referenceId
+              AND t.status = 'COMPLETED'
+              AND t.holdBalanceBefore IS NOT NULL
+              AND t.holdBalanceAfter IS NOT NULL
+              AND t.holdBalanceAfter > t.holdBalanceBefore
+            """)
+    BigDecimal sumHeldAmountForReference(@Param("walletId") UUID walletId, @Param("referenceId") String referenceId);
+
+    /**
+     * Sum of hold reductions (RELEASE_HOLD, SETTLE_HOLD, SETTLE_AND_DEBIT_BUYER) recorded for a specific business reference.
+     */
+    @Query("""
+            SELECT COALESCE(SUM(t.holdBalanceBefore - t.holdBalanceAfter), 0)
+            FROM WalletTransactionJpaEntity t
+            WHERE t.walletId = :walletId
+              AND t.referenceId = :referenceId
+              AND t.status = 'COMPLETED'
+              AND t.holdBalanceBefore IS NOT NULL
+              AND t.holdBalanceAfter IS NOT NULL
+              AND t.holdBalanceAfter < t.holdBalanceBefore
+            """)
+    BigDecimal sumConsumedHoldForReference(@Param("walletId") UUID walletId, @Param("referenceId") String referenceId);
+
+    /**
+     * Net outstanding hold balance currently allocated to OTHER tracked business references in the same wallet.
+     */
+    @Query("""
+            SELECT COALESCE(SUM(t.holdBalanceAfter - t.holdBalanceBefore), 0)
+            FROM WalletTransactionJpaEntity t
+            WHERE t.walletId = :walletId
+              AND t.referenceId <> :referenceId
+              AND t.status = 'COMPLETED'
+              AND t.holdBalanceBefore IS NOT NULL
+              AND t.holdBalanceAfter IS NOT NULL
+            """)
+    BigDecimal sumNetOutstandingHoldForOtherReferences(@Param("walletId") UUID walletId, @Param("referenceId") String referenceId);
+
+    /**
+     * Total debited payment amount recorded for a specific business reference (for cumulative refund cap enforcement).
+     */
+    @Query("""
+            SELECT COALESCE(SUM(t.balanceBefore - t.balanceAfter), 0)
+            FROM WalletTransactionJpaEntity t
+            WHERE t.walletId = :walletId
+              AND t.referenceId = :referenceId
+              AND t.status = 'COMPLETED'
+              AND t.direction = 'DEBIT'
+              AND t.balanceBefore > t.balanceAfter
+            """)
+    BigDecimal sumDebitedAmountForReference(@Param("walletId") UUID walletId, @Param("referenceId") String referenceId);
+
+    /**
+     * Total already refunded amount recorded for a specific business reference.
+     */
+    @Query("""
+            SELECT COALESCE(SUM(t.balanceAfter - t.balanceBefore), 0)
+            FROM WalletTransactionJpaEntity t
+            WHERE t.walletId = :walletId
+              AND t.referenceId = :referenceId
+              AND t.status = 'COMPLETED'
+              AND t.direction = 'CREDIT'
+              AND UPPER(t.referenceType) LIKE 'REFUND%'
+              AND t.balanceAfter > t.balanceBefore
+            """)
+    BigDecimal sumRefundedAmountForReference(@Param("walletId") UUID walletId, @Param("referenceId") String referenceId);
+}
