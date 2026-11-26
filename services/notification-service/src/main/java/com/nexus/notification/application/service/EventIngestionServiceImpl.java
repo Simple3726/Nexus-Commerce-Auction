@@ -929,6 +929,23 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 return;
             }
 
+            Map<String, Object> fullVars = new HashMap<>(variables != null ? variables : Map.of());
+            if (!fullVars.containsKey("fullName")
+                    || fullVars.get("fullName") == null
+                    || fullVars.get("fullName").toString().isBlank()) {
+                if (contact.getFullName() != null && !contact.getFullName().isBlank()) {
+                    fullVars.put("fullName", contact.getFullName());
+                }
+            }
+
+            Locale locale = Locale.forLanguageTag(contact.getLocale() != null ? contact.getLocale() : "vi");
+            String renderedSubject = null;
+            try {
+                renderedSubject = templateRendererPort.renderSubject(templateName, fullVars, locale);
+            } catch (Exception ex) {
+                log.warn("Failed to pre-render email subject for template [{}]: {}", templateName, ex.getMessage());
+            }
+
             NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
                     .notificationId(notificationId)
                     .channel("EMAIL")
@@ -938,22 +955,23 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     .retryLimit(3)
                     .isRetryable(true)
                     .nextRetryAt(null)
+                    .templateName(templateName)
+                    .templateVars(serializePayload(fullVars))
+                    .renderedSubject(truncateSubject(renderedSubject))
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
                     .build();
 
             channel = channelRepository.save(channel);
 
-            Map<String, Object> fullVars = new HashMap<>(variables);
-            if (!fullVars.containsKey("fullName")) {
-                fullVars.put("fullName", contact.getFullName());
-            }
-
-            Locale locale = Locale.forLanguageTag(contact.getLocale() != null ? contact.getLocale() : "vi");
-
             try {
                 String html = templateRendererPort.renderHtml(templateName, fullVars, locale);
-                String subject = templateRendererPort.renderSubject(templateName, fullVars, locale);
+                String subject = renderedSubject != null
+                        ? renderedSubject
+                        : templateRendererPort.renderSubject(templateName, fullVars, locale);
+                if (renderedSubject == null && subject != null) {
+                    channel.setRenderedSubject(truncateSubject(subject));
+                }
 
                 emailSenderPort.sendHtmlEmail(contact.getEmail(), subject, html);
 
@@ -1413,5 +1431,12 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         } catch (JsonProcessingException e) {
             return "{}";
         }
+    }
+
+    private String truncateSubject(String subject) {
+        if (subject == null) {
+            return null;
+        }
+        return subject.length() > 255 ? subject.substring(0, 255) : subject;
     }
 }

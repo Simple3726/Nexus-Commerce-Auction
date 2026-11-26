@@ -1,5 +1,7 @@
 package com.nexus.notification.infrastructure.mail;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.notification.application.port.EmailSenderPort;
 import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.domain.model.Notification;
@@ -17,20 +19,24 @@ import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class EmailRetryWorker {
 
     private static final Logger log = LoggerFactory.getLogger(EmailRetryWorker.class);
+    private static final TypeReference<Map<String, Object>> MAP_TYPE_REF = new TypeReference<>() {};
 
     private final NotificationChannelRepository channelRepository;
     private final NotificationRepository notificationRepository;
     private final UserContactRepository userContactRepository;
     private final EmailSenderPort emailSenderPort;
     private final TemplateRendererPort templateRendererPort;
+    private final ObjectMapper objectMapper;
+    private final int maxBatchSize;
 
     public EmailRetryWorker(
             NotificationChannelRepository channelRepository,
@@ -39,11 +45,27 @@ public class EmailRetryWorker {
             EmailSenderPort emailSenderPort,
             TemplateRendererPort templateRendererPort
     ) {
+        this(channelRepository, notificationRepository, userContactRepository,
+                emailSenderPort, templateRendererPort, new ObjectMapper(), 10);
+    }
+
+    @Autowired
+    public EmailRetryWorker(
+            NotificationChannelRepository channelRepository,
+            NotificationRepository notificationRepository,
+            UserContactRepository userContactRepository,
+            EmailSenderPort emailSenderPort,
+            TemplateRendererPort templateRendererPort,
+            ObjectMapper objectMapper,
+            @Value("${notification.retry.batch-size:10}") int maxBatchSize
+    ) {
         this.channelRepository = channelRepository;
         this.notificationRepository = notificationRepository;
         this.userContactRepository = userContactRepository;
         this.emailSenderPort = emailSenderPort;
         this.templateRendererPort = templateRendererPort;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+        this.maxBatchSize = Math.max(1, maxBatchSize);
     }
 
     @Scheduled(fixedDelayString = "${notification.retry.fixed-delay-ms:10000}")
@@ -55,12 +77,20 @@ public class EmailRetryWorker {
             return;
         }
 
-        log.info("Found [{}] pending notification channel(s) eligible for retry", pendingChannels.size());
+        log.info("Found [{}] pending notification channel(s) eligible for retry (batch cap={})",
+                pendingChannels.size(), maxBatchSize);
 
+        int processed = 0;
         for (NotificationChannelJpaEntity channel : pendingChannels) {
             if (!"EMAIL".equalsIgnoreCase(channel.getChannel())) {
                 continue;
             }
+            if (processed >= maxBatchSize) {
+                log.info("Reached retry batch limit [{}]; deferring remaining [{}] channel(s) to next cycle",
+                        maxBatchSize, pendingChannels.size() - processed);
+                break;
+            }
+            processed++;
             try {
                 processChannelRetry(channel);
             } catch (Exception ex) {
@@ -114,16 +144,45 @@ public class EmailRetryWorker {
 
         try {
             Locale locale = Locale.forLanguageTag(contact != null && contact.getLocale() != null ? contact.getLocale() : "vi");
-            Map<String, Object> vars = new HashMap<>();
-            vars.put("subject", notif.getTitle());
-            vars.put("content", notif.getContent());
-            vars.put("headline", notif.getTitle());
-            if (contact != null && contact.getFullName() != null) {
-                vars.put("fullName", contact.getFullName());
+
+            String templateName = channel.getTemplateName();
+            String html;
+            String emailSubject;
+
+            if (templateName != null && !templateName.isBlank()) {
+                Map<String, Object> vars = deserializeTemplateVars(channel.getTemplateVars());
+                if ((!vars.containsKey("fullName") || vars.get("fullName") == null || vars.get("fullName").toString().isBlank())
+                        && contact != null && contact.getFullName() != null && !contact.getFullName().isBlank()) {
+                    vars.put("fullName", contact.getFullName());
+                }
+                if ("generic".equalsIgnoreCase(templateName)) {
+                    vars.putIfAbsent("subject", notif.getTitle());
+                    vars.putIfAbsent("headline", notif.getTitle());
+                    vars.putIfAbsent("content", notif.getContent());
+                }
+
+                html = templateRendererPort.renderHtml(templateName, vars, locale);
+                if (channel.getRenderedSubject() != null && !channel.getRenderedSubject().isBlank()) {
+                    emailSubject = channel.getRenderedSubject();
+                } else {
+                    String rendered = templateRendererPort.renderSubject(templateName, vars, locale);
+                    emailSubject = (rendered != null && !rendered.isBlank()) ? rendered : notif.getTitle();
+                }
+            } else {
+                // Legacy rows persisted before template context tracking fall back to generic template
+                Map<String, Object> vars = new HashMap<>();
+                vars.put("subject", notif.getTitle());
+                vars.put("content", notif.getContent());
+                vars.put("headline", notif.getTitle());
+                if (contact != null && contact.getFullName() != null) {
+                    vars.put("fullName", contact.getFullName());
+                }
+
+                html = templateRendererPort.renderHtml("generic", vars, locale);
+                emailSubject = notif.getTitle();
             }
 
-            String html = templateRendererPort.renderHtml("generic", vars, locale);
-            emailSenderPort.sendHtmlEmail(channel.getRecipient(), notif.getTitle(), html);
+            emailSenderPort.sendHtmlEmail(channel.getRecipient(), emailSubject, html);
 
             channel.setStatus("SENT");
             channel.setRetryCount(attemptNo);
@@ -141,7 +200,8 @@ public class EmailRetryWorker {
                     .finishedAt(Instant.now())
                     .build());
 
-            log.info("Successfully retried email delivery for channel [{}] at attempt [{}]", channel.getId(), attemptNo);
+            log.info("Successfully retried email delivery for channel [{}] (template={}) at attempt [{}]",
+                    channel.getId(), templateName != null ? templateName : "generic", attemptNo);
         } catch (Exception e) {
             log.warn("Retry failed for channel [{}] attempt [{}]: {}", channel.getId(), attemptNo, e.getMessage());
 
@@ -189,13 +249,48 @@ public class EmailRetryWorker {
         };
     }
 
-    private boolean isPermanentBounce(Throwable t) {
-        if (t == null || t.getMessage() == null) {
-            return false;
+    private Map<String, Object> deserializeTemplateVars(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return new HashMap<>();
         }
-        String msg = t.getMessage().toLowerCase();
-        return msg.contains("550") || msg.contains("user unknown")
-                || msg.contains("mailbox not found") || msg.contains("recipient rejected")
-                || msg.contains("permanent failure") || msg.contains("bounced");
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(rawJson, MAP_TYPE_REF);
+            return parsed != null ? new HashMap<>(parsed) : new HashMap<>();
+        } catch (Exception e) {
+            log.warn("Failed to deserialize template_vars JSON; continuing with empty map: {}", e.getMessage());
+            return new HashMap<>();
+        }
+    }
+
+    private boolean isPermanentBounce(Throwable t) {
+        Throwable current = t;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null) {
+                String msg = message.toLowerCase(Locale.ROOT);
+                // Transient SMTP auth, concurrency, throttling, and syntax issues must remain retryable
+                if (msg.contains("authentication failed")
+                        || msg.contains("535")
+                        || msg.contains("555-5.5.2")
+                        || msg.contains("555 ")
+                        || msg.contains("421")
+                        || msg.contains("450")
+                        || msg.contains("451")
+                        || msg.contains("454")
+                        || msg.contains("too many")) {
+                    return false;
+                }
+                if (msg.contains("550")
+                        || msg.contains("user unknown")
+                        || msg.contains("mailbox not found")
+                        || msg.contains("recipient rejected")
+                        || msg.contains("permanent failure")
+                        || msg.contains("bounced")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 }
