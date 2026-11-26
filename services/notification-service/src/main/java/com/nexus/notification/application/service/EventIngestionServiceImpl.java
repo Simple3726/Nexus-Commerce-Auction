@@ -26,7 +26,10 @@ import com.nexus.notification.infrastructure.persistence.entity.NotificationChan
 import com.nexus.notification.infrastructure.persistence.entity.NotificationDeliveryAttemptJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -276,7 +279,10 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         String email = payload.get("email") != null ? payload.get("email").toString().trim() : null;
         String fullName = payload.get("fullName") != null ? payload.get("fullName").toString().trim() : "";
         String walletType = payload.get("walletType") != null ? payload.get("walletType").toString().trim() : "BUYER";
-        String amount = payload.get("amount") != null ? payload.get("amount").toString().trim() : "";
+        String rawAmount = payload.get("amount") != null ? formatCurrencyVnd(payload.get("amount")) : "";
+        String amount = (!rawAmount.isBlank() && !rawAmount.toUpperCase(Locale.ROOT).contains("VND"))
+                ? rawAmount + " VND"
+                : rawAmount;
         String bankCode = payload.get("bankCode") != null ? payload.get("bankCode").toString().trim() : "";
         String bankAccountNumber = payload.get("bankAccountNumber") != null ? payload.get("bankAccountNumber").toString().trim() : "";
         String bankAccountHolder = payload.get("bankAccountHolder") != null ? payload.get("bankAccountHolder").toString().trim() : "";
@@ -355,7 +361,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         if (amountObj == null) {
             amountObj = payload.get("currentPrice");
         }
-        String winningAmount = amountObj != null ? amountObj.toString() : "0";
+        String winningAmount = formatCurrencyVnd(amountObj);
 
         Object deadlineObj = payload.get("paymentDeadlineAt");
         String deadlineNote = deadlineObj != null ? " Vui lòng thanh toán trước " + deadlineObj + "." : " Vui lòng tiến hành thanh toán để hoàn tất.";
@@ -511,8 +517,9 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
-        String email = payload.get("email") != null ? payload.get("email").toString() : null;
-        if (email != null) {
+        String email = payload.get("email") != null ? payload.get("email").toString().trim() : null;
+        String payloadFullName = payload.get("fullName") != null ? payload.get("fullName").toString().trim() : "";
+        if (email != null && !email.isBlank()) {
             UserContact contact = userContactRepository.findByUserId(userId).orElse(
                     UserContact.builder()
                             .userId(userId)
@@ -522,6 +529,9 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                             .build()
             );
             contact.setEmail(email);
+            if (!payloadFullName.isBlank()) {
+                contact.setFullName(payloadFullName);
+            }
             contact.setUpdatedAt(Instant.now());
             userContactRepository.save(contact);
         }
@@ -569,7 +579,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         }
 
         Object amountObj = payload.get("amount") != null ? payload.get("amount") : payload.get("newAmount");
-        String amountStr = amountObj != null ? amountObj.toString() : "0";
+        String amountStr = formatCurrencyVnd(amountObj);
         BigDecimal numericAmount = parseDecimal(amountObj);
 
         // Create Outbid notification
@@ -598,7 +608,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         // Check preference and dispatch Email
         if (isChannelEnabled(previousBidderId, "OUTBID", ChannelType.EMAIL, false)) {
             Map<String, Object> emailVars = new HashMap<>();
-            String auctionTitle = extractString(payload, "Phiên đấu giá", "auctionTitle");
+            String auctionTitle = extractString(payload, "Phiên đấu giá", "auctionTitle", "productNameSnapshot", "title");
             emailVars.put("auctionTitle", auctionTitle);
             emailVars.put("newAmount", numericAmount);
             emailVars.put("auctionId", extractString(payload, "", "auctionId"));
@@ -695,11 +705,12 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
-        String email = payload.get("email") != null ? payload.get("email").toString() : null;
+        String email = payload.get("email") != null ? payload.get("email").toString().trim() : null;
+        String payloadFullName = payload.get("fullName") != null ? payload.get("fullName").toString().trim() : "";
         Object codeObj = payload.get("resetCode") != null ? payload.get("resetCode") : payload.get("code");
         String otpCode = codeObj != null ? codeObj.toString() : "";
 
-        if (email != null) {
+        if (email != null && !email.isBlank()) {
             UserContact contact = userContactRepository.findByUserId(userId).orElse(
                     UserContact.builder()
                             .userId(userId)
@@ -709,6 +720,9 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                             .build()
             );
             contact.setEmail(email);
+            if (!payloadFullName.isBlank()) {
+                contact.setFullName(payloadFullName);
+            }
             contact.setUpdatedAt(Instant.now());
             userContactRepository.save(contact);
         }
@@ -769,9 +783,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         Object userObj = payload.get("buyerId") != null ? payload.get("buyerId") : payload.get("userId");
         UUID buyerId = userObj != null ? parseUuid(userObj.toString()) : null;
 
-        String orderId = payload.get("orderId") != null ? payload.get("orderId").toString() : "";
-        String orderNumber = payload.get("orderNumber") != null ? payload.get("orderNumber").toString() : orderId;
-        String amount = payload.get("totalAmount") != null ? payload.get("totalAmount").toString() : "";
+        String orderId = payload.get("orderId") != null ? payload.get("orderId").toString().trim() : "";
+        String orderNumber = payload.get("orderNumber") != null && !payload.get("orderNumber").toString().isBlank()
+                ? payload.get("orderNumber").toString().trim()
+                : orderId;
+        String amount = formatCurrencyVnd(payload.get("totalAmount"));
 
         // 1. Notify Buyer
         if (buyerId != null) {
@@ -793,10 +809,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 webSocketPushPort.pushToUser(buyerId, NotificationResponse.from(saved));
 
                 // Mandatory notifications always send Email
-                dispatchEmail(saved.getId(), buyerId, "order-paid", Map.of(
-                        "orderId", orderNumber,
-                        "totalAmount", amount
-                ));
+                Map<String, Object> emailVars = new HashMap<>();
+                emailVars.put("orderId", orderId);
+                emailVars.put("orderNumber", orderNumber);
+                emailVars.put("totalAmount", amount);
+                dispatchEmail(saved.getId(), buyerId, "order-paid", emailVars);
             }
         }
 
@@ -890,8 +907,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
-        Object orderRefObj = payload.get("orderNumber") != null ? payload.get("orderNumber") : payload.get("orderId");
-        String orderRef = orderRefObj != null ? orderRefObj.toString() : "N/A";
+        String rawOrderId = payload.get("orderId") != null ? payload.get("orderId").toString().trim() : "";
+        Object orderRefObj = payload.get("orderNumber") != null && !payload.get("orderNumber").toString().isBlank()
+                ? payload.get("orderNumber")
+                : payload.get("orderId");
+        String orderRef = orderRefObj != null ? orderRefObj.toString().trim() : "N/A";
 
         Object reasonObj = payload.get("reason") != null ? payload.get("reason") : payload.get("reasonCode");
         String reason = reasonObj != null ? reasonObj.toString() : "Đã bị hủy theo yêu cầu hoặc quá hạn thanh toán";
@@ -911,10 +931,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         Notification saved = notificationRepository.save(cancelNotif);
         webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
 
-        dispatchEmail(saved.getId(), userId, "order-cancelled", Map.of(
-                "orderId", orderRef,
-                "reason", reason
-        ));
+        Map<String, Object> emailVars = new HashMap<>();
+        emailVars.put("orderId", rawOrderId);
+        emailVars.put("orderNumber", orderRef);
+        emailVars.put("reason", reason);
+        dispatchEmail(saved.getId(), userId, "order-cancelled", emailVars);
 
         // Notify seller if present in payload
         Object sellerObj = payload.get("sellerId");
@@ -956,14 +977,17 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             return;
         }
 
-        Object orderRefObj = payload.get("orderNumber") != null ? payload.get("orderNumber") : payload.get("orderId");
-        String orderRef = orderRefObj != null ? orderRefObj.toString() : "N/A";
+        String rawOrderId = payload.get("orderId") != null ? payload.get("orderId").toString().trim() : "";
+        Object orderRefObj = payload.get("orderNumber") != null && !payload.get("orderNumber").toString().isBlank()
+                ? payload.get("orderNumber")
+                : payload.get("orderId");
+        String orderRef = orderRefObj != null ? orderRefObj.toString().trim() : "N/A";
 
         Object amountObj = payload.get("amount") != null ? payload.get("amount") : payload.get("refundAmount");
         if (amountObj == null) {
             amountObj = payload.get("totalAmount");
         }
-        String amount = amountObj != null ? amountObj.toString() : "0";
+        String amount = formatCurrencyVnd(amountObj);
 
         Object reasonObj = payload.get("reason");
         String reason = reasonObj != null ? reasonObj.toString() : "Hoàn tiền cho đơn hàng";
@@ -983,11 +1007,12 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         Notification saved = notificationRepository.save(refundNotif);
         webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
 
-        dispatchEmail(saved.getId(), userId, "order-refund", Map.of(
-                "orderId", orderRef,
-                "refundAmount", amount,
-                "reason", reason
-        ));
+        Map<String, Object> emailVars = new HashMap<>();
+        emailVars.put("orderId", rawOrderId);
+        emailVars.put("orderNumber", orderRef);
+        emailVars.put("refundAmount", amount);
+        emailVars.put("reason", reason);
+        dispatchEmail(saved.getId(), userId, "order-refund", emailVars);
     }
 
     private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables) {
@@ -1330,7 +1355,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         String walletType = extractString(payload, "BUYER", "walletType");
         Object amountObj = payload.get("amount");
-        String amountText = amountObj != null ? amountObj.toString() : "0";
+        String amountText = formatCurrencyVnd(amountObj);
         String txnRef = extractString(payload, "", "txnRef");
 
         String title = "Nạp tiền Ví thành công";
@@ -1424,19 +1449,70 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     private UserContact resolveOrBackfillContact(UUID userId) {
         try {
             UserContact existing = userContactRepository.findByUserId(userId).orElse(null);
-            if (existing != null) {
+            boolean missingFullName = existing != null
+                    && (existing.getFullName() == null || existing.getFullName().isBlank());
+            if (existing != null && !missingFullName) {
                 return existing;
             }
             if (userContactLookupPort == null) {
-                return null;
+                return existing;
             }
-            return userContactLookupPort.lookup(userId)
-                    .map(userContactRepository::save)
-                    .orElse(null);
+            Optional<UserContact> lookedUpOpt = userContactLookupPort.lookup(userId);
+            if (lookedUpOpt.isEmpty()) {
+                return existing;
+            }
+            UserContact lookedUp = lookedUpOpt.get();
+            if (existing == null) {
+                return userContactRepository.save(lookedUp);
+            }
+            if (lookedUp.getFullName() != null && !lookedUp.getFullName().isBlank()) {
+                existing.setFullName(lookedUp.getFullName().trim());
+                if ((existing.getEmail() == null || existing.getEmail().isBlank()) && lookedUp.getEmail() != null) {
+                    existing.setEmail(lookedUp.getEmail());
+                }
+                existing.setUpdatedAt(Instant.now());
+                return userContactRepository.save(existing);
+            }
+            return existing;
         } catch (Exception e) {
             log.warn("Failed to resolve/backfill user contact for [{}]: {}", userId, e.getMessage());
             return null;
         }
+    }
+
+    static String formatCurrencyVnd(Object amountObj) {
+        if (amountObj == null) {
+            return "0";
+        }
+        String raw = amountObj.toString().trim();
+        if (raw.isEmpty()) {
+            return "0";
+        }
+        BigDecimal value;
+        try {
+            if (amountObj instanceof BigDecimal bd) {
+                value = bd;
+            } else if (amountObj instanceof Integer || amountObj instanceof Long || amountObj instanceof Short || amountObj instanceof Byte) {
+                value = BigDecimal.valueOf(((Number) amountObj).longValue());
+            } else {
+                value = new BigDecimal(raw);
+            }
+        } catch (NumberFormatException ex) {
+            return raw;
+        }
+
+        BigDecimal normalized = value.stripTrailingZeros();
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.ROOT);
+        symbols.setGroupingSeparator('.');
+        symbols.setDecimalSeparator(',');
+        DecimalFormat formatter;
+        if (normalized.scale() <= 0) {
+            formatter = new DecimalFormat("#,##0", symbols);
+            return formatter.format(normalized.setScale(0, RoundingMode.HALF_UP));
+        }
+        formatter = new DecimalFormat("#,##0.##", symbols);
+        formatter.setRoundingMode(RoundingMode.HALF_UP);
+        return formatter.format(normalized);
     }
 
     private String extractString(Map<String, Object> payload, String defaultValue, String... keys) {

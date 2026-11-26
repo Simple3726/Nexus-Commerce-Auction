@@ -4,11 +4,11 @@
     </div>
 
     <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
-        Xin chúc mừng <span class="highlight" th:text="${fullName != null ? fullName : 'Customer'}">Customer</span>,
+        Xin chúc mừng <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Quý khách'}">Quý khách</span>,
     </h2>
 
     <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px;">
-        Bạn là người chiến thắng phiên đấu giá cho sản phẩm: <b class="highlight" th:text="${auctionTitle != null ? auctionTitle : 'the auction item'}">Auction Item</b>.
+        Bạn là người chiến thắng phiên đấu giá cho sản phẩm: <b class="highlight" th:text="${auctionTitle != null && !#strings.isEmpty(auctionTitle.trim()) ? auctionTitle : 'Sản phẩm đấu giá'}">Sản phẩm đấu giá</b>.
     </p>
 
     <div class="info-card" style="text-align: center; background: #fffaf7; border: 1px solid #fbd5c6;">
