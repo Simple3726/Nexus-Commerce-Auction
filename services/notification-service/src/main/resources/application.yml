@@ -57,9 +57,9 @@ spring:
             required: ${MAIL_SMTP_STARTTLS_REQUIRED:true}
           ssl:
             trust: ${MAIL_SMTP_SSL_TRUST:smtp.gmail.com}
-          connectiontimeout: ${MAIL_CONNECTION_TIMEOUT:5000}
-          timeout: ${MAIL_READ_TIMEOUT:5000}
-          writetimeout: ${MAIL_WRITE_TIMEOUT:5000}
+          connectiontimeout: ${MAIL_CONNECTION_TIMEOUT:10000}
+          timeout: ${MAIL_READ_TIMEOUT:10000}
+          writetimeout: ${MAIL_WRITE_TIMEOUT:10000}
   security:
     oauth2:
       resourceserver:
@@ -119,6 +119,11 @@ notification:
   frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
   mail:
     from: ${MAIL_FROM:NEXUS Platform <no-reply@nexus.vn>}
+    max-concurrent-sends: ${MAIL_MAX_CONCURRENT_SENDS:1}
+    min-send-interval-ms: ${MAIL_MIN_SEND_INTERVAL_MS:250}
+  retry:
+    fixed-delay-ms: ${NOTIFICATION_RETRY_FIXED_DELAY_MS:10000}
+    batch-size: ${NOTIFICATION_RETRY_BATCH_SIZE:10}
   channels:
     websocket:
       enabled: ${NOTIFICATION_WS_ENABLED:true}
