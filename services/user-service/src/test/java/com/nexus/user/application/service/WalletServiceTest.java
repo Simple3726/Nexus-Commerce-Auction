@@ -117,8 +117,6 @@ class WalletServiceTest {
     void processVnpayIpn_success() {
         String hashSecret = "SECRET_KEY";
         when(vnPayProperties.getHashSecret()).thenReturn(hashSecret);
-        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(true);
 
         String txnRef = "TOPUP_123456";
         WalletTopupPaymentJpaEntity payment = WalletTopupPaymentJpaEntity.builder()

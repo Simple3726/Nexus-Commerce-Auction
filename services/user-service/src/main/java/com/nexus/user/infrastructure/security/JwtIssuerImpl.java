@@ -171,6 +171,7 @@ public class JwtIssuerImpl implements JwtIssuer {
         }
 
         // 4. Thu hồi Refresh Token cũ (Rotation – token cũ không còn dùng được nữa)
+        localRefreshTokenStore.remove(refreshToken);
         try {
             redisTemplate.delete(redisKey);
         } catch (Exception e) {

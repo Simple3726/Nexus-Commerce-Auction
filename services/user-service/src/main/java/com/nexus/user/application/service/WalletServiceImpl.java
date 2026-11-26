@@ -244,9 +244,9 @@ public class WalletServiceImpl implements WalletService {
     @Override
     @Transactional
     public VnPayIpnResponse processVnpayIpn(Map<String, String> queryParams) {
-        log.info("Processing VNPay IPN callback with params: {}", queryParams);
+        log.info("Processing VNPay IPN callback for txnRef={}", queryParams != null ? queryParams.get("vnp_TxnRef") : null);
 
-        if (!VnPayCryptoUtils.verifySignature(queryParams, vnPayProperties.getHashSecret())) {
+        if (queryParams == null || !VnPayCryptoUtils.verifySignature(queryParams, vnPayProperties.getHashSecret())) {
             log.warn("VNPay IPN signature verification failed!");
             return VnPayIpnResponse.invalidChecksum();
         }
@@ -256,27 +256,21 @@ public class WalletServiceImpl implements WalletService {
             return VnPayIpnResponse.orderNotFound();
         }
 
-        // Distributed Lock on Redis
-        String lockKey = "lock:wallet:topup:" + txnRef;
-        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(15));
-        if (Boolean.FALSE.equals(acquired)) {
-            log.warn("Top-up {} is currently being processed by another thread", txnRef);
-            return VnPayIpnResponse.orderAlreadyConfirmed();
-        }
-
-        try {
-            return executeTopUpConfirmation(txnRef, queryParams);
-        } finally {
-            redisTemplate.delete(lockKey);
-        }
+        return executeTopUpConfirmation(txnRef, queryParams);
     }
 
     @Override
     @Transactional
     public WalletResponse verifyVnpayReturn(Map<String, String> queryParams) {
-        log.info("Verifying VNPay return URL for user return: {}", queryParams);
+        return verifyVnpayReturn(null, queryParams);
+    }
 
-        if (!VnPayCryptoUtils.verifySignature(queryParams, vnPayProperties.getHashSecret())) {
+    @Override
+    @Transactional
+    public WalletResponse verifyVnpayReturn(UUID authenticatedUserId, Map<String, String> queryParams) {
+        log.info("Verifying VNPay return callback for txnRef={}", queryParams != null ? queryParams.get("vnp_TxnRef") : null);
+
+        if (queryParams == null || !VnPayCryptoUtils.verifySignature(queryParams, vnPayProperties.getHashSecret())) {
             throw new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Chữ ký số VNPay không hợp lệ");
         }
 
@@ -285,32 +279,37 @@ public class WalletServiceImpl implements WalletService {
             throw new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Thiếu mã giao dịch vnp_TxnRef");
         }
 
-        String lockKey = "lock:wallet:topup:" + txnRef;
-        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(15));
-        if (Boolean.TRUE.equals(acquired)) {
-            try {
-                executeTopUpConfirmation(txnRef, queryParams);
-            } finally {
-                redisTemplate.delete(lockKey);
-            }
-        }
-
-        WalletTopupPaymentJpaEntity payment = topupPaymentRepository.findByTxnRef(txnRef)
+        WalletTopupPaymentJpaEntity payment = lockTopupPaymentByTxnRef(txnRef)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Giao dịch không tồn tại"));
 
-        WalletJpaEntity wallet = walletRepository.findById(payment.getWalletId())
+        if (authenticatedUserId != null && !authenticatedUserId.equals(payment.getUserId())) {
+            throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Top-up transaction does not belong to authenticated user");
+        }
+
+        VnPayIpnResponse ipnResult = executeTopUpConfirmation(payment, queryParams);
+        if ("04".equals(ipnResult.getRspCode())) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Số tiền giao dịch VNPay không hợp lệ");
+        }
+        if ("01".equals(ipnResult.getRspCode())) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_TOPUP_FAILED, "Giao dịch không tồn tại");
+        }
+
+        WalletJpaEntity wallet = lockWalletById(payment.getWalletId())
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
 
         return WalletResponse.fromEntity(wallet);
     }
 
     private VnPayIpnResponse executeTopUpConfirmation(String txnRef, Map<String, String> queryParams) {
-        var paymentOpt = topupPaymentRepository.findByTxnRef(txnRef);
+        var paymentOpt = lockTopupPaymentByTxnRef(txnRef);
         if (paymentOpt.isEmpty()) {
             return VnPayIpnResponse.orderNotFound();
         }
+        return executeTopUpConfirmation(paymentOpt.get(), queryParams);
+    }
 
-        WalletTopupPaymentJpaEntity payment = paymentOpt.get();
+    private VnPayIpnResponse executeTopUpConfirmation(WalletTopupPaymentJpaEntity payment, Map<String, String> queryParams) {
+        String txnRef = payment.getTxnRef();
 
         if ("COMPLETED".equalsIgnoreCase(payment.getStatus())) {
             log.info("Top-up payment {} is already completed. Skipping.", txnRef);
@@ -321,18 +320,42 @@ public class WalletServiceImpl implements WalletService {
         String transactionNo = queryParams.get("vnp_TransactionNo");
         String bankCode = queryParams.get("vnp_BankCode");
 
-        // Verify amount
+        // Require and verify vnp_Amount strictly
         String vnpAmountStr = queryParams.get("vnp_Amount");
-        if (vnpAmountStr != null) {
-            BigDecimal expectedAmount = payment.getAmount().multiply(BigDecimal.valueOf(100));
-            if (new BigDecimal(vnpAmountStr).compareTo(expectedAmount) != 0) {
-                log.warn("VNPay amount mismatch for txnRef {}: expected {}, received {}", txnRef, expectedAmount, vnpAmountStr);
-                return VnPayIpnResponse.invalidAmount();
-            }
+        if (vnpAmountStr == null || vnpAmountStr.isBlank()) {
+            log.warn("VNPay callback missing vnp_Amount for txnRef {}", txnRef);
+            return VnPayIpnResponse.invalidAmount();
+        }
+        BigDecimal receivedAmount;
+        try {
+            receivedAmount = new BigDecimal(vnpAmountStr.trim());
+        } catch (NumberFormatException ex) {
+            log.warn("VNPay callback malformed vnp_Amount for txnRef {}: {}", txnRef, vnpAmountStr);
+            return VnPayIpnResponse.invalidAmount();
+        }
+        BigDecimal expectedAmount = payment.getAmount().multiply(BigDecimal.valueOf(100));
+        if (receivedAmount.compareTo(expectedAmount) != 0) {
+            log.warn("VNPay amount mismatch for txnRef {}: expected {}, received {}", txnRef, expectedAmount, vnpAmountStr);
+            return VnPayIpnResponse.invalidAmount();
         }
 
         if ("00".equals(responseCode)) {
-            // Success
+            // Lock wallet row for update before crediting
+            WalletJpaEntity wallet = lockWalletById(payment.getWalletId())
+                    .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
+
+            // Defense-in-depth ledger idempotency check
+            Optional<WalletTransactionJpaEntity> existingTopupTx =
+                    transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                            wallet.getId(), txnRef, "TOP_UP");
+            if (existingTopupTx.isPresent()) {
+                payment.setStatus("COMPLETED");
+                topupPaymentRepository.save(payment);
+                log.info("Top-up ledger entry already exists for txnRef={}. Skipping duplicate credit.", txnRef);
+                return VnPayIpnResponse.orderAlreadyConfirmed();
+            }
+
+            // Mark payment completed
             payment.setStatus("COMPLETED");
             payment.setVnpTransactionNo(transactionNo);
             payment.setVnpResponseCode(responseCode);
@@ -340,13 +363,10 @@ public class WalletServiceImpl implements WalletService {
             topupPaymentRepository.save(payment);
 
             // Credit wallet
-            WalletJpaEntity wallet = walletRepository.findById(payment.getWalletId())
-                    .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
-
             BigDecimal balanceBefore = wallet.getBalance();
             BigDecimal balanceAfter = balanceBefore.add(payment.getAmount());
             BigDecimal holdBalance = wallet.getHoldBalance() != null ? wallet.getHoldBalance() : BigDecimal.ZERO;
-            BigDecimal availableBalanceAfter = balanceAfter.subtract(holdBalance).max(BigDecimal.ZERO);
+            BigDecimal availableBalanceAfter = balanceAfter.subtract(holdBalance);
             wallet.setBalance(balanceAfter);
             walletRepository.save(wallet);
 
@@ -720,14 +740,20 @@ public class WalletServiceImpl implements WalletService {
     @Override
     @Transactional
     public WalletEscrowResponse processEscrowOperation(WalletEscrowRequest request) {
+        if (request == null || request.userId() == null) {
+            throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED, "userId is required");
+        }
         if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(UserErrorCode.USR_WALLET_INVALID_AMOUNT);
         }
+        if (request.referenceId() == null || request.referenceId().isBlank()) {
+            throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED, "referenceId is required");
+        }
 
-        String op = request.operation() != null ? request.operation().trim().toUpperCase() : "DEBIT_BUYER";
+        String op = request.operation() != null ? request.operation().trim().toUpperCase(Locale.ROOT) : "DEBIT_BUYER";
         String walletType = "CREDIT_SELLER".equals(op) ? "SELLER" : "BUYER";
 
-        WalletJpaEntity wallet = ensureWalletExistsByType(request.userId(), walletType);
+        WalletJpaEntity wallet = ensureWalletExistsByTypeForUpdate(request.userId(), walletType);
         if (!"ACTIVE".equalsIgnoreCase(wallet.getStatus())) {
             throw new BusinessException(UserErrorCode.USR_FORBIDDEN, "Wallet is not active");
         }
@@ -740,7 +766,7 @@ public class WalletServiceImpl implements WalletService {
             default -> "ORDER_PAYMENT";
         };
         String refType = (request.referenceType() != null && !request.referenceType().isBlank())
-                ? request.referenceType().trim().toUpperCase()
+                ? request.referenceType().trim().toUpperCase(Locale.ROOT)
                 : defaultRefType;
 
         Optional<WalletTransactionJpaEntity> existingTx =
@@ -748,6 +774,12 @@ public class WalletServiceImpl implements WalletService {
                         wallet.getId(), request.referenceId(), refType);
         if (existingTx.isPresent()) {
             WalletTransactionJpaEntity tx = existingTx.get();
+            if (tx.getAmount() != null && tx.getAmount().compareTo(request.amount()) != 0) {
+                throw new BusinessException(
+                        UserErrorCode.USR_VALIDATION_FAILED,
+                        "Idempotency conflict: reference already processed with a different amount"
+                );
+            }
             log.info("Idempotent replay for wallet escrow op={}, walletId={}, referenceId={}",
                     op, wallet.getId(), request.referenceId());
             return WalletEscrowResponse.builder()
@@ -794,23 +826,38 @@ public class WalletServiceImpl implements WalletService {
                 direction = "DEBIT";
             }
             case "RELEASE_HOLD" -> {
-                holdAfter = holdBefore.subtract(amount).max(BigDecimal.ZERO);
+                if (holdBefore.compareTo(amount) < 0) {
+                    throw new BusinessException(
+                            UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE,
+                            "Held balance is insufficient to release"
+                    );
+                }
+                holdAfter = holdBefore.subtract(amount);
                 direction = "CREDIT";
             }
             case "SETTLE_HOLD" -> {
+                if (holdBefore.compareTo(amount) < 0) {
+                    throw new BusinessException(
+                            UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE,
+                            "Held balance is insufficient to settle"
+                    );
+                }
                 if (balanceBefore.compareTo(amount) < 0) {
                     throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE);
                 }
-                holdAfter = holdBefore.subtract(amount).max(BigDecimal.ZERO);
+                holdAfter = holdBefore.subtract(amount);
                 balanceAfter = balanceBefore.subtract(amount);
                 direction = "DEBIT";
             }
             case "SETTLE_AND_DEBIT_BUYER" -> {
                 BigDecimal holdToSettle = request.settleHoldAmount() != null
-                        ? request.settleHoldAmount().max(BigDecimal.ZERO)
+                        ? request.settleHoldAmount()
                         : BigDecimal.ZERO;
-                if (holdToSettle.compareTo(amount) > 0) {
-                    holdToSettle = amount;
+                if (holdToSettle.compareTo(BigDecimal.ZERO) < 0 || holdToSettle.compareTo(amount) > 0) {
+                    throw new BusinessException(
+                            UserErrorCode.USR_WALLET_INVALID_AMOUNT,
+                            "settleHoldAmount must be between 0 and amount"
+                    );
                 }
                 if (holdBefore.compareTo(holdToSettle) < 0) {
                     throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE,
@@ -832,6 +879,12 @@ public class WalletServiceImpl implements WalletService {
             default -> throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED, "Unsupported escrow operation: " + op);
         }
 
+        if (balanceAfter.compareTo(BigDecimal.ZERO) < 0
+                || holdAfter.compareTo(BigDecimal.ZERO) < 0
+                || holdAfter.compareTo(balanceAfter) > 0) {
+            throw new BusinessException(UserErrorCode.USR_WALLET_INSUFFICIENT_BALANCE, "Wallet balance invariant violation");
+        }
+
         wallet.setBalance(balanceAfter);
         wallet.setHoldBalance(holdAfter);
         walletRepository.save(wallet);
@@ -840,7 +893,7 @@ public class WalletServiceImpl implements WalletService {
                 ? request.description().trim()
                 : ("Giao dịch Escrow " + op + " cho tham chiếu " + request.referenceId());
 
-        BigDecimal availableBalanceAfter = balanceAfter.subtract(holdAfter).max(BigDecimal.ZERO);
+        BigDecimal availableBalanceAfter = balanceAfter.subtract(holdAfter);
 
         WalletTransactionJpaEntity tx = WalletTransactionJpaEntity.builder()
                 .walletId(wallet.getId())
@@ -914,8 +967,23 @@ public class WalletServiceImpl implements WalletService {
                 .build();
     }
 
-    private WalletJpaEntity ensureWalletExistsByType(UUID userId, String type) {
-        return walletRepository.findByUserIdAndType(userId, type)
+    private Optional<WalletJpaEntity> lockWalletByUserIdAndType(UUID userId, String type) {
+        Optional<WalletJpaEntity> locked = walletRepository.findByUserIdAndTypeForUpdate(userId, type);
+        return locked.isPresent() ? locked : walletRepository.findByUserIdAndType(userId, type);
+    }
+
+    private Optional<WalletJpaEntity> lockWalletById(UUID walletId) {
+        Optional<WalletJpaEntity> locked = walletRepository.findByIdForUpdate(walletId);
+        return locked.isPresent() ? locked : walletRepository.findById(walletId);
+    }
+
+    private Optional<WalletTopupPaymentJpaEntity> lockTopupPaymentByTxnRef(String txnRef) {
+        Optional<WalletTopupPaymentJpaEntity> locked = topupPaymentRepository.findByTxnRefForUpdate(txnRef);
+        return locked.isPresent() ? locked : topupPaymentRepository.findByTxnRef(txnRef);
+    }
+
+    private WalletJpaEntity ensureWalletExistsByTypeForUpdate(UUID userId, String type) {
+        return lockWalletByUserIdAndType(userId, type)
                 .orElseGet(() -> {
                     UUID storeId = ("SELLER".equalsIgnoreCase(type) && storeRepository != null)
                             ? storeRepository.findBySellerId(userId).map(StoreJpaEntity::getId).orElse(null)
@@ -929,7 +997,12 @@ public class WalletServiceImpl implements WalletService {
                             .holdBalance(BigDecimal.ZERO)
                             .status("ACTIVE")
                             .build();
-                    return walletRepository.save(created);
+                    WalletJpaEntity saved = saveWalletIdempotently(created);
+                    if (saved != null) {
+                        return lockWalletByUserIdAndType(userId, type).orElse(saved);
+                    }
+                    return lockWalletByUserIdAndType(userId, type)
+                            .orElseThrow(() -> new BusinessException(UserErrorCode.USR_WALLET_NOT_FOUND));
                 });
     }
 

@@ -48,6 +48,7 @@ data:
         proxy_set_header X-Refresh-Token $http_x_refresh_token;
         proxy_set_header Cookie "";
         proxy_set_header Origin "";
+        proxy_set_header X-Internal-Token "";
 
         # Centralized CORS for https://nexus.vn (Azure Static Web Apps) -> https://api.nexus.vn
         proxy_hide_header Access-Control-Allow-Origin;
@@ -73,7 +74,7 @@ data:
             return 200 '{"status":"UP","service":"nexus-api-gateway"}';
         }
 
-        location ^~ /api/v1/internal/ {
+        location ~* ^/api/v1/internal(/|$) {
             default_type application/json;
             return 403 '{"success":false,"error":{"code":"FORBIDDEN","message":"Internal endpoint is not accessible via public gateway"}}';
         }
