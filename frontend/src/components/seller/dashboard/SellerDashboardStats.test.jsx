@@ -130,6 +130,8 @@ describe('Seller Dashboard real stats integration', () => {
     expect(screen.getByTestId('kpi-live-auctions')).toHaveTextContent('4')
     expect(screen.getByText(/4 đang diễn ra • 89 lượt trả giá/)).toBeInTheDocument()
     expect(screen.getByTestId('kpi-total-orders')).toHaveTextContent('24')
+    expect(screen.getByText('30 ngày qua')).toBeInTheDocument()
+    expect(screen.queryByText('Toàn thời gian')).not.toBeInTheDocument()
     expect(screen.getByTestId('kpi-pending-orders')).toHaveTextContent('5')
   })
 })

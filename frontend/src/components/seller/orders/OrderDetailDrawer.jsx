@@ -377,7 +377,7 @@ export function OrderDetailDrawer({
                   const pm = getPaymentMethodMeta(methodKey);
                   const isCod = methodKey === 'COD';
                   const totalAmt = order.financials?.escrowTotal || order.financials?.totalAmount || 0;
-                  const netAmt = order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round(totalAmt * 0.95);
+                  const netAmt = order.financials?.sellerNet ?? order.financials?.netSellerPayout ?? order.financials?.subtotal ?? totalAmt;
                   return (
                     <div className="space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
@@ -745,10 +745,6 @@ export function OrderDetailDrawer({
                     <span>Phí vận chuyển GHN:</span>
                     <span className="tabular-nums text-[#1A1A1A]">{formatVND(order.financials?.shippingFee || 0)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-700">
-                    <span>Phí nền tảng Nexus (5%):</span>
-                    <span className="tabular-nums">- {formatVND(order.financials?.platformFee || Math.round((order.financials?.escrowTotal || 0) * 0.05))}</span>
-                  </div>
                   {order.financials?.discount > 0 && (
                     <div className="flex justify-between text-emerald-700">
                       <span>Giảm giá voucher:</span>
@@ -758,7 +754,7 @@ export function OrderDetailDrawer({
                   <div className="border-t border-[#E5E2DA] pt-2 flex justify-between font-bold text-[#1A1A1A] text-sm">
                     <span>Thực nhận người bán:</span>
                     <span className="tabular-nums text-emerald-700">
-                      {formatVND(order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round((order.financials?.escrowTotal || 0) * 0.95))}
+                      {formatVND(order.financials?.sellerNet ?? order.financials?.netSellerPayout ?? order.financials?.subtotal ?? order.financials?.escrowTotal ?? 0)}
                     </span>
                   </div>
                 </div>
