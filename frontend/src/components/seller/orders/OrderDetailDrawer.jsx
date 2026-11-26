@@ -4,7 +4,6 @@ import { Badge, Button, Card, CardContent } from '../../ui';
 import {
   createSellerShipment,
   getSellerShipment,
-  syncSellerShipment,
   getSellerShipmentLabel,
   cancelSellerShipment,
   formatShipmentErrorMessage,
@@ -36,6 +35,9 @@ export function OrderDetailDrawer({
   const [actionSuccess, setActionSuccess] = useState('');
   const [actionError, setActionError] = useState('');
   const [copiedTracking, setCopiedTracking] = useState(false);
+  const [shipmentCancelled, setShipmentCancelled] = useState(false);
+  const [showCancelForm, setShowCancelForm] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -46,6 +48,9 @@ export function OrderDetailDrawer({
         setRemoteShipment(null);
         setActionError('');
         setActionSuccess('');
+        setShipmentCancelled(false);
+        setShowCancelForm(false);
+        setCancelReason('');
       });
       return () => {
         active = false;
@@ -58,6 +63,9 @@ export function OrderDetailDrawer({
       setRemoteShipment(null);
       setActionError('');
       setActionSuccess('');
+      setShipmentCancelled(false);
+      setShowCancelForm(false);
+      setCancelReason('');
       setLoadingShipment(true);
     });
 
@@ -65,10 +73,12 @@ export function OrderDetailDrawer({
       .then((res) => {
         if (!active) return;
         const data = res?.data || res;
-        if (data && (data.trackingNumber || data.shipmentId)) {
+        // Vận đơn đã hủy coi như chưa có vận đơn -> seller có thể tạo lại
+        if (data && (data.trackingNumber || data.shipmentId) && data.status !== 'CANCELLED') {
           setRemoteShipment(data);
         } else {
           setRemoteShipment(null);
+          if (data?.status === 'CANCELLED') setShipmentCancelled(true);
         }
       })
       .catch(() => {
@@ -99,14 +109,16 @@ export function OrderDetailDrawer({
 
   if (!isOpen || !order) return null;
 
-  const trackingNumber =
+  const trackingNumber = shipmentCancelled ? null : (
     remoteShipment?.trackingNumber ||
     (order.fulfillment?.trackingNumber && !order.fulfillment.trackingNumber.startsWith('GHN-8942') && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' ? order.fulfillment.trackingNumber : null) ||
-    (remoteShipment ? remoteShipment.trackingNumber : null);
+    (remoteShipment ? remoteShipment.trackingNumber : null)
+  );
 
   const rawShipmentStatus = remoteShipment?.status || order.status;
   const shipmentStatusVi = GHN_STATUS_LABELS_VI[rawShipmentStatus] || ORDER_STATUS_LABELS_VI[rawShipmentStatus] || rawShipmentStatus;
-  const isCancellable = rawShipmentStatus === 'CREATED' || rawShipmentStatus === 'PICKING' || rawShipmentStatus === 'ready_to_pick';
+  // GHN chỉ cho hủy khi chưa lấy hàng (khớp với backend: CREATED / PICKING)
+  const isCancellable = rawShipmentStatus === 'CREATED' || rawShipmentStatus === 'PICKING';
 
   const handleCreateShipment = async () => {
     setActionLoading(true);
@@ -122,29 +134,12 @@ export function OrderDetailDrawer({
         onStatusChanged?.();
       }
       setRemoteShipment(data);
+      setShipmentCancelled(false);
       setActionSuccess(`Đã tạo vận đơn GHN thành công! Mã: ${data?.trackingNumber || 'Đang cập nhật'}`);
     } catch (err) {
       setActionError(
         formatShipmentErrorMessage(err, 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.')
       );
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleSyncShipment = async () => {
-    setActionLoading(true);
-    setActionError('');
-    setActionSuccess('');
-    try {
-      const res = await syncSellerShipment(order.id);
-      const data = res?.data || res;
-      setRemoteShipment(data);
-      const ghnLabel = GHN_STATUS_LABELS_VI[data?.status] || data?.status || 'Mới nhất';
-      setActionSuccess(`Đồng bộ GHN thành công! Trạng thái: ${ghnLabel}`);
-      onStatusChanged?.();
-    } catch (err) {
-      setActionError(formatShipmentErrorMessage(err, 'Không thể đồng bộ từ GHN.'));
     } finally {
       setActionLoading(false);
     }
@@ -169,15 +164,22 @@ export function OrderDetailDrawer({
   };
 
   const handleCancelShipment = async () => {
-    if (!window.confirm('Bạn có chắc muốn hủy vận đơn GHN cho đơn hàng này?')) return;
+    const reason = cancelReason.trim();
+    if (!reason) {
+      setActionError('Vui lòng nhập lý do hủy vận đơn.');
+      return;
+    }
     setActionLoading(true);
     setActionError('');
     setActionSuccess('');
     try {
-      const res = await cancelSellerShipment(order.id);
-      const data = res?.data || res;
-      setRemoteShipment(data);
-      setActionSuccess('Vận đơn GHN đã được hủy.');
+      await cancelSellerShipment(order.id, reason);
+      // Đơn hàng quay về "Đã xác nhận – chờ tạo vận đơn"; seller có thể tạo lại vận đơn mới
+      setRemoteShipment(null);
+      setShipmentCancelled(true);
+      setShowCancelForm(false);
+      setCancelReason('');
+      setActionSuccess('Đã hủy vận đơn GHN. Bạn có thể tạo lại vận đơn mới cho đơn hàng này.');
       onStatusChanged?.();
     } catch (err) {
       setActionError(formatShipmentErrorMessage(err, 'Không thể hủy vận đơn GHN.'));
@@ -586,24 +588,15 @@ export function OrderDetailDrawer({
                       <span>In phiếu gửi A5 (GHN)</span>
                     </Button>
 
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={handleSyncShipment}
-                      disabled={actionLoading}
-                      className="h-8 gap-1.5 px-3 bg-white hover:bg-[#FAF9F5] text-[#333333] border-[#DDD8CE] rounded-lg text-xs font-medium"
-                    >
-                      <Icon name="sync" aria-hidden="true" className={`size-4 text-[#52525B] ${actionLoading ? 'animate-spin' : ''}`} />
-                      <span>Đồng bộ GHN</span>
-                    </Button>
-
-                    {isCancellable && (
+                    {isCancellable && !showCancelForm && (
                       <Button
                         type="button"
                         variant="destructive"
                         size="xs"
-                        onClick={handleCancelShipment}
+                        onClick={() => {
+                          setShowCancelForm(true);
+                          setActionError('');
+                        }}
                         disabled={actionLoading}
                         className="h-8 gap-1 px-2.5 rounded-lg text-xs font-medium"
                       >
@@ -612,6 +605,51 @@ export function OrderDetailDrawer({
                       </Button>
                     )}
                   </div>
+
+                  {isCancellable && showCancelForm && (
+                    <div className="space-y-2 p-3 rounded-lg border border-red-200 bg-red-50/60">
+                      <label htmlFor="cancel-shipment-reason" className="text-[11px] font-semibold text-[#52525B] block">
+                        Lý do hủy vận đơn <span className="text-red-600">*</span>
+                      </label>
+                      <textarea
+                        id="cancel-shipment-reason"
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="VD: Nhập sai địa chỉ nhận hàng, cần đổi kích thước/cân nặng kiện hàng..."
+                        className="w-full rounded-md border border-[#DDD8CE] bg-white p-2 text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/40"
+                      />
+                      <p className="text-[10px] text-[#52525B]">
+                        Đơn hàng sẽ quay về &quot;Đã xác nhận – chờ tạo vận đơn&quot;, mã vận đơn cũ bị vô hiệu và bạn có thể tạo lại vận đơn mới.
+                      </p>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="xs"
+                          onClick={handleCancelShipment}
+                          disabled={actionLoading || !cancelReason.trim()}
+                          className="h-8 px-3 rounded-lg text-xs font-medium"
+                        >
+                          Xác nhận hủy vận đơn
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            setShowCancelForm(false);
+                            setCancelReason('');
+                          }}
+                          disabled={actionLoading}
+                          className="h-8 px-3 rounded-lg text-xs font-medium bg-white"
+                        >
+                          Không hủy
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Scanned Tracking Events (if any) */}
                   {Array.isArray(remoteShipment?.events) && remoteShipment.events.length > 0 && (
@@ -729,22 +767,7 @@ export function OrderDetailDrawer({
           </div>
 
           {/* Drawer Actions Footer */}
-          <div className="bg-white px-5 py-3 border-t border-[#E5E2DA] flex items-center justify-between gap-2">
-            {trackingNumber ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={handlePrintA5}
-                className="h-8 gap-1.5 px-3 text-xs font-medium text-[#333333] bg-[#FAF9F5] hover:bg-white border-[#DDD8CE] rounded-lg"
-              >
-                <Icon name="print" aria-hidden="true" className="size-4 text-[#52525B]" />
-                <span>In tem A5</span>
-              </Button>
-            ) : (
-              <div></div>
-            )}
-
+          <div className="bg-white px-5 py-3 border-t border-[#E5E2DA] flex items-center justify-end gap-2">
             <div className="flex items-center gap-2">
               {(() => {
                 const isCod =

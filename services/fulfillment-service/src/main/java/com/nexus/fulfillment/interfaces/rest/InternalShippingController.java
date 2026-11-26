@@ -86,9 +86,11 @@ public class InternalShippingController {
 
     @PostMapping("/shipments/by-order/{orderId}/cancel")
     public ShipmentView cancel(@RequestHeader(value = "X-Internal-Token", required = false) String token,
-                               @PathVariable UUID orderId) {
+                               @PathVariable UUID orderId,
+                               @RequestBody(required = false) java.util.Map<String, String> body) {
         auth(token);
-        return shipmentService.cancel(orderId);
+        String reason = body == null ? null : body.get("reason");
+        return shipmentService.cancel(orderId, reason);
     }
 
     private void auth(String token) {
