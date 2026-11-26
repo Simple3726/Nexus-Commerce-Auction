@@ -81,7 +81,15 @@ public class SearchServiceImpl implements SearchService {
         if (query == null || query.isBlank()) {
             return new AutocompleteResponse(List.of(), List.of());
         }
-        String cleanQuery = query.trim();
+        String cleanQuery = java.text.Normalizer.normalize(query, java.text.Normalizer.Form.NFC)
+                .trim()
+                .replaceAll("\\s+", " ");
+        if (cleanQuery.isEmpty()) {
+            return new AutocompleteResponse(List.of(), List.of());
+        }
+        if (cleanQuery.length() > 200) {
+            cleanQuery = cleanQuery.substring(0, 200).trim();
+        }
         List<String> keywords = productRepository.findSuggestedKeywords(cleanQuery, 5);
         List<ProductJpaEntity> products = productRepository.findAutocompleteProducts(cleanQuery, 4);
 

@@ -203,4 +203,26 @@ class SearchServiceImplTest {
         verify(productRepository).searchPublicProducts(queryCaptor.capture(), anyInt(), any(Pageable.class));
         assertThat(queryCaptor.getValue().q()).isEqualTo("vin tage");
     }
+
+    @Test
+    void autocomplete_normalizesUnicodeNfdWhitespaceAndCapsLength() {
+        String nfdQuery = java.text.Normalizer.normalize("  Đồng   hồ  ", java.text.Normalizer.Form.NFD);
+        when(productRepository.findSuggestedKeywords("Đồng hồ", 5)).thenReturn(List.of("Đồng hồ Casio G-Shock"));
+        when(productRepository.findAutocompleteProducts("Đồng hồ", 4)).thenReturn(List.of());
+
+        var res = searchService.autocomplete(nfdQuery);
+
+        assertThat(res.keywords()).containsExactly("Đồng hồ Casio G-Shock");
+        assertThat(res.products()).isEmpty();
+    }
+
+    @Test
+    void autocomplete_returnsEmptyOnBlankInputWithoutQueryingRepository() {
+        var res = searchService.autocomplete("   \t  ");
+
+        assertThat(res.keywords()).isEmpty();
+        assertThat(res.products()).isEmpty();
+        verify(productRepository, never()).findSuggestedKeywords(any(), anyInt());
+        verify(productRepository, never()).findAutocompleteProducts(any(), anyInt());
+    }
 }
