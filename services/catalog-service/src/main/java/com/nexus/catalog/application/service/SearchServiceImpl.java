@@ -88,7 +88,10 @@ public class SearchServiceImpl implements SearchService {
             return new AutocompleteResponse(List.of(), List.of());
         }
         if (cleanQuery.length() > 200) {
-            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "q must not exceed 200 characters");
+            cleanQuery = cleanQuery.substring(0, 200).trim();
+            if (cleanQuery.isEmpty()) {
+                return new AutocompleteResponse(List.of(), List.of());
+            }
         }
         List<String> keywords = productRepository.findSuggestedKeywords(cleanQuery, 5);
         List<ProductJpaEntity> products = productRepository.findAutocompleteProducts(cleanQuery, 4);

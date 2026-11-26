@@ -302,6 +302,84 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
                 .extracting(ProductCardResponse::id)
                 .containsExactly(seikoWatchId);
         assertThat(sellerAWithCategoryAndMinPrice.data().pagination().total()).isEqualTo(1L);
+
+        // sellerId + q isolation
+        ProductListEnvelope sellerBWithQ = searchService.searchProducts(new SearchProductQuery(
+                "dong ho", null, null, null, null, null, null, sellerBId, "relevance", 1, 20
+        ));
+        assertThat(sellerBWithQ.data().items())
+                .extracting(ProductCardResponse::id)
+                .containsExactly(sellerBWatchId);
+        assertThat(sellerBWithQ.data().pagination().total()).isEqualTo(1L);
+    }
+
+    @Test
+    void nativeSqlParameterBindingsHandleAllQueryVariantsSortsFuzzyAndAutocomplete() {
+        UUID macbookId = insertProduct(
+                "MacBook Pro 16 M3",
+                "Laptop Apple MacBook Pro chinh hang",
+                new BigDecimal("45000000"),
+                "NEW",
+                "ACTIVE",
+                false,
+                null,
+                storeElectronicsCatId,
+                Instant.now().minusSeconds(15)
+        );
+        insertVariant(macbookId, "MBP-16-M3", new BigDecimal("45000000"), 2);
+
+        // Single-character q with limit=1 (forces BOTH dataSql and countSql without unused :q binding error)
+        for (String sort : List.of("newest", "relevance", "price_asc", "price_desc")) {
+            ProductListEnvelope singleChar = searchService.searchProducts(new SearchProductQuery(
+                    "d", null, null, null, null, null, null, null, sort, 1, 1
+            ));
+            assertThat(singleChar.data().pagination().total()).isGreaterThanOrEqualTo(2L);
+        }
+
+        // Punctuation-only q on newest, relevance, and autocomplete (no SQL or binding exception)
+        assertThat(searchService.searchProducts(new SearchProductQuery(
+                "!!!", null, null, null, null, null, null, null, "newest", 1, 20
+        )).data().items()).isEmpty();
+        assertThat(searchService.searchProducts(new SearchProductQuery(
+                "!!!", null, null, null, null, null, null, null, "relevance", 1, 20
+        )).data().items()).isEmpty();
+        assertThat(searchService.autocomplete("!!!").keywords()).isEmpty();
+
+        // Unicode NFD equivalence with NFC
+        String nfdWatch = java.text.Normalizer.normalize("Đồng hồ", java.text.Normalizer.Form.NFD);
+        ProductListEnvelope nfdResults = searchService.searchProducts(new SearchProductQuery(
+                nfdWatch, null, null, null, null, null, null, null, "relevance", 1, 20
+        ));
+        assertThat(nfdResults.data().items())
+                .extracting(ProductCardResponse::id)
+                .containsExactlyInAnyOrder(seikoWatchId, casioWatchId);
+
+        // Controlled fuzzy typo tolerance ("dong hoo" and "macbok")
+        ProductListEnvelope fuzzyWatch = searchService.searchProducts(new SearchProductQuery(
+                "dong hoo", null, null, null, null, null, null, null, "relevance", 1, 20
+        ));
+        assertThat(fuzzyWatch.data().items())
+                .extracting(ProductCardResponse::id)
+                .contains(seikoWatchId, casioWatchId);
+
+        ProductListEnvelope fuzzyMacbook = searchService.searchProducts(new SearchProductQuery(
+                "macbok", null, null, null, null, null, null, null, "relevance", 1, 20
+        ));
+        assertThat(fuzzyMacbook.data().items())
+                .extracting(ProductCardResponse::id)
+                .contains(macbookId);
+
+        // Brand containing wildcard characters (literal matching, no wildcard leak)
+        ProductListEnvelope brandWildcard = searchService.searchProducts(new SearchProductQuery(
+                null, null, null, null, null, null, "100%_Real", null, "newest", 1, 20
+        ));
+        assertThat(brandWildcard.data().items()).isEmpty();
+
+        // Autocomplete query over 200 characters (truncated cleanly without throwing INVALID_REQUEST)
+        String over200 = "z".repeat(250);
+        AutocompleteResponse longAuto = searchService.autocomplete(over200);
+        assertThat(longAuto.keywords()).isEmpty();
+        assertThat(longAuto.products()).isEmpty();
     }
 
     private void insertGlobalCategory(UUID id, UUID parentId, String name, int level) {

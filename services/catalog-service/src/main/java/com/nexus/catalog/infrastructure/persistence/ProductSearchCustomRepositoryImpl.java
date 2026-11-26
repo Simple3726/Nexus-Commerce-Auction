@@ -146,7 +146,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             return COMBINING_DIACRITICS.matcher(nfd).replaceAll("");
         }
 
-        static String escapeLike(String input) {
+        private static String escapeLike(String input) {
             return input.replace("\\", "\\\\")
                     .replace("%", "\\%")
                     .replace("_", "\\_");

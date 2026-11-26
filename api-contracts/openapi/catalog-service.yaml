@@ -127,18 +127,30 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: productType
-          in: query
-          schema:
-            type: string
         - name: minPrice
           in: query
           schema:
             type: number
+            minimum: 0
         - name: maxPrice
           in: query
           schema:
             type: number
+            minimum: 0
+        - name: condition
+          in: query
+          schema:
+            type: string
+            enum: [NEW, LIKE_NEW, USED]
+        - name: isAuction
+          in: query
+          schema:
+            type: boolean
+        - name: brand
+          in: query
+          schema:
+            type: string
+            maxLength: 100
         - name: page
           in: query
           schema:

@@ -205,6 +205,28 @@ class SearchServiceImplTest {
     }
 
     @Test
+    void autocomplete_normalizesUnicodeNfdWhitespaceAndCapsLength() {
+        String nfdQuery = java.text.Normalizer.normalize("  Đồng   hồ  ", java.text.Normalizer.Form.NFD);
+        when(productRepository.findSuggestedKeywords("Đồng hồ", 5)).thenReturn(List.of("Đồng hồ Casio G-Shock"));
+        when(productRepository.findAutocompleteProducts("Đồng hồ", 4)).thenReturn(List.of());
+
+        var res = searchService.autocomplete(nfdQuery);
+
+        assertThat(res.keywords()).containsExactly("Đồng hồ Casio G-Shock");
+        assertThat(res.products()).isEmpty();
+    }
+
+    @Test
+    void autocomplete_returnsEmptyOnBlankInputWithoutQueryingRepository() {
+        var res = searchService.autocomplete("   \t  ");
+
+        assertThat(res.keywords()).isEmpty();
+        assertThat(res.products()).isEmpty();
+        verify(productRepository, never()).findSuggestedKeywords(any(), anyInt());
+        verify(productRepository, never()).findAutocompleteProducts(any(), anyInt());
+    }
+
+    @Test
     void searchProducts_forwardsSellerIdFilterToRepository() {
         UUID sellerId = UUID.randomUUID();
         SearchProductQuery query = new SearchProductQuery(
@@ -218,5 +240,26 @@ class SearchServiceImplTest {
         ArgumentCaptor<SearchProductQuery> queryCaptor = ArgumentCaptor.forClass(SearchProductQuery.class);
         verify(productRepository).searchPublicProducts(queryCaptor.capture(), anyInt(), any(Pageable.class));
         assertThat(queryCaptor.getValue().sellerId()).isEqualTo(sellerId);
+    }
+
+    @Test
+    void autocomplete_truncatesQueriesOver200CharsWhileSearchProductsRejectsThem() {
+        String longQuery = "a".repeat(250);
+        String expected200 = "a".repeat(200);
+        when(productRepository.findSuggestedKeywords(expected200, 5)).thenReturn(List.of());
+        when(productRepository.findAutocompleteProducts(expected200, 4)).thenReturn(List.of());
+
+        var res = searchService.autocomplete(longQuery);
+        assertThat(res.keywords()).isEmpty();
+        verify(productRepository).findSuggestedKeywords(expected200, 5);
+        verify(productRepository).findAutocompleteProducts(expected200, 4);
+
+        SearchProductQuery searchQuery = new SearchProductQuery(
+                longQuery, null, null, null, null, null, null, null, "newest", 1, 20
+        );
+        assertThatThrownBy(() -> searchService.searchProducts(searchQuery))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
     }
 }
