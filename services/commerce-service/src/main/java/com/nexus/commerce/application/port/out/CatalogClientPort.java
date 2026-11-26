@@ -1,5 +1,8 @@
 package com.nexus.commerce.application.port.out;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,5 +16,19 @@ public interface CatalogClientPort {
 
     default Optional<CatalogCategorySnapshot> getProductCategory(UUID productId) {
         return Optional.empty();
+    }
+
+    default Map<UUID, CatalogCategorySnapshot> getProductCategories(Collection<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, CatalogCategorySnapshot> resolved = new LinkedHashMap<>();
+        for (UUID productId : productIds) {
+            if (productId == null || resolved.containsKey(productId)) {
+                continue;
+            }
+            getProductCategory(productId).ifPresent(snapshot -> resolved.put(productId, snapshot));
+        }
+        return resolved;
     }
 }

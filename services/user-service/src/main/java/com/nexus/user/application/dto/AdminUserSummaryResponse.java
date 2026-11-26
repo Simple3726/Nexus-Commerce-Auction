@@ -20,5 +20,23 @@ public record AdminUserSummaryResponse(
         String identificationNumber,
         String gender,
         String address,
-        LocalDate dob
-) {}
+        LocalDate dob,
+        Integer auctionsWon,
+        Integer totalTx
+) {
+    public AdminUserSummaryResponse(
+            UUID id,
+            String fullName,
+            String email,
+            String phone,
+            String role,
+            String status,
+            Integer trustScore,
+            String identificationNumber,
+            String gender,
+            String address,
+            LocalDate dob
+    ) {
+        this(id, fullName, email, phone, role, status, trustScore, identificationNumber, gender, address, dob, null, null);
+    }
+}

@@ -29,7 +29,9 @@ public record AdminUserDetailResponse(
         Instant createdAt,
         Instant updatedAt,
         List<UserComplianceLogDto> complianceLogs,
-        List<UserActivityLogDto> activityTrail
+        List<UserActivityLogDto> activityTrail,
+        Integer totalAuctionsJoined,
+        Boolean auctionStatsAvailable
 ) {
     public AdminUserDetailResponse(
             UUID id,
@@ -65,7 +67,51 @@ public record AdminUserDetailResponse(
                 createdAt,
                 updatedAt,
                 Collections.emptyList(),
-                Collections.emptyList()
+                Collections.emptyList(),
+                null,
+                null
+        );
+    }
+
+    public AdminUserDetailResponse(
+            UUID id,
+            String fullName,
+            String email,
+            String phone,
+            String role,
+            String status,
+            Integer trustScore,
+            Integer auctionsWon,
+            Integer totalTx,
+            String identificationNumber,
+            String gender,
+            String address,
+            LocalDate dob,
+            Instant createdAt,
+            Instant updatedAt,
+            List<UserComplianceLogDto> complianceLogs,
+            List<UserActivityLogDto> activityTrail
+    ) {
+        this(
+                id,
+                fullName,
+                email,
+                phone,
+                role,
+                status,
+                trustScore,
+                auctionsWon,
+                totalTx,
+                identificationNumber,
+                gender,
+                address,
+                dob,
+                createdAt,
+                updatedAt,
+                complianceLogs,
+                activityTrail,
+                null,
+                null
         );
     }
 }

@@ -132,5 +132,24 @@ describe('AdminDashboard and Commerce analytics integration', () => {
       expect(screen.getByText('Sắp đóng phiên')).toBeInTheDocument()
     })
   })
+
+  it('AdminDashboard uses DB-wide escrowLockedCount from analytics instead of page-1 list length', async () => {
+    vi.spyOn(ordersApi, 'fetchAdminOrderAnalytics').mockResolvedValueOnce({
+      ...sampleAnalytics,
+      escrowLocked: 45000000,
+      escrowLockedCount: 17,
+    })
+    vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValueOnce([
+      { id: 'ord-a', status: 'PAID', amount: 1000000 },
+      { id: 'ord-b', status: 'DELIVERED', amount: 5000000 },
+    ])
+
+    render(<AdminDashboard />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/17 giao dịch đang ký quỹ/)).toBeInTheDocument()
+      expect(screen.getByText(/45\.000\.000 đ/)).toBeInTheDocument()
+    })
+  })
 })
 

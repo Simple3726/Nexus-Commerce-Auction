@@ -51,4 +51,24 @@ describe('AdminUserDetailPage UI, WCAG, and pagination', () => {
     expect(screen.queryByText('Sự kiện kiểm toán 1')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Trang 2' })).toHaveAttribute('aria-current', 'page')
   })
+
+  it('distinguishes unavailable auction stats from legitimate zero wins', async () => {
+    vi.spyOn(userApi, 'getAdminUserDetail').mockResolvedValueOnce({
+      id: 'usr-outage',
+      full_name: 'Test Buyer',
+      email: 'buyer@example.test',
+      role: 'BUYER',
+      status: 'ACTIVE',
+      auctions_won: 0,
+      total_auctions_joined: 0,
+      auction_stats_available: false,
+    })
+    vi.spyOn(userApi, 'getAdminUserActivityTrail').mockResolvedValueOnce([])
+    vi.spyOn(userApi, 'getAdminUserComplianceLogs').mockResolvedValueOnce({ items: [] })
+
+    render(<AdminUserDetailPage userId="usr-outage" />)
+
+    expect(await screen.findByText('Tạm gián đoạn')).toBeInTheDocument()
+    expect(screen.getByText('Chưa đồng bộ')).toBeInTheDocument()
+  })
 })

@@ -1420,6 +1420,9 @@ export function normalizeAdminOrderAnalytics(raw = {}) {
     directSalesGmv: toFiniteNumber(data.directSalesGmv ?? 0),
     auctionGmv: toFiniteNumber(data.auctionGmv ?? 0),
     escrowLocked: toFiniteNumber(data.escrowLocked ?? 0),
+    escrowLockedCount: toFiniteNumber(
+      data.escrowLockedCount ?? data.escrow_locked_count ?? data.escrowOrdersCount ?? 0
+    ),
     totalOrders: toFiniteNumber(data.totalOrders ?? 0),
     completedOrders: toFiniteNumber(data.completedOrders ?? 0),
     completionRate: toFiniteNumber(data.completionRate ?? 0),

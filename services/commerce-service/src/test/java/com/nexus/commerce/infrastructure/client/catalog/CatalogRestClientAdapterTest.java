@@ -211,4 +211,76 @@ class CatalogRestClientAdapterTest {
         org.mockito.Mockito.verify(requestHeadersUriSpec, org.mockito.Mockito.times(1))
                 .uri(eq("/api/v1/products/{productId}/variants"), eq(productId));
     }
+
+    @Test
+    @DisplayName("getProductCategory resolves nested category object from public product detail")
+    void getProductCategory_resolvesNestedCategoryObject() {
+        UUID productId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        RestClient.RequestHeadersUriSpec requestHeadersUriSpec = mock(RestClient.RequestHeadersUriSpec.class);
+        RestClient.RequestHeadersSpec productHeadersSpec = mock(RestClient.RequestHeadersSpec.class);
+        RestClient.ResponseSpec productResponseSpec = mock(RestClient.ResponseSpec.class);
+
+        when(restClient.get()).thenReturn(requestHeadersUriSpec);
+        when(requestHeadersUriSpec.uri(eq("/api/v1/products/{productId}"), eq(productId))).thenReturn(productHeadersSpec);
+        when(productHeadersSpec.retrieve()).thenReturn(productResponseSpec);
+
+        CatalogProductDto dto = new CatalogProductDto(
+                productId,
+                sellerId,
+                "ACTIVE",
+                "Vintage Audio DAC",
+                new BigDecimal("1200000"),
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new CatalogProductDto.CatalogCategoryBriefDto(categoryId, "Thiết bị âm thanh")
+        );
+        when(productResponseSpec.body(any(ParameterizedTypeReference.class)))
+                .thenReturn(ApiResponse.ok(dto, "trace-cat-1"));
+
+        var result = catalogRestClientAdapter.getProductCategory(productId);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().categoryId()).isEqualTo(categoryId);
+        assertThat(result.get().categoryName()).isEqualTo("Thiết bị âm thanh");
+    }
+
+    @Test
+    @DisplayName("getProductCategories fetches internal batch endpoint with X-Internal-Token")
+    void getProductCategories_batchInternalEndpoint() {
+        UUID productId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+
+        RestClient.RequestHeadersUriSpec requestHeadersUriSpec = mock(RestClient.RequestHeadersUriSpec.class);
+        RestClient.RequestHeadersSpec batchHeadersSpec = mock(RestClient.RequestHeadersSpec.class);
+        RestClient.ResponseSpec batchResponseSpec = mock(RestClient.ResponseSpec.class);
+
+        when(restClient.get()).thenReturn(requestHeadersUriSpec);
+        when(requestHeadersUriSpec.uri(
+                eq("/api/v1/internal/catalog/products/categories?productIds={ids}"),
+                eq(productId.toString())))
+                .thenReturn(batchHeadersSpec);
+        when(batchHeadersSpec.header(eq("X-Internal-Token"), any())).thenReturn(batchHeadersSpec);
+        when(batchHeadersSpec.retrieve()).thenReturn(batchResponseSpec);
+
+        var item = new CatalogRestClientAdapter.InternalProductCategoryItemDto(productId, categoryId, "Đồng hồ");
+        when(batchResponseSpec.body(any(ParameterizedTypeReference.class)))
+                .thenReturn(ApiResponse.ok(List.of(item), "trace-batch-cat"));
+
+        var result = catalogRestClientAdapter.getProductCategories(List.of(productId));
+
+        assertThat(result).containsKey(productId);
+        assertThat(result.get(productId).categoryId()).isEqualTo(categoryId);
+        assertThat(result.get(productId).categoryName()).isEqualTo("Đồng hồ");
+    }
 }

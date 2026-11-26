@@ -544,4 +544,53 @@ class InternalUserControllerTest {
                 .andExpect(jsonPath("$.data[3].sellerName").value("Audio Pro"))
                 .andExpect(jsonPath("$.data[4].sellerName").value("Nguyễn Văn Năm"));
     }
+
+    @Test
+    @DisplayName("POST /api/v1/internal/events handles auction.settled.v1 idempotently")
+    void consumeInternalEvent_auctionSettled_reconcilesAuctionWins() throws Exception {
+        UUID winnerId = UUID.randomUUID();
+        UserJpaEntity buyer = UserJpaEntity.builder()
+                .id(winnerId)
+                .fullName("Test Buyer")
+                .email("buyer@example.test")
+                .role("BUYER")
+                .status("ACTIVE")
+                .auctionsWon(0)
+                .totalTx(0)
+                .reputationScore(100)
+                .build();
+
+        com.nexus.user.application.port.AuctionStatsClientPort statsClient =
+                org.mockito.Mockito.mock(com.nexus.user.application.port.AuctionStatsClientPort.class);
+        InternalUserController ctrlWithStats = new InternalUserController(
+                walletService, reputationService, environment, userJpaRepository);
+        ctrlWithStats.setAuctionStatsClient(statsClient);
+        ReflectionTestUtils.setField(ctrlWithStats, "internalToken", "nexus-internal-secret-token");
+        MockMvc customMvc = MockMvcBuilders.standaloneSetup(ctrlWithStats)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        when(userJpaRepository.findByIdAndDeletedAtIsNull(winnerId)).thenReturn(java.util.Optional.of(buyer));
+        when(statsClient.getUserAuctionStats(winnerId)).thenReturn(java.util.Optional.of(
+                new com.nexus.user.application.port.AuctionStatsClientPort.UserAuctionStatsSnapshot(winnerId, 2, 4, true)
+        ));
+
+        Map<String, Object> envelope = Map.of(
+                "eventType", "auction.settled.v1",
+                "payload", Map.of(
+                        "winnerId", winnerId.toString(),
+                        "auctionId", "auc-1001"
+                )
+        );
+
+        customMvc.perform(post("/api/v1/internal/events")
+                        .header("X-Internal-Token", "nexus-internal-secret-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(envelope)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.handled").value(true))
+                .andExpect(jsonPath("$.data.applied").value(true));
+
+        verify(userJpaRepository).save(org.mockito.ArgumentMatchers.argThat(u -> u.getAuctionsWon() == 2));
+    }
 }
