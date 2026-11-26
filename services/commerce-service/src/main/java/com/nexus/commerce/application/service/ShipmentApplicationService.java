@@ -180,16 +180,51 @@ public class ShipmentApplicationService {
         return fulfillmentClientPort.getShipmentLabel(order.getOrderId(), size);
     }
 
+    /**
+     * Seller cancels the carrier waybill (only possible before pickup, enforced by fulfillment/GHN).
+     * Like major marketplaces, the order itself is NOT cancelled: it goes back to CONFIRMED
+     * ("confirmed - waiting for a waybill"), the waybill code is cleared and the seller can arrange shipment again.
+     */
     @Transactional
-    public Map<String, Object> syncSellerShipment(UUID sellerId, String orderId) {
+    public Map<String, Object> cancelShipment(UUID sellerId, String orderId, String reason) {
+        String cleanReason = reason == null ? "" : reason.trim();
+        if (cleanReason.isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Cancel reason is required");
+        }
+        if (cleanReason.length() > 500) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Cancel reason must be at most 500 characters");
+        }
         Order order = requireOwnedBySeller(sellerId, orderId);
-        return fulfillmentClientPort.syncShipment(order.getOrderId());
-    }
+        String oldTracking = order.getTrackingNumber();
+        Map<String, Object> result = fulfillmentClientPort.cancelShipment(order.getOrderId(), cleanReason);
 
-    @Transactional
-    public Map<String, Object> cancelShipment(UUID sellerId, String orderId) {
-        Order order = requireOwnedBySeller(sellerId, orderId);
-        return fulfillmentClientPort.cancelShipment(order.getOrderId());
+        Order fresh = orderRepository.findById(order.getOrderId()).orElse(order);
+        OrderStatus old = fresh.getStatus();
+        String note = "Seller cancelled GHN waybill" + (oldTracking == null ? "" : " " + oldTracking) + ": " + cleanReason;
+        fresh.setTrackingNumber(null);
+        fresh.setCarrierCode(null);
+        boolean revertStatus = !fresh.isStatusLockedByAdmin() && old == OrderStatus.PROCESSING;
+        if (revertStatus) {
+            fresh.setStatus(OrderStatus.CONFIRMED);
+        }
+        fresh.setUpdatedAt(Instant.now());
+        Order saved = orderRepository.save(fresh);
+        if (revertStatus) {
+            orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                    .historyId(UUID.randomUUID())
+                    .orderId(saved.getOrderId())
+                    .oldStatus(old.name())
+                    .newStatus(OrderStatus.CONFIRMED.name())
+                    .changedBy(sellerId)
+                    .actorRole("SELLER")
+                    .changedAt(Instant.now())
+                    .note(note)
+                    .build());
+        }
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(saved, old, saved.getStatus(), "SELLER", note);
+        }
+        return result;
     }
 
     // ------------------------------------------------------------ buyer tracking

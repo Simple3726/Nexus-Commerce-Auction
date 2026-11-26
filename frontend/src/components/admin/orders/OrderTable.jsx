@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { getPaymentMethodMeta } from '../../../api/orders'
-
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
+import { Button, Card, PaginationBar } from '../../ui'
 
 function formatVND(amount) {
   if (!amount && amount !== 0) return '0 đ';
@@ -57,9 +56,6 @@ export default function OrderTable({
     const startIndex = (safeCurrentPage - 1) * pageSize
     return orders.slice(startIndex, startIndex + pageSize)
   }, [orders, safeCurrentPage, pageSize])
-
-  const startRow = orders.length === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1
-  const endRow = Math.min(safeCurrentPage * pageSize, orders.length)
 
   const isAllSelected =
     orders.length > 0 && selectedOrderIds.length === orders.length
@@ -136,35 +132,35 @@ export default function OrderTable({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[#efeeea] shadow-xs overflow-hidden">
+    <Card className="bg-white rounded-2xl border-[#efeeea] shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#efeeea] bg-[#faf9f5] text-[11px] font-semibold uppercase tracking-wider text-[#574239]">
-              <th className="py-3.5 pl-3.5 pr-2 w-9">
+              <th scope="col" className="py-3.5 pl-3.5 pr-2 w-9">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all orders"
+                  aria-label="Chọn tất cả đơn hàng"
                   className="w-4 h-4 rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Mã đơn &amp; Hình thức</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Sản phẩm</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Người mua / Người bán</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Tổng thanh toán</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Vận chuyển GHN</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Trạng thái</th>
-              <th className="py-3.5 pr-3.5 pl-2.5 text-right whitespace-nowrap">Thao tác</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Mã đơn &amp; Hình thức</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Sản phẩm</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Người mua / Người bán</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Tổng thanh toán</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Vận chuyển GHN</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Trạng thái</th>
+              <th scope="col" className="py-3.5 pr-3.5 pl-2.5 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#efeeea] text-xs text-[#1b1c1a]">
             {isLoading && orders.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-[#574239]">
+                <td colSpan={8} className="py-12 text-center text-[#574239]" aria-live="polite">
                   <div className="flex flex-col items-center justify-center gap-2.5">
-                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]" aria-hidden="true">
                       <span className="material-symbols-outlined text-[22px] animate-spin">
                         sync
                       </span>
@@ -182,7 +178,7 @@ export default function OrderTable({
               <tr>
                 <td colSpan={8} className="py-12 text-center text-[#574239]">
                   <div className="flex flex-col items-center justify-center gap-2">
-                    <span className="material-symbols-outlined text-[36px] text-[#dec0b4]">
+                    <span className="material-symbols-outlined text-[36px] text-[#dec0b4]" aria-hidden="true">
                       receipt_long
                     </span>
                     <p className="font-medium text-sm text-[#1b1c1a]">Không tìm thấy đơn hàng phù hợp</p>
@@ -208,7 +204,7 @@ export default function OrderTable({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => onToggleSelectOrder(order.id)}
-                        aria-label={`Select order ${order.orderNumber}`}
+                        aria-label={`Chọn đơn hàng ${order.orderNumber}`}
                         className="w-4 h-4 rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                       />
                     </td>
@@ -338,14 +334,17 @@ export default function OrderTable({
                             {order.fulfillment?.trackingNumber || order.trackingNumber || 'Chưa tạo vận đơn'}
                           </span>
                           {order.fulfillment?.trackingNumber && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' && (
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon-xs"
                               onClick={() => onCopyTracking(order.fulfillment.trackingNumber)}
-                              className="p-0.5 text-[#574239] hover:text-[#1b1c1a] rounded transition-colors cursor-pointer"
+                              className="p-0.5 text-[#574239] hover:text-[#1b1c1a] rounded"
+                              aria-label={`Sao chép mã vận đơn ${order.fulfillment.trackingNumber}`}
                               title="Sao chép mã"
                             >
-                              <span className="material-symbols-outlined text-[14px]">content_copy</span>
-                            </button>
+                              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -366,14 +365,17 @@ export default function OrderTable({
                     {/* Actions */}
                     <td className="py-4 pr-3.5 pl-2.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
+                        <Button
                           type="button"
+                          variant="brand"
+                          size="xs"
                           onClick={() => onInspectOrder(order)}
-                          className="px-2.5 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
+                          className="px-2.5 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg shadow-2xs whitespace-nowrap"
+                          aria-label={`Xem chi tiết và xử lý đơn hàng ${order.orderNumber}`}
                           title="Xem chi tiết & Xử lý đơn hàng"
                         >
                           Xử lý
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -385,52 +387,22 @@ export default function OrderTable({
       </div>
 
       {!isLoading && orders.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#e5e2de] bg-[#faf9f5]/60 text-xs text-[#574239]">
-          <div className="flex items-center gap-3">
-            <span>
-              Hiển thị <strong className="text-[#1b1c1a]">{startRow}–{endRow}</strong> trong{' '}
-              <strong className="text-[#1b1c1a]">{orders.length}</strong> đơn hàng
-            </span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value))
-                setCurrentPage(1)
-              }}
-              aria-label="Số đơn hàng mỗi trang"
-              className="px-2 py-1 bg-white border border-[#e5e2de] rounded-md text-xs font-medium text-[#1b1c1a] focus:outline-none focus:border-[#E46E2E]"
-            >
-              {PAGE_SIZE_OPTIONS.map((size) => (
-                <option key={size} value={size}>
-                  {size} / trang
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={safeCurrentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
-              className="px-2.5 py-1 rounded-md border border-[#e5e2de] bg-white text-[#1b1c1a] font-medium hover:bg-[#faf9f5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              Trước
-            </button>
-            <span className="px-2.5 py-1 font-semibold text-[#1b1c1a]">
-              Trang {safeCurrentPage} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={safeCurrentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, Math.min(p, totalPages) + 1))}
-              className="px-2.5 py-1 rounded-md border border-[#e5e2de] bg-white text-[#1b1c1a] font-medium hover:bg-[#faf9f5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              Sau
-            </button>
-          </div>
-        </div>
+        <PaginationBar
+          currentPage={safeCurrentPage}
+          totalPages={totalPages}
+          totalItems={orders.length}
+          pageSize={pageSize}
+          pageSizeOptions={[10, 20, 50, 100]}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize)
+            setCurrentPage(1)
+          }}
+          itemLabel="đơn hàng"
+          ariaLabel="Phân trang danh sách đơn hàng"
+          className="px-4 py-3 border-t border-[#e5e2de] bg-[#faf9f5]/60 rounded-none border-x-0 border-b-0"
+        />
       )}
-    </div>
+    </Card>
   )
 }

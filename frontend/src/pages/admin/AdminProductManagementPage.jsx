@@ -770,13 +770,8 @@ export default function AdminProductManagementPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng"
                 placeholder="Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng..."
-                className="h-9 pl-9 pr-14 bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#525252]"
+                className="h-9 pl-9 pr-4 bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#525252]"
               />
-              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none" aria-hidden="true">
-                <kbd className="px-1.5 py-0.5 text-[10px] font-semibold font-mono bg-[#efeeea] text-[#434343] rounded border border-[#E5E5E0]">
-                  ⌘K
-                </kbd>
-              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

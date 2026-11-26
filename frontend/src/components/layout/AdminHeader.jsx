@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { getAuthUser } from '../../utils/auth'
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { clearApiCache } from '../../api/client'
@@ -16,46 +16,43 @@ const NAV_GROUPS = [
       {
         title: 'Sản Phẩm & Kho Hàng',
         links: [
-          { label: 'Tất Cả Sản Phẩm', path: '/admin/products', id: 'products' },
-          { label: 'Hàng Chờ Duyệt', path: '/admin/products?status=draft', id: 'products_draft' },
-          { label: 'Sản Phẩm Bán Thường', path: '/admin/products?type=fixed', id: 'products_fixed' },
+          { label: 'Tất Cả Sản Phẩm', path: '/admin/products', id: 'products', icon: 'inventory_2' },
+          { label: 'Hàng Chờ Duyệt', path: '/admin/products?status=draft', id: 'products_draft', icon: 'pending_actions' },
+          { label: 'Sản Phẩm Bán Thường', path: '/admin/products?type=fixed', id: 'products_fixed', icon: 'sell' },
         ],
         subSection: {
           title: 'Ngành Hàng',
           links: [
-            { label: 'Cây Phân Cấp Danh Mục', path: '/admin/categories', id: 'categories' },
+            { label: 'Cây Phân Cấp Danh Mục', path: '/admin/categories', id: 'categories', icon: 'account_tree' },
           ],
         },
       },
       {
         title: 'Đơn Hàng & Vận Chuyển',
         links: [
-          { label: 'Quản Lý Đơn Hàng', path: '/admin/orders', id: 'orders' },
-          { label: 'Đơn Đang Giao Vận', path: '/admin/orders?status=shipping', id: 'orders_shipping' },
-          { label: 'Lịch Sử Giao Dịch', path: '/admin/transactions', id: 'transactions' },
+          { label: 'Quản Lý Đơn Hàng', path: '/admin/orders', id: 'orders', icon: 'receipt_long' },
+          { label: 'Đơn Đang Giao Vận', path: '/admin/orders?status=shipping', id: 'orders_shipping', icon: 'local_shipping' },
+          { label: 'Lịch Sử Giao Dịch', path: '/admin/transactions', id: 'transactions', icon: 'payments' },
         ],
         subSection: {
           title: 'Dòng Tiền Ký Quỹ',
           links: [
-            { label: 'Ký Quỹ Đảm Bảo Escrow', path: '/admin/commerce', id: 'commerce' },
-            { label: 'Thanh Toán & Quyết Toán', path: '/admin/transactions', id: 'settlements' },
+            { label: 'Ký Quỹ Đảm Bảo Escrow', path: '/admin/commerce', id: 'commerce', icon: 'shield_lock' },
           ],
         },
       },
       {
         title: 'Đấu Giá Trực Tiếp',
         links: [
-          { label: 'Phiên Đấu Giá Live', path: '/admin/auctions', id: 'auctions' },
-          { label: 'Phòng Đấu Đang Mở', path: '/admin/auctions?status=live', id: 'auctions_live' },
-          { label: 'Lịch Sử Đặt Giá & Thắng Lô', path: '/admin/auctions', id: 'auctions_history' },
+          { label: 'Phiên Đấu Giá Live', path: '/admin/auctions', id: 'auctions', icon: 'gavel' },
+          { label: 'Phòng Đấu Đang Mở', path: '/admin/auctions?status=live', id: 'auctions_live', icon: 'sensors' },
         ],
       },
       {
         title: 'Khuyến Mãi & Tiếp Thị',
         links: [
-          { label: 'Voucher & Mã Giảm Giá', path: '/admin/promotions', id: 'promotions' },
-          { label: 'Chiến Dịch Đang Chạy', path: '/admin/promotions?status=active', id: 'promotions_active' },
-          { label: 'Báo Cáo Tác Động GMV', path: '/admin/promotions', id: 'promotions_gmv' },
+          { label: 'Voucher & Mã Giảm Giá', path: '/admin/promotions', id: 'promotions', icon: 'confirmation_number' },
+          { label: 'Chiến Dịch Đang Chạy', path: '/admin/promotions?status=active', id: 'promotions_active', icon: 'campaign' },
         ],
       },
     ],
@@ -70,41 +67,36 @@ const NAV_GROUPS = [
       {
         title: 'Hồ Sơ Người Dùng',
         links: [
-          { label: 'Danh Sách Người Dùng', path: '/admin/users', id: 'users' },
-          { label: 'Người Mua (Buyer)', path: '/admin/users?role=buyer', id: 'users_buyer' },
-          { label: 'Người Bán (Seller)', path: '/admin/users?role=seller', id: 'users_seller' },
-          { label: 'Nhân Sự Hệ Thống', path: '/admin/users?role=staff', id: 'users_staff' },
+          { label: 'Danh Sách Người Dùng', path: '/admin/users', id: 'users', icon: 'group' },
+          { label: 'Người Mua (Buyer)', path: '/admin/users?role=buyer', id: 'users_buyer', icon: 'person' },
+          { label: 'Người Bán (Seller)', path: '/admin/users?role=seller', id: 'users_seller', icon: 'storefront' },
         ],
         subSection: {
           title: 'Định Danh & KYC',
           links: [
-            { label: 'Hồ Sơ Chờ Duyệt KYC', path: '/admin/users?status=pending', id: 'users_pending' },
-            { label: 'Duyệt Cửa Hàng (Store Approvals)', path: '/admin/store-approvals', id: 'store-approvals' },
-            { label: 'Xác Thực Giấy Tờ Tùy Thân', path: '/admin/users', id: 'users_kyc' },
+            { label: 'Hồ Sơ Chờ Duyệt KYC', path: '/admin/users?status=pending', id: 'users_pending', icon: 'badge' },
+            { label: 'Duyệt Cửa Hàng (Store Approvals)', path: '/admin/store-approvals', id: 'store-approvals', icon: 'verified_user' },
           ],
         },
       },
       {
         title: 'Phân Quyền RBAC',
         links: [
-          { label: 'Quản Lý Vai Trò', path: '/admin/roles', id: 'roles' },
-          { label: 'Phân Bổ Quyền Quản Trị', path: '/admin/roles', id: 'roles_assign' },
+          { label: 'Quản Lý Vai Trò & Quyền', path: '/admin/roles', id: 'roles', icon: 'admin_panel_settings' },
         ],
       },
       {
         title: 'Tranh Chấp & Khiếu Nại',
         links: [
-          { label: 'Trọng Tài Tranh Chấp', path: '/admin/disputes', id: 'disputes' },
-          { label: 'Khiếu Nại Chờ Xử Lý', path: '/admin/disputes?status=open', id: 'disputes_open' },
-          { label: 'Bồi Hoàn & Đền Bù', path: '/admin/disputes', id: 'disputes_refund' },
+          { label: 'Trọng Tài Tranh Chấp', path: '/admin/disputes', id: 'disputes', icon: 'policy' },
+          { label: 'Khiếu Nại Chờ Xử Lý', path: '/admin/disputes?status=open', id: 'disputes_open', icon: 'report_problem' },
         ],
       },
       {
-        title: 'Trạng Thái & Bảo Mật',
+        title: 'Trạng Thái Tài Khoản',
         links: [
-          { label: 'Tài Khoản Đang Hoạt Động', path: '/admin/users?status=active', id: 'users_active' },
-          { label: 'Tài Khoản Bị Khóa', path: '/admin/users?status=suspended', id: 'users_suspended' },
-          { label: 'Nhật Ký Cảnh Báo Vi Phạm', path: '/admin/event-logs', id: 'users_warnings' },
+          { label: 'Tài Khoản Đang Hoạt Động', path: '/admin/users?status=active', id: 'users_active', icon: 'check_circle' },
+          { label: 'Tài Khoản Bị Khóa', path: '/admin/users?status=suspended', id: 'users_suspended', icon: 'block' },
         ],
       },
     ],
@@ -112,46 +104,35 @@ const NAV_GROUPS = [
   {
     id: 'system',
     label: 'Hệ Thống & Kiểm Toán',
-    title: 'Hệ Thống & Giám Sát',
+    title: 'Hệ Thống & Kiểm Toán',
     icon: 'security',
     primaryLink: '/admin/audit-logs',
     columns: [
       {
         title: 'Dịch Vụ CSKH & Hỗ Trợ',
         links: [
-          { label: 'Phiếu Hỗ Trợ (Tickets)', path: '/admin/tickets', id: 'tickets' },
-          { label: 'Phiếu Chờ Xử Lý', path: '/admin/tickets?status=open', id: 'tickets_open' },
-          { label: 'Cam Kết Thời Gian SLA', path: '/admin/tickets', id: 'tickets_sla' },
+          { label: 'Phiếu Hỗ Trợ (Tickets)', path: '/admin/tickets', id: 'tickets', icon: 'support_agent' },
+          { label: 'Phiếu Chờ Xử Lý', path: '/admin/tickets?status=open', id: 'tickets_open', icon: 'pending_actions' },
+          { label: 'Tạo Phiếu Hỗ Trợ Mới', path: '/admin/tickets/create', id: 'tickets_create', icon: 'add_task' },
         ],
       },
       {
         title: 'Nhật Ký Sự Kiện Realtime',
         links: [
-          { label: 'Dòng Sự Kiện Hệ Thống', path: '/admin/event-logs', id: 'event-logs' },
-          { label: 'Thao Tác Quản Trị Viên', path: '/admin/event-logs', id: 'event_admin' },
-          { label: 'Cảnh Báo Bất Thường', path: '/admin/event-logs', id: 'event_warnings' },
+          { label: 'Dòng Sự Kiện Hệ Thống', path: '/admin/event-logs', id: 'event-logs', icon: 'dataset' },
+          { label: 'Cảnh Báo Bất Thường', path: '/admin/event-logs?severity=WARN', id: 'event_warnings', icon: 'warning' },
         ],
       },
       {
         title: 'Kiểm Toán & Giám Sát',
         links: [
-          { label: 'Nhật Ký Kiểm Toán Toàn Diện', path: '/admin/audit-logs', id: 'audit-logs' },
-          { label: 'Lịch Sử Truy Vết Thao Tác', path: '/admin/audit-logs', id: 'audit_trace' },
-          { label: 'Báo Cáo An Ninh & Bảo Mật', path: '/admin/audit-logs', id: 'audit_security' },
-        ],
-      },
-      {
-        title: 'Vận Hành & Kết Nối',
-        links: [
-          { label: 'Bảng Điều Khiển Hạ Tầng', path: '/admin', id: 'system_dashboard' },
-          { label: 'Cổng Thanh Toán & Webhooks', path: '/admin/commerce', id: 'system_gateways' },
-          { label: 'Cấu Hình Tham Số Sàn', path: '/admin', id: 'system_params' },
+          { label: 'Nhật Ký Kiểm Toán Toàn Diện', path: '/admin/audit-logs', id: 'audit-logs', icon: 'fact_check' },
+          { label: 'Kiểm Toán Bảo Mật & Xác Thực', path: '/admin/audit-logs?category=auth', id: 'audit_security', icon: 'shield_lock' },
         ],
       },
     ],
   },
 ]
-
 
 const ADMIN_ACTIVE_LINK_KEY = 'nexus_admin_active_link'
 
@@ -178,9 +159,17 @@ export default function AdminHeader({ activeNav = 'users' }) {
   const [currentUser, setCurrentUser] = useState(() => getAuthUser())
   const [clickedLink, setClickedLink] = useState(() => readStoredActiveLink())
   const [currentFullUrl, setCurrentFullUrl] = useState(() => getCurrentFullUrl())
+
   const menuRef = useRef(null)
   const navContainerRef = useRef(null)
+  const submenuRef = useRef(null)
   const tabsRef = useRef({})
+
+  const closeAllMenus = useCallback(() => {
+    setOpenDropdown(null)
+    setIsAdminMenuOpen(false)
+    setIsMobileMenuOpen(false)
+  }, [])
 
   const activeTabId = (() => {
     if (openDropdown) return openDropdown
@@ -215,21 +204,28 @@ export default function AdminHeader({ activeNav = 'users' }) {
 
   useEffect(() => {
     const handleAuth = () => setCurrentUser(getAuthUser())
-    const handleClickOutside = (e) => {
+
+    const handlePointerOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
         setIsAdminMenuOpen(false)
       }
-      if (
-        navContainerRef.current &&
-        !navContainerRef.current.contains(e.target) &&
-        !e.target.closest?.('[data-admin-submenu]')
-      ) {
+      const inNav = navContainerRef.current && navContainerRef.current.contains(e.target)
+      const inSubmenu =
+        (submenuRef.current && submenuRef.current.contains(e.target)) ||
+        Boolean(e.target?.closest?.('[data-admin-submenu]'))
+      if (!inNav && !inSubmenu) {
         setOpenDropdown(null)
       }
     }
+
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        setOpenDropdown(null)
+        setOpenDropdown((prev) => {
+          if (prev && tabsRef.current[prev]) {
+            tabsRef.current[prev].focus()
+          }
+          return null
+        })
         setIsAdminMenuOpen(false)
         setIsMobileMenuOpen(false)
       }
@@ -238,22 +234,25 @@ export default function AdminHeader({ activeNav = 'users' }) {
     const handlePopState = () => {
       setCurrentFullUrl(getCurrentFullUrl())
       setClickedLink(readStoredActiveLink())
+      closeAllMenus()
     }
 
     window.addEventListener('popstate', handlePopState)
     window.addEventListener('nexus_auth_changed', handleAuth)
     window.addEventListener('nexus_user_updated', handleAuth)
-    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('mousedown', handlePointerOutside)
+    document.addEventListener('touchstart', handlePointerOutside, { passive: true })
     document.addEventListener('keydown', handleKeyDown)
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
       window.removeEventListener('nexus_auth_changed', handleAuth)
       window.removeEventListener('nexus_user_updated', handleAuth)
-      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('mousedown', handlePointerOutside)
+      document.removeEventListener('touchstart', handlePointerOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [closeAllMenus])
 
   const isLinkActive = (link) => {
     if (clickedLink && clickedLink.path === currentFullUrl) {
@@ -270,6 +269,9 @@ export default function AdminHeader({ activeNav = 'users' }) {
   }
 
   const handleNavClick = (e, path, linkId = null) => {
+    // Always close dropdowns immediately on any menu item click
+    closeAllMenus()
+
     if (linkId) {
       const next = { id: linkId, path }
       setClickedLink(next)
@@ -283,13 +285,11 @@ export default function AdminHeader({ activeNav = 'users' }) {
     if (window.nexusNavigate && path.startsWith('/')) {
       e.preventDefault()
       window.nexusNavigate(path)
-      setIsMobileMenuOpen(false)
-      setIsAdminMenuOpen(false)
-      setOpenDropdown(null)
     }
   }
 
   const handleLogout = async () => {
+    closeAllMenus()
     try {
       await authApi.logout()
     } catch {
@@ -310,7 +310,10 @@ export default function AdminHeader({ activeNav = 'users' }) {
 
   return (
     <>
-      <header className="sticky top-0 z-50 bg-[#FAF9F5] border-b border-[#E5E2DA] shadow-sm backdrop-blur-md bg-opacity-95">
+      <header
+        className="sticky top-0 z-50 bg-[#FAF9F5]/95 border-b border-[#E5E2DA] shadow-xs backdrop-blur-md font-nimbus admin-system-nimbus"
+        style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+      >
         <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
           {/* Row 1: Top Header Bar (Brand Identity & Right Controls) */}
           <div className="flex items-center justify-between h-16 gap-4">
@@ -320,10 +323,12 @@ export default function AdminHeader({ activeNav = 'users' }) {
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-                aria-label="Toggle navigation menu"
-                className="lg:hidden p-1.5 -ml-1 text-[#574239] hover:text-[#1b1c1a] hover:bg-white rounded-lg transition-colors cursor-pointer"
+                aria-label="Mở hoặc đóng menu điều hướng quản trị"
+                aria-expanded={isMobileMenuOpen}
+                aria-controls="admin-mobile-navigation"
+                className="lg:hidden p-1.5 -ml-1 text-[#574239] hover:text-[#1b1c1a] hover:bg-white rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40"
               >
-                <span className="material-symbols-outlined text-[20px]">
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
                   {isMobileMenuOpen ? 'close' : 'menu'}
                 </span>
               </button>
@@ -331,10 +336,11 @@ export default function AdminHeader({ activeNav = 'users' }) {
               <a
                 href="/admin"
                 onClick={(e) => handleNavClick(e, '/admin')}
-                className="flex items-center gap-2.5 focus:outline-none group cursor-pointer"
+                aria-label="Trang chủ Trung tâm Quản trị NEXUS"
+                className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 group cursor-pointer"
               >
-                <span className="w-8 h-8 rounded-lg bg-[#18181B] flex items-center justify-center text-white shadow-sm transition-transform group-hover:scale-105 shrink-0">
-                  <span className="material-symbols-outlined text-[19px]">
+                <span className="w-8 h-8 rounded-lg bg-[#18181B] flex items-center justify-center text-white shadow-xs transition-transform group-hover:scale-105 shrink-0">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[19px]">
                     shield
                   </span>
                 </span>
@@ -345,7 +351,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
                       ADMIN
                     </span>
                   </span>
-                  <span className="text-[10px] text-[#737373] font-medium uppercase tracking-wider mt-0.5 whitespace-nowrap">
+                  <span className="text-[10px] text-[#574239] font-medium uppercase tracking-wider mt-0.5 whitespace-nowrap">
                     Trung tâm Quản trị
                   </span>
                 </div>
@@ -356,11 +362,12 @@ export default function AdminHeader({ activeNav = 'users' }) {
             <div className="hidden lg:flex justify-center items-center flex-1 min-w-0 relative">
               <nav
                 ref={navContainerRef}
-                aria-label="Admin Navigation"
+                aria-label="Điều hướng Quản trị viên"
                 className="relative inline-flex items-center p-1 bg-[#F4F1EA] border border-[#DDD8CE] rounded-full shadow-[inset_0_1px_3px_rgba(0,0,0,0.06)] select-none shrink-0 w-max max-w-full"
               >
                 {/* Sliding Glider Element */}
                 <span
+                  aria-hidden="true"
                   className="absolute top-1 bottom-1 left-0 bg-white border border-[#FDBA74] rounded-full transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] pointer-events-none shadow-[0_4px_14px_-1px_rgba(228,110,46,0.3),0_2px_6px_-1px_rgba(0,0,0,0.06)]"
                   style={{
                     transform: `translateX(${gliderStyle.left}px)`,
@@ -375,16 +382,18 @@ export default function AdminHeader({ activeNav = 'users' }) {
                   href="/admin"
                   ref={(el) => (tabsRef.current['dashboard'] = el)}
                   onClick={(e) => handleNavClick(e, '/admin')}
-                  className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
+                  aria-current={activeTabId === 'dashboard' ? 'page' : undefined}
+                  className={`relative flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 ${
                     activeTabId === 'dashboard'
-                      ? 'text-[#E46E2E]'
-                      : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
+                      ? 'text-[#E46E2E] font-semibold'
+                      : 'text-[#434343] hover:text-[#1A1A1A] hover:bg-white/40'
                   }`}
                   style={{ zIndex: 2 }}
                 >
                   <span
+                    aria-hidden="true"
                     className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
-                      activeTabId === 'dashboard' ? 'text-[#E46E2E]' : 'text-[#737373]'
+                      activeTabId === 'dashboard' ? 'text-[#E46E2E]' : 'text-[#574239]'
                     }`}
                   >
                     dashboard
@@ -396,34 +405,39 @@ export default function AdminHeader({ activeNav = 'users' }) {
                 {NAV_GROUPS.map((group) => {
                   const isOpen = openDropdown === group.id
                   const isActive = activeTabId === group.id
+                  const submenuId = `admin-megamenu-${group.id}`
 
                   return (
                     <button
                       key={group.id}
                       ref={(el) => (tabsRef.current[group.id] = el)}
                       type="button"
-                      onClick={() => setOpenDropdown(isOpen ? null : group.id)}
-                      className={`relative flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 ${
+                      onClick={() => setOpenDropdown((prev) => (prev === group.id ? null : group.id))}
+                      className={`relative flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors duration-150 whitespace-nowrap cursor-pointer select-none shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 ${
                         isActive
-                          ? 'text-[#E46E2E]'
-                          : 'text-[#5A5A5A] hover:text-[#1A1A1A] hover:bg-white/40'
+                          ? 'text-[#E46E2E] font-semibold'
+                          : 'text-[#434343] hover:text-[#1A1A1A] hover:bg-white/40'
                       }`}
                       style={{ zIndex: 2 }}
+                      aria-haspopup="menu"
                       aria-expanded={isOpen}
-                      aria-label={`Toggle ${group.label} menu`}
+                      aria-controls={isOpen ? submenuId : undefined}
+                      aria-label={`Mở menu ${group.label}`}
                     >
                       <span
+                        aria-hidden="true"
                         className={`material-symbols-outlined text-[17px] transition-colors duration-150 ${
-                          isActive ? 'text-[#E46E2E]' : 'text-[#737373]'
+                          isActive ? 'text-[#E46E2E]' : 'text-[#574239]'
                         }`}
                       >
                         {group.icon}
                       </span>
                       <span>{group.label}</span>
                       <span
+                        aria-hidden="true"
                         className={`material-symbols-outlined text-[15px] transition-transform duration-150 ${
                           isOpen ? 'rotate-180' : ''
-                        } ${isActive ? 'text-[#E46E2E]' : 'text-[#737373]'}`}
+                        } ${isActive ? 'text-[#E46E2E]' : 'text-[#574239]'}`}
                       >
                         expand_more
                       </span>
@@ -439,68 +453,75 @@ export default function AdminHeader({ activeNav = 'users' }) {
 
                 return (
                   <div
+                    ref={submenuRef}
+                    id={`admin-megamenu-${activeGroup.id}`}
                     data-admin-submenu
                     role="menu"
-                    aria-label={`${activeGroup.label} submenu`}
-                    className="absolute left-1/2 -translate-x-1/2 top-[calc(100%+10px)] z-50 w-[860px] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-6 sm:p-7 animate-in fade-in slide-in-from-top-1 duration-150"
+                    aria-label={`Menu phân hệ ${activeGroup.label}`}
+                    className={`absolute left-1/2 -translate-x-1/2 top-[calc(100%+10px)] z-50 max-w-[calc(100vw-2rem)] bg-white border border-[#E5E5E0] rounded-2xl shadow-2xl p-6 sm:p-7 animate-in fade-in slide-in-from-top-1 duration-150 ${
+                      activeGroup.columns.length === 3 ? 'w-[720px]' : 'w-[860px]'
+                    }`}
                   >
-                    {/* Top Header Row with Category Name and 'Xem tất cả >' in Red */}
+                    {/* Top Header Row with Category Name (Removed redundant 'Xem tất cả >' link) */}
                     <div className="flex items-center justify-between pb-4 border-b border-[#f0eee9]">
-                      <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a]">
-                        {activeGroup.title || activeGroup.label}
-                      </h3>
-                      <a
-                        href={activeGroup.primaryLink}
-                        onClick={(e) => {
-                          handleNavClick(e, activeGroup.primaryLink)
-                          setOpenDropdown(null)
-                        }}
-                        className="text-sm font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 transition-colors cursor-pointer group"
-                      >
-                        <span>Xem tất cả</span>
-                        <span className="material-symbols-outlined text-[16px] transition-transform group-hover:translate-x-0.5">
-                          chevron_right
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="material-symbols-outlined text-[20px] text-[#E46E2E]"
+                        >
+                          {activeGroup.icon}
                         </span>
-                      </a>
+                        <h3 className="text-lg font-bold tracking-tight text-[#1b1c1a]">
+                          {activeGroup.title || activeGroup.label}
+                        </h3>
+                      </div>
                     </div>
 
                     {/* Multi-Column Links Grid */}
-                    <div className="grid grid-cols-4 gap-7 pt-5">
+                    <div
+                      className={`grid gap-7 pt-5 ${
+                        activeGroup.columns.length === 3
+                          ? 'grid-cols-1 md:grid-cols-3'
+                          : 'grid-cols-1 md:grid-cols-4'
+                      }`}
+                    >
                       {activeGroup.columns.map((col) => (
                         <div key={col.title} className="flex flex-col gap-4">
                           <div>
                             <a
+                              role="menuitem"
                               href={col.links[0]?.path || activeGroup.primaryLink}
-                              onClick={(e) => {
+                              onClick={(e) =>
                                 handleNavClick(
                                   e,
                                   col.links[0]?.path || activeGroup.primaryLink,
                                   col.links[0]?.id || null
                                 )
-                                setOpenDropdown(null)
-                              }}
-                              className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
+                              }
+                              className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40"
                             >
                               <span>{col.title}</span>
-                              <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
+                              <span
+                                aria-hidden="true"
+                                className="material-symbols-outlined text-[14px] text-[#574239] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all"
+                              >
                                 chevron_right
                               </span>
                             </a>
-                            <ul className="space-y-2">
+                            <ul className="space-y-2" role="none">
                               {col.links.map((link) => {
                                 const isActive = isLinkActive(link)
                                 return (
-                                  <li key={link.id}>
+                                  <li key={link.id} role="none">
                                     <a
+                                      role="menuitem"
                                       href={link.path}
-                                      onClick={(e) => {
-                                        handleNavClick(e, link.path, link.id)
-                                        setOpenDropdown(null)
-                                      }}
-                                      className={`text-sm block transition-all py-0.5 cursor-pointer ${
+                                      onClick={(e) => handleNavClick(e, link.path, link.id)}
+                                      aria-current={isActive ? 'page' : undefined}
+                                      className={`text-sm block transition-all py-0.5 rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 ${
                                         isActive
                                           ? 'text-[#E46E2E] font-bold translate-x-1'
-                                          : 'text-[#574239] hover:text-[#E46E2E] hover:translate-x-1'
+                                          : 'text-[#434343] hover:text-[#E46E2E] hover:translate-x-1'
                                       }`}
                                     >
                                       {link.label}
@@ -514,37 +535,39 @@ export default function AdminHeader({ activeNav = 'users' }) {
                           {col.subSection && (
                             <div className="mt-1 pt-3 border-t border-[#f7f6f2]">
                               <a
+                                role="menuitem"
                                 href={col.subSection.links[0]?.path || activeGroup.primaryLink}
-                                onClick={(e) => {
+                                onClick={(e) =>
                                   handleNavClick(
                                     e,
                                     col.subSection.links[0]?.path || activeGroup.primaryLink,
                                     col.subSection.links[0]?.id || null
                                   )
-                                  setOpenDropdown(null)
-                                }}
-                                className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group"
+                                }
+                                className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-center gap-1 mb-2.5 transition-colors cursor-pointer group rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40"
                               >
                                 <span>{col.subSection.title}</span>
-                                <span className="material-symbols-outlined text-[14px] text-[#737373] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all">
+                                <span
+                                  aria-hidden="true"
+                                  className="material-symbols-outlined text-[14px] text-[#574239] group-hover:text-[#E46E2E] group-hover:translate-x-0.5 transition-all"
+                                >
                                   chevron_right
                                 </span>
                               </a>
-                              <ul className="space-y-2">
+                              <ul className="space-y-2" role="none">
                                 {col.subSection.links.map((subLink) => {
                                   const isActive = isLinkActive(subLink)
                                   return (
-                                    <li key={subLink.id}>
+                                    <li key={subLink.id} role="none">
                                       <a
+                                        role="menuitem"
                                         href={subLink.path}
-                                        onClick={(e) => {
-                                          handleNavClick(e, subLink.path, subLink.id)
-                                          setOpenDropdown(null)
-                                        }}
-                                        className={`text-sm block transition-all py-0.5 cursor-pointer ${
+                                        onClick={(e) => handleNavClick(e, subLink.path, subLink.id)}
+                                        aria-current={isActive ? 'page' : undefined}
+                                        className={`text-sm block transition-all py-0.5 rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 ${
                                           isActive
                                             ? 'text-[#E46E2E] font-bold translate-x-1'
-                                            : 'text-[#574239] hover:text-[#E46E2E] hover:translate-x-1'
+                                            : 'text-[#434343] hover:text-[#E46E2E] hover:translate-x-1'
                                         }`}
                                       >
                                         {subLink.label}
@@ -568,18 +591,21 @@ export default function AdminHeader({ activeNav = 'users' }) {
               {/* Notifications Button */}
               <NotificationBell />
 
-              <div className="h-6 w-[1px] bg-[#E5E2DA] mx-0.5 hidden sm:block"></div>
+              <div className="h-6 w-[1px] bg-[#E5E2DA] mx-0.5 hidden sm:block" aria-hidden="true" />
 
               {/* Admin Identity Badge & Account Menu */}
               <div className="relative" ref={menuRef}>
                 <button
                   type="button"
                   onClick={() => setIsAdminMenuOpen((prev) => !prev)}
-                  className="flex items-center gap-2 sm:gap-2.5 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer"
-                  title="Admin Account Menu"
+                  aria-haspopup="menu"
+                  aria-expanded={isAdminMenuOpen}
+                  aria-label="Menu tài khoản Quản trị viên"
+                  className="flex items-center gap-2 sm:gap-2.5 p-1.5 pl-2 hover:bg-white rounded-lg border border-transparent hover:border-[#E5E2DA] transition group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40"
+                  title="Tài khoản Quản trị viên"
                 >
                   <div className="w-8 h-8 rounded-full bg-[#18181B] flex items-center justify-center text-white shrink-0 ring-1 ring-[#E5E2DA]">
-                    <span className="material-symbols-outlined text-[17px]">person</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[17px]">person</span>
                   </div>
                   <div className="hidden lg:flex flex-col text-left">
                     <span className="text-xs font-semibold text-[#222222] leading-tight truncate max-w-[140px]">
@@ -589,43 +615,53 @@ export default function AdminHeader({ activeNav = 'users' }) {
                       ADMIN
                     </span>
                   </div>
-                  <span className="material-symbols-outlined text-[16px] text-[#737373] group-hover:text-[#222222] hidden lg:inline transition-transform duration-150">
+                  <span
+                    aria-hidden="true"
+                    className="material-symbols-outlined text-[16px] text-[#574239] group-hover:text-[#222222] hidden lg:inline transition-transform duration-150"
+                  >
                     {isAdminMenuOpen ? 'expand_less' : 'expand_more'}
                   </span>
                 </button>
 
                 {isAdminMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-[#E5E2DA] py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div
+                    role="menu"
+                    aria-label="Tùy chọn tài khoản Quản trị viên"
+                    className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-[#E5E2DA] py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                  >
                     <div className="px-4 py-3 border-b border-[#F0ECE1]">
                       <p className="text-base font-bold text-[#222222] truncate">{currentUser?.name || 'System Admin'}</p>
-                      <p className="text-sm text-[#737373] truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
+                      <p className="text-sm text-[#574239] truncate font-mono mt-0.5">{currentUser?.email || 'admin@nexus.io'}</p>
                       <span className="inline-block mt-1.5 px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700 border border-purple-200 uppercase">
                         Quản Trị Viên
                       </span>
                     </div>
                     <a
-                      href="/marketplace"
-                      onClick={(e) => handleNavClick(e, '/marketplace')}
-                      className="flex items-center gap-3 px-4 py-2.5 text-[15px] font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer whitespace-nowrap"
+                      role="menuitem"
+                      href="/admin"
+                      onClick={(e) => handleNavClick(e, '/admin')}
+                      className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:bg-[#FAF9F5]"
                     >
-                      <span className="material-symbols-outlined text-[20px] text-[#737373]">storefront</span>
-                      <span>Xem Sàn Giao Dịch</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-[#574239]">dashboard</span>
+                      <span>Bảng Điều Khiển Quản Trị</span>
                     </a>
                     <a
-                      href="/profile"
-                      onClick={(e) => handleNavClick(e, '/profile')}
-                      className="flex items-center gap-3 px-4 py-2.5 text-[15px] font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer whitespace-nowrap"
+                      role="menuitem"
+                      href="/admin/audit-logs"
+                      onClick={(e) => handleNavClick(e, '/admin/audit-logs', 'audit-logs')}
+                      className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-[#434343] hover:text-[#222222] hover:bg-[#FAF9F5] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:bg-[#FAF9F5]"
                     >
-                      <span className="material-symbols-outlined text-[20px] text-[#737373]">account_circle</span>
-                      <span>Hồ Sơ Quản Trị</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-[#574239]">security</span>
+                      <span>Nhật Ký Kiểm Toán</span>
                     </a>
-                    <div className="h-px bg-[#F0ECE1] my-1"></div>
+                    <div className="h-px bg-[#F0ECE1] my-1" role="separator" />
                     <button
+                      role="menuitem"
                       type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-[15px] text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-semibold whitespace-nowrap"
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:bg-rose-50"
                     >
-                      <span className="material-symbols-outlined text-[20px] text-rose-500">logout</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-rose-500">logout</span>
                       <span>Đăng Xuất</span>
                     </button>
                   </div>
@@ -633,60 +669,68 @@ export default function AdminHeader({ activeNav = 'users' }) {
               </div>
             </div>
           </div>
-
         </div>
 
         {/* Mobile Slide-Down Navigation Menu */}
         {isMobileMenuOpen && (
-          <div className="lg:hidden bg-white border-t border-[#E5E2DA] shadow-lg animate-in slide-in-from-top-2 duration-200 max-h-[calc(100vh-64px)] overflow-y-auto">
+          <div
+            id="admin-mobile-navigation"
+            role="navigation"
+            aria-label="Menu điều hướng di động Quản trị viên"
+            className="lg:hidden bg-white border-t border-[#E5E2DA] shadow-lg animate-in slide-in-from-top-2 duration-200 max-h-[calc(100vh-64px)] overflow-y-auto"
+          >
             <div className="px-4 py-3 space-y-4">
               {/* Dashboard */}
               <a
                 href="/admin"
                 onClick={(e) => handleNavClick(e, '/admin')}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
+                aria-current={activeNav === 'dashboard' ? 'page' : undefined}
+                className={`flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 ${
                   activeNav === 'dashboard'
                     ? 'bg-orange-50 text-[#E46E2E] font-bold border border-orange-200'
                     : 'text-[#434343] hover:bg-[#FAF9F5]'
                 }`}
               >
-                <span className="material-symbols-outlined text-[18px]">dashboard</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">dashboard</span>
                 <span>Bảng Điều Khiển</span>
               </a>
 
               {/* Categorized groups for mobile */}
               {NAV_GROUPS.map((group) => (
                 <div key={group.id} className="space-y-1.5 pt-2 border-t border-[#efeeea]">
-                  <div className="flex items-center gap-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#888880]">
-                    <span className="material-symbols-outlined text-[15px] text-[#E46E2E]">{group.icon}</span>
+                  <div className="flex items-center gap-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#574239]">
+                    <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-[#E46E2E]">{group.icon}</span>
                     <span>{group.label}</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     {group.columns
                       .flatMap((col) => [
                         ...col.links,
                         ...(col.subSection ? col.subSection.links : []),
                       ])
                       .map((link) => {
-                      const isActive = isLinkActive(link)
-                      return (
-                        <a
-                          key={link.id}
-                          href={link.path}
-                          onClick={(e) => handleNavClick(e, link.path, link.id)}
-                          className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                            isActive
-                              ? 'bg-orange-50 text-[#E46E2E] font-bold border border-orange-200'
-                              : 'text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222]'
-                          }`}
-                        >
-                          <span className="material-symbols-outlined text-[17px]">
-                            {link.icon}
-                          </span>
-                          <span className="truncate">{link.label}</span>
-                        </a>
-                      )
-                    })}
+                        const isActive = isLinkActive(link)
+                        return (
+                          <a
+                            key={link.id}
+                            href={link.path}
+                            onClick={(e) => handleNavClick(e, link.path, link.id)}
+                            aria-current={isActive ? 'page' : undefined}
+                            className={`flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 ${
+                              isActive
+                                ? 'bg-orange-50 text-[#E46E2E] font-bold border border-orange-200'
+                                : 'text-[#434343] hover:bg-[#FAF9F5] hover:text-[#222222]'
+                            }`}
+                          >
+                            {link.icon && (
+                              <span aria-hidden="true" className="material-symbols-outlined text-[17px]">
+                                {link.icon}
+                              </span>
+                            )}
+                            <span className="truncate">{link.label}</span>
+                          </a>
+                        )
+                      })}
                   </div>
                 </div>
               ))}

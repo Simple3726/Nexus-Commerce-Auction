@@ -1,3 +1,5 @@
+import { Badge, Button } from '../../ui'
+
 export default function TicketListTable({
   tickets = [],
   isLoading = false,
@@ -19,7 +21,7 @@ export default function TicketListTable({
         <table className="w-full text-left border-collapse min-w-[1080px]">
           <thead>
             <tr className="bg-[#f4f4f0] text-xs text-[#434343] select-none border-b border-[#E5E5E0]">
-              <th className="py-3 px-4 w-12 text-center">
+              <th scope="col" className="py-3 px-4 w-12 text-center">
                 <input
                   id="select-all-tickets"
                   type="checkbox"
@@ -32,25 +34,25 @@ export default function TicketListTable({
                   className="w-4 h-4 rounded text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer accent-[#E46E2E]"
                 />
               </th>
-              <th className="py-3 px-4 font-semibold text-[#434343] w-44">
+              <th scope="col" className="py-3 px-4 font-semibold text-[#434343] w-44">
                 MÃ PHIẾU / NGÀY TẠO
               </th>
-              <th className="py-3 px-4 font-semibold text-[#434343]">
+              <th scope="col" className="py-3 px-4 font-semibold text-[#434343]">
                 TIÊU ĐỀ &amp; NỘI DUNG TÓM TẮT
               </th>
-              <th className="py-3 px-4 font-semibold text-[#434343] w-52">
+              <th scope="col" className="py-3 px-4 font-semibold text-[#434343] w-52">
                 KHÁCH HÀNG / NGƯỜI DÙNG
               </th>
-              <th className="py-3 px-4 font-semibold text-[#434343] w-32">
+              <th scope="col" className="py-3 px-4 font-semibold text-[#434343] w-32">
                 MỨC ĐỘ ƯU TIÊN
               </th>
-              <th className="py-3 px-4 font-semibold text-[#434343] w-36">
+              <th scope="col" className="py-3 px-4 font-semibold text-[#434343] w-36">
                 TRẠNG THÁI
               </th>
-              <th className="py-3 px-4 font-semibold text-[#434343] w-48">
+              <th scope="col" className="py-3 px-4 font-semibold text-[#434343] w-48">
                 CHUYÊN VIÊN PHỤ TRÁCH
               </th>
-              <th className="py-3 px-4 font-semibold text-[#434343] text-right w-28">
+              <th scope="col" className="py-3 px-4 font-semibold text-[#434343] text-right w-28">
                 THAO TÁC
               </th>
             </tr>
@@ -104,6 +106,7 @@ export default function TicketListTable({
                     <td className="py-3.5 px-4 text-center">
                       <input
                         type="checkbox"
+                        aria-label={`Chọn phiếu ${t.id}`}
                         checked={isSelected}
                         onChange={() => onToggleSelectRow(t.id)}
                         className="ticket-row-cb w-4 h-4 rounded text-[#E46E2E] cursor-pointer accent-[#E46E2E]"
@@ -124,11 +127,11 @@ export default function TicketListTable({
                               onViewTicket(t)
                             }
                           }}
-                          className="font-bold text-[#222222] group-hover:text-[#E46E2E] transition-colors text-left cursor-pointer"
+                          className="font-bold text-[#222222] group-hover:text-[#E46E2E] transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40 rounded"
                         >
                           {t.id}
                         </button>
-                        <span className="text-[#434343] text-[11px]">
+                        <span className="text-[#434343] text-[11px] tabular-nums">
                           {t.timeAgo} • {t.date}
                         </span>
                       </div>
@@ -138,9 +141,13 @@ export default function TicketListTable({
                     <td className="py-3.5 px-4">
                       <div className="flex flex-col gap-1 max-w-[420px]">
                         <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#efeeea] text-[#222222] tracking-wide uppercase">
+                          <Badge
+                            variant="neutral"
+                            size="sm"
+                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#efeeea] text-[#222222] tracking-wide uppercase border-0"
+                          >
                             {t.categoryLabel || t.category}
-                          </span>
+                          </Badge>
                           {t.urgencyDot && (
                             <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]"></span>
                           )}
@@ -174,13 +181,16 @@ export default function TicketListTable({
                             {t.customer?.name || t.user?.name || 'Khách hàng'}
                           </span>
                           <span
-                            className={`px-1.5 py-0.2 text-[10px] font-bold rounded ${t.customer?.roleColor || 'bg-[#efeeea] text-[#434343]'}`}
+                            className={`px-1.5 py-0.2 text-[10px] font-bold rounded ${
+                              t.customer?.roleColor || 'bg-[#efeeea] text-[#434343]'
+                            }`}
                           >
                             {t.customer?.roleBadge || 'Người dùng'}
                           </span>
                         </div>
                         <span className="text-[#434343] text-[11px]">
-                          {t.customer?.id || t.id} • {t.customer?.email || t.user?.email || 'Chưa cung cấp'}
+                          {t.customer?.id || t.id} •{' '}
+                          {t.customer?.email || t.user?.email || 'Chưa cung cấp'}
                         </span>
                       </div>
                     </td>
@@ -188,10 +198,14 @@ export default function TicketListTable({
                     {/* Priority */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${t.priorityClass || 'bg-[#FFF7ED] text-[#EA580C]'}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                          t.priorityClass || 'bg-[#FFF7ED] text-[#EA580C]'
+                        }`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${t.dotColor || 'bg-[#EA580C]'}`}
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            t.dotColor || 'bg-[#EA580C]'
+                          }`}
                         ></span>
                         {t.priorityLabel || t.priority || 'Trung bình'}
                       </span>
@@ -200,7 +214,9 @@ export default function TicketListTable({
                     {/* Status */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider ${t.statusClass || 'bg-[#efeeea] text-[#434343]'}`}
+                        className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider ${
+                          t.statusClass || 'bg-[#efeeea] text-[#434343]'
+                        }`}
                       >
                         {t.statusLabel || t.status || 'Đang mở'}
                       </span>
@@ -208,7 +224,7 @@ export default function TicketListTable({
 
                     {/* Assigned Agent */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      {(!t.assignedAgent || t.assignedAgent.isUnassigned) ? (
+                      {!t.assignedAgent || t.assignedAgent.isUnassigned ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#efeeea] text-[#434343] text-[11px] font-medium">
                           <span className="material-symbols-outlined text-[14px]">
                             person_off
@@ -230,36 +246,45 @@ export default function TicketListTable({
                     {/* Action Icons */}
                     <td className="py-3.5 px-4 whitespace-nowrap text-right">
                       <div className="inline-flex items-center gap-1 text-[#434343]">
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => onViewTicket && onViewTicket(t)}
                           className="p-1 hover:text-[#222222] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
                           title="Xem nhanh phiếu"
+                          aria-label={`Xem nhanh phiếu ${t.id}`}
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             visibility
                           </span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => onQuickReply && onQuickReply(t)}
                           className="p-1 hover:text-[#E46E2E] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
                           title="Phản hồi nhanh"
+                          aria-label={`Phản hồi nhanh ${t.id}`}
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             chat_bubble_outline
                           </span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => onReassign && onReassign(t)}
                           className="p-1 hover:text-[#222222] hover:bg-[#efeeea] rounded transition-colors cursor-pointer"
                           title="Tiếp nhận / Phân công"
+                          aria-label={`Tiếp nhận hoặc phân công ${t.id}`}
                         >
                           <span className="material-symbols-outlined text-[18px]">
                             how_to_reg
                           </span>
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>

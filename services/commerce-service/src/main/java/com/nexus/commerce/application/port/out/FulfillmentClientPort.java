@@ -41,6 +41,10 @@ public interface FulfillmentClientPort {
 
     Map<String, Object> cancelShipment(UUID orderId);
 
+    default Map<String, Object> cancelShipment(UUID orderId, String reason) {
+        return cancelShipment(orderId);
+    }
+
     void releaseReservation(UUID reservationId, String idempotencyKey);
 
     void commitReservation(UUID reservationId, UUID orderId, String idempotencyKey);

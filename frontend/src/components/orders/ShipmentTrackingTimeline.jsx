@@ -110,6 +110,11 @@ function formatTrackingEventDescription(desc) {
   if (!desc) return '';
   const trimmed = String(desc).trim();
 
+  const cancelMatch = trimmed.match(/^Shipment cancelled(?::\s*(.*))?$/i);
+  if (cancelMatch) {
+    return cancelMatch[1] ? `Đã hủy vận đơn: ${cancelMatch[1]}` : 'Đã hủy vận đơn';
+  }
+
   // Dịch các thông báo tạo vận đơn GHN sang tiếng Việt chuẩn cho người mua
   if (/^GHN waybill created\b/i.test(trimmed)) {
     return 'Đã khởi tạo vận đơn GHN thành công';

@@ -76,7 +76,15 @@ public class ShipmentService {
                 "select carrier_service_id from carrier_service where carrier_id = ? and service_code = ?",
                 carrierId, String.valueOf(serviceType));
 
-        String clientOrderCode = req.orderNumber().length() > 50 ? req.orderNumber().substring(0, 50) : req.orderNumber();
+        // Re-creating a waybill after a cancelled one must not collide with unique shipment_code / idempotency_key.
+        Integer previous = jdbc.queryForObject("select count(*) from shipment where order_id = ?", Integer.class, req.orderId());
+        int attempt = previous == null ? 0 : previous;
+        String attemptSuffix = attempt > 0 ? "-R" + attempt : "";
+
+        String baseOrderCode = req.orderNumber();
+        String clientOrderCode = baseOrderCode.length() + attemptSuffix.length() > 50
+                ? baseOrderCode.substring(0, 50 - attemptSuffix.length()) + attemptSuffix
+                : baseOrderCode + attemptSuffix;
         var receiver = addressValidator.canonicalize(req.receiver());
         Map<String, Object> body = payloadFactory.build(receiver, req.items(), serviceType, true,
                 clientOrderCode, req.codAmount(), req.insuranceValue(), req.note(),
@@ -102,8 +110,10 @@ public class ShipmentService {
         Instant eta = ShippingQuoteService.parseInstant(data.path("expected_delivery_time").asText(null));
 
         UUID shipmentId = UUID.randomUUID();
-        String shipmentCode = ("SHP-" + req.orderNumber());
-        shipmentCode = shipmentCode.length() > 50 ? shipmentCode.substring(0, 50) : shipmentCode;
+        String shipmentCode = "SHP-" + req.orderNumber();
+        shipmentCode = shipmentCode.length() + attemptSuffix.length() > 50
+                ? shipmentCode.substring(0, 50 - attemptSuffix.length()) + attemptSuffix
+                : shipmentCode + attemptSuffix;
 
         jdbc.update("""
                         insert into shipment (shipment_id, order_id, warehouse_id, carrier_id, carrier_service_id,
@@ -113,7 +123,7 @@ public class ShipmentService {
                 shipmentId, req.orderId(), warehouseId, carrierId, carrierServiceId,
                 shipmentCode, orderCode, fee, receiver.fullName(), receiver.phone(),
                 receiver.fullAddress(), eta == null ? null : Timestamp.from(eta),
-                "ghn-ship-" + req.orderId());
+                "ghn-ship-" + req.orderId() + (attempt > 0 ? "-r" + attempt : ""));
 
         recordEvent(shipmentId, "create|" + orderCode, "ready_to_pick", "CREATED",
                 "GHN waybill created", null, Instant.now());
@@ -141,12 +151,20 @@ public class ShipmentService {
 
     @Transactional
     public ShipmentView cancel(UUID orderId) {
+        return cancel(orderId, null);
+    }
+
+    /** Cancels the waybill at GHN first; local state only changes once GHN accepted the cancellation. */
+    @Transactional
+    public ShipmentView cancel(UUID orderId, String reason) {
         Row row = requireActive(orderId);
         if (!CANCELLABLE.contains(row.status())) {
             throw new BusinessException(FulfillmentErrorCode.SHIPMENT_NOT_CANCELLABLE);
         }
         ghnClient.cancelOrders(List.of(row.trackingNumber()));
-        applyStatus(row, "cancel", "cancel|" + row.trackingNumber(), "Shipment cancelled", null, Instant.now());
+        String description = reason == null || reason.isBlank()
+                ? "Shipment cancelled" : "Shipment cancelled: " + reason.trim();
+        applyStatus(row, "cancel", "cancel|" + row.trackingNumber(), description, null, Instant.now());
         return view(new Row(row.shipmentId(), row.orderId(), row.trackingNumber(), "CANCELLED"));
     }
 

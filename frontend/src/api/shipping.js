@@ -259,19 +259,6 @@ export async function getSellerShipment(orderId) {
 }
 
 /**
- * POST /api/v1/seller/orders/:orderId/shipment/sync
- * Seller forcefully syncs latest waybill status from GHN.
- */
-export async function syncSellerShipment(orderId) {
-  if (!orderId) throw new Error('orderId is required');
-  const res = await request(`/seller/orders/${orderId}/shipment/sync`, {
-    method: 'POST',
-    skipAuthRedirect: true,
-  });
-  return res?.data || res;
-}
-
-/**
  * GET /api/v1/seller/orders/:orderId/shipment/label?size=A5
  * Seller gets official GHN print URL (A5, 80X80, 52X70).
  */
@@ -286,12 +273,16 @@ export async function getSellerShipmentLabel(orderId, size = 'A5') {
 
 /**
  * POST /api/v1/seller/orders/:orderId/shipment/cancel
- * Seller cancels GHN shipment before driver picks up.
+ * Seller cancels GHN shipment before driver picks up. A reason is required.
+ * The order returns to "confirmed - waiting for waybill" so the seller can arrange shipment again.
  */
-export async function cancelSellerShipment(orderId) {
+export async function cancelSellerShipment(orderId, reason) {
   if (!orderId) throw new Error('orderId is required');
+  const cleanReason = String(reason || '').trim();
+  if (!cleanReason) throw new Error('Vui lòng nhập lý do hủy vận đơn');
   const res = await request(`/seller/orders/${orderId}/shipment/cancel`, {
     method: 'POST',
+    body: JSON.stringify({ reason: cleanReason }),
     skipAuthRedirect: true,
   });
   return res?.data || res;

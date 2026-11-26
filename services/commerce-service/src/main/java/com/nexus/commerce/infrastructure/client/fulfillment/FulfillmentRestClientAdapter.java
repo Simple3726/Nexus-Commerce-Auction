@@ -287,8 +287,15 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
 
     @Override
     public Map<String, Object> cancelShipment(UUID orderId) {
+        return cancelShipment(orderId, null);
+    }
+
+    @Override
+    public Map<String, Object> cancelShipment(UUID orderId, String reason) {
+        Map<String, String> body = new java.util.LinkedHashMap<>();
+        body.put("reason", reason == null ? "" : reason);
         return shipmentCall(() -> fulfillmentRestClient.post().uri("/api/v1/internal/shipments/by-order/{id}/cancel", orderId)
-                .header("X-Internal-Token", internalToken).retrieve()
+                .header("X-Internal-Token", internalToken).body(body).retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
     }
 

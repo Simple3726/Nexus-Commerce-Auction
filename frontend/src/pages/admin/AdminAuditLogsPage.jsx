@@ -1,13 +1,34 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import AuditMetricsOverview from '../../components/admin/audit/AuditMetricsOverview'
 import AuditToolbar from '../../components/admin/audit/AuditToolbar'
 import AuditLogTable from '../../components/admin/audit/AuditLogTable'
-import AuditPayloadInspectorModal from '../../components/admin/audit/AuditPayloadInspectorModal'
-import AuditIntegrityModal from '../../components/admin/audit/AuditIntegrityModal'
+import { Button, Select } from '../../components/ui'
 import { fetchAdminAuditLogs } from '../../api/adminLogs'
 import { isWithinDateRange, verifyLedgerIntegrity } from '../../utils/cryptoAudit'
+
+const AuditPayloadInspectorModal = lazy(() =>
+  import('../../components/admin/audit/AuditPayloadInspectorModal')
+)
+const AuditIntegrityModal = lazy(() =>
+  import('../../components/admin/audit/AuditIntegrityModal')
+)
+
+const ROWS_PER_PAGE_OPTIONS = [
+  { value: '5', label: '5' },
+  { value: '10', label: '10' },
+  { value: '20', label: '20' },
+  { value: '50', label: '50' },
+]
+
+function readAuditCategoryFromUrl() {
+  if (typeof window === 'undefined') return 'all'
+  const params = new URLSearchParams(window.location.search)
+  const raw = (params.get('category') || '').toLowerCase()
+  const allowed = ['all', 'auth', 'order', 'payment', 'auction', 'rbac']
+  return allowed.includes(raw) ? raw : 'all'
+}
 
 export default function AdminAuditLogsPage() {
   const [logs, setLogs] = useState([])
@@ -16,7 +37,7 @@ export default function AdminAuditLogsPage() {
   const [errorMessage, setErrorMessage] = useState(null)
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [categoryFilter, setCategoryFilter] = useState(() => readAuditCategoryFromUrl())
   const [actorFilter, setActorFilter] = useState('all')
   const [recordTypeFilter, setRecordTypeFilter] = useState('all')
   const [dateRangeFilter, setDateRangeFilter] = useState('7d')
@@ -28,6 +49,15 @@ export default function AdminAuditLogsPage() {
   const [isVerifyingIntegrity, setIsVerifyingIntegrity] = useState(false)
   const [isIntegrityModalOpen, setIsIntegrityModalOpen] = useState(false)
   const [toastMessage, setToastMessage] = useState(null)
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setCategoryFilter(readAuditCategoryFromUrl())
+      setCurrentPage(1)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg)
@@ -114,7 +144,9 @@ export default function AdminAuditLogsPage() {
           note: 'Xác thực đa yếu tố đã ký số',
         },
         financialSettlement: {
-          count: logs.filter((l) => l.category === 'payment' || l.category === 'financial').length.toLocaleString('vi-VN'),
+          count: logs
+            .filter((l) => l.category === 'payment' || l.category === 'financial')
+            .length.toLocaleString('vi-VN'),
           badge: 'Ký quỹ hoạt động',
           note: 'Giao dịch đối soát trên sổ cái',
         },
@@ -145,7 +177,11 @@ export default function AdminAuditLogsPage() {
         return false
       }
 
-      if (actorFilter !== 'all' && item.actor?.type !== actorFilter && item.actor?.role !== actorFilter) {
+      if (
+        actorFilter !== 'all' &&
+        item.actor?.type !== actorFilter &&
+        item.actor?.role !== actorFilter
+      ) {
         return false
       }
 
@@ -153,7 +189,12 @@ export default function AdminAuditLogsPage() {
         return false
       }
 
-      if (recordTypeFilter === 'consensus' && !item.consensus && item.status !== 'CONSENSUS' && !item.immutable) {
+      if (
+        recordTypeFilter === 'consensus' &&
+        !item.consensus &&
+        item.status !== 'CONSENSUS' &&
+        !item.immutable
+      ) {
         return false
       }
 
@@ -165,11 +206,14 @@ export default function AdminAuditLogsPage() {
     })
   }, [logs, searchQuery, categoryFilter, actorFilter, dateRangeFilter, recordTypeFilter])
 
-  const totalPages = Math.ceil(filteredLogs.length / rowsPerPage) || 1
+  const totalItems = filteredLogs.length
+  const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage))
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
+
   const paginatedLogs = useMemo(() => {
-    const startIndex = (currentPage - 1) * rowsPerPage
+    const startIndex = (safeCurrentPage - 1) * rowsPerPage
     return filteredLogs.slice(startIndex, startIndex + rowsPerPage)
-  }, [filteredLogs, currentPage, rowsPerPage])
+  }, [filteredLogs, safeCurrentPage, rowsPerPage])
 
   const handleToggleSelectAll = () => {
     if (selectedIds.length === paginatedLogs.length) {
@@ -278,11 +322,21 @@ export default function AdminAuditLogsPage() {
     loadAuditLogs(true)
   }
 
+  const startItem = totalItems === 0 ? 0 : (safeCurrentPage - 1) * rowsPerPage + 1
+  const endItem = Math.min(safeCurrentPage * rowsPerPage, totalItems)
+
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus admin-system-nimbus antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="material-symbols-outlined text-emerald-400 text-[18px]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150"
+        >
+          <span aria-hidden="true" className="material-symbols-outlined text-emerald-400 text-[18px]">
             check_circle
           </span>
           <span>{toastMessage}</span>
@@ -295,26 +349,34 @@ export default function AdminAuditLogsPage() {
         <AuditMetricsOverview metrics={metrics} />
 
         {errorMessage && (
-          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-3 shadow-xs">
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-3 shadow-xs"
+          >
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-red-600 text-[20px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-red-600 text-[20px]">
                 error
               </span>
               <span>{errorMessage}</span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="destructive"
+              size="sm"
               onClick={() => loadAuditLogs(false)}
-              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors cursor-pointer"
+              className="bg-red-600 text-white hover:bg-red-700 border-red-600"
             >
               Thử lại
-            </button>
+            </Button>
           </div>
         )}
 
         <AuditToolbar
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val)
+            setCurrentPage(1)
+          }}
           categoryFilter={categoryFilter}
           onCategoryFilterChange={(v) => {
             setCategoryFilter(v)
@@ -326,9 +388,15 @@ export default function AdminAuditLogsPage() {
             setCurrentPage(1)
           }}
           recordTypeFilter={recordTypeFilter}
-          onRecordTypeFilterChange={setRecordTypeFilter}
+          onRecordTypeFilterChange={(v) => {
+            setRecordTypeFilter(v)
+            setCurrentPage(1)
+          }}
           dateRangeFilter={dateRangeFilter}
-          onDateRangeFilterChange={setDateRangeFilter}
+          onDateRangeFilterChange={(v) => {
+            setDateRangeFilter(v)
+            setCurrentPage(1)
+          }}
           onVerifyIntegrity={handleVerifyIntegrity}
           isVerifyingIntegrity={isVerifyingIntegrity}
           onExportCsv={handleExportCsv}
@@ -346,85 +414,97 @@ export default function AdminAuditLogsPage() {
           onCopyHash={() => showToast('Đã sao chép toàn bộ mã băm SHA-256 vào bộ nhớ tạm')}
         />
 
-        <div className="bg-white p-4 rounded-xl border border-[#efeeea] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[#5f5e5e]">
+        <nav
+          aria-label="Điều hướng phân trang nhật ký kiểm toán"
+          className="bg-white p-4 rounded-2xl border border-[#E5E5E0] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4"
+        >
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[#434343]">
             <span>
               Hiển thị{' '}
-              <strong className="text-[#1b1c1a]">
-                {filteredLogs.length === 0
-                  ? 0
-                  : (currentPage - 1) * rowsPerPage + 1}{' '}
-                đến{' '}
-                {Math.min(currentPage * rowsPerPage, filteredLogs.length)}
+              <strong className="text-[#1b1c1a] tabular-nums">
+                {startItem} đến {endItem}
               </strong>{' '}
               trong tổng số{' '}
-              <strong className="text-[#1b1c1a]">
-                {filteredLogs.length.toLocaleString('vi-VN')}
+              <strong className="text-[#1b1c1a] tabular-nums">
+                {totalItems.toLocaleString('vi-VN')}
               </strong>{' '}
               bản ghi kiểm toán
             </span>
-            <span className="text-[#efeeea] hidden sm:inline">|</span>
-            <div className="flex items-center gap-1.5">
-              <span>Số dòng mỗi trang:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value))
+            <span className="text-[#E5E5E0] hidden sm:inline" aria-hidden="true">
+              |
+            </span>
+            <div className="flex items-center gap-2">
+              <label htmlFor="audit-rows-per-page" className="text-[#434343]">
+                Số dòng mỗi trang:
+              </label>
+              <Select
+                id="audit-rows-per-page"
+                ariaLabel="Số dòng nhật ký kiểm toán mỗi trang"
+                value={String(rowsPerPage)}
+                onValueChange={(val) => {
+                  setRowsPerPage(Number(val))
                   setCurrentPage(1)
                 }}
-                className="bg-[#f4f4f0] border border-[#e3e2df] text-[#1b1c1a] text-xs rounded px-2 py-0.5 focus:outline-none cursor-pointer"
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
+                options={ROWS_PER_PAGE_OPTIONS}
+                searchable={false}
+                size="sm"
+                className="w-20"
+                triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+              />
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              disabled={currentPage === 1 || isLoading}
-              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              disabled={safeCurrentPage <= 1 || isLoading}
+              aria-label="Trang trước"
+              className="h-8 px-3 text-xs"
             >
               Trang trước
-            </button>
-            <span className="text-xs text-[#5f5e5e] px-2">
-              Trang <strong>{currentPage}</strong> / {totalPages}
+            </Button>
+            <span className="text-xs text-[#434343] px-2 tabular-nums">
+              Trang <strong className="text-[#1b1c1a]">{safeCurrentPage}</strong> / {totalPages}
             </span>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-              disabled={currentPage === totalPages || isLoading}
-              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              disabled={safeCurrentPage >= totalPages || isLoading}
+              aria-label="Trang sau"
+              className="h-8 px-3 text-xs"
             >
               Trang sau
-            </button>
+            </Button>
           </div>
-        </div>
+        </nav>
       </main>
 
       <AdminFooter />
 
-      {selectedLogForInspect && (
-        <AuditPayloadInspectorModal
-          isOpen={Boolean(selectedLogForInspect)}
-          log={selectedLogForInspect}
-          onClose={() => setSelectedLogForInspect(null)}
-          onDownloadCertificate={handleDownloadCertificate}
-          onCopySuccess={() => showToast('Đã sao chép gói dữ liệu kiểm toán')}
-        />
-      )}
+      <Suspense fallback={null}>
+        {selectedLogForInspect && (
+          <AuditPayloadInspectorModal
+            isOpen={Boolean(selectedLogForInspect)}
+            log={selectedLogForInspect}
+            onClose={() => setSelectedLogForInspect(null)}
+            onDownloadCertificate={handleDownloadCertificate}
+            onCopySuccess={() => showToast('Đã sao chép gói dữ liệu kiểm toán')}
+          />
+        )}
 
-      {integrityReport && (
-        <AuditIntegrityModal
-          isOpen={isIntegrityModalOpen}
-          report={integrityReport}
-          onClose={() => setIsIntegrityModalOpen(false)}
-        />
-      )}
+        {integrityReport && (
+          <AuditIntegrityModal
+            isOpen={isIntegrityModalOpen}
+            report={integrityReport}
+            onClose={() => setIsIntegrityModalOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

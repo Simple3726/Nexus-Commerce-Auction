@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Select } from '../../ui/select'
-import { Button } from '../../ui/button'
+import { Button, Card, Input, Select } from '../../ui'
 
 const ROLE_OPTIONS = [
   { value: 'all', label: 'Tất Cả Vai Trò' },
@@ -53,28 +52,35 @@ export default function UserToolbar({
   }, [])
 
   return (
-    <section className="bg-surface-container-lowest border border-line rounded-2xl p-3 sm:p-4 mb-4 sm:mb-5 shadow-xs">
+    <Card
+      role="region"
+      aria-label="Bộ lọc và tìm kiếm người dùng"
+      className="bg-white border-[#E5E2DA] rounded-2xl p-3 sm:p-4 mb-4 sm:mb-5 shadow-xs"
+    >
       <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 sm:gap-4">
         {/* Left Side: Search & Filter Controls */}
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
           {/* Comprehensive Search Input */}
           <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[240px] sm:max-w-md">
-            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] sm:text-[20px] text-[#434343]/70 pointer-events-none">
+            <label htmlFor="admin-user-search" className="sr-only">
+              Tìm kiếm người dùng theo tên, email hoặc số điện thoại
+            </label>
+            <span
+              className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] sm:text-[20px] text-[#574239] pointer-events-none"
+              aria-hidden="true"
+            >
               search
             </span>
-            <input
+            <Input
+              id="admin-user-search"
               ref={searchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Tìm kiếm theo tên, email, hoặc số điện thoại..."
               aria-label="Tìm kiếm người dùng"
-              className="w-full h-9 bg-background border border-line hover:bg-surface-container-lowest hover:border-outline/60 focus:bg-surface-container-lowest focus:border-primary focus:ring-2 focus:ring-primary/15 text-xs text-on-surface placeholder:text-secondary/75 pl-9 pr-12 sm:pr-14 rounded-xl outline-none transition-all duration-150"
+              className="w-full h-9 bg-[#FAF9F5] border-[#E5E2DA] focus-visible:bg-white focus-visible:border-[#E46E2E] text-xs text-[#1B1C1A] placeholder:text-[#757575] pl-9 pr-4 rounded-xl"
             />
-            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-[#E5E5E0] bg-white text-[9px] sm:text-[10px] font-semibold text-[#434343] select-none pointer-events-none">
-              <span>⌘</span>
-              <span>K</span>
-            </div>
           </div>
 
           {/* Filter Dropdowns Grid / Row */}
@@ -84,9 +90,10 @@ export default function UserToolbar({
               value={roleFilter}
               onValueChange={onRoleFilterChange}
               options={ROLE_OPTIONS}
+              searchable={false}
               size="sm"
               className="w-full sm:w-auto sm:min-w-[165px]"
-              ariaLabel="Filter by role"
+              ariaLabel="Lọc theo vai trò"
             />
 
             {/* Status Filter */}
@@ -94,9 +101,10 @@ export default function UserToolbar({
               value={statusFilter}
               onValueChange={onStatusFilterChange}
               options={STATUS_OPTIONS}
+              searchable={false}
               size="sm"
               className="w-full sm:w-auto sm:min-w-[175px]"
-              ariaLabel="Filter by status"
+              ariaLabel="Lọc theo trạng thái"
             />
 
             {/* Gender Filter */}
@@ -104,9 +112,10 @@ export default function UserToolbar({
               value={genderFilter}
               onValueChange={onGenderFilterChange}
               options={GENDER_OPTIONS}
+              searchable={false}
               size="sm"
               className="w-full sm:w-auto sm:min-w-[165px]"
-              ariaLabel="Filter by gender"
+              ariaLabel="Lọc theo giới tính"
             />
 
             {/* More Filters Toggle */}
@@ -117,7 +126,7 @@ export default function UserToolbar({
               onClick={() => setIsMoreFiltersOpen((prev) => !prev)}
               aria-pressed={isMoreFiltersOpen}
             >
-              <span className="material-symbols-outlined text-[16px]">tune</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
               <span>Bộ Lọc</span>
             </Button>
 
@@ -127,7 +136,7 @@ export default function UserToolbar({
               variant="ghost"
               size="sm"
               onClick={onResetFilters}
-              className="col-span-2 sm:col-span-1 text-xs text-[#434343] hover:text-[#222222] underline-offset-4 hover:underline"
+              className="col-span-2 sm:col-span-1 text-xs text-[#574239] hover:text-[#1B1C1A] underline-offset-4 hover:underline"
             >
               Đặt Lại
             </Button>
@@ -143,7 +152,7 @@ export default function UserToolbar({
             onClick={onExportCsv}
             className="flex-1 sm:flex-initial"
           >
-            <span className="material-symbols-outlined text-[18px]">download</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
             <span>Xuất CSV</span>
           </Button>
           <Button
@@ -153,16 +162,16 @@ export default function UserToolbar({
             onClick={onCreateUser}
             className="flex-1 sm:flex-initial shadow-xs"
           >
-            <span className="material-symbols-outlined text-[18px]">person_add</span>
-            <span>+ Thêm Người Dùng</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+            <span>Thêm Người Dùng</span>
           </Button>
         </div>
       </div>
 
       {/* Collapsible More Filters Panel */}
       {isMoreFiltersOpen && (
-        <div className="mt-3 pt-3 border-t border-[#E5E5E0] flex flex-wrap items-center gap-2 text-xs text-[#434343] animate-in fade-in duration-150">
-          <span className="font-semibold text-[#222222] mr-1">Lọc Nhanh:</span>
+        <div className="mt-3 pt-3 border-t border-[#E5E5E0] flex flex-wrap items-center gap-2 text-xs text-[#574239] animate-in fade-in duration-150">
+          <span className="font-semibold text-[#1B1C1A] mr-1">Lọc Nhanh:</span>
           <Button
             type="button"
             variant="outline"
@@ -201,6 +210,6 @@ export default function UserToolbar({
           </Button>
         </div>
       )}
-    </section>
+    </Card>
   )
 }

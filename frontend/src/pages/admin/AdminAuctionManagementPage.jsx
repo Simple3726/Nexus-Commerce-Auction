@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react'
+import { useState, useMemo, useEffect, useRef, lazy, Suspense, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import AdminAuctionTable from '../../components/admin/auctions/AdminAuctionTable'
+import { Badge, Button, Card, Input, Select } from '../../components/ui'
 import {
   fetchAdminAuctions,
   createAdminAuction,
@@ -13,6 +14,38 @@ import { formatVND } from '../../utils/currency'
 const LiveBidStreamModal = lazy(() => import('../../components/admin/auctions/LiveBidStreamModal'))
 const ForceCancelModal = lazy(() => import('../../components/admin/auctions/ForceCancelModal'))
 const CreateAuctionModal = lazy(() => import('../../components/admin/auctions/CreateAuctionModal'))
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả trạng thái' },
+  { value: 'live', label: 'Đang diễn ra' },
+  { value: 'upcoming', label: 'Sắp diễn ra' },
+  { value: 'ended', label: 'Đã kết thúc & Quyết toán' },
+  { value: 'cancelled', label: 'Đã hủy' },
+]
+
+const CATEGORY_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả danh mục' },
+  { value: 'Audio', label: 'Âm thanh & Tai nghe' },
+  { value: 'Phone', label: 'Điện thoại & Di động' },
+  { value: 'Keyboards', label: 'Bàn phím cơ thủ công' },
+  { value: 'Cameras', label: 'Máy ảnh cổ điển' },
+  { value: 'Watches', label: 'Đồng hồ cao cấp' },
+]
+
+const RESERVE_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tất cả quy tắc giá sàn' },
+  { value: 'met', label: 'Đã đạt giá sàn' },
+  { value: 'not_met', label: 'Chưa đạt giá sàn' },
+  { value: 'no_reserve', label: 'Không đặt giá sàn' },
+]
+
+function getStatusFilterFromLocation() {
+  if (typeof window === 'undefined') return 'all'
+  const params = new URLSearchParams(window.location.search)
+  const raw = params.get('status')
+  if (!raw) return 'all'
+  return raw.trim().toLowerCase()
+}
 
 export default function AdminAuctionManagementPage() {
   const [auctions, setAuctions] = useState([])
@@ -92,13 +125,52 @@ export default function AdminAuctionManagementPage() {
   }, [auctions])
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(getStatusFilterFromLocation)
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [reserveFilter, setReserveFilter] = useState('all')
   const [timeframeFilter, setTimeframeFilter] = useState('30d')
 
   const [selectedAuctionIds, setSelectedAuctionIds] = useState([])
+  const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(20)
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setStatusFilter(getStatusFilterFromLocation())
+      setCurrentPage(1)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const handleStatusFilterChange = useCallback((nextStatus) => {
+    setStatusFilter(nextStatus)
+    setCurrentPage(1)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      if (!nextStatus || nextStatus === 'all') {
+        url.searchParams.delete('status')
+      } else {
+        url.searchParams.set('status', nextStatus)
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+    }
+  }, [])
+
+  const handleSearchChange = (value) => {
+    setSearchQuery(value)
+    setCurrentPage(1)
+  }
+
+  const handleCategoryFilterChange = (value) => {
+    setCategoryFilter(value)
+    setCurrentPage(1)
+  }
+
+  const handleReserveFilterChange = (value) => {
+    setReserveFilter(value)
+    setCurrentPage(1)
+  }
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isLiveStreamOpen, setIsLiveStreamOpen] = useState(false)
@@ -284,10 +356,14 @@ export default function AdminAuctionManagementPage() {
   }
 
   return (
-    <div className="bg-[#FAF9F5] font-sans text-[#222222] antialiased min-h-screen flex flex-col">
+    <div className="bg-[#FAF9F5] font-nimbus text-[#222222] antialiased min-h-screen flex flex-col">
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl bg-[#222222] text-white shadow-2xl border border-white/10 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <span className="material-symbols-outlined text-[#E46E2E] text-[20px]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl bg-[#222222] text-white shadow-2xl border border-white/10 animate-in fade-in slide-in-from-bottom-3 duration-200"
+        >
+          <span className="material-symbols-outlined text-[#E46E2E] text-[20px]" aria-hidden="true">
             notifications_active
           </span>
           <span className="text-xs font-semibold">{toastMessage}</span>
@@ -300,7 +376,7 @@ export default function AdminAuctionManagementPage() {
         <div className="flex flex-col gap-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <h1 className="font-display text-2xl md:text-[28px] font-bold text-[#222222] tracking-tight">
+              <h1 className="text-2xl md:text-[28px] font-bold text-[#222222] tracking-tight">
                 Quản Lý Đấu Giá &amp; Giám Sát Trả Giá
               </h1>
               <p className="text-sm text-[#434343] mt-1">
@@ -310,10 +386,10 @@ export default function AdminAuctionManagementPage() {
 
             <div className="flex items-center gap-3">
               {isLoading ? (
-                <div className="w-48 h-10 bg-white border border-[#E5E5E0] rounded-xl animate-pulse" />
+                <div className="w-48 h-10 bg-white border border-[#E5E5E0] rounded-xl animate-pulse" aria-hidden="true" />
               ) : (
                 <div className="px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E5E0] flex items-center gap-2.5 shadow-xs">
-                  <span className="relative flex h-2.5 w-2.5">
+                  <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
                   </span>
@@ -326,18 +402,20 @@ export default function AdminAuctionManagementPage() {
                 </div>
               )}
 
-              <button
+              <Button
                 type="button"
+                variant="brand"
+                size="default"
                 onClick={() => setIsCreateModalOpen(true)}
-                className="h-10 px-4 rounded-xl bg-[#E46E2E] hover:bg-[#d05d1f] text-white text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="h-10 px-4 rounded-xl bg-[#E46E2E] hover:bg-[#d05d1f] text-white text-xs font-semibold shadow-xs gap-1.5 shrink-0"
               >
-                <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">add_circle</span>
                 <span>Tạo Lô Đấu Giá</span>
-              </button>
+              </Button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <section aria-label="Tổng quan chỉ số đấu giá" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {isLoading ? (
               [...Array(4)].map((_, idx) => (
                 <div
@@ -357,181 +435,189 @@ export default function AdminAuctionManagementPage() {
               ))
             ) : (
               <>
-                <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
+                <Card className="p-4 rounded-2xl bg-[#FFFFFF] border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
                   <div className="flex items-center justify-between text-[#434343]">
                     <span className="text-xs font-semibold uppercase tracking-wider">
                       Tổng Danh Mục Đấu Giá
                     </span>
-                    <span className="material-symbols-outlined text-[18px] text-blue-600">
+                    <span className="material-symbols-outlined text-[18px] text-blue-600" aria-hidden="true">
                       inventory_2
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between mt-1">
-                    <span className="text-2xl font-bold font-display text-[#222222]">
+                    <span className="text-2xl font-bold text-[#222222] tabular-nums">
                       {metrics.totalAuctions.count}
                     </span>
-                    <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <Badge className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                       {metrics.totalAuctions.growth}
-                    </span>
+                    </Badge>
                   </div>
                   <span className="text-[11px] text-[#434343]">
                     {metrics.totalAuctions.subText}
                   </span>
-                </div>
+                </Card>
 
-                <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
+                <Card className="p-4 rounded-2xl bg-[#FFFFFF] border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
                   <div className="flex items-center justify-between text-[#434343]">
                     <span className="text-xs font-semibold uppercase tracking-wider">
                       Phiên Đang Diễn Ra
                     </span>
-                    <span className="material-symbols-outlined text-[18px] text-emerald-600">
+                    <span className="material-symbols-outlined text-[18px] text-emerald-600" aria-hidden="true">
                       sensors
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between mt-1">
-                    <span className="text-2xl font-bold font-display text-[#222222]">
+                    <span className="text-2xl font-bold text-[#222222] tabular-nums">
                       {metrics.activeLive.count}
                     </span>
-                    <span className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <Badge className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true"></span>
                       {metrics.activeLive.traffic}
-                    </span>
+                    </Badge>
                   </div>
                   <span className="text-[11px] text-[#434343]">
                     {metrics.activeLive.volume}
                   </span>
-                </div>
+                </Card>
 
-                <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
+                <Card className="p-4 rounded-2xl bg-[#FFFFFF] border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
                   <div className="flex items-center justify-between text-[#434343]">
                     <span className="text-xs font-semibold uppercase tracking-wider">
                       Sắp Diễn Ra &amp; Đã Lên Lịch
                     </span>
-                    <span className="material-symbols-outlined text-[18px] text-amber-600">
+                    <span className="material-symbols-outlined text-[18px] text-amber-600" aria-hidden="true">
                       schedule
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between mt-1">
-                    <span className="text-2xl font-bold font-display text-[#222222]">
+                    <span className="text-2xl font-bold text-[#222222] tabular-nums">
                       {metrics.upcoming.count}
                     </span>
-                    <span className="text-xs font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                    <Badge className="text-xs font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                       Đã lên lịch
-                    </span>
+                    </Badge>
                   </div>
                   <span className="text-[11px] text-[#434343]">
                     {metrics.upcoming.subText}
                   </span>
-                </div>
+                </Card>
 
-                <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
+                <Card className="p-4 rounded-2xl bg-[#FFFFFF] border-[#E5E5E0] flex flex-col justify-between gap-2 shadow-xs">
                   <div className="flex items-center justify-between text-[#434343]">
                     <span className="text-xs font-semibold uppercase tracking-wider">
                       Can Thiệp Kiểm Toán
                     </span>
-                    <span className="material-symbols-outlined text-[18px] text-rose-600">
+                    <span className="material-symbols-outlined text-[18px] text-rose-600" aria-hidden="true">
                       security
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between mt-1">
-                    <span className="text-2xl font-bold font-display text-[#222222]">
+                    <span className="text-2xl font-bold text-[#222222] tabular-nums">
                       {metrics.flagged.count}
                     </span>
-                    <span className="text-xs font-medium text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
+                    <Badge className="text-xs font-medium text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
                       {metrics.flagged.badge}
-                    </span>
+                    </Badge>
                   </div>
                   <span className="text-[11px] text-[#434343]">
                     {metrics.flagged.subText}
                   </span>
-                </div>
+                </Card>
               </>
             )}
-          </div>
+          </section>
         </div>
 
         {loadError && (
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-4">
+          <div role="alert" className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-amber-600 text-[22px]">warning</span>
+              <span className="material-symbols-outlined text-amber-600 text-[22px]" aria-hidden="true">warning</span>
               <div>
                 <p className="text-sm font-semibold text-amber-900">Thông báo từ phân hệ đấu giá</p>
                 <p className="text-xs text-amber-700">{loadError}</p>
               </div>
             </div>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={reloadAuctions}
-              className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer shrink-0"
+              className="rounded-lg bg-white border-amber-300 text-xs font-semibold text-amber-900 hover:bg-amber-100 shrink-0"
             >
               Thử kết nối lại
-            </button>
+            </Button>
           </div>
         )}
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E5E0] shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        <Card
+          role="region"
+          aria-label="Bộ lọc và tìm kiếm phiên đấu giá"
+          className="p-4 rounded-2xl bg-[#FFFFFF] border-[#E5E5E0] shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4"
+        >
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1 flex-wrap">
             <div className="relative flex-1 w-full sm:min-w-[260px] max-w-md">
-              <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-[18px]">
+              <label htmlFor="admin-auction-search" className="sr-only">
+                Tìm phiên đấu giá theo tên lô, mã phiên, SKU hoặc người bán
+              </label>
+              <span
+                className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-[18px] pointer-events-none"
+                aria-hidden="true"
+              >
                 search
               </span>
-              <input
+              <Input
+                id="admin-auction-search"
                 ref={searchInputRef}
                 type="text"
                 placeholder="Tìm phiên đấu giá theo tên lô, mã phiên, SKU, người bán..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-10 pl-10 pr-16 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] text-xs text-[#222222] placeholder:text-gray-400 focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] transition-all"
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#757575] focus-visible:border-[#E46E2E]"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-gray-400 bg-[#E5E5E0]/40 px-1.5 py-0.5 rounded border border-[#E5E5E0] pointer-events-none">
-                ⌘K
-              </span>
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Lọc theo trạng thái đấu giá"
-              className="h-10 px-3 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] text-xs text-[#222222] font-medium focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
-            >
-              <option value="all">Tất cả trạng thái</option>
-              <option value="live">Đang diễn ra</option>
-              <option value="upcoming">Sắp diễn ra</option>
-              <option value="ended">Đã kết thúc &amp; Quyết toán</option>
-              <option value="cancelled">Đã hủy</option>
-            </select>
+            <div className="min-w-[180px]">
+              <Select
+                value={statusFilter}
+                onValueChange={handleStatusFilterChange}
+                searchable={false}
+                size="default"
+                ariaLabel="Lọc theo trạng thái đấu giá"
+                options={STATUS_FILTER_OPTIONS}
+                className="h-10 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] font-medium"
+              />
+            </div>
 
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              aria-label="Lọc theo danh mục"
-              className="h-10 px-3 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] text-xs text-[#222222] font-medium focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
-            >
-              <option value="all">Tất cả danh mục</option>
-              <option value="Audio">Âm thanh &amp; Tai nghe</option>
-              <option value="Phone">Điện thoại &amp; Di động</option>
-              <option value="Keyboards">Bàn phím cơ thủ công</option>
-              <option value="Cameras">Máy ảnh cổ điển</option>
-              <option value="Watches">Đồng hồ cao cấp</option>
-            </select>
+            <div className="min-w-[185px]">
+              <Select
+                value={categoryFilter}
+                onValueChange={handleCategoryFilterChange}
+                searchable={false}
+                size="default"
+                ariaLabel="Lọc theo danh mục"
+                options={CATEGORY_FILTER_OPTIONS}
+                className="h-10 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] font-medium"
+              />
+            </div>
 
-            <select
-              value={reserveFilter}
-              onChange={(e) => setReserveFilter(e.target.value)}
-              aria-label="Lọc theo giá sàn bảo lưu"
-              className="h-10 px-3 rounded-xl bg-[#FAF9F5] border border-[#E5E5E0] text-xs text-[#222222] font-medium focus:outline-none focus:border-[#E46E2E] transition-all cursor-pointer"
-            >
-              <option value="all">Tất cả quy tắc giá sàn</option>
-              <option value="met">Đã đạt giá sàn</option>
-              <option value="not_met">Chưa đạt giá sàn</option>
-              <option value="no_reserve">Không đặt giá sàn</option>
-            </select>
+            <div className="min-w-[185px]">
+              <Select
+                value={reserveFilter}
+                onValueChange={handleReserveFilterChange}
+                searchable={false}
+                size="default"
+                ariaLabel="Lọc theo giá sàn bảo lưu"
+                options={RESERVE_FILTER_OPTIONS}
+                className="h-10 rounded-xl bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] font-medium"
+              />
+            </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0 self-end lg:self-auto">
-            <div className="inline-flex rounded-xl p-0.5 bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#434343]">
+            <div className="inline-flex rounded-xl p-0.5 bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#434343]" role="group" aria-label="Khoảng thời gian">
               <button
                 type="button"
+                aria-pressed={timeframeFilter === '24h'}
                 onClick={() => setTimeframeFilter('24h')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   timeframeFilter === '24h'
@@ -543,6 +629,7 @@ export default function AdminAuctionManagementPage() {
               </button>
               <button
                 type="button"
+                aria-pressed={timeframeFilter === '7d'}
                 onClick={() => setTimeframeFilter('7d')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   timeframeFilter === '7d'
@@ -554,6 +641,7 @@ export default function AdminAuctionManagementPage() {
               </button>
               <button
                 type="button"
+                aria-pressed={timeframeFilter === '30d'}
                 onClick={() => setTimeframeFilter('30d')}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   timeframeFilter === '30d'
@@ -565,17 +653,19 @@ export default function AdminAuctionManagementPage() {
               </button>
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="default"
               onClick={handleExportCSV}
-              className="h-10 px-3.5 rounded-xl border border-[#E5E5E0] bg-[#FAF9F5] hover:bg-[#E5E5E0]/40 text-[#434343] hover:text-[#222222] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-3.5 rounded-xl border-[#E5E5E0] bg-[#FAF9F5] hover:bg-[#E5E5E0]/40 text-[#434343] hover:text-[#222222] text-xs font-semibold gap-1.5"
               title="Xuất danh sách đấu giá đang lọc ra tệp CSV"
             >
-              <span className="material-symbols-outlined text-[18px]">download</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
               <span className="hidden sm:inline">Xuất CSV</span>
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
 
         <AdminAuctionTable
           auctions={filteredAuctions}
@@ -586,6 +676,8 @@ export default function AdminAuctionManagementPage() {
           onOpenBidMonitor={handleOpenBidMonitor}
           onForceCancel={handleOpenForceCancel}
           onActionToast={showToast}
+          currentPage={currentPage}
+          onPageChange={setCurrentPage}
           rowsPerPage={rowsPerPage}
           onRowsPerPageChange={setRowsPerPage}
           isLoading={isLoading}

@@ -1,6 +1,32 @@
 import { useState, useRef } from 'react'
 import { formatVND } from '../../../utils/currency'
 import { uploadProductImages } from '../../../api/media'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+  Select,
+} from '../../ui'
+
+const CATEGORY_OPTIONS = [
+  { value: 'Đồng hồ sưu tầm', label: 'Đồng hồ sưu tầm' },
+  { value: 'Túi xách xa xỉ', label: 'Túi xách xa xỉ' },
+  { value: 'Tranh & Điêu khắc', label: 'Tranh & Điêu khắc' },
+  { value: 'Trang sức & Kim cương', label: 'Trang sức & Kim cương' },
+  { value: 'Rượu vang quý', label: 'Rượu vang quý' },
+]
+
+const DURATION_OPTIONS = [
+  { value: '24', label: '24 giờ (1 ngày)' },
+  { value: '48', label: '48 giờ (2 ngày)' },
+  { value: '72', label: '72 giờ (3 ngày)' },
+  { value: '168', label: '7 ngày (1 tuần)' },
+]
 
 function generateFriendlySku(category = 'AUC') {
   const catPrefix = String(category || 'AUC')
@@ -132,37 +158,26 @@ export default function CreateAuctionModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
-      aria-modal="true"
-      role="dialog"
-    >
-      <div className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#FAF9F5]">
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="font-nimbus max-w-lg max-h-[90vh] flex flex-col bg-white rounded-2xl border-[#E5E5E0] p-0 overflow-hidden gap-0">
+        <DialogHeader className="px-6 py-4 border-b border-[#E5E5E0] bg-[#FAF9F5]">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[20px] text-[#E46E2E]">
+            <span className="material-symbols-outlined text-[20px] text-[#E46E2E]" aria-hidden="true">
               gavel
             </span>
-            <h2 className="text-base font-bold text-[#222222]">
+            <DialogTitle className="text-base font-bold text-[#222222]">
               Tạo Lô Đấu Giá Mới
-            </h2>
+            </DialogTitle>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng hộp thoại"
-            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
+        </DialogHeader>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
           <div>
-            <label className="block text-xs font-semibold text-[#222222] mb-1">
+            <Label htmlFor="create-auction-title" className="block text-xs font-semibold text-[#222222] mb-1">
               Tên lô đấu giá *
-            </label>
-            <input
+            </Label>
+            <Input
+              id="create-auction-title"
               type="text"
               required
               placeholder="VD: Đồng hồ cơ Chronograph cổ điển năm 1968"
@@ -170,27 +185,28 @@ export default function CreateAuctionModal({
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, title: e.target.value }))
               }
-              className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+              className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border-[#E5E5E0] rounded-lg focus-visible:border-[#222222] text-[#222222]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-[#222222]">
+                <Label htmlFor="create-auction-sku" className="block text-xs font-semibold text-[#222222]">
                   Mã SKU (Tự động sinh) *
-                </label>
+                </Label>
                 <button
                   type="button"
                   onClick={handleRegenerateSku}
                   className="text-[11px] text-[#E46E2E] hover:underline flex items-center gap-0.5 cursor-pointer font-medium"
                 >
-                  <span className="material-symbols-outlined text-[13px]">refresh</span>
+                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">refresh</span>
                   Đổi mã
                 </button>
               </div>
               <div className="relative">
-                <input
+                <Input
+                  id="create-auction-sku"
                   type="text"
                   required
                   placeholder="SKU tự động..."
@@ -198,7 +214,7 @@ export default function CreateAuctionModal({
                   onChange={(e) =>
                     setFormData((prev) => ({ ...prev, sku: e.target.value }))
                   }
-                  className="w-full px-3.5 py-2 pr-14 text-xs font-mono bg-orange-50/30 border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
+                  className="w-full px-3.5 py-2 pr-14 text-xs font-mono bg-orange-50/30 border-[#E5E5E0] rounded-lg focus-visible:border-[#E46E2E] text-[#222222]"
                 />
                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] uppercase font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded border border-amber-200">
                   TỰ SINH
@@ -206,36 +222,34 @@ export default function CreateAuctionModal({
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
+              <Label className="block text-xs font-semibold text-[#222222] mb-1">
                 Danh mục
-              </label>
-              <select
+              </Label>
+              <Select
                 value={formData.category}
-                onChange={(e) =>
+                onValueChange={(nextCat) =>
                   setFormData((prev) => ({
                     ...prev,
-                    category: e.target.value,
-                    sku: generateFriendlySku(e.target.value),
+                    category: nextCat,
+                    sku: generateFriendlySku(nextCat),
                   }))
                 }
-                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
-              >
-                <option value="Đồng hồ sưu tầm">Đồng hồ sưu tầm</option>
-                <option value="Túi xách xa xỉ">Túi xách xa xỉ</option>
-                <option value="Tranh & Điêu khắc">Tranh & Điêu khắc</option>
-                <option value="Trang sức & Kim cương">Trang sức & Kim cương</option>
-                <option value="Rượu vang quý">Rượu vang quý</option>
-              </select>
+                searchable={false}
+                size="sm"
+                ariaLabel="Danh mục lô đấu giá"
+                options={CATEGORY_OPTIONS}
+                className="w-full bg-[#FAF9F5] border-[#E5E5E0] rounded-lg text-xs text-[#222222]"
+              />
             </div>
           </div>
 
           {/* Import hình ảnh */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-semibold text-[#222222]">
+              <Label className="block text-xs font-semibold text-[#222222]">
                 Hình ảnh lô đấu giá
-              </label>
-              <span className="text-[11px] text-gray-400">
+              </Label>
+              <span className="text-[11px] text-gray-500">
                 Hỗ trợ PNG, JPG, WEBP
               </span>
             </div>
@@ -266,31 +280,44 @@ export default function CreateAuctionModal({
                     {imageFileName || 'Ảnh lô đấu giá'}
                   </p>
                   <p className="text-[11px] text-emerald-700 flex items-center gap-1 mt-0.5">
-                    <span className="material-symbols-outlined text-[13px] text-emerald-600">check_circle</span>
+                    <span className="material-symbols-outlined text-[13px] text-emerald-600" aria-hidden="true">check_circle</span>
                     {isUploadingImage ? 'Đang đồng bộ...' : 'Đã nhập ảnh thành công'}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-2.5 py-1 text-xs font-semibold text-[#222222] bg-white border border-[#E5E5E0] rounded-lg hover:bg-gray-100 transition cursor-pointer"
+                    className="text-xs font-semibold text-[#222222] bg-white border-[#E5E5E0] rounded-lg hover:bg-gray-100"
                   >
                     Đổi ảnh
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={handleRemoveImage}
-                    className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                    aria-label="Xóa ảnh lô đấu giá"
+                    className="text-rose-600 hover:bg-rose-50 rounded-lg"
                     title="Xóa ảnh"
                   >
-                    <span className="material-symbols-outlined text-[18px]">delete</span>
-                  </button>
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+                  </Button>
                 </div>
               </div>
             ) : (
               <div
+                role="button"
+                tabIndex={0}
                 onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    fileInputRef.current?.click()
+                  }
+                }}
                 onDragOver={(e) => {
                   e.preventDefault()
                   setIsDraggingOver(true)
@@ -306,13 +333,13 @@ export default function CreateAuctionModal({
                     : 'border-[#E5E5E0] hover:border-[#E46E2E] bg-[#FAF9F5] hover:bg-orange-50/20'
                 }`}
               >
-                <span className="material-symbols-outlined text-[28px] text-[#E46E2E]">
+                <span className="material-symbols-outlined text-[28px] text-[#E46E2E]" aria-hidden="true">
                   cloud_upload
                 </span>
                 <p className="text-xs font-semibold text-[#222222]">
                   Nhấp để tải ảnh lên hoặc kéo thả vào đây
                 </p>
-                <p className="text-[10px] text-gray-400">
+                <p className="text-[10px] text-gray-500">
                   Tệp ảnh được lưu trữ tự động trên hệ thống
                 </p>
               </div>
@@ -321,10 +348,11 @@ export default function CreateAuctionModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
+              <Label htmlFor="create-auction-start-price" className="block text-xs font-semibold text-[#222222] mb-1">
                 Giá khởi điểm (VNĐ) *
-              </label>
-              <input
+              </Label>
+              <Input
+                id="create-auction-start-price"
                 type="number"
                 required
                 min="0"
@@ -334,14 +362,15 @@ export default function CreateAuctionModal({
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, startPrice: e.target.value }))
                 }
-                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border-[#E5E5E0] rounded-lg focus-visible:border-[#222222] text-[#222222]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
+              <Label htmlFor="create-auction-reserve-price" className="block text-xs font-semibold text-[#222222] mb-1">
                 Giá sàn / Reserve Price (VNĐ)
-              </label>
-              <input
+              </Label>
+              <Input
+                id="create-auction-reserve-price"
                 type="number"
                 min="0"
                 step="1000"
@@ -353,37 +382,37 @@ export default function CreateAuctionModal({
                     reservePrice: e.target.value,
                   }))
                 }
-                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border-[#E5E5E0] rounded-lg focus-visible:border-[#222222] text-[#222222]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
+              <Label className="block text-xs font-semibold text-[#222222] mb-1">
                 Thời lượng diễn ra
-              </label>
-              <select
+              </Label>
+              <Select
                 value={formData.durationHours}
-                onChange={(e) =>
+                onValueChange={(nextVal) =>
                   setFormData((prev) => ({
                     ...prev,
-                    durationHours: e.target.value,
+                    durationHours: nextVal,
                   }))
                 }
-                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
-              >
-                <option value="24">24 giờ (1 ngày)</option>
-                <option value="48">48 giờ (2 ngày)</option>
-                <option value="72">72 giờ (3 ngày)</option>
-                <option value="168">7 ngày (1 tuần)</option>
-              </select>
+                searchable={false}
+                size="sm"
+                ariaLabel="Thời lượng diễn ra phiên đấu giá"
+                options={DURATION_OPTIONS}
+                className="w-full bg-[#FAF9F5] border-[#E5E5E0] rounded-lg text-xs text-[#222222]"
+              />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#222222] mb-1">
+              <Label htmlFor="create-auction-seller" className="block text-xs font-semibold text-[#222222] mb-1">
                 Gian hàng chủ sở hữu
-              </label>
-              <input
+              </Label>
+              <Input
+                id="create-auction-seller"
                 type="text"
                 placeholder="VD: Heritage Fine Timepieces"
                 value={formData.sellerName}
@@ -393,29 +422,33 @@ export default function CreateAuctionModal({
                     sellerName: e.target.value,
                   }))
                 }
-                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border border-[#E5E5E0] rounded-lg focus:outline-none focus:border-[#222222] text-[#222222]"
+                className="w-full px-3.5 py-2 text-xs bg-[#FAF9F5] border-[#E5E5E0] rounded-lg focus-visible:border-[#222222] text-[#222222]"
               />
             </div>
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#E5E5E0]">
-            <button
+          <DialogFooter className="pt-2 border-t border-[#E5E5E0]">
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-[#555555] hover:text-[#222222] bg-[#FAF9F5] hover:bg-gray-100 border border-[#E5E5E0] rounded-lg transition-colors cursor-pointer"
+              className="text-xs font-semibold text-[#555555] hover:text-[#222222] bg-[#FAF9F5] hover:bg-gray-100 border-[#E5E5E0]"
             >
               Hủy
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
+              variant="brand"
+              size="sm"
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#d05d1d] rounded-lg shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+              className="text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#d05d1d] shadow-sm"
             >
               {isSubmitting ? 'Đang tạo...' : 'Tạo Phiên Đấu Giá'}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

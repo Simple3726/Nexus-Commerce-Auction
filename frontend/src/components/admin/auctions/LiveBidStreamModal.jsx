@@ -2,6 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { getAuctionBids } from '../../../api/auction'
 import { useAuctionSocket } from '../../../hooks/useAuctionSocket'
 import { formatVND } from '../../../utils/currency'
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../ui'
 
 export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
   const [liveBids, setLiveBids] = useState([])
@@ -87,35 +97,23 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
   const displayedBidCount = liveBidCount ?? auction.bidCount ?? 0
 
   return (
-    <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
-      aria-modal="true"
-      role="dialog"
-    >
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#FAF9F5]">
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="font-nimbus max-w-xl bg-white rounded-2xl border-[#E5E5E0] p-0 overflow-hidden gap-0">
+        <DialogHeader className="px-6 py-4 border-b border-[#E5E5E0] bg-[#FAF9F5]">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[20px] text-emerald-600 animate-pulse">
+            <span className="material-symbols-outlined text-[20px] text-emerald-600 animate-pulse" aria-hidden="true">
               sensors
             </span>
             <div>
-              <h2 className="text-base font-bold text-[#222222]">
+              <DialogTitle className="text-base font-bold text-[#222222]">
                 Giám Sát Luồng Trả Giá Trực Tiếp
-              </h2>
-              <span className="text-[11px] text-[#434343] font-mono">
+              </DialogTitle>
+              <DialogDescription className="text-[11px] text-[#434343] font-mono">
                 {auction.code} • {auction.sku}
-              </span>
+              </DialogDescription>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng hộp thoại"
-            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
+        </DialogHeader>
 
         <div className="p-6 space-y-4">
           <div className="flex items-center gap-3 p-3 bg-[#FAF9F5] rounded-xl border border-[#E5E5E0]">
@@ -133,13 +131,13 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
               <div className="flex items-center gap-3 mt-1 text-xs">
                 <div>
                   <span className="text-[#434343] text-[11px]">Giá cao nhất hiện tại:</span>{' '}
-                  <strong className="text-emerald-700 font-mono font-bold">
+                  <strong className="text-emerald-700 font-mono font-bold tabular-nums">
                     {displayedPrice}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[#434343] text-[11px]">Tổng lượt trả giá:</span>{' '}
-                  <strong className="text-[#222222] font-mono">
+                  <strong className="text-[#222222] font-mono tabular-nums">
                     {displayedBidCount}
                   </strong>
                 </div>
@@ -149,23 +147,26 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
 
           <div className="flex items-center justify-between p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs">
             <div className="flex items-center gap-2 text-amber-900">
-              <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
+              <span className="material-symbols-outlined text-[18px] text-[#E46E2E]" aria-hidden="true">
                 timelapse
               </span>
               <span>
                 Bảo vệ chống săn phút chót: <strong>Tự động gia hạn 5 phút trong 30 giây cuối (tối đa 2 lần)</strong>
               </span>
             </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-amber-300 text-amber-800">
+            <Badge className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-amber-300 text-amber-800">
               {wsConnected ? 'WS LIVE' : 'SYNC'}
-            </span>
+            </Badge>
           </div>
 
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#434343] block mb-2">
               Luồng tín hiệu trả giá gần nhất (WebSocket)
             </span>
-            <div className="border border-[#E5E5E0] rounded-xl overflow-hidden divide-y divide-[#E5E5E0] max-h-48 overflow-y-auto">
+            <div
+              className="border border-[#E5E5E0] rounded-xl overflow-hidden divide-y divide-[#E5E5E0] max-h-48 overflow-y-auto"
+              aria-live="polite"
+            >
               {(displayedBids.length > 0 ? (
                 displayedBids.map((bid) => (
                   <div
@@ -173,21 +174,21 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
                     className="flex items-center justify-between p-2.5 hover:bg-[#FAF9F5] text-xs"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true"></span>
                       <span className="font-mono font-medium text-[#222222]">
                         {bid.bidder}
                       </span>
                       {bid.verified && (
-                        <span className="material-symbols-outlined text-[14px] text-emerald-600">
+                        <span className="material-symbols-outlined text-[14px] text-emerald-600" aria-hidden="true">
                           verified
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-3 font-mono">
-                      <span className="font-bold text-[#222222]">
+                      <span className="font-bold text-[#222222] tabular-nums">
                         {bid.amount}
                       </span>
-                      <span className="text-[#7e7576] text-[11px]">
+                      <span className="text-[#574239] text-[11px]">
                         {bid.time}
                       </span>
                     </div>
@@ -202,19 +203,21 @@ export default function LiveBidStreamModal({ auction, isOpen, onClose }) {
           </div>
         </div>
 
-        <div className="px-6 py-3.5 border-t border-[#E5E5E0] bg-[#FAF9F5] flex items-center justify-between">
+        <DialogFooter className="px-6 py-3.5 border-t border-[#E5E5E0] bg-[#FAF9F5] sm:justify-between items-center">
           <span className="text-[11px] text-[#434343] font-mono">
             Đã xác thực chữ ký đồng thuận mật mã
           </span>
-          <button
+          <Button
             type="button"
+            variant="default"
+            size="sm"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-[#222222] text-white text-xs font-semibold hover:bg-[#000000] transition-colors cursor-pointer"
+            className="bg-[#222222] text-white text-xs font-semibold hover:bg-[#000000]"
           >
             Đóng luồng theo dõi
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

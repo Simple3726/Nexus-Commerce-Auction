@@ -1,3 +1,6 @@
+import { useMemo } from 'react'
+import { Button, Card, PaginationBar } from '../../ui'
+
 export default function AdminAuctionTable({
   auctions = [],
   selectedIds = [],
@@ -7,20 +10,30 @@ export default function AdminAuctionTable({
   onOpenBidMonitor,
   onForceCancel,
   onActionToast,
+  currentPage = 1,
+  onPageChange,
   rowsPerPage = 20,
   onRowsPerPageChange,
   isLoading = false,
 }) {
+  const totalPages = Math.max(1, Math.ceil(auctions.length / rowsPerPage))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
+  const paginatedAuctions = useMemo(() => {
+    const startIndex = (safeCurrentPage - 1) * rowsPerPage
+    return auctions.slice(startIndex, startIndex + rowsPerPage)
+  }, [auctions, safeCurrentPage, rowsPerPage])
+
   const isAllSelected =
     auctions.length > 0 && selectedIds.length === auctions.length
 
   return (
-    <div className="bg-[#FFFFFF] rounded-2xl border border-[#E5E5E0] overflow-hidden shadow-xs">
+    <Card className="bg-[#FFFFFF] rounded-2xl border-[#E5E5E0] overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0] text-[11px] font-bold uppercase tracking-wider text-[#434343]">
-              <th className="py-3.5 px-4 w-10 text-center">
+              <th scope="col" className="py-3.5 px-4 w-10 text-center">
                 <input
                   type="checkbox"
                   disabled={isLoading}
@@ -30,20 +43,20 @@ export default function AdminAuctionTable({
                   className="rounded border-[#cfc4c5] accent-[#E46E2E] focus:ring-0 cursor-pointer disabled:opacity-40"
                 />
               </th>
-              <th className="py-4 px-4 min-w-[280px] whitespace-nowrap">
+              <th scope="col" className="py-4 px-4 min-w-[280px] whitespace-nowrap">
                 Lô Đấu Giá &amp; Sản Phẩm
               </th>
-              <th className="py-4 px-4 min-w-[180px] whitespace-nowrap">
+              <th scope="col" className="py-4 px-4 min-w-[180px] whitespace-nowrap">
                 Người Bán / Ký Gửi
               </th>
-              <th className="py-4 px-4 min-w-[200px] whitespace-nowrap">
+              <th scope="col" className="py-4 px-4 min-w-[200px] whitespace-nowrap">
                 Mức Giá &amp; Lượt Trả Giá
               </th>
-              <th className="py-4 px-4 min-w-[210px] whitespace-nowrap">
+              <th scope="col" className="py-4 px-4 min-w-[210px] whitespace-nowrap">
                 Thời Lượng &amp; Lịch Trình
               </th>
-              <th className="py-4 px-4 min-w-[140px] whitespace-nowrap">Trạng Thái</th>
-              <th className="py-4 px-4 min-w-[140px] text-right whitespace-nowrap">Thao Tác</th>
+              <th scope="col" className="py-4 px-4 min-w-[140px] whitespace-nowrap">Trạng Thái</th>
+              <th scope="col" className="py-4 px-4 min-w-[140px] text-right whitespace-nowrap">Thao Tác</th>
             </tr>
           </thead>
 
@@ -106,7 +119,7 @@ export default function AdminAuctionTable({
                 </td>
               </tr>
             ) : (
-              auctions.map((auction) => {
+              paginatedAuctions.map((auction) => {
                 const isSelected = selectedIds.includes(auction.id)
                 const statusLower = (auction.status || '').toLowerCase()
                 const isLive = statusLower === 'live'
@@ -352,109 +365,130 @@ export default function AdminAuctionTable({
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => onViewDetails(auction)}
-                          className="p-1.5 rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+                          aria-label={`Xem chi tiết phiên đấu giá ${auction.code}`}
+                          className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
                           title="Xem chi tiết"
                         >
-                          <span className="material-symbols-outlined text-[18px]">
+                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             visibility
                           </span>
-                        </button>
+                        </Button>
 
                         {(isLive || isClosing) && (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={() => onOpenBidMonitor(auction)}
-                            className="p-1.5 rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+                            aria-label={`Theo dõi luồng trả giá trực tiếp ${auction.code}`}
+                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
                             title="Theo dõi luồng trả giá trực tiếp"
                           >
-                            <span className="material-symbols-outlined text-[18px]">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               monitoring
                             </span>
-                          </button>
+                          </Button>
                         )}
 
                         {isUpcoming && (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={() =>
                               onActionToast(
                                 `Đang mở chỉnh sửa lịch trình cho phiên ${auction.code}`
                               )
                             }
-                            className="p-1.5 rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+                            aria-label={`Chỉnh sửa lịch trình ${auction.code}`}
+                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
                             title="Chỉnh sửa lịch trình"
                           >
-                            <span className="material-symbols-outlined text-[18px]">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               edit_calendar
                             </span>
-                          </button>
+                          </Button>
                         )}
 
                         {(isEscrow || isEnded) && (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={() =>
                               onActionToast(
                                 `Đã mở sổ cái quyết toán ký quỹ cho phiên ${auction.code}`
                               )
                             }
-                            className="p-1.5 rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+                            aria-label={`Xem sổ cái quyết toán ${auction.code}`}
+                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
                             title="Xem sổ cái quyết toán"
                           >
-                            <span className="material-symbols-outlined text-[18px]">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               receipt_long
                             </span>
-                          </button>
+                          </Button>
                         )}
 
                         {(isEscrow || isEnded) && (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={() =>
                               onActionToast(
                                 `Đã hiển thị nhật ký kiểm toán cho phiên ${auction.code}`
                               )
                             }
-                            className="p-1.5 rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
+                            aria-label={`Nhật ký kiểm toán ${auction.code}`}
+                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
                             title="Nhật ký kiểm toán"
                           >
-                            <span className="material-symbols-outlined text-[18px]">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               history
                             </span>
-                          </button>
+                          </Button>
                         )}
 
                         {isCancelled && (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={() =>
                               onActionToast(
                                 `Báo cáo sự cố bảo mật cho phiên ${auction.code}`
                               )
                             }
-                            className="p-1.5 rounded hover:bg-[#efeeea] text-[#ba1a1a] hover:text-[#222222] transition-colors cursor-pointer"
+                            aria-label={`Xem biên bản hủy phiên ${auction.code}`}
+                            className="rounded hover:bg-[#efeeea] text-[#ba1a1a] hover:text-[#222222]"
                             title="Xem biên bản hủy phiên"
                           >
-                            <span className="material-symbols-outlined text-[18px]">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               find_in_page
                             </span>
-                          </button>
+                          </Button>
                         )}
 
                         {(isLive || isClosing || isUpcoming) && (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={() => onForceCancel(auction)}
-                            className="p-1.5 rounded hover:bg-red-50 text-[#ba1a1a] transition-colors cursor-pointer"
+                            aria-label={`Cưỡng chế hủy phiên ${auction.code}`}
+                            className="rounded hover:bg-red-50 text-[#ba1a1a]"
                             title="Cưỡng chế hủy phiên (Có kiểm toán)"
                           >
-                            <span className="material-symbols-outlined text-[18px]">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               cancel
                             </span>
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </td>
@@ -466,67 +500,23 @@ export default function AdminAuctionTable({
         </table>
       </div>
 
-      <div className="bg-[#FFFFFF] px-4 py-3.5 border-t border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-        <div className="flex items-center gap-3 text-[#434343]">
-          <span>
-            Hiển thị{' '}
-            <strong className="text-[#222222]">
-              {auctions.length > 0 ? 1 : 0} đến {auctions.length}
-            </strong>{' '}
-            trong tổng số{' '}
-            <strong className="text-[#222222]">
-              {auctions.length.toLocaleString('vi-VN')}
-            </strong>{' '}
-            phiên đấu giá
-          </span>
-          <span className="text-[#cfc4c5]">|</span>
-          <div className="flex items-center gap-1.5">
-            <span>Số dòng:</span>
-            <select
-              value={rowsPerPage}
-              onChange={(e) =>
-                onRowsPerPageChange &&
-                onRowsPerPageChange(Number(e.target.value))
-              }
-              className="bg-[#FAF9F5] border border-[#E5E5E0] rounded text-[12px] font-medium px-2 py-0.5 text-[#222222] focus:outline-none cursor-pointer"
-            >
-              <option value={10}>10</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled
-            className="px-2.5 py-1.5 rounded text-[12px] font-medium text-[#434343] disabled:opacity-40 transition-colors flex items-center gap-0.5"
-          >
-            <span className="material-symbols-outlined text-[16px]">
-              chevron_left
-            </span>
-            <span>Trước</span>
-          </button>
-          <button
-            type="button"
-            className="w-8 h-8 rounded text-[12px] font-bold bg-[#E46E2E] text-white shadow-xs flex items-center justify-center cursor-pointer"
-          >
-            1
-          </button>
-          <button
-            type="button"
-            disabled
-            className="px-2.5 py-1.5 rounded text-[12px] font-medium text-[#434343] disabled:opacity-40 transition-colors flex items-center gap-0.5"
-          >
-            <span>Sau</span>
-            <span className="material-symbols-outlined text-[16px]">
-              chevron_right
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
+      {!isLoading && auctions.length > 0 && (
+        <PaginationBar
+          currentPage={safeCurrentPage}
+          totalPages={totalPages}
+          totalItems={auctions.length}
+          pageSize={rowsPerPage}
+          pageSizeOptions={[10, 20, 50, 100]}
+          onPageChange={onPageChange}
+          onPageSizeChange={(nextSize) => {
+            onRowsPerPageChange?.(nextSize)
+            onPageChange?.(1)
+          }}
+          itemLabel="phiên đấu giá"
+          ariaLabel="Phân trang danh sách phiên đấu giá"
+          className="px-4 py-3.5 border-t border-[#E5E5E0] bg-[#FFFFFF] rounded-none border-x-0 border-b-0"
+        />
+      )}
+    </Card>
   )
 }

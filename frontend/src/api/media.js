@@ -1,5 +1,8 @@
 import { request } from './client'
 
+/** Maximum allowed size per uploaded image (5 MB), aligned with catalog-service MediaServiceImpl. */
+export const MAX_IMAGE_FILE_SIZE_BYTES = 5 * 1024 * 1024
+
 /**
  * Upload multiple product images to MinIO storage via Backend Media API.
  * Returns array of { mediaId, url, name } objects.
@@ -155,19 +158,31 @@ export function isInvalidLocalMediaUrl(url) {
  * Never falls back to blob:/data: URLs.
  *
  * @param {File|Blob} fileOrBlob
- * @param {string} [filename]
+ * @param {string|{ filename?: string, documentType?: string, previousUrl?: string }} [filenameOrOptions='kyc-document.jpg']
  * @returns {Promise<{ mediaId: string, url: string, name: string }>}
  */
-export async function uploadKycDocumentImage(fileOrBlob, filename = 'kyc-document.jpg') {
+export async function uploadKycDocumentImage(fileOrBlob, filenameOrOptions = 'kyc-document.jpg') {
   if (!fileOrBlob) {
     throw new Error('Vui lòng chọn tệp ảnh giấy tờ KYC.')
   }
+
+  const options =
+    typeof filenameOrOptions === 'string'
+      ? { filename: filenameOrOptions }
+      : (filenameOrOptions || {})
+  const filename = options.filename || 'kyc-document.jpg'
 
   const formData = new FormData()
   if (typeof File !== 'undefined' && fileOrBlob instanceof File) {
     formData.append('file', fileOrBlob)
   } else {
     formData.append('file', fileOrBlob, filename)
+  }
+  if (options.documentType) {
+    formData.append('documentType', options.documentType)
+  }
+  if (options.previousUrl && !isInvalidLocalMediaUrl(options.previousUrl)) {
+    formData.append('previousUrl', options.previousUrl)
   }
 
   const res = await request('/media/kyc-documents', {
@@ -185,5 +200,25 @@ export async function uploadKycDocumentImage(fileOrBlob, filename = 'kyc-documen
     mediaId: data?.mediaId || data?.id || '',
     url,
     name: fileOrBlob?.name || data?.fileName || filename,
+  }
+}
+
+/**
+ * Best-effort deletion of a caller-owned KYC verification document from MinIO/S3.
+ *
+ * @param {string} targetUrlOrId
+ * @returns {Promise<boolean>}
+ */
+export async function deleteKycDocumentImage(targetUrlOrId) {
+  if (!targetUrlOrId || isInvalidLocalMediaUrl(targetUrlOrId)) return false
+
+  try {
+    await request(`/media/kyc-documents?target=${encodeURIComponent(targetUrlOrId)}`, {
+      method: 'DELETE',
+    })
+    return true
+  } catch (err) {
+    console.warn('Failed to delete KYC media on backend:', err?.message || err)
+    return false
   }
 }

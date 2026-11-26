@@ -6,6 +6,7 @@ import EntityAssociationSection from '../../components/admin/tickets/EntityAssoc
 import DescriptionSection from '../../components/admin/tickets/DescriptionSection'
 import AuditComplianceNotice from '../../components/admin/tickets/AuditComplianceNotice'
 import TicketSidebar from '../../components/admin/tickets/TicketSidebar'
+import { Button } from '../../components/ui'
 import { INITIAL_TICKET_STATE } from '../../constants/supportTickets'
 import { createAdminTicket, fetchAdminTickets } from '../../api/adminTickets'
 
@@ -69,10 +70,7 @@ export default function AdminCreateTicketPage({
   }
 
   const handleSaveDraft = () => {
-    showToast(
-      'Đã lưu bản nháp phiếu hỗ trợ cục bộ.',
-      'success'
-    )
+    showToast('Đã lưu bản nháp phiếu hỗ trợ cục bộ.', 'success')
   }
 
   const handleCancel = () => {
@@ -124,10 +122,17 @@ export default function AdminCreateTicketPage({
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus admin-system-nimbus antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150 max-w-md">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150 max-w-md"
+        >
           <span
             className={`material-symbols-outlined text-[20px] shrink-0 ${
               toastMessage.type === 'error'
@@ -247,37 +252,40 @@ export default function AdminCreateTicketPage({
 
               {/* SECTION 5: Action Footer / Toolbar */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-[#E5E5E0]">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={handleCancel}
-                  className="w-full sm:w-auto px-5 h-11 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#efeeea] text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full sm:w-auto px-5 h-11 rounded-lg bg-[#FFFFFF] border-[#E5E5E0] text-[#434343] hover:text-[#222222] hover:bg-[#efeeea] text-xs font-semibold cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px]">close</span>
                   Hủy &amp; Quay lại
-                </button>
+                </Button>
 
                 <div className="w-full sm:w-auto flex items-center gap-3 flex-wrap sm:flex-nowrap">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={handleSaveDraft}
-                    className="w-full sm:w-auto px-5 h-11 rounded-lg bg-[#FFFFFF] border border-[#E5E5E0] text-[#222222] hover:bg-[#efeeea] text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full sm:w-auto px-5 h-11 rounded-lg bg-[#FFFFFF] border-[#E5E5E0] text-[#222222] hover:bg-[#efeeea] text-xs font-semibold cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px]">
                       draft
                     </span>
                     Lưu bản nháp
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="submit"
+                    variant="brand"
                     disabled={isSubmitting}
-                    className="w-full sm:w-auto px-6 h-11 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] text-[#FFFFFF] text-xs font-semibold shadow-xs transition-all flex items-center justify-center gap-2 focus:ring-2 focus:ring-offset-2 focus:ring-[#E46E2E] cursor-pointer disabled:opacity-70"
+                    className="w-full sm:w-auto px-6 h-11 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] text-[#FFFFFF] text-xs font-semibold shadow-xs cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px]">
                       {isSubmitting ? 'sync' : 'add_task'}
                     </span>
                     {isSubmitting ? 'Đang tạo...' : 'Tạo & Giao phiếu hỗ trợ'}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </form>

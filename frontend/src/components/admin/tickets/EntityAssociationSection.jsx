@@ -1,3 +1,5 @@
+import { Input } from '../../ui'
+
 export default function EntityAssociationSection({
   userSearch,
   onUserSearchChange,
@@ -38,16 +40,16 @@ export default function EntityAssociationSection({
             </span>
           </label>
           <div className="relative">
-            <span className="material-symbols-outlined absolute left-3 top-3 text-[18px] text-[#434343]">
+            <span className="material-symbols-outlined absolute left-3 top-3 text-[18px] text-[#434343] pointer-events-none z-10">
               search
             </span>
-            <input
+            <Input
               id="userSearch"
               type="text"
               value={userSearch}
               onChange={(e) => onUserSearchChange(e.target.value)}
               placeholder="Nhập tên hoặc email khách hàng..."
-              className="w-full h-11 pl-10 pr-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
+              className="w-full h-11 pl-10 pr-3.5 text-sm text-[#222222] placeholder:text-[#434343]/60 bg-[#FFFFFF] border-[#E5E5E0] rounded-lg"
             />
           </div>
 
@@ -87,16 +89,16 @@ export default function EntityAssociationSection({
             <span className="text-[11px] text-[#434343] font-normal">Tùy chọn</span>
           </label>
           <div className="relative">
-            <span className="material-symbols-outlined absolute left-3 top-3 text-[18px] text-[#434343]">
+            <span className="material-symbols-outlined absolute left-3 top-3 text-[18px] text-[#434343] pointer-events-none z-10">
               tag
             </span>
-            <input
+            <Input
               id="entitySku"
               type="text"
               value={entitySku}
               onChange={(e) => onEntitySkuChange(e.target.value)}
               placeholder="VD: Phiên #AUC-1001, Đơn hàng #ORD-88204 hoặc Khiếu nại #DSP-102"
-              className="w-full h-11 pl-10 pr-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
+              className="w-full h-11 pl-10 pr-3.5 text-sm text-[#222222] placeholder:text-[#434343]/60 bg-[#FFFFFF] border-[#E5E5E0] rounded-lg"
             />
           </div>
 
@@ -116,7 +118,7 @@ export default function EntityAssociationSection({
                   </span>
                 </div>
               </div>
-              <span className="text-[11px] font-semibold text-[#222222]">
+              <span className="text-[11px] font-semibold text-[#222222] tabular-nums">
                 {associatedEntity.value}
               </span>
             </div>

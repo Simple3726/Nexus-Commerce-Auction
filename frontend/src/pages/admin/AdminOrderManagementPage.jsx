@@ -1,11 +1,24 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { lazy, Suspense, useState, useMemo, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import OrderMetricsOverview from '../../components/admin/orders/OrderMetricsOverview'
 import OrderToolbar from '../../components/admin/orders/OrderToolbar'
 import OrderTable from '../../components/admin/orders/OrderTable'
-import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
-import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
+
+const OrderDetailDrawer = lazy(() => import('../../components/admin/orders/OrderDetailDrawer'))
+const ForceReleaseEscrowModal = lazy(() => import('../../components/admin/orders/ForceReleaseEscrowModal'))
+
+const SHIPPING_STATUSES = ['PROCESSING', 'SHIPPED', 'IN_TRANSIT', 'SHIPPING']
+
+function getStatusFilterFromLocation() {
+  if (typeof window === 'undefined') return 'all'
+  const params = new URLSearchParams(window.location.search)
+  const raw = params.get('status')
+  if (!raw) return 'all'
+  const normalized = raw.trim().toUpperCase()
+  if (normalized === 'SHIPPING') return 'SHIPPING'
+  return normalized
+}
 import { fetchAllAdminOrders, updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders'
 import { getPublicUserProfile } from '../../api/user'
 import { useOrderRealtimeSync } from '../../hooks/useOrderRealtimeSync'
@@ -326,8 +339,29 @@ export default function AdminOrderManagementPage() {
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(getStatusFilterFromLocation)
   const [typeFilter, setTypeFilter] = useState('all')
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setStatusFilter(getStatusFilterFromLocation())
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const handleStatusFilterChange = useCallback((nextStatus) => {
+    setStatusFilter(nextStatus)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      if (!nextStatus || nextStatus === 'all') {
+        url.searchParams.delete('status')
+      } else {
+        url.searchParams.set('status', nextStatus === 'SHIPPING' ? 'shipping' : nextStatus)
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+    }
+  }, [])
 
   // Selection State
   const [selectedOrderIds, setSelectedOrderIds] = useState([])
@@ -368,7 +402,11 @@ export default function AdminOrderManagementPage() {
 
       // Status
       if (statusFilter !== 'all') {
-        if (order.status !== statusFilter) {
+        if (statusFilter === 'SHIPPING') {
+          if (!SHIPPING_STATUSES.includes(order.status)) {
+            return false
+          }
+        } else if (order.status !== statusFilter) {
           return false
         }
       }
@@ -401,7 +439,7 @@ export default function AdminOrderManagementPage() {
 
   const handleResetFilters = () => {
     setSearchQuery('')
-    setStatusFilter('all')
+    handleStatusFilterChange('all')
     setTypeFilter('all')
     setSelectedOrderIds([])
     showToast('Đã đặt lại bộ lọc về mặc định')
@@ -556,14 +594,18 @@ export default function AdminOrderManagementPage() {
   }
 
   return (
-    <div className="bg-[#faf9f5] font-sans text-[#1b1c1a] min-h-screen flex flex-col">
+    <div className="bg-[#faf9f5] font-nimbus text-[#1b1c1a] min-h-screen flex flex-col">
       {/* Global Admin Header with active nav set to 'orders' */}
       <AdminHeader activeNav="orders" />
 
       {/* Toast Notification Container */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 transform transition-all duration-300 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 animate-in slide-in-from-bottom-5">
-          <span className="material-symbols-outlined text-[20px] text-emerald-400">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 transform transition-all duration-300 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 animate-in slide-in-from-bottom-5"
+        >
+          <span className="material-symbols-outlined text-[20px] text-emerald-400" aria-hidden="true">
             {toastMessage.icon || 'check_circle'}
           </span>
           <span className="text-xs font-medium tracking-wide">
@@ -578,6 +620,7 @@ export default function AdminOrderManagementPage() {
           {/* Top KPI Metrics Overview */}
           <OrderMetricsOverview
             metrics={metrics}
+            isLoading={isLoading}
             onExportCsv={handleExportCsv}
             onRefresh={handleRefresh}
           />
@@ -587,7 +630,7 @@ export default function AdminOrderManagementPage() {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
+            onStatusFilterChange={handleStatusFilterChange}
             typeFilter={typeFilter}
             onTypeFilterChange={setTypeFilter}
             selectedCount={selectedOrderIds.length}
@@ -611,26 +654,34 @@ export default function AdminOrderManagementPage() {
       </main>
 
       {/* Slide-over Order Detail Drawer */}
-      <OrderDetailDrawer
-        order={selectedOrderForDetail}
-        isOpen={isDetailDrawerOpen}
-        onClose={() => setIsDetailDrawerOpen(false)}
-        onOpenEscrowModal={(order) => {
-          setIsDetailDrawerOpen(false)
-          handleOpenEscrowModal(order)
-        }}
-        onCopyTracking={handleCopyTracking}
-        onShowToast={showToast}
-        onStatusChanged={loadOrders}
-      />
+      <Suspense fallback={null}>
+        {isDetailDrawerOpen && (
+          <OrderDetailDrawer
+            order={selectedOrderForDetail}
+            isOpen={isDetailDrawerOpen}
+            onClose={() => setIsDetailDrawerOpen(false)}
+            onOpenEscrowModal={(order) => {
+              setIsDetailDrawerOpen(false)
+              handleOpenEscrowModal(order)
+            }}
+            onCopyTracking={handleCopyTracking}
+            onShowToast={showToast}
+            onStatusChanged={loadOrders}
+          />
+        )}
+      </Suspense>
 
       {/* Escrow Settlement & Arbitration Modal */}
-      <ForceReleaseEscrowModal
-        order={selectedOrderForEscrow}
-        isOpen={isEscrowModalOpen}
-        onClose={() => setIsEscrowModalOpen(false)}
-        onConfirmAction={handleConfirmEscrowAction}
-      />
+      <Suspense fallback={null}>
+        {isEscrowModalOpen && (
+          <ForceReleaseEscrowModal
+            order={selectedOrderForEscrow}
+            isOpen={isEscrowModalOpen}
+            onClose={() => setIsEscrowModalOpen(false)}
+            onConfirmAction={handleConfirmEscrowAction}
+          />
+        )}
+      </Suspense>
 
       {/* Global Admin Footer */}
       <AdminFooter />

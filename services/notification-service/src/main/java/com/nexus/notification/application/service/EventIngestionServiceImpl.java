@@ -127,19 +127,21 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             inboxEvent.setStatus("RECEIVED");
         }
 
-        String payloadJson = serializePayload(request.getPayload());
+        String sanitizedPayloadJson = serializePayload(sanitizePayloadForPersistence(request.getPayload()));
 
-        // 2. Persist in inbox_event
+        // 2. Persist in inbox_event (sensitive OTP/secret fields are redacted before storage)
         if (inboxEvent == null) {
             inboxEvent = InboxEvent.builder()
                     .eventId(eventId)
                     .eventType(request.getEventType())
                     .sourceService(request.getSourceService())
-                    .payload(payloadJson)
+                    .payload(sanitizedPayloadJson)
                     .traceId(request.getTraceId())
                     .status("RECEIVED")
                     .receivedAt(Instant.now())
                     .build();
+        } else {
+            inboxEvent.setPayload(sanitizedPayloadJson);
         }
         inboxEventRepository.save(inboxEvent);
 
@@ -150,14 +152,14 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             inboxEvent.setProcessedAt(Instant.now());
             inboxEventRepository.save(inboxEvent);
 
-            // Audit log in event_log (SRS 3.2.1)
-            recordEventLog(request, payloadJson, "PROCESSED", null);
+            // Audit log in event_log (SRS 3.2.1) with sensitive OTP fields redacted
+            recordEventLog(request, sanitizedPayloadJson, "PROCESSED", null);
         } catch (Exception e) {
             log.error("Failed to process event [{}]: {}", eventId, e.getMessage(), e);
             inboxEvent.setStatus("FAILED");
             inboxEvent.setLastError(e.getMessage());
             inboxEventRepository.save(inboxEvent);
-            recordEventLog(request, payloadJson, "FAILED", e.getMessage());
+            recordEventLog(request, sanitizedPayloadJson, "FAILED", e.getMessage());
             throw e;
         }
     }
@@ -170,10 +172,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "auction.bid.placed.v1", "auction.bid.placed", "auction.bid.outbid.v1" -> handleBidPlaced(request, payload);
             case "user.registration-otp-requested.v1" -> handleRegistrationOtpRequested(request, payload);
             case "user.registered.v1" -> handleUserRegistered(request, payload);
-            case "user.updated.v1" -> handleUserUpdated(request, payload);
+            case "user.updated.v1", "user.profile_updated.v1", "profile_updated" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
             case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
             case "auction.settled.v1", "auction.ended.v1", "auction.won.v1", "auction.settled" -> handleAuctionSettled(request, payload);
+            case "auction.failed.v1", "auction.failed" -> handleAuctionFailed(request, payload);
             case "auction.cancelled.v1", "auction.cancelled", "auction.payment.timeout.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1" -> handleOrderCreated(request, payload);
             case "order.status_changed.v1" -> handleOrderStatusChanged(payload);
@@ -207,8 +210,6 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     -> handleDataChangeEvent(request, payload, NotificationType.CATEGORY_UPDATED, "Cập nhật danh mục", "Thông tin danh mục đã được cập nhật.");
             case "catalog.category_deleted.v1", "category_deleted"
                     -> handleDataChangeEvent(request, payload, NotificationType.CATEGORY_DELETED, "Xóa danh mục", "Danh mục đã được xóa.");
-            case "user.profile_updated.v1", "profile_updated"
-                    -> handleDataChangeEvent(request, payload, NotificationType.PROFILE_UPDATED, "Cập nhật hồ sơ cá nhân", "Thông tin hồ sơ của bạn đã được cập nhật thành công.");
             case "user.address_updated.v1", "address_updated"
                     -> handleDataChangeEvent(request, payload, NotificationType.ADDRESS_UPDATED, "Cập nhật địa chỉ", "Địa chỉ của bạn đã được cập nhật.");
             case "user.address_deleted.v1", "address_deleted"
@@ -253,7 +254,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 .type(NotificationType.REGISTRATION_OTP)
                 .audience(NotificationAudience.SYSTEM)
                 .title("Nexus Account Registration Verification Code")
-                .content("Your 6-digit OTP verification code to complete registration is: " + otpCode + ". Valid for 10 minutes.")
+                .content("A verification code to complete your account registration has been sent to your email. Please check your inbox (valid for 10 minutes).")
                 .sourceEventId(request.getEventId())
                 .isMandatory(true)
                 .isRead(false)
@@ -262,10 +263,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         Notification saved = notificationRepository.save(otpNotif);
 
+        // OTP code is passed strictly in-memory for email rendering and never persisted or retried from DB
         dispatchEmail(saved.getId(), userId, "registration-otp", Map.of(
                 "fullName", fullName,
                 "otpCode", otpCode
-        ));
+        ), false);
     }
 
     private void handleWithdrawOtpRequested(InternalEventRequest request, Map<String, Object> payload) {
@@ -301,12 +303,16 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         contact.setUpdatedAt(Instant.now());
         userContactRepository.save(contact);
 
+        String maskedAccount = maskBankAccount(bankAccountNumber);
+        String accountSuffix = maskedAccount.isEmpty() ? "" : " (" + maskedAccount + ")";
+
         Notification otpNotif = Notification.builder()
                 .userId(userId)
                 .type(NotificationType.WITHDRAW_OTP)
                 .audience(NotificationAudience.SYSTEM)
                 .title("Mã xác thực OTP rút tiền Ví NEXUS")
-                .content("Mã OTP xác thực rút " + amount + " về " + bankCode + " (" + bankAccountNumber + ") là: " + otpCode + ". Hiệu lực trong 5 phút.")
+                .content("Yêu cầu xác thực rút " + amount + " về " + bankCode + accountSuffix
+                        + " đã được gửi mã OTP tới email đăng ký của bạn (hiệu lực trong 5 phút). Nếu không phải bạn thực hiện, vui lòng đổi mật khẩu ngay.")
                 .sourceEventId(request.getEventId())
                 .isMandatory(true)
                 .isRead(false)
@@ -315,6 +321,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         Notification saved = notificationRepository.save(otpNotif);
 
+        // OTP code is passed strictly in-memory for email rendering and never persisted or retried from DB
         dispatchEmail(saved.getId(), userId, "withdraw-otp", Map.of(
                 "fullName", fullName,
                 "walletType", walletType,
@@ -323,7 +330,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 "bankAccountNumber", bankAccountNumber,
                 "bankAccountHolder", bankAccountHolder,
                 "otpCode", otpCode
-        ));
+        ), false);
     }
 
     private void handleAuctionSettled(InternalEventRequest request, Map<String, Object> payload) {
@@ -408,6 +415,46 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(savedSeller));
                 }
             }
+        }
+    }
+
+    private void handleAuctionFailed(InternalEventRequest request, Map<String, Object> payload) {
+        Object sellerObj = payload.get("sellerId") != null ? payload.get("sellerId") : payload.get("userId");
+        if (sellerObj == null) {
+            return;
+        }
+        UUID sellerId = parseUuid(sellerObj.toString());
+        if (sellerId == null) {
+            return;
+        }
+
+        String auctionTitle = extractString(payload, "", "productNameSnapshot", "auctionTitle", "title").trim();
+        String auctionId = payload.get("auctionId") != null ? payload.get("auctionId").toString().trim() : "";
+
+        String subjectLabel;
+        if (!auctionTitle.isEmpty()) {
+            subjectLabel = "'" + auctionTitle + "'";
+        } else if (!auctionId.isEmpty()) {
+            subjectLabel = "#" + auctionId;
+        } else {
+            subjectLabel = "của bạn";
+        }
+
+        Notification sellerNotif = Notification.builder()
+                .userId(sellerId)
+                .type(NotificationType.AUCTION_ENDED)
+                .audience(NotificationAudience.SELLER)
+                .title("Phiên đấu giá kết thúc không có người thắng")
+                .content("Phiên đấu giá " + subjectLabel + " đã kết thúc nhưng không có lượt đặt giá hợp lệ.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = saveNotificationIdempotent(sellerNotif);
+        if (saved != null && isChannelEnabled(sellerId, "AUCTION", ChannelType.IN_APP, false)) {
+            webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(saved));
         }
     }
 
@@ -605,13 +652,35 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         String email = payload.get("email") != null ? payload.get("email").toString() : null;
         String fullName = payload.get("fullName") != null ? payload.get("fullName").toString() : null;
 
-        if (userId != null) {
-            userContactRepository.findByUserId(userId).ifPresent(contact -> {
-                if (email != null) contact.setEmail(email);
-                if (fullName != null) contact.setFullName(fullName);
-                contact.setUpdatedAt(Instant.now());
-                userContactRepository.save(contact);
-            });
+        if (userId == null) {
+            return;
+        }
+
+        userContactRepository.findByUserId(userId).ifPresent(contact -> {
+            if (email != null) contact.setEmail(email);
+            if (fullName != null) contact.setFullName(fullName);
+            contact.setUpdatedAt(Instant.now());
+            userContactRepository.save(contact);
+        });
+
+        String title = extractString(payload, "Cập nhật hồ sơ cá nhân", "title");
+        String content = extractString(payload, "Thông tin hồ sơ của bạn đã được cập nhật thành công.", "content");
+
+        Notification profileNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.PROFILE_UPDATED)
+                .audience(NotificationAudience.SYSTEM)
+                .title(title)
+                .content(content)
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = saveNotificationIdempotent(profileNotif);
+        if (saved != null) {
+            webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
         }
     }
 
@@ -649,7 +718,7 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                 .type(NotificationType.PASSWORD_RESET)
                 .audience(NotificationAudience.SYSTEM)
                 .title("Nexus Password Reset Verification Code")
-                .content("Your verification OTP code for password reset is: " + otpCode + ". Valid for 10 minutes.")
+                .content("A password reset verification code has been sent to your registered email (valid for 10 minutes). If you did not request this, please ignore or contact support.")
                 .sourceEventId(request.getEventId())
                 .isMandatory(true) // Mandatory notification
                 .isRead(false)
@@ -658,10 +727,10 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
 
         Notification saved = notificationRepository.save(resetNotif);
 
-        // Mandatory notifications always send Email
+        // OTP code is passed strictly in-memory for email rendering and never persisted or retried from DB
         dispatchEmail(saved.getId(), userId, "password-reset", Map.of(
                 "otpCode", otpCode
-        ));
+        ), false);
     }
 
     private void handleOrderStatusChanged(Map<String, Object> payload) {
@@ -922,6 +991,10 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
     }
 
     private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables) {
+        dispatchEmail(notificationId, userId, templateName, variables, true);
+    }
+
+    private void dispatchEmail(UUID notificationId, UUID userId, String templateName, Map<String, Object> variables, boolean retryable) {
         try {
             UserContact contact = resolveOrBackfillContact(userId);
             if (contact == null || !contact.isDeliverable()) {
@@ -935,8 +1008,8 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     .recipient(contact.getEmail())
                     .status("PENDING")
                     .retryCount(0)
-                    .retryLimit(3)
-                    .isRetryable(true)
+                    .retryLimit(retryable ? 3 : 1)
+                    .isRetryable(retryable)
                     .nextRetryAt(null)
                     .createdAt(Instant.now())
                     .updatedAt(Instant.now())
@@ -972,13 +1045,21 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                         .finishedAt(Instant.now())
                         .build());
             } catch (Exception e) {
-                log.warn("Immediate email dispatch failed for channel [{}]: {}. Scheduled for retry", channel.getId(), e.getMessage());
                 int attemptNo = channelRepository.findMaxAttemptNo(channel.getId()) + 1;
-                channel.setStatus("PENDING");
                 channel.setRetryCount(attemptNo);
                 channel.setErrorMessage(e.getMessage());
-                channel.setNextRetryAt(Instant.now().plus(Duration.ofMinutes(1)));
                 channel.setUpdatedAt(Instant.now());
+                if (retryable) {
+                    log.warn("Immediate email dispatch failed for channel [{}]: {}. Scheduled for retry", channel.getId(), e.getMessage());
+                    channel.setStatus("PENDING");
+                    channel.setNextRetryAt(Instant.now().plus(Duration.ofMinutes(1)));
+                } else {
+                    log.warn("Immediate non-retryable email dispatch failed for channel [{}]: {}. Marked FAILED without retry", channel.getId(), e.getMessage());
+                    channel.setStatus("FAILED");
+                    channel.setRetryable(false);
+                    channel.setFailedAt(Instant.now());
+                    channel.setNextRetryAt(null);
+                }
                 channelRepository.save(channel);
 
                 channelRepository.recordAttempt(NotificationDeliveryAttemptJpaEntity.builder()
@@ -1413,5 +1494,62 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         } catch (JsonProcessingException e) {
             return "{}";
         }
+    }
+
+    private static final Set<String> SENSITIVE_PAYLOAD_KEYS = Set.of(
+            "otp", "otpcode", "resetcode", "code", "verificationcode", "pin", "password", "secret"
+    );
+
+    static Map<String, Object> sanitizePayloadForPersistence(Map<String, Object> payload) {
+        if (payload == null) {
+            return Map.of();
+        }
+        Map<String, Object> sanitized = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : payload.entrySet()) {
+            String key = entry.getKey();
+            Object value = entry.getValue();
+            if (key != null && isSensitiveKey(key)) {
+                sanitized.put(key, "[REDACTED]");
+            } else {
+                sanitized.put(key, sanitizeNestedValue(value));
+            }
+        }
+        return sanitized;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object sanitizeNestedValue(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> nested = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                String k = entry.getKey() != null ? entry.getKey().toString() : null;
+                if (k != null && isSensitiveKey(k)) {
+                    nested.put(k, "[REDACTED]");
+                } else {
+                    nested.put(k, sanitizeNestedValue(entry.getValue()));
+                }
+            }
+            return nested;
+        }
+        if (value instanceof Collection<?> list) {
+            return list.stream().map(EventIngestionServiceImpl::sanitizeNestedValue).toList();
+        }
+        return value;
+    }
+
+    private static boolean isSensitiveKey(String key) {
+        String normalized = key.trim().toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
+        return SENSITIVE_PAYLOAD_KEYS.contains(normalized);
+    }
+
+    static String maskBankAccount(String accountNumber) {
+        if (accountNumber == null || accountNumber.isBlank()) {
+            return "";
+        }
+        String trimmed = accountNumber.trim();
+        if (trimmed.length() <= 4) {
+            return "****";
+        }
+        return "****" + trimmed.substring(trimmed.length() - 4);
     }
 }

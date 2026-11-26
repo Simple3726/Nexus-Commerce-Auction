@@ -540,11 +540,8 @@ export default function AdminRoleManagementPage() {
                   setSearchQuery(e.target.value)
                   setCurrentPage(1)
                 }}
-                className="h-9 pl-9 pr-12 text-xs bg-white"
+                className="h-9 pl-9 pr-4 text-xs bg-white"
               />
-              <span className="absolute right-2.5 top-2 text-[10px] font-mono text-[#737373] bg-[#FAF9F5] px-1.5 py-0.5 rounded border border-[#E5E2DA] pointer-events-none">
-                ⌘K
-              </span>
             </div>
 
             {/* Scope Filter Dropdown */}
