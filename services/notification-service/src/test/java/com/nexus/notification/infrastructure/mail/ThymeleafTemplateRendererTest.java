@@ -157,4 +157,77 @@ class ThymeleafTemplateRendererTest {
         assertTrue(genericHtml.contains("http://48.198.116.85/seller/dashboard"));
         assertTrue(genericHtml.contains("Vào Kênh Bán"));
     }
+
+    @Test
+    void renderHtml_orderTemplates_shouldDisplayOrderNumberAndLinkToOrderUuid() {
+        String orderUuid = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+        String orderNumber = "ORD-20260401-68796F";
+
+        String paidHtml = renderer.renderHtml("order-paid", Map.of(
+                "fullName", "Thai Tan Phu",
+                "orderId", orderUuid,
+                "orderNumber", orderNumber,
+                "totalAmount", "14.200.000"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(paidHtml.contains("Thai Tan Phu"));
+        assertTrue(paidHtml.contains("#" + orderNumber));
+        assertTrue(paidHtml.contains("14.200.000"));
+        assertTrue(paidHtml.contains("href=\"http://48.198.116.85/orders/" + orderUuid + "\""));
+        assertFalse(paidHtml.contains("/orders/" + orderNumber));
+
+        String cancelledHtml = renderer.renderHtml("order-cancelled", Map.of(
+                "fullName", "",
+                "orderId", orderUuid,
+                "orderNumber", orderNumber,
+                "reason", "Quá hạn thanh toán"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(cancelledHtml.contains("Quý khách"));
+        assertTrue(cancelledHtml.contains("#" + orderNumber));
+        assertTrue(cancelledHtml.contains("href=\"http://48.198.116.85/orders/" + orderUuid + "\""));
+
+        String refundHtml = renderer.renderHtml("order-refund", Map.of(
+                "orderId", "",
+                "orderNumber", orderNumber,
+                "refundAmount", "17.750.000",
+                "reason", "Hoàn tiền tự động"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(refundHtml.contains("Quý khách"));
+        assertTrue(refundHtml.contains("#" + orderNumber));
+        assertTrue(refundHtml.contains("17.750.000"));
+        assertTrue(refundHtml.contains("href=\"http://48.198.116.85/orders\""));
+    }
+
+    @Test
+    void renderHtml_outbidAndSecurityTemplates_shouldUseVietnameseFallbackAndButtonLabel() {
+        String outbidHtml = renderer.renderHtml("outbid", Map.of(
+                "auctionTitle", "Rolex Submariner",
+                "newAmount", new java.math.BigDecimal("17750000"),
+                "auctionId", "auc-999"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(outbidHtml.contains("Quý khách"));
+        assertTrue(outbidHtml.contains("17.750.000"));
+        assertTrue(outbidHtml.contains("Đặt Giá Lại Ngay"));
+        assertFalse(outbidHtml.contains("Bid Again Now"));
+        assertFalse(outbidHtml.contains("Bidder"));
+
+        String wonHtml = renderer.renderHtml("auction-won", Map.of(
+                "auctionTitle", "Patek Philippe",
+                "winningAmount", "107.580.000"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(wonHtml.contains("Quý khách"));
+        assertTrue(wonHtml.contains("107.580.000 VND"));
+        assertFalse(wonHtml.contains("Customer"));
+
+        String resetHtml = renderer.renderHtml("password-reset", Map.of(
+                "otpCode", "123456"
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(resetHtml.contains("Quý khách"));
+        assertFalse(resetHtml.contains("Customer"));
+
+        String changedHtml = renderer.renderHtml("password-changed", Map.of(
+                "fullName", "   "
+        ), Locale.forLanguageTag("vi"));
+        assertTrue(changedHtml.contains("Quý khách"));
+        assertFalse(changedHtml.contains("Customer"));
+    }
 }
