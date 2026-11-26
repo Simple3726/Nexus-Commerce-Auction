@@ -1,12 +1,31 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import EventMetricsOverview from '../../components/admin/events/EventMetricsOverview'
 import EventToolbar from '../../components/admin/events/EventToolbar'
 import EventLogTable from '../../components/admin/events/EventLogTable'
-import EventPayloadModal from '../../components/admin/events/EventPayloadModal'
+import { Button, Select } from '../../components/ui'
 import { fetchAdminEventLogs } from '../../api/adminLogs'
 import { isWithinDateRange } from '../../utils/cryptoAudit'
+
+const EventPayloadModal = lazy(() =>
+  import('../../components/admin/events/EventPayloadModal')
+)
+
+const ROWS_PER_PAGE_OPTIONS = [
+  { value: '5', label: '5' },
+  { value: '10', label: '10' },
+  { value: '20', label: '20' },
+  { value: '50', label: '50' },
+]
+
+function readEventSeverityFromUrl() {
+  if (typeof window === 'undefined') return 'all'
+  const params = new URLSearchParams(window.location.search)
+  const raw = (params.get('severity') || '').toUpperCase()
+  const allowed = ['CRITICAL', 'WARN', 'INFO', 'SUCCESS', 'AUDIT']
+  return allowed.includes(raw) ? raw : 'all'
+}
 
 export default function AdminEventLogsPage() {
   const [logs, setLogs] = useState([])
@@ -17,7 +36,7 @@ export default function AdminEventLogsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [actionFilter, setActionFilter] = useState('all')
   const [serviceFilter, setServiceFilter] = useState('all')
-  const [severityFilter, setSeverityFilter] = useState('all')
+  const [severityFilter, setSeverityFilter] = useState(() => readEventSeverityFromUrl())
   const [dateRangeFilter, setDateRangeFilter] = useState('all')
   const [knownActions, setKnownActions] = useState([])
   const [knownServices, setKnownServices] = useState([])
@@ -29,6 +48,15 @@ export default function AdminEventLogsPage() {
   const [toastMessage, setToastMessage] = useState(null)
 
   const isMountedRef = useRef(true)
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setSeverityFilter(readEventSeverityFromUrl())
+      setCurrentPage(1)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg)
@@ -242,11 +270,14 @@ export default function AdminEventLogsPage() {
     })
   }, [logs, searchQuery, actionFilter, serviceFilter, severityFilter, dateRangeFilter])
 
-  const totalPages = Math.ceil(filteredLogs.length / rowsPerPage) || 1
+  const totalItems = filteredLogs.length
+  const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage))
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
+
   const paginatedLogs = useMemo(() => {
-    const startIndex = (currentPage - 1) * rowsPerPage
+    const startIndex = (safeCurrentPage - 1) * rowsPerPage
     return filteredLogs.slice(startIndex, startIndex + rowsPerPage)
-  }, [filteredLogs, currentPage, rowsPerPage])
+  }, [filteredLogs, safeCurrentPage, rowsPerPage])
 
   const handleToggleSelectAll = () => {
     if (selectedIds.length === paginatedLogs.length) {
@@ -312,14 +343,25 @@ export default function AdminEventLogsPage() {
 
   const handleFilterEntity = (log) => {
     setSearchQuery(log.operator?.id || '')
+    setCurrentPage(1)
     showToast(`Đang lọc theo thực thể: ${log.operator?.id || ''}`)
   }
 
+  const startItem = totalItems === 0 ? 0 : (safeCurrentPage - 1) * rowsPerPage + 1
+  const endItem = Math.min(safeCurrentPage * rowsPerPage, totalItems)
+
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus admin-system-nimbus antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <span className="material-symbols-outlined text-emerald-400 text-[18px]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150"
+        >
+          <span aria-hidden="true" className="material-symbols-outlined text-emerald-400 text-[18px]">
             check_circle
           </span>
           <span>{toastMessage}</span>
@@ -332,26 +374,34 @@ export default function AdminEventLogsPage() {
         <EventMetricsOverview metrics={metrics} />
 
         {errorMessage && (
-          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-3 shadow-xs">
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-3 shadow-xs"
+          >
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-red-600 text-[20px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-red-600 text-[20px]">
                 error
               </span>
               <span>{errorMessage}</span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="destructive"
+              size="sm"
               onClick={() => loadEventLogs('retry')}
-              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors cursor-pointer"
+              className="bg-red-600 text-white hover:bg-red-700 border-red-600"
             >
               Thử lại
-            </button>
+            </Button>
           </div>
         )}
 
         <EventToolbar
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val)
+            setCurrentPage(1)
+          }}
           actionFilter={actionFilter}
           onActionFilterChange={(v) => {
             setActionFilter(v)
@@ -393,76 +443,88 @@ export default function AdminEventLogsPage() {
           onFilterEntity={handleFilterEntity}
         />
 
-        <div className="bg-white p-4 rounded-xl border border-[#efeeea] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[#5f5e5e]">
+        <nav
+          aria-label="Điều hướng phân trang nhật ký sự kiện"
+          className="bg-white p-4 rounded-2xl border border-[#E5E5E0] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4"
+        >
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[#434343]">
             <span>
               Hiển thị{' '}
-              <strong className="text-[#1b1c1a]">
-                {filteredLogs.length === 0
-                  ? 0
-                  : (currentPage - 1) * rowsPerPage + 1}{' '}
-                đến{' '}
-                {Math.min(currentPage * rowsPerPage, filteredLogs.length)}
+              <strong className="text-[#1b1c1a] tabular-nums">
+                {startItem} đến {endItem}
               </strong>{' '}
               trong tổng số{' '}
-              <strong className="text-[#1b1c1a]">
-                {filteredLogs.length.toLocaleString('vi-VN')}
+              <strong className="text-[#1b1c1a] tabular-nums">
+                {totalItems.toLocaleString('vi-VN')}
               </strong>{' '}
               sự kiện
             </span>
-            <span className="text-[#efeeea] hidden sm:inline">|</span>
-            <div className="flex items-center gap-1.5">
-              <span>Số dòng mỗi trang:</span>
-              <select
-                value={rowsPerPage}
-                onChange={(e) => {
-                  setRowsPerPage(Number(e.target.value))
+            <span className="text-[#E5E5E0] hidden sm:inline" aria-hidden="true">
+              |
+            </span>
+            <div className="flex items-center gap-2">
+              <label htmlFor="event-rows-per-page" className="text-[#434343]">
+                Số dòng mỗi trang:
+              </label>
+              <Select
+                id="event-rows-per-page"
+                ariaLabel="Số dòng nhật ký sự kiện mỗi trang"
+                value={String(rowsPerPage)}
+                onValueChange={(val) => {
+                  setRowsPerPage(Number(val))
                   setCurrentPage(1)
                 }}
-                className="bg-[#f4f4f0] border border-[#e3e2df] text-[#1b1c1a] text-xs rounded px-2 py-0.5 focus:outline-none cursor-pointer"
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
+                options={ROWS_PER_PAGE_OPTIONS}
+                searchable={false}
+                size="sm"
+                className="w-20"
+                triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222]"
+              />
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              disabled={currentPage === 1 || isLoading}
-              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              disabled={safeCurrentPage <= 1 || isLoading}
+              aria-label="Trang trước"
+              className="h-8 px-3 text-xs"
             >
               Trang trước
-            </button>
-            <span className="text-xs text-[#5f5e5e] px-2">
-              Trang <strong>{currentPage}</strong> / {totalPages}
+            </Button>
+            <span className="text-xs text-[#434343] px-2 tabular-nums">
+              Trang <strong className="text-[#1b1c1a]">{safeCurrentPage}</strong> / {totalPages}
             </span>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-              disabled={currentPage === totalPages || isLoading}
-              className="px-2.5 py-1.5 rounded-lg border border-[#efeeea] text-xs font-medium hover:bg-[#f4f4f0] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              disabled={safeCurrentPage >= totalPages || isLoading}
+              aria-label="Trang sau"
+              className="h-8 px-3 text-xs"
             >
               Trang sau
-            </button>
+            </Button>
           </div>
-        </div>
+        </nav>
       </main>
 
       <AdminFooter />
 
-      {selectedLogForPayload && (
-        <EventPayloadModal
-          isOpen={Boolean(selectedLogForPayload)}
-          log={selectedLogForPayload}
-          onClose={() => setSelectedLogForPayload(null)}
-          onCopySuccess={() => showToast('Đã sao chép gói dữ liệu sự kiện')}
-        />
-      )}
+      <Suspense fallback={null}>
+        {selectedLogForPayload && (
+          <EventPayloadModal
+            isOpen={Boolean(selectedLogForPayload)}
+            log={selectedLogForPayload}
+            onClose={() => setSelectedLogForPayload(null)}
+            onCopyPayload={() => showToast('Đã sao chép gói dữ liệu sự kiện')}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

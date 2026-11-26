@@ -33,6 +33,33 @@ export const GHN_STATUS_LABELS_VI = {
   CANCELLED: 'Đã hủy vận đơn',
 }
 
+/**
+ * Việt hóa tiêu đề một dòng nhật ký vận đơn (description do backend lưu bằng tiếng Anh,
+ * externalStatus là mã trạng thái GHN như ready_to_pick).
+ */
+export function formatShipmentEventTitle(evt) {
+  const desc = String(evt?.description || '').trim();
+  if (desc) {
+    const cancelMatch = desc.match(/^Shipment cancelled(?::\s*(.*))?$/i);
+    if (cancelMatch) {
+      return cancelMatch[1] ? `Đã hủy vận đơn: ${cancelMatch[1]}` : 'Đã hủy vận đơn';
+    }
+    if (/^GHN waybill created\b/i.test(desc)) {
+      return 'Đã khởi tạo vận đơn GHN thành công';
+    }
+    const waybillMatch = desc.match(/^GHN waybill\s+([A-Za-z0-9_-]+)\s+created/i);
+    if (waybillMatch) {
+      return `Đã khởi tạo vận đơn GHN (${waybillMatch[1]}) thành công`;
+    }
+    if (/^GHN waybill\b/i.test(desc)) {
+      return desc.replace(/^GHN waybill\b/i, 'Vận đơn GHN');
+    }
+    return desc;
+  }
+  const raw = evt?.externalStatus || evt?.internalStatus || '';
+  return GHN_STATUS_LABELS_VI[raw] || GHN_STATUS_LABELS_VI[String(raw).toLowerCase()] || raw || 'Cập nhật vận chuyển';
+}
+
 export const ACTOR_ROLE_LABELS_VI = {
   ADMIN: 'CSKH NEXUS',
   SELLER: 'Người bán',

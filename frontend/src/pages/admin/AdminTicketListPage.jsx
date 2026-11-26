@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, lazy, Suspense } from 'react'
 import {
   fetchAdminTickets,
   assignAdminTicket,
@@ -11,21 +11,33 @@ import TicketListMetrics from '../../components/admin/tickets/TicketListMetrics'
 import TicketListToolbar from '../../components/admin/tickets/TicketListToolbar'
 import TicketListTable from '../../components/admin/tickets/TicketListTable'
 import TicketListPagination from '../../components/admin/tickets/TicketListPagination'
-import TicketDetailModal from '../../components/admin/tickets/TicketDetailModal'
 
-export default function AdminTicketListPage({ initialTickets = [] }) {
+const TicketDetailModal = lazy(() =>
+  import('../../components/admin/tickets/TicketDetailModal')
+)
+
+const EMPTY_TICKETS = []
+
+function readTicketStatusFromUrl() {
+  if (typeof window === 'undefined') return 'Tất cả trạng thái'
+  const params = new URLSearchParams(window.location.search)
+  const statusParam = (params.get('status') || '').toLowerCase()
+  if (statusParam === 'open') return 'Đang mở'
+  return 'Tất cả trạng thái'
+}
+
+export default function AdminTicketListPage({ initialTickets = EMPTY_TICKETS }) {
+  const hasInitialTickets = Array.isArray(initialTickets) && initialTickets.length > 0
   const [tickets, setTickets] = useState(() => {
-    if (Array.isArray(initialTickets) && initialTickets.length > 0) {
+    if (hasInitialTickets) {
       return initialTickets.map(normalizeAdminTicket)
     }
     return []
   })
-  const [isLoading, setIsLoading] = useState(
-    !(Array.isArray(initialTickets) && initialTickets.length > 0)
-  )
+  const [isLoading, setIsLoading] = useState(!hasInitialTickets)
 
   useEffect(() => {
-    if (Array.isArray(initialTickets) && initialTickets.length > 0) return
+    if (hasInitialTickets) return
     let isCancelled = false
     fetchAdminTickets()
       .then((data) => {
@@ -42,7 +54,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     return () => {
       isCancelled = true
     }
-  }, [initialTickets])
+  }, [hasInitialTickets])
 
   const queueSummary = useMemo(() => {
     const unassignedCount = tickets.filter(
@@ -118,9 +130,9 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     ]
   }, [tickets])
 
-  // Filters & Search state
+  // Filters & Search state (supports ?status=open from AdminHeader mega-menu)
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('Tất cả trạng thái')
+  const [statusFilter, setStatusFilter] = useState(() => readTicketStatusFromUrl())
   const [priorityFilter, setPriorityFilter] = useState('Tất cả mức ưu tiên')
   const [categoryFilter, setCategoryFilter] = useState('Tất cả danh mục')
   const [agentFilter, setAgentFilter] = useState('Tất cả chuyên viên')
@@ -130,6 +142,15 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
   const [selectedIds, setSelectedIds] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
+
+  useEffect(() => {
+    const syncUrlParams = () => {
+      setStatusFilter(readTicketStatusFromUrl())
+      setCurrentPage(1)
+    }
+    window.addEventListener('popstate', syncUrlParams)
+    return () => window.removeEventListener('popstate', syncUrlParams)
+  }, [])
 
   // Modal & Toast state
   const [inspectTicket, setInspectTicket] = useState(null)
@@ -172,7 +193,9 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
           'ĐÃ GIẢI QUYẾT': 'RESOLVED',
           'ĐÃ ĐÓNG': 'CLOSED',
         }
-        const targetStatus = statusMap[statusFilter.toUpperCase()] || statusFilter.toUpperCase().replace(/\s+/g, '_')
+        const targetStatus =
+          statusMap[statusFilter.toUpperCase()] ||
+          statusFilter.toUpperCase().replace(/\s+/g, '_')
         if (ticketStatus !== targetStatus) {
           return false
         }
@@ -188,7 +211,9 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
           'THẤP': 'LOW',
           'ƯU TIÊN THẤP': 'LOW',
         }
-        const targetPriority = priorityMap[priorityFilter.toUpperCase()] || priorityFilter.replace(' Priority', '').toUpperCase()
+        const targetPriority =
+          priorityMap[priorityFilter.toUpperCase()] ||
+          priorityFilter.replace(' Priority', '').toUpperCase()
         const ticketPriority = String(ticket.priority || '').toUpperCase()
         if (ticketPriority !== targetPriority) {
           return false
@@ -224,13 +249,15 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
     })
   }, [tickets, searchQuery, statusFilter, priorityFilter, categoryFilter, agentFilter])
 
-  // Dynamic Pagination
+  // Dynamic Pagination (clamped safely)
   const totalItems = filteredTickets.length
   const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage))
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages)
+
   const paginatedTickets = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage
+    const start = (safeCurrentPage - 1) * rowsPerPage
     return filteredTickets.slice(start, start + rowsPerPage)
-  }, [filteredTickets, currentPage, rowsPerPage])
+  }, [filteredTickets, safeCurrentPage, rowsPerPage])
 
   // Select all / Toggle selection
   const handleToggleSelectAll = () => {
@@ -315,7 +342,14 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
         prev.map((item) =>
           String(item.id).replace(/^#/, '') === cleanCode ||
           String(item.ticketNumber).replace(/^#/, '') === cleanCode
-            ? { ...item, ...normalized, assignedTo: normalized.assignedTo, assignedAgent: normalized.assignedAgent, status: normalized.status, statusClass: normalized.statusClass }
+            ? {
+                ...item,
+                ...normalized,
+                assignedTo: normalized.assignedTo,
+                assignedAgent: normalized.assignedAgent,
+                status: normalized.status,
+                statusClass: normalized.statusClass,
+              }
             : item
         )
       )
@@ -331,10 +365,17 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus admin-system-nimbus antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150 max-w-md">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150 max-w-md"
+        >
           <span
             className={`material-symbols-outlined text-[20px] shrink-0 ${
               toastMessage.type === 'error'
@@ -377,7 +418,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
                 <span className="w-2 h-2 rounded-full bg-[#E46E2E]"></span>
                 <span className="text-xs font-semibold text-[#222222]">
                   Hàng đợi hoạt động:{' '}
-                  <span className="font-normal text-[#434343]">
+                  <span className="font-normal text-[#434343] tabular-nums">
                     {queueSummary.activeQueue}
                   </span>
                 </span>
@@ -386,7 +427,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
                 <span className="w-2 h-2 rounded-full bg-[#16A34A]"></span>
                 <span className="text-xs font-semibold text-[#222222]">
                   Phản hồi SLA:{' '}
-                  <span className="font-normal text-[#434343]">
+                  <span className="font-normal text-[#434343] tabular-nums">
                     {queueSummary.slaResponse}
                   </span>
                 </span>
@@ -395,7 +436,7 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
                 <span className="w-2 h-2 rounded-full bg-[#DC2626]"></span>
                 <span className="text-xs font-semibold text-[#222222]">
                   Chưa phân công:{' '}
-                  <span className="font-normal text-[#434343]">
+                  <span className="font-normal text-[#434343] tabular-nums">
                     {queueSummary.unassigned}
                   </span>
                 </span>
@@ -409,17 +450,35 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
           {/* Section 3: Main Toolbar */}
           <TicketListToolbar
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
+            onSearchChange={(val) => {
+              setSearchQuery(val)
+              setCurrentPage(1)
+            }}
             statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
+            onStatusFilterChange={(val) => {
+              setStatusFilter(val)
+              setCurrentPage(1)
+            }}
             priorityFilter={priorityFilter}
-            onPriorityFilterChange={setPriorityFilter}
+            onPriorityFilterChange={(val) => {
+              setPriorityFilter(val)
+              setCurrentPage(1)
+            }}
             categoryFilter={categoryFilter}
-            onCategoryFilterChange={setCategoryFilter}
+            onCategoryFilterChange={(val) => {
+              setCategoryFilter(val)
+              setCurrentPage(1)
+            }}
             agentFilter={agentFilter}
-            onAgentFilterChange={setAgentFilter}
+            onAgentFilterChange={(val) => {
+              setAgentFilter(val)
+              setCurrentPage(1)
+            }}
             timeframeFilter={timeframeFilter}
-            onTimeframeFilterChange={setTimeframeFilter}
+            onTimeframeFilterChange={(val) => {
+              setTimeframeFilter(val)
+              setCurrentPage(1)
+            }}
             onExportCsv={handleExportCsv}
             onCreateTicket={handleCreateTicketClick}
           />
@@ -438,11 +497,14 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
 
           {/* Section 5: Pagination & Footer Summary */}
           <TicketListPagination
-            currentPage={currentPage}
+            currentPage={safeCurrentPage}
             totalPages={totalPages}
             totalItems={totalItems}
             rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={setRowsPerPage}
+            onRowsPerPageChange={(nextRows) => {
+              setRowsPerPage(nextRows)
+              setCurrentPage(1)
+            }}
             onPageChange={setCurrentPage}
             selectedCount={selectedIds.length}
             currentCount={paginatedTickets.length}
@@ -450,14 +512,16 @@ export default function AdminTicketListPage({ initialTickets = [] }) {
         </div>
       </main>
 
-      {/* Ticket Quick View Modal */}
+      {/* Ticket Quick View Modal (Lazy Loaded) */}
       {inspectTicket && (
-        <TicketDetailModal
-          ticket={inspectTicket}
-          onClose={() => setInspectTicket(null)}
-          onQuickReply={handleQuickReply}
-          onReassign={handleReassign}
-        />
+        <Suspense fallback={null}>
+          <TicketDetailModal
+            ticket={inspectTicket}
+            onClose={() => setInspectTicket(null)}
+            onQuickReply={handleQuickReply}
+            onReassign={handleReassign}
+          />
+        </Suspense>
       )}
 
       {/* Global Admin Footer */}

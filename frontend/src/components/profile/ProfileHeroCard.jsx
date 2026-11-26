@@ -186,8 +186,8 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
       return;
     }
 
-    if (file.size > 8 * 1024 * 1024) {
-      showToast('Kích thước ảnh tối đa là 8MB!');
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Kích thước ảnh tối đa là 5MB!');
       return;
     }
 

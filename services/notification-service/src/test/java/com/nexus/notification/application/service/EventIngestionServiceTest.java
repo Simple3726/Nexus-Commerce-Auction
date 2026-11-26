@@ -16,6 +16,7 @@ import com.nexus.notification.domain.repository.NotificationChannelRepository;
 import com.nexus.notification.domain.repository.NotificationPreferenceRepository;
 import com.nexus.notification.domain.repository.NotificationRepository;
 import com.nexus.notification.domain.repository.UserContactRepository;
+import com.nexus.notification.infrastructure.persistence.entity.EventLogJpaEntity;
 import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
 import java.util.List;
@@ -189,6 +190,31 @@ class EventIngestionServiceTest {
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Mã xác thực đăng ký tài khoản Nexus"), eq("<p>OTP: 123456</p>"));
         verify(channelRepository).recordAttempt(any());
         verify(webSocketPushPort, never()).pushToUser(any(), any());
+
+        // Security P0: plaintext OTP must never be persisted in notification, inbox_event, or event_log
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getContent()).doesNotContain(otpCode);
+
+        ArgumentCaptor<InboxEvent> inboxCaptor = ArgumentCaptor.forClass(InboxEvent.class);
+        verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(inboxCaptor.capture());
+        assertThat(inboxCaptor.getAllValues()).allSatisfy(evt -> {
+            assertThat(evt.getPayload()).doesNotContain(otpCode);
+            assertThat(evt.getPayload()).contains("[REDACTED]");
+        });
+
+        ArgumentCaptor<EventLogJpaEntity> eventLogCaptor = ArgumentCaptor.forClass(EventLogJpaEntity.class);
+        verify(eventLogRepository).save(eventLogCaptor.capture());
+        assertThat(eventLogCaptor.getValue().getPayload()).doesNotContain(otpCode);
+
+        ArgumentCaptor<NotificationChannelJpaEntity> channelCaptor = ArgumentCaptor.forClass(NotificationChannelJpaEntity.class);
+        verify(channelRepository, org.mockito.Mockito.atLeastOnce()).save(channelCaptor.capture());
+        assertThat(channelCaptor.getValue().isRetryable()).isFalse();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("registration-otp"), varsCaptor.capture(), any());
+        assertThat(varsCaptor.getValue().get("otpCode")).isEqualTo(otpCode);
     }
 
     @Test
@@ -235,6 +261,68 @@ class EventIngestionServiceTest {
         verify(userContactRepository).save(any(UserContact.class));
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("[Nexus] Mã xác thực OTP rút tiền Ví NEXUS"), eq("<p>OTP: 654321</p>"));
         verify(channelRepository).recordAttempt(any());
+
+        // Security P0: notification content must omit plaintext OTP and mask full bank account number
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getContent())
+                .doesNotContain(otpCode)
+                .doesNotContain("1029384756")
+                .contains("****4756");
+
+        ArgumentCaptor<InboxEvent> inboxCaptor = ArgumentCaptor.forClass(InboxEvent.class);
+        verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(inboxCaptor.capture());
+        assertThat(inboxCaptor.getAllValues()).allSatisfy(evt -> assertThat(evt.getPayload()).doesNotContain(otpCode));
+
+        ArgumentCaptor<EventLogJpaEntity> eventLogCaptor = ArgumentCaptor.forClass(EventLogJpaEntity.class);
+        verify(eventLogRepository).save(eventLogCaptor.capture());
+        assertThat(eventLogCaptor.getValue().getPayload()).doesNotContain(otpCode);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("withdraw-otp"), varsCaptor.capture(), any());
+        assertThat(varsCaptor.getValue().get("otpCode")).isEqualTo(otpCode);
+    }
+
+    @Test
+    void ingest_withdrawOtpRequested_whenEmailSendFails_marksChannelFailedWithoutSchedulingRetry() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.withdraw-otp-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email,
+                        "fullName", "Buyer",
+                        "amount", "500,000 VND",
+                        "bankCode", "VCB",
+                        "bankAccountNumber", "1029384756",
+                        "otpCode", "470293"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder().userId(userId).email(email).emailStatus("VALID").locale("vi").build()
+        ));
+        when(templateRendererPort.renderHtml(eq("withdraw-otp"), any(), any())).thenReturn("<p>OTP</p>");
+        when(templateRendererPort.renderSubject(eq("withdraw-otp"), any(), any())).thenReturn("OTP");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new RuntimeException("SMTP timeout")).when(emailSenderPort).sendHtmlEmail(any(), any(), any());
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<NotificationChannelJpaEntity> channelCaptor = ArgumentCaptor.forClass(NotificationChannelJpaEntity.class);
+        verify(channelRepository, times(2)).save(channelCaptor.capture());
+        NotificationChannelJpaEntity finalChannel = channelCaptor.getAllValues().get(1);
+        assertThat(finalChannel.getStatus()).isEqualTo("FAILED");
+        assertThat(finalChannel.isRetryable()).isFalse();
+        assertThat(finalChannel.getNextRetryAt()).isNull();
     }
 
     @Test
@@ -349,6 +437,27 @@ class EventIngestionServiceTest {
 
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Nexus Password Reset Code"), eq("<p>OTP: 654321</p>"));
         verify(channelRepository).recordAttempt(any());
+
+        // Security P0: plaintext reset OTP must never be persisted in notification, inbox_event, or event_log
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getContent()).doesNotContain(otpCode);
+
+        ArgumentCaptor<InboxEvent> inboxCaptor = ArgumentCaptor.forClass(InboxEvent.class);
+        verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(inboxCaptor.capture());
+        assertThat(inboxCaptor.getAllValues()).allSatisfy(evt -> {
+            assertThat(evt.getPayload()).doesNotContain(otpCode);
+            assertThat(evt.getPayload()).contains("[REDACTED]");
+        });
+
+        ArgumentCaptor<EventLogJpaEntity> eventLogCaptor = ArgumentCaptor.forClass(EventLogJpaEntity.class);
+        verify(eventLogRepository).save(eventLogCaptor.capture());
+        assertThat(eventLogCaptor.getValue().getPayload()).doesNotContain(otpCode);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("password-reset"), varsCaptor.capture(), any());
+        assertThat(varsCaptor.getValue().get("otpCode")).isEqualTo(otpCode);
     }
 
     @Test
@@ -681,12 +790,82 @@ class EventIngestionServiceTest {
 
         when(inboxEventRepository.existsById(eventId)).thenReturn(false);
         when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(existingContact));
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         eventIngestionService.ingest(request);
 
         verify(userContactRepository).save(existingContact);
         org.junit.jupiter.api.Assertions.assertEquals("updated@nexus.vn", existingContact.getEmail());
         org.junit.jupiter.api.Assertions.assertEquals("Nguyen Van Updated", existingContact.getFullName());
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.PROFILE_UPDATED);
+        assertThat(notifCaptor.getValue().getAudience()).isEqualTo(NotificationAudience.SYSTEM);
+        assertThat(notifCaptor.getValue().getTitle()).isEqualTo("Cập nhật hồ sơ cá nhân");
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+    }
+
+    @Test
+    void ingest_userProfileUpdatedAlias_shouldCreateProfileUpdatedNotificationAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.profile_updated.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", "alias@nexus.vn",
+                        "fullName", "Alias User"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.PROFILE_UPDATED);
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+    }
+
+    @Test
+    void ingest_auctionFailed_shouldNotifySellerWithAuctionEndedAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID auctionId = UUID.fromString("8ca06405-870a-4cb1-9bec-4dbc3f820ef4");
+        UUID sellerId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.failed.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", auctionId.toString(),
+                        "productId", UUID.randomUUID().toString(),
+                        "skuId", UUID.randomUUID().toString(),
+                        "sellerId", sellerId.toString(),
+                        "reservationId", "res-123",
+                        "failedAt", "2026-11-25T09:41:03Z"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        Notification saved = notifCaptor.getValue();
+        assertThat(saved.getUserId()).isEqualTo(sellerId);
+        assertThat(saved.getType()).isEqualTo(NotificationType.AUCTION_ENDED);
+        assertThat(saved.getAudience()).isEqualTo(NotificationAudience.SELLER);
+        assertThat(saved.getTitle()).isEqualTo("Phiên đấu giá kết thúc không có người thắng");
+        assertThat(saved.getContent()).contains(auctionId.toString()).contains("không có lượt đặt giá hợp lệ");
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
     }
 
     @Test

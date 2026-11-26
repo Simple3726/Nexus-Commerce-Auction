@@ -23,7 +23,12 @@ import {
 } from '../../api/storeRegistration';
 import { getPlaceDetail, verifyManualAddress } from '../../api/user';
 import { getBrowserGoogleMapsApiKey } from '../../components/address/googleMapsConfig';
-import { uploadKycDocumentImage, isInvalidLocalMediaUrl } from '../../api/media';
+import {
+  uploadKycDocumentImage,
+  deleteKycDocumentImage,
+  isInvalidLocalMediaUrl,
+  MAX_IMAGE_FILE_SIZE_BYTES,
+} from '../../api/media';
 import {
   fetchAdminProvinces,
   fetchAdminWards,
@@ -200,7 +205,7 @@ function KycDocumentUploadCard({
                 Kéo thả hoặc nhấn để chọn ảnh
               </span>
               <span className="text-[11px] text-neutral-400 max-w-[200px] leading-tight">
-                {hint || 'Định dạng JPG, PNG, WEBP (Tối đa 10MB)'}
+                {hint || 'Định dạng JPG, PNG, WEBP (Tối đa 5MB)'}
               </span>
             </div>
           )}
@@ -479,14 +484,31 @@ export const StoreRegisterPage = () => {
     });
   };
 
+  const KYC_FIELD_TO_SLOT = {
+    cccdFrontUrl: 'cccd_front',
+    cccdBackUrl: 'cccd_back',
+    taxDocumentUrl: 'tax_document',
+  };
+
   // Upload handler for document images (KYC endpoint accessible to BUYER; never stores blob: fallback)
   const handleUploadDocument = async (fieldKey, files) => {
     if (!files || files.length === 0) return;
     const file = files[0];
+    if (file.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [fieldKey]: 'Kích thước ảnh giấy tờ không được vượt quá 5MB.',
+      }));
+      return;
+    }
+    const previousUrl = form[fieldKey] || '';
     setUploadingSlots((prev) => ({ ...prev, [fieldKey]: true }));
     setFieldErrors((prev) => ({ ...prev, [fieldKey]: '' }));
     try {
-      const res = await uploadKycDocumentImage(file);
+      const res = await uploadKycDocumentImage(file, {
+        documentType: KYC_FIELD_TO_SLOT[fieldKey],
+        previousUrl,
+      });
       if (res && res.url && !isInvalidLocalMediaUrl(res.url)) {
         updateField(fieldKey, res.url);
       } else {
@@ -503,6 +525,14 @@ export const StoreRegisterPage = () => {
       }));
     } finally {
       setUploadingSlots((prev) => ({ ...prev, [fieldKey]: false }));
+    }
+  };
+
+  const handleRemoveDocument = (fieldKey) => {
+    const existingUrl = form[fieldKey];
+    updateField(fieldKey, '');
+    if (existingUrl && typeof deleteKycDocumentImage === 'function') {
+      deleteKycDocumentImage(existingUrl);
     }
   };
 
@@ -1464,7 +1494,7 @@ export const StoreRegisterPage = () => {
                             error={fieldErrors.cccdFrontUrl}
                             testId="input-cccd-front"
                             onFileSelect={(files) => handleUploadDocument('cccdFrontUrl', files)}
-                            onRemove={() => updateField('cccdFrontUrl', '')}
+                            onRemove={() => handleRemoveDocument('cccdFrontUrl')}
                             onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                           />
 
@@ -1477,7 +1507,7 @@ export const StoreRegisterPage = () => {
                             error={fieldErrors.cccdBackUrl}
                             testId="input-cccd-back"
                             onFileSelect={(files) => handleUploadDocument('cccdBackUrl', files)}
-                            onRemove={() => updateField('cccdBackUrl', '')}
+                            onRemove={() => handleRemoveDocument('cccdBackUrl')}
                             onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                           />
                         </div>
@@ -1494,7 +1524,7 @@ export const StoreRegisterPage = () => {
                               error={fieldErrors.taxDocumentUrl}
                               testId="input-tax-document"
                               onFileSelect={(files) => handleUploadDocument('taxDocumentUrl', files)}
-                              onRemove={() => updateField('taxDocumentUrl', '')}
+                              onRemove={() => handleRemoveDocument('taxDocumentUrl')}
                               onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                             />
 
@@ -1507,7 +1537,7 @@ export const StoreRegisterPage = () => {
                               error={fieldErrors.cccdFrontUrl}
                               testId="input-cccd-front"
                               onFileSelect={(files) => handleUploadDocument('cccdFrontUrl', files)}
-                              onRemove={() => updateField('cccdFrontUrl', '')}
+                              onRemove={() => handleRemoveDocument('cccdFrontUrl')}
                               onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                             />
                           </div>
@@ -1522,7 +1552,7 @@ export const StoreRegisterPage = () => {
                               error={fieldErrors.cccdBackUrl}
                               testId="input-cccd-back"
                               onFileSelect={(files) => handleUploadDocument('cccdBackUrl', files)}
-                              onRemove={() => updateField('cccdBackUrl', '')}
+                              onRemove={() => handleRemoveDocument('cccdBackUrl')}
                               onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                             />
                           </div>

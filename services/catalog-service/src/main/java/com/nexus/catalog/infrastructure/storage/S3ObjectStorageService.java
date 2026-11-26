@@ -3,6 +3,8 @@ package com.nexus.catalog.infrastructure.storage;
 import com.nexus.catalog.application.port.ObjectStorageService;
 import com.nexus.catalog.infrastructure.config.StorageProperties;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -71,6 +73,37 @@ public class S3ObjectStorageService implements ObjectStorageService {
             s3Client.deleteObject(DeleteObjectRequest.builder().bucket(props.bucketName()).key(key).build());
         } catch (RuntimeException ex) {
             throw new ObjectStorageException("Failed to delete object " + key, ex);
+        }
+    }
+
+    @Override
+    public List<StoredObject> listObjects(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            return List.of();
+        }
+        try {
+            ensureBucket();
+            List<StoredObject> results = new ArrayList<>();
+            String continuationToken = null;
+            do {
+                ListObjectsV2Request.Builder req = ListObjectsV2Request.builder()
+                        .bucket(props.bucketName())
+                        .prefix(prefix);
+                if (continuationToken != null) {
+                    req.continuationToken(continuationToken);
+                }
+                ListObjectsV2Response response = s3Client.listObjectsV2(req.build());
+                for (S3Object obj : response.contents()) {
+                    results.add(new StoredObject(obj.key(), obj.lastModified()));
+                }
+                continuationToken = Boolean.TRUE.equals(response.isTruncated())
+                        ? response.nextContinuationToken()
+                        : null;
+            } while (continuationToken != null);
+            return results;
+        } catch (RuntimeException ex) {
+            log.error("Failed to list objects with prefix {}: {}", prefix, ex.getMessage());
+            throw new ObjectStorageException("Failed to list object storage prefix " + prefix, ex);
         }
     }
 

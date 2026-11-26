@@ -9,7 +9,6 @@ import {
   FALLBACK_GHN_WARDS,
   createSellerShipment,
   getSellerShipment,
-  syncSellerShipment,
   getSellerShipmentLabel,
   cancelSellerShipment,
   getBuyerOrderTracking,
@@ -151,18 +150,6 @@ describe('Shipping API & Calculation Client (frontend/src/api/shipping.js)', () 
       );
     });
 
-    it('syncs seller shipment via POST /seller/orders/:id/shipment/sync', async () => {
-      const mockResult = { trackingNumber: 'GHN-123', status: 'IN_TRANSIT' };
-      vi.spyOn(client, 'request').mockResolvedValue({ data: mockResult });
-
-      const res = await syncSellerShipment('ord-1');
-      expect(res).toEqual(mockResult);
-      expect(client.request).toHaveBeenCalledWith(
-        '/seller/orders/ord-1/shipment/sync',
-        expect.objectContaining({ method: 'POST' })
-      );
-    });
-
     it('gets print label URL via GET /seller/orders/:id/shipment/label', async () => {
       const mockResult = { url: 'https://dev-online-gateway.ghn.vn/a5/print-order?token=xyz' };
       vi.spyOn(client, 'request').mockResolvedValue({ data: mockResult });
@@ -175,16 +162,25 @@ describe('Shipping API & Calculation Client (frontend/src/api/shipping.js)', () 
       );
     });
 
-    it('cancels seller shipment via POST /seller/orders/:id/shipment/cancel', async () => {
+    it('cancels seller shipment via POST /seller/orders/:id/shipment/cancel with a reason', async () => {
       const mockResult = { status: 'CANCELLED' };
       vi.spyOn(client, 'request').mockResolvedValue({ data: mockResult });
 
-      const res = await cancelSellerShipment('ord-1');
+      const res = await cancelSellerShipment('ord-1', '  Nhập sai địa chỉ  ');
       expect(res).toEqual(mockResult);
       expect(client.request).toHaveBeenCalledWith(
         '/seller/orders/ord-1/shipment/cancel',
-        expect.objectContaining({ method: 'POST' })
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ reason: 'Nhập sai địa chỉ' }),
+        })
       );
+    });
+
+    it('rejects cancelling a seller shipment without a reason', async () => {
+      const spy = vi.spyOn(client, 'request').mockResolvedValue({ data: {} });
+      await expect(cancelSellerShipment('ord-1', '   ')).rejects.toThrow();
+      expect(spy).not.toHaveBeenCalled();
     });
 
     it('queries buyer order tracking via GET /orders/:id/tracking', async () => {
