@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 import java.util.UUID;
 
-/** Seller side of GHN integration: create waybill, print label, sync / cancel shipment. */
+/** Seller side of GHN integration: create waybill, print label, cancel shipment. */
 @RestController
 @RequestMapping("/api/v1/seller/orders/{orderId}/shipment")
 @RequiredArgsConstructor
@@ -42,14 +42,6 @@ public class SellerShipmentController {
         return ApiResponse.ok(shipmentApplicationService.getSellerShipment(sellerId(auth, headerUserId), orderId), traceId());
     }
 
-    @PostMapping("/sync")
-    @Operation(summary = "Pull latest status from GHN now")
-    public ApiResponse<Map<String, Object>> sync(@PathVariable String orderId,
-                                                 @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
-                                                 Authentication auth) {
-        return ApiResponse.ok("Shipment synced", shipmentApplicationService.syncSellerShipment(sellerId(auth, headerUserId), orderId), traceId());
-    }
-
     @GetMapping("/label")
     @Operation(summary = "Get GHN print URL (size: A5 | 80X80 | 52X70)")
     public ApiResponse<Map<String, Object>> label(@PathVariable String orderId,
@@ -60,11 +52,13 @@ public class SellerShipmentController {
     }
 
     @PostMapping("/cancel")
-    @Operation(summary = "Cancel GHN waybill (only before the parcel is picked up)")
+    @Operation(summary = "Cancel GHN waybill (only before pickup). Reason is required; order returns to CONFIRMED.")
     public ApiResponse<Map<String, Object>> cancel(@PathVariable String orderId,
+                                                   @RequestBody(required = false) Map<String, String> body,
                                                    @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
                                                    Authentication auth) {
-        return ApiResponse.ok("Shipment cancelled", shipmentApplicationService.cancelShipment(sellerId(auth, headerUserId), orderId), traceId());
+        String reason = body == null ? null : body.get("reason");
+        return ApiResponse.ok("Shipment cancelled", shipmentApplicationService.cancelShipment(sellerId(auth, headerUserId), orderId, reason), traceId());
     }
 
     private UUID sellerId(Authentication auth, String headerUserId) {
