@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { uploadProductImages, deleteUploadedImage } from './media'
+import {
+  uploadProductImages,
+  deleteUploadedImage,
+  uploadKycDocumentImage,
+  deleteKycDocumentImage,
+  MAX_IMAGE_FILE_SIZE_BYTES,
+} from './media'
 import * as clientModule from './client'
 
 describe('Media API Utility', () => {
@@ -75,6 +81,47 @@ describe('Media API Utility', () => {
       const res = await deleteUploadedImage('real-media-999')
       expect(res).toBe(true)
       expect(requestSpy).toHaveBeenCalledWith('/media/images/real-media-999', { method: 'DELETE' })
+    })
+  })
+
+  describe('KYC media helpers & 5MB limit constant', () => {
+    it('exports 5MB MAX_IMAGE_FILE_SIZE_BYTES aligned with backend', () => {
+      expect(MAX_IMAGE_FILE_SIZE_BYTES).toBe(5 * 1024 * 1024)
+    })
+
+    it('sends documentType and previousUrl when replacing a KYC document', async () => {
+      const file = new File(['kyc-bytes'], 'front.jpg', { type: 'image/jpeg' })
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+        data: {
+          mediaId: 'med_new',
+          url: 'https://cdn.nexus.vn/kyc/u1/cccd_front/2026/11/new.jpg',
+          fileName: 'front.jpg',
+        },
+      })
+
+      const res = await uploadKycDocumentImage(file, {
+        documentType: 'cccd_front',
+        previousUrl: 'https://cdn.nexus.vn/kyc/u1/cccd_front/2026/11/old.jpg',
+      })
+
+      expect(res.url).toBe('https://cdn.nexus.vn/kyc/u1/cccd_front/2026/11/new.jpg')
+      const [path, opts] = requestSpy.mock.calls[0]
+      expect(path).toBe('/media/kyc-documents')
+      expect(opts.method).toBe('POST')
+      expect(opts.body.get('documentType')).toBe('cccd_front')
+      expect(opts.body.get('previousUrl')).toBe('https://cdn.nexus.vn/kyc/u1/cccd_front/2026/11/old.jpg')
+    })
+
+    it('calls DELETE /media/kyc-documents for valid uploaded KYC URL', async () => {
+      const url = 'https://cdn.nexus.vn/kyc/u1/cccd_front/2026/11/old.jpg'
+      const requestSpy = vi.spyOn(clientModule, 'request').mockResolvedValue({ success: true })
+
+      const ok = await deleteKycDocumentImage(url)
+      expect(ok).toBe(true)
+      expect(requestSpy).toHaveBeenCalledWith(
+        `/media/kyc-documents?target=${encodeURIComponent(url)}`,
+        { method: 'DELETE' }
+      )
     })
   })
 })

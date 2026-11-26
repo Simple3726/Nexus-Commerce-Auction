@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.notification.application.port.EmailSenderPort;
 import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.domain.model.Notification;
+import com.nexus.notification.domain.model.NotificationType;
 import com.nexus.notification.domain.model.UserContact;
 import com.nexus.notification.domain.repository.NotificationChannelRepository;
 import com.nexus.notification.domain.repository.NotificationRepository;
@@ -131,6 +132,19 @@ public class EmailRetryWorker {
             return;
         }
 
+        if (isOtpNotificationType(notif.getType())) {
+            log.warn("Skipping retry for OTP notification channel [{}] (type={}); OTP codes are never stored for retry",
+                    channel.getId(), notif.getType());
+            channel.setStatus("FAILED");
+            channel.setRetryable(false);
+            channel.setFailedAt(Instant.now());
+            channel.setNextRetryAt(null);
+            channel.setErrorMessage("OTP email delivery is non-retryable for security");
+            channel.setUpdatedAt(Instant.now());
+            channelRepository.save(channel);
+            return;
+        }
+
         UserContact contact = userContactRepository.findByUserId(notif.getUserId()).orElse(null);
         if (contact != null && !contact.isDeliverable()) {
             log.info("User contact for [{}] has undeliverable status [{}]. Cancelling channel [{}]",
@@ -247,6 +261,12 @@ public class EmailRetryWorker {
             case 3 -> Duration.ofMinutes(15);
             default -> Duration.ofMinutes(15);
         };
+    }
+
+    private static boolean isOtpNotificationType(NotificationType type) {
+        return type == NotificationType.REGISTRATION_OTP
+                || type == NotificationType.PASSWORD_RESET
+                || type == NotificationType.WITHDRAW_OTP;
     }
 
     private Map<String, Object> deserializeTemplateVars(String rawJson) {

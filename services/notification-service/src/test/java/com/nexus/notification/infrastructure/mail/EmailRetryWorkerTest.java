@@ -3,6 +3,7 @@ package com.nexus.notification.infrastructure.mail;
 import com.nexus.notification.application.port.EmailSenderPort;
 import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.domain.model.Notification;
+import com.nexus.notification.domain.model.NotificationType;
 import com.nexus.notification.domain.model.UserContact;
 import com.nexus.notification.domain.repository.NotificationChannelRepository;
 import com.nexus.notification.domain.repository.NotificationRepository;
@@ -513,5 +514,42 @@ class EmailRetryWorkerTest {
         limitedWorker.retryPendingChannels();
 
         verify(emailSenderPort, org.mockito.Mockito.times(2)).sendHtmlEmail(any(), any(), any());
+    }
+
+    @Test
+    void processChannelRetry_otpNotificationType_skipsEmailAndMarksNonRetryableFailed() {
+        UUID channelId = UUID.randomUUID();
+        UUID notifId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
+                .id(channelId)
+                .notificationId(notifId)
+                .channel("EMAIL")
+                .recipient("victim@nexus.vn")
+                .status("PENDING")
+                .retryCount(0)
+                .retryLimit(3)
+                .isRetryable(true)
+                .nextRetryAt(Instant.now().minusSeconds(5))
+                .build();
+
+        Notification otpNotification = Notification.builder()
+                .id(notifId)
+                .userId(userId)
+                .type(NotificationType.WITHDRAW_OTP)
+                .title("Mã xác thực OTP rút tiền Ví NEXUS")
+                .content("Yêu cầu xác thực rút tiền đã được gửi mã OTP tới email đăng ký của bạn.")
+                .build();
+
+        when(notificationRepository.findById(notifId)).thenReturn(Optional.of(otpNotification));
+
+        worker.processChannelRetry(channel);
+
+        verify(emailSenderPort, never()).sendHtmlEmail(any(), any(), any());
+        verify(channelRepository).save(channel);
+        assertThat(channel.getStatus()).isEqualTo("FAILED");
+        assertThat(channel.isRetryable()).isFalse();
+        assertThat(channel.getNextRetryAt()).isNull();
     }
 }

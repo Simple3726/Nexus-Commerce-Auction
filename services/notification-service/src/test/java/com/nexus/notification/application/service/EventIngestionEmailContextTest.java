@@ -73,7 +73,68 @@ class EventIngestionEmailContextTest {
     }
 
     @Test
-    void dispatchEmail_whenImmediateSendFails_shouldPersistTemplateNameVarsAndRenderedSubjectForRetry() {
+    void dispatchEmail_retryableTemplate_whenImmediateSendFails_shouldPersistTemplateNameVarsAndRenderedSubject() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.paid.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", orderId.toString(),
+                        "orderNumber", "ORD-20261126-RETRY",
+                        "buyerId", buyerId.toString(),
+                        "totalAmount", 14200000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> {
+            Notification n = inv.getArgument(0);
+            n.setId(UUID.randomUUID());
+            return n;
+        });
+        when(userContactRepository.findByUserId(buyerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(buyerId)
+                        .email("buyer@gmail.com")
+                        .fullName("Thai Tan Phu")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderSubject(eq("order-paid"), any(), any()))
+                .thenReturn("[Nexus] Order Payment Confirmation");
+        when(templateRendererPort.renderHtml(eq("order-paid"), any(), any()))
+                .thenReturn("<p>Order Paid</p>");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> {
+            NotificationChannelJpaEntity ch = inv.getArgument(0);
+            if (ch.getId() == null) {
+                ch.setId(UUID.randomUUID());
+            }
+            return ch;
+        });
+        doThrow(new RuntimeException("Authentication failed")).when(emailSenderPort).sendHtmlEmail(any(), any(), any());
+
+        service.ingest(request);
+
+        ArgumentCaptor<NotificationChannelJpaEntity> captor = ArgumentCaptor.forClass(NotificationChannelJpaEntity.class);
+        verify(channelRepository, atLeastOnce()).save(captor.capture());
+
+        NotificationChannelJpaEntity saved = captor.getValue();
+        assertThat(saved.getStatus()).isEqualTo("PENDING");
+        assertThat(saved.isRetryable()).isTrue();
+        assertThat(saved.getTemplateName()).isEqualTo("order-paid");
+        assertThat(saved.getRenderedSubject()).isEqualTo("[Nexus] Order Payment Confirmation");
+        assertThat(saved.getTemplateVars())
+                .contains("\"fullName\":\"Thai Tan Phu\"")
+                .contains("ORD-20261126-RETRY");
+    }
+
+    @Test
+    void dispatchEmail_otpTemplate_whenImmediateSendFails_shouldNotPersistOtpVarsAndMarkNonRetryableFailed() {
         UUID eventId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
 
@@ -122,11 +183,8 @@ class EventIngestionEmailContextTest {
         verify(channelRepository, atLeastOnce()).save(captor.capture());
 
         NotificationChannelJpaEntity saved = captor.getValue();
-        assertThat(saved.getStatus()).isEqualTo("PENDING");
-        assertThat(saved.isRetryable()).isTrue();
-        assertThat(saved.getTemplateName()).isEqualTo("password-reset");
-        assertThat(saved.getRenderedSubject()).isEqualTo("[Nexus] Your Password Reset OTP Code");
-        assertThat(saved.getTemplateVars()).contains("\"otpCode\":\"778899\"").contains("\"fullName\":\"Thai Tan Phu\"");
+        assertThat(saved.getStatus()).isEqualTo("FAILED");
+        assertThat(saved.isRetryable()).isFalse();
+        assertThat(saved.getTemplateVars()).isNull();
     }
 }
-
