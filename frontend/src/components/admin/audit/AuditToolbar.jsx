@@ -14,8 +14,6 @@ export default function AuditToolbar({
   onVerifyIntegrity,
   isVerifyingIntegrity = false,
   onExportCsv,
-  onRefresh,
-  isRefreshing = false,
 }) {
   const searchInputRef = useRef(null)
 
@@ -145,20 +143,7 @@ export default function AuditToolbar({
           <span>Xuất Bản Ghi Kiểm Toán</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isRefreshing}
-          className={`p-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#1b1c1a] transition-colors cursor-pointer ${
-            isRefreshing ? 'opacity-70 cursor-not-allowed' : ''
-          }`}
-          title="Làm mới dữ liệu"
-          aria-label="Làm mới dữ liệu"
-        >
-          <span className={`material-symbols-outlined text-[18px] ${isRefreshing ? 'animate-spin' : ''}`}>
-            sync
-          </span>
-        </button>
+
       </div>
     </div>
   )

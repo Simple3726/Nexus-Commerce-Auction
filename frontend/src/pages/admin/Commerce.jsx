@@ -11,17 +11,13 @@ export default function Commerce() {
   const [timeRange, setTimeRange] = useState('30d')
   const [toastMessage, setToastMessage] = useState(null)
   const [analytics, setAnalytics] = useState(null)
-  const [isRefreshing, setIsRefreshing] = useState(false)
 
   const loadAnalytics = useCallback(async () => {
-    setIsRefreshing(true)
     try {
       const res = await fetchAdminOrderAnalytics()
       setAnalytics(res)
     } catch (err) {
       console.warn('Failed to load admin order analytics:', err)
-    } finally {
-      setIsRefreshing(false)
     }
   }, [])
 
@@ -134,15 +130,7 @@ export default function Commerce() {
               <option value="ytd">Năm 2026 (YTD)</option>
             </select>
 
-            <button
-              type="button"
-              onClick={loadAnalytics}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#3F3F46] bg-white border border-[#E5E2DA] rounded-xl hover:bg-[#FAF9F5] transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-            >
-              <Icon name="sync" className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>Làm Mới</span>
-            </button>
+
 
             <button
               type="button"

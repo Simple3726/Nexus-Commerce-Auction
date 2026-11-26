@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
+import { useContext, useState, useEffect, useRef } from 'react'
 import { getAuthUser } from '../../utils/auth'
 import { authApi, clearAuthCookies } from '../../api/auth'
 import { clearApiCache } from '../../api/client'
 import { resetReduxStore } from '../../store'
 import { NotificationBell } from '../notifications/NotificationBell'
 import { Badge, Button } from '../ui'
+import { AdminPortalShellContext } from './adminPortalContext'
 
 const NAV_GROUPS = [
   {
@@ -187,14 +188,22 @@ function getGroupLinks(group) {
   ])
 }
 
-export default function AdminHeader({ activeNav = 'users' }) {
+export default function AdminHeader(props) {
+  const isInsideAdminShell = useContext(AdminPortalShellContext)
+  if (isInsideAdminShell) return null
+  return <AdminHeaderInner {...props} />
+}
+
+function AdminHeaderInner({ activeNav = 'users', currentUrl = '' }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState(readSidebarCollapsed)
   const [currentUser, setCurrentUser] = useState(() => getAuthUser())
   const [clickedLink, setClickedLink] = useState(() => readStoredActiveLink())
-  const [currentFullUrl, setCurrentFullUrl] = useState(() => getCurrentFullUrl())
+  const [internalFullUrl, setInternalFullUrl] = useState(() => getCurrentFullUrl())
   const menuRef = useRef(null)
+
+  const currentFullUrl = currentUrl || internalFullUrl
 
   const activeGroupId = (() => {
     if (activeNav === 'dashboard') return 'dashboard'
@@ -237,7 +246,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
       }
     }
     const handlePopState = () => {
-      setCurrentFullUrl(getCurrentFullUrl())
+      setInternalFullUrl(getCurrentFullUrl())
       setClickedLink(readStoredActiveLink())
     }
 
@@ -285,7 +294,7 @@ export default function AdminHeader({ activeNav = 'users' }) {
         // ignore
       }
     }
-    setCurrentFullUrl(path)
+    setInternalFullUrl(path)
     if (window.nexusNavigate && path.startsWith('/')) {
       e.preventDefault()
       window.nexusNavigate(path)

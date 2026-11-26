@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import AdminHeader from './AdminHeader'
+import AdminPortalShell from './AdminPortalShell'
 
 vi.mock('../notifications/NotificationBell', () => ({
   NotificationBell: () => <div data-testid="notification-bell">Bell</div>,
@@ -49,5 +50,34 @@ describe('AdminHeader left sidebar navigation', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Menu điều hướng quản trị' })).not.toBeInTheDocument()
+  })
+
+  it('keeps sidebar mounted without duplication across route changes inside AdminPortalShell', () => {
+    const { rerender } = render(
+      <AdminPortalShell activeNav="dashboard" currentUrl="/admin">
+        <div>
+          <AdminHeader activeNav="dashboard" />
+          <main>Dashboard Content</main>
+        </div>
+      </AdminPortalShell>
+    )
+
+    const initialSidebars = screen.getAllByRole('complementary', { name: 'Thanh điều hướng quản trị' })
+    expect(initialSidebars).toHaveLength(1)
+    const sidebarInstance = initialSidebars[0]
+
+    rerender(
+      <AdminPortalShell activeNav="users" currentUrl="/admin/users">
+        <div>
+          <AdminHeader activeNav="users" />
+          <main>Users Content</main>
+        </div>
+      </AdminPortalShell>
+    )
+
+    const nextSidebars = screen.getAllByRole('complementary', { name: 'Thanh điều hướng quản trị' })
+    expect(nextSidebars).toHaveLength(1)
+    expect(nextSidebars[0]).toBe(sidebarInstance)
+    expect(screen.getByText('Users Content')).toBeInTheDocument()
   })
 })

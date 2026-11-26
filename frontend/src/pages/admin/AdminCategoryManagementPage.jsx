@@ -55,8 +55,6 @@ export default function AdminCategoryManagementPage() {
   const [categories, setCategories] = useState([])
   const [products, setProducts] = useState([])
 
-  const [isLoadingApi, setIsLoadingApi] = useState(false)
-
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('')
   const [levelFilter, setLevelFilter] = useState('all') // 'all' | '1' | '2' | '3'
@@ -240,7 +238,6 @@ export default function AdminCategoryManagementPage() {
     let isMounted = true
     const syncFromBackend = async () => {
       try {
-        setIsLoadingApi(true)
         const [catRes, prodRes] = await Promise.allSettled([
           fetchAdminCategories(),
           request('/products?limit=50&page=0'),
@@ -268,8 +265,6 @@ export default function AdminCategoryManagementPage() {
         }
       } catch (err) {
         console.info('Catalog API unreachable, running with clean state:', err?.message || err)
-      } finally {
-        if (isMounted) setIsLoadingApi(false)
       }
     }
     syncFromBackend()
@@ -676,26 +671,6 @@ export default function AdminCategoryManagementPage() {
     }
   }
 
-  const handleRefreshFromApi = async () => {
-    try {
-      setIsLoadingApi(true)
-      const res = await fetchAdminCategories()
-      const items = res?.items || res?.data?.items || (Array.isArray(res) ? res : res?.data)
-      if (Array.isArray(items) && items.length > 0) {
-        const tree = buildCategoryTree(items)
-        setCategories(tree)
-        showToast(`Đã đồng bộ ${items.length} danh mục từ hệ thống`)
-      } else {
-        showToast('Hệ thống trả về 0 danh mục')
-      }
-    } catch (err) {
-      console.info('Manual category API refresh failed:', err?.message || err)
-      showToast('Không thể kết nối API, đang sử dụng dữ liệu cục bộ', 'error')
-    } finally {
-      setIsLoadingApi(false)
-    }
-  }
-
   return (
     <div
       className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus antialiased"
@@ -811,7 +786,10 @@ export default function AdminCategoryManagementPage() {
                 </span>
                 <span>Yêu Cầu Ánh Xạ Gian Hàng</span>
                 {pendingMappingCount > 0 && (
-                  <Badge variant="brand" className="px-2 py-0.5 text-[10px] font-bold bg-[#E46E2E] text-white border-transparent tabular-nums">
+                  <Badge
+                    variant="destructive"
+                    className="ml-1 px-2 py-0.5 text-[11px] font-bold !bg-rose-600 !text-white border-0 rounded-full shadow-xs tabular-nums"
+                  >
                     {pendingMappingCount}
                   </Badge>
                 )}
@@ -1041,26 +1019,6 @@ export default function AdminCategoryManagementPage() {
 
                 {/* Right: Actions */}
                 <div className="flex flex-wrap items-center gap-2 justify-start xl:justify-end shrink-0">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleRefreshFromApi}
-                    disabled={isLoadingApi}
-                    title="Đồng bộ danh mục trực tiếp từ Catalog Service API (/api/v1/categories)"
-                    className="gap-1.5"
-                  >
-                    <span
-                      className={`material-symbols-outlined text-[16px] ${
-                        isLoadingApi ? 'animate-spin text-[#E46E2E]' : ''
-                      }`}
-                      aria-hidden="true"
-                    >
-                      sync
-                    </span>
-                    <span>{isLoadingApi ? 'Đang đồng bộ...' : 'Đồng bộ API'}</span>
-                  </Button>
-
                   {viewMode === 'tree' && (
                     <Button
                       type="button"

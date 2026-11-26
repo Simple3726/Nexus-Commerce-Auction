@@ -13,12 +13,10 @@ export default function EventToolbar({
   onDateRangeFilterChange,
   isTailing,
   onToggleTail,
-  onRefresh,
   onExport,
   onResetFilters,
   availableActions = [],
   availableServices = [],
-  isRefreshing = false,
 }) {
   const searchInputRef = useRef(null)
 
@@ -54,19 +52,7 @@ export default function EventToolbar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={isRefreshing}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#f4f4f0] hover:bg-[#efeeea] text-[#434343] hover:text-[#222222] text-xs font-semibold transition-all cursor-pointer border border-[#e3e2df] ${
-              isRefreshing ? 'opacity-70 cursor-not-allowed' : ''
-            }`}
-          >
-            <span className={`material-symbols-outlined text-[16px] ${isRefreshing ? 'animate-spin' : ''}`}>
-              refresh
-            </span>
-            <span>{isRefreshing ? 'Đang tải...' : 'Làm mới'}</span>
-          </button>
+
 
           <button
             type="button"
