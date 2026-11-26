@@ -26,10 +26,44 @@ public record ChatMessageWsEvent(
         String content,
         List<ChatAttachmentWsDto> attachments,
         JsonNode attachedItemSnapshot,
-        Instant createdAt
+        Instant createdAt,
+        long seq
 ) {
     public ChatMessageWsEvent {
         attachments = attachments != null ? List.copyOf(attachments) : List.of();
+    }
+
+    public ChatMessageWsEvent(
+            UUID eventId,
+            String eventType,
+            UUID conversationId,
+            ChatChannelType channelType,
+            UUID messageId,
+            String clientMessageId,
+            UUID senderId,
+            ChatSenderRole senderRole,
+            ChatMessageType messageType,
+            String content,
+            List<ChatAttachmentWsDto> attachments,
+            JsonNode attachedItemSnapshot,
+            Instant createdAt
+    ) {
+        this(
+                eventId,
+                eventType,
+                conversationId,
+                channelType,
+                messageId,
+                clientMessageId,
+                senderId,
+                senderRole,
+                messageType,
+                content,
+                attachments,
+                attachedItemSnapshot,
+                createdAt,
+                0L
+        );
     }
 
     public record ChatAttachmentWsDto(

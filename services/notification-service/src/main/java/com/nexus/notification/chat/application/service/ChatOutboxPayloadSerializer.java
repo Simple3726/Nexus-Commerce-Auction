@@ -53,7 +53,8 @@ final class ChatOutboxPayloadSerializer {
                 msg.getClientMessageId(),
                 attachmentDtos,
                 itemJson,
-                msg.getCreatedAt()
+                msg.getCreatedAt(),
+                msg.getSeq()
         );
     }
 
@@ -77,6 +78,7 @@ final class ChatOutboxPayloadSerializer {
         payload.put("attachments", msg.attachments());
         payload.put("attachedItemSnapshot", msg.attachedItemSnapshot());
         payload.put("createdAt", msg.createdAt());
+        payload.put("seq", msg.seq());
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException ex) {
