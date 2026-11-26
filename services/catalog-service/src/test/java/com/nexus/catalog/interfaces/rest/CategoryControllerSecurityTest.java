@@ -88,6 +88,13 @@ class CategoryControllerSecurityTest {
                         .param("scope", "STORE")
                         .param("sellerId", sellerId.toString()))
                 .andExpect(status().isOk());
+        when(categoryNavigationService.getPublicCategoryDetailBySlug(CategoryScope.GLOBAL, null, "ao-so-mi-ao-polo"))
+                .thenReturn(new CategoryDetailResponse(categoryId, null, "Áo sơ mi & Áo polo", 3,
+                        CategoryScope.GLOBAL, null, List.of(), "ao-so-mi-ao-polo"));
+        mockMvc.perform(get("/api/v1/categories/by-slug/{slug}", "ao-so-mi-ao-polo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.slug").value("ao-so-mi-ao-polo"))
+                .andExpect(jsonPath("$.data.name").value("Áo sơ mi & Áo polo"));
         mockMvc.perform(get("/api/v1/categories/{id}/products", categoryId)
                         .param("scope", "STORE")
                         .param("sellerId", sellerId.toString())

@@ -239,11 +239,15 @@ public class ProductServiceImpl implements ProductService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (!directCategoryIds.isEmpty()) {
-            Map<UUID, String> categoryNames = categoryRepository.findAllById(directCategoryIds).stream()
-                    .collect(Collectors.toMap(CategoryJpaEntity::getId, CategoryJpaEntity::getName));
+            Map<UUID, CategoryJpaEntity> categoriesById = categoryRepository.findAllById(directCategoryIds).stream()
+                    .collect(Collectors.toMap(CategoryJpaEntity::getId, c -> c));
             for (ProductJpaEntity p : products) {
-                if (p.getCategoryId() != null && categoryNames.containsKey(p.getCategoryId())) {
-                    categoryByProductId.put(p.getId(), new CategoryBriefResponse(p.getCategoryId(), categoryNames.get(p.getCategoryId())));
+                CategoryJpaEntity cat = p.getCategoryId() != null ? categoriesById.get(p.getCategoryId()) : null;
+                if (cat != null) {
+                    categoryByProductId.put(
+                            p.getId(),
+                            new CategoryBriefResponse(cat.getId(), cat.getName(), cat.getSlug())
+                    );
                 }
             }
         }
@@ -256,7 +260,11 @@ public class ProductServiceImpl implements ProductService {
             productRepository.findPublicCategoriesForProducts(missingProductIds, CategoryHierarchyPolicy.maxDepth())
                     .forEach(category -> categoryByProductId.putIfAbsent(
                             category.productId(),
-                            new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                            new CategoryBriefResponse(
+                                    category.categoryId(),
+                                    category.categoryName(),
+                                    category.categorySlug()
+                            )
                     ));
         }
 
@@ -556,10 +564,15 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<ProductImageJpaEntity> images = imageRepository.findByProductIdOrderBySortOrderAscIdAsc(id);
-        CategoryBriefResponse categoryBrief = null;
-        if (entity.getCategoryId() != null) {
+        CategoryBriefResponse categoryBrief = productRepository
+                .findPublicCategoriesForProducts(List.of(entity.getId()), CategoryHierarchyPolicy.maxDepth())
+                .stream()
+                .findFirst()
+                .map(c -> new CategoryBriefResponse(c.categoryId(), c.categoryName(), c.categorySlug()))
+                .orElse(null);
+        if (categoryBrief == null && entity.getCategoryId() != null) {
             categoryBrief = categoryRepository.findById(entity.getCategoryId())
-                    .map(c -> new CategoryBriefResponse(c.getId(), c.getName()))
+                    .map(c -> new CategoryBriefResponse(c.getId(), c.getName(), c.getSlug()))
                     .orElse(null);
         }
         return PublicProductDetailResponse.fromEntity(

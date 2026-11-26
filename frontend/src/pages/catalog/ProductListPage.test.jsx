@@ -390,4 +390,60 @@ describe('ProductListPage', () => {
       orderedNames.indexOf('Sản phẩm Ít Bán 3 Sao')
     );
   });
+
+  it('resolves /danh-muc/:slug with hierarchical breadcrumbs and bold category H1', async () => {
+    window.history.pushState({}, '', '/danh-muc/ao-so-mi-ao-polo');
+    vi.spyOn(catalogApi, 'getCategoryBySlug').mockResolvedValue({
+      success: true,
+      data: {
+        id: '50000000-0000-0000-0000-000000000003',
+        name: 'Áo sơ mi & Áo polo',
+        slug: 'ao-so-mi-ao-polo',
+        level: 3,
+        breadcrumbs: [
+          { id: '50000000-0000-0000-0000-000000000001', name: 'Thời trang & Đồ hiệu xa xỉ', slug: 'thoi-trang-do-hieu-xa-xi', level: 1 },
+          { id: '50000000-0000-0000-0000-000000000002', name: 'Thời trang Nam', slug: 'thoi-trang-nam', level: 2 },
+          { id: '50000000-0000-0000-0000-000000000003', name: 'Áo sơ mi & Áo polo', slug: 'ao-so-mi-ao-polo', level: 3 },
+        ],
+      },
+    });
+    const searchSpy = vi.spyOn(catalogApi, 'searchProducts').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            id: 'prod-polo-1',
+            name: 'Áo Polo Nam Tay Ngắn Big Size',
+            display_price: 325000,
+            currency: 'VND',
+            condition: 'NEW',
+            status: 'ACTIVE',
+            category: {
+              id: '50000000-0000-0000-0000-000000000003',
+              name: 'Áo sơ mi & Áo polo',
+              slug: 'ao-so-mi-ao-polo',
+            },
+          },
+        ],
+        pagination: { page: 1, limit: 12, total: 1, total_pages: 1, totalPages: 1 },
+      },
+    });
+
+    render(<ProductListPage categorySlug="ao-so-mi-ao-polo" />);
+
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryId: '50000000-0000-0000-0000-000000000003' })
+      );
+    });
+
+    const breadcrumbNav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(breadcrumbNav).toHaveTextContent('Thời trang & Đồ hiệu xa xỉ');
+    expect(breadcrumbNav).toHaveTextContent('Thời trang Nam');
+    expect(breadcrumbNav).toHaveTextContent('Áo sơ mi & Áo polo');
+
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Áo sơ mi & Áo polo' });
+    expect(h1).toBeInTheDocument();
+    expect(await screen.findByText('Áo Polo Nam Tay Ngắn Big Size')).toBeInTheDocument();
+  });
 });

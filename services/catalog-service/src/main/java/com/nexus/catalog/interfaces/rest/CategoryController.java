@@ -91,6 +91,18 @@ public class CategoryController {
                 result.getContent(), pagination(result, page, limit)), traceId());
     }
 
+    @GetMapping("/by-slug/{slug}")
+    @Operation(summary = "Get one public Category by SEO slug with breadcrumbs in its context")
+    public ApiResponse<CategoryDetailResponse> getCategoryBySlug(
+            @PathVariable String slug,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) UUID sellerId
+    ) {
+        CategoryDetailResponse response = categoryNavigationService.getPublicCategoryDetailBySlug(
+                resolveContext(scope, sellerId), sellerId, slug);
+        return ApiResponse.ok(response, traceId());
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get one public Category with breadcrumbs in its context")
     public ApiResponse<CategoryDetailResponse> getCategory(

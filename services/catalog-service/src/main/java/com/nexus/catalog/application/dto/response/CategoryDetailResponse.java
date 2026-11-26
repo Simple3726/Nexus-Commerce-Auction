@@ -11,5 +11,18 @@ public record CategoryDetailResponse(
         Integer level,
         CategoryScope scope,
         UUID sellerId,
-        List<CategoryBreadcrumbResponse> breadcrumbs
-) {}
+        List<CategoryBreadcrumbResponse> breadcrumbs,
+        String slug
+) {
+    public CategoryDetailResponse(
+            UUID id,
+            UUID parentId,
+            String name,
+            Integer level,
+            CategoryScope scope,
+            UUID sellerId,
+            List<CategoryBreadcrumbResponse> breadcrumbs
+    ) {
+        this(id, parentId, name, level, scope, sellerId, breadcrumbs, null);
+    }
+}

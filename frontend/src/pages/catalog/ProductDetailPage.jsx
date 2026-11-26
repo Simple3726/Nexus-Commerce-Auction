@@ -4,7 +4,7 @@ import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
 import { ProductStoreBanner, ProductStoreBannerSkeleton } from '../../components/catalog/ProductStoreBanner';
 import { LazySection } from '../../components/common/LazySection';
-import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, getCategoryDetail, getCategoryBySlug, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
 import { getProductReviewSummary } from '../../api/reviews';
 import { getPublicUserProfile } from '../../api/user';
@@ -113,6 +113,36 @@ export const ProductDetailContent = ({
   const [compatibleProducts, setCompatibleProducts] = useState(() =>
     preloadedCompatible !== undefined ? preloadedCompatible : []
   );
+  const [categoryBreadcrumbs, setCategoryBreadcrumbs] = useState([]);
+
+  useEffect(() => {
+    let isCancelled = false;
+    const catId = product?.category?.id || product?.categoryId || product?.category_id;
+    const catSlug = product?.category?.slug;
+    if (!catId && !catSlug) {
+      setCategoryBreadcrumbs([]);
+      return undefined;
+    }
+
+    const loadCategoryLineage = async () => {
+      let res = null;
+      if (catId && isUuid(String(catId))) {
+        res = await getCategoryDetail(catId);
+      } else if (catSlug) {
+        res = await getCategoryBySlug(catSlug);
+      }
+      if (!isCancelled && res?.success && Array.isArray(res.data?.breadcrumbs) && res.data.breadcrumbs.length > 0) {
+        setCategoryBreadcrumbs(res.data.breadcrumbs);
+      } else if (!isCancelled) {
+        setCategoryBreadcrumbs([]);
+      }
+    };
+
+    loadCategoryLineage();
+    return () => {
+      isCancelled = true;
+    };
+  }, [product?.category?.id, product?.category?.slug, product?.categoryId, product?.category_id]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -208,7 +238,7 @@ export const ProductDetailContent = ({
       {/* Breadcrumbs Bar (hidden on mobile) */}
       <section className="hidden sm:block w-full bg-surface border-b border-line/60">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-secondary">
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-secondary">
             <a
               href="/"
               onClick={(e) => {
@@ -224,43 +254,76 @@ export const ProductDetailContent = ({
             >
               Trang chủ
             </a>
-            <span className="material-symbols-outlined text-[14px] text-outline-variant">
-              chevron_right
-            </span>
-            <a
-              href="/products"
-              onClick={(e) => {
-                e.preventDefault();
-                if (window.nexusNavigate) {
-                  window.nexusNavigate('/products');
-                } else {
-                  window.history.pushState({}, '', '/products');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-              }}
-              className="hover:text-on-surface transition-colors cursor-pointer"
-            >
-              Danh mục
-            </a>
-            <span className="material-symbols-outlined text-[14px] text-outline-variant">
-              chevron_right
-            </span>
-            <a
-              href={toCategoryPath(product?.category?.name || product?.category)}
-              onClick={(e) => {
-                e.preventDefault();
-                const target = toCategoryPath(product?.category?.name || product?.category);
-                if (window.nexusNavigate) {
-                  window.nexusNavigate(target);
-                } else {
-                  window.history.pushState({}, '', target);
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-              }}
-              className="hover:text-on-surface transition-colors cursor-pointer"
-            >
-              {product?.category?.name || 'Sản phẩm tuyển chọn'}
-            </a>
+            {categoryBreadcrumbs.length > 0 ? (
+              categoryBreadcrumbs.map((crumb, idx) => {
+                const crumbPath = toCategoryPath(crumb);
+                return (
+                  <span key={crumb.id || crumb.name || idx} className="inline-flex items-center gap-1.5 sm:gap-2">
+                    <span className="material-symbols-outlined text-[14px] text-outline-variant">
+                      chevron_right
+                    </span>
+                    <a
+                      href={crumbPath}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        if (window.nexusNavigate) {
+                          window.nexusNavigate(crumbPath);
+                        } else {
+                          window.history.pushState({}, '', crumbPath);
+                          window.dispatchEvent(new PopStateEvent('popstate'));
+                        }
+                      }}
+                      className="hover:text-on-surface transition-colors cursor-pointer"
+                    >
+                      {crumb.name}
+                    </a>
+                  </span>
+                );
+              })
+            ) : product?.category?.name ? (
+              <span className="inline-flex items-center gap-1.5 sm:gap-2">
+                <span className="material-symbols-outlined text-[14px] text-outline-variant">
+                  chevron_right
+                </span>
+                <a
+                  href={toCategoryPath(product?.category || product?.category?.name)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const target = toCategoryPath(product?.category || product?.category?.name);
+                    if (window.nexusNavigate) {
+                      window.nexusNavigate(target);
+                    } else {
+                      window.history.pushState({}, '', target);
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }
+                  }}
+                  className="hover:text-on-surface transition-colors cursor-pointer"
+                >
+                  {product.category.name}
+                </a>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 sm:gap-2">
+                <span className="material-symbols-outlined text-[14px] text-outline-variant">
+                  chevron_right
+                </span>
+                <a
+                  href="/products"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (window.nexusNavigate) {
+                      window.nexusNavigate('/products');
+                    } else {
+                      window.history.pushState({}, '', '/products');
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }
+                  }}
+                  className="hover:text-on-surface transition-colors cursor-pointer"
+                >
+                  Sản phẩm
+                </a>
+              </span>
+            )}
             <span className="material-symbols-outlined text-[14px] text-outline-variant">
               chevron_right
             </span>

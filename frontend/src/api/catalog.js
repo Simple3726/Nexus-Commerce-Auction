@@ -1998,21 +1998,26 @@ export const getCategories = async (params = {}) => {
 
   // Instant response from memory or sessionStorage cache only if data is clean and refresh not forced
   if (isDefaultGlobal && !isTestEnv && !params.refresh) {
-    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0 && inMemoryGlobalCategories.every(isCleanCategoryItem)) {
+    if (
+      inMemoryGlobalCategories &&
+      inMemoryGlobalCategories.length > 0 &&
+      inMemoryGlobalCategories.every((c) => isCleanCategoryItem(c) && Boolean(c.slug))
+    ) {
       return { success: true, data: inMemoryGlobalCategories };
     }
     if (typeof window !== 'undefined' && window.sessionStorage) {
       try {
-        const cached = sessionStorage.getItem('nexus_global_categories');
+        sessionStorage.removeItem('nexus_global_categories');
+        const cached = sessionStorage.getItem('nexus_global_categories_v2');
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            if (parsed.every(isCleanCategoryItem)) {
+            if (parsed.every((c) => isCleanCategoryItem(c) && Boolean(c.slug))) {
               inMemoryGlobalCategories = parsed;
               return { success: true, data: parsed };
             } else {
-              // Automatically purge stale/corrupted legacy mock cache
-              sessionStorage.removeItem('nexus_global_categories');
+              // Automatically purge stale/corrupted legacy cache
+              sessionStorage.removeItem('nexus_global_categories_v2');
               inMemoryGlobalCategories = null;
             }
           }
@@ -2040,6 +2045,7 @@ export const getCategories = async (params = {}) => {
       const mapped = items.map((cat) => ({
         id: cat.id,
         name: cat.name,
+        slug: cat.slug || null,
         parentId: cat.parentId || null,
         level: cat.level || 1,
         count: cat.productCount ?? cat.count ?? null,
@@ -2049,7 +2055,7 @@ export const getCategories = async (params = {}) => {
         inMemoryGlobalCategories = mapped;
         if (typeof window !== 'undefined' && window.sessionStorage) {
           try {
-            sessionStorage.setItem('nexus_global_categories', JSON.stringify(mapped));
+            sessionStorage.setItem('nexus_global_categories_v2', JSON.stringify(mapped));
           } catch {
             // ignore storage errors
           }
@@ -2461,10 +2467,91 @@ const normalizeNavigationCategory = (item) => ({
   id: item?.id,
   parentId: item?.parentId ?? item?.parent_id ?? null,
   name: item?.name || '',
+  slug: item?.slug || null,
   level: item?.level ?? null,
   scope: item?.scope || 'GLOBAL',
   sellerId: item?.sellerId ?? item?.seller_id ?? null,
 });
+
+const inMemoryCategoryDetailById = new Map();
+const inMemoryCategoryDetailBySlug = new Map();
+
+const normalizeCategoryDetail = (raw) => {
+  if (!raw || !raw.id) return null;
+  const breadcrumbs = Array.isArray(raw.breadcrumbs)
+    ? raw.breadcrumbs.map((b) => ({
+        id: b.id,
+        name: b.name,
+        level: b.level ?? null,
+        slug: b.slug || null,
+      }))
+    : [];
+  return {
+    id: raw.id,
+    parentId: raw.parentId ?? raw.parent_id ?? null,
+    name: raw.name || '',
+    slug: raw.slug || null,
+    level: raw.level ?? null,
+    scope: raw.scope || 'GLOBAL',
+    sellerId: raw.sellerId ?? raw.seller_id ?? null,
+    breadcrumbs,
+  };
+};
+
+const cacheCategoryDetail = (detail) => {
+  if (!detail?.id) return detail;
+  inMemoryCategoryDetailById.set(String(detail.id), detail);
+  if (detail.slug) {
+    inMemoryCategoryDetailBySlug.set(String(detail.slug).toLowerCase(), detail);
+  }
+  return detail;
+};
+
+/**
+ * Fetches one public GLOBAL category with hierarchical breadcrumbs by UUID.
+ */
+export const getCategoryDetail = async (id) => {
+  if (!id) return null;
+  const key = String(id).trim();
+  if (inMemoryCategoryDetailById.has(key)) {
+    return { success: true, data: inMemoryCategoryDetailById.get(key) };
+  }
+  try {
+    const res = await request(`/categories/${encodeURIComponent(key)}?scope=GLOBAL`, { method: 'GET' });
+    const raw = res?.data || res;
+    const normalized = normalizeCategoryDetail(raw);
+    if (normalized) {
+      cacheCategoryDetail(normalized);
+      return { success: true, data: normalized };
+    }
+  } catch (err) {
+    console.info(`Failed to fetch category detail ${key}:`, err?.message || err);
+  }
+  return { success: false, data: null };
+};
+
+/**
+ * Fetches one public GLOBAL category with hierarchical breadcrumbs by SEO slug.
+ */
+export const getCategoryBySlug = async (slug) => {
+  if (!slug) return null;
+  const key = String(slug).trim().toLowerCase();
+  if (inMemoryCategoryDetailBySlug.has(key)) {
+    return { success: true, data: inMemoryCategoryDetailBySlug.get(key) };
+  }
+  try {
+    const res = await request(`/categories/by-slug/${encodeURIComponent(key)}?scope=GLOBAL`, { method: 'GET' });
+    const raw = res?.data || res;
+    const normalized = normalizeCategoryDetail(raw);
+    if (normalized) {
+      cacheCategoryDetail(normalized);
+      return { success: true, data: normalized };
+    }
+  } catch (err) {
+    console.info(`Failed to fetch category by slug ${key}:`, err?.message || err);
+  }
+  return { success: false, data: null };
+};
 
 const extractNavigationCategoryItems = (res) => {
   const rawItems =

@@ -26,6 +26,8 @@ public interface CategoryNavigationService {
 
     CategoryDetailResponse getPublicCategoryDetail(CategoryScope scope, UUID sellerId, UUID categoryId);
 
+    CategoryDetailResponse getPublicCategoryDetailBySlug(CategoryScope scope, UUID sellerId, String slug);
+
     Page<CategoryProductResponse> getPublicProductsByCategory(
             CategoryScope scope,
             UUID sellerId,
