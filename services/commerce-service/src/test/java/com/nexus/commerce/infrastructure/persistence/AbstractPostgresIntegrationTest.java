@@ -118,6 +118,10 @@ abstract class AbstractPostgresIntegrationTest {
             registry.add("spring.flyway.user", () -> DB_USER);
             registry.add("spring.flyway.password", () -> DB_PASSWORD);
             registry.add("spring.flyway.create-schemas", () -> true);
+            // Isolate Testcontainers concurrency tests from low Supabase DB_MAX_POOL_SIZE in local .env
+            registry.add("spring.datasource.hikari.maximum-pool-size", () -> "8");
+            registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
+            registry.add("spring.datasource.hikari.connection-timeout", () -> "30000");
         }
     }
 }
