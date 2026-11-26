@@ -27,9 +27,13 @@ public class OrderAnalyticsApplicationService {
     public static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     /**
-     * Trạng thái bị loại khỏi doanh thu/GMV: chỉ loại CANCELLED theo quy tắc đã chốt.
+     * Trạng thái bị loại khỏi doanh thu/GMV: loại CANCELLED, REFUNDED và PENDING_PAYMENT.
      */
-    public static final Set<String> REVENUE_EXCLUDED_STATUSES = Set.of(OrderStatus.CANCELLED.name());
+    public static final Set<String> REVENUE_EXCLUDED_STATUSES = Set.of(
+            OrderStatus.CANCELLED.name(),
+            OrderStatus.REFUNDED.name(),
+            OrderStatus.PENDING_PAYMENT.name()
+    );
 
     /**
      * Trạng thái đơn hàng đang giữ tiền ký quỹ (Escrow Locked):

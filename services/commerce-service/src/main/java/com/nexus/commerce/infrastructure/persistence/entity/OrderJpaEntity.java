@@ -90,6 +90,9 @@ public class OrderJpaEntity {
     @Column(name = "status_locked_by_admin", nullable = false)
     private boolean statusLockedByAdmin;
 
+    @Column(name = "is_demo_seed", nullable = false)
+    private boolean demoSeed;
+
     @Column(name = "estimated_delivery_at")
     private Instant estimatedDeliveryAt;
 
