@@ -345,5 +345,25 @@ class SkuOwnershipServiceImplTest {
         verify(productRepository, times(1)).findAllById(any());
         verify(imageRepository, times(1)).findByProductIdInOrderBySortOrderAscIdAsc(any());
     }
+
+    @Test
+    @DisplayName("getProductCategoriesBatch returns resolved canonical categories and omits unmapped products")
+    void testGetProductCategoriesBatch_Success() {
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        UUID cat1 = UUID.randomUUID();
+
+        when(productRepository.findCanonicalCategoriesByProductIds(any()))
+                .thenReturn(List.of(new com.nexus.catalog.infrastructure.persistence.ProductPublicCategoryRow(
+                        p1, cat1, "Audio & HiFi"
+                )));
+
+        var result = skuOwnershipService.getProductCategoriesBatch(List.of(p1, p2));
+
+        assertEquals(1, result.size());
+        assertEquals(p1, result.get(0).productId());
+        assertEquals(cat1, result.get(0).categoryId());
+        assertEquals("Audio & HiFi", result.get(0).categoryName());
+    }
 }
 

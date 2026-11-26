@@ -163,4 +163,54 @@ class OrderAnalyticsApplicationServiceTest {
         assertThat(res.revenueByCategory().get(1).name()).isEqualTo("Khác");
         assertThat(res.revenueByCategory().get(1).percentage()).isEqualTo(25.0);
     }
+
+    @Test
+    void adminAnalytics_usesOfficialEscrowStatusesAndUpgradesFallbackCategoryNamesAndBackfills() {
+        UUID cat1 = UUID.randomUUID();
+        UUID missingProductId = UUID.randomUUID();
+        com.nexus.commerce.application.port.out.CatalogClientPort catalogClient =
+                org.mockito.Mockito.mock(com.nexus.commerce.application.port.out.CatalogClientPort.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "catalogClientPort", catalogClient);
+
+        when(analyticsRepository.findDistinctProductIdsWithMissingCategory()).thenReturn(List.of(missingProductId));
+        when(catalogClient.getProductCategories(List.of(missingProductId)))
+                .thenReturn(java.util.Map.of(
+                        missingProductId,
+                        new com.nexus.commerce.application.port.out.CatalogCategorySnapshot(cat1, "Đồng hồ")
+                ));
+        when(analyticsRepository.backfillCategoryByProductId(missingProductId, cat1, "Đồng hồ")).thenReturn(1);
+
+        when(analyticsRepository.summarizeAdminOrders(anyCollection(), anyCollection()))
+                .thenReturn(new AdminOrderSummaryRow(
+                        new BigDecimal("2000000"),
+                        new BigDecimal("1200000"),
+                        new BigDecimal("800000"),
+                        new BigDecimal("600000"),
+                        5L,
+                        2L,
+                        4L,
+                        2L
+                ));
+        when(orderRepository.findRecentOrders(10)).thenReturn(List.of());
+        when(analyticsRepository.findTopSellers(anyCollection(), eq(5))).thenReturn(List.of());
+        when(analyticsRepository.findRevenueByCategory(anyCollection()))
+                .thenReturn(List.of(
+                        new CategoryRevenueRow(cat1, null, new BigDecimal("200000")),
+                        new CategoryRevenueRow(cat1, "Đồng hồ", new BigDecimal("800000"))
+                ));
+
+        AdminOrderAnalyticsResponse res = service.getAdminAnalytics();
+
+        assertThat(OrderAnalyticsApplicationService.ESCROW_STATUSES)
+                .containsExactlyInAnyOrder("PAID", "CONFIRMED", "PROCESSING", "SHIPPED")
+                .doesNotContain("DELIVERED", "PENDING_PAYMENT");
+        assertThat(res.escrowLocked()).isEqualByComparingTo("600000");
+        assertThat(res.escrowLockedCount()).isEqualTo(2L);
+        assertThat(res.revenueByCategory()).singleElement().satisfies(cat -> {
+            assertThat(cat.categoryId()).isEqualTo(cat1);
+            assertThat(cat.name()).isEqualTo("Đồng hồ");
+            assertThat(cat.revenue()).isEqualByComparingTo("1000000");
+            assertThat(cat.percentage()).isEqualTo(100.0);
+        });
+    }
 }

@@ -26,8 +26,20 @@ public interface OrderAnalyticsRepository {
             BigDecimal escrowLocked,
             long totalOrders,
             long completedOrders,
-            long paidBaseOrders
+            long paidBaseOrders,
+            long escrowLockedCount
     ) {
+        public AdminOrderSummaryRow(
+                BigDecimal totalGmv,
+                BigDecimal directSalesGmv,
+                BigDecimal auctionGmv,
+                BigDecimal escrowLocked,
+                long totalOrders,
+                long completedOrders,
+                long paidBaseOrders
+        ) {
+            this(totalGmv, directSalesGmv, auctionGmv, escrowLocked, totalOrders, completedOrders, paidBaseOrders, 0L);
+        }
     }
 
     record CategoryRevenueRow(

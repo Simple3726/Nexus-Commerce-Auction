@@ -463,6 +463,31 @@ paths:
         '200':
           description: Xử lý sự kiện thành công
 
+  /api/v1/internal/users/{userId}/auction-stats:
+    get:
+      summary: Retrieve finalized auction wins (SETTLED/COMPLETED) and distinct auctions joined for a user
+      parameters:
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authoritative user auction participation and win statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAuctionStatsResponse'
+        '401':
+          description: Missing or invalid X-Internal-Token
+
 components:
   securitySchemes:
     BearerAuth:
@@ -986,3 +1011,16 @@ components:
         timestamp:
           type: string
           format: date-time
+
+    UserAuctionStatsResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        auctionsWon:
+          type: integer
+          format: int64
+        totalAuctionsJoined:
+          type: integer
+          format: int64

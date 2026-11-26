@@ -31,6 +31,11 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: sellerId
+          in: query
+          schema:
+            type: string
+            format: uuid
         - name: productType
           in: query
           schema:
@@ -63,6 +68,58 @@ paths:
           description: Product created successfully
         '403':
           description: Forbidden when unauthenticated or lacking Seller/Admin role
+
+  /api/v1/search:
+    get:
+      summary: Search public product listings with optional sellerId, categoryId, price, and sort filters
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sellerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: productType
+          in: query
+          schema:
+            type: string
+        - name: minPrice
+          in: query
+          schema:
+            type: number
+        - name: maxPrice
+          in: query
+          schema:
+            type: number
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated public product search result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageProduct'
 
   /api/v1/products/{id}:
     get:

@@ -237,6 +237,10 @@ paths:
       responses:
         '200':
           description: Admin commerce analytics metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrderAnalyticsEnvelope'
 
   /api/v1/internal/events:
     post:
@@ -359,3 +363,55 @@ components:
         couponCode:
           type: string
           nullable: true
+
+    AdminOrderAnalyticsEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminOrderAnalyticsResponse'
+
+    AdminOrderAnalyticsResponse:
+      type: object
+      properties:
+        totalOrders:
+          type: integer
+          format: int64
+        completedOrders:
+          type: integer
+          format: int64
+        cancelledOrders:
+          type: integer
+          format: int64
+        gmv:
+          type: number
+        escrowLocked:
+          type: number
+          description: Active in-escrow GMV across PAID, CONFIRMED, PROCESSING, and SHIPPED orders
+        escrowLockedCount:
+          type: integer
+          format: int64
+          description: DB-wide count of orders currently held in escrow (PAID, CONFIRMED, PROCESSING, SHIPPED)
+        completionRate:
+          type: number
+        cancellationRate:
+          type: number
+        revenueByMonth:
+          type: array
+          items:
+            type: object
+        revenueByCategory:
+          type: array
+          items:
+            type: object
+        topSellers:
+          type: array
+          items:
+            type: object
+        recentOrders:
+          type: array
+          items:
+            type: object

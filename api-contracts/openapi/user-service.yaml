@@ -640,6 +640,44 @@ paths:
         "404":
           description: Address not found or does not belong to specified userId (USR_ADDRESS_NOT_FOUND)
 
+  /api/v1/admin/users:
+    get:
+      summary: List users for Admin with reconciled summary stats
+      responses:
+        "200":
+          description: Paginated admin user summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/AdminUserSummaryResponse' }
+
+  /api/v1/admin/users/{id}:
+    get:
+      summary: Get detailed user profile and reconciled auction/transaction stats for Admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Detailed admin user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/AdminUserDetailResponse' }
+
 components:
   schemas:
     RegisterData:
@@ -959,3 +997,34 @@ components:
         providerPlaceId: { type: string, nullable: true }
         mapProvider: { type: string, nullable: true }
         isDefault: { type: boolean, nullable: true }
+
+    AdminUserSummaryResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string }
+        email: { type: string }
+        phone: { type: string, nullable: true }
+        role: { type: string }
+        status: { type: string }
+        trust_score: { type: integer }
+        auctions_won: { type: integer, nullable: true }
+        total_tx: { type: integer, nullable: true }
+
+    AdminUserDetailResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string }
+        email: { type: string }
+        phone: { type: string, nullable: true }
+        role: { type: string }
+        status: { type: string }
+        trust_score: { type: integer }
+        auctions_won: { type: integer }
+        total_tx: { type: integer }
+        total_auctions_joined: { type: integer, nullable: true }
+        auction_stats_available:
+          type: boolean
+          nullable: true
+          description: Indicates whether live auction-service stats were reachable during detail reconciliation

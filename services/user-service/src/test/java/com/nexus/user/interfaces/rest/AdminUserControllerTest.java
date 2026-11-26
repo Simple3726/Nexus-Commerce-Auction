@@ -145,9 +145,10 @@ class AdminUserControllerTest {
     void getUserDetail_Success() throws Exception {
         UUID targetId = UUID.randomUUID();
         AdminUserDetailResponse detail = new AdminUserDetailResponse(
-                targetId, "User Detail", "detail@test.com", "0900000002",
+                targetId, "Test Buyer", "buyer@example.test", "0900000002",
                 "SELLER", "ACTIVE", 95, 5, 20, null, "FEMALE", "HCM", null,
-                Instant.now(), Instant.now()
+                Instant.now(), Instant.now(), Collections.emptyList(), Collections.emptyList(),
+                8, Boolean.TRUE
         );
         when(userService.getUserById(targetId)).thenReturn(detail);
 
@@ -155,7 +156,10 @@ class AdminUserControllerTest {
                         .principal(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.id").value(targetId.toString()));
+                .andExpect(jsonPath("$.data.id").value(targetId.toString()))
+                .andExpect(jsonPath("$.data.auctions_won").value(5))
+                .andExpect(jsonPath("$.data.total_auctions_joined").value(8))
+                .andExpect(jsonPath("$.data.auction_stats_available").value(true));
     }
 
     @Test

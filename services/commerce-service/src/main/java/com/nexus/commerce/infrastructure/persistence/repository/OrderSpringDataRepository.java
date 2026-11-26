@@ -94,7 +94,8 @@ public interface OrderSpringDataRepository extends JpaRepository<OrderJpaEntity,
                 COALESCE(SUM(CASE WHEN o.status IN :escrowStatuses THEN o.totalAmount ELSE 0 END), 0),
                 COUNT(CASE WHEN o.status NOT IN :excludedStatuses THEN 1 ELSE NULL END),
                 COUNT(CASE WHEN o.status = 'DELIVERED' THEN 1 ELSE NULL END),
-                COUNT(CASE WHEN o.status <> 'PENDING_PAYMENT' THEN 1 ELSE NULL END)
+                COUNT(CASE WHEN o.status <> 'PENDING_PAYMENT' THEN 1 ELSE NULL END),
+                COUNT(CASE WHEN o.status IN :escrowStatuses THEN 1 ELSE NULL END)
             FROM OrderJpaEntity o
             """)
     List<Object[]> summarizeAdminOrders(
