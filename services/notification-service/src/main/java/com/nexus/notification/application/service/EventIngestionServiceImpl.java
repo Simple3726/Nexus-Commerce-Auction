@@ -170,10 +170,11 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
             case "auction.bid.placed.v1", "auction.bid.placed", "auction.bid.outbid.v1" -> handleBidPlaced(request, payload);
             case "user.registration-otp-requested.v1" -> handleRegistrationOtpRequested(request, payload);
             case "user.registered.v1" -> handleUserRegistered(request, payload);
-            case "user.updated.v1" -> handleUserUpdated(request, payload);
+            case "user.updated.v1", "user.profile_updated.v1", "profile_updated" -> handleUserUpdated(request, payload);
             case "user.password-reset-requested.v1" -> handlePasswordResetRequested(request, payload);
             case "user.password-changed.v1", "user.password-reset.v1" -> handlePasswordChanged(request, payload);
             case "auction.settled.v1", "auction.ended.v1", "auction.won.v1", "auction.settled" -> handleAuctionSettled(request, payload);
+            case "auction.failed.v1", "auction.failed" -> handleAuctionFailed(request, payload);
             case "auction.cancelled.v1", "auction.cancelled", "auction.payment.timeout.v1" -> handleAuctionCancelled(request, payload);
             case "order.created.v1" -> handleOrderCreated(request, payload);
             case "order.status_changed.v1" -> handleOrderStatusChanged(payload);
@@ -207,8 +208,6 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
                     -> handleDataChangeEvent(request, payload, NotificationType.CATEGORY_UPDATED, "Cập nhật danh mục", "Thông tin danh mục đã được cập nhật.");
             case "catalog.category_deleted.v1", "category_deleted"
                     -> handleDataChangeEvent(request, payload, NotificationType.CATEGORY_DELETED, "Xóa danh mục", "Danh mục đã được xóa.");
-            case "user.profile_updated.v1", "profile_updated"
-                    -> handleDataChangeEvent(request, payload, NotificationType.PROFILE_UPDATED, "Cập nhật hồ sơ cá nhân", "Thông tin hồ sơ của bạn đã được cập nhật thành công.");
             case "user.address_updated.v1", "address_updated"
                     -> handleDataChangeEvent(request, payload, NotificationType.ADDRESS_UPDATED, "Cập nhật địa chỉ", "Địa chỉ của bạn đã được cập nhật.");
             case "user.address_deleted.v1", "address_deleted"
@@ -411,6 +410,46 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         }
     }
 
+    private void handleAuctionFailed(InternalEventRequest request, Map<String, Object> payload) {
+        Object sellerObj = payload.get("sellerId") != null ? payload.get("sellerId") : payload.get("userId");
+        if (sellerObj == null) {
+            return;
+        }
+        UUID sellerId = parseUuid(sellerObj.toString());
+        if (sellerId == null) {
+            return;
+        }
+
+        String auctionTitle = extractString(payload, "", "productNameSnapshot", "auctionTitle", "title").trim();
+        String auctionId = payload.get("auctionId") != null ? payload.get("auctionId").toString().trim() : "";
+
+        String subjectLabel;
+        if (!auctionTitle.isEmpty()) {
+            subjectLabel = "'" + auctionTitle + "'";
+        } else if (!auctionId.isEmpty()) {
+            subjectLabel = "#" + auctionId;
+        } else {
+            subjectLabel = "của bạn";
+        }
+
+        Notification sellerNotif = Notification.builder()
+                .userId(sellerId)
+                .type(NotificationType.AUCTION_ENDED)
+                .audience(NotificationAudience.SELLER)
+                .title("Phiên đấu giá kết thúc không có người thắng")
+                .content("Phiên đấu giá " + subjectLabel + " đã kết thúc nhưng không có lượt đặt giá hợp lệ.")
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = saveNotificationIdempotent(sellerNotif);
+        if (saved != null && isChannelEnabled(sellerId, "AUCTION", ChannelType.IN_APP, false)) {
+            webSocketPushPort.pushToUser(sellerId, NotificationResponse.from(saved));
+        }
+    }
+
     private void handleAuctionCancelled(InternalEventRequest request, Map<String, Object> payload) {
         Object userObj = payload.get("userId") != null ? payload.get("userId") : payload.get("sellerId");
         if (userObj == null) {
@@ -605,13 +644,35 @@ public class EventIngestionServiceImpl implements EventIngestionUseCase {
         String email = payload.get("email") != null ? payload.get("email").toString() : null;
         String fullName = payload.get("fullName") != null ? payload.get("fullName").toString() : null;
 
-        if (userId != null) {
-            userContactRepository.findByUserId(userId).ifPresent(contact -> {
-                if (email != null) contact.setEmail(email);
-                if (fullName != null) contact.setFullName(fullName);
-                contact.setUpdatedAt(Instant.now());
-                userContactRepository.save(contact);
-            });
+        if (userId == null) {
+            return;
+        }
+
+        userContactRepository.findByUserId(userId).ifPresent(contact -> {
+            if (email != null) contact.setEmail(email);
+            if (fullName != null) contact.setFullName(fullName);
+            contact.setUpdatedAt(Instant.now());
+            userContactRepository.save(contact);
+        });
+
+        String title = extractString(payload, "Cập nhật hồ sơ cá nhân", "title");
+        String content = extractString(payload, "Thông tin hồ sơ của bạn đã được cập nhật thành công.", "content");
+
+        Notification profileNotif = Notification.builder()
+                .userId(userId)
+                .type(NotificationType.PROFILE_UPDATED)
+                .audience(NotificationAudience.SYSTEM)
+                .title(title)
+                .content(content)
+                .sourceEventId(request.getEventId())
+                .isMandatory(false)
+                .isRead(false)
+                .createdAt(Instant.now())
+                .build();
+
+        Notification saved = saveNotificationIdempotent(profileNotif);
+        if (saved != null) {
+            webSocketPushPort.pushToUser(userId, NotificationResponse.from(saved));
         }
     }
 
