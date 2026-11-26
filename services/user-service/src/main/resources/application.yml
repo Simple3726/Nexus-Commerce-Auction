@@ -51,6 +51,9 @@ spring:
     validate-on-migrate: false
 
   data:
+    web:
+      pageable:
+        serialization-mode: via-dto
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}

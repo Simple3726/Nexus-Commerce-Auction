@@ -46,11 +46,31 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
     @Transactional(readOnly = true)
     public List<AuditLogResponse> getAuditLogs(String category, String action, String actor, String keyword, int limit) {
         int maxRows = Math.max(1, Math.min(limit > 0 ? limit : 100, 500));
-        List<AdminAuditLogJpaEntity> entities = auditLogRepository.findAllByOrderByCreatedAtDesc();
+        boolean hasCategoryFilter = category != null && !category.isBlank() && !"all".equalsIgnoreCase(category);
+        boolean hasInMemoryFilter = (action != null && !action.isBlank() && !"all".equalsIgnoreCase(action))
+                || (actor != null && !actor.isBlank() && !"all".equalsIgnoreCase(actor))
+                || (keyword != null && !keyword.isBlank());
 
-        return entities.stream()
-                .filter(e -> category == null || category.isBlank() || "all".equalsIgnoreCase(category)
-                        || category.equalsIgnoreCase(e.getCategory()))
+        List<AdminAuditLogJpaEntity> entities;
+        if (!hasInMemoryFilter) {
+            org.springframework.data.domain.PageRequest pageRequest =
+                    org.springframework.data.domain.PageRequest.of(0, maxRows);
+            entities = hasCategoryFilter
+                    ? auditLogRepository.findByCategoryIgnoreCaseOrderByCreatedAtDesc(category.trim(), pageRequest)
+                    : auditLogRepository.findAllByOrderByCreatedAtDesc(pageRequest);
+            if (entities == null || entities.isEmpty()) {
+                entities = hasCategoryFilter
+                        ? auditLogRepository.findByCategoryIgnoreCaseOrderByCreatedAtDesc(category.trim())
+                        : auditLogRepository.findAllByOrderByCreatedAtDesc();
+            }
+        } else {
+            entities = hasCategoryFilter
+                    ? auditLogRepository.findByCategoryIgnoreCaseOrderByCreatedAtDesc(category.trim())
+                    : auditLogRepository.findAllByOrderByCreatedAtDesc();
+        }
+
+        return (entities != null ? entities : List.<AdminAuditLogJpaEntity>of()).stream()
+                .filter(e -> !hasCategoryFilter || category.equalsIgnoreCase(e.getCategory()))
                 .filter(e -> action == null || action.isBlank() || "all".equalsIgnoreCase(action)
                         || (e.getAction() != null && e.getAction().toLowerCase().contains(action.toLowerCase())))
                 .filter(e -> actor == null || actor.isBlank() || "all".equalsIgnoreCase(actor)
@@ -130,8 +150,14 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
 
         // Also enrich with recent audit logs as system events if outbox is small
         if (events.size() < maxRows) {
-            List<AdminAuditLogJpaEntity> audits = auditLogRepository.findAllByOrderByCreatedAtDesc();
-            for (AdminAuditLogJpaEntity audit : audits) {
+            int remaining = Math.max(1, maxRows - events.size());
+            List<AdminAuditLogJpaEntity> audits = auditLogRepository.findAllByOrderByCreatedAtDesc(
+                    org.springframework.data.domain.PageRequest.of(0, remaining)
+            );
+            if (audits == null || audits.isEmpty()) {
+                audits = auditLogRepository.findAllByOrderByCreatedAtDesc();
+            }
+            for (AdminAuditLogJpaEntity audit : (audits != null ? audits : List.<AdminAuditLogJpaEntity>of())) {
                 if (events.size() >= maxRows) break;
                 Instant ts = audit.getCreatedAt() != null ? audit.getCreatedAt() : Instant.now();
                 events.add(new EventLogResponse(

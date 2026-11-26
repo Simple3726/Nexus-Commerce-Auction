@@ -110,7 +110,8 @@ class AdminAuditLogServiceTest {
                 "created_at", Timestamp.from(Instant.now())
         );
         when(jdbcTemplate.queryForList(anyString(), anyInt())).thenReturn(List.of(outboxRow));
-        when(auditLogRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+        org.mockito.Mockito.lenient().when(auditLogRepository.findAllByOrderByCreatedAtDesc(any(org.springframework.data.domain.Pageable.class))).thenReturn(List.of());
+        org.mockito.Mockito.lenient().when(auditLogRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
 
         List<EventLogResponse> events = auditLogService.getEventLogs(null, null, null, null, 50);
 
@@ -142,5 +143,37 @@ class AdminAuditLogServiceTest {
         assertThat(summary.multiAccountGraph()).isEqualTo("Negative / Clean");
         assertThat(summary.trustScore()).isEqualTo(95);
         assertThat(summary.items()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("getAuditLogs uses database pagination when no in-memory keyword/action/actor filter is set")
+    void getAuditLogs_usesPageableRepositoryQuery() {
+        AdminAuditLogJpaEntity entity = AdminAuditLogJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .action("WALLET_ESCROW_SYNC")
+                .category("financial")
+                .actorId("SYS-01")
+                .actorName("System")
+                .actorRole("SYSTEM")
+                .ipAddress("127.0.0.1")
+                .location("HCMC")
+                .payload("{}")
+                .sha256Hash("0xabc")
+                .createdAt(Instant.now())
+                .build();
+
+        when(auditLogRepository.findByCategoryIgnoreCaseOrderByCreatedAtDesc(
+                org.mockito.ArgumentMatchers.eq("financial"),
+                any(org.springframework.data.domain.Pageable.class)
+        )).thenReturn(List.of(entity));
+
+        List<AuditLogResponse> result = auditLogService.getAuditLogs("financial", null, null, null, 25);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).action()).isEqualTo("WALLET_ESCROW_SYNC");
+        verify(auditLogRepository).findByCategoryIgnoreCaseOrderByCreatedAtDesc(
+                org.mockito.ArgumentMatchers.eq("financial"),
+                any(org.springframework.data.domain.Pageable.class)
+        );
     }
 }

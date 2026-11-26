@@ -523,6 +523,19 @@ class WalletServiceTest {
     }
 
     @Test
+    @DisplayName("getWalletByType queries repository only once when BUYER wallet already exists")
+    void getWalletByType_existingBuyerWallet_executesSingleQuery() {
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+
+        WalletResponse response = walletService.getWalletByType(userId, "BUYER");
+
+        assertThat(response.id()).isEqualTo(walletId);
+        assertThat(response.balance()).isEqualByComparingTo("100000.00");
+        verify(walletRepository, times(1)).findByUserIdAndType(userId, "BUYER");
+        verify(walletRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Escrow HOLD_BUYER: preserves balanceAfter and records holdBalanceAfter & availableBalanceAfter snapshot")
     void processEscrowOperation_holdBuyer_recordsHoldAndAvailableBalanceSnapshot() {
         sampleWallet.setBalance(new BigDecimal("100000000.00"));
@@ -717,6 +730,25 @@ class WalletServiceTest {
     }
 
     @Test
+    @DisplayName("getWalletByType auto-creates BUYER wallet when absent without redundant query")
+    void getWalletByType_missingBuyerWallet_createsOnce() {
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.empty());
+        when(walletRepository.save(any(WalletJpaEntity.class))).thenAnswer(inv -> {
+            WalletJpaEntity w = inv.getArgument(0);
+            w.setId(walletId);
+            return w;
+        });
+
+        WalletResponse response = walletService.getWalletByType(userId, "BUYER");
+
+        assertThat(response.id()).isEqualTo(walletId);
+        assertThat(response.type()).isEqualTo("BUYER");
+        assertThat(response.balance()).isEqualByComparingTo("0");
+        verify(walletRepository, times(1)).findByUserIdAndType(userId, "BUYER");
+        verify(walletRepository, times(1)).save(any(WalletJpaEntity.class));
+    }
+
+    @Test
     @DisplayName("Get SELLER wallet transactions: returns empty page instead of 404 when SELLER wallet is not yet initialized")
     void getWalletTransactions_sellerWithoutWallet_returnsEmptyPage() {
         when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
@@ -756,12 +788,10 @@ class WalletServiceTest {
                 .status("ACTIVE")
                 .build();
 
-        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
-        when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
+        when(walletRepository.findAllByUserId(userId)).thenReturn(List.of(sampleWallet));
         when(userRepository.findById(userId))
                 .thenReturn(Optional.of(User.builder().id(userId).role("SELLER").build()));
         when(walletRepository.save(any(WalletJpaEntity.class))).thenReturn(sellerWallet);
-        when(walletRepository.findAllByUserId(userId)).thenReturn(List.of(sampleWallet, sellerWallet));
 
         List<WalletResponse> wallets = walletService.getMyWallets(userId);
 
