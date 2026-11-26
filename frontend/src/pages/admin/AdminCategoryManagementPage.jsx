@@ -362,30 +362,6 @@ export default function AdminCategoryManagementPage() {
     })
   }
 
-  // Expand All / Collapse All
-  const handleToggleExpandAll = () => {
-    const allIds = []
-    const collectIds = (items) => {
-      items.forEach((item) => {
-        if (item.children && item.children.length > 0) {
-          allIds.push(item.id)
-          collectIds(item.children)
-        }
-      })
-    }
-    collectIds(liveCategories)
-
-    if (expandedBranchIds.size >= allIds.length) {
-      setExpandedBranchIds(new Set())
-      showToast('Đã thu gọn toàn bộ nhánh danh mục')
-    } else {
-      setExpandedBranchIds(new Set(allIds))
-      showToast('Đã mở rộng toàn bộ nhánh danh mục')
-    }
-  }
-
-  const isAllExpanded = expandedBranchIds.size > 0
-
   // Filter Categories Logic
   const filteredCategories = useMemo(() => {
     const query = searchQuery.toLowerCase().trim()
@@ -1019,21 +995,6 @@ export default function AdminCategoryManagementPage() {
 
                 {/* Right: Actions */}
                 <div className="flex flex-wrap items-center gap-2 justify-start xl:justify-end shrink-0">
-                  {viewMode === 'tree' && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleToggleExpandAll}
-                      className="gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        {isAllExpanded ? 'unfold_less' : 'unfold_more'}
-                      </span>
-                      <span>{isAllExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}</span>
-                    </Button>
-                  )}
-
                   <Button
                     type="button"
                     variant="outline"
