@@ -28,17 +28,21 @@ const PrintShippingLabelModal = lazy(() =>
 
 function calculateSellerOrderStats(orders = []) {
   const totalOrders = orders.length;
+  const pendingPayment = orders.filter((o) => o.status === 'PENDING_PAYMENT').length;
   const pendingConfirmation = orders.filter((o) => ['PAID', 'PENDING'].includes(o.status)).length;
   const readyToShip = orders.filter((o) => ['CONFIRMED', 'READY_TO_SHIP'].includes(o.status)).length;
   const processing = orders.filter((o) => o.status === 'PROCESSING').length;
   const inTransit = orders.filter((o) => ['SHIPPED', 'IN_TRANSIT'].includes(o.status)).length;
   const delivered = orders.filter((o) => ['DELIVERED', 'COMPLETED'].includes(o.status)).length;
   const cancelledReturns = orders.filter((o) => ['CANCELLED', 'CANCELLED_RETURN', 'REFUNDED'].includes(o.status)).length;
-  const totalAmount = orders.reduce((sum, o) => sum + (o.financials?.escrowTotal || o.financials?.totalAmount || 0), 0);
+  const totalAmount = orders
+    .filter((o) => ['DELIVERED', 'COMPLETED'].includes(o.status))
+    .reduce((sum, o) => sum + (o.financials?.sellerNet ?? o.financials?.subtotal ?? o.financials?.totalAmount ?? 0), 0);
   const totalRevenue = totalAmount > 0 ? new Intl.NumberFormat('vi-VN').format(totalAmount) + ' đ' : '0 đ';
 
   return {
     totalOrders,
+    pendingPayment,
     pendingConfirmation,
     readyToShip,
     processing,
@@ -115,7 +119,12 @@ function normalizeSellerOrder(raw) {
         },
       ];
 
-  const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
+  const itemsSubtotal = items.reduce((sum, it) => sum + Number(it.unitPrice || 0) * Number(it.quantity || 1), 0);
+  const subtotal = Number(raw.subtotal ?? (itemsSubtotal > 0 ? itemsSubtotal : raw.totalAmount) ?? 0);
+  const shippingFee = Number(raw.shippingFee ?? raw.shipping_fee ?? 0);
+  const discount = Number(raw.discountAmount ?? raw.discount_amount ?? 0);
+  const totalAmount = Number(raw.totalAmount || subtotal || raw.financials?.totalDisbursed || 0);
+  const sellerNet = Math.max(0, subtotal - discount);
   const trackingNumber = raw.trackingNumber || raw.trackingCode || (raw.fulfillment?.trackingNumber) || 'Chưa tạo vận đơn';
 
   return {
@@ -143,12 +152,17 @@ function normalizeSellerOrder(raw) {
     },
     items,
     financials: {
+      subtotal,
+      shippingFee,
+      discount,
+      platformFee: 0,
+      feeRate: '0%',
       escrowTotal: totalAmount,
-      sellerNet: Math.round(totalAmount * 0.95),
-      feeRate: '5.0%',
+      totalAmount,
+      sellerNet,
       escrowStatus: sellerStatus === 'DELIVERED' ? 'DISBURSED' : 'SECURED_IN_ESCROW',
       escrowStatusLabel: sellerStatus === 'DELIVERED' ? 'Đã giải ngân' : 'Đã bảo đảm ký quỹ 100%',
-      payoutEta: 'Giải ngân sau khi giao hàng thành công',
+      payoutEta: 'Giải ngân ngay khi giao hàng thành công',
       currency: raw.currency || 'VND',
     },
     fulfillment: {
@@ -322,6 +336,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
       .filter((order) => {
         // Tab status filter
         if (activeTab !== 'ALL') {
+          if (activeTab === 'PENDING_PAYMENT' && order.status !== 'PENDING_PAYMENT') return false;
           if (activeTab === 'PAID' && !['PAID', 'PENDING'].includes(order.status)) return false;
           if (activeTab === 'CONFIRMED' && !['CONFIRMED', 'READY_TO_SHIP'].includes(order.status)) return false;
           if (activeTab === 'PROCESSING' && order.status !== 'PROCESSING') return false;

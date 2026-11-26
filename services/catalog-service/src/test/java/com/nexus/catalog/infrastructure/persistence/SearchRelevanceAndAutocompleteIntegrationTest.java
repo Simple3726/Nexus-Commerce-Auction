@@ -224,11 +224,11 @@ class SearchRelevanceAndAutocompleteIntegrationTest extends AbstractPostgresInte
         // C01, C02, C08, C09: minPrice=1M, maxPrice=20M, sort=price_asc
         ProductListEnvelope page1 = searchService.searchProducts(new SearchProductQuery(
                 "Đồng hồ", null, new BigDecimal("1000000"), new BigDecimal("20000000"),
-                null, null, null, "price_asc", 1, 3
+                null, null, null, null, "price_asc", 1, 3
         ));
         ProductListEnvelope page2 = searchService.searchProducts(new SearchProductQuery(
                 "Đồng hồ", null, new BigDecimal("1000000"), new BigDecimal("20000000"),
-                null, null, null, "price_asc", 2, 3
+                null, null, null, null, "price_asc", 2, 3
         ));
 
         assertThat(page1.data().pagination().total()).isEqualTo(6L);
@@ -292,9 +292,49 @@ class SearchRelevanceAndAutocompleteIntegrationTest extends AbstractPostgresInte
         assertThat(searchService.autocomplete("' OR 1=1 --").keywords()).isEmpty();
     }
 
+    @Test
+    void groupF_storefrontSellerIdFilterIsolatesSellersAndMatchesPaginationTotal() {
+        UUID sellerB = UUID.randomUUID();
+        UUID sellerBWatchStoreCat = insertApprovedStoreCategory("Seller B Watches", sellerB, watchGlobalCat);
+        UUID sellerBProductId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.products (
+                    id, category_id, seller_id, name, description, condition, display_price, currency,
+                    is_auction_enabled, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'NEW', ?, 'VND', FALSE, 'ACTIVE', NOW(), NOW())
+                """, sellerBProductId, sellerBWatchStoreCat, sellerB, "Đồng hồ Omega Seamaster Seller B",
+                "Đồng hồ cơ Seller B", new BigDecimal("12000000"));
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.product_category_memberships (product_id, category_id)
+                VALUES (?, ?)
+                """, sellerBProductId, sellerBWatchStoreCat);
+        jdbcTemplate.update("""
+                INSERT INTO catalog_svc.product_variants (id, product_id, sku, variant_name, price, status)
+                VALUES (?, ?, 'OMEGA-SB-01', 'Default', ?, 'ACTIVE')
+                """, UUID.randomUUID(), sellerBProductId, new BigDecimal("12000000"));
+
+        // Seller A search for "Đồng hồ" returns ONLY Seller A's 6 watches (excludes Seller B)
+        ProductListEnvelope sellerAResult = searchService.searchProducts(new SearchProductQuery(
+                "Đồng hồ", null, null, null, null, null, null, sellerId, "relevance", 1, 20
+        ));
+        assertThat(sellerAResult.data().pagination().total()).isEqualTo(6L);
+        assertThat(sellerAResult.data().items())
+                .extracting(ProductCardResponse::sellerId)
+                .containsOnly(sellerId);
+
+        // Seller B storefront search returns ONLY Seller B's 1 watch with exact total=1
+        ProductListEnvelope sellerBResult = searchService.searchProducts(new SearchProductQuery(
+                null, null, null, null, null, null, null, sellerB, "newest", 1, 20
+        ));
+        assertThat(sellerBResult.data().pagination().total()).isEqualTo(1L);
+        assertThat(sellerBResult.data().items())
+                .extracting(ProductCardResponse::name)
+                .containsExactly("Đồng hồ Omega Seamaster Seller B");
+    }
+
     private List<String> searchNames(String q, UUID categoryId, BigDecimal minPrice, BigDecimal maxPrice, String sort) {
         ProductListEnvelope env = searchService.searchProducts(new SearchProductQuery(
-                q, categoryId, minPrice, maxPrice, null, null, null, sort, 1, 20
+                q, categoryId, minPrice, maxPrice, null, null, null, null, sort, 1, 20
         ));
         return env.data().items().stream().map(ProductCardResponse::name).toList();
     }

@@ -16,7 +16,8 @@ public interface MediaService {
     List<MediaFileResponse> uploadImages(UUID ownerId, List<MultipartFile> files);
 
     /**
-     * Validates and uploads a single user avatar image under {@code avatars/{ownerId}/...}.
+     * Validates and uploads a single user avatar image under {@code avatars/{ownerId}/...},
+     * automatically cleaning up previous avatar objects owned by the same user after upload succeeds.
      * Available to any authenticated user (BUYER, SELLER, ADMIN).
      */
     MediaFileResponse uploadAvatar(UUID ownerId, MultipartFile file);
@@ -25,7 +26,26 @@ public interface MediaService {
      * Validates and uploads a single KYC verification document image under {@code kyc/{ownerId}/...}.
      * Available to any authenticated user (BUYER applying for seller KYC, SELLER, ADMIN).
      */
-    MediaFileResponse uploadKycDocument(UUID ownerId, MultipartFile file);
+    default MediaFileResponse uploadKycDocument(UUID ownerId, MultipartFile file) {
+        return uploadKycDocument(ownerId, file, null, null);
+    }
+
+    /**
+     * Validates and uploads a single KYC verification document image under {@code kyc/{ownerId}/...}
+     * (or {@code kyc/{ownerId}/{slot}/...} when {@code documentType} is specified), cleaning up superseded
+     * KYC objects owned by the same user after upload succeeds.
+     *
+     * @param ownerId      the authenticated user (JWT subject)
+     * @param file         uploaded image (JPEG/PNG/WEBP, max 5 MB)
+     * @param documentType optional slot ({@code cccd_front}, {@code cccd_back}, {@code tax_document})
+     * @param previousUrl  optional previous KYC URL/key/mediaId being replaced by the caller
+     */
+    MediaFileResponse uploadKycDocument(UUID ownerId, MultipartFile file, String documentType, String previousUrl);
+
+    /**
+     * Deletes a KYC verification document strictly within the caller's own {@code kyc/{ownerId}/} scope.
+     */
+    void deleteKycDocument(UUID ownerId, String mediaIdOrUrl);
 
     /**
      * Deletes an uploaded image from object storage and cleans up product_images association if present.

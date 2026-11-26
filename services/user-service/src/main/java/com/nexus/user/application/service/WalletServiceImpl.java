@@ -59,6 +59,9 @@ public class WalletServiceImpl implements WalletService {
     @Autowired(required = false)
     private PlatformTransactionManager transactionManager;
 
+    @Autowired(required = false)
+    private UserJpaRepository userJpaRepository;
+
     private static final DateTimeFormatter VNPAY_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
@@ -858,6 +861,8 @@ public class WalletServiceImpl implements WalletService {
                 .build();
         WalletTransactionJpaEntity savedTx = transactionRepository.save(tx);
 
+        reconcileUserStatsOnPaidOrder(wallet.getUserId(), wallet.getType(), refType, direction, request.referenceId());
+
         eventPublisher.publish("WALLET", wallet.getId().toString(), "user.wallet_escrow_processed.v1", Map.of(
                 "transactionId", savedTx.getId() != null ? savedTx.getId().toString() : UUID.randomUUID().toString(),
                 "walletId", wallet.getId().toString(),
@@ -1024,6 +1029,57 @@ public class WalletServiceImpl implements WalletService {
             // Another concurrent request created the wallet first (uq_wallets_user_type)
             log.debug("Wallet {} for userId {} already created concurrently", wallet.getType(), wallet.getUserId());
             return null;
+        }
+    }
+
+    private void reconcileUserStatsOnPaidOrder(
+            UUID userId,
+            String walletType,
+            String referenceType,
+            String direction,
+            String referenceId
+    ) {
+        if (userJpaRepository == null || userId == null) {
+            return;
+        }
+        if (!"BUYER".equalsIgnoreCase(walletType) || !"DEBIT".equalsIgnoreCase(direction)) {
+            return;
+        }
+        if (!"ORDER_PAYMENT".equalsIgnoreCase(referenceType)
+                && !"AUCTION_SETTLEMENT".equalsIgnoreCase(referenceType)) {
+            return;
+        }
+        try {
+            userJpaRepository.findByIdAndDeletedAtIsNull(userId).ifPresent(user -> {
+                long paidOrders = Math.max(1L, transactionRepository.countDistinctPaidOrdersByUserId(userId));
+                int currentTx = user.getTotalTx() != null ? user.getTotalTx() : 0;
+                int updatedTx = (int) Math.max(currentTx, paidOrders);
+                boolean changed = updatedTx != currentTx;
+                if (changed) {
+                    user.setTotalTx(updatedTx);
+                }
+
+                if (referenceId != null
+                        && referenceId.trim().toUpperCase(Locale.ROOT).startsWith("ORD-AUC-")) {
+                    long paidAuctionOrders = Math.max(
+                            1L,
+                            transactionRepository.countDistinctPaidAuctionOrdersByUserId(userId)
+                    );
+                    int currentWins = user.getAuctionsWon() != null ? user.getAuctionsWon() : 0;
+                    int updatedWins = (int) Math.max(currentWins, paidAuctionOrders);
+                    if (updatedWins != currentWins) {
+                        user.setAuctionsWon(updatedWins);
+                        changed = true;
+                    }
+                }
+
+                if (changed) {
+                    userJpaRepository.save(user);
+                }
+            });
+        } catch (Exception ex) {
+            log.warn("Failed to reconcile buyer stats after paid order {} for userId={}: {}",
+                    referenceId, userId, ex.getMessage());
         }
     }
 }

@@ -1876,6 +1876,8 @@ export const searchProducts = async (params = {}) => {
             page: resolvedPage,
             limit: resolvedLimit,
             total: resolvedTotal,
+            totalElements: resolvedTotal,
+            total_items: resolvedTotal,
             total_pages: resolvedTotalPages,
             totalPages: resolvedTotalPages,
           },
@@ -1904,7 +1906,10 @@ export const searchProducts = async (params = {}) => {
         page: Number(params.page) || 1,
         limit: Number(params.limit) || 20,
         total: 0,
+        totalElements: 0,
+        total_items: 0,
         total_pages: 0,
+        totalPages: 0,
       },
     },
   };
@@ -1943,16 +1948,25 @@ export const getProducts = async (params = {}) => {
     const pagination = res?.pagination || res?.data?.pagination;
 
     if (Array.isArray(items)) {
+      const normalizedTotal = Number(
+        pagination?.total ?? pagination?.totalElements ?? pagination?.total_items ?? items.length
+      ) || 0;
+      const resolvedLimit = Number(pagination?.limit ?? params.limit) || 20;
+      const totalPages = pagination?.total_pages ?? pagination?.totalPages ?? (normalizedTotal === 0 ? 0 : Math.ceil(normalizedTotal / resolvedLimit));
       return {
         success: true,
         message: 'Request processed successfully',
         data: {
           items: items.map(normalizeProductCardItem),
-          pagination: pagination || {
-            page: Number(params.page) || 1,
-            limit: Number(params.limit) || 20,
-            total: items.length,
-            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          pagination: {
+            ...(pagination || {}),
+            page: Number(pagination?.page ?? params.page) || 1,
+            limit: resolvedLimit,
+            total: normalizedTotal,
+            totalElements: normalizedTotal,
+            total_items: normalizedTotal,
+            total_pages: totalPages,
+            totalPages: totalPages,
           },
         },
       };

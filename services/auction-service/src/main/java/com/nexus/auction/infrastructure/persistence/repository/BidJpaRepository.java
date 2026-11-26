@@ -41,6 +41,9 @@ public interface BidJpaRepository extends JpaRepository<BidEntity, UUID> {
     @Query("SELECT COUNT(DISTINCT b.bidderId) FROM BidEntity b WHERE b.auctionId = :auctionId")
     long countDistinctBiddersByAuctionId(@Param("auctionId") UUID auctionId);
 
+    @Query("SELECT COUNT(DISTINCT b.auctionId) FROM BidEntity b WHERE b.bidderId = :bidderId")
+    long countDistinctAuctionsByBidderId(@Param("bidderId") UUID bidderId);
+
     @Query(value = """
         SELECT b FROM BidEntity b
         WHERE b.bidderId = :bidderId

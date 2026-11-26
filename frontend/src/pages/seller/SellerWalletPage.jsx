@@ -119,25 +119,17 @@ export default function SellerWalletPage() {
     if (txFilter === 'ALL') return transactions
     return transactions.filter((t) => {
       if (txFilter === 'REVENUE') {
-        return (
-          t.referenceType === 'ORDER_REVENUE' ||
-          t.referenceType === 'ORDER' ||
-          t.referenceType === 'AUCTION_SETTLEMENT'
-        )
+        return [
+          'ESCROW_RELEASE',
+          'AUCTION_DEPOSIT_FORFEIT_CREDIT',
+          'ORDER_REVENUE',
+          'ORDER',
+          'ORDER_SETTLEMENT',
+          'AUCTION_SETTLEMENT',
+        ].includes(t.referenceType)
       }
       if (txFilter === 'PAYOUT') {
-        return (
-          t.referenceType === 'PAYOUT' ||
-          t.referenceType === 'WITHDRAW' ||
-          t.referenceType === 'SELLER_PAYOUT'
-        )
-      }
-      if (txFilter === 'FEE') {
-        return (
-          t.referenceType === 'PLATFORM_FEE' ||
-          t.referenceType === 'COMMISSION' ||
-          t.referenceType === 'FEE'
-        )
+        return ['WITHDRAWAL', 'PAYOUT', 'WITHDRAW', 'SELLER_PAYOUT'].includes(t.referenceType)
       }
       return true
     })
@@ -411,14 +403,14 @@ export default function SellerWalletPage() {
                 )}
               </div>
               <p className="text-[11px] text-[#737373] mt-1">
-                Đơn hàng đang vận chuyển hoặc phiên đấu giá đang trong chu kỳ bảo hành khiếu nại.
+                Khoản tiền tạm giữ khi đang xử lý lệnh rút hoặc có khiếu nại cần đối soát.
               </p>
             </div>
 
             <div className="pt-5 mt-4 border-t border-[#F0ECE1] flex items-center justify-between text-xs text-[#737373]">
               <span className="flex items-center gap-1">
                 <span className="material-symbols-outlined text-sm text-amber-500">lock_clock</span>
-                <span>Mở khóa sau T+3 nhận hàng</span>
+                <span>Giải ngân ngay khi giao thành công</span>
               </span>
               <button
                 type="button"
@@ -542,7 +534,6 @@ export default function SellerWalletPage() {
                   { id: 'ALL', label: 'Tất cả' },
                   { id: 'REVENUE', label: 'Doanh thu' },
                   { id: 'PAYOUT', label: 'Rút tiền' },
-                  { id: 'FEE', label: 'Phí sàn' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -964,9 +955,9 @@ export default function SellerWalletPage() {
                 <div className="w-8 h-8 rounded-lg bg-white border border-[#DDD8CE] flex items-center justify-center text-[#E46E2E]">
                   <span className="material-symbols-outlined text-base">schedule</span>
                 </div>
-                <h3 className="text-xs font-bold text-[#222222]">1. Chu kỳ ký quỹ T+3</h3>
+                <h3 className="text-xs font-bold text-[#222222]">1. Giải ngân ngay khi giao hàng</h3>
                 <p className="text-[11px] text-[#737373] leading-relaxed">
-                  Khi người mua nhận được hàng hoặc phiên đấu giá kết thúc, tiền sẽ vào mục &quot;Doanh thu chờ đối soát&quot;. Sau 3 ngày không có khiếu nại, tiền sẽ tự động chuyển sang &quot;Doanh thu khả dụng&quot;.
+                  Khi đơn hàng chuyển sang trạng thái Đã giao thành công, 100% tiền hàng (0% phí sàn, không bao gồm phí vận chuyển GHN) sẽ được cộng trực tiếp vào Doanh thu khả dụng.
                 </p>
               </div>
 

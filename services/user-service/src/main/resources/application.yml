@@ -72,6 +72,8 @@ nexus:
   services:
     notification:
       url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+    auction:
+      url: ${AUCTION_SERVICE_URL:http://localhost:8084}
   outbox:
     relay-ms: ${USER_OUTBOX_RELAY_MS:2000}
     relay-enabled: ${USER_OUTBOX_RELAY_ENABLED:true}

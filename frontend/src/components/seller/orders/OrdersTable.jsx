@@ -353,7 +353,7 @@ export function OrdersTable({
                         <div className="text-[13px] text-[#52525B] tabular-nums whitespace-nowrap">
                           Thực nhận:{' '}
                           <span className="font-semibold text-emerald-700 whitespace-nowrap">
-                            {formatVND(order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round((order.financials?.escrowTotal || 0) * 0.95))}
+                            {formatVND(order.financials?.sellerNet ?? order.financials?.netSellerPayout ?? order.financials?.subtotal ?? order.financials?.escrowTotal ?? 0)}
                           </span>
                         </div>
                         {(() => {

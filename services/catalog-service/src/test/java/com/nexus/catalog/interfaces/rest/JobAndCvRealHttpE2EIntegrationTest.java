@@ -360,6 +360,16 @@ class JobAndCvRealHttpE2EIntegrationTest {
         assertThat(objectMapper.readTree(cv05Big.getBody()).at("/error/code").asText())
                 .isEqualTo("CAT_CV_FILE_TOO_LARGE");
 
+        // Ensure 6MB image is rejected with 413 CAT_MEDIA_FILE_TOO_LARGE while CV upload still allows up to 10MB
+        byte[] sixMbJpeg = new byte[6 * 1024 * 1024];
+        byte[] jpegHeader = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1};
+        System.arraycopy(jpegHeader, 0, sixMbJpeg, 0, jpegHeader.length);
+        ResponseEntity<String> mediaSixMb = uploadOversizedMultipartRawHttp(
+                "/api/v1/media/images", seller1Jwt, "files", "size-6mb.jpg", "image/jpeg", sixMbJpeg);
+        assertThat(mediaSixMb.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        assertThat(objectMapper.readTree(mediaSixMb.getBody()).at("/error/code").asText())
+                .isEqualTo("CAT_MEDIA_FILE_TOO_LARGE");
+
         // Ensure MediaExceptionHandler preserved CAT_MEDIA_FILE_TOO_LARGE for /api/v1/media/images!
         ResponseEntity<String> mediaBig = uploadOversizedMultipartRawHttp(
                 "/api/v1/media/images", seller1Jwt, "files", "big.jpg", "image/jpeg", oversizedPdf);

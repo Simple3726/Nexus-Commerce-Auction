@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { Button } from '../../../ui'
 
 export default function TicketDetailHeader({
   ticket,
@@ -17,8 +18,17 @@ export default function TicketDetailHeader({
         setIsMoreOpen(false)
       }
     }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setIsMoreOpen(false)
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
   }, [])
 
   return (
@@ -27,66 +37,84 @@ export default function TicketDetailHeader({
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Back Action */}
         <div className="flex items-center gap-2 text-xs font-medium flex-wrap">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[#574239] hover:text-[#1b1c1a] hover:bg-[#efeeea] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md text-[#574239] hover:text-[#1b1c1a] hover:bg-[#efeeea] transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">arrow_back</span>
             Quay lại danh sách phiếu
-          </button>
+          </Button>
         </div>
 
         {/* Quick Top Action Controls */}
         <div className="flex items-center gap-2 flex-wrap">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={onAssignToMe}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold transition-colors shadow-2xs border border-[#E5E5E0] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold shadow-2xs border-[#E5E5E0] cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">person_add</span>
             Tiếp nhận xử lý
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={onEscalate}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold transition-colors shadow-2xs border border-[#E5E5E0] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold shadow-2xs border-[#E5E5E0] cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">
               keyboard_double_arrow_up
             </span>
             Chuyển cấp xử lý
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="brand"
+            size="xs"
             onClick={onResolve}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] text-white text-xs font-semibold shadow-xs cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">
               check_circle
             </span>
             Đánh dấu hoàn tất
-          </button>
+          </Button>
 
           {/* More actions dropdown */}
           <div className="relative inline-block text-left" ref={menuRef}>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon-xs"
               onClick={() => setIsMoreOpen((prev) => !prev)}
-              className="p-1.5 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#574239] hover:text-[#1b1c1a] transition-colors shadow-2xs border border-[#E5E5E0] cursor-pointer"
+              aria-haspopup="menu"
+              aria-expanded={isMoreOpen}
+              aria-label="Thao tác khác"
+              className="w-8 h-8 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#574239] hover:text-[#1b1c1a] shadow-2xs border-[#E5E5E0] cursor-pointer"
               title="Thao tác khác"
             >
               <span className="material-symbols-outlined text-[18px]">
                 more_vert
               </span>
-            </button>
+            </Button>
 
             {isMoreOpen && (
-              <div className="absolute right-0 mt-1.5 w-48 rounded-lg bg-white shadow-xl border border-[#E5E5E0] py-1 z-30 text-xs font-medium animate-in fade-in zoom-in-95 duration-100">
+              <div
+                role="menu"
+                aria-label="Menu thao tác bổ sung"
+                className="absolute right-0 mt-1.5 w-48 rounded-lg bg-white shadow-xl border border-[#E5E5E0] py-1 z-30 text-xs font-medium animate-in fade-in zoom-in-95 duration-100"
+              >
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setIsMoreOpen(false)
                     onActionSelect && onActionSelect('merge')
@@ -100,6 +128,7 @@ export default function TicketDetailHeader({
                 </button>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setIsMoreOpen(false)
                     onActionSelect && onActionSelect('export')
@@ -114,6 +143,7 @@ export default function TicketDetailHeader({
                 <div className="h-px bg-[#efeeea] my-1"></div>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setIsMoreOpen(false)
                     onActionSelect && onActionSelect('spam')
@@ -143,7 +173,7 @@ export default function TicketDetailHeader({
             <span className="px-2.5 py-0.5 rounded-full text-xs bg-[#efeeea] text-[#434343] font-medium border border-[#E5E5E0]">
               {ticket.categoryLabel || ticket.category}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-[#FFF4ED] text-[#E46E2E] font-medium border border-[#E46E2E]/20">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-[#FFF4ED] text-[#E46E2E] font-medium border border-[#E46E2E]/20 tabular-nums">
               <span className="material-symbols-outlined text-[14px]">timer</span>
               {ticket.breachCountdown}
             </span>
@@ -173,7 +203,7 @@ export default function TicketDetailHeader({
                 strokeWidth="3"
               ></path>
             </svg>
-            <span className="absolute text-[11px] font-bold text-[#222222]">
+            <span className="absolute text-[11px] font-bold text-[#222222] tabular-nums">
               {ticket.slaPercentage}%
             </span>
           </div>

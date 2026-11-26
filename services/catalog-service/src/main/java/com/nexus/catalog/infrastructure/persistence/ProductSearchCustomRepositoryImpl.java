@@ -323,6 +323,11 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             parameters.put("brand", query.brand().trim());
         }
 
+        if (query.sellerId() != null) {
+            filterBuilder.append(" AND p.seller_id = :sellerId ");
+            parameters.put("sellerId", query.sellerId());
+        }
+
         if (hasCategory) {
             filterBuilder.append("""
               AND EXISTS (

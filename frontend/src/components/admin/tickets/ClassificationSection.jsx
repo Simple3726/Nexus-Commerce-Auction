@@ -1,4 +1,16 @@
-import { TICKET_CATEGORIES, TICKET_CHANNELS, PRIORITY_CONFIG } from '../../../constants/supportTickets'
+import {
+  TICKET_CATEGORIES,
+  TICKET_CHANNELS,
+  PRIORITY_CONFIG,
+} from '../../../constants/supportTickets'
+import { Select } from '../../ui'
+
+const PRIORITY_OPTIONS = [
+  { value: 'low', label: 'Thấp (Phản hồi ≤ 24 giờ)' },
+  { value: 'medium', label: 'Trung bình (Phản hồi ≤ 4 giờ)' },
+  { value: 'high', label: 'Cao (Phản hồi ≤ 1 giờ)' },
+  { value: 'urgent', label: 'Khẩn cấp / Nghiêm trọng (Phản hồi ≤ 15 phút)' },
+]
 
 export default function ClassificationSection({
   category,
@@ -39,26 +51,16 @@ export default function ClassificationSection({
               Phân nhóm Cấp 1
             </span>
           </label>
-          <div className="relative">
-            <select
-              id="ticketCategory"
-              value={category}
-              onChange={(e) => onCategoryChange(e.target.value)}
-              className="w-full h-11 px-3.5 pr-10 text-sm text-[#222222] bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg appearance-none focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all cursor-pointer"
-            >
-              <option disabled value="">
-                Chọn danh mục phân loại...
-              </option>
-              {TICKET_CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
-                </option>
-              ))}
-            </select>
-            <span className="material-symbols-outlined absolute right-3 top-3 text-[20px] pointer-events-none text-[#434343]">
-              expand_more
-            </span>
-          </div>
+          <Select
+            id="ticketCategory"
+            ariaLabel="Danh mục phiếu"
+            value={category}
+            onValueChange={onCategoryChange}
+            placeholder="Chọn danh mục phân loại..."
+            options={TICKET_CATEGORIES}
+            searchable={false}
+            triggerClassName="h-11 bg-[#FFFFFF] border-[#E5E5E0] text-sm text-[#222222]"
+          />
         </div>
 
         {/* Priority Level */}
@@ -79,22 +81,15 @@ export default function ClassificationSection({
               {currentPriorityConfig.label}
             </span>
           </label>
-          <div className="relative">
-            <select
-              id="priorityLevel"
-              value={priority}
-              onChange={(e) => onPriorityChange(e.target.value)}
-              className="w-full h-11 px-3.5 pr-10 text-sm text-[#222222] bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg appearance-none focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all cursor-pointer"
-            >
-              <option value="low">Thấp (Phản hồi ≤ 24 giờ)</option>
-              <option value="medium">Trung bình (Phản hồi ≤ 4 giờ)</option>
-              <option value="high">Cao (Phản hồi ≤ 1 giờ)</option>
-              <option value="urgent">Khẩn cấp / Nghiêm trọng (Phản hồi ≤ 15 phút)</option>
-            </select>
-            <span className="material-symbols-outlined absolute right-3 top-3 text-[20px] pointer-events-none text-[#434343]">
-              expand_more
-            </span>
-          </div>
+          <Select
+            id="priorityLevel"
+            ariaLabel="Mức độ ưu tiên"
+            value={priority}
+            onValueChange={onPriorityChange}
+            options={PRIORITY_OPTIONS}
+            searchable={false}
+            triggerClassName="h-11 bg-[#FFFFFF] border-[#E5E5E0] text-sm text-[#222222]"
+          />
         </div>
 
         {/* Ingestion Channel */}
@@ -105,30 +100,22 @@ export default function ClassificationSection({
           >
             Kênh tiếp nhận / Nguồn
           </label>
-          <div className="relative">
-            <select
-              id="channelSource"
-              value={channel}
-              onChange={(e) => onChannelChange(e.target.value)}
-              className="w-full h-11 px-3.5 pr-10 text-sm text-[#222222] bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg appearance-none focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all cursor-pointer"
-            >
-              {TICKET_CHANNELS.map((ch) => (
-                <option key={ch.value} value={ch.value}>
-                  {ch.label}
-                </option>
-              ))}
-            </select>
-            <span className="material-symbols-outlined absolute right-3 top-3 text-[20px] pointer-events-none text-[#434343]">
-              expand_more
-            </span>
-          </div>
+          <Select
+            id="channelSource"
+            ariaLabel="Kênh tiếp nhận / Nguồn"
+            value={channel}
+            onValueChange={onChannelChange}
+            options={TICKET_CHANNELS}
+            searchable={false}
+            triggerClassName="h-11 bg-[#FFFFFF] border-[#E5E5E0] text-sm text-[#222222]"
+          />
         </div>
 
         {/* Target SLA Indicator */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-[#222222]">
+          <span className="text-xs font-semibold text-[#222222]">
             Cam kết SLA dự kiến
-          </label>
+          </span>
           <div className="h-11 px-3.5 flex items-center justify-between rounded-lg bg-[#efeeea] border border-[#E5E5E0]">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[#E46E2E] text-[18px]">
