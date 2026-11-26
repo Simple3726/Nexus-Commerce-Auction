@@ -1,6 +1,7 @@
 package com.nexus.catalog.interfaces.rest;
 
 import com.nexus.catalog.application.dto.request.CreateProductRequest;
+import com.nexus.catalog.application.dto.request.SearchProductQuery;
 import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
@@ -8,6 +9,7 @@ import com.nexus.catalog.application.dto.response.ProductSellerResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
 import com.nexus.catalog.application.port.SellerVerificationService;
 import com.nexus.catalog.application.service.ProductService;
+import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
@@ -24,6 +26,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.UUID;
 
 @RestController
@@ -37,19 +41,58 @@ public class ProductController {
     private final com.nexus.catalog.application.service.SearchService searchService;
 
     @GetMapping
-    @Operation(summary = "List all products", description = "Public or Seller scoped endpoint to list products")
+    @Operation(
+            summary = "List products",
+            description = "Public or Seller-scoped endpoint to list and filter products by keyword, category, price range, condition, auction mode, and brand"
+    )
     public ProductListEnvelope listProducts(
             @Parameter(description = "Page number (1-based)", example = "1")
             @RequestParam(defaultValue = "1") Integer page,
             @Parameter(description = "Items per page (1 to 100)", example = "20")
             @RequestParam(defaultValue = "20") Integer limit,
-            @Parameter(description = "Sort criteria (newest, popular)", example = "newest")
+            @Parameter(description = "Sort criteria (newest, popular, price_asc, price_desc, relevance)", example = "newest")
             @RequestParam(defaultValue = "newest") String sort,
             @Parameter(description = "Optional filter by sellerId (requires SELLER or ADMIN)")
             @RequestParam(required = false) UUID sellerId,
             @Parameter(description = "Optional filter by status (ALL, DRAFT, ACTIVE, INACTIVE)")
             @RequestParam(required = false) String status,
+            @Parameter(description = "Keyword to search across product name, description, and SKU", example = "seiko")
+            @RequestParam(required = false) String q,
+            @Parameter(description = "Global category ID to filter by (includes active descendants)")
+            @RequestParam(required = false) UUID categoryId,
+            @Parameter(description = "Minimum display price filter (inclusive)", example = "100000")
+            @RequestParam(required = false) BigDecimal minPrice,
+            @Parameter(description = "Maximum display price filter (inclusive)", example = "5000000")
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @Parameter(description = "Product condition filter (NEW, LIKE_NEW, USED)")
+            @RequestParam(required = false) ProductCondition condition,
+            @Parameter(description = "Auction mode filter: true = auction only, false = buy now only")
+            @RequestParam(required = false) Boolean isAuction,
+            @Parameter(description = "Brand filter", example = "Sony")
+            @RequestParam(required = false) String brand,
             Authentication auth) {
+        if (page != null && page < 1) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "page must be greater than or equal to 1");
+        }
+        if (limit != null && (limit < 1 || limit > 100)) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "limit must be between 1 and 100");
+        }
+        if (minPrice != null && minPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice must be non-negative");
+        }
+        if (maxPrice != null && maxPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "maxPrice must be non-negative");
+        }
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice cannot be greater than maxPrice");
+        }
+        if (q != null && q.trim().length() > 200) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "q must not exceed 200 characters");
+        }
+        if (brand != null && brand.trim().length() > 100) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "brand must not exceed 100 characters");
+        }
+
         if (sellerId != null || (status != null && !status.isBlank() && !"ACTIVE".equalsIgnoreCase(status.trim()))) {
             Jwt jwt = requireJwt(auth);
             requireSellerOrAdmin(jwt);
@@ -57,6 +100,35 @@ public class ProductController {
             UUID targetSellerId = resolveTargetSeller(jwt, actorId, sellerId != null ? sellerId : actorId);
             return productService.getSellerProductCards(targetSellerId, status, page, limit, sort);
         }
+
+        boolean hasFilters = (q != null && !q.isBlank())
+                || categoryId != null
+                || minPrice != null
+                || maxPrice != null
+                || condition != null
+                || isAuction != null
+                || (brand != null && !brand.isBlank());
+        String normalizedSort = (sort == null || sort.isBlank()) ? "newest" : sort.trim().toLowerCase(Locale.ROOT);
+        boolean requiresSearchSort = "price_asc".equals(normalizedSort)
+                || "price_desc".equals(normalizedSort)
+                || "relevance".equals(normalizedSort);
+
+        if (hasFilters || requiresSearchSort) {
+            SearchProductQuery searchQuery = new SearchProductQuery(
+                    q,
+                    categoryId,
+                    minPrice,
+                    maxPrice,
+                    condition,
+                    isAuction,
+                    brand,
+                    normalizedSort,
+                    page,
+                    limit
+            );
+            return searchService.searchProducts(searchQuery);
+        }
+
         return productService.getProductCards(page, limit, sort);
     }
 

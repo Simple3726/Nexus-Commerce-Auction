@@ -6,12 +6,15 @@ import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
+import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import org.hibernate.type.StandardBasicTypes;
+import java.util.regex.Pattern;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +22,16 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRepository {
+
+    private static final int MIN_FUZZY_QUERY_LENGTH = 5;
+    private static final int MIN_COMPACT_NAME_LENGTH = 5;
+    private static final int MIN_COMPACT_SKU_LENGTH = 3;
+    private static final int MIN_DESCRIPTION_MATCH_LENGTH = 3;
+    private static final int MAX_TOKEN_CLAUSES = 8;
+    private static final double SINGLE_TOKEN_STRICT_SIMILARITY_THRESHOLD = 0.60;
+    private static final double MULTI_TOKEN_STRICT_SIMILARITY_THRESHOLD = 0.65;
+    private static final Pattern COMBINING_DIACRITICS = Pattern.compile("\\p{M}+");
+    private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9]+");
 
     /**
      * Marketplace Search is GLOBAL-only.  Category filtering therefore walks
@@ -93,49 +106,123 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             )
             """;
 
-    private static final String PUBLIC_PRODUCT_FILTER = """
-            JOIN effective_public_products visible ON visible.product_id = p.id
-            WHERE p.currency = :currency
-              AND (CAST(:q AS varchar) IS NULL
-                   OR catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
-                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
-                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
-                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
-                   OR to_tsvector('simple', catalog_svc.f_unaccent(p.name) || ' ' || coalesce(catalog_svc.f_unaccent(p.description), ''))
-                        @@ plainto_tsquery('simple', catalog_svc.f_unaccent(:q))
-                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.35
-                   OR extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) >= 0.25
-                   OR catalog_svc.f_unaccent(coalesce(p.description, '')) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
-                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
-                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(coalesce(p.description, '')), '[-_./ ]', '', 'g')
-                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
-                   OR EXISTS (
-                       SELECT 1
-                       FROM catalog_svc.product_variants pv
-                       WHERE pv.product_id = p.id
-                         AND pv.deleted_at IS NULL
-                         AND (
-                             pv.sku ILIKE '%%' || :q || '%%'
-                             OR (REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') <> ''
-                                 AND REGEXP_REPLACE(pv.sku, '[-_./ ]', '', 'g')
-                                       ILIKE '%%' || REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') || '%%')
-                         )
-                   ))
-              AND (CAST(:minPrice AS numeric) IS NULL OR p.display_price >= CAST(:minPrice AS numeric))
-              AND (CAST(:maxPrice AS numeric) IS NULL OR p.display_price <= CAST(:maxPrice AS numeric))
-              AND (CAST(:condition AS varchar) IS NULL OR p.condition = CAST(:condition AS varchar))
-              AND (CAST(:isAuction AS boolean) IS NULL OR p.is_auction_enabled = CAST(:isAuction AS boolean))
-              AND (CAST(:categoryId AS uuid) IS NULL OR EXISTS (
-                  SELECT 1
-                  FROM visible_own_store_memberships membership
-                  JOIN selected_global_categories selected
-                    ON selected.category_id = membership.global_category_id
-                  WHERE membership.product_id = p.id
-              ))
-            """;
-
     @PersistenceContext
     private EntityManager entityManager;
+
+    private record NormalizedSearchTerms(
+            String rawQuery,
+            String escapedRawLike,
+            String normPhrase,
+            String compactQuery,
+            List<String> tokens,
+            boolean fuzzyEligible,
+            double strictSimilarityThreshold
+    ) {
+        static NormalizedSearchTerms from(String query) {
+            String raw = Normalizer.normalize(query, Normalizer.Form.NFC)
+                    .trim()
+                    .replaceAll("\\s+", " ");
+            String escapedRawLike = escapeLike(raw);
+            String ascii = stripVietnameseAccents(raw).toLowerCase(Locale.ROOT);
+            String normPhrase = NON_ALNUM.matcher(ascii).replaceAll(" ").trim();
+            String compact = NON_ALNUM.matcher(ascii).replaceAll("");
+            List<String> tokens = normPhrase.isEmpty()
+                    ? List.of()
+                    : Arrays.stream(normPhrase.split("\\s+"))
+                            .filter(t -> !t.isEmpty())
+                            .limit(MAX_TOKEN_CLAUSES)
+                            .toList();
+            boolean isMultiToken = tokens.size() > 1;
+            boolean fuzzyEligible = normPhrase.length() >= MIN_FUZZY_QUERY_LENGTH;
+            double threshold = isMultiToken
+                    ? MULTI_TOKEN_STRICT_SIMILARITY_THRESHOLD
+                    : SINGLE_TOKEN_STRICT_SIMILARITY_THRESHOLD;
+            return new NormalizedSearchTerms(raw, escapedRawLike, normPhrase, compact, tokens, fuzzyEligible, threshold);
+        }
+
+        private static String stripVietnameseAccents(String input) {
+            String replaced = input.replace('đ', 'd').replace('Đ', 'D');
+            String nfd = Normalizer.normalize(replaced, Normalizer.Form.NFD);
+            return COMBINING_DIACRITICS.matcher(nfd).replaceAll("");
+        }
+
+        static String escapeLike(String input) {
+            return input.replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+        }
+    }
+
+    private String buildNameEligibilityPredicate(NormalizedSearchTerms terms, Map<String, Object> parameters) {
+        parameters.put("qLike", terms.escapedRawLike());
+
+        if (terms.normPhrase().isEmpty()) {
+            return " (catalog_svc.f_unaccent(p.name) ILIKE '%' || catalog_svc.f_unaccent(:qLike) || '%' ESCAPE '\\') ";
+        }
+
+        parameters.put("normPhrase", terms.normPhrase());
+        StringBuilder predicate = new StringBuilder();
+        predicate.append(" ( ");
+        // Tier 1 & 2: GIN-indexable ILIKE prefilter + word-boundary phrase/prefix check on product name
+        predicate.append("""
+                (catalog_svc.f_unaccent(p.name) ILIKE '%' || catalog_svc.f_unaccent(:qLike) || '%' ESCAPE '\\'
+                 AND (' ' || REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', ' ', 'g') || ' ')
+                      LIKE '% ' || :normPhrase || '%')
+                """);
+
+        // Tier 2b: Multi-token word-boundary coverage (e.g. non-adjacent tokens in product name)
+        if (terms.tokens().size() >= 2) {
+            predicate.append(" OR (");
+            for (int i = 0; i < terms.tokens().size(); i++) {
+                if (i > 0) {
+                    predicate.append(" AND ");
+                }
+                String paramName = "tok" + i;
+                parameters.put(paramName, terms.tokens().get(i));
+                predicate.append(" (' ' || REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', ' ', 'g') || ' ') LIKE '% ' || :")
+                        .append(paramName)
+                        .append(" || '%' ");
+            }
+            predicate.append(") ");
+        }
+
+        // Tier 2c: Compact alphanumeric match for space-omitted or space-split inputs (e.g. dongh -> dongho, vin tage -> vintage)
+        if (terms.compactQuery().length() >= MIN_COMPACT_NAME_LENGTH) {
+            parameters.put("compactQ", terms.compactQuery());
+            predicate.append("""
+                    OR REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', '', 'g')
+                         LIKE '%' || :compactQ || '%'
+                    """);
+        }
+
+        // Tier 3: Controlled GIN-accelerated fuzzy match via strict_word_similarity (disabled for short queries < 5 chars)
+        if (terms.fuzzyEligible()) {
+            parameters.put("q", terms.rawQuery());
+            parameters.put("fuzzyThreshold", terms.strictSimilarityThreshold());
+            predicate.append("""
+                    OR (catalog_svc.f_unaccent(:q) OPERATOR(extensions.<<%) catalog_svc.f_unaccent(p.name)
+                        AND extensions.strict_word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= :fuzzyThreshold)
+                    """);
+        }
+
+        predicate.append(" ) ");
+        return predicate.toString();
+    }
+
+    private String buildNameTierExpression(NormalizedSearchTerms terms) {
+        if (terms.normPhrase().isEmpty()) {
+            return " (CASE WHEN LOWER(catalog_svc.f_unaccent(p.name)) = LOWER(catalog_svc.f_unaccent(:q)) THEN 1 ELSE 5 END) ";
+        }
+        return """
+                (CASE
+                    WHEN TRIM(REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', ' ', 'g')) = :normPhrase THEN 1
+                    WHEN TRIM(REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', ' ', 'g')) LIKE :normPhrase || '%' THEN 2
+                    WHEN (' ' || REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', ' ', 'g') || ' ') LIKE '% ' || :normPhrase || ' %' THEN 3
+                    WHEN (' ' || REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', ' ', 'g') || ' ') LIKE '% ' || :normPhrase || '%' THEN 4
+                    ELSE 5
+                END)
+                """;
+    }
 
     @Override
     @SuppressWarnings("unchecked")
@@ -157,34 +244,48 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         parameters.put("maxDepth", maxDepth);
         parameters.put("currency", ProductCurrencyPolicy.VND);
 
+        NormalizedSearchTerms terms = null;
         if (hasQuery) {
+            terms = NormalizedSearchTerms.from(query.q());
+            filterBuilder.append(" AND ( ");
+            filterBuilder.append(buildNameEligibilityPredicate(terms, parameters));
+
+            // Full-text AND-token search across name + description (requires all tokens to appear)
+            if (!terms.normPhrase().isEmpty()) {
+                filterBuilder.append("""
+                        OR to_tsvector('simple', catalog_svc.f_unaccent(p.name) || ' ' || coalesce(catalog_svc.f_unaccent(p.description), ''))
+                             @@ plainto_tsquery('simple', :normPhrase)
+                        """);
+            }
+
+            // Controlled word-boundary match on description (no fuzzy trigram on description)
+            if (terms.normPhrase().length() >= MIN_DESCRIPTION_MATCH_LENGTH) {
+                filterBuilder.append("""
+                        OR (p.description IS NOT NULL
+                            AND catalog_svc.f_unaccent(p.description) ILIKE '%' || catalog_svc.f_unaccent(:qLike) || '%' ESCAPE '\\'
+                            AND (' ' || REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.description)), '[^a-z0-9]+', ' ', 'g') || ' ')
+                                 LIKE '% ' || :normPhrase || '%')
+                        """);
+            }
+
+            // SKU exact / compact match on active/non-deleted variants
             filterBuilder.append("""
-              AND (catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
-                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
-                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
-                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
-                   OR to_tsvector('simple', catalog_svc.f_unaccent(p.name) || ' ' || coalesce(catalog_svc.f_unaccent(p.description), ''))
-                        @@ plainto_tsquery('simple', catalog_svc.f_unaccent(:q))
-                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.35
-                   OR extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) >= 0.25
-                   OR catalog_svc.f_unaccent(coalesce(p.description, '')) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
-                   OR (REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
-                       AND REGEXP_REPLACE(catalog_svc.f_unaccent(coalesce(p.description, '')), '[-_./ ]', '', 'g')
-                             ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%')
-                   OR EXISTS (
-                       SELECT 1
-                       FROM catalog_svc.product_variants pv
-                       WHERE pv.product_id = p.id
-                         AND pv.deleted_at IS NULL
-                         AND (
-                             pv.sku ILIKE '%%' || :q || '%%'
-                             OR (REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') <> ''
-                                 AND REGEXP_REPLACE(pv.sku, '[-_./ ]', '', 'g')
-                                       ILIKE '%%' || REGEXP_REPLACE(:q, '[-_./ ]', '', 'g') || '%%')
-                         )
-                   ))
-            """);
-            parameters.put("q", query.q().trim());
+                    OR EXISTS (
+                        SELECT 1
+                        FROM catalog_svc.product_variants pv
+                        WHERE pv.product_id = p.id
+                          AND pv.deleted_at IS NULL
+                          AND (
+                              pv.sku ILIKE '%' || :qLike || '%' ESCAPE '\\'
+                    """);
+            if (terms.compactQuery().length() >= MIN_COMPACT_SKU_LENGTH) {
+                parameters.put("compactSkuQ", terms.compactQuery());
+                filterBuilder.append("""
+                              OR REGEXP_REPLACE(LOWER(pv.sku), '[^a-z0-9]+', '', 'g')
+                                   LIKE '%' || :compactSkuQ || '%'
+                        """);
+            }
+            filterBuilder.append(" ) ) ) ");
         }
 
         if (query.minPrice() != null) {
@@ -210,16 +311,16 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         if (query.brand() != null && !query.brand().isBlank()) {
             filterBuilder.append("""
               AND (
-                  p.name ILIKE '%%' || :brand || '%%'
+                  catalog_svc.f_unaccent(p.name) ILIKE '%' || catalog_svc.f_unaccent(:brandLike) || '%' ESCAPE '\\'
                   OR EXISTS (
                       SELECT 1
                       FROM catalog_svc.product_attribute_values pav
                       WHERE pav.product_id = p.id
-                        AND pav.value ILIKE '%%' || :brand || '%%'
+                        AND catalog_svc.f_unaccent(pav.value) ILIKE '%' || catalog_svc.f_unaccent(:brandLike) || '%' ESCAPE '\\'
                   )
               )
             """);
-            parameters.put("brand", query.brand().trim());
+            parameters.put("brandLike", NormalizedSearchTerms.escapeLike(query.brand().trim()));
         }
 
         if (hasCategory) {
@@ -235,22 +336,21 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             parameters.put("categoryId", query.categoryId());
         }
 
+        Map<String, Object> dataParameters = new HashMap<>(parameters);
         StringBuilder orderBuilder = new StringBuilder(" ORDER BY ");
         String sortOption = query.sort() != null ? query.sort().toUpperCase(java.util.Locale.ROOT) : "NEWEST";
         if ("RELEVANCE".equals(sortOption) && hasQuery) {
-            orderBuilder.append("""
-              (CASE WHEN catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%' THEN 10.0 ELSE 0.0 END)
-                 + (CASE WHEN REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') <> ''
-                              AND REGEXP_REPLACE(catalog_svc.f_unaccent(p.name), '[-_./ ]', '', 'g')
-                                    ILIKE '%%' || REGEXP_REPLACE(catalog_svc.f_unaccent(:q), '[-_./ ]', '', 'g') || '%%'
-                         THEN 8.0 ELSE 0.0 END)
-                 + extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
-                 + extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) * 3.0
-                 + extensions.similarity(catalog_svc.f_unaccent(coalesce(p.description, '')), catalog_svc.f_unaccent(:q))
-                 + (CASE WHEN p.is_auction_enabled THEN 4.0 ELSE 0.0 END)
-                 + (CASE WHEN EXISTS (SELECT 1 FROM catalog_svc.product_variants pv WHERE pv.product_id = p.id AND pv.status = 'ACTIVE' AND pv.deleted_at IS NULL) THEN 2.0 ELSE 0.0 END)
-              DESC,
-            """);
+            dataParameters.put("q", terms.rawQuery());
+            orderBuilder.append(" ")
+                    .append(buildNameTierExpression(terms))
+                    .append(" ASC, ")
+                    .append("""
+                      (extensions.strict_word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
+                       + extensions.similarity(catalog_svc.f_unaccent(p.name), catalog_svc.f_unaccent(:q)) * 2.0
+                       + (CASE WHEN p.is_auction_enabled THEN 1.5 ELSE 0.0 END)
+                       + (CASE WHEN EXISTS (SELECT 1 FROM catalog_svc.product_variants pv WHERE pv.product_id = p.id AND pv.status = 'ACTIVE' AND pv.deleted_at IS NULL) THEN 1.0 ELSE 0.0 END))
+                      DESC,
+                    """);
         } else if ("POPULAR".equals(sortOption)) {
             orderBuilder.append(" p.is_auction_enabled DESC, ");
         } else if ("PRICE_ASC".equals(sortOption)) {
@@ -262,7 +362,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
 
         String dataSql = cte + " SELECT p.* FROM catalog_svc.products p " + filterBuilder + orderBuilder;
         Query dataQuery = entityManager.createNativeQuery(dataSql, ProductJpaEntity.class);
-        bind(dataQuery, parameters);
+        bind(dataQuery, dataParameters);
         dataQuery.setFirstResult((int) pageable.getOffset());
         dataQuery.setMaxResults(pageable.getPageSize());
 
@@ -322,47 +422,82 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
     @Override
     @SuppressWarnings("unchecked")
     public List<String> findSuggestedKeywords(String query, int limit) {
-        if (query == null || query.isBlank()) {
+        if (query == null || query.isBlank() || limit <= 0) {
             return List.of();
         }
+        NormalizedSearchTerms terms = NormalizedSearchTerms.from(query);
+        if (terms.rawQuery().isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("maxDepth", CategoryHierarchyPolicy.maxDepth());
+        parameters.put("currency", ProductCurrencyPolicy.VND);
+        parameters.put("limit", limit);
+        parameters.put("q", terms.rawQuery());
+
+        String eligibility = buildNameEligibilityPredicate(terms, parameters);
+        String tierExpr = buildNameTierExpression(terms);
+
         String sql = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
-                SELECT DISTINCT p.name
-                FROM catalog_svc.products p
-                JOIN effective_public_products visible ON visible.product_id = p.id
-                WHERE catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
-                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.35
-                ORDER BY p.name ASC
+                SELECT ranked.name
+                FROM (
+                    SELECT p.name,
+                           MIN(""" + tierExpr + """
+                           ) AS best_tier,
+                           MAX(extensions.strict_word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name))) AS best_score
+                    FROM catalog_svc.products p
+                    JOIN effective_public_products visible ON visible.product_id = p.id
+                    WHERE p.currency = :currency
+                      AND """ + eligibility + """
+                    GROUP BY p.name
+                ) ranked
+                ORDER BY ranked.best_tier ASC,
+                         ranked.best_score DESC,
+                         ranked.name ASC
                 LIMIT :limit
                 """;
         Query nativeQuery = entityManager.createNativeQuery(sql);
-        nativeQuery.setParameter("q", query.trim());
-        nativeQuery.setParameter("limit", limit);
-        nativeQuery.setParameter("maxDepth", CategoryHierarchyPolicy.maxDepth());
+        bind(nativeQuery, parameters);
         return nativeQuery.getResultList();
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public List<ProductJpaEntity> findAutocompleteProducts(String query, int limit) {
-        if (query == null || query.isBlank()) {
+        if (query == null || query.isBlank() || limit <= 0) {
             return List.of();
         }
+        NormalizedSearchTerms terms = NormalizedSearchTerms.from(query);
+        if (terms.rawQuery().isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("maxDepth", CategoryHierarchyPolicy.maxDepth());
+        parameters.put("currency", ProductCurrencyPolicy.VND);
+        parameters.put("limit", limit);
+        parameters.put("q", terms.rawQuery());
+
+        String eligibility = buildNameEligibilityPredicate(terms, parameters);
+        String tierExpr = buildNameTierExpression(terms);
+
         String sql = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
                 SELECT p.*
                 FROM catalog_svc.products p
                 JOIN effective_public_products visible ON visible.product_id = p.id
-                WHERE (catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%'
-                   OR extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) >= 0.3)
-                ORDER BY (CASE WHEN catalog_svc.f_unaccent(p.name) ILIKE '%%' || catalog_svc.f_unaccent(:q) || '%%' THEN 10.0 ELSE 0.0 END)
-                         + extensions.word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) * 5.0
-                         + (CASE WHEN p.is_auction_enabled THEN 2.0 ELSE 0.0 END) DESC,
-                         p.created_at DESC
+                WHERE p.currency = :currency
+                  AND """ + eligibility + """
+                ORDER BY """ + tierExpr + """
+                         ASC,
+                         extensions.strict_word_similarity(catalog_svc.f_unaccent(:q), catalog_svc.f_unaccent(p.name)) DESC,
+                         p.is_auction_enabled DESC,
+                         p.created_at DESC,
+                         p.id ASC
                 LIMIT :limit
                 """;
         Query nativeQuery = entityManager.createNativeQuery(sql, ProductJpaEntity.class);
-        nativeQuery.setParameter("q", query.trim());
-        nativeQuery.setParameter("limit", limit);
-        nativeQuery.setParameter("maxDepth", CategoryHierarchyPolicy.maxDepth());
+        bind(nativeQuery, parameters);
         return nativeQuery.getResultList();
     }
 

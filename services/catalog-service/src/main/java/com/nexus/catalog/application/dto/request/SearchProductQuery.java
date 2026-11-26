@@ -5,12 +5,15 @@ import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.util.UUID;
 
 public record SearchProductQuery(
     @Parameter(description = "Keyword to search across product name and description", example = "seiko")
+    @Size(max = 200, message = "q must not exceed 200 characters")
     String q,
 
     @Parameter(description = "Category ID to filter by", example = "00000000-0000-0000-0000-000000000001")
@@ -31,6 +34,7 @@ public record SearchProductQuery(
     Boolean isAuction,
 
     @Parameter(description = "Brand filter", example = "Sony")
+    @Size(max = 100, message = "brand must not exceed 100 characters")
     String brand,
 
     @Parameter(description = "Sort criteria: newest, price_asc, price_desc, relevance, popular", example = "newest")
@@ -58,13 +62,13 @@ public record SearchProductQuery(
             sort = "newest";
         }
         if (q != null) {
-            q = q.trim().replaceAll("\\s+", " ");
+            q = Normalizer.normalize(q, Normalizer.Form.NFC).trim().replaceAll("\\s+", " ");
             if (q.isEmpty()) {
                 q = null;
             }
         }
         if (brand != null) {
-            brand = brand.trim();
+            brand = Normalizer.normalize(brand, Normalizer.Form.NFC).trim();
             if (brand.isEmpty()) {
                 brand = null;
             }
