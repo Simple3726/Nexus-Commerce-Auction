@@ -683,14 +683,8 @@ export default function AdminPromotionManagementPage() {
                 }}
                 aria-label="Tìm voucher theo mã code hoặc tên chiến dịch"
                 placeholder="Tìm voucher theo mã code hoặc tên chiến dịch..."
-                className="h-9 pl-9 pr-14 bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#525252]"
+                className="h-9 pl-9 pr-4 bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#525252]"
               />
-              <kbd
-                aria-hidden="true"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-semibold font-mono bg-[#efeeea] text-[#434343] rounded border border-[#E5E5E0] pointer-events-none"
-              >
-                ⌘K
-              </kbd>
             </div>
 
             {/* Middle: Filters */}

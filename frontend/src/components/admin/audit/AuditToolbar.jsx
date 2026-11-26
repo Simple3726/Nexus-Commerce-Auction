@@ -45,13 +45,8 @@ export default function AuditToolbar({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm nhật ký kiểm toán theo hành động, mã người dùng hoặc IP..."
-            className="w-full bg-[#f4f4f0] text-[#1b1c1a] placeholder:text-[#5f5e5e] pl-9 pr-14 py-2 rounded-lg text-xs outline-none focus:bg-[#efeeea] focus:ring-1 focus:ring-black transition-colors"
+            className="w-full bg-[#f4f4f0] text-[#1b1c1a] placeholder:text-[#5f5e5e] pl-9 pr-4 py-2 rounded-lg text-xs outline-none focus:bg-[#efeeea] focus:ring-1 focus:ring-black transition-colors"
           />
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
-            <kbd className="px-1.5 py-0.5 rounded bg-[#e3e2df] text-[#5f5e5e] text-[10px] font-mono font-medium">
-              ⌘K
-            </kbd>
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -28,11 +28,8 @@ export default function TicketListToolbar({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Tìm kiếm theo mã phiếu, tiêu đề hoặc email khách hàng..."
-          className="w-full pl-10 pr-14 py-2 bg-[#f4f4f0] rounded-lg text-xs text-[#222222] placeholder:text-[#434343]/70 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E46E2E]/20 border border-transparent focus:border-[#E46E2E] transition-all"
+          className="w-full pl-10 pr-4 py-2 bg-[#f4f4f0] rounded-lg text-xs text-[#222222] placeholder:text-[#434343]/70 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#E46E2E]/20 border border-transparent focus:border-[#E46E2E] transition-all"
         />
-        <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 bg-[#efeeea] rounded text-[11px] text-[#434343] font-semibold select-none border border-[#E5E5E0]">
-          ⌘K
-        </kbd>
       </div>
 
       {/* Filters Row */}

@@ -434,13 +434,13 @@ export default function AdminStoreApprovalsPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF9F5] border-b border-neutral-200 text-neutral-500 font-bold uppercase tracking-wider text-[11px]">
                   <tr>
-                    <th className="px-5 py-3.5">Gian hàng</th>
-                    <th className="px-5 py-3.5">Người đại diện</th>
-                    <th className="px-5 py-3.5">Loại hình & CCCD</th>
-                    <th className="px-5 py-3.5">Khu vực kho</th>
-                    <th className="px-5 py-3.5">Trạng thái</th>
-                    <th className="px-5 py-3.5">Ngày gửi</th>
-                    <th className="px-5 py-3.5 text-right">Thao tác</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Gian hàng</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Người đại diện</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Loại hình &amp; CCCD</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Khu vực kho</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Trạng thái</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Ngày gửi</th>
+                    <th scope="col" className="px-4 py-3.5 text-right whitespace-nowrap">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
@@ -452,27 +452,27 @@ export default function AdminStoreApprovalsPage() {
                       onClick={() => handleOpenDetail(item)}
                       className="hover:bg-neutral-50/70 transition-colors cursor-pointer group"
                     >
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5">
                         <div className="font-bold text-neutral-900 text-sm group-hover:text-[#E46E2E] transition-colors">
                           {item.storeName || item.store_name || 'Chưa đặt tên'}
                         </div>
                         <div className="text-neutral-500 text-[11px] truncate max-w-xs flex items-center gap-1 mt-0.5">
-                          <span className="material-symbols-outlined text-[13px] text-neutral-400">call</span>
+                          <span className="material-symbols-outlined text-[13px] text-neutral-400" aria-hidden="true">call</span>
                           <span>{item.phone || item.applicantPhone || item.applicant_phone || 'Chưa có SĐT'}</span>
                         </div>
                       </td>
 
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5">
                         <div className="font-semibold text-neutral-800">
                           {item.applicantName || item.applicant_name || 'Người dùng'}
                         </div>
                         <div className="text-neutral-500 text-[11px] flex items-center gap-1 mt-0.5">
-                          <span className="material-symbols-outlined text-[13px] text-neutral-400">mail</span>
+                          <span className="material-symbols-outlined text-[13px] text-neutral-400" aria-hidden="true">mail</span>
                           <span>{item.applicantEmail || item.applicant_email || item.email || 'Chưa cập nhật'}</span>
                         </div>
                       </td>
 
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <Badge
                           variant={
                             (item.businessType || item.business_type) === 'ENTERPRISE'
@@ -481,7 +481,7 @@ export default function AdminStoreApprovalsPage() {
                                 ? 'warm'
                                 : 'success'
                           }
-                          className="mb-1 text-[10px]"
+                          className="mb-1 text-[10px] whitespace-nowrap"
                         >
                           {(item.businessType || item.business_type) === 'ENTERPRISE'
                             ? 'Doanh nghiệp'
@@ -497,31 +497,31 @@ export default function AdminStoreApprovalsPage() {
                         </div>
                       </td>
 
-                      <td className="px-5 py-3.5">
-                        <div className="text-neutral-800 font-medium">{item.city || 'Chưa cập nhật'}</div>
+                      <td className="px-4 py-3.5">
+                        <div className="text-neutral-800 font-medium whitespace-nowrap">{item.city || 'Chưa cập nhật'}</div>
                         {item.ward && <div className="text-neutral-400 text-[11px]">{item.ward}</div>}
                       </td>
 
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         {item.status === 'PENDING_REVIEW' ? (
-                          <Badge variant="warning" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                            Chờ duyệt
+                          <Badge variant="warning" className="gap-1.5 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" aria-hidden="true" />
+                            <span>Chờ duyệt</span>
                           </Badge>
                         ) : item.status === 'APPROVED' ? (
-                          <Badge variant="success" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Đã duyệt
+                          <Badge variant="success" className="gap-1.5 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                            <span>Đã duyệt</span>
                           </Badge>
                         ) : (
-                          <Badge variant="destructive" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                            Từ chối
+                          <Badge variant="destructive" className="gap-1.5 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+                            <span>Từ chối</span>
                           </Badge>
                         )}
                       </td>
 
-                      <td className="px-5 py-3.5 text-neutral-500 text-[11px]">
+                      <td className="px-4 py-3.5 text-neutral-500 text-[11px] whitespace-nowrap tabular-nums">
                         {(item.createdAt || item.created_at)
                           ? new Date(item.createdAt || item.created_at).toLocaleDateString('vi-VN', {
                               day: '2-digit',
@@ -533,8 +533,8 @@ export default function AdminStoreApprovalsPage() {
                           : 'Chưa cập nhật'}
                       </td>
 
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                           <Button
                             type="button"
                             variant="ghost"
@@ -542,22 +542,22 @@ export default function AdminStoreApprovalsPage() {
                             title="Xem chi tiết"
                             aria-label={`Xem chi tiết ${item.storeName || item.store_name || 'gian hàng'}`}
                             onClick={() => handleOpenDetail(item)}
-                            className="h-7 w-7 text-neutral-500 hover:text-neutral-800"
+                            className="h-8 w-8 text-neutral-500 hover:text-neutral-800 shrink-0"
                           >
                             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                           </Button>
 
                           {item.status === 'PENDING_REVIEW' && (
-                            <>
+                            <div className="flex flex-col gap-1.5 min-w-[84px]">
                               <Button
                                 type="button"
                                 variant="success"
                                 size="xs"
                                 title="Phê duyệt mở shop"
                                 onClick={(e) => handlePromptApprove(item, e)}
-                                className="px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1"
+                                className="w-full justify-center px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1 whitespace-nowrap"
                               >
-                                <span className="material-symbols-outlined text-[14px]">check</span>
+                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
                                 <span>Duyệt</span>
                               </Button>
                               <Button
@@ -566,12 +566,12 @@ export default function AdminStoreApprovalsPage() {
                                 size="xs"
                                 title="Từ chối hồ sơ"
                                 onClick={(e) => handlePromptReject(item, e)}
-                                className="px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1"
+                                className="w-full justify-center px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1 whitespace-nowrap"
                               >
-                                <span className="material-symbols-outlined text-[14px]">close</span>
+                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
                                 <span>Từ chối</span>
                               </Button>
-                            </>
+                            </div>
                           )}
                         </div>
                       </td>

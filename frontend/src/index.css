@@ -93,8 +93,19 @@ textarea,
 .seller-orders-nimbus,
 .seller-orders-nimbus *,
 .seller-orders-nimbus *::before,
-.seller-orders-nimbus *::after {
+.seller-orders-nimbus *::after,
+.font-nimbus,
+.font-nimbus *,
+.font-nimbus *::before,
+.font-nimbus *::after {
   font-family: 'Nimbus Sans', 'NimbusSans', 'Nimbus Sans L', sans-serif;
+}
+
+@media (min-width: 1024px) {
+  div:has(> aside[data-admin-sidebar]) {
+    padding-left: var(--admin-sidebar-width, 272px);
+    transition: padding-left 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
 }
 
 @theme {
