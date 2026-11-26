@@ -37,6 +37,9 @@ public record SearchProductQuery(
     @Size(max = 100, message = "brand must not exceed 100 characters")
     String brand,
 
+    @Parameter(description = "Optional seller ID filter for public storefront", example = "00000000-0000-0000-0000-000000000001")
+    UUID sellerId,
+
     @Parameter(description = "Sort criteria: newest, price_asc, price_desc, relevance, popular", example = "newest")
     String sort,
 

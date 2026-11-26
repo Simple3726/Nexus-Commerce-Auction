@@ -122,6 +122,7 @@ public class ProductController {
                     condition,
                     isAuction,
                     brand,
+                    null,
                     normalizedSort,
                     page,
                     limit

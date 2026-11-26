@@ -447,6 +447,58 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
         expect(walletApi.verifySellerWithdrawalOtp).toHaveBeenCalledWith({ otpCode: '123456' })
       })
     })
+
+    it('filters ESCROW_RELEASE under Doanh thu, WITHDRAWAL under Rút tiền, and omits Phí sàn and T+3', async () => {
+      walletApi.getSellerWallet.mockResolvedValue({
+        id: 'w-seller-filter',
+        type: 'SELLER',
+        balance: 5000000,
+        availableBalance: 5000000,
+        holdBalance: 0,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+      walletApi.getSellerTransactions.mockResolvedValue({
+        content: [
+          {
+            id: 'tx-escrow-1',
+            type: 'CREDIT',
+            amount: 6000000,
+            balanceAfter: 6000000,
+            referenceType: 'ESCROW_RELEASE',
+            description: 'Giải ngân ký quỹ đơn #ORD-100',
+            createdAt: '2026-11-20T08:00:00Z',
+          },
+          {
+            id: 'tx-withdraw-1',
+            type: 'DEBIT',
+            amount: -1000000,
+            balanceAfter: 5000000,
+            referenceType: 'WITHDRAWAL',
+            description: 'Rút tiền về VCB',
+            createdAt: '2026-11-21T08:00:00Z',
+          },
+        ],
+        totalElements: 2,
+      })
+      walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+
+      render(<SellerWalletPage />)
+
+      await waitFor(() => {
+        expect(screen.getByText('Giải ngân ký quỹ đơn #ORD-100')).toBeInTheDocument()
+      })
+      expect(screen.queryByRole('button', { name: 'Phí sàn' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/T\+3/i)).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Doanh thu' }))
+      expect(screen.getByText('Giải ngân ký quỹ đơn #ORD-100')).toBeInTheDocument()
+      expect(screen.queryByText('Rút tiền về VCB')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Rút tiền' }))
+      expect(screen.getByText('Rút tiền về VCB')).toBeInTheDocument()
+      expect(screen.queryByText('Giải ngân ký quỹ đơn #ORD-100')).not.toBeInTheDocument()
+    })
   })
 
   describe('WalletTopUpResultPage', () => {

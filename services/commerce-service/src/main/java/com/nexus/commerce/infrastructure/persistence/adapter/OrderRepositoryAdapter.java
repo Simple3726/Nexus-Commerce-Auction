@@ -52,6 +52,7 @@ public class OrderRepositoryAdapter implements OrderRepository {
         entity.setCarrierServiceCode(order.getCarrierServiceCode());
         entity.setTrackingNumber(order.getTrackingNumber());
         entity.setStatusLockedByAdmin(order.isStatusLockedByAdmin());
+        entity.setDemoSeed(order.isDemoSeed());
         entity.setEstimatedDeliveryAt(order.getEstimatedDeliveryAt());
         entity.setPaymentDeadlineAt(order.getPaymentDeadlineAt());
         entity.setPaidAt(order.getPaidAt());
@@ -408,6 +409,7 @@ public class OrderRepositoryAdapter implements OrderRepository {
                 .carrierServiceCode(entity.getCarrierServiceCode())
                 .trackingNumber(entity.getTrackingNumber())
                 .statusLockedByAdmin(entity.isStatusLockedByAdmin())
+                .demoSeed(entity.isDemoSeed())
                 .estimatedDeliveryAt(entity.getEstimatedDeliveryAt())
                 .paymentDeadlineAt(entity.getPaymentDeadlineAt())
                 .paidAt(entity.getPaidAt())

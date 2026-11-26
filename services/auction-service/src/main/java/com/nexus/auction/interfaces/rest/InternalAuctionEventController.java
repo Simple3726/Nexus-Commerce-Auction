@@ -3,9 +3,13 @@ package com.nexus.auction.interfaces.rest;
 import com.nexus.auction.application.port.out.AuctionDepositRepository;
 import com.nexus.auction.application.service.AuctionInboxEventService;
 import com.nexus.auction.domain.model.AuctionDeposit;
+import com.nexus.auction.domain.model.AuctionStatus;
+import com.nexus.auction.infrastructure.persistence.repository.AuctionJpaRepository;
+import com.nexus.auction.infrastructure.persistence.repository.BidJpaRepository;
 import com.nexus.auction.interfaces.rest.dto.InternalEventRequest;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +36,12 @@ public class InternalAuctionEventController {
     private final AuctionInboxEventService inboxEventService;
     private final String internalApiToken;
     private final AuctionDepositRepository depositRepository;
+
+    @Autowired(required = false)
+    private AuctionJpaRepository auctionJpaRepository;
+
+    @Autowired(required = false)
+    private BidJpaRepository bidJpaRepository;
 
     @Autowired
     public InternalAuctionEventController(
@@ -110,6 +120,35 @@ public class InternalAuctionEventController {
                 "bidderId", dep.getBidderId().toString(),
                 "status", dep.getStatus().name(),
                 "amount", dep.getAmount()
+        ));
+    }
+
+    @GetMapping("/users/{userId}/auction-stats")
+    public ResponseEntity<Map<String, Object>> getUserAuctionStats(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId
+    ) {
+        if (token == null || !token.equals(internalApiToken)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of(
+                            "status", "UNAUTHORIZED",
+                            "message", "Invalid or missing X-Internal-Token"
+                    ));
+        }
+
+        long auctionsWon = auctionJpaRepository != null
+                ? auctionJpaRepository.countByWinnerIdAndStatusIn(
+                        userId,
+                        List.of(AuctionStatus.SETTLED, AuctionStatus.COMPLETED))
+                : 0L;
+        long totalAuctionsJoined = bidJpaRepository != null
+                ? bidJpaRepository.countDistinctAuctionsByBidderId(userId)
+                : 0L;
+
+        return ResponseEntity.ok(Map.of(
+                "userId", userId.toString(),
+                "auctionsWon", auctionsWon,
+                "totalAuctionsJoined", totalAuctionsJoined
         ));
     }
 }

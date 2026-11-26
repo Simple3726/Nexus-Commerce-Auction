@@ -309,14 +309,49 @@ describe('AdminTicketListPage', () => {
     // Open modal on first ticket
     await user.click(viewButtons[0])
 
-    expect(screen.getByText('Tài khoản khách hàng')).toBeInTheDocument()
+    expect(await screen.findByText('Tài khoản khách hàng')).toBeInTheDocument()
     expect(screen.getByText('Thông báo nhật ký kiểm toán')).toBeInTheDocument()
 
     // Close modal
     const closeBtn = screen.getByRole('button', { name: 'Đóng' })
     await user.click(closeBtn)
 
-    expect(screen.queryByText('Tài khoản khách hàng')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('Tài khoản khách hàng')).not.toBeInTheDocument()
+    })
+  })
+
+  it('closes AdminHeader mega-menu dropdown immediately when clicking a menu item or pressing Escape and does not render Xem tất cả link', async () => {
+    const user = userEvent.setup()
+    const navigateMock = vi.fn()
+    window.nexusNavigate = navigateMock
+
+    render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
+
+    const systemMenuBtn = screen.getByRole('button', {
+      name: /Hệ Thống & Kiểm Toán/i,
+    })
+    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(systemMenuBtn)
+    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByText(/Xem tất cả/i)).not.toBeInTheDocument()
+
+    const menuItem = screen.getByRole('menuitem', {
+      name: /Nhật Ký Kiểm Toán Toàn Diện/i,
+    })
+    await user.click(menuItem)
+
+    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(navigateMock).toHaveBeenCalledWith('/admin/audit-logs')
+
+    // Reopen and close via Escape key
+    await user.click(systemMenuBtn)
+    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'true')
+    await user.keyboard('{Escape}')
+    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
+
+    delete window.nexusNavigate
   })
 
   it('navigates to create ticket page when Create Ticket button is clicked', async () => {
@@ -397,5 +432,17 @@ describe('AdminTicketListPage', () => {
       })
       expect(screen.getAllByText('System Admin').length).toBeGreaterThanOrEqual(2)
     })
+  })
+
+  it('fetches admin tickets only once when initialTickets is omitted (no infinite useEffect loop)', async () => {
+    adminTicketsApi.fetchAdminTickets.mockClear()
+    adminTicketsApi.fetchAdminTickets.mockResolvedValueOnce([MOCK_SUPPORT_TICKETS[0]])
+
+    render(<AdminTicketListPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('#TCK-9428')).toBeInTheDocument()
+    })
+    expect(adminTicketsApi.fetchAdminTickets).toHaveBeenCalledTimes(1)
   })
 })

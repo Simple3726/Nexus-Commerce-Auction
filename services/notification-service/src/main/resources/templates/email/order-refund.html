@@ -4,11 +4,11 @@
     </div>
 
     <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
-        Xin chào <span class="highlight" th:text="${fullName != null ? fullName : 'Quý khách'}">Quý khách</span>,
+        Xin chào <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Quý khách'}">Quý khách</span>,
     </h2>
 
     <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px;">
-        Yêu cầu hoàn tiền cho đơn hàng <b class="highlight" th:text="${'#' + orderId}">#ORDER</b> đã được xử lý thành công.
+        Yêu cầu hoàn tiền cho đơn hàng <b class="highlight" th:text="${'#' + (orderNumber != null && !#strings.isEmpty(orderNumber.trim()) ? orderNumber : (orderId != null ? orderId : ''))}">#ORDER</b> đã được xử lý thành công.
     </p>
 
     <div class="info-card" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
@@ -26,6 +26,6 @@
     </p>
 
     <p style="text-align: center; margin-top: 24px;">
-        <a th:href="${orderLink != null ? orderLink : ((frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + '/orders/' + orderId)}" class="button">Xem Chi Tiết Đơn Hàng</a>
+        <a th:href="${orderLink != null ? orderLink : ((frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + (orderId != null && !#strings.isEmpty(orderId.trim()) ? '/orders/' + orderId : '/orders'))}" class="button">Xem Chi Tiết Đơn Hàng</a>
     </p>
 </div>

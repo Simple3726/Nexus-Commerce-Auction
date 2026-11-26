@@ -61,6 +61,12 @@ public class UserServiceImpl implements UserService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.nexus.user.infrastructure.persistence.WalletJpaRepository walletRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nexus.user.infrastructure.persistence.WalletTransactionJpaRepository walletTransactionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nexus.user.application.port.AuctionStatsClientPort auctionStatsClient;
+
     private static String normalizeFreeTextAddress(String rawAddress) {
         if (rawAddress == null || rawAddress.isBlank()) {
             return null;
@@ -105,6 +111,7 @@ public class UserServiceImpl implements UserService {
         String storeName = resolvedStore != null && !resolvedStore.isBlank()
                 ? resolvedStore
                 : (user.getAlias() != null && !user.getAlias().isBlank() ? user.getAlias() : user.getFullName());
+        ResolvedUserStats resolvedStats = resolveDetailedUserStats(user);
 
         return new PublicUserProfileResponse(
                 user.getId(),
@@ -112,8 +119,8 @@ public class UserServiceImpl implements UserService {
                 storeName,
                 user.getRole(),
                 user.getReputationScore() != null ? user.getReputationScore() : 100,
-                user.getTotalTx() != null ? user.getTotalTx() : 0,
-                user.getAuctionsWon() != null ? user.getAuctionsWon() : 0,
+                resolvedStats.totalTx(),
+                resolvedStats.auctionsWon(),
                 user.getAvatarUrl(),
                 user.getBio(),
                 user.getAlias()
@@ -625,6 +632,7 @@ if (request.phone() != null) {
                 ? userPaymentMethodService.getPaymentMethods(user.getId())
                 : null;
         String resolvedStoreName = resolveStoreName(user);
+        ResolvedUserStats resolvedStats = resolveDetailedUserStats(user);
         return new UserProfileResponse(
                 user.getId(),
                 user.getFullName(),
@@ -636,8 +644,8 @@ if (request.phone() != null) {
                 user.getDob(),
                 user.getRole(),
                 user.getReputationScore(),
-                user.getAuctionsWon(),
-                user.getTotalTx(),
+                resolvedStats.auctionsWon(),
+                resolvedStats.totalTx(),
                 user.getAvatarUrl(),
                 user.getBio(),
                 user.getAlias(),
@@ -648,6 +656,7 @@ if (request.phone() != null) {
     }
 
     private AdminUserSummaryResponse toSummaryResponse(User user) {
+        ResolvedUserStats localStats = resolveLocalUserStats(user);
         return new AdminUserSummaryResponse(
                 user.getId(),
                 user.getFullName(),
@@ -659,7 +668,9 @@ if (request.phone() != null) {
                 user.getIdentificationNumber(),
                 user.getGender(),
                 user.getAddress(),
-                user.getDob()
+                user.getDob(),
+                localStats.auctionsWon(),
+                localStats.totalTx()
         );
     }
 
@@ -676,6 +687,8 @@ if (request.phone() != null) {
             } catch (Exception ignored) {}
         }
 
+        ResolvedUserStats resolvedStats = resolveDetailedUserStats(user);
+
         return new AdminUserDetailResponse(
                 user.getId(),
                 user.getFullName(),
@@ -684,8 +697,8 @@ if (request.phone() != null) {
                 user.getRole(),
                 user.getStatus(),
                 user.getReputationScore(),
-                user.getAuctionsWon(),
-                user.getTotalTx(),
+                resolvedStats.auctionsWon(),
+                resolvedStats.totalTx(),
                 user.getIdentificationNumber(),
                 user.getGender(),
                 user.getAddress(),
@@ -693,7 +706,53 @@ if (request.phone() != null) {
                 user.getCreatedAt(),
                 user.getUpdatedAt(),
                 complianceLogs,
-                activityTrail
+                activityTrail,
+                resolvedStats.totalAuctionsJoined(),
+                resolvedStats.auctionStatsAvailable()
         );
+    }
+
+    private record ResolvedUserStats(
+            int auctionsWon,
+            int totalTx,
+            Integer totalAuctionsJoined,
+            Boolean auctionStatsAvailable
+    ) {
+    }
+
+    private ResolvedUserStats resolveLocalUserStats(User user) {
+        int storedWon = user.getAuctionsWon() != null ? Math.max(0, user.getAuctionsWon()) : 0;
+        int storedTx = user.getTotalTx() != null ? Math.max(0, user.getTotalTx()) : 0;
+        if (walletTransactionRepository == null || user.getId() == null) {
+            return new ResolvedUserStats(storedWon, storedTx, null, null);
+        }
+        int paidAuctionWon = (int) Math.max(0L, walletTransactionRepository.countDistinctPaidAuctionOrdersByUserId(user.getId()));
+        int paidOrders = (int) Math.max(0L, walletTransactionRepository.countDistinctPaidOrdersByUserId(user.getId()));
+        return new ResolvedUserStats(
+                Math.max(storedWon, paidAuctionWon),
+                Math.max(storedTx, paidOrders),
+                null,
+                null
+        );
+    }
+
+    private ResolvedUserStats resolveDetailedUserStats(User user) {
+        ResolvedUserStats local = resolveLocalUserStats(user);
+        if (auctionStatsClient == null || user.getId() == null) {
+            return local;
+        }
+        return auctionStatsClient.getUserAuctionStats(user.getId())
+                .map(stats -> new ResolvedUserStats(
+                        Math.max(local.auctionsWon(), Math.max(0, stats.auctionsWon())),
+                        local.totalTx(),
+                        Math.max(0, stats.totalAuctionsJoined()),
+                        Boolean.TRUE
+                ))
+                .orElseGet(() -> new ResolvedUserStats(
+                        local.auctionsWon(),
+                        local.totalTx(),
+                        null,
+                        Boolean.FALSE
+                ));
     }
 }

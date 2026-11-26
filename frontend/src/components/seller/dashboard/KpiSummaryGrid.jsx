@@ -54,7 +54,7 @@ function KpiSummaryGrid() {
   }, [])
 
   const validFallbackOrders = fallbackOrders.filter(
-    (o) => !['CANCELLED', 'REFUNDED', 'RETURNED'].includes(String(o.status || '').toUpperCase())
+    (o) => !['CANCELLED', 'REFUNDED', 'RETURNED', 'PENDING_PAYMENT'].includes(String(o.status || '').toUpperCase())
   )
   const fallbackDirectRevenue = validFallbackOrders
     .filter((o) => o.orderType !== 'AUCTION')
@@ -105,7 +105,7 @@ function KpiSummaryGrid() {
       {/* 1. Revenue Card */}
       <div className="bg-white border border-[#A7F3D0] rounded-[16px] p-5 flex flex-col justify-between shadow-[0_8px_24px_-4px_rgba(6,95,70,0.14),0_4px_12px_-2px_rgba(6,95,70,0.08)] hover:shadow-[0_12px_28px_-4px_rgba(6,95,70,0.2)] hover:border-[#6EE7B7] transition-all h-full">
         <div>
-          <span className="text-[14px] text-[#5A5A5A] font-normal">Doanh thu</span>
+          <span className="text-[14px] text-[#5A5A5A] font-normal">Doanh thu (30 ngày)</span>
           <div
             className="text-[30px] sm:text-[34px] xl:text-[38px] font-bold text-[#1A1A1A] tracking-tight leading-none mt-2"
             data-testid="kpi-total-revenue"
@@ -194,7 +194,7 @@ function KpiSummaryGrid() {
           <div className="flex flex-col justify-center">
             <span className="text-sm font-medium text-[#222222] leading-tight">Đơn hàng</span>
             <div className="inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 rounded-full bg-neutral-300 text-[#434343] text-[11px] font-medium w-fit shadow-xs">
-              <span>Toàn thời gian</span>
+              <span>30 ngày qua</span>
             </div>
           </div>
           <span

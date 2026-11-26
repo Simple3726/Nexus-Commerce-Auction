@@ -42,6 +42,7 @@ public class CommerceOutboxRelayWorker {
     private final RestClient notificationRestClient;
     private final RestClient fulfillmentRestClient;
     private final RestClient auctionRestClient;
+    private final RestClient userRestClient;
     private final String internalToken;
     private final boolean relayEnabled;
     private final Map<UUID, Instant> nextRetryAtMap = new ConcurrentHashMap<>();
@@ -53,6 +54,7 @@ public class CommerceOutboxRelayWorker {
             @Value("${nexus.services.notification.url:http://localhost:8085}") String notificationUrl,
             @Value("${nexus.services.fulfillment.url:http://localhost:8086}") String fulfillmentUrl,
             @Value("${nexus.services.auction.url:http://localhost:8084}") String auctionUrl,
+            @Value("${nexus.services.user.url:http://localhost:8081}") String userUrl,
             @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalToken,
             @Value("${nexus.outbox.relay-enabled:true}") boolean relayEnabled) {
         this(
@@ -61,6 +63,7 @@ public class CommerceOutboxRelayWorker {
                 RestClient.builder().baseUrl(notificationUrl).build(),
                 RestClient.builder().baseUrl(fulfillmentUrl).build(),
                 RestClient.builder().baseUrl(auctionUrl).build(),
+                RestClient.builder().baseUrl(userUrl).build(),
                 internalToken,
                 relayEnabled
         );
@@ -76,6 +79,7 @@ public class CommerceOutboxRelayWorker {
                 outboxEventRepository,
                 objectMapper,
                 notificationRestClient,
+                null,
                 null,
                 null,
                 internalToken,
@@ -96,6 +100,7 @@ public class CommerceOutboxRelayWorker {
                 notificationRestClient,
                 fulfillmentRestClient,
                 null,
+                null,
                 internalToken,
                 relayEnabled
         );
@@ -109,11 +114,33 @@ public class CommerceOutboxRelayWorker {
             RestClient auctionRestClient,
             String internalToken,
             boolean relayEnabled) {
+        this(
+                outboxEventRepository,
+                objectMapper,
+                notificationRestClient,
+                fulfillmentRestClient,
+                auctionRestClient,
+                null,
+                internalToken,
+                relayEnabled
+        );
+    }
+
+    public CommerceOutboxRelayWorker(
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            RestClient notificationRestClient,
+            RestClient fulfillmentRestClient,
+            RestClient auctionRestClient,
+            RestClient userRestClient,
+            String internalToken,
+            boolean relayEnabled) {
         this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
         this.notificationRestClient = notificationRestClient;
         this.fulfillmentRestClient = fulfillmentRestClient;
         this.auctionRestClient = auctionRestClient;
+        this.userRestClient = userRestClient;
         this.internalToken = internalToken;
         this.relayEnabled = relayEnabled;
     }
@@ -144,6 +171,35 @@ public class CommerceOutboxRelayWorker {
                     event.getPayload(),
                     new TypeReference<>() {}
             );
+
+            if ("seller.disbursement.retry.v1".equals(event.getEventType())) {
+                if (userRestClient == null) {
+                    throw new IllegalStateException("userRestClient not configured for seller disbursement retry");
+                }
+                Map<String, Object> escrowReq = new HashMap<>();
+                escrowReq.put("userId", payloadMap.get("sellerId"));
+                escrowReq.put("operation", "CREDIT_SELLER");
+                escrowReq.put("amount", payloadMap.get("amount"));
+                escrowReq.put("referenceId", payloadMap.get("referenceId"));
+                escrowReq.put("referenceType", "ESCROW_RELEASE");
+                escrowReq.put("description", payloadMap.get("description"));
+
+                userRestClient.post()
+                        .uri("/api/v1/internal/wallets/escrow")
+                        .header("X-Internal-Token", internalToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(escrowReq)
+                        .retrieve()
+                        .toBodilessEntity();
+
+                event.setPublishedAt(Instant.now());
+                event.setLastError(null);
+                outboxEventRepository.save(event);
+                nextRetryAtMap.remove(event.getId());
+
+                log.info("Successfully relayed seller disbursement retry outbox event [{}]", event.getId());
+                return;
+            }
 
             Map<String, Object> body = new HashMap<>();
             body.put("eventId", event.getId());

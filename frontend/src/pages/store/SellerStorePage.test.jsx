@@ -287,4 +287,28 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
       expect(screen.queryByText(/Bộ kit bàn phím cơ MonsGeek/i)).not.toBeInTheDocument();
     });
   });
+
+  it('matches header product count with pagination totalElements and avoids cross-seller leaks', async () => {
+    vi.spyOn(catalogApi, 'searchProducts').mockResolvedValue({
+      data: {
+        items: [
+          { ...mockProducts[0], seller_id: mockSellerId },
+          { id: 'other-p', name: 'Other Seller Item', seller_id: 'other-seller-999' },
+        ],
+        pagination: { page: 1, limit: 12, total: 1, totalElements: 1 },
+      },
+    });
+
+    render(<SellerStorePage sellerId={mockSellerId} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Switch MMD Princess/i).length).toBeGreaterThan(0);
+    });
+
+    expect(catalogApi.searchProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ sellerId: mockSellerId })
+    );
+    expect(screen.queryByText('Other Seller Item')).not.toBeInTheDocument();
+    expect(screen.getByText(/Sản Phẩm:/i).parentElement.parentElement).toHaveTextContent('1');
+  });
 });

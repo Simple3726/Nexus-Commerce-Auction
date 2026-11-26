@@ -799,5 +799,48 @@ class WalletServiceTest {
         assertThat(wallets).extracting(WalletResponse::type).containsExactlyInAnyOrder("BUYER", "SELLER");
         verify(walletRepository).save(argThat(w -> "SELLER".equals(w.getType()) && userId.equals(w.getUserId())));
     }
+
+    @Test
+    @DisplayName("processEscrowOperation updates user totalTx and auctionsWon for paid ORD-AUC order")
+    void processEscrowOperation_paidAuctionOrder_updatesUserWinStats() {
+        UserJpaRepository userJpaRepo = mock(UserJpaRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(walletService, "userJpaRepository", userJpaRepo);
+
+        sampleWallet.setBalance(new BigDecimal("5000000"));
+        sampleWallet.setHoldBalance(BigDecimal.ZERO);
+
+        UserJpaEntity buyer = UserJpaEntity.builder()
+                .id(userId)
+                .fullName("Test Buyer")
+                .email("buyer@example.test")
+                .role("BUYER")
+                .status("ACTIVE")
+                .reputationScore(100)
+                .auctionsWon(0)
+                .totalTx(0)
+                .build();
+
+        when(walletRepository.findByUserIdAndType(userId, "BUYER")).thenReturn(Optional.of(sampleWallet));
+        when(transactionRepository.findFirstByWalletIdAndReferenceIdAndReferenceTypeOrderByCreatedAtDesc(
+                walletId, "ORD-AUC-1001", "ORDER_PAYMENT")).thenReturn(Optional.empty());
+        when(transactionRepository.save(any(WalletTransactionJpaEntity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(userJpaRepo.findByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(buyer));
+        when(transactionRepository.countDistinctPaidOrdersByUserId(userId)).thenReturn(1L);
+        when(transactionRepository.countDistinctPaidAuctionOrdersByUserId(userId)).thenReturn(1L);
+
+        WalletEscrowRequest req = WalletEscrowRequest.builder()
+                .userId(userId)
+                .operation("DEBIT_BUYER")
+                .amount(new BigDecimal("1000000"))
+                .referenceId("ORD-AUC-1001")
+                .referenceType("ORDER_PAYMENT")
+                .build();
+
+        WalletEscrowResponse resp = walletService.processEscrowOperation(req);
+
+        assertThat(resp.idempotentReplay()).isFalse();
+        verify(userJpaRepo).save(argThat(u -> u.getTotalTx() == 1 && u.getAuctionsWon() == 1));
+    }
 }
 

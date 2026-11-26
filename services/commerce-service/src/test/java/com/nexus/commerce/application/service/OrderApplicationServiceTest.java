@@ -1472,4 +1472,65 @@ class OrderApplicationServiceTest {
         assertThat(outboxCaptor.getValue().getEventType()).isEqualTo("order.paid.v1");
         assertThat(outboxCaptor.getValue().getPayload()).contains("\"depositSettled\":true");
     }
+
+    @Test
+    @DisplayName("disburseOrderToSeller excludes shippingFee and applies 0% platform fee")
+    void disburseOrderToSeller_excludesShippingFeeAndZeroPlatformFee() {
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-SHIP-100")
+                .status(OrderStatus.DELIVERED)
+                .subtotal(new BigDecimal("1000000"))
+                .shippingFee(new BigDecimal("35000"))
+                .discountAmount(new BigDecimal("50000"))
+                .totalAmount(new BigDecimal("985000"))
+                .items(List.of(OrderItem.builder()
+                        .orderItemId(UUID.randomUUID())
+                        .sellerId(sellerId)
+                        .subtotal(new BigDecimal("1000000"))
+                        .build()))
+                .build();
+
+        service.disburseOrderToSeller(order);
+
+        verify(userWalletClientPort).creditSeller(
+                eq(sellerId),
+                eq(new BigDecimal("950000")),
+                eq("ORD-SHIP-100:" + sellerId),
+                anyString()
+        );
+    }
+
+    @Test
+    @DisplayName("disburseOrderToSeller queues outbox retry when creditSeller fails")
+    void disburseOrderToSeller_queuesOutboxRetryWhenCreditFails() {
+        UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-RETRY-1")
+                .status(OrderStatus.DELIVERED)
+                .subtotal(new BigDecimal("800000"))
+                .shippingFee(new BigDecimal("25000"))
+                .discountAmount(BigDecimal.ZERO)
+                .totalAmount(new BigDecimal("825000"))
+                .items(List.of(OrderItem.builder()
+                        .orderItemId(UUID.randomUUID())
+                        .sellerId(sellerId)
+                        .subtotal(new BigDecimal("800000"))
+                        .build()))
+                .build();
+
+        var outboxRepo = mock(com.nexus.commerce.domain.repository.OutboxEventRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "outboxEventRepository", outboxRepo);
+        when(userWalletClientPort.creditSeller(any(), any(), anyString(), anyString()))
+                .thenThrow(new RuntimeException("user-service temporary timeout"));
+
+        service.disburseOrderToSeller(order);
+
+        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxRepo).save(outboxCaptor.capture());
+        assertThat(outboxCaptor.getValue().getEventType()).isEqualTo("seller.disbursement.retry.v1");
+        assertThat(outboxCaptor.getValue().getPayload()).contains("800000");
+    }
 }

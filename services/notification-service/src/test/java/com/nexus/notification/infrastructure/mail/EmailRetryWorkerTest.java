@@ -3,6 +3,7 @@ package com.nexus.notification.infrastructure.mail;
 import com.nexus.notification.application.port.EmailSenderPort;
 import com.nexus.notification.application.port.TemplateRendererPort;
 import com.nexus.notification.domain.model.Notification;
+import com.nexus.notification.domain.model.NotificationType;
 import com.nexus.notification.domain.model.UserContact;
 import com.nexus.notification.domain.repository.NotificationChannelRepository;
 import com.nexus.notification.domain.repository.NotificationRepository;
@@ -368,5 +369,187 @@ class EmailRetryWorkerTest {
 
         verify(emailSenderPort).sendHtmlEmail(eq("healthy@nexus.vn"), eq("Healthy"), eq("<p>OK</p>"));
         assertThat(healthy.getStatus()).isEqualTo("SENT");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void processChannelRetry_withPersistedTemplateContext_shouldRenderOriginalTemplateAndVarsInsteadOfGeneric() {
+        UUID channelId = UUID.randomUUID();
+        UUID notifId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
+                .id(channelId)
+                .notificationId(notifId)
+                .channel("EMAIL")
+                .recipient("bidder@nexus.vn")
+                .status("PENDING")
+                .retryCount(1)
+                .retryLimit(3)
+                .isRetryable(true)
+                .templateName("outbid")
+                .templateVars("{\"auctionTitle\":\"Rolex Submariner\",\"newAmount\":15000000,\"auctionId\":\"auc-123\"}")
+                .renderedSubject("[Nexus] You have been outbid!")
+                .build();
+
+        Notification notification = Notification.builder()
+                .id(notifId)
+                .userId(userId)
+                .title("Bạn đã bị trả giá cao hơn!")
+                .content("Giá thầu của bạn đã bị vượt qua")
+                .build();
+
+        UserContact contact = UserContact.builder()
+                .userId(userId)
+                .email("bidder@nexus.vn")
+                .fullName("Thai Tan Phu")
+                .emailStatus("VALID")
+                .locale("vi")
+                .build();
+
+        when(notificationRepository.findById(notifId)).thenReturn(Optional.of(notification));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(contact));
+        when(templateRendererPort.renderHtml(eq("outbid"), any(), any())).thenReturn("<html>Outbid Specialized</html>");
+
+        worker.processChannelRetry(channel);
+
+        ArgumentCaptor<java.util.Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(templateRendererPort).renderHtml(eq("outbid"), varsCaptor.capture(), any());
+        verify(templateRendererPort, never()).renderHtml(eq("generic"), any(), any());
+        assertThat(varsCaptor.getValue().get("auctionTitle")).isEqualTo("Rolex Submariner");
+        assertThat(varsCaptor.getValue().get("auctionId")).isEqualTo("auc-123");
+        assertThat(varsCaptor.getValue().get("fullName")).isEqualTo("Thai Tan Phu");
+
+        verify(emailSenderPort).sendHtmlEmail(
+                eq("bidder@nexus.vn"),
+                eq("[Nexus] You have been outbid!"),
+                eq("<html>Outbid Specialized</html>")
+        );
+        assertThat(channel.getStatus()).isEqualTo("SENT");
+    }
+
+    @Test
+    void processChannelRetry_smtpAuthOr555SyntaxError_shouldRemainRetryableAndNotBounceContact() {
+        UUID channelId = UUID.randomUUID();
+        UUID notifId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
+                .id(channelId)
+                .notificationId(notifId)
+                .channel("EMAIL")
+                .recipient("buyer@gmail.com")
+                .status("PENDING")
+                .retryCount(1)
+                .retryLimit(3)
+                .isRetryable(true)
+                .templateName("order-paid")
+                .templateVars("{\"orderId\":\"ord-uuid\",\"orderNumber\":\"ORD-1\",\"totalAmount\":\"14.200.000\"}")
+                .renderedSubject("[Nexus] Order Payment Confirmation")
+                .build();
+
+        Notification notification = Notification.builder()
+                .id(notifId)
+                .userId(userId)
+                .title("Thanh toán đơn hàng thành công!")
+                .content("Nội dung")
+                .build();
+
+        UserContact contact = UserContact.builder()
+                .userId(userId)
+                .email("buyer@gmail.com")
+                .fullName("Buyer")
+                .emailStatus("VALID")
+                .locale("vi")
+                .build();
+
+        when(notificationRepository.findById(notifId)).thenReturn(Optional.of(notification));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(contact));
+        when(templateRendererPort.renderHtml(eq("order-paid"), any(), any())).thenReturn("<p>Paid</p>");
+        doThrow(new RuntimeException("Email delivery failed: 555-5.5.2 Syntax error; Authentication failed"))
+                .when(emailSenderPort).sendHtmlEmail(any(), any(), any());
+
+        worker.processChannelRetry(channel);
+
+        assertThat(channel.getStatus()).isEqualTo("PENDING");
+        assertThat(channel.isRetryable()).isTrue();
+        assertThat(channel.getNextRetryAt()).isNotNull();
+        assertThat(contact.getEmailStatus()).isEqualTo("VALID");
+        verify(userContactRepository, never()).save(contact);
+    }
+
+    @Test
+    void retryPendingChannels_shouldRespectConfiguredBatchLimit() {
+        EmailRetryWorker limitedWorker = new EmailRetryWorker(
+                channelRepository,
+                notificationRepository,
+                userContactRepository,
+                emailSenderPort,
+                templateRendererPort,
+                new com.fasterxml.jackson.databind.ObjectMapper(),
+                2
+        );
+
+        UUID userId = UUID.randomUUID();
+        List<NotificationChannelJpaEntity> channels = List.of(
+                NotificationChannelJpaEntity.builder().id(UUID.randomUUID()).notificationId(UUID.randomUUID())
+                        .channel("EMAIL").recipient("u1@nexus.vn").status("PENDING").retryCount(0).retryLimit(3).isRetryable(true).build(),
+                NotificationChannelJpaEntity.builder().id(UUID.randomUUID()).notificationId(UUID.randomUUID())
+                        .channel("EMAIL").recipient("u2@nexus.vn").status("PENDING").retryCount(0).retryLimit(3).isRetryable(true).build(),
+                NotificationChannelJpaEntity.builder().id(UUID.randomUUID()).notificationId(UUID.randomUUID())
+                        .channel("EMAIL").recipient("u3@nexus.vn").status("PENDING").retryCount(0).retryLimit(3).isRetryable(true).build()
+        );
+
+        when(channelRepository.findPendingRetryable(any())).thenReturn(channels);
+        when(channelRepository.findMaxAttemptNo(any())).thenReturn(0);
+        when(notificationRepository.findById(any())).thenAnswer(inv -> Optional.of(Notification.builder()
+                .id(inv.getArgument(0))
+                .userId(userId)
+                .title("Title")
+                .content("Body")
+                .build()));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(templateRendererPort.renderHtml(eq("generic"), any(), any())).thenReturn("<p>Body</p>");
+
+        limitedWorker.retryPendingChannels();
+
+        verify(emailSenderPort, org.mockito.Mockito.times(2)).sendHtmlEmail(any(), any(), any());
+    }
+
+    @Test
+    void processChannelRetry_otpNotificationType_skipsEmailAndMarksNonRetryableFailed() {
+        UUID channelId = UUID.randomUUID();
+        UUID notifId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        NotificationChannelJpaEntity channel = NotificationChannelJpaEntity.builder()
+                .id(channelId)
+                .notificationId(notifId)
+                .channel("EMAIL")
+                .recipient("victim@nexus.vn")
+                .status("PENDING")
+                .retryCount(0)
+                .retryLimit(3)
+                .isRetryable(true)
+                .nextRetryAt(Instant.now().minusSeconds(5))
+                .build();
+
+        Notification otpNotification = Notification.builder()
+                .id(notifId)
+                .userId(userId)
+                .type(NotificationType.WITHDRAW_OTP)
+                .title("Mã xác thực OTP rút tiền Ví NEXUS")
+                .content("Yêu cầu xác thực rút tiền đã được gửi mã OTP tới email đăng ký của bạn.")
+                .build();
+
+        when(notificationRepository.findById(notifId)).thenReturn(Optional.of(otpNotification));
+
+        worker.processChannelRetry(channel);
+
+        verify(emailSenderPort, never()).sendHtmlEmail(any(), any(), any());
+        verify(channelRepository).save(channel);
+        assertThat(channel.getStatus()).isEqualTo("FAILED");
+        assertThat(channel.isRetryable()).isFalse();
+        assertThat(channel.getNextRetryAt()).isNull();
     }
 }

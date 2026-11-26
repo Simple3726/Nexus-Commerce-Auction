@@ -164,6 +164,7 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
                 null,
                 null,
                 null,
+                null,
                 "newest",
                 1,
                 20
@@ -178,7 +179,7 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
     void individualAndCombinedFiltersEnforceExactSemanticsAndDedupMultiSkuProducts() {
         // Parent GLOBAL category includes descendant leaf GLOBAL category products
         ProductListEnvelope byParentCategory = searchService.searchProducts(new SearchProductQuery(
-                null, rootWatchGlobalId, null, null, null, null, null, "price_asc", 1, 20
+                null, rootWatchGlobalId, null, null, null, null, null, null, "price_asc", 1, 20
         ));
         assertThat(byParentCategory.data().items())
                 .extracting(ProductCardResponse::id)
@@ -194,6 +195,7 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
                 ProductCondition.LIKE_NEW,
                 true,
                 "Seiko",
+                null,
                 "relevance",
                 1,
                 20
@@ -206,10 +208,10 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
 
         // Pagination & count parity across 4 active public products
         ProductListEnvelope page1 = searchService.searchProducts(new SearchProductQuery(
-                null, null, null, null, null, null, null, "price_desc", 1, 2
+                null, null, null, null, null, null, null, null, "price_desc", 1, 2
         ));
         ProductListEnvelope page2 = searchService.searchProducts(new SearchProductQuery(
-                null, null, null, null, null, null, null, "price_desc", 2, 2
+                null, null, null, null, null, null, null, null, "price_desc", 2, 2
         ));
         assertThat(page1.data().pagination().total()).isEqualTo(4L);
         assertThat(page1.data().pagination().totalPages()).isEqualTo(2);
@@ -222,17 +224,17 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
     @Test
     void sqlInjectionAndLikeWildcardsAreSafelyEscaped() {
         ProductListEnvelope wildcardPercent = searchService.searchProducts(new SearchProductQuery(
-                "%", null, null, null, null, null, null, "newest", 1, 20
+                "%", null, null, null, null, null, null, null, "newest", 1, 20
         ));
         assertThat(wildcardPercent.data().items()).isEmpty();
 
         ProductListEnvelope wildcardUnderscoreBrand = searchService.searchProducts(new SearchProductQuery(
-                null, null, null, null, null, null, "_", "newest", 1, 20
+                null, null, null, null, null, null, "_", null, "newest", 1, 20
         ));
         assertThat(wildcardUnderscoreBrand.data().items()).isEmpty();
 
         ProductListEnvelope sqlInjection = searchService.searchProducts(new SearchProductQuery(
-                "' OR 1=1 --", null, null, null, null, null, null, "newest", 1, 20
+                "' OR 1=1 --", null, null, null, null, null, null, null, "newest", 1, 20
         ));
         assertThat(sqlInjection.data().items()).isEmpty();
     }
@@ -241,7 +243,7 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
     void searchRelevanceAndAutocompleteExcludeFalsePositivesAndRankAccurately() {
         // Short query "dong" must match Đồng hồ watches and NOT "Bộ Đồ Nghề Sửa Chữa Đa Năng"
         ProductListEnvelope dongResults = searchService.searchProducts(new SearchProductQuery(
-                "dong", null, null, null, null, null, null, "relevance", 1, 20
+                "dong", null, null, null, null, null, null, null, "relevance", 1, 20
         ));
         assertThat(dongResults.data().items())
                 .extracting(ProductCardResponse::id)
@@ -255,6 +257,51 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
         assertThat(autocomplete.products())
                 .extracting(AutocompleteResponse.AutocompleteProductResponse::id)
                 .containsExactlyInAnyOrder(seikoWatchId, casioWatchId);
+    }
+
+    @Test
+    void sellerIdFilterIsolatesStorefrontProductsAndCombinesWithOtherFilters() {
+        UUID sellerBId = UUID.randomUUID();
+        UUID sellerBWatchCatId = UUID.randomUUID();
+        insertStoreCategoryWithApprovedMapping(sellerBWatchCatId, sellerBId, "Shop B Đồng hồ", leafMechanicalWatchGlobalId);
+        UUID sellerBWatchId = insertProductForSeller(
+                sellerBId,
+                "Đồng hồ Citizen Eco-Drive",
+                "Đồng hồ năng lượng ánh sáng",
+                new BigDecimal("4200000"),
+                "NEW",
+                "ACTIVE",
+                false,
+                null,
+                sellerBWatchCatId,
+                Instant.now().minusSeconds(45)
+        );
+        insertVariant(sellerBWatchId, "CITIZEN-ECO-01", new BigDecimal("4200000"), 6);
+
+        ProductListEnvelope sellerBOnly = searchService.searchProducts(new SearchProductQuery(
+                null, null, null, null, null, null, null, sellerBId, "newest", 1, 20
+        ));
+        assertThat(sellerBOnly.data().items())
+                .extracting(ProductCardResponse::id)
+                .containsExactly(sellerBWatchId);
+        assertThat(sellerBOnly.data().pagination().total()).isEqualTo(1L);
+
+        ProductListEnvelope sellerAOnly = searchService.searchProducts(new SearchProductQuery(
+                null, null, null, null, null, null, null, sellerId, "price_desc", 1, 20
+        ));
+        assertThat(sellerAOnly.data().items())
+                .extracting(ProductCardResponse::id)
+                .containsExactly(sonyHeadphoneId, seikoWatchId, casioWatchId, unrelatedToolKitId)
+                .doesNotContain(sellerBWatchId, draftWatchId, deletedWatchId);
+        assertThat(sellerAOnly.data().pagination().total()).isEqualTo(4L);
+
+        ProductListEnvelope sellerAWithCategoryAndMinPrice = searchService.searchProducts(new SearchProductQuery(
+                null, rootWatchGlobalId, new BigDecimal("2000000"), null, null, null, null, sellerId, "price_asc", 1, 20
+        ));
+        assertThat(sellerAWithCategoryAndMinPrice.data().items())
+                .extracting(ProductCardResponse::id)
+                .containsExactly(seikoWatchId);
+        assertThat(sellerAWithCategoryAndMinPrice.data().pagination().total()).isEqualTo(1L);
     }
 
     private void insertGlobalCategory(UUID id, UUID parentId, String name, int level) {
@@ -296,6 +343,32 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
             UUID storeCategoryId,
             Instant createdAt
     ) {
+        return insertProductForSeller(
+                sellerId,
+                name,
+                description,
+                displayPrice,
+                condition,
+                status,
+                isAuctionEnabled,
+                deletedAt,
+                storeCategoryId,
+                createdAt
+        );
+    }
+
+    private UUID insertProductForSeller(
+            UUID ownerSellerId,
+            String name,
+            String description,
+            BigDecimal displayPrice,
+            String condition,
+            String status,
+            boolean isAuctionEnabled,
+            Instant deletedAt,
+            UUID storeCategoryId,
+            Instant createdAt
+    ) {
         UUID productId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO catalog_svc.products
@@ -304,7 +377,7 @@ class ProductFilteringAndContractIntegrationTest extends AbstractPostgresIntegra
                 VALUES (?, ?, ?, ?, ?, ?, 'VND', ?, ?, ?, ?, ?, ?)
                 """,
                 productId,
-                sellerId,
+                ownerSellerId,
                 storeCategoryId,
                 name,
                 description,

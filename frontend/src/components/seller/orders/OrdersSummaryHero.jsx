@@ -148,7 +148,7 @@ export function OrdersSummaryHero({ stats, onExportExcel, onBatchPrint, onRefres
               <div className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-[#1A1A1A] truncate tabular-nums" title={stats.totalRevenue}>
                 {stats.totalRevenue}
               </div>
-              <span className="text-[11px] text-emerald-800 font-medium mt-0.5 block">Thực nhận</span>
+              <span className="text-[11px] text-emerald-800 font-medium mt-0.5 block">Thực nhận (đơn đã giao)</span>
             </CardContent>
           </Card>
         </div>
