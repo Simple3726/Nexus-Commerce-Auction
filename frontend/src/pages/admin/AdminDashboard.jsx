@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import LazySection from '../../components/common/LazySection'
-import { Button, Card, Skeleton } from '../../components/ui'
+import { Button, Card, Badge, Skeleton } from '../../components/ui'
 import { formatVND } from '../../utils/currency'
 import { fetchAdminOrders, fetchAdminOrderAnalytics } from '../../api/orders'
 import {
@@ -116,8 +116,14 @@ export default function AdminDashboard() {
       ])
 
       const analytics = analyticsRes.status === 'fulfilled' ? analyticsRes.value : null
-      const orders = ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value) ? ordersRes.value : []
-      const auctions = auctionsRes.status === 'fulfilled' && Array.isArray(auctionsRes.value) ? auctionsRes.value : []
+      const orders =
+        ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value)
+          ? ordersRes.value
+          : []
+      const auctions =
+        auctionsRes.status === 'fulfilled' && Array.isArray(auctionsRes.value)
+          ? auctionsRes.value
+          : []
 
       // Calculate GMV, Escrow, and Orders (prefer aggregated analytics endpoint)
       const totalGmv = analytics
@@ -127,11 +133,16 @@ export default function AdminDashboard() {
       const activeAuctions = auctions.filter(isActiveAdminAuction)
       const auctionSummary = getAdminAuctionSummary(auctions)
       const escrowOrders = orders.filter((o) =>
-        ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(String(o.status || '').toUpperCase())
+        ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(
+          String(o.status || '').toUpperCase()
+        )
       )
       const escrowAmount = analytics
         ? analytics.escrowLocked
-        : escrowOrders.reduce((sum, o) => sum + (Number(o.totalAmount || o.amount) || 0), 0)
+        : escrowOrders.reduce(
+            (sum, o) => sum + (Number(o.totalAmount || o.amount) || 0),
+            0
+          )
 
       if (analytics && Array.isArray(analytics.revenueByCategory)) {
         setCategoryRevenue(
@@ -153,13 +164,15 @@ export default function AdminDashboard() {
           change: analytics
             ? `Hoàn tất ${analytics.completionRate ?? 0}%`
             : totalOrdersCount > 0
-              ? `+${totalOrdersCount} đơn`
-              : '+0.0%',
+            ? `+${totalOrdersCount} đơn`
+            : '+0.0%',
           subtext: analytics
-            ? `Bán lẻ ${formatVND(analytics.directSalesGmv || 0)} • Đấu giá ${formatVND(analytics.auctionGmv || 0)}`
+            ? `Bán lẻ ${formatVND(analytics.directSalesGmv || 0)} • Đấu giá ${formatVND(
+                analytics.auctionGmv || 0
+              )}`
             : totalOrdersCount > 0
-              ? `${totalOrdersCount} giao dịch ghi nhận`
-              : 'Chưa có phát sinh kỳ này',
+            ? `${totalOrdersCount} giao dịch ghi nhận`
+            : 'Chưa có phát sinh kỳ này',
           icon: 'payments',
           iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
           trend: totalGmv > 0 ? 'up' : 'neutral',
@@ -170,7 +183,9 @@ export default function AdminDashboard() {
           value: totalOrdersCount,
           isCurrency: false,
           unit: 'đơn',
-          change: analytics ? `${analytics.completedOrders ?? 0} hoàn tất` : 'Thành công',
+          change: analytics
+            ? `${analytics.completedOrders ?? 0} hoàn tất`
+            : 'Thành công',
           subtext: analytics
             ? `Đơn TB: ${formatVND(analytics.averageOrderValue || 0)}`
             : `${totalOrdersCount} giao dịch sàn`,
@@ -204,12 +219,16 @@ export default function AdminDashboard() {
       ])
 
       // Map recent 5 orders
-      const recentSource = analytics?.recentOrders?.length ? analytics.recentOrders : orders
+      const recentSource = analytics?.recentOrders?.length
+        ? analytics.recentOrders
+        : orders
       if (recentSource.length > 0) {
         setRecentOrders(
           recentSource.slice(0, 5).map((o) => ({
             id: o.orderNumber || o.id || 'ORD-000',
-            date: o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : 'Gần đây',
+            date: o.createdAt
+              ? new Date(o.createdAt).toLocaleDateString('vi-VN')
+              : 'Gần đây',
             customer:
               o.receiver?.fullName ||
               o.destination?.recipientName ||
@@ -285,7 +304,10 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFBFA] flex flex-col font-nimbus text-[#222222]">
+    <div
+      className="min-h-screen bg-[#FBFBFA] flex flex-col font-nimbus admin-system-nimbus text-[#222222]"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {/* Top Standard Admin Navigation Header */}
       <AdminHeader activeNav="dashboard" />
 
@@ -296,25 +318,35 @@ export default function AdminDashboard() {
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-[#18181B] tracking-tight flex items-center gap-2.5 flex-wrap">
               <span>Tổng Quan Vận Hành Hệ Thống</span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <Badge
+                variant="success"
+                size="sm"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+              >
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
                 Đồng bộ trực tiếp
-              </span>
+              </Badge>
             </h1>
-            <p className="text-xs sm:text-sm text-[#71717A] mt-1">
+            <p className="text-xs sm:text-sm text-[#52525B] mt-1">
               Theo dõi doanh thu, giao dịch ký quỹ, phiên đấu giá trực tiếp và tình trạng an toàn toàn sàn giao dịch.
             </p>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
             {/* Period selector */}
-            <div className="flex items-center bg-[#F4F4F5] p-1 rounded-xl border border-[#E5E5E0] text-xs font-medium" role="group" aria-label="Chọn kỳ thống kê">
+            <div
+              role="group"
+              aria-label="Chọn kỳ thống kê"
+              className="flex items-center bg-[#F4F4F5] p-1 rounded-xl border border-[#E5E5E0] text-xs font-medium"
+            >
               <button
                 type="button"
                 aria-pressed={filterPeriod === '7d'}
                 onClick={() => setFilterPeriod('7d')}
                 className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                  filterPeriod === '7d' ? 'bg-white text-[#18181B] font-semibold shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                  filterPeriod === '7d'
+                    ? 'bg-white text-[#18181B] font-semibold shadow-2xs'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
                 7 Ngày
@@ -324,7 +356,9 @@ export default function AdminDashboard() {
                 aria-pressed={filterPeriod === '30d'}
                 onClick={() => setFilterPeriod('30d')}
                 className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                  filterPeriod === '30d' ? 'bg-white text-[#18181B] font-semibold shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                  filterPeriod === '30d'
+                    ? 'bg-white text-[#18181B] font-semibold shadow-2xs'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
                 30 Ngày
@@ -334,7 +368,9 @@ export default function AdminDashboard() {
                 aria-pressed={filterPeriod === 'year'}
                 onClick={() => setFilterPeriod('year')}
                 className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                  filterPeriod === 'year' ? 'bg-white text-[#18181B] font-semibold shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                  filterPeriod === 'year'
+                    ? 'bg-white text-[#18181B] font-semibold shadow-2xs'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
                 Năm 2026
@@ -348,9 +384,14 @@ export default function AdminDashboard() {
               size="sm"
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="gap-1.5 rounded-xl border-[#E5E5E0] bg-white text-xs font-semibold text-[#3F3F46] hover:bg-slate-50 shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border-[#E5E5E0] bg-white text-xs font-semibold text-[#3F3F46] hover:bg-slate-50 shadow-2xs cursor-pointer"
             >
-              <span className={`material-symbols-outlined text-[18px] ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true">
+              <span
+                className={`material-symbols-outlined text-[18px] ${
+                  isRefreshing ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              >
                 refresh
               </span>
               <span>Làm Mới</span>
@@ -396,10 +437,10 @@ export default function AdminDashboard() {
                       {stat.isCurrency ? formatVND(stat.value) : `${stat.value.toLocaleString()} ${stat.unit || ''}`}
                     </div>
                     <div className="flex items-center gap-1.5 mt-2 text-xs">
-                      <span className="font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 flex items-center gap-0.5 whitespace-nowrap tabular-nums">
+                      <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 flex items-center gap-0.5 whitespace-nowrap tabular-nums">
                         {stat.change}
                       </span>
-                      <span className="text-[#71717A] truncate">{stat.subtext}</span>
+                      <span className="text-[#52525B] truncate">{stat.subtext}</span>
                     </div>
                   </div>
                 </Card>

@@ -6,6 +6,15 @@ import TicketConversationTimeline from '../../components/admin/tickets/detail/Ti
 import TicketReplyComposer from '../../components/admin/tickets/detail/TicketReplyComposer'
 import TicketPropertiesSidebar from '../../components/admin/tickets/detail/TicketPropertiesSidebar'
 import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  Button,
+  Input,
+  Label,
+} from '../../components/ui'
+import {
   fetchAdminTicketById,
   replyToAdminTicket,
   assignAdminTicket,
@@ -167,7 +176,10 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
       showToast('Chọn phiếu đích để gộp lịch sử hội thoại.', 'info')
     } else if (action === 'export') {
       const content = (ticket?.timelineMessages || [])
-        .map((m) => `[${m.timeAgo || ''}] ${m.author?.name || ''}: ${(m.content || [m.text]).join(' ')}`)
+        .map(
+          (m) =>
+            `[${m.timeAgo || ''}] ${m.author?.name || ''}: ${(m.content || [m.text]).join(' ')}`
+        )
         .join('\n')
       const blob = new Blob([content || ticket.title], { type: 'text/plain;charset=utf-8' })
       const url = URL.createObjectURL(blob)
@@ -192,7 +204,9 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
         mode,
         senderName: authUser?.name || 'System Admin',
         senderRole: 'ADMIN',
-        attachments: attachments.map((a) => (typeof a === 'string' ? a : a?.name || '')).filter(Boolean),
+        attachments: attachments
+          .map((a) => (typeof a === 'string' ? a : a?.name || ''))
+          .filter(Boolean),
       })
       if (updated) {
         setTicket(updated)
@@ -226,7 +240,10 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
       if (updated) {
         setTicket(updated)
       }
-      showToast(`Đã cập nhật trạng thái phiếu thành ${formatTicketStatusLabel(newStatus)}.`, 'info')
+      showToast(
+        `Đã cập nhật trạng thái phiếu thành ${formatTicketStatusLabel(newStatus)}.`,
+        'info'
+      )
     } catch (err) {
       showToast(err?.message || 'Không thể cập nhật trạng thái phiếu', 'error')
     } finally {
@@ -240,7 +257,10 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
       priority: newPriority,
       priorityLabel: formatTicketPriorityLabel(newPriority),
     }))
-    showToast(`Đã cập nhật mức độ ưu tiên hiển thị: ${formatTicketPriorityLabel(newPriority)}.`, 'info')
+    showToast(
+      `Đã cập nhật mức độ ưu tiên hiển thị: ${formatTicketPriorityLabel(newPriority)}.`,
+      'info'
+    )
   }
 
   const handleInspectEscrow = () => {
@@ -270,10 +290,17 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
   }
 
   return (
-    <div className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-sans antialiased">
+    <div
+      className="bg-[#FAF9F5] text-[#1b1c1a] min-h-screen flex flex-col font-nimbus admin-system-nimbus antialiased"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150 max-w-md">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 bg-[#1b1c1a] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-medium border border-gray-700 animate-in fade-in slide-in-from-bottom-2 duration-150 max-w-md"
+        >
           <span
             className={`material-symbols-outlined text-[20px] shrink-0 ${
               toastMessage.type === 'error'
@@ -298,56 +325,73 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
       )}
 
       {/* Reassign Specialist Modal */}
-      {isReassignOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmReassign}
-            className="bg-white rounded-2xl border border-[#E5E5E0] shadow-2xl w-full max-w-md p-6 space-y-4"
-          >
+      <Dialog open={isReassignOpen} onOpenChange={setIsReassignOpen}>
+        <DialogContent
+          hideCloseButton={true}
+          className="max-w-md p-6 bg-white rounded-2xl border border-[#E5E5E0] shadow-2xl"
+        >
+          <DialogTitle className="sr-only">
+            Phân công chuyên viên xử lý ({ticket.id})
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Nhập tên chuyên viên hoặc bộ phận phụ trách để điều phối phiếu hỗ trợ
+          </DialogDescription>
+          <form onSubmit={handleConfirmReassign} className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#222222]">
                 Phân công chuyên viên xử lý ({ticket.id})
               </h3>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => setIsReassignOpen(false)}
+                aria-label="Đóng hộp thoại phân công"
                 className="text-[#574239] hover:text-[#1b1c1a] cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
+              </Button>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#574239] mb-1">
+              <Label
+                htmlFor="reassign-specialist-input"
+                className="block text-xs font-medium text-[#574239] mb-1.5"
+              >
                 Tên chuyên viên / Bộ phận phụ trách
-              </label>
-              <input
+              </Label>
+              <Input
+                id="reassign-specialist-input"
                 type="text"
                 required
                 value={reassignName}
                 onChange={(e) => setReassignName(e.target.value)}
                 placeholder="VD: Nguyễn Minh Anh (Support Lead)"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-[#E5E5E0] focus:outline-none focus:border-[#E46E2E]"
+                className="w-full h-10 text-sm rounded-lg border-[#E5E5E0]"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setIsReassignOpen(false)}
-                className="px-4 py-2 rounded-lg border border-[#E5E5E0] text-xs font-semibold text-[#574239] hover:bg-[#f4f4f0] cursor-pointer"
+                className="px-4 h-9 rounded-lg border-[#E5E5E0] text-xs font-semibold text-[#574239] hover:bg-[#f4f4f0] cursor-pointer"
               >
                 Hủy
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="brand"
+                size="sm"
                 disabled={isMutating || !reassignName.trim()}
-                className="px-4 py-2 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                className="px-4 h-9 rounded-lg bg-[#E46E2E] hover:bg-[#D25E1F] text-white text-xs font-semibold cursor-pointer"
               >
                 {isMutating ? 'Đang lưu...' : 'Xác nhận phân công'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* Admin Top Header */}
       <AdminHeader activeNav="tickets" />
@@ -368,13 +412,15 @@ export default function AdminTicketDetailPage({ ticketId = '', initialTicket = n
             <div className="bg-white rounded-xl p-10 text-center border border-rose-200 shadow-xs space-y-3">
               <span className="material-symbols-outlined text-3xl text-rose-500">error</span>
               <p className="text-sm font-semibold text-rose-700">{loadError}</p>
-              <button
+              <Button
                 type="button"
+                variant="brand"
+                size="sm"
                 onClick={loadTicket}
-                className="px-4 py-2 rounded-lg bg-[#E46E2E] text-white text-xs font-semibold cursor-pointer"
+                className="px-4 h-9 rounded-lg bg-[#E46E2E] text-white text-xs font-semibold cursor-pointer"
               >
                 Thử tải lại
-              </button>
+              </Button>
             </div>
           ) : (
             <>

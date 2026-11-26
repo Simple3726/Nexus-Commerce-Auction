@@ -95,9 +95,9 @@ textarea,
 .seller-orders-nimbus *::before,
 .seller-orders-nimbus *::after,
 .font-nimbus,
-.font-nimbus *,
-.font-nimbus *::before,
-.font-nimbus *::after {
+.font-nimbus *:not(.material-symbols-outlined):not(code):not(kbd):not(samp):not(pre):not(.font-mono),
+.admin-system-nimbus,
+.admin-system-nimbus *:not(.material-symbols-outlined):not(code):not(kbd):not(samp):not(pre):not(.font-mono) {
   font-family: 'Nimbus Sans', 'NimbusSans', 'Nimbus Sans L', sans-serif;
 }
 
