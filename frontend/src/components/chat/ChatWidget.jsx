@@ -412,9 +412,12 @@ export function ChatWidget() {
 
   if (!isAuthenticated) return null;
 
-  const isAdminRoute =
-    pathname.startsWith('/admin') ||
-    (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'));
+  const activePathname =
+    typeof window !== 'undefined' && window.location.pathname
+      ? window.location.pathname
+      : pathname;
+  const isPortalRoute =
+    activePathname.startsWith('/admin') || activePathname.startsWith('/seller');
 
   const activeChannelMeta =
     CHANNEL_META[activeConversation?.channelType] || CHANNEL_META[CHAT_CHANNEL_TYPES.COMMERCE];
@@ -453,7 +456,7 @@ export function ChatWidget() {
   };
 
   if (!isOpen || isMinimized) {
-    if (isAdminRoute) {
+    if (isPortalRoute) {
       return null;
     }
     const conversationsUnreadSum = conversations.reduce(

@@ -125,7 +125,6 @@ function normalizeAdminUserDetail(u) {
 
 export default function AdminUserDetailPage({ userId = '' }) {
   const [toast, setToast] = useState(null)
-  const [isRefreshingTrail, setIsRefreshingTrail] = useState(false)
   const [isSubmittingStatus, setIsSubmittingStatus] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
   const [isFilterActive, setIsFilterActive] = useState(false)
@@ -256,20 +255,6 @@ export default function AdminUserDetailPage({ userId = '' }) {
       showToast(`Lỗi: ${errMsg}`, 'error')
     } finally {
       setIsSubmittingStatus(false)
-    }
-  }
-
-  const handleRefreshAudit = async () => {
-    if (!userId) return
-    setIsRefreshingTrail(true)
-    try {
-      const freshTrail = await getAdminUserActivityTrail(userId)
-      setActivityTrail(freshTrail)
-      showToast('Đã làm mới dữ liệu dấu vết kiểm toán', 'sync')
-    } catch {
-      showToast('Không thể làm mới dữ liệu dấu vết kiểm toán', 'error')
-    } finally {
-      setIsRefreshingTrail(false)
     }
   }
 
@@ -1110,23 +1095,6 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     >
                       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         filter_list
-                      </span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={handleRefreshAudit}
-                      aria-label="Làm mới danh sách sự kiện"
-                      title="Làm mới danh sách"
-                      className="w-8 h-8 rounded-lg"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`material-symbols-outlined text-[18px] ${
-                          isRefreshingTrail ? 'animate-spin' : ''
-                        }`}
-                      >
-                        sync
                       </span>
                     </Button>
                   </div>

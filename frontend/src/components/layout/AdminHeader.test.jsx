@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import AdminHeader from './AdminHeader'
+import AdminPortalShell from './AdminPortalShell'
 
 vi.mock('../notifications/NotificationBell', () => ({
   NotificationBell: () => <div data-testid="notification-bell">Bell</div>,
@@ -14,68 +15,69 @@ vi.mock('../../utils/auth', async (importOriginal) => {
   }
 })
 
-describe('AdminHeader mega-menu navigation', () => {
+describe('AdminHeader left sidebar navigation', () => {
   beforeEach(() => {
     window.localStorage.clear()
     window.sessionStorage.clear()
     window.history.replaceState({}, '', '/admin/orders?status=shipping')
   })
 
-  it('renders mega-menu header with Nimbus Sans font, active link aria-current, and dropdown toggle', () => {
+  it('renders left sidebar with Nimbus Sans font, active link aria-current, and collapse toggle', () => {
     render(<AdminHeader activeNav="orders_shipping" />)
 
-    const header = screen.getByRole('banner')
-    expect(header).toHaveClass('font-nimbus', 'admin-system-nimbus')
+    const sidebar = screen.getByRole('complementary', { name: 'Thanh điều hướng quản trị' })
+    expect(sidebar).toHaveAttribute('data-admin-sidebar', 'true')
+    expect(sidebar).toHaveClass('font-nimbus')
 
-    const commerceBtn = screen.getByRole('button', { name: 'Mở menu Thương Mại' })
-    expect(commerceBtn).toHaveAttribute('aria-expanded', 'false')
-
-    fireEvent.click(commerceBtn)
-    expect(commerceBtn).toHaveAttribute('aria-expanded', 'true')
-
-    const activeLink = screen.getByRole('menuitem', { name: 'Đơn Đang Giao Vận' })
+    const activeLink = screen.getByRole('link', { name: 'Đơn Đang Giao Vận' })
     expect(activeLink).toHaveAttribute('aria-current', 'page')
 
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(commerceBtn).toHaveAttribute('aria-expanded', 'false')
+    const collapseBtn = screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' })
+    fireEvent.click(collapseBtn)
+    expect(document.documentElement.style.getPropertyValue('--admin-sidebar-width')).toBe('76px')
+
+    const expandBtn = screen.getByRole('button', { name: 'Mở rộng thanh điều hướng' })
+    fireEvent.click(expandBtn)
+    expect(document.documentElement.style.getPropertyValue('--admin-sidebar-width')).toBe('272px')
   })
 
-  it('opens mobile navigation menu and closes on Escape', () => {
+  it('opens mobile left navigation drawer and closes on Escape', () => {
     render(<AdminHeader activeNav="dashboard" />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mở hoặc đóng menu điều hướng quản trị' }))
-    const mobileNav = screen.getByRole('navigation', { name: 'Menu điều hướng di động Quản trị viên' })
-    expect(mobileNav).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mở menu điều hướng quản trị' }))
+    const dialog = screen.getByRole('dialog', { name: 'Menu điều hướng quản trị' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
 
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('navigation', { name: 'Menu điều hướng di động Quản trị viên' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Menu điều hướng quản trị' })).not.toBeInTheDocument()
   })
 
-  it('renders 3 streamlined columns in Hệ Thống & Kiểm Toán mega-menu and closes menu when clicking column headers', () => {
-    const navigateMock = vi.fn()
-    window.nexusNavigate = navigateMock
+  it('keeps sidebar mounted without duplication across route changes inside AdminPortalShell', () => {
+    const { rerender } = render(
+      <AdminPortalShell activeNav="dashboard" currentUrl="/admin">
+        <div>
+          <AdminHeader activeNav="dashboard" />
+          <main>Dashboard Content</main>
+        </div>
+      </AdminPortalShell>
+    )
 
-    render(<AdminHeader activeNav="tickets" />)
+    const initialSidebars = screen.getAllByRole('complementary', { name: 'Thanh điều hướng quản trị' })
+    expect(initialSidebars).toHaveLength(1)
+    const sidebarInstance = initialSidebars[0]
 
-    const systemBtn = screen.getByRole('button', { name: 'Mở menu Hệ Thống & Kiểm Toán' })
-    fireEvent.click(systemBtn)
-    expect(systemBtn).toHaveAttribute('aria-expanded', 'true')
+    rerender(
+      <AdminPortalShell activeNav="users" currentUrl="/admin/users">
+        <div>
+          <AdminHeader activeNav="users" />
+          <main>Users Content</main>
+        </div>
+      </AdminPortalShell>
+    )
 
-    const submenu = screen.getByRole('menu', { name: 'Menu phân hệ Hệ Thống & Kiểm Toán' })
-    expect(submenu.querySelector('.md\\:grid-cols-3')).not.toBeNull()
-    expect(screen.queryByText('Vận Hành & Hạ Tầng')).not.toBeInTheDocument()
-
-    const ticketsColHeader = screen.getByRole('menuitem', { name: /Dịch Vụ CSKH & Hỗ Trợ/i })
-    const eventLogsColHeader = screen.getByRole('menuitem', { name: /Nhật Ký Sự Kiện Realtime/i })
-    const auditLogsColHeader = screen.getByRole('menuitem', { name: /Kiểm Toán & Giám Sát/i })
-    expect(ticketsColHeader).toHaveAttribute('href', '/admin/tickets')
-    expect(eventLogsColHeader).toHaveAttribute('href', '/admin/event-logs')
-    expect(auditLogsColHeader).toHaveAttribute('href', '/admin/audit-logs')
-
-    fireEvent.click(eventLogsColHeader)
-    expect(navigateMock).toHaveBeenCalledWith('/admin/event-logs')
-    expect(systemBtn).toHaveAttribute('aria-expanded', 'false')
-
-    delete window.nexusNavigate
+    const nextSidebars = screen.getAllByRole('complementary', { name: 'Thanh điều hướng quản trị' })
+    expect(nextSidebars).toHaveLength(1)
+    expect(nextSidebars[0]).toBe(sidebarInstance)
+    expect(screen.getByText('Users Content')).toBeInTheDocument()
   })
 })

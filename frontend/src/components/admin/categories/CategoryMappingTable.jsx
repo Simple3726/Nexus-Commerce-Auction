@@ -122,22 +122,6 @@ export default function CategoryMappingTable({
               className="h-8 pl-9 pr-3 text-xs rounded-xl border-[#D5D2CA] bg-white text-[#222222]"
             />
           </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={onRefresh}
-            aria-label="Làm mới danh sách yêu cầu ánh xạ"
-            title="Làm mới danh sách yêu cầu"
-            className="h-8 w-8 text-[#434343] hover:text-[#222222] bg-white border-[#E5E2DA] rounded-xl shrink-0"
-          >
-            <Icon
-              name="refresh"
-              className={`size-4 ${isLoading ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-          </Button>
         </div>
       </div>
 
@@ -285,35 +269,39 @@ export default function CategoryMappingTable({
                       </td>
 
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {isPending && onApproveQuick && (
-                            <Button
-                              type="button"
-                              variant="success"
-                              size="xs"
-                              onClick={() => onApproveQuick(item)}
-                              aria-label={`Duyệt nhanh danh mục ${item.name || item.storeCategoryName}`}
-                              title="Duyệt nhanh"
-                              className="h-7 px-2.5 text-xs font-semibold"
-                            >
-                              <Icon name="check" className="size-3.5 text-emerald-700" aria-hidden="true" />
-                              <span>Duyệt</span>
-                            </Button>
-                          )}
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {isPending && (onApproveQuick || onRejectQuick) && (
+                            <div className="flex flex-col gap-1.5 min-w-[88px]">
+                              {onApproveQuick && (
+                                <Button
+                                  type="button"
+                                  variant="success"
+                                  size="xs"
+                                  onClick={() => onApproveQuick(item)}
+                                  aria-label={`Duyệt nhanh danh mục ${item.name || item.storeCategoryName}`}
+                                  title="Duyệt nhanh"
+                                  className="w-full justify-center h-7 px-2.5 text-xs font-semibold"
+                                >
+                                  <Icon name="check" className="size-3.5 text-emerald-700" aria-hidden="true" />
+                                  <span>Duyệt</span>
+                                </Button>
+                              )}
 
-                          {isPending && onRejectQuick && (
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="xs"
-                              onClick={() => setRejectModalItem(item)}
-                              aria-label={`Từ chối nhanh danh mục ${item.name || item.storeCategoryName}`}
-                              title="Từ chối nhanh"
-                              className="h-7 px-2.5 text-xs font-semibold"
-                            >
-                              <Icon name="close" className="size-3.5 text-rose-700" aria-hidden="true" />
-                              <span>Từ chối</span>
-                            </Button>
+                              {onRejectQuick && (
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="xs"
+                                  onClick={() => setRejectModalItem(item)}
+                                  aria-label={`Từ chối nhanh danh mục ${item.name || item.storeCategoryName}`}
+                                  title="Từ chối nhanh"
+                                  className="w-full justify-center h-7 px-2.5 text-xs font-semibold"
+                                >
+                                  <Icon name="close" className="size-3.5 text-rose-700" aria-hidden="true" />
+                                  <span>Từ chối</span>
+                                </Button>
+                              )}
+                            </div>
                           )}
 
                           {/* F34: Review / View Details */}
@@ -324,7 +312,7 @@ export default function CategoryMappingTable({
                             onClick={() => setSelectedMapping(item)}
                             aria-label={`Xem chi tiết ánh xạ ${item.name || item.storeCategoryName}`}
                             title="Xem chi tiết ánh xạ"
-                            className="h-7 px-2.5 text-xs font-semibold min-w-[76px]"
+                            className="h-7 px-2.5 text-xs font-semibold min-w-[76px] shrink-0"
                           >
                             <Icon name="visibility" className="size-3.5 text-[#525252]" aria-hidden="true" />
                             <span>Chi tiết</span>

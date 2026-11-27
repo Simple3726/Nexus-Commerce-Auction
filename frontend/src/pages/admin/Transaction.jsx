@@ -366,17 +366,6 @@ export default function Transaction() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={loadTransactions}
-              disabled={isLoading}
-              className="gap-1.5 text-xs font-bold text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] rounded-xl shadow-2xs hover:bg-[#F4F1EA]"
-            >
-              <Icon name="sync" className={`size-4 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              <span>Làm Mới</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
               onClick={handleExportCsv}
               className="gap-1.5 text-xs font-bold text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] rounded-xl shadow-2xs hover:bg-[#F4F1EA]"
             >

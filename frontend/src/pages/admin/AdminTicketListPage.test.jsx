@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import AdminTicketListPage from './AdminTicketListPage'
@@ -321,35 +321,39 @@ describe('AdminTicketListPage', () => {
     })
   })
 
-  it('closes AdminHeader mega-menu dropdown immediately when clicking a menu item or pressing Escape and does not render Xem tất cả link', async () => {
+  it('renders AdminHeader left sidebar with active System group expanded, navigates on link click, toggles accordion, and does not render Xem tất cả link', async () => {
     const user = userEvent.setup()
     const navigateMock = vi.fn()
     window.nexusNavigate = navigateMock
 
     render(<AdminTicketListPage initialTickets={MOCK_SUPPORT_TICKETS} />)
 
-    const systemMenuBtn = screen.getByRole('button', {
+    const sidebarNav = screen.getByRole('navigation', { name: 'Menu quản trị' })
+    const systemMenuBtn = within(sidebarNav).getByRole('button', {
       name: /Hệ Thống & Kiểm Toán/i,
     })
-    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
-
-    await user.click(systemMenuBtn)
+    // Active group ("tickets" belongs to "system") starts expanded in the left sidebar
     expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'true')
     expect(screen.queryByText(/Xem tất cả/i)).not.toBeInTheDocument()
 
-    const menuItem = screen.getByRole('menuitem', {
+    const auditLink = within(sidebarNav).getByRole('link', {
       name: /Nhật Ký Kiểm Toán Toàn Diện/i,
     })
-    await user.click(menuItem)
-
-    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
+    await user.click(auditLink)
     expect(navigateMock).toHaveBeenCalledWith('/admin/audit-logs')
 
-    // Reopen and close via Escape key
+    // Toggling the group collapses and re-expands its sidebar links
+    await user.click(systemMenuBtn)
+    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(sidebarNav).queryByRole('link', { name: /Nhật Ký Kiểm Toán Toàn Diện/i })
+    ).not.toBeInTheDocument()
+
     await user.click(systemMenuBtn)
     expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'true')
-    await user.keyboard('{Escape}')
-    expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(sidebarNav).getByRole('link', { name: /Nhật Ký Kiểm Toán Toàn Diện/i })
+    ).toBeInTheDocument()
 
     delete window.nexusNavigate
   })

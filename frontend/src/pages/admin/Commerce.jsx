@@ -18,17 +18,13 @@ export default function Commerce() {
   const [timeRange, setTimeRange] = useState('30d')
   const [toastMessage, setToastMessage] = useState(null)
   const [analytics, setAnalytics] = useState(null)
-  const [isRefreshing, setIsRefreshing] = useState(false)
 
   const loadAnalytics = useCallback(async () => {
-    setIsRefreshing(true)
     try {
       const res = await fetchAdminOrderAnalytics()
       setAnalytics(res)
     } catch (err) {
       console.warn('Failed to load admin order analytics:', err)
-    } finally {
-      setIsRefreshing(false)
     }
   }, [])
 
@@ -151,21 +147,6 @@ export default function Commerce() {
                 triggerClassName="h-9 bg-white border-[#E5E2DA] rounded-xl text-xs font-semibold text-[#222222] shadow-2xs"
               />
             </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={loadAnalytics}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 h-9 text-xs font-semibold text-[#3F3F46] bg-white border-[#E5E2DA] rounded-xl hover:bg-[#FAF9F5] cursor-pointer shadow-2xs"
-            >
-              <Icon
-                name="sync"
-                className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`}
-              />
-              <span>Làm Mới</span>
-            </Button>
 
             <Button
               type="button"
