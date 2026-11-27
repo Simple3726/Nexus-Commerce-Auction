@@ -828,7 +828,7 @@ function App() {
         </ErrorBoundary>
       ) : null}
       {!routePath.startsWith('/admin') && !routePath.startsWith('/seller') ? (
-        <ErrorBoundary variant="widget" resetKey={`ai-assistant:${routePath}`}>
+        <ErrorBoundary variant="widget" resetKey="ai-assistant-widget">
           <Suspense fallback={null}>
             <AiShoppingAssistantWidget />
           </Suspense>

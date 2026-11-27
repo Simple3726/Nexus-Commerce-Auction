@@ -13,7 +13,11 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
 import { PaginationBar, ProductCardSkeleton, EmptyState } from '../../components/ui';
 import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/filterConstants';
-import { saveRecentSearch } from '../../utils/recentSearchHistory';
+import {
+  saveRecentSearch,
+  getUserInterestProfile,
+  rankProductsByUserInterest,
+} from '../../utils/recentSearchHistory';
 import { formatPriceInput, parseVNDAmount } from '../../utils/currency';
 import { resolveCategoryFilter, toCategorySlug, toSlug, isUuid } from '../../utils/productSlug';
 import {
@@ -188,9 +192,15 @@ export const ProductListPage = () => {
           min: urlMinPrice ? parseVNDAmount(urlMinPrice) : null,
           max: urlMaxPrice ? parseVNDAmount(urlMaxPrice) : null,
         });
+      } else {
+        setMinPrice('');
+        setMaxPrice('');
+        setAppliedPriceRange({ min: null, max: null });
       }
       if (urlCondition && ['NEW', 'LIKE_NEW', 'USED'].includes(urlCondition.toUpperCase())) {
         setConditionFilter(urlCondition.toUpperCase());
+      } else {
+        setConditionFilter('all');
       }
       setAiFocusProductId(urlAiProductId || null);
 
@@ -328,10 +338,38 @@ export const ProductListPage = () => {
         setError(null);
         const res = await searchProducts(searchParams);
         if (!isCancelled && res?.success && res.data) {
-          const newItems = res.data.items || [];
+          let newItems = res.data.items || [];
           const nextPagination = res.data.pagination || null;
           if (submittedSearch?.trim()) {
             saveRecentSearch(submittedSearch.trim(), newItems.length > 0);
+          } else if (selectedCategory === 'all' && page === 1) {
+            // When user is browsing /products without an active query, boost products matching their interest profile (e.g. Laptop) to the top!
+            const interestProfile = getUserInterestProfile();
+            if (interestProfile?.topQueryKeyword) {
+              try {
+                const prefRes = await searchProducts({
+                  q: interestProfile.topQueryKeyword,
+                  sort: 'relevance',
+                  page: 1,
+                  limit: 6,
+                });
+                const prefItems = prefRes?.data?.items || [];
+                if (!isCancelled && prefItems.length > 0) {
+                  const seenIds = new Set();
+                  const combined = [];
+                  for (const item of [...prefItems, ...newItems]) {
+                    if (item?.id && !seenIds.has(String(item.id))) {
+                      seenIds.add(String(item.id));
+                      combined.push(item);
+                    }
+                  }
+                  newItems = combined.slice(0, pageSize);
+                }
+              } catch {
+                // ignore personalization prefetch errors
+              }
+            }
+            newItems = rankProductsByUserInterest(newItems, interestProfile);
           }
           setProducts(newItems);
           setPagination(nextPagination);
@@ -461,6 +499,13 @@ export const ProductListPage = () => {
     setSearchTerm(q);
     setSubmittedSearch(q);
     setPage(1);
+    // Unlock any previous AI-applied or category-locked filters when the user types a new search query manually
+    setSelectedCategory('all');
+    setMinPrice('');
+    setMaxPrice('');
+    setAppliedPriceRange({ min: null, max: null });
+    setConditionFilter('all');
+    setAiFocusProductId(null);
 
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -469,6 +514,14 @@ export const ProductListPage = () => {
       } else {
         url.searchParams.delete('q');
       }
+      url.searchParams.delete('page');
+      url.searchParams.delete('category');
+      url.searchParams.delete('categoryId');
+      url.searchParams.delete('categoryName');
+      url.searchParams.delete('minPrice');
+      url.searchParams.delete('maxPrice');
+      url.searchParams.delete('condition');
+      url.searchParams.delete('aiProductId');
       window.history.replaceState({}, '', url.toString());
     }
   };

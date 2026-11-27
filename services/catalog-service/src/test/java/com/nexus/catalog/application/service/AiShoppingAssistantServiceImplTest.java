@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.catalog.application.dto.ai.AiShoppingAssistantRequest;
 import com.nexus.catalog.application.dto.ai.AiShoppingAssistantRequest.RequirementStateDto;
 import com.nexus.catalog.application.dto.ai.AiShoppingAssistantResponse;
+import com.nexus.catalog.application.dto.ai.AiUserStateDto;
 import com.nexus.catalog.application.dto.request.SearchProductQuery;
 import com.nexus.catalog.application.dto.response.CategoryBriefResponse;
 import com.nexus.catalog.application.dto.response.PaginationResponse;
@@ -27,11 +28,16 @@ import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductStatus;
+import com.nexus.catalog.infrastructure.persistence.AiAssistantSessionJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.AiAssistantSessionJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.UserInterestProfileJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.UserInterestProfileJpaRepository;
 import com.nexus.common.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +45,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class AiShoppingAssistantServiceImplTest {
@@ -49,6 +56,12 @@ class AiShoppingAssistantServiceImplTest {
     @Mock
     private CategoryJpaRepository categoryRepository;
 
+    @Mock
+    private AiAssistantSessionJpaRepository sessionRepository;
+
+    @Mock
+    private UserInterestProfileJpaRepository interestProfileRepository;
+
     private AiShoppingAssistantServiceImpl assistantService;
 
     @BeforeEach
@@ -58,10 +71,12 @@ class AiShoppingAssistantServiceImplTest {
                 categoryRepository,
                 new ObjectMapper(),
                 "",
-                "gemini-2.0-flash",
+                "gemini-2.5-flash",
                 "https://generativelanguage.googleapis.com/v1beta",
                 3500
         );
+        ReflectionTestUtils.setField(assistantService, "sessionRepository", sessionRepository);
+        ReflectionTestUtils.setField(assistantService, "interestProfileRepository", interestProfileRepository);
 
         CategoryJpaEntity laptopCategory = new CategoryJpaEntity();
         laptopCategory.setId(UUID.fromString("11111111-1111-1111-1111-111111111111"));
@@ -342,9 +357,114 @@ class AiShoppingAssistantServiceImplTest {
         assertNotNull(res);
         assertEquals(AiShoppingAssistantServiceImpl.ACTION_SEARCH_WITH_RANKING, res.action());
         assertTrue(res.products().isEmpty());
-        // Even when DB search fails, assistant still generates clickable suggested search queries for the user
+        // Even when DB search fails, assistant still generates clickable detailed recommendations & suggested search queries for the user
+        assertFalse(res.detailedRecommendations().isEmpty());
         assertFalse(res.suggestedQueries().isEmpty());
         assertNotNull(res.reply());
+    }
+
+    @Test
+    void consultativeMultiStep_whenUserOnlyGivesBudgetWithoutUseCase_asksFollowUpForUseCaseAndThenRecommendsSpecificDetailedModels() {
+        // Step 1: User only gives budget ("Tôi muốn mua laptop dưới 15 triệu") without stating use-case
+        AiShoppingAssistantRequest budgetOnlyReq = new AiShoppingAssistantRequest(
+                "Tôi muốn mua laptop dưới 15 triệu",
+                List.of(),
+                null,
+                true
+        );
+
+        AiShoppingAssistantResponse step1Res = assistantService.chat(budgetOnlyReq, "client-consult-1");
+        assertEquals(AiShoppingAssistantServiceImpl.ACTION_ASK_CLARIFICATION, step1Res.action());
+        assertTrue(step1Res.reply().contains("mục đích chính"));
+        assertFalse(step1Res.clarificationOptions().isEmpty());
+
+        // Step 2: User answers the use-case ("Văn phòng / Học tập mỏng nhẹ, pin lâu")
+        // Also simulate DB returning an unrelated clothing item ("Áo Phông Ba Lỗ Nam") to verify strict domain filtering!
+        ProductCardResponse unrelatedShirt = createSampleProduct(
+                UUID.randomUUID(),
+                "Áo Phông Ba Lỗ Nam",
+                new BigDecimal("250000")
+        );
+        ProductCardResponse unrelatedPants = createSampleProduct(
+                UUID.randomUUID(),
+                "Quần Nam Ống Suông",
+                new BigDecimal("350000")
+        );
+        when(searchService.searchProducts(any(SearchProductQuery.class)))
+                .thenReturn(ProductListEnvelope.of(
+                        new ProductListData(List.of(unrelatedShirt, unrelatedPants), new PaginationResponse(1, 8, 2L, 1))
+                ));
+
+        AiShoppingAssistantRequest step2Req = new AiShoppingAssistantRequest(
+                "Văn phòng / Học tập mỏng nhẹ, pin lâu",
+                List.of(
+                        new AiShoppingAssistantRequest.ConversationTurnDto("user", "Tôi muốn mua laptop dưới 15 triệu"),
+                        new AiShoppingAssistantRequest.ConversationTurnDto("assistant", step1Res.reply())
+                ),
+                step1Res.requirementState(),
+                true
+        );
+
+        AiShoppingAssistantResponse step2Res = assistantService.chat(step2Req, "client-consult-1");
+        assertEquals(AiShoppingAssistantServiceImpl.ACTION_SEARCH_WITH_RANKING, step2Res.action());
+
+        // Unrelated clothes MUST be strictly filtered out!
+        assertTrue(step2Res.products().isEmpty());
+        assertFalse(step2Res.suggestedQueries().stream().anyMatch(s -> s.label().contains("Áo Phông")));
+        assertFalse(step2Res.suggestedQueries().stream().anyMatch(s -> s.label().contains("Quần Nam")));
+
+        // Specific detailed laptop models (with specs, price, and reason) MUST be returned!
+        assertFalse(step2Res.detailedRecommendations().isEmpty());
+        assertTrue(step2Res.detailedRecommendations().stream()
+                .anyMatch(r -> r.modelName().contains("ASUS Vivobook 15") && r.keySpecs().contains("RAM 16GB")));
+    }
+
+    @Test
+    void databasePersistence_syncUserStateAndGetUserState_persistsChatSessionsAndInterestProfileToPostgreSqlRepositories() {
+        UUID userId = UUID.fromString("99999999-9999-9999-9999-999999999999");
+        when(interestProfileRepository.findById(userId)).thenReturn(Optional.empty());
+        when(sessionRepository.findByIdAndUserId(any(UUID.class), eq(userId))).thenReturn(Optional.empty());
+
+        AiUserStateDto.SavedAiSessionDto sessionToSave = new AiUserStateDto.SavedAiSessionDto(
+                "session-1700001",
+                "Laptop Văn phòng (≤ 15tr)",
+                "Tôi muốn mua laptop dưới 15 triệu",
+                java.time.Instant.now(),
+                List.of(java.util.Map.of("role", "user", "content", "Tôi muốn mua laptop dưới 15 triệu")),
+                null
+        );
+
+        AiUserStateDto.SyncAiUserStateRequest syncReq = new AiUserStateDto.SyncAiUserStateRequest(
+                true,
+                "v1.0",
+                "Laptop ASUS Vivobook 15",
+                "LAPTOP",
+                "ASUS",
+                new BigDecimal("15000000"),
+                4,
+                sessionToSave
+        );
+
+        assistantService.syncUserState(userId, syncReq);
+
+        ArgumentCaptor<UserInterestProfileJpaEntity> profileCaptor =
+                ArgumentCaptor.forClass(UserInterestProfileJpaEntity.class);
+        verify(interestProfileRepository).save(profileCaptor.capture());
+        UserInterestProfileJpaEntity savedProfile = profileCaptor.getValue();
+        assertEquals(userId, savedProfile.getUserId());
+        assertTrue(savedProfile.isPolicyAccepted());
+        assertEquals("LAPTOP", savedProfile.getTopDomain());
+        assertEquals("Laptop", savedProfile.getTopQueryKeyword());
+        assertTrue(savedProfile.getDomainScoresJson().contains("LAPTOP"));
+        assertTrue(savedProfile.getPreferredBrandsJson().contains("ASUS"));
+
+        ArgumentCaptor<AiAssistantSessionJpaEntity> sessionCaptor =
+                ArgumentCaptor.forClass(AiAssistantSessionJpaEntity.class);
+        verify(sessionRepository).save(sessionCaptor.capture());
+        AiAssistantSessionJpaEntity savedSession = sessionCaptor.getValue();
+        assertEquals(userId, savedSession.getUserId());
+        assertEquals("Laptop Văn phòng (≤ 15tr)", savedSession.getTitle());
+        assertTrue(savedSession.getMessagesJson().contains("Tôi muốn mua laptop dưới 15 triệu"));
     }
 
     private static ProductCardResponse createSampleProduct(UUID id, String name, BigDecimal price) {
@@ -358,7 +478,7 @@ class AiShoppingAssistantServiceImplTest {
                 ProductStatus.ACTIVE,
                 false,
                 "https://cdn.nexus.test/sample.jpg",
-                new CategoryBriefResponse(UUID.fromString("11111111-1111-1111-1111-111111111111"), "Laptop & Máy tính xách tay"),
+                new CategoryBriefResponse(UUID.fromString("11111111-1111-1111-1111-111111111111"), "Thời trang"),
                 UUID.randomUUID(),
                 1,
                 UUID.randomUUID(),

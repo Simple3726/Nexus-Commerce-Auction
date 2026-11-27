@@ -2561,6 +2561,156 @@ export const getProductSellerInfo = async (productId) => {
   }
 };
 
+const DOMAIN_KEYWORDS_MAP = {
+  LAPTOP: /(laptop|máy tính xách tay|macbook|thinkpad|vivobook|zenbook|ideapad|legion|loq|rog|tuf|inspiron|xps|nitro|ultrabook|notebook)/i,
+  PHONE: /(điện thoại|smartphone|iphone|ip13|ip14|ip15|ip16|samsung|galaxy|xiaomi|redmi|oppo|vivo|pixel)/i,
+  AUDIO: /(tai nghe|headphone|earbud|airpods|planar|loa|speaker|amp|dac|audio|audeze|sennheiser|wh-1000xm)/i,
+  WATCH: /(đồng hồ|watch|chrono|seiko|rolex|omega|tissot|casio|horology|timepiece|orient|valjoux)/i,
+  KEYBOARD: /(bàn phím|keyboard|ergosplit|keycap|switch|keychron|nuphy|akko|leopold)/i,
+  CAMERA: /(máy ảnh|camera|lens|ống kính|leica|fujifilm|canon|nikon|mirrorless)/i,
+};
+
+const filterProductsStrictlyByDomain = (items = [], productType = null, keywords = '') => {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const regex = productType ? DOMAIN_KEYWORDS_MAP[productType] : null;
+  const kwLower = String(keywords || '').trim().toLowerCase();
+
+  return items.filter((item) => {
+    if (!item) return false;
+    const text = `${item.name || ''} ${item.description || ''} ${item.category?.name || ''}`.toLowerCase();
+    if (regex) {
+      return regex.test(text);
+    }
+    if (kwLower) {
+      const tokens = kwLower.split(/\s+/).filter((t) => t.length >= 2);
+      return tokens.some((tok) => text.includes(tok));
+    }
+    return true;
+  });
+};
+
+const buildCuratedDetailedModelsFront = ({ productType, useCases = [], minPrice = null, maxPrice = null, categoryId = null }) => {
+  const budgetM = maxPrice ? Math.round(Number(maxPrice) / 1_000_000) : 20;
+  const uSet = new Set(Array.isArray(useCases) ? useCases : []);
+
+  if (productType === 'LAPTOP') {
+    if (uSet.has('GAMING') || uSet.has('DESIGN')) {
+      if (budgetM <= 18) {
+        return [
+          {
+            modelName: 'ASUS TUF Gaming F15 FX506HF (Core i5-11400H / RTX 2050 4GB / RAM 16GB / 512GB SSD / 144Hz)',
+            searchKeyword: 'ASUS TUF Gaming F15',
+            keySpecs: 'Intel Core i5-11400H • GPU RTX 2050 4GB • RAM 16GB • Màn 15.6" FHD 144Hz • Tản nhiệt kép',
+            matchReason: 'Mẫu Laptop Gaming có card rời RTX đáng mua nhất tầm ~15 triệu, chiến mượt Valorant, LOL, CS2, FIFA và chỉnh sửa ảnh/video.',
+            estimatedPrice: '~15.490.000 ₫',
+            badge: 'Top 1 Gaming tầm 15tr',
+            categoryId,
+            minPrice,
+            maxPrice,
+          },
+          {
+            modelName: 'Acer Nitro 5 Tiger AN515 (Core i5-12450H / RTX 3050 4GB / RAM 16GB / 512GB SSD / 144Hz)',
+            searchKeyword: 'Acer Nitro 5',
+            keySpecs: 'Intel Core i5-12450H (8 nhân) • GPU RTX 3050 • RAM 16GB • Màn 15.6" 144Hz',
+            matchReason: 'Hiệu năng CPU Gen 12 kết hợp RTX 3050 cực khỏe cho cả chơi game lẫn dựng video Premiere, đồ họa.',
+            estimatedPrice: '~16.990.000 ₫',
+            badge: 'Cấu hình/Giá tốt nhất',
+            categoryId,
+            minPrice,
+            maxPrice,
+          },
+        ];
+      }
+      return [
+        {
+          modelName: 'Lenovo LOQ 15IRX9 (Core i5-13450HX / RTX 4050 6GB / RAM 16GB DDR5 / 512GB SSD / 100% sRGB)',
+          searchKeyword: 'Lenovo LOQ 15',
+          keySpecs: 'Core i5-13450HX (10 nhân) • RTX 4050 6GB (105W) • RAM 16GB DDR5 • Màn 15.6" 144Hz 100% sRGB',
+          matchReason: 'Vua phân khúc 20–25 triệu: màn 100% sRGB chuẩn màu đồ họa, RTX 4050 hỗ trợ DLSS 3 chiến mượt mọi game AAA.',
+          estimatedPrice: '~22.990.000 ₫',
+          badge: 'Đáng mua nhất 20-25tr',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+        {
+          modelName: 'ASUS ROG Strix G16 G614JU (Core i5-13450HX / RTX 4050 6GB / RAM 16GB / 512GB SSD / 16" 165Hz)',
+          searchKeyword: 'ASUS ROG Strix G16',
+          keySpecs: 'Core i5-13450HX • RTX 4050 6GB • Tản nhiệt 3 quạt Tri-Fan • Màn 16" FHD+ 165Hz 100% sRGB',
+          matchReason: 'Dòng ROG cao cấp với hệ thống tản nhiệt 3 quạt cực mát khi chiến game nặng hoặc render 3D liên tục.',
+          estimatedPrice: '~24.990.000 ₫',
+          badge: 'Tản nhiệt 3 quạt cao cấp',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+      ];
+    }
+    if (uSet.has('CODING')) {
+      return [
+        {
+          modelName: 'Lenovo ThinkPad T14 Gen 4 (Core i5-1340P / RAM 16GB / SSD 512GB / Màn 14" WUXGA IPS)',
+          searchKeyword: 'Laptop ThinkPad T14',
+          keySpecs: 'Intel Core i5-1340P (12 nhân) • RAM 16GB • SSD 512GB • Bàn phím ThinkPad huyền thoại • 1.36kg',
+          matchReason: 'Dòng máy chuẩn mực nhất cho Lập trình viên: bàn phím gõ code cả ngày không mỏi, chạy Docker/IDE mượt.',
+          estimatedPrice: budgetM <= 16 ? '~14.990.000 ₫ (Like New)' : '~21.500.000 ₫',
+          badge: 'Top 1 cho Lập trình viên',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+        {
+          modelName: 'MacBook Air M2 13.6" (Chip Apple M2 / RAM 16GB / SSD 256GB / Pin 15-18 tiếng)',
+          searchKeyword: 'MacBook Air M2',
+          keySpecs: 'Apple M2 8-Core • RAM 16GB Unified • Màn Liquid Retina • Pin 18 giờ • Nặng 1.24kg',
+          matchReason: 'Lựa chọn hàng đầu cho Web/Mobile Dev: máy hoàn toàn không ồn, pin dùng cả ngày không cần sạc.',
+          estimatedPrice: '~22.490.000 ₫',
+          badge: 'Pin cả ngày • Mượt & Êm',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+      ];
+    }
+    return [
+      {
+        modelName: 'ASUS Vivobook 15 X1504ZA (Intel Core i5-1235U / RAM 16GB / SSD 512GB / Màn 15.6" FHD)',
+        searchKeyword: 'ASUS Vivobook 15',
+        keySpecs: 'Intel Core i5-1235U (10 nhân) • RAM 16GB đa nhiệm • SSD 512GB NVMe • Bản lề mở 180° • Nặng 1.7kg',
+        matchReason: 'Cấu hình RAM 16GB tốt nhất dưới 15 triệu cho Văn phòng & Sinh viên: mở cùng lúc 30 tab Chrome, Word, Excel nặng hoàn toàn mượt mà.',
+        estimatedPrice: '~13.890.000 ₫',
+        badge: 'Top 1 Văn phòng dưới 15tr',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+      {
+        modelName: 'Lenovo IdeaPad Slim 5 14IAH8 (Core i5-12450H / RAM 16GB / SSD 512GB / Màn 14" 100% sRGB)',
+        searchKeyword: 'Lenovo IdeaPad Slim 5',
+        keySpecs: 'Core i5-12450H hiệu năng cao • RAM 16GB LPDDR5 • Vỏ kim loại mỏng nhẹ 1.46kg • Màn 14" FHD+ 16:10',
+        matchReason: 'Thiết kế vỏ kim loại sang trọng, nhẹ 1.46kg cực tiện bỏ balo đi học/đi làm mỗi ngày, bàn phím Lenovo gõ cực êm.',
+        estimatedPrice: '~14.490.000 ₫',
+        badge: 'Vỏ kim loại • Mỏng nhẹ 1.46kg',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+      {
+        modelName: 'MacBook Air M1 13.3" (Chip Apple M1 / 8GB / 256GB SSD / Màn Retina 2K)',
+        searchKeyword: 'MacBook Air M1',
+        keySpecs: 'Chip Apple M1 • Màn hình Retina 2560x1600 sắc nét • Pin thực tế 12–15 tiếng • Vỏ nhôm nguyên khối 1.29kg',
+        matchReason: 'Nếu bạn ưu tiên gọn nhẹ tuyệt đối (1.29kg), màn hình Retina siêu nét và pin dùng cả ngày không cần mang sạc.',
+        estimatedPrice: '~14.500.000 ₫',
+        badge: 'Pin 15 tiếng • Siêu gọn 1.29kg',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+    ];
+  }
+  return [];
+};
+
 /**
  * Client-side fallback shopping intent interpreter used only when the backend
  * /api/v1/search/ai/assistant endpoint is unreachable in local offline dev.
@@ -2571,16 +2721,16 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
   const prior = requirementState || {};
 
   let productType = prior.productType || null;
-  if (/(laptop|macbook|thinkpad|máy tính xách tay)/i.test(lower)) productType = 'LAPTOP';
+  if (/(laptop|macbook|thinkpad|vivobook|ideapad|legion|máy tính xách tay)/i.test(lower)) productType = 'LAPTOP';
   else if (/(điện thoại|iphone|ip13|ip14|ip15|samsung|smartphone)/i.test(lower)) productType = 'PHONE';
   else if (/(tai nghe|headphone|earbud|planar|loa|audio)/i.test(lower)) productType = 'AUDIO';
   else if (/(đồng hồ|watch|chrono|seiko|rolex)/i.test(lower)) productType = 'WATCH';
   else if (/(bàn phím|keyboard|ergosplit|keycap)/i.test(lower)) productType = 'KEYBOARD';
 
   const useCases = new Set(Array.isArray(prior.useCases) ? prior.useCases : []);
-  if (/(game|gaming|chơi game|valorant|gta|lol)/i.test(lower)) useCases.add('GAMING');
-  if (/(code|lập trình|dev|it)/i.test(lower)) useCases.add('CODING');
-  if (/(văn phòng|học tập|sinh viên|mỏng nhẹ)/i.test(lower)) useCases.add('OFFICE');
+  if (/(game|gaming|chơi game|valorant|gta|lol|card rời)/i.test(lower)) useCases.add('GAMING');
+  if (/(code|lập trình|dev|it|đa nhiệm)/i.test(lower)) useCases.add('CODING');
+  if (/(văn phòng|học tập|sinh viên|mỏng nhẹ|pin lâu|pin trâu)/i.test(lower)) useCases.add('OFFICE');
   if (/(đồ họa|thiết kế|render|edit)/i.test(lower)) useCases.add('DESIGN');
 
   let minPrice = prior.minPrice ?? null;
@@ -2594,10 +2744,11 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
     maxPrice = Math.round(parseFloat(singleMatch[1].replace(',', '.')) * 1_000_000);
   }
 
-  const isFirstTurn =
-    !prior.productType &&
-    (!Array.isArray(history) || !history.some((h) => h?.role === 'assistant'));
-  const hasSpecifics = useCases.size > 0 || maxPrice != null || minPrice != null;
+  const assistantTurns = Array.isArray(history)
+    ? history.filter((h) => h?.role === 'assistant').length
+    : 0;
+  const hasBudget = maxPrice != null || minPrice != null;
+  const hasUseCase = useCases.size > 0;
 
   const baseNameMap = {
     LAPTOP: 'Laptop',
@@ -2633,7 +2784,46 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
     performanceLevel: useCases.has('GAMING') || useCases.has('DESIGN') ? 'HIGH' : 'STANDARD',
   };
 
-  if (isFirstTurn && productType && !hasSpecifics) {
+  // Multi-step consultative gate: require BOTH useCase AND budget on early turns
+  if (productType && ((!hasBudget && !hasUseCase) || (assistantTurns <= 1 && (!hasBudget || !hasUseCase)))) {
+    if (hasBudget && !hasUseCase) {
+      return {
+        action: 'ASK_CLARIFICATION',
+        reply: `Với ngân sách **dưới ${Math.round((maxPrice || 15000000) / 1_000_000)} triệu**, bạn dự định dùng ${baseKeyword} cho **nhu cầu chính** nào và có ưu tiên thương hiệu/đặc điểm nào dưới đây không để mình đề xuất 3–4 mẫu máy chi tiết nhất?`,
+        clarificationOptions: [
+          'Văn phòng / Học tập mỏng nhẹ, pin lâu',
+          'Lập trình / Đa nhiệm cần RAM 16GB',
+          'Chơi game / Đồ họa có card rời',
+          'Ưu tiên MacBook / Màn hình đẹp',
+        ],
+        requirementState: nextState,
+        searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+        suggestedQueries: [],
+        detailedRecommendations: [],
+        products: [],
+        relatedProducts: [],
+        aiProvider: 'FALLBACK_RULE_ENGINE',
+      };
+    }
+    if (hasUseCase && !hasBudget) {
+      return {
+        action: 'ASK_CLARIFICATION',
+        reply: `Mình đã ghi nhận mục đích sử dụng của bạn! Bạn dự định đầu tư **tầm ngân sách** khoảng bao nhiêu để mình chọn đúng mẫu ${baseKeyword} có cấu hình tốt nhất trong tầm giá?`,
+        clarificationOptions: [
+          'Ngân sách dưới 15 triệu',
+          'Ngân sách từ 15 - 25 triệu',
+          'Ngân sách từ 25 - 35 triệu',
+          'Cao cấp trên 35 triệu',
+        ],
+        requirementState: nextState,
+        searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+        suggestedQueries: [],
+        detailedRecommendations: [],
+        products: [],
+        relatedProducts: [],
+        aiProvider: 'FALLBACK_RULE_ENGINE',
+      };
+    }
     const optionsByType = {
       LAPTOP: [
         'Văn phòng / Học tập dưới 15 triệu',
@@ -2650,8 +2840,8 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
       action: 'ASK_CLARIFICATION',
       reply:
         productType === 'LAPTOP'
-          ? 'Mình rất sẵn lòng tư vấn Laptop cho bạn! Bạn dự định dùng Laptop cho nhu cầu chính nào (Văn phòng/Học tập, Lập trình, Đồ họa hay Gaming) và tầm ngân sách khoảng bao nhiêu?'
-          : `Bạn đang tìm ${baseKeyword} phục vụ nhu cầu nào và ngân sách dự kiến khoảng bao nhiêu để mình lọc danh sách phù hợp nhất nhé?`,
+          ? 'Mình rất sẵn lòng tư vấn mẫu **Laptop** chi tiết cho bạn! Bạn cho mình biết thêm 2 tiêu chí nhé:\n1. **Mục đích sử dụng chính** (Học tập/Văn phòng, Lập trình, Đồ họa hay Chơi game)?\n2. **Ngân sách dự kiến** (Dưới 15 triệu, 15 – 25 triệu hay trên 25 triệu)?'
+          : `Bạn đang tìm ${baseKeyword} phục vụ nhu cầu nào và ngân sách dự kiến khoảng bao nhiêu để mình đề xuất mẫu sản phẩm chi tiết phù hợp nhất nhé?`,
       clarificationOptions: optionsByType[productType] || [
         'Ngân sách dưới 10 triệu',
         'Ngân sách 10 - 25 triệu',
@@ -2660,6 +2850,7 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
       requirementState: nextState,
       searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
       suggestedQueries: [],
+      detailedRecommendations: [],
       products: [],
       relatedProducts: [],
       aiProvider: 'FALLBACK_RULE_ENGINE',
@@ -2676,45 +2867,51 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
       page: 1,
       limit: 6,
     });
-    matchedProducts = searchRes?.data?.items || [];
+    matchedProducts = filterProductsStrictlyByDomain(
+      searchRes?.data?.items || [],
+      productType,
+      keywords
+    );
   } catch {
     matchedProducts = [];
   }
 
+  const detailedRecommendations = buildCuratedDetailedModelsFront({
+    productType,
+    useCases: Array.from(useCases),
+    minPrice,
+    maxPrice,
+    categoryId: prior.categoryId || null,
+  });
+
   const budgetBadge = maxPrice ? `Dưới ${Math.round(maxPrice / 1_000_000)} triệu` : 'Đề xuất';
-  const suggestedQueries = [
-    { label: `${keywords} (${budgetBadge})`, query: keywords, minPrice, maxPrice, badge: budgetBadge },
-  ];
-  if (productType === 'LAPTOP') {
-    suggestedQueries.push(
-      { label: 'Laptop Gaming ASUS ROG / TUF', query: 'Laptop Gaming ASUS', minPrice, maxPrice, badge: 'Gaming' },
-      { label: 'Laptop Lenovo ThinkPad Lập trình', query: 'Laptop ThinkPad', minPrice, maxPrice, badge: 'Lập trình' },
-      { label: 'MacBook Air / Pro Chính hãng', query: 'MacBook', minPrice, maxPrice, badge: 'Mỏng nhẹ' }
-    );
-  }
-  matchedProducts.slice(0, 3).forEach((p) => {
-    if (p?.name && !suggestedQueries.some((s) => s.query.toLowerCase() === p.name.toLowerCase())) {
-      suggestedQueries.push({
-        label: p.name,
-        query: p.name,
-        minPrice: null,
-        maxPrice: null,
-        badge: 'Có sẵn trên sàn',
-      });
-    }
+  const suggestedQueries = detailedRecommendations.map((rec) => ({
+    label: rec.modelName,
+    query: rec.searchKeyword,
+    minPrice,
+    maxPrice,
+    badge: rec.estimatedPrice || rec.badge,
+  }));
+  suggestedQueries.push({
+    label: `${keywords} (${budgetBadge})`,
+    query: keywords,
+    minPrice,
+    maxPrice,
+    badge: budgetBadge,
   });
 
   return {
     action: 'SEARCH_WITH_RANKING',
-    reply: `Mình đã tổng hợp danh sách **${keywords}** theo nhu cầu của bạn. Bạn hãy bấm vào bất kỳ gợi ý hoặc sản phẩm nào bên dưới để tự động đưa lên **thanh Search** và xem sản phẩm đó cùng các sản phẩm liên quan!`,
+    reply: `Dựa trên các tiêu chí bạn đã chọn (**${keywords}** • **${budgetBadge}**), mình đề xuất **${detailedRecommendations.length} mẫu sản phẩm chi tiết** kèm cấu hình & đánh giá bên dưới. Bạn bấm vào mẫu ưng ý nhất để đưa thẳng lên **thanh Search** nhé!`,
     clarificationOptions: [
-      `${baseKeyword} dưới 15 triệu`,
-      `${baseKeyword} tình trạng Mới (NEW)`,
-      `${baseKeyword} đang mở Đấu giá`,
+      'Ưu tiên máy mỏng nhẹ dưới 1.5kg, pin trâu',
+      'Ưu tiên hãng ASUS / Lenovo bền bỉ',
+      'Nâng ngân sách lên 20 - 25 triệu cấu hình cao hơn',
     ],
     requirementState: nextState,
     searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
     suggestedQueries,
+    detailedRecommendations,
     products: matchedProducts,
     relatedProducts: [],
     aiProvider: 'FALLBACK_RULE_ENGINE',
@@ -2755,6 +2952,9 @@ export const askAiShoppingAssistant = async ({
           ? data.relatedProducts.map(normalizeProductCardItem)
           : [],
         suggestedQueries: Array.isArray(data.suggestedQueries) ? data.suggestedQueries : [],
+        detailedRecommendations: Array.isArray(data.detailedRecommendations)
+          ? data.detailedRecommendations
+          : [],
         clarificationOptions: Array.isArray(data.clarificationOptions) ? data.clarificationOptions : [],
       };
     }
@@ -2763,5 +2963,63 @@ export const askAiShoppingAssistant = async ({
   }
   return buildLocalAiAssistantFallback({ message, history, requirementState });
 };
+
+const hasActiveAuthToken = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(
+      window.sessionStorage?.getItem('nexus_access_token') ||
+        window.localStorage?.getItem('nexus_access_token')
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Fetch authenticated user's persisted AI chat sessions, policy consent,
+ * and shopping interest profile from PostgreSQL (GET /api/v1/search/ai/state).
+ */
+export const getAiUserStateFromDb = async () => {
+  if (isTestEnv || !hasActiveAuthToken()) return null;
+  try {
+    const res = await request('/search/ai/state', { method: 'GET' });
+    return res?.data !== undefined ? res.data : res;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Persist AI chat session, policy consent, or search interest signal to PostgreSQL
+ * (POST /api/v1/search/ai/state).
+ */
+export const syncAiUserStateToDb = async (payload = {}) => {
+  if (isTestEnv || !hasActiveAuthToken()) return null;
+  try {
+    const res = await request('/search/ai/state', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res?.data !== undefined ? res.data : res;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Delete a saved AI chat session from PostgreSQL (DELETE /api/v1/search/ai/sessions/{sessionId}).
+ */
+export const deleteAiSessionFromDb = async (sessionId) => {
+  if (isTestEnv || !sessionId || !hasActiveAuthToken()) return;
+  try {
+    await request(`/search/ai/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+  } catch {
+    // ignore network errors
+  }
+};
+
 
 

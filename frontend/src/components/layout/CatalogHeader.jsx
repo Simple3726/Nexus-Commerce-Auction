@@ -1033,7 +1033,7 @@ export const CatalogHeader = ({
                 onFocus={() => setIsSearchFocused(true)}
                 onKeyDown={handleSearchKeyDown}
                 placeholder="Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập..."
-                className="w-full bg-transparent py-2 pl-4 pr-28 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
+                className="w-full bg-transparent py-2 pl-4 pr-20 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
               />
               <div className="absolute inset-y-0 right-0 pr-1.5 flex items-center gap-1">
                 <button
@@ -1050,13 +1050,16 @@ export const CatalogHeader = ({
                       })
                     );
                   }}
-                  title="Hỏi Trợ lý Mua sắm AI"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF5EE] hover:bg-[#E46E2E] text-[#C2410C] hover:text-white border border-[#E46E2E]/30 text-[11px] font-bold transition-colors cursor-pointer"
+                  aria-label="A.I Assistant"
+                  title="A.I Assistant"
+                  className="group relative w-7 h-7 rounded-full flex items-center justify-center bg-[#E46E2E] hover:bg-[#C2571D] text-white shadow-xs transition-all cursor-pointer"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-white">
                     auto_awesome
                   </span>
-                  <span>Trợ lý AI</span>
+                  <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#E46E2E] text-white text-[10px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-md ring-1 ring-white/80 z-50">
+                    A.I Assistant
+                  </span>
                 </button>
                 <button
                   type="submit"

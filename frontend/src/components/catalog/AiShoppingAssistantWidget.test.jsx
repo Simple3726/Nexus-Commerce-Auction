@@ -6,6 +6,11 @@ import {
 } from './AiShoppingAssistantWidget';
 import { CatalogHeader } from '../layout/CatalogHeader';
 import * as catalogApi from '../../api/catalog';
+import {
+  saveRecentSearch,
+  getUserInterestProfile,
+  rankProductsByUserInterest,
+} from '../../utils/recentSearchHistory';
 
 describe('AiShoppingAssistantWidget & CatalogHeader Integration (Happy & Unhappy Cases)', () => {
   beforeEach(() => {
@@ -24,6 +29,10 @@ describe('AiShoppingAssistantWidget & CatalogHeader Integration (Happy & Unhappy
     );
 
     const headerAiBtn = screen.getByTestId('header-ai-assistant-trigger');
+    expect(headerAiBtn).toHaveAttribute('title', 'A.I Assistant');
+    const floatingTrigger = screen.getByTestId('ai-assistant-floating-trigger');
+    expect(floatingTrigger).toHaveAttribute('title', 'A.I Assistant');
+    expect(screen.getByTestId('ai-assistant-hover-tooltip')).toHaveTextContent('A.I Assistant');
     fireEvent.click(headerAiBtn);
 
     await waitFor(() => {
@@ -263,5 +272,35 @@ describe('AiShoppingAssistantWidget & CatalogHeader Integration (Happy & Unhappy
       expect(window.location.pathname).toBe('/products');
       expect(window.location.search).toContain('aiProductId=22222222-2222-2222-2222-222222222222');
     });
+
+    // Step 4: Verify chat session is persisted in History panel & survives starting a new chat
+    fireEvent.click(screen.getByTestId('ai-assistant-new-chat-btn'));
+    fireEvent.click(screen.getByTestId('ai-assistant-history-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-chat-history-panel')).toBeInTheDocument();
+      expect(screen.getByText(/Laptop Gaming/i)).toBeInTheDocument();
+    });
+  });
+
+  it('learns user preference profile when repeatedly searching for Laptop and ranks Laptop products to the top', () => {
+    saveRecentSearch('Tôi muốn mua laptop');
+    saveRecentSearch('Laptop Gaming ASUS');
+    saveRecentSearch('Laptop ThinkPad lập trình');
+
+    const profile = getUserInterestProfile();
+    expect(profile.topDomain).toBe('LAPTOP');
+    expect(profile.topQueryKeyword).toBe('Laptop');
+
+    const mixedCatalog = [
+      { id: '1', name: 'Áo Phông Ba Lỗ Nam', category: { name: 'Thời trang' }, displayPrice: 250000 },
+      { id: '2', name: 'Đồng hồ Seiko 5 Automatic', category: { name: 'Đồng hồ' }, displayPrice: 4500000 },
+      { id: '3', name: 'Laptop ASUS Vivobook 15 Core i5 RAM 16GB', category: { name: 'Laptop' }, displayPrice: 13990000 },
+      { id: '4', name: 'MacBook Air M2 16GB', category: { name: 'Laptop' }, displayPrice: 22490000 },
+    ];
+
+    const ranked = rankProductsByUserInterest(mixedCatalog, profile);
+    expect(ranked[0].name).toContain('Laptop ASUS Vivobook 15');
+    expect(ranked[1].name).toContain('MacBook Air M2');
   });
 });

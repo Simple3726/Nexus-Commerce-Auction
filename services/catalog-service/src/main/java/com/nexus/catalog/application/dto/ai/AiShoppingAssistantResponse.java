@@ -27,7 +27,10 @@ public record AiShoppingAssistantResponse(
         @Schema(description = "Clickable search suggestions that push directly to the top search bar")
         List<SuggestedSearchItemDto> suggestedQueries,
 
-        @Schema(description = "Authoritative products from PostgreSQL matching the current requirements")
+        @Schema(description = "Specific detailed product models recommended by AI based on user criteria (with specs, estimated price, and match reason)")
+        List<DetailedRecommendationDto> detailedRecommendations,
+
+        @Schema(description = "Authoritative products from PostgreSQL strictly matching the product domain and requirements")
         List<ProductCardResponse> products,
 
         @Schema(description = "Authoritative similar/compatible products related to the top matches")
@@ -36,6 +39,31 @@ public record AiShoppingAssistantResponse(
         @Schema(description = "Execution engine used: GEMINI or FALLBACK_RULE_ENGINE")
         String aiProvider
 ) {
+    public AiShoppingAssistantResponse(
+            String action,
+            String reply,
+            List<String> clarificationOptions,
+            RequirementStateDto requirementState,
+            ValidatedSearchQueryDto searchQuery,
+            List<SuggestedSearchItemDto> suggestedQueries,
+            List<ProductCardResponse> products,
+            List<ProductCardResponse> relatedProducts,
+            String aiProvider
+    ) {
+        this(
+                action,
+                reply,
+                clarificationOptions,
+                requirementState,
+                searchQuery,
+                suggestedQueries,
+                List.of(),
+                products,
+                relatedProducts,
+                aiProvider
+        );
+    }
+
     public record ValidatedSearchQueryDto(
             String q,
             UUID categoryId,
@@ -63,6 +91,30 @@ public record AiShoppingAssistantResponse(
             String condition,
             @Schema(description = "Optional short badge text, e.g. 'Dưới 25 triệu' or 'Gaming'")
             String badge
+    ) {
+    }
+
+    public record DetailedRecommendationDto(
+            @Schema(description = "Specific product model name, e.g. 'ASUS Vivobook 15 X1504ZA'")
+            String modelName,
+            @Schema(description = "Search query pushed onto the top search bar when clicked, e.g. 'ASUS Vivobook 15'")
+            String searchKeyword,
+            @Schema(description = "Key technical specs or highlights tailored to user criteria")
+            String keySpecs,
+            @Schema(description = "Why this specific model matches the user's stated needs and budget")
+            String matchReason,
+            @Schema(description = "Estimated or actual price display in VND")
+            String estimatedPrice,
+            @Schema(description = "Short recommendation tag, e.g. 'Đáng mua nhất dưới 15tr'")
+            String badge,
+            @Schema(description = "Optional category UUID")
+            UUID categoryId,
+            @Schema(description = "Optional min price filter")
+            BigDecimal minPrice,
+            @Schema(description = "Optional max price filter")
+            BigDecimal maxPrice,
+            @Schema(description = "If this model matches an existing product on the marketplace, its product UUID")
+            UUID matchedProductId
     ) {
     }
 }

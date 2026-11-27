@@ -36,6 +36,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/seller/concierge-requests/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/**", "/api/v1/search", "/api/v1/search/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/search/ai/**").permitAll()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/search/ai/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/categories/**").permitAll()
                         .anyRequest().authenticated()
                 )
