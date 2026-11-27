@@ -340,7 +340,10 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
             // Safe commit reservation with fulfillment-service
             if (fulfillmentClientPort != null) {
                 try {
-                    fulfillmentClientPort.commitReservation(null, order.getOrderId(), transactionNo);
+                    UUID reservationLookupId = order.getCheckoutId() != null
+                            ? order.getCheckoutId()
+                            : order.getAuctionId();
+                    fulfillmentClientPort.commitReservation(reservationLookupId, order.getOrderId(), transactionNo);
                 } catch (Exception ex) {
                     log.warn("Fulfillment commitReservation safe notice for order [{}]: {}", order.getOrderId(), ex.getMessage());
                 }
@@ -421,11 +424,12 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
     private void recordCallbackAudit(UUID paymentId, String providerEventId, Map<String, String> queryParams, String error) {
         try {
             String payloadJson = objectMapper.writeValueAsString(queryParams);
+            String resolvedEventId = resolveUniqueProviderEventId(providerEventId, queryParams);
             PaymentCallback callback = PaymentCallback.builder()
                     .callbackId(UUID.randomUUID())
                     .paymentId(paymentId)
                     .provider(VNPAY_PROVIDER)
-                    .providerEventId(providerEventId != null ? providerEventId : UUID.randomUUID().toString())
+                    .providerEventId(resolvedEventId)
                     .eventType("IPN")
                     .payload(payloadJson)
                     .receivedAt(Instant.now())
@@ -436,6 +440,27 @@ public class PaymentWebhookServiceImpl implements PaymentWebhookService {
         } catch (Exception e) {
             log.error("Failed to record callback audit log: {}", e.getMessage());
         }
+    }
+
+    private String resolveUniqueProviderEventId(String providerEventId, Map<String, String> queryParams) {
+        String trimmed = providerEventId != null ? providerEventId.trim() : "";
+        if (trimmed.isEmpty() || "0".equals(trimmed) || "00000000".equals(trimmed)) {
+            String txnRef = queryParams != null ? queryParams.getOrDefault("vnp_TxnRef", "UNKNOWN") : "UNKNOWN";
+            return truncateEventId(txnRef + ":" + UUID.randomUUID().toString().substring(0, 8));
+        }
+        String candidate = truncateEventId(trimmed);
+        if (paymentCallbackRepository != null
+                && paymentCallbackRepository.existsByProviderAndProviderEventId(VNPAY_PROVIDER, candidate)) {
+            return truncateEventId(trimmed + ":retry-" + UUID.randomUUID().toString().substring(0, 8));
+        }
+        return candidate;
+    }
+
+    private String truncateEventId(String value) {
+        if (value == null) {
+            return UUID.randomUUID().toString();
+        }
+        return value.length() <= 100 ? value : value.substring(0, 100);
     }
 
     private String serializeBillingInfo(Order order) {
