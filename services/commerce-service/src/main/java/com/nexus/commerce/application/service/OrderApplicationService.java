@@ -1317,9 +1317,9 @@ public class OrderApplicationService {
 
     @Transactional
     public OrderResponse updateAdminOrderStatus(UUID adminId, String orderId, String targetStatusStr, String note, Boolean resumeCarrierSync) {
-        if (note == null || note.isBlank()) {
-            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Vui lòng nhập lý do thay đổi trạng thái đơn hàng");
-        }
+        String trimmedNote = note == null ? "" : note.trim();
+        String historyNote = trimmedNote.isEmpty() ? null : trimmedNote;
+        String effectiveReason = trimmedNote.isEmpty() ? "Cập nhật bởi quản trị viên" : trimmedNote;
 
         Order order = findOrderByIdentifier(orderId);
 
@@ -1342,7 +1342,7 @@ public class OrderApplicationService {
 
         if (targetStatus == OrderStatus.CANCELLED) {
             order.setCancelledAt(Instant.now());
-            order.setCancelReason(note.trim());
+            order.setCancelReason(effectiveReason);
         } else if (targetStatus == OrderStatus.PAID) {
             if (order.getPaidAt() == null) {
                 order.setPaidAt(Instant.now());
@@ -1356,7 +1356,7 @@ public class OrderApplicationService {
             }
         } else if (targetStatus == OrderStatus.REFUNDED) {
             if (oldStatus != OrderStatus.REFUNDED) {
-                refundOrderToBuyer(order, note.trim());
+                refundOrderToBuyer(order, effectiveReason);
             }
         }
 
@@ -1370,12 +1370,12 @@ public class OrderApplicationService {
                 .changedBy(adminId != null ? adminId : UUID.fromString("00000000-0000-0000-0000-000000000001"))
                 .actorRole("ADMIN")
                 .changedAt(Instant.now())
-                .note(note.trim())
+                .note(historyNote)
                 .build();
         orderStatusHistoryRepository.save(history);
 
         if (orderStatusEventPublisher != null) {
-            orderStatusEventPublisher.publish(savedOrder, oldStatus, targetStatus, "ADMIN", note.trim());
+            orderStatusEventPublisher.publish(savedOrder, oldStatus, targetStatus, "ADMIN", historyNote);
         }
 
         return toResponse(savedOrder, null);
