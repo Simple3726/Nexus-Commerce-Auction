@@ -127,9 +127,15 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
                 operation, userId, amount, referenceId);
 
         try {
-            ApiResponse<WalletEscrowResult> response = userRestClient.post()
+            var reqSpec = userRestClient.post()
                     .uri("/api/v1/internal/wallets/escrow")
-                    .header(INTERNAL_TOKEN_HEADER, internalToken)
+                    .header(INTERNAL_TOKEN_HEADER, internalToken);
+            String forwardedIp = resolveCurrentClientIp();
+            if (forwardedIp != null) {
+                reqSpec.header("X-Forwarded-For", forwardedIp)
+                        .header("X-Real-IP", forwardedIp);
+            }
+            ApiResponse<WalletEscrowResult> response = reqSpec
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
                     .retrieve()
@@ -210,5 +216,26 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
                 false,
                 Instant.now()
         );
+    }
+
+    private static String resolveCurrentClientIp() {
+        try {
+            var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra) {
+                var req = sra.getRequest();
+                if (req == null) return null;
+                for (String header : new String[]{"CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Real-IP"}) {
+                    String val = req.getHeader(header);
+                    if (val != null && !val.isBlank()) {
+                        String first = val.split(",")[0].trim();
+                        if (!first.isEmpty()) return first;
+                    }
+                }
+                String remote = req.getRemoteAddr();
+                if (remote != null && !remote.isBlank()) return remote.trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 }
