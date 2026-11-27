@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
+import { shouldShowAiAssistant } from './utils/aiAssistantVisibility'
 import { extractProductId } from './utils/productSlug'
 import { ChatProvider } from './context/ChatContext'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
@@ -827,7 +828,7 @@ function App() {
           </Suspense>
         </ErrorBoundary>
       ) : null}
-      {!routePath.startsWith('/admin') && !routePath.startsWith('/seller') ? (
+      {shouldShowAiAssistant(routePath, currentUser, isOffline) ? (
         <ErrorBoundary variant="widget" resetKey="ai-assistant-widget">
           <Suspense fallback={null}>
             <AiShoppingAssistantWidget />
