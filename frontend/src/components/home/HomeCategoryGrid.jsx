@@ -141,7 +141,7 @@ export const HomeCategoryGrid = () => {
                 id: c.id,
                 title: c.name,
                 icon: resolveCategoryIcon(c.name, fallback.icon),
-                path: toCategoryPath(c.name || c.id),
+                path: toCategoryPath(c),
               };
             });
 

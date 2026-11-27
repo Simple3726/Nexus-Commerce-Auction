@@ -401,7 +401,8 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                 SELECT DISTINCT ON (membership.product_id)
                        membership.product_id AS product_id,
                        global_category.id AS category_id,
-                       global_category.name AS category_name
+                       global_category.name AS category_name,
+                       global_category.slug AS category_slug
                 FROM visible_own_store_memberships membership
                 JOIN effective_public_products visible ON visible.product_id = membership.product_id
                 JOIN catalog_svc.categories global_category
@@ -419,7 +420,8 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
                 .map(row -> new ProductPublicCategoryRow(
                         (UUID) row[0],
                         (UUID) row[1],
-                        (String) row[2]
+                        (String) row[2],
+                        (String) row[3]
                 ))
                 .toList();
     }

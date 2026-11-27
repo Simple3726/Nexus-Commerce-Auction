@@ -787,6 +787,18 @@ function App() {
     return <ProductListPage />
   }
 
+  // SEO Category Route: /danh-muc/:slug
+  const categorySlugMatch = currentPath.match(/^\/danh-muc\/([^/]+)\/?$/)
+  if (categorySlugMatch) {
+    let decodedSlug = categorySlugMatch[1]
+    try {
+      decodedSlug = decodeURIComponent(categorySlugMatch[1])
+    } catch {
+      // keep raw slug if malformed percent-encoding
+    }
+    return <ProductListPage categorySlug={decodedSlug} />
+  }
+
   // Product List / Catalog Route
   if (currentPath === '/products') {
     return <ProductListPage />
