@@ -211,20 +211,21 @@ describe('CatalogHeader Category Mega-Menu', () => {
     expect(screen.getByText('Flycam')).toBeInTheDocument();
   });
 
-  it('navigates to category URL and closes menu when clicking Level-2 or Level-3 links', async () => {
+  it('navigates to SEO category URL and closes menu when clicking Xem tất cả, Level-2 or Level-3 links', async () => {
     const navigateMock = vi.fn();
     window.nexusNavigate = navigateMock;
 
     vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
-      { id: 'l1-watch', name: 'Đồng Hồ Thật', level: 1, parentId: null },
+      { id: 'l1-watch', name: 'Đồng Hồ Thật', slug: 'dong-ho-that', level: 1, parentId: null },
     ]);
     vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockResolvedValue([
       {
         id: 'l2-mech',
         name: 'Đồng Hồ Cơ',
+        slug: 'dong-ho-co',
         level: 2,
         parentId: 'l1-watch',
-        children: [{ id: 'l3-auto', name: 'Automatic Thụy Sĩ', level: 3, parentId: 'l2-mech' }],
+        children: [{ id: 'l3-auto', name: 'Automatic Thụy Sĩ', slug: 'automatic-thuy-si', level: 3, parentId: 'l2-mech' }],
       },
     ]);
 
@@ -234,11 +235,21 @@ describe('CatalogHeader Category Mega-Menu', () => {
     const l1Btn = await screen.findByRole('button', { name: /Đồng Hồ Thật/i });
     fireEvent.click(l1Btn);
 
+    const viewAllLink = await screen.findByRole('link', { name: /Xem tất cả/i });
+    expect(viewAllLink).toHaveAttribute('href', '/danh-muc/dong-ho-that');
+
     const l3Link = await screen.findByRole('link', { name: /Automatic Thụy Sĩ/i });
-    expect(l3Link).toHaveAttribute('href', '/products?category=l3-auto');
+    expect(l3Link).toHaveAttribute('href', '/danh-muc/automatic-thuy-si');
 
     fireEvent.click(l3Link);
-    expect(navigateMock).toHaveBeenCalledWith('/products?category=l3-auto');
+    expect(navigateMock).toHaveBeenCalledWith('/danh-muc/automatic-thuy-si');
+    expect(screen.queryByRole('menu', { name: /Danh Mục Sản Phẩm/i })).not.toBeInTheDocument();
+
+    // Re-open and click "Xem tất cả"
+    fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
+    const viewAllAgain = await screen.findByRole('link', { name: /Xem tất cả/i });
+    fireEvent.click(viewAllAgain);
+    expect(navigateMock).toHaveBeenCalledWith('/danh-muc/dong-ho-that');
     expect(screen.queryByRole('menu', { name: /Danh Mục Sản Phẩm/i })).not.toBeInTheDocument();
   });
 

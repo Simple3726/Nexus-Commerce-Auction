@@ -239,11 +239,15 @@ public class ProductServiceImpl implements ProductService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (!directCategoryIds.isEmpty()) {
-            Map<UUID, String> categoryNames = categoryRepository.findAllById(directCategoryIds).stream()
-                    .collect(Collectors.toMap(CategoryJpaEntity::getId, CategoryJpaEntity::getName));
+            Map<UUID, CategoryJpaEntity> categoriesById = categoryRepository.findAllById(directCategoryIds).stream()
+                    .collect(Collectors.toMap(CategoryJpaEntity::getId, c -> c));
             for (ProductJpaEntity p : products) {
-                if (p.getCategoryId() != null && categoryNames.containsKey(p.getCategoryId())) {
-                    categoryByProductId.put(p.getId(), new CategoryBriefResponse(p.getCategoryId(), categoryNames.get(p.getCategoryId())));
+                CategoryJpaEntity cat = p.getCategoryId() != null ? categoriesById.get(p.getCategoryId()) : null;
+                if (cat != null) {
+                    categoryByProductId.put(
+                            p.getId(),
+                            new CategoryBriefResponse(cat.getId(), cat.getName(), cat.getSlug())
+                    );
                 }
             }
         }
@@ -256,7 +260,11 @@ public class ProductServiceImpl implements ProductService {
             productRepository.findPublicCategoriesForProducts(missingProductIds, CategoryHierarchyPolicy.maxDepth())
                     .forEach(category -> categoryByProductId.putIfAbsent(
                             category.productId(),
-                            new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                            new CategoryBriefResponse(
+                                    category.categoryId(),
+                                    category.categoryName(),
+                                    category.categorySlug()
+                            )
                     ));
         }
 
@@ -345,7 +353,8 @@ public class ProductServiceImpl implements ProductService {
                 : request.currency());
         BigDecimal displayPrice = resolveCreateDisplayPrice(request.displayPrice(), request.variants());
         Set<UUID> categoryIds = resolveCreateCategoryIds(request);
-        categoryIds.forEach(categoryId -> validateNewStoreMembershipForProduct(categoryId, verifiedTargetSellerId));
+        categoryIds.forEach(categoryId ->
+                validateNewStoreMembershipForProduct(categoryId, verifiedTargetSellerId, ProductStatus.DRAFT));
 
         ProductJpaEntity entity = ProductJpaEntity.builder()
                 .categoryId(request.categoryId())
@@ -556,10 +565,15 @@ public class ProductServiceImpl implements ProductService {
         }
 
         List<ProductImageJpaEntity> images = imageRepository.findByProductIdOrderBySortOrderAscIdAsc(id);
-        CategoryBriefResponse categoryBrief = null;
-        if (entity.getCategoryId() != null) {
+        CategoryBriefResponse categoryBrief = productRepository
+                .findPublicCategoriesForProducts(List.of(entity.getId()), CategoryHierarchyPolicy.maxDepth())
+                .stream()
+                .findFirst()
+                .map(c -> new CategoryBriefResponse(c.categoryId(), c.categoryName(), c.categorySlug()))
+                .orElse(null);
+        if (categoryBrief == null && entity.getCategoryId() != null) {
             categoryBrief = categoryRepository.findById(entity.getCategoryId())
-                    .map(c -> new CategoryBriefResponse(c.getId(), c.getName()))
+                    .map(c -> new CategoryBriefResponse(c.getId(), c.getName(), c.getSlug()))
                     .orElse(null);
         }
         return PublicProductDetailResponse.fromEntity(
@@ -649,7 +663,11 @@ public class ProductServiceImpl implements ProductService {
         String currency = requireVndCurrency(request.currency() == null
                 ? entity.getCurrency()
                 : request.currency());
-        updateMemberships(entity, authenticatedActorId, request);
+        ProductStatus targetStatus = request.status() != null ? request.status() : entity.getStatus();
+        Set<UUID> updatedMembershipCategoryIds = updateMemberships(entity, authenticatedActorId, request, targetStatus);
+        if (request.status() == ProductStatus.ACTIVE && entity.getStatus() != ProductStatus.ACTIVE) {
+            validatePublishableStoreCategoryMappings(entity, updatedMembershipCategoryIds);
+        }
         if (request.name() != null) {
             entity.setName(request.name());
         }
@@ -769,7 +787,12 @@ public class ProductServiceImpl implements ProductService {
         return categoryIds;
     }
 
-    private void updateMemberships(ProductJpaEntity product, UUID currentUserId, UpdateProductRequest request) {
+    private Set<UUID> updateMemberships(
+            ProductJpaEntity product,
+            UUID currentUserId,
+            UpdateProductRequest request,
+            ProductStatus targetProductStatus
+    ) {
         boolean hasLegacyCategoryChange = request.categoryId() != null;
         boolean hasMembershipCommands = request.addCategoryIds() != null || request.removeCategoryIds() != null;
 
@@ -778,7 +801,7 @@ public class ProductServiceImpl implements ProductService {
                     "categoryId cannot be changed together with membership commands");
         }
         if (!hasLegacyCategoryChange && !hasMembershipCommands) {
-            return;
+            return null;
         }
 
         List<ProductCategoryMembershipJpaEntity> memberships = membershipRepository.findByIdProductId(product.getId());
@@ -788,18 +811,18 @@ public class ProductServiceImpl implements ProductService {
         }
 
         if (hasLegacyCategoryChange) {
-            replaceSingleLegacyMembership(product, currentUserId, request.categoryId(), memberships);
-            return;
+            return replaceSingleLegacyMembership(product, currentUserId, request.categoryId(), memberships, targetProductStatus);
         }
 
-        applyMembershipCommands(product, currentUserId, request, memberships);
+        return applyMembershipCommands(product, currentUserId, request, memberships, targetProductStatus);
     }
 
-    private void replaceSingleLegacyMembership(
+    private Set<UUID> replaceSingleLegacyMembership(
             ProductJpaEntity product,
             UUID currentUserId,
             UUID categoryId,
-            List<ProductCategoryMembershipJpaEntity> memberships
+            List<ProductCategoryMembershipJpaEntity> memberships,
+            ProductStatus targetProductStatus
     ) {
         if (memberships.size() != 1) {
             throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
@@ -809,20 +832,22 @@ public class ProductServiceImpl implements ProductService {
         ProductCategoryMembershipJpaEntity currentMembership = memberships.get(0);
         UUID currentCategoryId = currentMembership.getId().getCategoryId();
         if (currentCategoryId.equals(categoryId)) {
-            return;
+            return Set.of(currentCategoryId);
         }
 
-        validateNewStoreMembershipForProduct(categoryId, product.getSellerId());
+        validateNewStoreMembershipForProduct(categoryId, product.getSellerId(), targetProductStatus);
         membershipRepository.delete(currentMembership);
         membershipRepository.save(ProductCategoryMembershipJpaEntity.current(product.getId(), categoryId, currentUserId));
         product.setCategoryId(categoryId);
+        return Set.of(categoryId);
     }
 
-    private void applyMembershipCommands(
+    private Set<UUID> applyMembershipCommands(
             ProductJpaEntity product,
             UUID currentUserId,
             UpdateProductRequest request,
-            List<ProductCategoryMembershipJpaEntity> memberships
+            List<ProductCategoryMembershipJpaEntity> memberships,
+            ProductStatus targetProductStatus
     ) {
         Set<UUID> addCategoryIds = uniqueCategoryIds(orEmpty(request.addCategoryIds()), "addCategoryIds");
         Set<UUID> removeCategoryIds = uniqueCategoryIds(orEmpty(request.removeCategoryIds()), "removeCategoryIds");
@@ -851,7 +876,8 @@ public class ProductServiceImpl implements ProductService {
 
         addCategoryIds.stream()
                 .filter(categoryId -> !currentCategoryIds.contains(categoryId))
-                .forEach(categoryId -> validateNewStoreMembershipForProduct(categoryId, product.getSellerId()));
+                .forEach(categoryId ->
+                        validateNewStoreMembershipForProduct(categoryId, product.getSellerId(), targetProductStatus));
 
         List<ProductCategoryMembershipJpaEntity> membershipsToRemove = memberships.stream()
                 .filter(membership -> removeCategoryIds.contains(membership.getId().getCategoryId()))
@@ -866,6 +892,7 @@ public class ProductServiceImpl implements ProductService {
             // Membership-only PATCH operations must participate in @Version optimistic locking.
             product.setUpdatedAt(Instant.now());
         }
+        return resultingCategoryIds;
     }
 
     private Set<UUID> uniqueCategoryIds(List<UUID> categoryIds, String fieldName) {
@@ -889,7 +916,11 @@ public class ProductServiceImpl implements ProductService {
      * later mapping review or GLOBAL hide must not rewrite legacy data as a
      * side effect of editing unrelated Product fields.
      */
-    private void validateNewStoreMembershipForProduct(UUID storeCategoryId, UUID productSellerId) {
+    private void validateNewStoreMembershipForProduct(
+            UUID storeCategoryId,
+            UUID productSellerId,
+            ProductStatus targetProductStatus
+    ) {
         if (productSellerId == null) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Product sellerId is required");
         }
@@ -900,13 +931,39 @@ public class ProductServiceImpl implements ProductService {
         StoreCategoryGlobalMappingJpaEntity mapping = mappingRepository.findById(storeCategoryId)
                 .orElseThrow(() -> new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
                         "STORE category must have an approved GLOBAL mapping"));
-        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.APPROVED) {
+        boolean pendingAllowedForDraft = targetProductStatus == ProductStatus.DRAFT
+                && mapping.getStatus() == StoreCategoryGlobalMappingStatus.PENDING;
+        if (mapping.getStatus() != StoreCategoryGlobalMappingStatus.APPROVED && !pendingAllowedForDraft) {
             throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
                     "STORE category mapping must be APPROVED before Product membership can be added");
         }
 
         validateCategoryLineageForNewMembership(
                 mapping.getGlobalCategoryId(), CategoryScope.GLOBAL, null);
+    }
+
+    private void validatePublishableStoreCategoryMappings(ProductJpaEntity product, Set<UUID> resolvedCategoryIds) {
+        Collection<UUID> categoryIds = resolvedCategoryIds != null
+                ? resolvedCategoryIds
+                : membershipRepository.findByIdProductId(product.getId()).stream()
+                        .map(membership -> membership.getId().getCategoryId())
+                        .toList();
+        if (categoryIds.isEmpty()) {
+            return;
+        }
+        List<StoreCategoryGlobalMappingJpaEntity> mappings = categoryIds.stream()
+                .map(mappingRepository::findById)
+                .flatMap(Optional::stream)
+                .toList();
+        if (mappings.isEmpty()) {
+            return;
+        }
+        boolean hasApprovedMapping = mappings.stream()
+                .anyMatch(mapping -> mapping.getStatus() == StoreCategoryGlobalMappingStatus.APPROVED);
+        if (!hasApprovedMapping) {
+            throw new BusinessException(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT,
+                    "STORE category mapping must be APPROVED before publishing product as ACTIVE");
+        }
     }
 
     private void validateCategoryLineageForNewMembership(

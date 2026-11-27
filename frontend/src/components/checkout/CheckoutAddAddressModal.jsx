@@ -768,7 +768,8 @@ export const CheckoutAddAddressModal = ({
           effectiveLng = manualResult.longitude ?? effectiveLng;
         }
       } catch (err) {
-        if (err?.code?.startsWith('USR_ADDRESS_')) {
+        const errCode = err?.code || err?.error?.code;
+        if (errCode?.startsWith('USR_ADDRESS_') && errCode !== 'USR_ADDRESS_PROVIDER_UNAVAILABLE') {
           const formatted = formatAddressVerificationError(err);
           setErrors((prev) => ({ ...prev, addressLine: formatted }));
           setErrorMessage(formatted);

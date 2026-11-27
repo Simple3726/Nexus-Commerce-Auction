@@ -143,17 +143,17 @@ export function toCategorySlug(name) {
 
 /**
  * Generates an SEO path for a category filter:
- * /products?category=${slug}
+ * /danh-muc/${slug}
  */
 export function toCategoryPath(categoryOrName) {
-  let name;
+  let slug = '';
   if (categoryOrName && typeof categoryOrName === 'object') {
-    name = categoryOrName.name || categoryOrName.title || '';
-  } else {
-    name = categoryOrName || '';
+    const explicitSlug = categoryOrName.slug ? String(categoryOrName.slug).trim() : '';
+    slug = explicitSlug || toCategorySlug(categoryOrName.name || categoryOrName.title || '');
+  } else if (typeof categoryOrName === 'string') {
+    slug = toCategorySlug(categoryOrName);
   }
-  const slug = toCategorySlug(name);
-  return slug ? `/products?category=${slug}` : '/products';
+  return slug ? `/danh-muc/${encodeURIComponent(slug)}` : '/products';
 }
 
 /**

@@ -602,4 +602,52 @@ describe('StoreRegisterPage Component', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('allows advancing Step 2 in SHADOW mode when verifyManualAddress rejects with USR_ADDRESS_PROVIDER_UNAVAILABLE', async () => {
+    storeApi.getStoreRegistrationStatus.mockResolvedValueOnce({
+      hasSubmitted: false,
+      status: 'NONE',
+    });
+    vi.spyOn(userApi, 'autocompleteAddress').mockRejectedValue({
+      code: 'USR_ADDRESS_PROVIDER_UNAVAILABLE',
+      message: 'Provider unavailable',
+    });
+    vi.spyOn(userApi, 'verifyManualAddress').mockRejectedValueOnce({
+      code: 'USR_ADDRESS_PROVIDER_UNAVAILABLE',
+      message: 'Address verification provider or administrative catalog is unavailable',
+    });
+
+    render(<StoreRegisterPage />);
+
+    fireEvent.change(await screen.findByPlaceholderText(/Âm thanh Cao cấp NEXUS/i), {
+      target: { value: 'Kho Không Key' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/0901234567/i), {
+      target: { value: '0901234567' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/lienhe@cuahang\.vn/i), {
+      target: { value: 'khoshadow@nexus.vn' },
+    });
+    fireEvent.click(screen.getByText('Tiếp tục'));
+
+    expect(await screen.findByText(/Bước 2: Địa chỉ kho & Điểm nhận bàn giao/i)).toBeInTheDocument();
+    const provTriggers = screen.getAllByText(/-- Chọn Tỉnh \/ Thành phố --/i);
+    fireEvent.click(provTriggers[provTriggers.length - 1]);
+    const provOpts = await screen.findAllByText('Thành phố Hồ Chí Minh');
+    fireEvent.click(provOpts[provOpts.length - 1]);
+
+    const wardTriggers = screen.queryAllByText(/-- Chọn Phường \/ Xã --/i);
+    if (wardTriggers.length > 0) {
+      fireEvent.click(wardTriggers[wardTriggers.length - 1]);
+      const wardOpts = await screen.findAllByText('Phường Tăng Nhơn Phú');
+      fireEvent.click(wardOpts[wardOpts.length - 1]);
+    }
+
+    fireEvent.change(screen.getByPlaceholderText(/215 Đường 138/i), {
+      target: { value: 'Đường D2B' },
+    });
+    fireEvent.click(screen.getByText('Tiếp tục'));
+
+    expect(await screen.findByText(/Bước 3: Định danh pháp lý & Tài khoản ngân hàng/i)).toBeInTheDocument();
+  });
 });

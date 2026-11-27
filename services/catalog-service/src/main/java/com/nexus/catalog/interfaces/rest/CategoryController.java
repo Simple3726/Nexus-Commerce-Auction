@@ -36,6 +36,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -74,6 +75,25 @@ public class CategoryController {
         return ApiResponse.ok(toManagementResponse(response), traceId());
     }
 
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a Category (SELLER deletes own STORE Category; ADMIN deletes GLOBAL Category)")
+    public ApiResponse<Void> deleteCategory(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        CategoryManagementActor actor = actorResolver.resolve(jwt);
+        if (actor == null || actor.role() == null) {
+            throw new BusinessException(CatalogErrorCode.UNAUTHENTICATED_CATEGORY_ACCESS);
+        }
+        switch (actor.role()) {
+            case SELLER -> categoryManagementService.deleteSellerCategory(actor, id);
+            case ADMIN -> categoryManagementService.deleteCategory(actor, id);
+            default -> throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                    "You do not have permission to delete this category");
+        }
+        return ApiResponse.ok(null, traceId());
+    }
+
     @GetMapping
     @Operation(summary = "List public categories in one GLOBAL or STORE context")
     public ApiResponse<CategoryNavigationPageResponse> listCategories(
@@ -89,6 +109,18 @@ public class CategoryController {
                 categoryScope, sellerId, parentId, pageRequest(page, limit));
         return ApiResponse.ok(new CategoryNavigationPageResponse(
                 result.getContent(), pagination(result, page, limit)), traceId());
+    }
+
+    @GetMapping("/by-slug/{slug}")
+    @Operation(summary = "Get one public Category by SEO slug with breadcrumbs in its context")
+    public ApiResponse<CategoryDetailResponse> getCategoryBySlug(
+            @PathVariable String slug,
+            @RequestParam(required = false) String scope,
+            @RequestParam(required = false) UUID sellerId
+    ) {
+        CategoryDetailResponse response = categoryNavigationService.getPublicCategoryDetailBySlug(
+                resolveContext(scope, sellerId), sellerId, slug);
+        return ApiResponse.ok(response, traceId());
     }
 
     @GetMapping("/{id}")

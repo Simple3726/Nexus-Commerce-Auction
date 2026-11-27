@@ -35,7 +35,7 @@ import {
   clearRecentViews,
 } from '../../utils/recentSearchHistory';
 import { formatVND } from '../../utils/currency';
-import { toProductPath } from '../../utils/productSlug';
+import { toProductPath, toCategoryPath } from '../../utils/productSlug';
 
 function isGenericMxhName(n) {
   return isGenericDisplayName(n);
@@ -438,8 +438,11 @@ export const CatalogHeader = ({
     loadCategoryTree(cat.id);
   };
 
-  const navigateToCategory = (categoryId) => {
-    const path = `/products?category=${encodeURIComponent(categoryId)}`;
+  const navigateToCategory = (categoryOrId) => {
+    const path =
+      categoryOrId && typeof categoryOrId === 'object'
+        ? toCategoryPath(categoryOrId)
+        : `/products?category=${encodeURIComponent(categoryOrId)}`;
     setIsCategoryMenuOpen(false);
     setIsMobileMenuOpen(false);
     if (window.nexusNavigate) {
@@ -1198,13 +1201,28 @@ export const CatalogHeader = ({
                     Boolean(loadingTreeParents[activeLevel1.id]) && !level2List;
                   const treeError = treeErrorByParent[activeLevel1.id];
 
+                  const activeLevel1Path = toCategoryPath(activeLevel1);
+
                   return (
                     <div className="flex-1 p-6 sm:p-7 bg-white flex flex-col max-h-[460px] overflow-y-auto">
-                      {/* Top Bar with Active Level-1 Name */}
-                      <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#f0eee9]">
+                      {/* Top Bar with Active Level-1 Name & "Xem tất cả" */}
+                      <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#f0eee9]">
                         <h3 className="text-xl font-bold tracking-tight text-[#1b1c1a] break-words">
                           {activeLevel1.name}
                         </h3>
+                        <a
+                          href={activeLevel1Path}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigateToCategory(activeLevel1);
+                          }}
+                          className="text-sm font-semibold text-[#E46E2E] hover:text-[#C2410C] hover:underline inline-flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors"
+                        >
+                          <span>Xem tất cả</span>
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            chevron_right
+                          </span>
+                        </a>
                       </div>
 
                       {isTreeLoading ? (
@@ -1242,7 +1260,7 @@ export const CatalogHeader = ({
                           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-5 flex-1 content-start"
                         >
                           {level2List.map((level2) => {
-                            const level2Path = `/products?category=${encodeURIComponent(level2.id)}`;
+                            const level2Path = toCategoryPath(level2);
                             return (
                               <div
                                 key={level2.id}
@@ -1254,7 +1272,7 @@ export const CatalogHeader = ({
                                   href={level2Path}
                                   onClick={(e) => {
                                     e.preventDefault();
-                                    navigateToCategory(level2.id);
+                                    navigateToCategory(level2);
                                   }}
                                   className="text-sm font-bold text-[#1b1c1a] hover:text-[#E46E2E] flex items-start gap-1 transition-colors cursor-pointer group"
                                 >
@@ -1268,14 +1286,14 @@ export const CatalogHeader = ({
                                 {Array.isArray(level2.children) && level2.children.length > 0 && (
                                   <ul className="space-y-1.5">
                                     {level2.children.map((level3) => {
-                                      const level3Path = `/products?category=${encodeURIComponent(level3.id)}`;
+                                      const level3Path = toCategoryPath(level3);
                                       return (
                                         <li key={level3.id}>
                                           <a
                                             href={level3Path}
                                             onClick={(e) => {
                                               e.preventDefault();
-                                              navigateToCategory(level3.id);
+                                              navigateToCategory(level3);
                                             }}
                                             className="text-sm text-[#434343] hover:text-[#E46E2E] hover:translate-x-1 transition-all block py-0.5 leading-snug whitespace-normal break-words cursor-pointer"
                                           >
@@ -1326,7 +1344,8 @@ export const CatalogHeader = ({
             className={`font-medium pb-1 text-sm transition-colors duration-150 whitespace-nowrap ${
               window.location.pathname === '/products' ||
               window.location.pathname === '/marketplace' ||
-              window.location.pathname.startsWith('/products/')
+              window.location.pathname.startsWith('/products/') ||
+              window.location.pathname.startsWith('/danh-muc/')
                 ? 'text-primary border-b-2 border-primary font-semibold'
                 : 'text-secondary hover:text-on-surface'
             }`}
@@ -1697,6 +1716,19 @@ src={headerAvatar}
 
                             {isLvl1Open && (
                               <div className="ml-2.5 pl-2.5 border-l border-[#EAE5DC] space-y-2 py-1">
+                                <a
+                                  href={toCategoryPath(cat)}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    navigateToCategory(cat);
+                                  }}
+                                  className="inline-flex items-center gap-0.5 py-1 text-xs font-semibold text-[#E46E2E] hover:underline"
+                                >
+                                  <span>Xem tất cả</span>
+                                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                                    chevron_right
+                                  </span>
+                                </a>
                                 {isTreeLoading ? (
                                   <div className="space-y-1 py-1">
                                     {[1, 2, 3].map((idx) => (
@@ -1722,10 +1754,10 @@ src={headerAvatar}
                                   level2List.map((level2) => (
                                     <div key={level2.id} className="space-y-1">
                                       <a
-                                        href={`/products?category=${encodeURIComponent(level2.id)}`}
+                                        href={toCategoryPath(level2)}
                                         onClick={(e) => {
                                           e.preventDefault();
-                                          navigateToCategory(level2.id);
+                                          navigateToCategory(level2);
                                         }}
                                         className="block py-1 text-xs font-bold text-[#1b1c1a] hover:text-[#E46E2E]"
                                       >
@@ -1736,10 +1768,10 @@ src={headerAvatar}
                                           {level2.children.map((level3) => (
                                             <li key={level3.id}>
                                               <a
-                                                href={`/products?category=${encodeURIComponent(level3.id)}`}
+                                                href={toCategoryPath(level3)}
                                                 onClick={(e) => {
                                                   e.preventDefault();
-                                                  navigateToCategory(level3.id);
+                                                  navigateToCategory(level3);
                                                 }}
                                                 className="block py-1 text-xs text-[#57534E] hover:text-[#E46E2E]"
                                               >

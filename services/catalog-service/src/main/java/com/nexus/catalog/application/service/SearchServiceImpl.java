@@ -160,7 +160,11 @@ public class SearchServiceImpl implements SearchService {
                 .stream()
                 .collect(Collectors.toMap(
                         ProductPublicCategoryRow::productId,
-                        category -> new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                        category -> new CategoryBriefResponse(
+                                category.categoryId(),
+                                category.categoryName(),
+                                category.categorySlug()
+                        )
                 ));
         Map<UUID, List<ProductVariantJpaEntity>> variantsByProductId = variantRepository
                 .findByProductIdInAndDeletedAtIsNull(productIds).stream()

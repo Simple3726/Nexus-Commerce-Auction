@@ -98,6 +98,42 @@ class AdminAuditLogServiceTest {
     }
 
     @Test
+    @DisplayName("SCRUM-224: recordAudit extracts real client IP from X-Forwarded-For / X-Real-IP instead of 127.0.0.1")
+    void recordAudit_whenLoopbackProvidedAndForwardedHeaderPresent_usesForwardedClientIp() {
+        when(auditLogRepository.save(any(AdminAuditLogJpaEntity.class))).thenAnswer(inv -> {
+            AdminAuditLogJpaEntity e = inv.getArgument(0);
+            e.setId(UUID.randomUUID());
+            e.setCreatedAt(Instant.now());
+            return e;
+        });
+
+        org.springframework.mock.web.MockHttpServletRequest mockRequest =
+                new org.springframework.mock.web.MockHttpServletRequest();
+        mockRequest.setRemoteAddr("127.0.0.1");
+        mockRequest.addHeader("X-Forwarded-For", "113.161.72.105, 172.18.0.2");
+        mockRequest.addHeader("X-Real-IP", "113.161.72.105");
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(mockRequest)
+        );
+        try {
+            AuditLogResponse response = auditLogService.recordAudit(
+                    "WALLET_ESCROW_HOLD_BUYER",
+                    "financial",
+                    UUID.randomUUID().toString(),
+                    "BUYER Wallet Owner",
+                    "BUYER",
+                    "127.0.0.1",
+                    "WALLET_ESCROW",
+                    "AUC-001",
+                    Map.of("operation", "HOLD_BUYER")
+            );
+            assertThat(response.ipAddress()).isEqualTo("113.161.72.105");
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
     @DisplayName("getEventLogs maps outbox events with severity and service metadata")
     void getEventLogs_mapsOutboxEvents() {
         Map<String, Object> outboxRow = Map.of(
