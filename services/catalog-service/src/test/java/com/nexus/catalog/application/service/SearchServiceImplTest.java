@@ -241,4 +241,25 @@ class SearchServiceImplTest {
         verify(productRepository).searchPublicProducts(queryCaptor.capture(), anyInt(), any(Pageable.class));
         assertThat(queryCaptor.getValue().sellerId()).isEqualTo(sellerId);
     }
+
+    @Test
+    void autocomplete_truncatesQueriesOver200CharsWhileSearchProductsRejectsThem() {
+        String longQuery = "a".repeat(250);
+        String expected200 = "a".repeat(200);
+        when(productRepository.findSuggestedKeywords(expected200, 5)).thenReturn(List.of());
+        when(productRepository.findAutocompleteProducts(expected200, 4)).thenReturn(List.of());
+
+        var res = searchService.autocomplete(longQuery);
+        assertThat(res.keywords()).isEmpty();
+        verify(productRepository).findSuggestedKeywords(expected200, 5);
+        verify(productRepository).findAutocompleteProducts(expected200, 4);
+
+        SearchProductQuery searchQuery = new SearchProductQuery(
+                longQuery, null, null, null, null, null, null, null, "newest", 1, 20
+        );
+        assertThatThrownBy(() -> searchService.searchProducts(searchQuery))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.INVALID_REQUEST));
+    }
 }

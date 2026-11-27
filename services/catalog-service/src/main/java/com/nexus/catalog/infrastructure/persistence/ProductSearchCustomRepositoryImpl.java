@@ -154,7 +154,6 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
     }
 
     private String buildNameEligibilityPredicate(NormalizedSearchTerms terms, Map<String, Object> parameters) {
-        parameters.put("q", terms.rawQuery());
         parameters.put("qLike", terms.escapedRawLike());
 
         if (terms.normPhrase().isEmpty()) {
@@ -198,6 +197,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
 
         // Tier 3: Controlled GIN-accelerated fuzzy match via strict_word_similarity (disabled for short queries < 5 chars)
         if (terms.fuzzyEligible()) {
+            parameters.put("q", terms.rawQuery());
             parameters.put("fuzzyThreshold", terms.strictSimilarityThreshold());
             predicate.append("""
                     OR (catalog_svc.f_unaccent(:q) OPERATOR(extensions.<<%) catalog_svc.f_unaccent(p.name)
@@ -311,16 +311,16 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         if (query.brand() != null && !query.brand().isBlank()) {
             filterBuilder.append("""
               AND (
-                  p.name ILIKE '%%' || :brand || '%%'
+                  catalog_svc.f_unaccent(p.name) ILIKE '%' || catalog_svc.f_unaccent(:brandLike) || '%' ESCAPE '\\'
                   OR EXISTS (
                       SELECT 1
                       FROM catalog_svc.product_attribute_values pav
                       WHERE pav.product_id = p.id
-                        AND pav.value ILIKE '%%' || :brand || '%%'
+                        AND catalog_svc.f_unaccent(pav.value) ILIKE '%' || catalog_svc.f_unaccent(:brandLike) || '%' ESCAPE '\\'
                   )
               )
             """);
-            parameters.put("brand", query.brand().trim());
+            parameters.put("brandLike", NormalizedSearchTerms.escapeLike(query.brand().trim()));
         }
 
         if (query.sellerId() != null) {
@@ -341,9 +341,11 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             parameters.put("categoryId", query.categoryId());
         }
 
+        Map<String, Object> dataParameters = new HashMap<>(parameters);
         StringBuilder orderBuilder = new StringBuilder(" ORDER BY ");
         String sortOption = query.sort() != null ? query.sort().toUpperCase(java.util.Locale.ROOT) : "NEWEST";
         if ("RELEVANCE".equals(sortOption) && hasQuery) {
+            dataParameters.put("q", terms.rawQuery());
             orderBuilder.append(" ")
                     .append(buildNameTierExpression(terms))
                     .append(" ASC, ")
@@ -365,7 +367,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
 
         String dataSql = cte + " SELECT p.* FROM catalog_svc.products p " + filterBuilder + orderBuilder;
         Query dataQuery = entityManager.createNativeQuery(dataSql, ProductJpaEntity.class);
-        bind(dataQuery, parameters);
+        bind(dataQuery, dataParameters);
         dataQuery.setFirstResult((int) pageable.getOffset());
         dataQuery.setMaxResults(pageable.getPageSize());
 
@@ -437,6 +439,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         parameters.put("maxDepth", CategoryHierarchyPolicy.maxDepth());
         parameters.put("currency", ProductCurrencyPolicy.VND);
         parameters.put("limit", limit);
+        parameters.put("q", terms.rawQuery());
 
         String eligibility = buildNameEligibilityPredicate(terms, parameters);
         String tierExpr = buildNameTierExpression(terms);
@@ -479,6 +482,7 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
         parameters.put("maxDepth", CategoryHierarchyPolicy.maxDepth());
         parameters.put("currency", ProductCurrencyPolicy.VND);
         parameters.put("limit", limit);
+        parameters.put("q", terms.rawQuery());
 
         String eligibility = buildNameEligibilityPredicate(terms, parameters);
         String tierExpr = buildNameTierExpression(terms);
