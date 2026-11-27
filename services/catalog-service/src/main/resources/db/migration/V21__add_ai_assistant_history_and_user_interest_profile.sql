@@ -1,5 +1,5 @@
 -- =====================================================================
--- catalog-service :: V19__add_ai_assistant_history_and_user_interest_profile.sql
+-- catalog-service :: V21__add_ai_assistant_history_and_user_interest_profile.sql
 -- Persists AI Shopping Assistant chat history sessions, policy consent,
 -- and user product interest profiles per account in PostgreSQL.
 -- =====================================================================
