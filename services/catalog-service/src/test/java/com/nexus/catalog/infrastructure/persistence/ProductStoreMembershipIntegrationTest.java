@@ -108,22 +108,49 @@ class ProductStoreMembershipIntegrationTest {
     }
 
     @Test
-    void createRejectsDirectGlobalForeignAndNonApprovedStoreMembershipsWithoutPartialProduct() {
+    void createRejectsDirectGlobalForeignAndRejectedStoreMembershipsWithoutPartialProduct() {
         UUID sellerA = UUID.randomUUID();
         UUID sellerB = UUID.randomUUID();
         UUID globalId = createGlobal("Global", null);
-        UUID ownPendingStoreId = createStore("Pending", sellerA, globalId);
         UUID ownRejectedStoreId = createStore("Rejected", sellerA, globalId);
         reject(ownRejectedStoreId);
         UUID foreignStoreId = createApprovedStore("Foreign", sellerB, globalId);
 
         assertRejected(sellerA, globalId, "Direct global");
-        assertRejected(sellerA, ownPendingStoreId, "Pending mapping");
         assertRejected(sellerA, ownRejectedStoreId, "Rejected mapping");
         assertRejected(sellerA, foreignStoreId, "Foreign store");
 
         assertThat(productRepository.count()).isZero();
         assertThat(count("SELECT COUNT(*) FROM catalog_svc.product_category_memberships")).isZero();
+    }
+
+    @Test
+    void createAllowsOwnPendingStoreMembershipAsDraftAndBlocksActivationUntilApproved() {
+        UUID sellerA = UUID.randomUUID();
+        UUID globalId = createGlobal("Global", null);
+        UUID ownPendingStoreId = createStore("Pending", sellerA, globalId);
+
+        ProductResponse created = productService.createProduct(sellerA, sellerA, request(
+                ownPendingStoreId, sellerA, "Pending store draft", List.of(ownPendingStoreId)));
+
+        assertThat(created.status()).isEqualTo(ProductStatus.DRAFT);
+        assertThat(created.categoryIds()).containsExactly(ownPendingStoreId);
+        assertThat(membershipRepository.findByIdProductId(created.id()))
+                .extracting(membership -> membership.getId().getCategoryId())
+                .containsExactly(ownPendingStoreId);
+
+        assertThatThrownBy(() -> productService.updateProduct(created.id(), sellerA, false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, ProductStatus.ACTIVE)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(error -> assertThat(((BusinessException) error).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT));
+
+        categoryManagementService.reviewStoreCategoryMapping(admin(),
+                new ReviewStoreCategoryMappingCommand(ownPendingStoreId, MappingReviewDecision.APPROVE, "Approved"));
+
+        ProductResponse activated = productService.updateProduct(created.id(), sellerA, false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, ProductStatus.ACTIVE));
+        assertThat(activated.status()).isEqualTo(ProductStatus.ACTIVE);
     }
 
     @Test
@@ -163,7 +190,9 @@ class ProductStoreMembershipIntegrationTest {
                 .extracting(membership -> membership.getId().getCategoryId())
                 .containsExactly(legacyGlobalId);
 
-        ProductJpaEntity storeProduct = productRepository.saveAndFlush(product(anchorStoreId, sellerId, "Store product"));
+        ProductJpaEntity storeProduct = product(anchorStoreId, sellerId, "Store product");
+        storeProduct.setStatus(ProductStatus.ACTIVE);
+        storeProduct = productRepository.saveAndFlush(storeProduct);
         membershipRepository.saveAndFlush(ProductCategoryMembershipJpaEntity.current(
                 storeProduct.getId(), anchorStoreId, sellerId));
         membershipRepository.saveAndFlush(ProductCategoryMembershipJpaEntity.current(
