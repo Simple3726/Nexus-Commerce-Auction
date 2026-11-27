@@ -190,9 +190,9 @@ class ProductStoreMembershipIntegrationTest {
                 .extracting(membership -> membership.getId().getCategoryId())
                 .containsExactly(legacyGlobalId);
 
-        ProductJpaEntity storeProduct = product(anchorStoreId, sellerId, "Store product");
-        storeProduct.setStatus(ProductStatus.ACTIVE);
-        storeProduct = productRepository.saveAndFlush(storeProduct);
+        ProductJpaEntity activeStoreProduct = product(anchorStoreId, sellerId, "Store product");
+        activeStoreProduct.setStatus(ProductStatus.ACTIVE);
+        ProductJpaEntity storeProduct = productRepository.saveAndFlush(activeStoreProduct);
         membershipRepository.saveAndFlush(ProductCategoryMembershipJpaEntity.current(
                 storeProduct.getId(), anchorStoreId, sellerId));
         membershipRepository.saveAndFlush(ProductCategoryMembershipJpaEntity.current(
