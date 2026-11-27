@@ -83,6 +83,8 @@ nexus:
     nominatim-base-url: ${NOMINATIM_BASE_URL:https://nominatim.openstreetmap.org}
     cache-ttl-seconds: ${GEOCODING_CACHE_TTL_SECONDS:86400}
   address:
+    catalog:
+      allow-classpath-fallback: ${NEXUS_ADDRESS_CATALOG_ALLOW_CLASSPATH_FALLBACK:true}
     verification:
       # Rollout mode: SHADOW (default while API key / polygons are pending) or ENFORCE (fail-closed)
       mode: ${USER_ADDRESS_VERIFICATION_MODE:${ADDRESS_VERIFICATION_MODE:SHADOW}}

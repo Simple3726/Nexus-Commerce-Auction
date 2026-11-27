@@ -116,9 +116,16 @@ export function AddressAutocompleteField({
           setNotFoundHint(true);
         }
       } catch (err) {
+        const errCode = err?.code || err?.error?.code;
         setSuggestions([]);
         setIsOpen(true);
-        setProviderError(formatAddressVerificationError(err));
+        if (errCode === 'USR_ADDRESS_PROVIDER_UNAVAILABLE') {
+          setProviderError(
+            `${formatAddressVerificationError(err)} Bạn vẫn có thể nhập tay địa chỉ cụ thể và bấm Lưu.`
+          );
+        } else {
+          setProviderError(formatAddressVerificationError(err));
+        }
       } finally {
         setIsSearching(false);
       }
@@ -249,7 +256,12 @@ export function AddressAutocompleteField({
             {providerError ? (
               <div className="p-2.5 text-xs text-amber-800 bg-amber-50 flex items-start gap-2">
                 <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">warning</span>
-                <span>{providerError}</span>
+                <div className="space-y-0.5">
+                  <div>{providerError}</div>
+                  <div className="text-[11px] text-amber-700/90">
+                    Bạn vẫn có thể nhập tay địa chỉ cụ thể ở trên.
+                  </div>
+                </div>
               </div>
             ) : notFoundHint ? (
               <div className="p-2.5 text-xs text-neutral-600 flex items-start gap-2">
