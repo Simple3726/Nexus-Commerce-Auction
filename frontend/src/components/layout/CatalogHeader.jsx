@@ -149,17 +149,29 @@ export const CatalogHeader = ({
     setLocalSearch(searchTerm || '');
   }
 
-  // Refresh recent searches & views when storage updates
+  // Refresh recent searches & views when storage updates, and sync search input when AI assistant applies a query
   useEffect(() => {
     const handleSearchesUpdate = () => setRecentSearches(getRecentSearches());
     const handleViewsUpdate = () => setRecentViews(getRecentViews());
+    const handleAiApplySearch = (e) => {
+      const nextQuery = e?.detail?.query ? String(e.detail.query).trim() : '';
+      if (nextQuery) {
+        setLocalSearch(nextQuery);
+        setIsSearchFocused(false);
+        setIsMobileSearchFocused(false);
+        setIsMobileMenuOpen(false);
+        onSearchChange?.(nextQuery);
+      }
+    };
     window.addEventListener('nexus_recent_searches_updated', handleSearchesUpdate);
     window.addEventListener('nexus_recent_views_updated', handleViewsUpdate);
+    window.addEventListener('nexus_ai_apply_search', handleAiApplySearch);
     return () => {
       window.removeEventListener('nexus_recent_searches_updated', handleSearchesUpdate);
       window.removeEventListener('nexus_recent_views_updated', handleViewsUpdate);
+      window.removeEventListener('nexus_ai_apply_search', handleAiApplySearch);
     };
-  }, []);
+  }, [onSearchChange]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -1024,9 +1036,34 @@ export const CatalogHeader = ({
                 onFocus={() => setIsSearchFocused(true)}
                 onKeyDown={handleSearchKeyDown}
                 placeholder="Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập..."
-                className="w-full bg-transparent py-2 pl-4 pr-11 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
+                className="w-full bg-transparent py-2 pl-4 pr-20 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
               />
-              <div className="absolute inset-y-0 right-0 pr-2 flex items-center">
+              <div className="absolute inset-y-0 right-0 pr-1.5 flex items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="header-ai-assistant-trigger"
+                  onClick={() => {
+                    setIsSearchFocused(false);
+                    window.dispatchEvent(
+                      new CustomEvent('nexus_open_ai_assistant', {
+                        detail: {
+                          initialQuery: (localSearch || '').trim(),
+                          autoSend: Boolean((localSearch || '').trim()),
+                        },
+                      })
+                    );
+                  }}
+                  aria-label="A.I Assistant"
+                  title="A.I Assistant"
+                  className="group relative w-7 h-7 rounded-full flex items-center justify-center bg-[#E46E2E] hover:bg-[#C2571D] text-white shadow-xs transition-all cursor-pointer"
+                >
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-white">
+                    auto_awesome
+                  </span>
+                  <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#E46E2E] text-white text-[10px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-md ring-1 ring-white/80 z-50">
+                    A.I Assistant
+                  </span>
+                </button>
                 <button
                   type="submit"
                   aria-label="Thực hiện tìm kiếm"
