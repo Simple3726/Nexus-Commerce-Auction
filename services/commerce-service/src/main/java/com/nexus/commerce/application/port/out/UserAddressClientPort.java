@@ -12,6 +12,10 @@ public interface UserAddressClientPort {
 
     Optional<UserAddressSnapshot> getUserAddress(UUID userId, UUID addressId);
 
+    default Optional<UserAddressSnapshot> getDefaultUserAddress(UUID userId) {
+        return Optional.empty();
+    }
+
     record UserAddressSnapshot(
             UUID addressId,
             UUID userId,

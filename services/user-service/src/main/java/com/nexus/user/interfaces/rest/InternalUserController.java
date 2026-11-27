@@ -354,6 +354,36 @@ public class InternalUserController {
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
+    @GetMapping("/users/{userId}/addresses/default")
+    @Operation(summary = "Lookup authoritative internal default shipping address for a user")
+    public ApiResponse<InternalUserAddressResponse> getDefaultUserAddress(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId
+    ) {
+        verifyInternalToken(token);
+        if (userAddressService == null) {
+            throw new BusinessException(UserErrorCode.USR_INTERNAL_ERROR, "Address lookup service unavailable");
+        }
+        List<UserAddressResponse> addresses = userAddressService.getAddresses(userId);
+        if (addresses == null || addresses.isEmpty()) {
+            throw new BusinessException(UserErrorCode.USR_ADDRESS_NOT_FOUND, "No saved address found for user");
+        }
+        UserAddressResponse chosen = addresses.stream()
+                .filter(Objects::nonNull)
+                .filter(a -> Boolean.TRUE.equals(a.isDefault()) && !"PICKUP".equalsIgnoreCase(a.addressType()))
+                .findFirst()
+                .or(() -> addresses.stream().filter(Objects::nonNull).filter(a -> Boolean.TRUE.equals(a.isDefault())).findFirst())
+                .or(() -> addresses.stream().filter(Objects::nonNull).filter(a -> !"PICKUP".equalsIgnoreCase(a.addressType())).findFirst())
+                .orElse(addresses.get(0));
+        if (chosen.id() != null) {
+            try {
+                chosen = userAddressService.getAddressById(userId, chosen.id());
+            } catch (Exception ignored) {
+            }
+        }
+        return ApiResponse.ok(InternalUserAddressResponse.from(chosen), MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
     @GetMapping("/users/{userId}/addresses/{addressId}")
     @Operation(summary = "Lookup authoritative internal saved address with strict userId ownership")
     public ApiResponse<InternalUserAddressResponse> getUserAddress(
