@@ -13,6 +13,20 @@ map $http_x_trace_id $trace_id {
     ""      $request_id;
 }
 
+# Method-aware rate-limit keys (OPTIONS preflight & non-POST bid reads bypass rate limiting)
+map $request_method $auth_limit_key {
+    OPTIONS "";
+    default $binary_remote_addr;
+}
+
+map $request_method $auction_bid_limit_key {
+    POST    $binary_remote_addr;
+    default "";
+}
+
+limit_req_zone $auth_limit_key zone=auth_per_ip:10m rate=5r/s;
+limit_req_zone $auction_bid_limit_key zone=auction_bid_per_ip:10m rate=2r/s;
+
 server {
     listen 8080;
     server_name _;
@@ -21,6 +35,24 @@ server {
     underscores_in_headers on;
     client_max_body_size 25M;
     large_client_header_buffers 4 64k;
+
+    # Gzip compression for eligible text/JSON/CSS/JS payloads (excludes binary images; disabled on /api/v1/auth)
+    gzip on;
+    gzip_comp_level 4;
+    gzip_min_length 1024;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_types
+        application/json
+        text/css
+        application/javascript
+        text/javascript
+        application/xml
+        image/svg+xml;
+
+    limit_req_status 429;
+    limit_req_log_level warn;
+    error_page 429 = @rate_limited;
 
     # Standardized proxy settings across all downstream microservices
     proxy_http_version 1.1;
@@ -55,7 +87,7 @@ server {
     add_header Access-Control-Allow-Origin $http_origin always;
     add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
     add_header Access-Control-Allow-Headers "Authorization, Content-Type, Accept, Origin, Idempotency-Key, X-Idempotency-Key, X-User-Id, X-Refresh-Token, X-Trace-Id" always;
-    add_header Access-Control-Expose-Headers "X-Nexus-Gateway, X-Trace-Id" always;
+    add_header Access-Control-Expose-Headers "X-Nexus-Gateway, X-Trace-Id, Retry-After" always;
     add_header Vary "Origin" always;
 
     if ($request_method = OPTIONS) {
@@ -65,6 +97,19 @@ server {
     # Expose Gateway signature & Trace ID in response headers so DevTools Network tab shows it clearly
     add_header X-Nexus-Gateway "nginx-8080" always;
     add_header X-Trace-Id $trace_id always;
+
+    location @rate_limited {
+        default_type application/json;
+        add_header Retry-After "1" always;
+        add_header Access-Control-Allow-Origin $http_origin always;
+        add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+        add_header Access-Control-Allow-Headers "Authorization, Content-Type, Accept, Origin, Idempotency-Key, X-Idempotency-Key, X-User-Id, X-Refresh-Token, X-Trace-Id" always;
+        add_header Access-Control-Expose-Headers "X-Nexus-Gateway, X-Trace-Id, Retry-After" always;
+        add_header Vary "Origin" always;
+        add_header X-Nexus-Gateway "nginx-8080" always;
+        add_header X-Trace-Id $trace_id always;
+        return 429 '{"success":false,"error":{"code":"RATE_LIMIT_EXCEEDED","message":"Too many requests. Please try again later."}}';
+    }
 
     # Gateway health probe
     location = /healthz {
@@ -77,6 +122,23 @@ server {
     location ~* ^/api/v1/internal(/|$) {
         default_type application/json;
         return 403 '{"success":false,"error":{"code":"FORBIDDEN","message":"Internal endpoint is not accessible via public gateway"}}';
+    }
+
+    # ==========================================================================
+    # 0. OBJECT STORAGE PUBLIC READ (MinIO bucket nexus-product-images)
+    # ==========================================================================
+    location /nexus-product-images/ {
+        proxy_pass ${MINIO_URL};
+        proxy_hide_header Cache-Control;
+        # Without 'always', Cache-Control applies only to 2xx/3xx responses (never 401/403/404/5xx)
+        add_header Cache-Control "public, max-age=86400";
+        add_header Access-Control-Allow-Origin $http_origin always;
+        add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+        add_header Access-Control-Allow-Headers "Authorization, Content-Type, Accept, Origin, Idempotency-Key, X-Idempotency-Key, X-User-Id, X-Refresh-Token, X-Trace-Id" always;
+        add_header Access-Control-Expose-Headers "X-Nexus-Gateway, X-Trace-Id, Retry-After" always;
+        add_header Vary "Origin" always;
+        add_header X-Nexus-Gateway "nginx-8080" always;
+        add_header X-Trace-Id $trace_id always;
     }
 
     # ==========================================================================
@@ -178,6 +240,10 @@ server {
     # ==========================================================================
     # 4. AUCTION SERVICE (:8084) - Auctions, Bids, Deposits, Inquiries
     # ==========================================================================
+    location ~ ^/api/v1/auctions/[^/]+/bids/?$ {
+        limit_req zone=auction_bid_per_ip burst=5 nodelay;
+        proxy_pass ${AUCTION_SERVICE_URL};
+    }
     location /api/v1/auctions {
         proxy_pass ${AUCTION_SERVICE_URL};
     }
@@ -223,6 +289,11 @@ server {
     # ==========================================================================
     # 7. USER SERVICE (:8081) - Auth, Users, Wallets, Stores, Tickets, Audit
     # ==========================================================================
+    location ^~ /api/v1/auth {
+        gzip off;
+        limit_req zone=auth_per_ip burst=10 nodelay;
+        proxy_pass ${USER_SERVICE_URL};
+    }
     location /api/ {
         proxy_pass ${USER_SERVICE_URL};
     }
