@@ -590,4 +590,80 @@ describe('ProfileAddressesTab Component', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('allows manual address save fallthrough when provider is unavailable (SHADOW mode) while still blocking province mismatch', async () => {
+    vi.spyOn(userApi, 'autocompleteAddress').mockRejectedValue({
+      code: 'USR_ADDRESS_PROVIDER_UNAVAILABLE',
+      message: 'Provider unavailable',
+    });
+    const verifySpy = vi
+      .spyOn(userApi, 'verifyManualAddress')
+      .mockRejectedValueOnce({
+        code: 'USR_ADDRESS_PROVIDER_UNAVAILABLE',
+        message: 'Address verification provider or administrative catalog is unavailable',
+      })
+      .mockRejectedValueOnce({
+        code: 'USR_ADDRESS_PROVINCE_MISMATCH',
+        message: 'Resolved location belongs to another province',
+      });
+
+    const handleAddAddress = vi.fn().mockResolvedValue({ success: true });
+    render(<ProfileAddressesTab profile={sampleProfile} onAddAddress={handleAddAddress} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm địa chỉ mới/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Thành phố Hồ Chí Minh' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText(/Nhà riêng \(Hà Nội\)/i), { target: { value: 'Nhà Mới' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập họ và tên người nhận/i), { target: { value: 'Nguyễn Văn A' } });
+    fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0901234567' } });
+
+    fireEvent.change(screen.getByLabelText(/Tỉnh \/ Thành phố/i), { target: { value: 'VN-79' } });
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Phường Bến Thành' })).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText(/Phường \/ Xã/i), { target: { value: 'Phường Bến Thành' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập số nhà, tên đường/i), {
+      target: { value: 'Đường D2B' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu địa chỉ/i }));
+
+    await waitFor(() => {
+      expect(verifySpy).toHaveBeenCalledTimes(1);
+      expect(handleAddAddress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          addressLine: 'Đường D2B',
+          provinceCode: 'VN-79',
+          wardCode: 'VN-79-26737',
+          providerPlaceId: null,
+        })
+      );
+    });
+
+    // Re-open and verify province mismatch still blocks submission on frontend
+    fireEvent.click(screen.getByRole('button', { name: /Thêm địa chỉ mới/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Thành phố Hồ Chí Minh' })).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Nhà riêng \(Hà Nội\)/i), { target: { value: 'Nhà Sai' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập họ và tên người nhận/i), { target: { value: 'Nguyễn Văn B' } });
+    fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0901234568' } });
+    fireEvent.change(screen.getByLabelText(/Tỉnh \/ Thành phố/i), { target: { value: 'VN-79' } });
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Phường Bến Thành' })).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText(/Phường \/ Xã/i), { target: { value: 'Phường Bến Thành' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập số nhà, tên đường/i), {
+      target: { value: '123 Cầu Giấy, Hà Nội' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu địa chỉ/i }));
+
+    expect(
+      await screen.findByText(/không nằm trong Tỉnh \/ Thành phố bạn đã chọn/i)
+    ).toBeInTheDocument();
+    expect(handleAddAddress).toHaveBeenCalledTimes(1);
+  });
 });

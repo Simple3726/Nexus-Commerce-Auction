@@ -2,8 +2,13 @@ package com.nexus.commerce.application.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.nexus.commerce.application.dto.CanonicalShippingSnapshot;
 import com.nexus.commerce.application.dto.InternalCommerceEventRequest;
+import com.nexus.commerce.application.dto.ShippingAddressDto;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort.UserAddressSnapshot;
 import com.nexus.commerce.domain.model.Order;
 import com.nexus.commerce.domain.model.OrderItem;
 import com.nexus.commerce.domain.model.OrderStatus;
@@ -58,6 +63,13 @@ public class AuctionOrderEventHandlerService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CatalogClientPort catalogClientPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UserAddressClientPort userAddressClientPort;
+
+    public void setUserAddressClientPort(UserAddressClientPort userAddressClientPort) {
+        this.userAddressClientPort = userAddressClientPort;
+    }
 
     @Transactional
     public boolean processEvent(InternalCommerceEventRequest request) {
@@ -164,6 +176,8 @@ public class AuctionOrderEventHandlerService {
             orderNumber = "ORD-AUC-" + dateStr + "-" + shortTail + "-" + uniqueSuffix;
         }
 
+        String shippingAddressJson = resolveDefaultShippingAddressSnapshot(winnerId);
+
         Order order = Order.builder()
                 .orderId(orderId)
                 .orderNumber(orderNumber)
@@ -179,6 +193,7 @@ public class AuctionOrderEventHandlerService {
                 .discountAmount(BigDecimal.ZERO)
                 .shippingFee(BigDecimal.ZERO)
                 .totalAmount(finalPrice)
+                .shippingAddress(shippingAddressJson)
                 .paymentDeadlineAt(paymentDeadlineAt)
                 .version(0)
                 .createdAt(now)
@@ -222,6 +237,72 @@ public class AuctionOrderEventHandlerService {
 
         log.info("Created PENDING_PAYMENT auction order [{}] (orderNumber={}) for settled auction [{}] and winner [{}]",
                 savedOrder.getOrderId(), savedOrder.getOrderNumber(), auctionId, winnerId);
+    }
+
+    private String resolveDefaultShippingAddressSnapshot(UUID winnerId) {
+        if (winnerId == null || userAddressClientPort == null) {
+            return null;
+        }
+        try {
+            Optional<UserAddressSnapshot> opt = userAddressClientPort.getDefaultUserAddress(winnerId);
+            if (opt.isEmpty()) {
+                return null;
+            }
+            UserAddressSnapshot saved = opt.get();
+            ShippingAddressDto authoritativeDto = new ShippingAddressDto(
+                    saved.recipientName(),
+                    saved.phoneNumber(),
+                    saved.streetAddress(),
+                    saved.ward(),
+                    null,
+                    saved.province(),
+                    saved.country()
+            );
+            String computedFullAddress = (saved.fullAddress() != null && !saved.fullAddress().isBlank())
+                    ? saved.fullAddress()
+                    : authoritativeDto.toFullAddressString();
+            boolean userOwnedCoordinates = "USER_GPS".equalsIgnoreCase(saved.mapProvider());
+
+            CanonicalShippingSnapshot snapshot = CanonicalShippingSnapshot.builder()
+                    .shippingAddressId(saved.addressId())
+                    .addressType(saved.addressType())
+                    .fullName(saved.recipientName())
+                    .phone(saved.phoneNumber())
+                    .street(saved.streetAddress())
+                    .addressDetail(saved.addressDetail())
+                    .ward(saved.ward())
+                    .district(null)
+                    .city(saved.province())
+                    .country(authoritativeDto.country())
+                    .fullAddress(computedFullAddress)
+                    .formattedAddress(null)
+                    .provinceCode(saved.provinceCode())
+                    .wardCode(saved.wardCode())
+                    .ghnProvinceId(saved.ghnProvinceId())
+                    .ghnWardId(saved.ghnWardId())
+                    .ghnMappingStatus(saved.ghnMappingStatus())
+                    .adminCatalogVersion(saved.adminCatalogVersion())
+                    .verificationStatus(saved.verificationStatus())
+                    .verificationProvider(saved.verificationProvider())
+                    .locationPrecision(saved.locationPrecision())
+                    .spatialVerificationStatus(saved.spatialVerificationStatus())
+                    .verifiedAt(saved.verifiedAt())
+                    .verifiedStreetAddress(saved.verifiedStreetAddress())
+                    .latitude(userOwnedCoordinates ? saved.latitude() : null)
+                    .longitude(userOwnedCoordinates ? saved.longitude() : null)
+                    .providerPlaceId(saved.providerPlaceId())
+                    .mapProvider(saved.mapProvider())
+                    .snapshotSource("USER_SERVICE_DEFAULT")
+                    .resolvedAt(Instant.now())
+                    .build();
+            ObjectMapper mapper = objectMapper.copy()
+                    .findAndRegisterModules()
+                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+            return mapper.writeValueAsString(snapshot);
+        } catch (Exception ex) {
+            log.warn("Could not resolve default shipping address for auction winner [{}]: {}", winnerId, ex.getMessage());
+            return null;
+        }
     }
 
     private void handleAuctionOrderCancellation(String eventType, Map<String, Object> payload) {

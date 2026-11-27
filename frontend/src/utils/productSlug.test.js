@@ -106,8 +106,10 @@ describe('productSlug utilities', () => {
     });
 
     it('generates clean SEO category URL', () => {
-      expect(toCategoryPath('Điện tử & Công nghệ')).toBe('/products?category=dien-tu-cong-nghe');
-      expect(toCategoryPath('Bàn phím cơ & Phụ kiện Store')).toBe('/products?category=ban-phim-co-phu-kien');
+      expect(toCategoryPath('Điện tử & Công nghệ')).toBe('/danh-muc/dien-tu-cong-nghe');
+      expect(toCategoryPath('Bàn phím cơ & Phụ kiện Store')).toBe('/danh-muc/ban-phim-co-phu-kien');
+      expect(toCategoryPath({ id: '123', name: 'Áo sơ mi & Áo polo', slug: 'ao-so-mi-ao-polo' }))
+        .toBe('/danh-muc/ao-so-mi-ao-polo');
     });
   });
 

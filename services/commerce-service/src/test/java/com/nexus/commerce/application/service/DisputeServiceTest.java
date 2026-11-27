@@ -85,7 +85,39 @@ class DisputeServiceTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getId()).isEqualTo("DSP-8821");
         assertThat(result.get(0).getBuyer().getName()).isEqualTo("Khánh Văn");
-        assertThat(result.get(0).getItem().getEscrowAmount()).isEqualTo("$349.00 USD");
+        assertThat(result.get(0).getItem().getEscrowAmount()).isEqualTo("349 VND");
+    }
+
+    @Test
+    void getAllDisputes_excludesDemoSeedDisputes() {
+        DisputeJpaEntity demoSeed = DisputeJpaEntity.builder()
+                .disputeId(UUID.randomUUID())
+                .disputeCode("DSP-8821")
+                .buyerName("Khánh Văn")
+                .sellerName("Nexus Audio Lab")
+                .itemTitle("Sony WH-1000XM5")
+                .escrowAmount(BigDecimal.valueOf(8490000))
+                .reasonTitle("Demo seed")
+                .isDemoSeed(true)
+                .build();
+        DisputeJpaEntity liveDispute = DisputeJpaEntity.builder()
+                .disputeId(UUID.randomUUID())
+                .disputeCode("DSP-LIVE01")
+                .buyerName("Nguyễn Văn A")
+                .sellerName("Cửa hàng Nexus")
+                .itemTitle("Máy ảnh Sony A7 IV")
+                .escrowAmount(BigDecimal.valueOf(3500000))
+                .reasonTitle("Yêu cầu hoàn tiền")
+                .isDemoSeed(false)
+                .build();
+
+        when(disputeRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(demoSeed, liveDispute));
+
+        List<DisputeResponse> result = disputeService.getAllDisputes();
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getId()).isEqualTo("DSP-LIVE01");
+        assertThat(result.get(0).getItem().getEscrowAmount()).isEqualTo("3.500.000 VND");
     }
 
     @Test

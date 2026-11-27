@@ -57,6 +57,8 @@ const ADMIN_STATUS_OPTIONS = [
   { value: 'REFUNDED', label: 'Đã hoàn tiền' },
 ];
 
+const CARRIER_SYNC_ELIGIBLE_STATUSES = ['CONFIRMED', 'PROCESSING', 'SHIPPED'];
+
 export default function OrderDetailDrawer({
   order,
   isOpen,
@@ -179,17 +181,15 @@ export default function OrderDetailDrawer({
 
   const firstItem = order.items?.[0]
   const currentStatusLabel = ORDER_STATUS_LABELS_VI[order.status] || order.statusLabel || order.status
+  const canResumeCarrierSync = Boolean(order.statusLockedByAdmin) && CARRIER_SYNC_ELIGIBLE_STATUSES.includes(adminStatus)
 
   const handleUpdateStatus = async (e) => {
     e.preventDefault()
-    if (!adminNote || !adminNote.trim()) {
-      setStatusFeedback({ type: 'error', message: 'Vui lòng nhập lý do điều chỉnh trạng thái (bắt buộc)!' })
-      return
-    }
+    const cleanNote = (adminNote || '').trim()
     setUpdatingStatus(true)
     setStatusFeedback(null)
     try {
-      await updateAdminOrderStatus(order.id, adminStatus, adminNote.trim(), resumeCarrierSync)
+      await updateAdminOrderStatus(order.id, adminStatus, cleanNote, canResumeCarrierSync ? resumeCarrierSync : false)
       setStatusFeedback({ type: 'success', message: 'Đã cập nhật trạng thái đơn hàng thành công!' })
       setAdminNote('')
       onStatusChanged?.()
@@ -257,38 +257,26 @@ export default function OrderDetailDrawer({
           {/* Drawer Body */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs text-[#1b1c1a]">
             {/* Status & Lock Indicator Banner */}
-            <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 shrink-0" aria-hidden="true">
-                  <span className="material-symbols-outlined text-[22px]">verified</span>
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-bold text-sm text-blue-950">
-                      Trạng thái hiện tại: {currentStatusLabel}
-                    </h4>
-                    {order.statusLockedByAdmin && (
-                      <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">lock</span>
-                        Khóa tự động bởi Admin
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-blue-800 text-[11px] mt-0.5">
-                    Được bảo vệ bởi hợp đồng Escrow NEXUS. Admin có toàn quyền can thiệp và điều chỉnh trạng thái.
-                  </p>
-                </div>
+            <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/70 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 shrink-0" aria-hidden="true">
+                <span className="material-symbols-outlined text-[22px]">verified</span>
               </div>
-
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={() => onOpenEscrowModal(order)}
-                className="text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg shrink-0"
-              >
-                Quản lý ký quỹ
-              </Button>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="font-bold text-sm text-blue-950">
+                    Trạng thái hiện tại: {currentStatusLabel}
+                  </h4>
+                  {order.statusLockedByAdmin && (
+                    <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap shrink-0">
+                      <span className="material-symbols-outlined text-[12px]" aria-hidden="true">lock</span>
+                      Khóa tự động bởi Admin
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-blue-800 text-[11px] mt-0.5">
+                  Được bảo vệ bởi hợp đồng Escrow NEXUS. Admin có toàn quyền can thiệp và điều chỉnh trạng thái.
+                </p>
+              </div>
             </div>
 
             {/* ADMIN STATUS OVERRIDE SECTION */}
@@ -301,12 +289,12 @@ export default function OrderDetailDrawer({
                   </h3>
                 </div>
                 <span className="text-[10px] text-amber-800 italic">
-                  Ghi nhật ký lịch sử bắt buộc
+                  Tự động ghi nhật ký lịch sử
                 </span>
               </div>
 
               <form onSubmit={handleUpdateStatus} className="space-y-3 pt-1">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={canResumeCarrierSync ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
                   <div>
                     <Label className="block text-[11px] font-semibold text-[#574239] mb-1">
                       Chọn trạng thái mới:
@@ -325,28 +313,30 @@ export default function OrderDetailDrawer({
                     />
                   </div>
 
-                  <div>
-                    <Label htmlFor="resumeCarrierSync" className="block text-[11px] font-semibold text-[#574239] mb-1">
-                      Chế độ đồng bộ GHN:
-                    </Label>
-                    <div className="flex items-center gap-2 pt-2">
-                      <input
-                        type="checkbox"
-                        id="resumeCarrierSync"
-                        checked={resumeCarrierSync}
-                        onChange={(e) => setResumeCarrierSync(e.target.checked)}
-                        className="rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
-                      />
-                      <label htmlFor="resumeCarrierSync" className="text-[11px] text-[#574239] cursor-pointer select-none">
-                        Tiếp tục đồng bộ tự động từ GHN (bỏ khóa Admin)
-                      </label>
+                  {canResumeCarrierSync && (
+                    <div>
+                      <Label htmlFor="resumeCarrierSync" className="block text-[11px] font-semibold text-[#574239] mb-1">
+                        Chế độ đồng bộ GHN:
+                      </Label>
+                      <div className="flex items-center gap-2 pt-2">
+                        <input
+                          type="checkbox"
+                          id="resumeCarrierSync"
+                          checked={resumeCarrierSync}
+                          onChange={(e) => setResumeCarrierSync(e.target.checked)}
+                          className="rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer size-4"
+                        />
+                        <label htmlFor="resumeCarrierSync" className="text-[11px] text-[#574239] cursor-pointer select-none">
+                          Tiếp tục đồng bộ tự động từ GHN (bỏ khóa Admin)
+                        </label>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 <div>
                   <Label htmlFor="drawer-admin-note" className="block text-[11px] font-semibold text-[#574239] mb-1">
-                    Lý do thay đổi trạng thái <span className="text-rose-600">*</span>:
+                    Lý do thay đổi trạng thái (không bắt buộc):
                   </Label>
                   <Input
                     id="drawer-admin-note"
@@ -515,9 +505,9 @@ src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https:/
                   </span>
                 </div>
                 <div className="flex justify-between text-emerald-700">
-                  <span>Phí hoa hồng sàn Nexus (5%):</span>
-                  <span className="font-medium">
-                    + {formatVND(order.financials?.platformFee || Math.round((order.financials?.totalAmount || 0) * 0.05))}
+                  <span>Thực nhận người bán (0% phí sàn):</span>
+                  <span className="font-semibold">
+                    {formatVND(order.financials?.netSellerPayout ?? order.financials?.subtotal ?? 0)}
                   </span>
                 </div>
                 <div className="pt-2 border-t border-[#efeeea] flex justify-between text-sm font-bold text-[#1b1c1a]">

@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import LazySection from '../../components/common/LazySection'
-import { Button, Card, Badge, Skeleton } from '../../components/ui'
+import { Card, Badge, Skeleton } from '../../components/ui'
 import { formatVND } from '../../utils/currency'
 import { fetchAdminOrders, fetchAdminOrderAnalytics } from '../../api/orders'
 import {
@@ -101,7 +101,6 @@ const CATEGORY_COLORS = [
 export default function AdminDashboard() {
   const [filterPeriod, setFilterPeriod] = useState('30d')
   const [isLoading, setIsLoading] = useState(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [stats, setStats] = useState(INITIAL_STATS)
   const [recentOrders, setRecentOrders] = useState([])
   const [liveAuctions, setLiveAuctions] = useState([])
@@ -304,12 +303,6 @@ export default function AdminDashboard() {
     }
   }, [loadDashboardData])
 
-  const handleRefresh = async () => {
-    setIsRefreshing(true)
-    await loadDashboardData()
-    setIsRefreshing(false)
-  }
-
   const navigateTo = (path) => {
     if (window.nexusNavigate) {
       window.nexusNavigate(path)
@@ -391,26 +384,6 @@ export default function AdminDashboard() {
                 Năm 2026
               </button>
             </div>
-
-            {/* Refresh Button */}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border-[#E5E5E0] bg-white text-xs font-semibold text-[#3F3F46] hover:bg-slate-50 shadow-2xs cursor-pointer"
-            >
-              <span
-                className={`material-symbols-outlined text-[18px] ${
-                  isRefreshing ? 'animate-spin' : ''
-                }`}
-                aria-hidden="true"
-              >
-                refresh
-              </span>
-              <span>Làm Mới</span>
-            </Button>
           </div>
         </div>
 

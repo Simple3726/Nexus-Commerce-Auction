@@ -86,16 +86,12 @@ export default function TransactionDetailDrawer({
             {/* Ledger Breakdowns */}
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-[#574239] uppercase tracking-wider">
-                Phân Bổ Dòng Tiền &amp; Thu Phí Sàn
+                Phân Bổ Dòng Tiền &amp; Đối Soát
               </h3>
               <div className="p-4 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl space-y-2.5 text-xs">
                 <div className="flex justify-between py-1 border-b border-gray-200">
                   <span className="text-[#574239]">Khách hàng thanh toán:</span>
                   <span className="font-bold text-[#222222] tabular-nums">{formatVND(transaction.amount)}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-gray-200">
-                  <span className="text-[#574239]">Phí hoa hồng sàn thu:</span>
-                  <span className="font-bold text-purple-700 tabular-nums">- {formatVND(transaction.platformFee)}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-200">
                   <span className="text-[#574239]">Cước vận chuyển:</span>

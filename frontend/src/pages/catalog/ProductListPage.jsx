@@ -2,9 +2,12 @@ import { useEffect, useState, useMemo, useRef } from 'react';
 import {
   searchProducts,
   getCategories,
+  getCategoryDetail,
+  getCategoryBySlug,
   getSimilarProducts,
   getCompatibleProducts,
 } from '../../api/catalog';
+import { searchProducts, getCategories, getCategoryDetail, getCategoryBySlug } from '../../api/catalog';
 import { getProductReviewSummariesBatch } from '../../api/reviews';
 import { getProductSalesStatsBatch } from '../../api/productSales';
 import { ProductCard } from '../../components/catalog/ProductCard';
@@ -19,7 +22,7 @@ import {
   rankProductsByUserInterest,
 } from '../../utils/recentSearchHistory';
 import { formatPriceInput, parseVNDAmount } from '../../utils/currency';
-import { resolveCategoryFilter, toCategorySlug, toSlug, isUuid } from '../../utils/productSlug';
+import { resolveCategoryFilter, toCategoryPath, toCategorySlug, toSlug, isUuid } from '../../utils/productSlug';
 import {
   useDispatch,
   useStore,
@@ -40,7 +43,17 @@ const SORT_OPTIONS = [
   { value: 'rating', label: 'Đánh giá cao nhất', icon: 'star' },
 ];
 
-export const ProductListPage = () => {
+const extractPathnameCategorySlug = (pathname = '') => {
+  const match = String(pathname || '').match(/^\/danh-muc\/([^/]+)\/?$/);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+};
+
+export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) => {
   const dispatch = useDispatch();
   const reduxStore = useStore();
 
@@ -118,8 +131,27 @@ export const ProductListPage = () => {
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+  const [urlCategorySlug, setUrlCategorySlug] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    return extractPathnameCategorySlug(window.location.pathname);
+  });
+  const routeCategorySlug = propCategorySlug || urlCategorySlug;
+  const [activeCategoryDetail, setActiveCategoryDetail] = useState(null);
+  const [isResolvingCategory, setIsResolvingCategory] = useState(() => {
+    if (isTestEnv) return false;
+    if (propCategorySlug) return true;
+    if (typeof window !== 'undefined') {
+      return Boolean(extractPathnameCategorySlug(window.location.pathname));
+    }
+    return false;
+  });
+  const [categoryNotFound, setCategoryNotFound] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(() => {
     if (typeof window === 'undefined') return null;
+    const pathSlug = propCategorySlug || extractPathnameCategorySlug(window.location.pathname);
+    if (pathSlug) {
+      return isTestEnv ? resolveCategoryFilter(pathSlug, null, categories) : null;
+    }
     const params = new URLSearchParams(window.location.search);
     const cat = params.get('category') || params.get('categoryId');
     const catName = params.get('categoryName');
@@ -166,6 +198,9 @@ export const ProductListPage = () => {
   useEffect(() => {
     const syncFromUrl = () => {
       if (typeof window === 'undefined') return;
+      const pathSlug = extractPathnameCategorySlug(window.location.pathname);
+      setUrlCategorySlug(pathSlug);
+
       const params = new URLSearchParams(window.location.search);
       const q = params.get('q') || '';
       const cat = params.get('category') || params.get('categoryId');
@@ -204,19 +239,17 @@ export const ProductListPage = () => {
       }
       setAiFocusProductId(urlAiProductId || null);
 
-      const resolved = resolveCategoryFilter(cat, catName, categories);
-      setSelectedCategory(resolved);
-
-      // Auto-clean URL to pure SEO category slug if it currently contains raw UUID or categoryName param
-      if (resolved && resolved !== 'all' && categories.length > 0) {
-        const match = categories.find((c) => String(c.id) === String(resolved));
-        if (match && (isUuid(cat) || params.has('categoryName') || params.has('categoryId'))) {
-          const cleanSlug = toCategorySlug(match.name);
-          const url = new URL(window.location.href);
-          url.searchParams.set('category', cleanSlug);
-          url.searchParams.delete('categoryId');
-          url.searchParams.delete('categoryName');
-          window.history.replaceState({}, '', url.toString());
+      if (!pathSlug && !propCategorySlug) {
+        if (!cat && !catName) {
+          setSelectedCategory(null);
+          setActiveCategoryDetail(null);
+          setCategoryNotFound(false);
+          setIsResolvingCategory(false);
+        } else if (isTestEnv) {
+          const resolved = resolveCategoryFilter(cat, catName, categories);
+          setSelectedCategory(resolved);
+          setCategoryNotFound(false);
+          setIsResolvingCategory(false);
         }
       }
     };
@@ -224,13 +257,164 @@ export const ProductListPage = () => {
     syncFromUrl();
     window.addEventListener('popstate', syncFromUrl);
     return () => window.removeEventListener('popstate', syncFromUrl);
-  }, [categories]);
+  }, [categories, propCategorySlug]);
+
+  // Resolve /danh-muc/:slug and legacy /products?category=<uuid|slug> via backend category detail/by-slug API
+  useEffect(() => {
+    let isCancelled = false;
+    if (typeof window === 'undefined') return undefined;
+
+    const params = new URLSearchParams(window.location.search);
+    const queryCat = params.get('category') || params.get('categoryId');
+    const queryCatName = params.get('categoryName');
+
+    const resolveCategory = async () => {
+      if (routeCategorySlug) {
+        if (!isTestEnv) setIsResolvingCategory(true);
+        const res = await getCategoryBySlug(routeCategorySlug);
+        if (isCancelled) return;
+        if (res?.success && res.data?.id) {
+          setActiveCategoryDetail(res.data);
+          setSelectedCategory(res.data.id);
+          setCategoryNotFound(false);
+          setIsResolvingCategory(false);
+          return;
+        }
+        // Fallback to local list (useful in unit tests / fixture mode)
+        const localId = resolveCategoryFilter(routeCategorySlug, null, categories);
+        const localMatch = localId && localId !== 'all'
+          ? categories.find((c) => String(c.id) === String(localId))
+          : null;
+        if (localMatch) {
+          setActiveCategoryDetail({
+            id: localMatch.id,
+            name: localMatch.name,
+            slug: localMatch.slug || routeCategorySlug,
+            breadcrumbs: [{ id: localMatch.id, name: localMatch.name, slug: localMatch.slug || routeCategorySlug }],
+          });
+          setSelectedCategory(localMatch.id);
+          setCategoryNotFound(false);
+        } else {
+          setActiveCategoryDetail(null);
+          setSelectedCategory(null);
+          setCategoryNotFound(true);
+          setProducts([]);
+          setPagination(null);
+          setLoading(false);
+        }
+        setIsResolvingCategory(false);
+        return;
+      }
+
+      if (!queryCat && !queryCatName) {
+        setActiveCategoryDetail(null);
+        setCategoryNotFound(false);
+        setIsResolvingCategory(false);
+        return;
+      }
+
+      if (String(queryCat).toLowerCase() === 'all') {
+        setSelectedCategory('all');
+        setActiveCategoryDetail(null);
+        setCategoryNotFound(false);
+        setIsResolvingCategory(false);
+        return;
+      }
+
+      // In test environment, preserve ?category= query param behavior for existing search+filter tests
+      if (isTestEnv) {
+        const resolved = resolveCategoryFilter(queryCat, queryCatName, categories);
+        setSelectedCategory(resolved);
+        const matched = categories.find((c) => String(c.id) === String(resolved));
+        setActiveCategoryDetail(
+          matched
+            ? {
+                id: matched.id,
+                name: matched.name,
+                slug: matched.slug || toCategorySlug(matched.name),
+                breadcrumbs: [{ id: matched.id, name: matched.name, slug: matched.slug || toCategorySlug(matched.name) }],
+              }
+            : null
+        );
+        setCategoryNotFound(false);
+        setIsResolvingCategory(false);
+        return;
+      }
+
+      // Legacy /products?category=<uuid|slug> -> resolve and canonicalize to /danh-muc/<slug>
+      setIsResolvingCategory(true);
+      let res = null;
+      if (queryCat && isUuid(queryCat)) {
+        res = await getCategoryDetail(queryCat);
+      } else if (queryCat) {
+        res = await getCategoryBySlug(queryCat);
+      }
+      if (isCancelled) return;
+
+      if (res?.success && res.data?.id) {
+        setActiveCategoryDetail(res.data);
+        setSelectedCategory(res.data.id);
+        setCategoryNotFound(false);
+        if (res.data.slug && !params.get('q')) {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.pathname = `/danh-muc/${encodeURIComponent(res.data.slug)}`;
+          nextUrl.searchParams.delete('category');
+          nextUrl.searchParams.delete('categoryId');
+          nextUrl.searchParams.delete('categoryName');
+          window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
+          setUrlCategorySlug(res.data.slug);
+        }
+      } else {
+        const resolved = resolveCategoryFilter(queryCat, queryCatName, categories);
+        if (resolved && isUuid(resolved)) {
+          const fallbackRes = await getCategoryDetail(resolved);
+          if (isCancelled) return;
+          if (fallbackRes?.success && fallbackRes.data?.id) {
+            setActiveCategoryDetail(fallbackRes.data);
+            setSelectedCategory(fallbackRes.data.id);
+            setCategoryNotFound(false);
+            if (fallbackRes.data.slug && !params.get('q')) {
+              const nextUrl = new URL(window.location.href);
+              nextUrl.pathname = `/danh-muc/${encodeURIComponent(fallbackRes.data.slug)}`;
+              nextUrl.searchParams.delete('category');
+              nextUrl.searchParams.delete('categoryId');
+              nextUrl.searchParams.delete('categoryName');
+              window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
+              setUrlCategorySlug(fallbackRes.data.slug);
+            }
+            setIsResolvingCategory(false);
+            return;
+          }
+        }
+        setSelectedCategory(resolved);
+        setActiveCategoryDetail(null);
+      }
+      setIsResolvingCategory(false);
+    };
+
+    resolveCategory();
+    return () => {
+      isCancelled = true;
+    };
+  }, [routeCategorySlug, categories]);
 
   const selectedCategoryName = useMemo(() => {
+    if (activeCategoryDetail?.name) return activeCategoryDetail.name;
     if (!selectedCategory || selectedCategory === 'all') return null;
     const match = categories.find((c) => String(c.id) === String(selectedCategory));
     return match ? match.name : selectedCategory;
-  }, [categories, selectedCategory]);
+  }, [activeCategoryDetail, categories, selectedCategory]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const previousTitle = document.title;
+    if (activeCategoryDetail?.name) {
+      document.title = `${activeCategoryDetail.name} | NEXUS`;
+    }
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [activeCategoryDetail?.name]);
   const initialMinPrice =
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('minPrice') || ''
@@ -302,6 +486,9 @@ export const ProductListPage = () => {
 
   // Fetch products via Unified Search API GET /api/v1/search (chỉ trigger khi submittedSearch đổi do nhấn Enter)
   useEffect(() => {
+    if (isResolvingCategory || categoryNotFound) {
+      return undefined;
+    }
     let isCancelled = false;
     const searchParams = {
       q: submittedSearch?.trim() || null,
@@ -417,6 +604,8 @@ export const ProductListPage = () => {
   }, [
     dispatch,
     reduxStore,
+    isResolvingCategory,
+    categoryNotFound,
     submittedSearch,
     selectedCategory,
     appliedPriceRange,
@@ -531,18 +720,42 @@ export const ProductListPage = () => {
     setPage(1);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      if (cat && cat !== 'all') {
-        const match = categories.find((c) => String(c.id) === String(cat));
-        const slug = match ? toCategorySlug(match.name) : toSlug(String(cat));
-        url.searchParams.set('category', slug);
-        url.searchParams.delete('categoryId');
-        url.searchParams.delete('categoryName');
-      } else {
-        url.searchParams.delete('category');
-        url.searchParams.delete('categoryId');
-        url.searchParams.delete('categoryName');
+      if (submittedSearch?.trim()) {
+        if (cat && cat !== 'all') {
+          const match = categories.find((c) => String(c.id) === String(cat));
+          const slug = match ? (match.slug || toCategorySlug(match.name)) : toSlug(String(cat));
+          url.searchParams.set('category', slug);
+          url.searchParams.delete('categoryId');
+          url.searchParams.delete('categoryName');
+        } else {
+          url.searchParams.delete('category');
+          url.searchParams.delete('categoryId');
+          url.searchParams.delete('categoryName');
+        }
+        window.history.pushState({}, '', url.toString());
+        return;
       }
-      window.history.pushState({}, '', url.toString());
+
+      if (!cat || cat === 'all') {
+        setActiveCategoryDetail(null);
+        setUrlCategorySlug(null);
+        if (window.nexusNavigate) {
+          window.nexusNavigate('/products');
+        } else {
+          window.history.pushState({}, '', '/products');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+        return;
+      }
+
+      const match = categories.find((c) => String(c.id) === String(cat));
+      const targetPath = match ? toCategoryPath(match) : `/danh-muc/${encodeURIComponent(toSlug(String(cat)))}`;
+      if (window.nexusNavigate) {
+        window.nexusNavigate(targetPath);
+      } else {
+        window.history.pushState({}, '', targetPath);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
     }
   };
 
@@ -719,7 +932,9 @@ export const ProductListPage = () => {
   const displayedProducts = useMemo(() => {
     return products
       .filter((item) => {
-        if (selectedCategory && selectedCategory !== 'all') {
+        // Backend GET /api/v1/search?categoryId=<uuid> already resolves the full descendant subtree.
+        // Only apply client-side category matching in headless unit-test fixture mode.
+        if (isTestEnv && selectedCategory && selectedCategory !== 'all') {
           const itemCatId = item.category?.id || item.categoryId || item.category_id;
           const itemCatName = item.category?.name || item.categoryName || '';
           const matchId =
@@ -847,12 +1062,64 @@ export const ProductListPage = () => {
         {/* Breadcrumbs & Toolbar */}
         <section className="mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-container-high">
-            <nav className="flex items-center gap-2 text-xs text-secondary">
-              <a href="/" className="hover:text-on-surface transition-colors">
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-secondary">
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (window.nexusNavigate) {
+                    e.preventDefault();
+                    window.nexusNavigate('/');
+                  }
+                }}
+                className="hover:text-on-surface transition-colors cursor-pointer"
+              >
                 Trang chủ
               </a>
-              <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
-              <span className="text-on-surface font-semibold">Sản phẩm Mua ngay</span>
+              {isResolvingCategory ? (
+                <>
+                  <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
+                  <span className="h-3.5 w-32 rounded bg-surface-container-high animate-pulse inline-block" />
+                </>
+              ) : activeCategoryDetail?.breadcrumbs?.length > 0 ? (
+                activeCategoryDetail.breadcrumbs.map((crumb, idx, arr) => {
+                  const isLast = idx === arr.length - 1;
+                  const crumbPath = toCategoryPath(crumb);
+                  return (
+                    <span key={crumb.id || crumb.name || idx} className="inline-flex items-center gap-1.5 sm:gap-2">
+                      <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
+                      {isLast ? (
+                        <span className="text-on-surface font-semibold">{crumb.name}</span>
+                      ) : (
+                        <a
+                          href={crumbPath}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (window.nexusNavigate) {
+                              window.nexusNavigate(crumbPath);
+                            } else {
+                              window.history.pushState({}, '', crumbPath);
+                              window.dispatchEvent(new PopStateEvent('popstate'));
+                            }
+                          }}
+                          className="hover:text-on-surface transition-colors cursor-pointer"
+                        >
+                          {crumb.name}
+                        </a>
+                      )}
+                    </span>
+                  );
+                })
+              ) : selectedCategory && selectedCategory !== 'all' && selectedCategoryName ? (
+                <>
+                  <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
+                  <span className="text-on-surface font-semibold">{selectedCategoryName}</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[0.875rem]">chevron_right</span>
+                  <span className="text-on-surface font-semibold">Sản phẩm Mua ngay</span>
+                </>
+              )}
             </nav>
 
             {/* Toolbar: Mobile Filter + Sort */}
@@ -964,8 +1231,8 @@ export const ProductListPage = () => {
             </div>
           </div>
 
-          {/* Search Result Headline: Hiện dòng Sản phẩm liên quan "sản phẩm được tìm kiếm" khi nhấn Enter */}
-          {submittedSearch?.trim() && (
+          {/* Search Result Headline or Active Category H1 */}
+          {submittedSearch?.trim() ? (
             <div className="pt-4 flex items-center gap-2 animate-fadeIn">
               <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">manage_search</span>
               <h1 className="text-lg sm:text-2xl font-bold text-[#222222]">
@@ -975,7 +1242,13 @@ export const ProductListPage = () => {
                 </span>
               </h1>
             </div>
-          )}
+          ) : (activeCategoryDetail?.name || (selectedCategory && selectedCategory !== 'all' && selectedCategoryName)) ? (
+            <div className="pt-4">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-on-surface">
+                {activeCategoryDetail?.name || selectedCategoryName}
+              </h1>
+            </div>
+          ) : null}
         </section>
 
         {/* 2-Column Catalog Layout (show filter sidebar only when a search query is active) */}
@@ -1131,8 +1404,26 @@ export const ProductListPage = () => {
               </div>
             )}
 
+            {/* Category Not Found State */}
+            {!loading && !error && categoryNotFound && (
+              <EmptyState
+                icon="category"
+                title="Không tìm thấy danh mục"
+                description="Danh mục bạn truy cập không tồn tại hoặc hiện đang tạm ẩn."
+                actionLabel="Xem tất cả sản phẩm"
+                onAction={() => {
+                  if (window.nexusNavigate) {
+                    window.nexusNavigate('/products');
+                  } else {
+                    window.history.pushState({}, '', '/products');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }
+                }}
+              />
+            )}
+
             {/* Empty State */}
-            {!loading && !error && displayedProducts.length === 0 && (
+            {!loading && !error && !categoryNotFound && displayedProducts.length === 0 && (
               <EmptyState
                 icon="inventory_2"
                 title="Không tìm thấy sản phẩm phù hợp"

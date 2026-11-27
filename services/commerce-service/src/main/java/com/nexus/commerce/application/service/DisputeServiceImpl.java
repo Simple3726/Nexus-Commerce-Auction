@@ -78,6 +78,7 @@ public class DisputeServiceImpl implements DisputeService {
     public List<DisputeResponse> getAllDisputes() {
         return disputeRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
+                .filter(d -> !Boolean.TRUE.equals(d.getIsDemoSeed()))
                 .map(this::toResponse)
                 .toList();
     }
@@ -392,9 +393,7 @@ public class DisputeServiceImpl implements DisputeService {
     }
 
     private DisputeResponse toResponse(DisputeJpaEntity entity) {
-        String escrowAmtStr = entity.getEscrowAmount() != null
-                ? "$" + entity.getEscrowAmount().setScale(2, RoundingMode.HALF_UP) + " USD"
-                : "$0.00 USD";
+        String escrowAmtStr = formatEscrowAmountVnd(entity.getEscrowAmount());
 
         return DisputeResponse.builder()
                 .id(entity.getDisputeCode())
@@ -428,5 +427,16 @@ public class DisputeServiceImpl implements DisputeService {
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();
+    }
+
+    private static String formatEscrowAmountVnd(BigDecimal amount) {
+        if (amount == null) {
+            return "0 VND";
+        }
+        java.text.DecimalFormatSymbols symbols = new java.text.DecimalFormatSymbols(java.util.Locale.ROOT);
+        symbols.setGroupingSeparator('.');
+        symbols.setDecimalSeparator(',');
+        java.text.DecimalFormat df = new java.text.DecimalFormat("#,##0", symbols);
+        return df.format(amount.setScale(0, RoundingMode.HALF_UP)) + " VND";
     }
 }

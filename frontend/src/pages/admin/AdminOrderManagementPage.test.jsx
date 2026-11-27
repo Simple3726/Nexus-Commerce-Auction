@@ -61,7 +61,7 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
 
     expect(await screen.findByText('Phán Quyết Tất Toán Ký Quỹ Escrow')).toBeInTheDocument()
     expect(screen.getAllByText('10.000.000 đ').length).toBeGreaterThanOrEqual(4)
-    expect(screen.getByText(/Chuyển 9\.500\.000 đ vào ví người bán/i)).toBeInTheDocument()
+    expect(screen.getByText(/Chuyển 10\.000\.000 đ vào ví người bán/i)).toBeInTheDocument()
 
     fireEvent.change(
       screen.getByPlaceholderText(/Đã đối soát biên bản giao nhận của GHN/i),

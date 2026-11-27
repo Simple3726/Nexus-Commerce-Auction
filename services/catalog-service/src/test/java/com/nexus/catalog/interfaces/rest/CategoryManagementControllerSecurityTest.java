@@ -2,10 +2,12 @@ package com.nexus.catalog.interfaces.rest;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -556,6 +558,128 @@ class CategoryManagementControllerSecurityTest {
                 .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
 
         verify(categoryManagementService, never()).resubmitStoreCategoryMapping(any(), any());
+    }
+
+    @Test
+    void sellerCanDeleteOwnStoreCategoryViaCategoriesEndpoint() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", categoryId)
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(categoryManagementService).deleteSellerCategory(
+                argThat(actor -> actor.userId().equals(sellerId) && actor.role() == CatalogActorRole.SELLER),
+                eq(categoryId));
+        verify(categoryManagementService, never()).deleteCategory(any(), any());
+    }
+
+    @Test
+    void sellerDeleteCategoryReturnsConflictWhenCategoryHasProducts() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        doThrow(new BusinessException(CatalogErrorCode.CATEGORY_DELETE_CONFLICT,
+                "Category has associated products and cannot be deleted"))
+                .when(categoryManagementService).deleteSellerCategory(any(), eq(categoryId));
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", categoryId)
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_DELETE_CONFLICT"));
+    }
+
+    @Test
+    void sellerDeleteCategoryReturnsForbiddenWhenNotOwnerOrGlobalScope() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        doThrow(new BusinessException(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS,
+                "SELLER can only delete their own STORE categories"))
+                .when(categoryManagementService).deleteSellerCategory(any(), eq(categoryId));
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", categoryId)
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
+    }
+
+    @Test
+    void sellerDeleteCategoryReturnsNotFoundWhenCategoryMissing() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+        doThrow(new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND, "Category not found"))
+                .when(categoryManagementService).deleteSellerCategory(any(), eq(categoryId));
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", categoryId)
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_NOT_FOUND"));
+    }
+
+    @Test
+    void adminCanDeleteGlobalCategoryViaCategoriesEndpoint() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        authenticate("admin-token", adminId, CatalogActorRole.ADMIN);
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", categoryId)
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(categoryManagementService).deleteCategory(
+                argThat(actor -> actor.userId().equals(adminId) && actor.role() == CatalogActorRole.ADMIN),
+                eq(categoryId));
+        verify(categoryManagementService, never()).deleteSellerCategory(any(), any());
+    }
+
+    @Test
+    void buyerCannotDeleteCategoryViaCategoriesEndpoint() throws Exception {
+        UUID buyerId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        authenticate("buyer-token", buyerId, CatalogActorRole.BUYER);
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", categoryId)
+                        .header("Authorization", "Bearer buyer-token"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_CATEGORY_UNAUTHORIZED"));
+
+        verify(categoryManagementService, never()).deleteSellerCategory(any(), any());
+        verify(categoryManagementService, never()).deleteCategory(any(), any());
+    }
+
+    @Test
+    void guestCannotDeleteCategoryViaCategoriesEndpoint() throws Exception {
+        UUID categoryId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", categoryId))
+                .andExpect(status().isUnauthorized());
+
+        verify(categoryManagementService, never()).deleteSellerCategory(any(), any());
+        verify(categoryManagementService, never()).deleteCategory(any(), any());
+    }
+
+    @Test
+    void deleteCategoryWithInvalidUuidReturnsBadRequest() throws Exception {
+        UUID sellerId = UUID.randomUUID();
+        authenticate("seller-token", sellerId, CatalogActorRole.SELLER);
+
+        mockMvc.perform(delete("/api/v1/categories/{id}", "not-a-uuid")
+                        .header("Authorization", "Bearer seller-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        verify(categoryManagementService, never()).deleteSellerCategory(any(), any());
+        verify(categoryManagementService, never()).deleteCategory(any(), any());
     }
 
     private void authenticate(String tokenValue, UUID userId, CatalogActorRole role) {

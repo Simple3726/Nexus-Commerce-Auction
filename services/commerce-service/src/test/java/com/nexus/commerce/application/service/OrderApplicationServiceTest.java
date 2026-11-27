@@ -967,14 +967,24 @@ class OrderApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("Admin fails when reason note is blank")
-    void adminFailsWhenReasonIsBlank() {
+    @DisplayName("Admin succeeds when reason note is blank (optional)")
+    void adminSucceedsWhenReasonIsBlank() {
         UUID adminId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .status(OrderStatus.PROCESSING)
+                .items(List.of())
+                .build();
 
-        assertThatThrownBy(() -> service.updateAdminOrderStatus(adminId, orderId.toString(), "DELIVERED", "   ", false))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Vui lòng nhập lý do");
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse res = service.updateAdminOrderStatus(adminId, orderId.toString(), "DELIVERED", "   ", false);
+
+        assertThat(res.status()).isEqualTo(OrderStatus.DELIVERED);
+        verify(orderStatusHistoryRepository).save(argThat(h ->
+                "ADMIN".equals(h.getActorRole()) && "DELIVERED".equals(h.getNewStatus()) && h.getNote() == null));
     }
 
     @Test
@@ -1416,6 +1426,148 @@ class OrderApplicationServiceTest {
         assertThat(res.source()).isEqualTo("AUCTION");
         assertThat(res.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
         assertThat(res.paymentUrl()).isEqualTo("https://sandbox.vnpayment.vn/pay?ref=auc");
+    }
+
+    @Test
+    @DisplayName("SCRUM-226: ensureAuctionOrder automatically populates default shippingAddress and receiver from user-service")
+    void ensureAuctionOrder_whenUserHasDefaultAddress_populatesShippingAddressAndReceiver() {
+        UUID auctionId = UUID.randomUUID();
+        UUID addressId = UUID.randomUUID();
+        var addressClient = mock(com.nexus.commerce.application.port.out.UserAddressClientPort.class);
+        service.setUserAddressClientPort(addressClient);
+
+        when(addressClient.getDefaultUserAddress(buyerId)).thenReturn(Optional.of(
+                new com.nexus.commerce.application.port.out.UserAddressClientPort.UserAddressSnapshot(
+                        addressId,
+                        buyerId,
+                        "SHIPPING",
+                        "Home",
+                        "Nguyen Van Winner",
+                        "0901234567",
+                        "123 Nguyen Hue",
+                        null,
+                        "Phường Bến Nghé",
+                        "Thành phố Hồ Chí Minh",
+                        "Vietnam",
+                        "123 Nguyen Hue, Phường Bến Nghé, Thành phố Hồ Chí Minh",
+                        null,
+                        "79",
+                        "26734",
+                        202L,
+                        20101L,
+                        "MAPPED",
+                        "2025-07-v1",
+                        "VERIFIED",
+                        "VIETMAP",
+                        "STREET",
+                        "NOT_CHECKED",
+                        Instant.parse("2026-11-20T10:00:00Z"),
+                        "123 Nguyen Hue",
+                        null,
+                        null,
+                        null,
+                        null,
+                        true
+                )
+        ));
+
+        EnsureAuctionOrderRequest req = new EnsureAuctionOrderRequest(
+                auctionId,
+                productId,
+                skuId,
+                sellerId,
+                "Sony Alpha A7 IV",
+                "https://img.example.com/a7iv.jpg",
+                BigDecimal.valueOf(3000000),
+                Instant.now().plus(24, ChronoUnit.HOURS)
+        );
+
+        when(orderRepository.findByAuctionId(auctionId)).thenReturn(Optional.empty());
+        when(orderRepository.findByIdempotencyKey("AUCTION-" + auctionId)).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderNumber(anyString())).thenReturn(Optional.empty());
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse res = service.ensureAuctionOrder(buyerId, req, "127.0.0.1");
+
+        assertThat(res.shippingAddress()).isNotBlank();
+        assertThat(res.receiver()).isNotNull();
+        assertThat(res.receiver().fullName()).isEqualTo("Nguyen Van Winner");
+        assertThat(res.receiver().phone()).isEqualTo("0901234567");
+        assertThat(res.receiver().address()).isEqualTo("123 Nguyen Hue");
+        assertThat(res.receiver().ward()).isEqualTo("Phường Bến Nghé");
+        assertThat(res.receiver().city()).isEqualTo("Thành phố Hồ Chí Minh");
+    }
+
+    @Test
+    @DisplayName("SCRUM-226: ensureAuctionOrder backfills default shippingAddress when existing auction order has null shippingAddress")
+    void ensureAuctionOrder_whenExistingAuctionOrderHasNullShippingAddress_backfillsDefaultAddress() {
+        UUID auctionId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        UUID addressId = UUID.randomUUID();
+        var addressClient = mock(com.nexus.commerce.application.port.out.UserAddressClientPort.class);
+        service.setUserAddressClientPort(addressClient);
+
+        Order existingNullAddressOrder = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-AUC-20261122-C775034B-CF1F22")
+                .userId(buyerId)
+                .auctionId(auctionId)
+                .source("AUCTION")
+                .status(OrderStatus.PENDING_PAYMENT)
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(3000000))
+                .totalAmount(BigDecimal.valueOf(3000000))
+                .shippingAddress(null)
+                .build();
+
+        when(orderRepository.findByAuctionId(auctionId)).thenReturn(Optional.of(existingNullAddressOrder));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(addressClient.getDefaultUserAddress(buyerId)).thenReturn(Optional.of(
+                new com.nexus.commerce.application.port.out.UserAddressClientPort.UserAddressSnapshot(
+                        addressId,
+                        buyerId,
+                        "SHIPPING",
+                        "Home",
+                        "Le Nguyen Ngoc",
+                        "0988776655",
+                        "88 Dong Khoi",
+                        null,
+                        "Phường Sài Gòn",
+                        "Thành phố Hồ Chí Minh",
+                        "Vietnam",
+                        "88 Dong Khoi, Phường Sài Gòn, Thành phố Hồ Chí Minh",
+                        null,
+                        "79",
+                        "26734",
+                        202L,
+                        20101L,
+                        "MAPPED",
+                        "2025-07-v1",
+                        "VERIFIED",
+                        "VIETMAP",
+                        "STREET",
+                        "NOT_CHECKED",
+                        Instant.parse("2026-11-20T10:00:00Z"),
+                        "88 Dong Khoi",
+                        null,
+                        null,
+                        null,
+                        null,
+                        true
+                )
+        ));
+
+        EnsureAuctionOrderRequest req = new EnsureAuctionOrderRequest(
+                auctionId, null, null, null, null, null, null, null
+        );
+
+        OrderResponse res = service.ensureAuctionOrder(buyerId, req, "127.0.0.1");
+
+        assertThat(res.shippingAddress()).isNotBlank();
+        assertThat(res.receiver()).isNotNull();
+        assertThat(res.receiver().fullName()).isEqualTo("Le Nguyen Ngoc");
+        assertThat(res.receiver().phone()).isEqualTo("0988776655");
+        assertThat(res.receiver().address()).isEqualTo("88 Dong Khoi");
     }
 
     @Test

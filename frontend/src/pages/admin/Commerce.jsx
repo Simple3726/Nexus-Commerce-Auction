@@ -18,17 +18,13 @@ export default function Commerce() {
   const [timeRange, setTimeRange] = useState('30d')
   const [toastMessage, setToastMessage] = useState(null)
   const [analytics, setAnalytics] = useState(null)
-  const [isRefreshing, setIsRefreshing] = useState(false)
 
   const loadAnalytics = useCallback(async () => {
-    setIsRefreshing(true)
     try {
       const res = await fetchAdminOrderAnalytics()
       setAnalytics(res)
     } catch (err) {
       console.warn('Failed to load admin order analytics:', err)
-    } finally {
-      setIsRefreshing(false)
     }
   }, [])
 
@@ -62,8 +58,6 @@ export default function Commerce() {
     return {
       totalGmv,
       growthGmv: totalGmv > 0 ? '+100%' : '0%',
-      platformTakeRate: Math.round(totalGmv * 0.05),
-      growthTakeRate: totalGmv > 0 ? '5%' : '0%',
       totalOrders: analytics?.totalOrders ?? 0,
       completedOrders: analytics?.completedOrders ?? 0,
       growthOrders:
@@ -88,7 +82,6 @@ export default function Commerce() {
       orders: s.orders,
       rating: '5.0',
       gmv: s.revenue,
-      takeRate: Math.round(s.revenue * 0.05),
     }))
   }, [analytics])
 
@@ -138,7 +131,7 @@ export default function Commerce() {
               </Badge>
             </h1>
             <p className="text-xs text-[#52525B] mt-0.5">
-              Bức tranh toàn cảnh về doanh số bán lẻ, đấu giá trực tiếp, phí hoa hồng sàn thu và sức khỏe giao dịch
+              Bức tranh toàn cảnh về doanh số bán lẻ, đấu giá trực tiếp và sức khỏe giao dịch
             </p>
           </div>
 
@@ -154,21 +147,6 @@ export default function Commerce() {
                 triggerClassName="h-9 bg-white border-[#E5E2DA] rounded-xl text-xs font-semibold text-[#222222] shadow-2xs"
               />
             </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={loadAnalytics}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 h-9 text-xs font-semibold text-[#3F3F46] bg-white border-[#E5E2DA] rounded-xl hover:bg-[#FAF9F5] cursor-pointer shadow-2xs"
-            >
-              <Icon
-                name="sync"
-                className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`}
-              />
-              <span>Làm Mới</span>
-            </Button>
 
             <Button
               type="button"
@@ -206,22 +184,22 @@ export default function Commerce() {
             </div>
           </Card>
 
-          {/* 2. Platform Take-Rate */}
+          {/* 2. Escrow Locked */}
           <Card className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[#52525B] uppercase tracking-wider">
-                Doanh Thu Phí Sàn Thu
+                Ký Quỹ Escrow Đang Giữ
               </span>
               <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
                 <Icon name="account_balance" className="size-4" />
               </div>
             </div>
             <div className="text-2xl font-black text-purple-700 tabular-nums">
-              {formatVND(commerceData.platformTakeRate)}
+              {formatVND(commerceData.escrowLocked)}
             </div>
             <div className="mt-2 flex items-center gap-1 text-[11px] text-purple-700 font-medium">
               <Icon name="auto_graph" className="size-3.5" />
-              <span>5% hoa hồng chuẩn + phí dịch vụ</span>
+              <span>Tiền ký quỹ các đơn hàng đang xử lý</span>
             </div>
           </Card>
 
@@ -445,7 +423,7 @@ export default function Commerce() {
                 Top 5 Gian Hàng Có Doanh Số Cao Nhất
               </h3>
               <p className="text-[11px] text-[#52525B] mt-0.5">
-                Xếp hạng theo tổng giá trị hàng bán và hoa hồng mang lại cho sàn
+                Xếp hạng theo tổng giá trị hàng bán trên sàn
               </p>
             </div>
             <button
@@ -470,18 +448,15 @@ export default function Commerce() {
                   <th scope="col" className="py-3 px-4">
                     Đánh Giá Uy Tín
                   </th>
-                  <th scope="col" className="py-3 px-4">
-                    Tổng Doanh Số (GMV)
-                  </th>
                   <th scope="col" className="py-3 px-4 text-right">
-                    Phí Sàn Thu (5%)
+                    Tổng Doanh Số (GMV)
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E2DA]">
                 {topSellers.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-[#52525B]">
+                    <td colSpan={4} className="py-12 text-center text-[#52525B]">
                       <Icon
                         name="storefront"
                         className="size-8 mx-auto text-gray-300 mb-2"
@@ -535,11 +510,8 @@ export default function Commerce() {
                           {seller.rating} / 5.0
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 font-black text-[#222222] tabular-nums">
+                      <td className="py-3.5 px-4 text-right font-black text-[#222222] tabular-nums">
                         {formatVND(seller.gmv)}
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-bold text-purple-700 font-mono tabular-nums">
-                        {formatVND(seller.takeRate)}
                       </td>
                     </tr>
                   ))

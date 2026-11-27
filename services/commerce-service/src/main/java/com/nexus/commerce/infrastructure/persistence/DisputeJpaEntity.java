@@ -91,6 +91,10 @@ public class DisputeJpaEntity {
     @Column(name = "resolved_at")
     private Instant resolvedAt;
 
+    @Column(name = "is_demo_seed", nullable = false)
+    @Builder.Default
+    private Boolean isDemoSeed = false;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
