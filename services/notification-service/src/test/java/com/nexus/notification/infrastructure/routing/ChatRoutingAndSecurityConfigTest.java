@@ -113,8 +113,18 @@ class ChatRoutingAndSecurityConfigTest {
                 .isEqualTo("${USER_SERVICE_URL}");
         assertThat(resolveNginxUpstream(rules, "/api/v1/orders"))
                 .isEqualTo("${COMMERCE_SERVICE_URL}");
+        assertThat(resolveNginxUpstream(rules, "/api/v1/products/123/reviews"))
+                .isEqualTo("${COMMERCE_SERVICE_URL}");
+        assertThat(resolveNginxUpstream(rules, "/api/v1/internal"))
+                .isEqualTo("BLOCKED_403");
+        assertThat(resolveNginxUpstream(rules, "/api/v1/internal/"))
+                .isEqualTo("BLOCKED_403");
         assertThat(resolveNginxUpstream(rules, "/api/v1/internal/commerce/disputes/DSP-8821"))
                 .isEqualTo("BLOCKED_403");
+        assertThat(resolveNginxUpstream(rules, "/api/v1/INTERNAL/wallets/escrow"))
+                .isEqualTo("BLOCKED_403");
+        assertThat(resolveNginxUpstream(rules, "/api/v1/internal-public-check"))
+                .isEqualTo("${USER_SERVICE_URL}");
     }
 
     @Test
@@ -184,7 +194,8 @@ class ChatRoutingAndSecurityConfigTest {
             if ("=".equals(rule.modifier()) && uri.equals(rule.pattern())) {
                 return rule.upstreamOrAction();
             }
-            if ("".equals(rule.modifier()) || "^~".equals(rule.modifier())) {
+            if (("".equals(rule.modifier()) || "^~".equals(rule.modifier()))
+                    && !rule.pattern().startsWith("@")) {
                 if (uri.startsWith(rule.pattern())
                         && (longestPrefix == null || rule.pattern().length() > longestPrefix.pattern().length())) {
                     longestPrefix = rule;
@@ -196,6 +207,10 @@ class ChatRoutingAndSecurityConfigTest {
         }
         for (NginxLocationRule rule : rules) {
             if ("~".equals(rule.modifier()) && Pattern.compile(rule.pattern()).matcher(uri).find()) {
+                return rule.upstreamOrAction();
+            }
+            if ("~*".equals(rule.modifier())
+                    && Pattern.compile(rule.pattern(), Pattern.CASE_INSENSITIVE).matcher(uri).find()) {
                 return rule.upstreamOrAction();
             }
         }
