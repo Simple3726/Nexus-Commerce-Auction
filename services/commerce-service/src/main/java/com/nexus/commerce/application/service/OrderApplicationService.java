@@ -2,12 +2,16 @@ package com.nexus.commerce.application.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.nexus.commerce.application.dto.CanonicalShippingSnapshot;
 import com.nexus.commerce.application.dto.InventoryReservationResult;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
+import com.nexus.commerce.application.dto.ShippingAddressDto;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
 import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
 import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
+import com.nexus.commerce.application.dto.request.UpdateOrderShippingAddressRequest;
 import com.nexus.commerce.application.dto.response.OrderItemResponse;
 import com.nexus.commerce.application.dto.response.OrderReceiverDto;
 import com.nexus.commerce.application.dto.response.OrderResponse;
@@ -19,6 +23,8 @@ import com.nexus.commerce.application.port.out.CatalogCategorySnapshot;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort.UserAddressSnapshot;
 import com.nexus.commerce.application.port.out.UserWalletClientPort;
 import com.nexus.commerce.application.port.out.WalletEscrowResult;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
@@ -90,6 +96,9 @@ public class OrderApplicationService {
     @Autowired(required = false)
     private OrderStatusEventPublisher orderStatusEventPublisher;
 
+    @Autowired(required = false)
+    private UserAddressClientPort userAddressClientPort;
+
     @org.springframework.beans.factory.annotation.Value("${nexus.payment.order-timeout-minutes:15}")
     private int orderPaymentTimeoutMinutes = 15;
 
@@ -103,6 +112,10 @@ public class OrderApplicationService {
 
     public void setAuctionDepositClientPort(AuctionDepositClientPort auctionDepositClientPort) {
         this.auctionDepositClientPort = auctionDepositClientPort;
+    }
+
+    public void setUserAddressClientPort(UserAddressClientPort userAddressClientPort) {
+        this.userAddressClientPort = userAddressClientPort;
     }
 
     public OrderResponse placeOrder(UUID buyerId, CreateOrderRequest request) {
@@ -551,7 +564,9 @@ public class OrderApplicationService {
         return "ORD-" + dateStr + "-" + randSuffix;
     }
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .findAndRegisterModules()
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     private OrderReceiverDto parseReceiver(String shippingAddressJson) {
         if (shippingAddressJson == null || shippingAddressJson.isBlank()) {
@@ -796,6 +811,16 @@ public class OrderApplicationService {
             }
         }
 
+        if ((order.getShippingAddress() == null || order.getShippingAddress().isBlank())
+                && order.getUserId() != null) {
+            String backfilledAddress = resolveAuctionShippingAddressSnapshot(order.getUserId(), null, null);
+            if (backfilledAddress != null && !backfilledAddress.isBlank()) {
+                order.setShippingAddress(backfilledAddress);
+                order.setUpdatedAt(Instant.now());
+                order = orderRepository.save(order);
+            }
+        }
+
         String paymentUrl = resolvePaymentUrlForExistingOrder(order, "127.0.0.1", "VNPAY");
         return toResponse(order, paymentUrl);
     }
@@ -811,6 +836,7 @@ public class OrderApplicationService {
         UUID auctionId = req.auctionId();
         String idempotencyKey = "AUCTION-" + auctionId;
         String effectiveClientIp = (clientIp != null && !clientIp.isBlank()) ? clientIp : "127.0.0.1";
+        boolean hasExplicitAddressOverride = req.shippingAddressId() != null || req.shippingAddress() != null;
 
         Optional<Order> existingOpt = orderRepository.findByAuctionId(auctionId)
                 .or(() -> orderRepository.findByIdempotencyKey(idempotencyKey));
@@ -819,6 +845,17 @@ public class OrderApplicationService {
             if (existing.getUserId() != null && !buyerId.equals(existing.getUserId())) {
                 throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
                         "You do not have permission to access this auction order");
+            }
+            boolean missingAddress = existing.getShippingAddress() == null || existing.getShippingAddress().isBlank();
+            boolean canOverridePendingAddress = hasExplicitAddressOverride && existing.getStatus() == OrderStatus.PENDING_PAYMENT;
+            if (missingAddress || canOverridePendingAddress) {
+                String resolvedAddressJson = resolveAuctionShippingAddressSnapshot(
+                        buyerId, req.shippingAddressId(), req.shippingAddress());
+                if (resolvedAddressJson != null && !resolvedAddressJson.isBlank()) {
+                    existing.setShippingAddress(resolvedAddressJson);
+                    existing.setUpdatedAt(Instant.now());
+                    existing = orderRepository.save(existing);
+                }
             }
             String paymentUrl = resolvePaymentUrlForExistingOrder(existing, effectiveClientIp, "VNPAY");
             return toResponse(existing, paymentUrl);
@@ -830,13 +867,23 @@ public class OrderApplicationService {
                     "Đơn hàng cho phiên đấu giá đang được khởi tạo, vui lòng thử lại sau giây lát");
         }
 
+        String resolvedShippingAddress = resolveAuctionShippingAddressSnapshot(
+                buyerId, req.shippingAddressId(), req.shippingAddress());
+
         Order savedOrder;
         try {
             savedOrder = transactionTemplate.execute(status -> {
                 Optional<Order> insideOpt = orderRepository.findByAuctionId(auctionId)
                         .or(() -> orderRepository.findByIdempotencyKey(idempotencyKey));
                 if (insideOpt.isPresent()) {
-                    return insideOpt.get();
+                    Order existingInside = insideOpt.get();
+                    if ((existingInside.getShippingAddress() == null || existingInside.getShippingAddress().isBlank())
+                            && resolvedShippingAddress != null && !resolvedShippingAddress.isBlank()) {
+                        existingInside.setShippingAddress(resolvedShippingAddress);
+                        existingInside.setUpdatedAt(Instant.now());
+                        existingInside = orderRepository.save(existingInside);
+                    }
+                    return existingInside;
                 }
 
                 Instant now = Instant.now();
@@ -865,6 +912,7 @@ public class OrderApplicationService {
                         .discountAmount(BigDecimal.ZERO)
                         .shippingFee(BigDecimal.ZERO)
                         .totalAmount(req.finalPrice())
+                        .shippingAddress(resolvedShippingAddress)
                         .paymentDeadlineAt(paymentDeadlineAt)
                         .version(0)
                         .createdAt(now)
@@ -924,9 +972,155 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
                     "You do not have permission to access this auction order");
         }
+        if ((savedOrder.getShippingAddress() == null || savedOrder.getShippingAddress().isBlank())
+                && resolvedShippingAddress != null && !resolvedShippingAddress.isBlank()) {
+            savedOrder.setShippingAddress(resolvedShippingAddress);
+            savedOrder.setUpdatedAt(Instant.now());
+            savedOrder = orderRepository.save(savedOrder);
+        }
 
         String paymentUrl = resolvePaymentUrlForExistingOrder(savedOrder, effectiveClientIp, "VNPAY");
         return toResponse(savedOrder, paymentUrl);
+    }
+
+    @Transactional
+    public OrderResponse updateOrderShippingAddress(
+            UUID buyerId,
+            String orderId,
+            UpdateOrderShippingAddressRequest request
+    ) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+        Order order = findOrderByIdentifier(orderId);
+        if (order.getUserId() != null && !buyerId.equals(order.getUserId())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to update shipping address for this order");
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Shipping address can only be updated while order is PENDING_PAYMENT");
+        }
+
+        UUID addressId = request != null ? request.shippingAddressId() : null;
+        ShippingAddressDto rawAddress = request != null ? request.shippingAddress() : null;
+        String resolvedJson = resolveAuctionShippingAddressSnapshot(buyerId, addressId, rawAddress);
+        if (resolvedJson == null || resolvedJson.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Valid shipping address or saved default address is required");
+        }
+
+        order.setShippingAddress(resolvedJson);
+        order.setUpdatedAt(Instant.now());
+        Order saved = orderRepository.save(order);
+        String paymentUrl = resolvePaymentUrlForExistingOrder(saved, "127.0.0.1", "VNPAY");
+        return toResponse(saved, paymentUrl);
+    }
+
+    private String resolveAuctionShippingAddressSnapshot(
+            UUID buyerId,
+            UUID shippingAddressId,
+            ShippingAddressDto rawAddress
+    ) {
+        try {
+            if (shippingAddressId != null && userAddressClientPort != null) {
+                Optional<UserAddressSnapshot> byId = userAddressClientPort.getUserAddress(buyerId, shippingAddressId);
+                if (byId.isPresent()) {
+                    return serializeUserAddressSnapshot(byId.get(), "USER_SERVICE_SAVED");
+                }
+            }
+            if (rawAddress != null
+                    && rawAddress.fullName() != null && !rawAddress.fullName().isBlank()
+                    && rawAddress.phone() != null && !rawAddress.phone().isBlank()
+                    && rawAddress.street() != null && !rawAddress.street().isBlank()
+                    && rawAddress.city() != null && !rawAddress.city().isBlank()) {
+                ShippingAddressDto sanitized = new ShippingAddressDto(
+                        rawAddress.fullName().trim(),
+                        rawAddress.phone().trim(),
+                        rawAddress.street().trim(),
+                        rawAddress.ward() != null && !rawAddress.ward().isBlank() ? rawAddress.ward().trim() : null,
+                        rawAddress.district() != null && !rawAddress.district().isBlank() ? rawAddress.district().trim() : null,
+                        rawAddress.city().trim(),
+                        rawAddress.country()
+                );
+                CanonicalShippingSnapshot snapshot = CanonicalShippingSnapshot.builder()
+                        .fullName(sanitized.fullName())
+                        .phone(sanitized.phone())
+                        .street(sanitized.street())
+                        .ward(sanitized.ward())
+                        .district(sanitized.district())
+                        .city(sanitized.city())
+                        .country(sanitized.country())
+                        .fullAddress(sanitized.toFullAddressString())
+                        .verificationStatus("UNVERIFIED")
+                        .snapshotSource("AUCTION_SETTLEMENT_REQUEST")
+                        .resolvedAt(Instant.now())
+                        .build();
+                return objectMapper.writeValueAsString(snapshot);
+            }
+            if (userAddressClientPort != null && buyerId != null) {
+                Optional<UserAddressSnapshot> defaultOpt = userAddressClientPort.getDefaultUserAddress(buyerId);
+                if (defaultOpt.isPresent()) {
+                    return serializeUserAddressSnapshot(defaultOpt.get(), "USER_SERVICE_DEFAULT");
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Could not resolve shipping address snapshot for buyer {}: {}", buyerId, ex.getMessage());
+        }
+        return null;
+    }
+
+    private String serializeUserAddressSnapshot(UserAddressSnapshot saved, String snapshotSource) throws Exception {
+        if (saved == null) {
+            return null;
+        }
+        ShippingAddressDto authoritativeDto = new ShippingAddressDto(
+                saved.recipientName(),
+                saved.phoneNumber(),
+                saved.streetAddress(),
+                saved.ward(),
+                null,
+                saved.province(),
+                saved.country()
+        );
+        String computedFullAddress = (saved.fullAddress() != null && !saved.fullAddress().isBlank())
+                ? saved.fullAddress()
+                : authoritativeDto.toFullAddressString();
+        boolean userOwnedCoordinates = "USER_GPS".equalsIgnoreCase(saved.mapProvider());
+
+        CanonicalShippingSnapshot snapshot = CanonicalShippingSnapshot.builder()
+                .shippingAddressId(saved.addressId())
+                .addressType(saved.addressType())
+                .fullName(saved.recipientName())
+                .phone(saved.phoneNumber())
+                .street(saved.streetAddress())
+                .addressDetail(saved.addressDetail())
+                .ward(saved.ward())
+                .district(null)
+                .city(saved.province())
+                .country(authoritativeDto.country())
+                .fullAddress(computedFullAddress)
+                .formattedAddress(null)
+                .provinceCode(saved.provinceCode())
+                .wardCode(saved.wardCode())
+                .ghnProvinceId(saved.ghnProvinceId())
+                .ghnWardId(saved.ghnWardId())
+                .ghnMappingStatus(saved.ghnMappingStatus())
+                .adminCatalogVersion(saved.adminCatalogVersion())
+                .verificationStatus(saved.verificationStatus())
+                .verificationProvider(saved.verificationProvider())
+                .locationPrecision(saved.locationPrecision())
+                .spatialVerificationStatus(saved.spatialVerificationStatus())
+                .verifiedAt(saved.verifiedAt())
+                .verifiedStreetAddress(saved.verifiedStreetAddress())
+                .latitude(userOwnedCoordinates ? saved.latitude() : null)
+                .longitude(userOwnedCoordinates ? saved.longitude() : null)
+                .providerPlaceId(saved.providerPlaceId())
+                .mapProvider(saved.mapProvider())
+                .snapshotSource(snapshotSource)
+                .resolvedAt(Instant.now())
+                .build();
+        return objectMapper.writeValueAsString(snapshot);
     }
 
     private String generateAuctionOrderNumber(UUID auctionId) {
