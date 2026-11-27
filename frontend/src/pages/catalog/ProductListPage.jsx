@@ -119,11 +119,11 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [routeCategorySlug, setRouteCategorySlug] = useState(() => {
-    if (propCategorySlug) return propCategorySlug;
+  const [urlCategorySlug, setUrlCategorySlug] = useState(() => {
     if (typeof window === 'undefined') return null;
     return extractPathnameCategorySlug(window.location.pathname);
   });
+  const routeCategorySlug = propCategorySlug || urlCategorySlug;
   const [activeCategoryDetail, setActiveCategoryDetail] = useState(null);
   const [isResolvingCategory, setIsResolvingCategory] = useState(() => {
     if (isTestEnv) return false;
@@ -182,21 +182,12 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
     };
   }, [dispatch, reduxStore]);
 
-  // Sync propCategorySlug changes from App router
-  useEffect(() => {
-    if (propCategorySlug) {
-      setRouteCategorySlug(propCategorySlug);
-    } else if (typeof window !== 'undefined') {
-      setRouteCategorySlug(extractPathnameCategorySlug(window.location.pathname));
-    }
-  }, [propCategorySlug]);
-
   // Sync search keyword and category filter when URL changes (popstate, direct navigation)
   useEffect(() => {
     const syncFromUrl = () => {
       if (typeof window === 'undefined') return;
-      const pathSlug = extractPathnameCategorySlug(window.location.pathname) || propCategorySlug || null;
-      setRouteCategorySlug(pathSlug);
+      const pathSlug = extractPathnameCategorySlug(window.location.pathname);
+      setUrlCategorySlug(pathSlug);
 
       const params = new URLSearchParams(window.location.search);
       const q = params.get('q') || '';
@@ -214,7 +205,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
         setSortBy('newest');
       }
 
-      if (!pathSlug) {
+      if (!pathSlug && !propCategorySlug) {
         if (!cat && !catName) {
           setSelectedCategory(null);
           setActiveCategoryDetail(null);
@@ -273,6 +264,9 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
           setActiveCategoryDetail(null);
           setSelectedCategory(null);
           setCategoryNotFound(true);
+          setProducts([]);
+          setPagination(null);
+          setLoading(false);
         }
         setIsResolvingCategory(false);
         return;
@@ -334,7 +328,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
           nextUrl.searchParams.delete('categoryId');
           nextUrl.searchParams.delete('categoryName');
           window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
-          setRouteCategorySlug(res.data.slug);
+          setUrlCategorySlug(res.data.slug);
         }
       } else {
         const resolved = resolveCategoryFilter(queryCat, queryCatName, categories);
@@ -352,7 +346,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
               nextUrl.searchParams.delete('categoryId');
               nextUrl.searchParams.delete('categoryName');
               window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}`);
-              setRouteCategorySlug(fallbackRes.data.slug);
+              setUrlCategorySlug(fallbackRes.data.slug);
             }
             setIsResolvingCategory(false);
             return;
@@ -451,13 +445,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
 
   // Fetch products via Unified Search API GET /api/v1/search (chỉ trigger khi submittedSearch đổi do nhấn Enter)
   useEffect(() => {
-    if (isResolvingCategory) {
-      return undefined;
-    }
-    if (categoryNotFound) {
-      setProducts([]);
-      setPagination(null);
-      setLoading(false);
+    if (isResolvingCategory || categoryNotFound) {
       return undefined;
     }
     let isCancelled = false;
@@ -615,7 +603,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
 
       if (!cat || cat === 'all') {
         setActiveCategoryDetail(null);
-        setRouteCategorySlug(null);
+        setUrlCategorySlug(null);
         if (window.nexusNavigate) {
           window.nexusNavigate('/products');
         } else {

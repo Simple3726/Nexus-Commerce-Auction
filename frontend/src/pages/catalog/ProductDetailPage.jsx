@@ -113,16 +113,23 @@ export const ProductDetailContent = ({
   const [compatibleProducts, setCompatibleProducts] = useState(() =>
     preloadedCompatible !== undefined ? preloadedCompatible : []
   );
-  const [categoryBreadcrumbs, setCategoryBreadcrumbs] = useState([]);
+  const catId = product?.category?.id || product?.categoryId || product?.category_id;
+  const catSlug = product?.category?.slug;
+  const categoryLookupKey = `${catId || ''}:${catSlug || ''}`;
+  const [categoryBreadcrumbState, setCategoryBreadcrumbState] = useState({
+    key: '',
+    items: [],
+  });
+  const categoryBreadcrumbs =
+    (catId || catSlug) && categoryBreadcrumbState.key === categoryLookupKey
+      ? categoryBreadcrumbState.items
+      : [];
 
   useEffect(() => {
-    let isCancelled = false;
-    const catId = product?.category?.id || product?.categoryId || product?.category_id;
-    const catSlug = product?.category?.slug;
     if (!catId && !catSlug) {
-      setCategoryBreadcrumbs([]);
       return undefined;
     }
+    let isCancelled = false;
 
     const loadCategoryLineage = async () => {
       let res = null;
@@ -131,10 +138,12 @@ export const ProductDetailContent = ({
       } else if (catSlug) {
         res = await getCategoryBySlug(catSlug);
       }
-      if (!isCancelled && res?.success && Array.isArray(res.data?.breadcrumbs) && res.data.breadcrumbs.length > 0) {
-        setCategoryBreadcrumbs(res.data.breadcrumbs);
-      } else if (!isCancelled) {
-        setCategoryBreadcrumbs([]);
+      if (!isCancelled) {
+        const items =
+          res?.success && Array.isArray(res.data?.breadcrumbs) && res.data.breadcrumbs.length > 0
+            ? res.data.breadcrumbs
+            : [];
+        setCategoryBreadcrumbState({ key: categoryLookupKey, items });
       }
     };
 
@@ -142,7 +151,7 @@ export const ProductDetailContent = ({
     return () => {
       isCancelled = true;
     };
-  }, [product?.category?.id, product?.category?.slug, product?.categoryId, product?.category_id]);
+  }, [catId, catSlug, categoryLookupKey]);
 
   useEffect(() => {
     let isCancelled = false;
