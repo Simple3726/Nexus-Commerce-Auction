@@ -18,6 +18,10 @@ const lazyNamed = (factory, name) =>
   lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
 
 const ChatWidget = lazyNamed(() => import('./components/chat/ChatWidget'), 'ChatWidget')
+const AiShoppingAssistantWidget = lazyNamed(
+  () => import('./components/catalog/AiShoppingAssistantWidget'),
+  'AiShoppingAssistantWidget',
+)
 
 // Home & Private Sales (Lazy loaded)
 const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
@@ -820,6 +824,13 @@ function App() {
         <ErrorBoundary variant="widget" resetKey={routePath}>
           <Suspense fallback={null}>
             <ChatWidget />
+          </Suspense>
+        </ErrorBoundary>
+      ) : null}
+      {!routePath.startsWith('/admin') && !routePath.startsWith('/seller') ? (
+        <ErrorBoundary variant="widget" resetKey={`ai-assistant:${routePath}`}>
+          <Suspense fallback={null}>
+            <AiShoppingAssistantWidget />
           </Suspense>
         </ErrorBoundary>
       ) : null}

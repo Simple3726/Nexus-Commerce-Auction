@@ -1,21 +1,28 @@
 package com.nexus.catalog.interfaces.rest;
 
+import com.nexus.catalog.application.dto.ai.AiShoppingAssistantRequest;
+import com.nexus.catalog.application.dto.ai.AiShoppingAssistantResponse;
 import com.nexus.catalog.application.dto.request.SearchProductQuery;
 import com.nexus.catalog.application.dto.response.AutocompleteResponse;
 import com.nexus.catalog.application.dto.response.ProductCardResponse;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
+import com.nexus.catalog.application.service.AiShoppingAssistantService;
 import com.nexus.catalog.application.service.SearchService;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.logging.TraceIdFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,11 +32,24 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/search")
-@RequiredArgsConstructor
-@Tag(name = "Search", description = "Unified Search APIs")
+@Tag(name = "Search", description = "Unified Search & AI Shopping Assistant APIs")
 public class SearchController {
 
     private final SearchService searchService;
+
+    @Autowired(required = false)
+    private AiShoppingAssistantService aiShoppingAssistantService;
+
+    public SearchController(SearchService searchService) {
+        this(searchService, null);
+    }
+
+    @Autowired
+    public SearchController(SearchService searchService,
+                            @Autowired(required = false) AiShoppingAssistantService aiShoppingAssistantService) {
+        this.searchService = searchService;
+        this.aiShoppingAssistantService = aiShoppingAssistantService;
+    }
 
     @GetMapping
     @Operation(
@@ -74,5 +94,21 @@ public class SearchController {
             @RequestParam(defaultValue = "6") int limit
     ) {
         return ApiResponse.ok(searchService.getCompatibleProducts(id, limit), MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/ai/assistant")
+    @Operation(
+            summary = "Conversational AI Shopping Assistant & AI Search",
+            description = "Clarifies user shopping requirements (use case, budget) and returns validated search suggestions, authoritative products, and related items."
+    )
+    public ApiResponse<AiShoppingAssistantResponse> chatWithAiAssistant(
+            @Valid @RequestBody AiShoppingAssistantRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        String clientIp = servletRequest != null ? servletRequest.getRemoteAddr() : "anonymous";
+        return ApiResponse.ok(
+                aiShoppingAssistantService.chat(request, clientIp),
+                MDC.get(TraceIdFilter.MDC_KEY)
+        );
     }
 }

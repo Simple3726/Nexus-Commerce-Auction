@@ -2561,3 +2561,207 @@ export const getProductSellerInfo = async (productId) => {
   }
 };
 
+/**
+ * Client-side fallback shopping intent interpreter used only when the backend
+ * /api/v1/search/ai/assistant endpoint is unreachable in local offline dev.
+ */
+const buildLocalAiAssistantFallback = async ({ message = '', history = [], requirementState = null }) => {
+  const clean = String(message || '').trim();
+  const lower = clean.toLowerCase();
+  const prior = requirementState || {};
+
+  let productType = prior.productType || null;
+  if (/(laptop|macbook|thinkpad|máy tính xách tay)/i.test(lower)) productType = 'LAPTOP';
+  else if (/(điện thoại|iphone|ip13|ip14|ip15|samsung|smartphone)/i.test(lower)) productType = 'PHONE';
+  else if (/(tai nghe|headphone|earbud|planar|loa|audio)/i.test(lower)) productType = 'AUDIO';
+  else if (/(đồng hồ|watch|chrono|seiko|rolex)/i.test(lower)) productType = 'WATCH';
+  else if (/(bàn phím|keyboard|ergosplit|keycap)/i.test(lower)) productType = 'KEYBOARD';
+
+  const useCases = new Set(Array.isArray(prior.useCases) ? prior.useCases : []);
+  if (/(game|gaming|chơi game|valorant|gta|lol)/i.test(lower)) useCases.add('GAMING');
+  if (/(code|lập trình|dev|it)/i.test(lower)) useCases.add('CODING');
+  if (/(văn phòng|học tập|sinh viên|mỏng nhẹ)/i.test(lower)) useCases.add('OFFICE');
+  if (/(đồ họa|thiết kế|render|edit)/i.test(lower)) useCases.add('DESIGN');
+
+  let minPrice = prior.minPrice ?? null;
+  let maxPrice = prior.maxPrice ?? null;
+  const rangeMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:-|đến|tới)\s*(\d+(?:[.,]\d+)?)\s*(triệu|tr|củ|m)\b/i);
+  const singleMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(triệu|tr|củ|m)\b/i);
+  if (rangeMatch) {
+    minPrice = Math.round(parseFloat(rangeMatch[1].replace(',', '.')) * 1_000_000);
+    maxPrice = Math.round(parseFloat(rangeMatch[2].replace(',', '.')) * 1_000_000);
+  } else if (singleMatch) {
+    maxPrice = Math.round(parseFloat(singleMatch[1].replace(',', '.')) * 1_000_000);
+  }
+
+  const isFirstTurn =
+    !prior.productType &&
+    (!Array.isArray(history) || !history.some((h) => h?.role === 'assistant'));
+  const hasSpecifics = useCases.size > 0 || maxPrice != null || minPrice != null;
+
+  const baseNameMap = {
+    LAPTOP: 'Laptop',
+    PHONE: 'Điện thoại',
+    AUDIO: 'Tai nghe',
+    WATCH: 'Đồng hồ',
+    KEYBOARD: 'Bàn phím cơ',
+  };
+  const baseKeyword = productType ? baseNameMap[productType] || productType : clean;
+  const suffix =
+    productType === 'LAPTOP'
+      ? useCases.has('GAMING')
+        ? ' Gaming'
+        : useCases.has('CODING')
+          ? ' Lập trình'
+          : useCases.has('OFFICE')
+            ? ' Văn phòng'
+            : ''
+      : '';
+  const keywords = `${baseKeyword}${suffix}`.trim();
+
+  const nextState = {
+    productType,
+    categoryId: prior.categoryId || null,
+    categoryName: prior.categoryName || null,
+    keywords,
+    useCases: Array.from(useCases),
+    minPrice,
+    maxPrice,
+    condition: prior.condition || null,
+    brand: prior.brand || null,
+    isAuction: prior.isAuction ?? null,
+    performanceLevel: useCases.has('GAMING') || useCases.has('DESIGN') ? 'HIGH' : 'STANDARD',
+  };
+
+  if (isFirstTurn && productType && !hasSpecifics) {
+    const optionsByType = {
+      LAPTOP: [
+        'Văn phòng / Học tập dưới 15 triệu',
+        'Lập trình / Đa nhiệm từ 15 - 25 triệu',
+        'Laptop Gaming mạnh tầm 25 triệu',
+        'Đồ họa / Kỹ thuật cao cấp trên 25 triệu',
+      ],
+      PHONE: ['Điện thoại dưới 10 triệu', 'iPhone / Flagship 10 - 20 triệu', 'Chơi game tầm 15 triệu'],
+      AUDIO: ['Tai nghe chống ồn dưới 5 triệu', 'Tai nghe Studio Planar 5 - 10 triệu'],
+      WATCH: ['Đồng hồ cơ Chronograph dưới 5 triệu', 'Đồng hồ sưu tầm Vintage'],
+      KEYBOARD: ['Bàn phím cơ ErgoSplit lập trình dưới 4 triệu', 'Bàn phím cơ Custom switch silent'],
+    };
+    return {
+      action: 'ASK_CLARIFICATION',
+      reply:
+        productType === 'LAPTOP'
+          ? 'Mình rất sẵn lòng tư vấn Laptop cho bạn! Bạn dự định dùng Laptop cho nhu cầu chính nào (Văn phòng/Học tập, Lập trình, Đồ họa hay Gaming) và tầm ngân sách khoảng bao nhiêu?'
+          : `Bạn đang tìm ${baseKeyword} phục vụ nhu cầu nào và ngân sách dự kiến khoảng bao nhiêu để mình lọc danh sách phù hợp nhất nhé?`,
+      clarificationOptions: optionsByType[productType] || [
+        'Ngân sách dưới 10 triệu',
+        'Ngân sách 10 - 25 triệu',
+        'Hàng mới chính hãng',
+      ],
+      requirementState: nextState,
+      searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+      suggestedQueries: [],
+      products: [],
+      relatedProducts: [],
+      aiProvider: 'FALLBACK_RULE_ENGINE',
+    };
+  }
+
+  let matchedProducts = [];
+  try {
+    const searchRes = await searchProducts({
+      q: keywords,
+      minPrice,
+      maxPrice,
+      sort: 'relevance',
+      page: 1,
+      limit: 6,
+    });
+    matchedProducts = searchRes?.data?.items || [];
+  } catch {
+    matchedProducts = [];
+  }
+
+  const budgetBadge = maxPrice ? `Dưới ${Math.round(maxPrice / 1_000_000)} triệu` : 'Đề xuất';
+  const suggestedQueries = [
+    { label: `${keywords} (${budgetBadge})`, query: keywords, minPrice, maxPrice, badge: budgetBadge },
+  ];
+  if (productType === 'LAPTOP') {
+    suggestedQueries.push(
+      { label: 'Laptop Gaming ASUS ROG / TUF', query: 'Laptop Gaming ASUS', minPrice, maxPrice, badge: 'Gaming' },
+      { label: 'Laptop Lenovo ThinkPad Lập trình', query: 'Laptop ThinkPad', minPrice, maxPrice, badge: 'Lập trình' },
+      { label: 'MacBook Air / Pro Chính hãng', query: 'MacBook', minPrice, maxPrice, badge: 'Mỏng nhẹ' }
+    );
+  }
+  matchedProducts.slice(0, 3).forEach((p) => {
+    if (p?.name && !suggestedQueries.some((s) => s.query.toLowerCase() === p.name.toLowerCase())) {
+      suggestedQueries.push({
+        label: p.name,
+        query: p.name,
+        minPrice: null,
+        maxPrice: null,
+        badge: 'Có sẵn trên sàn',
+      });
+    }
+  });
+
+  return {
+    action: 'SEARCH_WITH_RANKING',
+    reply: `Mình đã tổng hợp danh sách **${keywords}** theo nhu cầu của bạn. Bạn hãy bấm vào bất kỳ gợi ý hoặc sản phẩm nào bên dưới để tự động đưa lên **thanh Search** và xem sản phẩm đó cùng các sản phẩm liên quan!`,
+    clarificationOptions: [
+      `${baseKeyword} dưới 15 triệu`,
+      `${baseKeyword} tình trạng Mới (NEW)`,
+      `${baseKeyword} đang mở Đấu giá`,
+    ],
+    requirementState: nextState,
+    searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+    suggestedQueries,
+    products: matchedProducts,
+    relatedProducts: [],
+    aiProvider: 'FALLBACK_RULE_ENGINE',
+  };
+};
+
+/**
+ * Conversational AI Shopping Assistant API
+ * POST /api/v1/search/ai/assistant
+ */
+export const askAiShoppingAssistant = async ({
+  message,
+  history = [],
+  requirementState = null,
+  policyAccepted = true,
+} = {}) => {
+  if (!policyAccepted) {
+    throw new Error(
+      'Vui lòng xác nhận đồng ý Chính sách hệ thống về việc chia sẻ thông tin với nền tảng và đối tác A.I bên thứ 3 trước khi sử dụng.'
+    );
+  }
+  try {
+    const res = await request('/search/ai/assistant', {
+      method: 'POST',
+      body: JSON.stringify({
+        message,
+        history: Array.isArray(history) ? history.slice(-10) : [],
+        requirementState,
+        policyAccepted: Boolean(policyAccepted),
+      }),
+    });
+    const data = res?.data !== undefined ? res.data : res;
+    if (data && data.action) {
+      return {
+        ...data,
+        products: Array.isArray(data.products) ? data.products.map(normalizeProductCardItem) : [],
+        relatedProducts: Array.isArray(data.relatedProducts)
+          ? data.relatedProducts.map(normalizeProductCardItem)
+          : [],
+        suggestedQueries: Array.isArray(data.suggestedQueries) ? data.suggestedQueries : [],
+        clarificationOptions: Array.isArray(data.clarificationOptions) ? data.clarificationOptions : [],
+      };
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/search/ai/assistant notice (using local engine):', err?.message || err);
+  }
+  return buildLocalAiAssistantFallback({ message, history, requirementState });
+};
+
+

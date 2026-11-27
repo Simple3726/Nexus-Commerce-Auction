@@ -1,5 +1,10 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { searchProducts, getCategories } from '../../api/catalog';
+import {
+  searchProducts,
+  getCategories,
+  getSimilarProducts,
+  getCompatibleProducts,
+} from '../../api/catalog';
 import { getProductReviewSummariesBatch } from '../../api/reviews';
 import { getProductSalesStatsBatch } from '../../api/productSales';
 import { ProductCard } from '../../components/catalog/ProductCard';
@@ -163,6 +168,10 @@ export const ProductListPage = () => {
       const catName = params.get('categoryName');
       const rawPage = Number(params.get('page'));
       const urlSort = params.get('sort');
+      const urlMinPrice = params.get('minPrice');
+      const urlMaxPrice = params.get('maxPrice');
+      const urlCondition = params.get('condition');
+      const urlAiProductId = params.get('aiProductId');
 
       setSearchTerm(q);
       setSubmittedSearch(q);
@@ -172,6 +181,18 @@ export const ProductListPage = () => {
       } else if (!urlSort) {
         setSortBy('newest');
       }
+      if (urlMinPrice !== null || urlMaxPrice !== null) {
+        setMinPrice(urlMinPrice ? formatPriceInput(urlMinPrice, 'VND') : '');
+        setMaxPrice(urlMaxPrice ? formatPriceInput(urlMaxPrice, 'VND') : '');
+        setAppliedPriceRange({
+          min: urlMinPrice ? parseVNDAmount(urlMinPrice) : null,
+          max: urlMaxPrice ? parseVNDAmount(urlMaxPrice) : null,
+        });
+      }
+      if (urlCondition && ['NEW', 'LIKE_NEW', 'USED'].includes(urlCondition.toUpperCase())) {
+        setConditionFilter(urlCondition.toUpperCase());
+      }
+      setAiFocusProductId(urlAiProductId || null);
 
       const resolved = resolveCategoryFilter(cat, catName, categories);
       setSelectedCategory(resolved);
@@ -216,6 +237,13 @@ export const ProductListPage = () => {
     max: initialMaxPrice ? parseVNDAmount(initialMaxPrice) : null,
   }));
   const [conditionFilter, setConditionFilter] = useState('all');
+  const [aiFocusProductId, setAiFocusProductId] = useState(() =>
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('aiProductId') || null
+      : null
+  );
+  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [loadingRelated, setLoadingRelated] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [auctionOnly, setAuctionOnly] = useState(false);
   const [ratingFilter, setRatingFilter] = useState(0);
@@ -360,6 +388,57 @@ export const ProductListPage = () => {
     page,
     pageSize,
   ]);
+
+  // Fetch similar & compatible related products whenever a search query returns at least 1 product (or aiFocusProductId is specified)
+  useEffect(() => {
+    let isCancelled = false;
+    const activeQuery = (submittedSearch || '').trim();
+    if (!activeQuery) {
+      setRelatedProducts([]);
+      setLoadingRelated(false);
+      return () => {
+        isCancelled = true;
+      };
+    }
+
+    const anchorId = aiFocusProductId || products?.[0]?.id || null;
+    if (!anchorId) {
+      setRelatedProducts([]);
+      return () => {
+        isCancelled = true;
+      };
+    }
+
+    const loadRelated = async () => {
+      setLoadingRelated(true);
+      try {
+        const [similarList, compatibleList] = await Promise.all([
+          getSimilarProducts(anchorId, 4),
+          getCompatibleProducts(anchorId, 4),
+        ]);
+        if (isCancelled) return;
+        const primaryIds = new Set((products || []).map((p) => String(p.id)));
+        const merged = [];
+        for (const item of [...(similarList || []), ...(compatibleList || [])]) {
+          if (item?.id && !primaryIds.has(String(item.id))) {
+            primaryIds.add(String(item.id));
+            merged.push(item);
+          }
+          if (merged.length >= 4) break;
+        }
+        setRelatedProducts(merged);
+      } catch {
+        if (!isCancelled) setRelatedProducts([]);
+      } finally {
+        if (!isCancelled) setLoadingRelated(false);
+      }
+    };
+
+    loadRelated();
+    return () => {
+      isCancelled = true;
+    };
+  }, [submittedSearch, aiFocusProductId, products]);
 
   const handlePageChange = (nextPage) => {
     const safeNext = Math.max(1, Number(nextPage) || 1);
@@ -1025,6 +1104,41 @@ export const ProductListPage = () => {
                 className="mt-8"
               />
             )}
+
+            {/* Related & Complementary Products Section (Triggered on Active Search / AI Selection) */}
+            {Boolean(submittedSearch.trim()) &&
+              !loading &&
+              (loadingRelated || relatedProducts.length > 0) && (
+                <div
+                  data-testid="ai-related-products-section"
+                  className="pt-8 mt-8 border-t border-surface-container-high space-y-4"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[20px] text-[#E46E2E]">
+                        auto_awesome
+                      </span>
+                      <h2 className="text-base sm:text-lg font-bold text-[#222222]">
+                        Sản phẩm tương tự &amp; Phụ kiện liên quan tới{' '}
+                        <span className="text-[#C2410C]">&ldquo;{submittedSearch.trim()}&rdquo;</span>
+                      </h2>
+                    </div>
+                    <span className="text-xs text-secondary">
+                      Gợi ý dựa trên danh mục, tầm giá &amp; độ tương thích
+                    </span>
+                  </div>
+
+                  {loadingRelated ? (
+                    <ProductCardSkeleton count={4} />
+                  ) : (
+                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+                      {relatedProducts.map((relItem) => (
+                        <ProductCard key={`rel-${relItem.id}`} product={relItem} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
           </section>
         </div>
       </main>

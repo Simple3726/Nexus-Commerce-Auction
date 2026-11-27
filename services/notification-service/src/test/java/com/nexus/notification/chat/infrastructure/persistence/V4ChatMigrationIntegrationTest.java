@@ -133,6 +133,7 @@ class V4ChatMigrationIntegrationTest {
                 .schemas(freshSchema)
                 .defaultSchema(freshSchema)
                 .locations("classpath:db/migration")
+                .target("4")
                 .load();
         var result = flyway.migrate();
         assertThat(result.migrationsExecuted).isEqualTo(4);
@@ -264,6 +265,7 @@ class V4ChatMigrationIntegrationTest {
                 .schemas(upgradeSchema)
                 .defaultSchema(upgradeSchema)
                 .locations("classpath:db/migration")
+                .target("4")
                 .load();
         var upgradeResult = flywayV4.migrate();
         assertThat(upgradeResult.migrationsExecuted).isEqualTo(1);

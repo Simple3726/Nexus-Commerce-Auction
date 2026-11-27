@@ -1,0 +1,267 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  AiShoppingAssistantWidget,
+  AI_POLICY_CONSENT_STORAGE_KEY,
+} from './AiShoppingAssistantWidget';
+import { CatalogHeader } from '../layout/CatalogHeader';
+import * as catalogApi from '../../api/catalog';
+
+describe('AiShoppingAssistantWidget & CatalogHeader Integration (Happy & Unhappy Cases)', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    vi.clearAllMocks();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('requires user to verify and accept the AI data sharing policy (Platform & 3rd-party AI) before unlocking chat', async () => {
+    render(
+      <>
+        <CatalogHeader />
+        <AiShoppingAssistantWidget />
+      </>,
+    );
+
+    const headerAiBtn = screen.getByTestId('header-ai-assistant-trigger');
+    fireEvent.click(headerAiBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-shopping-assistant-dialog')).toBeInTheDocument();
+      expect(screen.getByTestId('ai-policy-consent-gate')).toBeInTheDocument();
+      expect(
+        screen.getByText(/Xác nhận Chính sách Chia sẻ Dữ liệu Trợ lý A.I/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Chia sẻ với Nền tảng \(Platform\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Chia sẻ với Đối tác A.I Bên thứ 3/i)).toBeInTheDocument();
+    });
+
+    // Chat input must not be visible until consent is accepted
+    expect(
+      screen.queryByPlaceholderText(/Nhập món hàng hoặc nhu cầu/i),
+    ).not.toBeInTheDocument();
+
+    const acceptBtn = screen.getByTestId('ai-policy-accept-btn');
+    expect(acceptBtn).toBeDisabled();
+
+    // Check the consent checkbox and confirm
+    const checkbox = screen.getByTestId('ai-policy-consent-checkbox');
+    fireEvent.click(checkbox);
+    expect(acceptBtn).not.toBeDisabled();
+
+    fireEvent.click(acceptBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('ai-policy-consent-gate')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ai-policy-active-banner')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/Nhập món hàng hoặc nhu cầu/i)).toBeInTheDocument();
+    });
+
+    const savedConsent = JSON.parse(
+      window.localStorage.getItem(AI_POLICY_CONSENT_STORAGE_KEY) || '{}',
+    );
+    expect(savedConsent.accepted).toBe(true);
+  });
+
+  it('unhappy: declining the AI data sharing policy closes the assistant and never stores consent or sends API calls', async () => {
+    const spyAssist = vi.spyOn(catalogApi, 'askAiShoppingAssistant');
+
+    render(<AiShoppingAssistantWidget />);
+
+    fireEvent.click(screen.getByTestId('ai-assistant-floating-trigger'));
+    expect(screen.getByTestId('ai-policy-consent-gate')).toBeInTheDocument();
+
+    // User clicks "Từ chối & Đóng"
+    fireEvent.click(screen.getByTestId('ai-policy-decline-btn'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('ai-shopping-assistant-dialog')).not.toBeInTheDocument();
+    });
+    expect(window.localStorage.getItem(AI_POLICY_CONSENT_STORAGE_KEY)).toBeNull();
+    expect(spyAssist).not.toHaveBeenCalled();
+  });
+
+  it('unhappy: revoking policy consent via "Chính sách" button locks the chat again and clears localStorage', async () => {
+    render(<AiShoppingAssistantWidget />);
+
+    fireEvent.click(screen.getByTestId('ai-assistant-floating-trigger'));
+    fireEvent.click(screen.getByTestId('ai-policy-consent-checkbox'));
+    fireEvent.click(screen.getByTestId('ai-policy-accept-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-policy-active-banner')).toBeInTheDocument();
+    });
+
+    // Click "Chính sách" to review/revoke consent
+    fireEvent.click(screen.getByTestId('ai-policy-review-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-policy-consent-gate')).toBeInTheDocument();
+      expect(
+        screen.queryByPlaceholderText(/Nhập món hàng hoặc nhu cầu/i),
+      ).not.toBeInTheDocument();
+    });
+    expect(window.localStorage.getItem(AI_POLICY_CONSENT_STORAGE_KEY)).toBeNull();
+  });
+
+  it('unhappy: when backend AI service throws an unexpected error, displays friendly Vietnamese error recovery message with retry chips', async () => {
+    vi.spyOn(catalogApi, 'askAiShoppingAssistant').mockRejectedValueOnce(
+      new Error('Simulated 503 Service Unavailable'),
+    );
+
+    render(<AiShoppingAssistantWidget />);
+
+    fireEvent.click(screen.getByTestId('ai-assistant-floating-trigger'));
+    fireEvent.click(screen.getByTestId('ai-policy-consent-checkbox'));
+    fireEvent.click(screen.getByTestId('ai-policy-accept-btn'));
+
+    const chatInput = await screen.findByPlaceholderText(/Nhập món hàng hoặc nhu cầu/i);
+    fireEvent.change(chatInput, { target: { value: 'Tôi muốn mua laptop' } });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi tin nhắn cho Trợ lý AI/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Hiện tại Trợ lý AI đang bận, bạn vui lòng thử lại/i),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('asks clarifying questions for a broad query ("Tôi muốn mua laptop") after policy acceptance and pushes selected recommendation onto CatalogHeader search bar + navigates to /products', async () => {
+    const spyAssist = vi.spyOn(catalogApi, 'askAiShoppingAssistant');
+
+    spyAssist.mockResolvedValueOnce({
+      action: 'ASK_CLARIFICATION',
+      reply:
+        'Bạn muốn mua **Laptop** phục vụ nhu cầu chính nào và ngân sách khoảng bao nhiêu để mình lọc đúng cấu hình nhất?',
+      clarificationOptions: [
+        'Laptop Gaming mạnh tầm 25 triệu',
+        'Laptop văn phòng / học tập mỏng nhẹ dưới 15 triệu',
+      ],
+      requirementState: {
+        productType: 'LAPTOP',
+        categoryId: null,
+        categoryName: 'Laptop & Máy tính xách tay',
+        keywords: 'Laptop',
+        useCases: [],
+        minPrice: null,
+        maxPrice: null,
+        condition: null,
+        brand: null,
+        isAuction: null,
+        performanceLevel: null,
+      },
+      searchQuery: null,
+      suggestedQueries: [],
+      products: [],
+      relatedProducts: [],
+      aiProvider: 'FALLBACK_RULE_ENGINE',
+    });
+
+    spyAssist.mockResolvedValueOnce({
+      action: 'SEARCH_WITH_RANKING',
+      reply:
+        'Mình đã ghi nhận nhu cầu **Laptop** • mục đích: **Chơi game / Đồ họa GPU rời** • ngân sách: **tối đa 25 triệu**. Bấm vào gợi ý hoặc sản phẩm bên dưới để đưa thẳng lên thanh tìm kiếm nhé!',
+      clarificationOptions: [],
+      requirementState: {
+        productType: 'LAPTOP',
+        categoryId: null,
+        categoryName: 'Laptop & Máy tính xách tay',
+        keywords: 'Laptop Gaming',
+        useCases: ['GAMING'],
+        minPrice: null,
+        maxPrice: 25000000,
+        condition: null,
+        brand: null,
+        isAuction: null,
+        performanceLevel: 'HIGH',
+      },
+      searchQuery: {
+        q: 'laptop gaming',
+        categoryId: null,
+        minPrice: null,
+        maxPrice: 25000000,
+        condition: null,
+        brand: null,
+        isAuction: null,
+        sort: 'relevance',
+      },
+      suggestedQueries: [
+        {
+          label: 'Laptop • Chơi game (tối đa 25 triệu)',
+          query: 'laptop gaming',
+          categoryId: null,
+          minPrice: null,
+          maxPrice: 25000000,
+          condition: null,
+          badge: '≤ 25 triệu',
+        },
+      ],
+      products: [
+        {
+          id: '22222222-2222-2222-2222-222222222222',
+          name: 'Laptop ASUS ROG Strix G16 RTX 4060',
+          displayPrice: 24990000,
+          condition: 'NEW',
+          thumbnail: 'https://cdn.nexus.test/rog.jpg',
+        },
+      ],
+      relatedProducts: [
+        {
+          id: '33333333-3333-3333-3333-333333333333',
+          name: 'Laptop Acer Nitro 5 Tiger RTX 4050',
+          displayPrice: 21990000,
+          condition: 'NEW',
+        },
+      ],
+      aiProvider: 'FALLBACK_RULE_ENGINE',
+    });
+
+    render(
+      <>
+        <CatalogHeader />
+        <AiShoppingAssistantWidget />
+      </>,
+    );
+
+    // Open via floating trigger button -> accept AI data sharing policy first
+    fireEvent.click(screen.getByTestId('ai-assistant-floating-trigger'));
+    fireEvent.click(screen.getByTestId('ai-policy-consent-checkbox'));
+    fireEvent.click(screen.getByTestId('ai-policy-accept-btn'));
+
+    const chatInput = await screen.findByPlaceholderText(/Nhập món hàng hoặc nhu cầu/i);
+    fireEvent.change(chatInput, { target: { value: 'Tôi muốn mua laptop' } });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi tin nhắn cho Trợ lý AI/i }));
+
+    // Step 1: Assistant asks clarification and displays quick reply chips
+    await waitFor(() => {
+      expect(spyAssist).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Tôi muốn mua laptop',
+          policyAccepted: true,
+        }),
+      );
+      expect(screen.getByText('Laptop Gaming mạnh tầm 25 triệu')).toBeInTheDocument();
+    });
+
+    // Step 2: User clicks clarification option chip
+    fireEvent.click(screen.getByText('Laptop Gaming mạnh tầm 25 triệu'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Laptop ASUS ROG Strix G16 RTX 4060')).toBeInTheDocument();
+      expect(screen.getByText('Laptop • Chơi game (tối đa 25 triệu)')).toBeInTheDocument();
+    });
+
+    // Step 3: User clicks the matched product inside AI chatbox -> pushes query onto CatalogHeader search bar & navigates to /products
+    const productBtn = screen.getByTestId(
+      'ai-matched-product-22222222-2222-2222-2222-222222222222',
+    );
+    fireEvent.click(productBtn);
+
+    const headerSearchInput = screen.getByPlaceholderText(/Tìm kiếm sản phẩm/i);
+    await waitFor(() => {
+      expect(headerSearchInput.value).toBe('Laptop ASUS ROG Strix G16 RTX 4060');
+      expect(window.location.pathname).toBe('/products');
+      expect(window.location.search).toContain('aiProductId=22222222-2222-2222-2222-222222222222');
+    });
+  });
+});
