@@ -231,6 +231,30 @@ paths:
         '200':
           description: Global category tree
 
+  /api/v1/categories/{id}:
+    delete:
+      summary: Soft-delete a category (SELLER deletes own STORE category; ADMIN deletes GLOBAL category)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Category deleted successfully
+        '401':
+          description: Unauthenticated access
+        '403':
+          description: Forbidden category access
+        '404':
+          description: Category not found
+        '409':
+          description: Category cannot be deleted due to active products, children, mappings, or attributes
+
   /api/v1/seller/categories:
     get:
       summary: List store-specific categories for authenticated Seller
