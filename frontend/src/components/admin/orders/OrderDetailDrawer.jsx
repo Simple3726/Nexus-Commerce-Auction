@@ -515,9 +515,9 @@ src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https:/
                   </span>
                 </div>
                 <div className="flex justify-between text-emerald-700">
-                  <span>Phí hoa hồng sàn Nexus (5%):</span>
-                  <span className="font-medium">
-                    + {formatVND(order.financials?.platformFee || Math.round((order.financials?.totalAmount || 0) * 0.05))}
+                  <span>Thực nhận người bán (0% phí sàn):</span>
+                  <span className="font-semibold">
+                    {formatVND(order.financials?.netSellerPayout ?? order.financials?.subtotal ?? 0)}
                   </span>
                 </div>
                 <div className="pt-2 border-t border-[#efeeea] flex justify-between text-sm font-bold text-[#1b1c1a]">

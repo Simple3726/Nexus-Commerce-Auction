@@ -28,7 +28,7 @@ export default function ForceReleaseEscrowModal({
   const totalAmount = Number(order.financials?.totalAmount ?? order.financials?.escrowTotal ?? 0)
   const escrowAmount = Number(order.financials?.escrowLocked ?? totalAmount)
   const netSellerPayout = Number(
-    order.financials?.netSellerPayout ?? Math.max(0, totalAmount - Math.round(totalAmount * 0.05))
+    order.financials?.netSellerPayout ?? order.financials?.subtotal ?? totalAmount
   )
 
   const handleConfirm = async (e) => {
@@ -116,7 +116,7 @@ export default function ForceReleaseEscrowModal({
                     Giải ngân thanh toán cho Người bán ({order.seller?.name || 'Người bán'})
                   </span>
                   <span className="text-[#574239]">
-                    Chuyển {formatVND(netSellerPayout) || '0 đ'} vào ví người bán (đã khấu trừ 5% phí sàn).
+                    Chuyển {formatVND(netSellerPayout) || '0 đ'} vào ví người bán (0% phí sàn, không gồm phí vận chuyển).
                   </span>
                 </div>
               </label>
