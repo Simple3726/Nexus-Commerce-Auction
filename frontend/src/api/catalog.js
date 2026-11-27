@@ -2857,7 +2857,7 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
     };
   }
 
-  let matchedProducts = [];
+  let matchedProducts;
   try {
     const searchRes = await searchProducts({
       q: keywords,

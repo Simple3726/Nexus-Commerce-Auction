@@ -162,6 +162,28 @@ export const ProductListPage = () => {
     };
   }, [dispatch, reduxStore]);
 
+  const initialMinPrice =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('minPrice') || ''
+      : '';
+  const initialMaxPrice =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('maxPrice') || ''
+      : '';
+
+  const [minPrice, setMinPrice] = useState(() => (initialMinPrice ? formatPriceInput(initialMinPrice, 'VND') : ''));
+  const [maxPrice, setMaxPrice] = useState(() => (initialMaxPrice ? formatPriceInput(initialMaxPrice, 'VND') : ''));
+  const [appliedPriceRange, setAppliedPriceRange] = useState(() => ({
+    min: initialMinPrice ? parseVNDAmount(initialMinPrice) : null,
+    max: initialMaxPrice ? parseVNDAmount(initialMaxPrice) : null,
+  }));
+  const [conditionFilter, setConditionFilter] = useState('all');
+  const [aiFocusProductId, setAiFocusProductId] = useState(() =>
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('aiProductId') || null
+      : null
+  );
+
   // Sync search keyword and category filter when URL changes (popstate, direct navigation)
   useEffect(() => {
     const syncFromUrl = () => {
@@ -231,27 +253,6 @@ export const ProductListPage = () => {
     const match = categories.find((c) => String(c.id) === String(selectedCategory));
     return match ? match.name : selectedCategory;
   }, [categories, selectedCategory]);
-  const initialMinPrice =
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('minPrice') || ''
-      : '';
-  const initialMaxPrice =
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('maxPrice') || ''
-      : '';
-
-  const [minPrice, setMinPrice] = useState(() => (initialMinPrice ? formatPriceInput(initialMinPrice, 'VND') : ''));
-  const [maxPrice, setMaxPrice] = useState(() => (initialMaxPrice ? formatPriceInput(initialMaxPrice, 'VND') : ''));
-  const [appliedPriceRange, setAppliedPriceRange] = useState(() => ({
-    min: initialMinPrice ? parseVNDAmount(initialMinPrice) : null,
-    max: initialMaxPrice ? parseVNDAmount(initialMaxPrice) : null,
-  }));
-  const [conditionFilter, setConditionFilter] = useState('all');
-  const [aiFocusProductId, setAiFocusProductId] = useState(() =>
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('aiProductId') || null
-      : null
-  );
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [loadingRelated, setLoadingRelated] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -431,23 +432,17 @@ export const ProductListPage = () => {
   useEffect(() => {
     let isCancelled = false;
     const activeQuery = (submittedSearch || '').trim();
-    if (!activeQuery) {
-      setRelatedProducts([]);
-      setLoadingRelated(false);
-      return () => {
-        isCancelled = true;
-      };
-    }
-
     const anchorId = aiFocusProductId || products?.[0]?.id || null;
-    if (!anchorId) {
-      setRelatedProducts([]);
-      return () => {
-        isCancelled = true;
-      };
-    }
 
     const loadRelated = async () => {
+      if (!activeQuery || !anchorId) {
+        if (!isCancelled) {
+          setRelatedProducts([]);
+          setLoadingRelated(false);
+        }
+        return;
+      }
+
       setLoadingRelated(true);
       try {
         const [similarList, compatibleList] = await Promise.all([
@@ -472,7 +467,11 @@ export const ProductListPage = () => {
       }
     };
 
-    loadRelated();
+    Promise.resolve().then(() => {
+      if (!isCancelled) {
+        loadRelated();
+      }
+    });
     return () => {
       isCancelled = true;
     };

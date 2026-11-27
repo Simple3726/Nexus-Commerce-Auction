@@ -73,6 +73,8 @@ const INITIAL_ASSISTANT_MESSAGE = {
   relatedProducts: [],
 };
 
+const createSessionId = () => `session-${Date.now()}`;
+
 const loadStoredChatState = () => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return {
@@ -193,6 +195,7 @@ export const AiShoppingAssistantWidget = () => {
 
   // Sync chat state to localStorage whenever messages or requirementState changes
   useEffect(() => {
+    let cancelled = false;
     const updatedSessions = persistChatState({
       activeSessionId,
       messages,
@@ -200,8 +203,15 @@ export const AiShoppingAssistantWidget = () => {
       savedSessions,
     });
     if (Array.isArray(updatedSessions)) {
-      setSavedSessions(updatedSessions);
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          setSavedSessions(updatedSessions);
+        }
+      });
     }
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionId, messages, requirementState]);
 
@@ -251,7 +261,12 @@ export const AiShoppingAssistantWidget = () => {
   }, []);
 
   useEffect(() => {
-    syncFromServerDatabase();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        syncFromServerDatabase();
+      }
+    });
     const handleAuthSync = () => {
       const stored = loadStoredChatState();
       setActiveSessionId(stored.activeSessionId);
@@ -263,6 +278,7 @@ export const AiShoppingAssistantWidget = () => {
     window.addEventListener('nexus_auth_changed', handleAuthSync);
     window.addEventListener('nexus_user_updated', handleAuthSync);
     return () => {
+      cancelled = true;
       window.removeEventListener('nexus_auth_changed', handleAuthSync);
       window.removeEventListener('nexus_user_updated', handleAuthSync);
     };
@@ -523,7 +539,7 @@ export const AiShoppingAssistantWidget = () => {
       requirementState,
       savedSessions,
     });
-    const nextId = `session-${Date.now()}`;
+    const nextId = createSessionId();
     setActiveSessionId(nextId);
     setRequirementState(null);
     setMessages([INITIAL_ASSISTANT_MESSAGE]);
@@ -548,7 +564,7 @@ export const AiShoppingAssistantWidget = () => {
     const nextSessions = savedSessions.filter((s) => s && s.id !== sessionId);
     setSavedSessions(nextSessions);
     if (sessionId === activeSessionId) {
-      const nextId = `session-${Date.now()}`;
+      const nextId = createSessionId();
       setActiveSessionId(nextId);
       setMessages([INITIAL_ASSISTANT_MESSAGE]);
       setRequirementState(null);
