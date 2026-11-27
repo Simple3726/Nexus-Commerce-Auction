@@ -1207,6 +1207,57 @@ class CategoryManagementServiceImplTest {
         verify(outboxPublisher).publish(eq("CATEGORY"), eq("catalog.category_deleted.v1"), eq(cat.getId()), any(CategoryDeletedEvent.class));
     }
 
+    @Test
+    void deleteSellerCategory_rejectsWhenHasMembershipProducts() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Cat With M2M Products");
+        when(productCategoryMembershipRepository.existsByCategoryIdAndProductDeletedAtIsNull(cat.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, cat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsGlobalCategory() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity globalCat = globalRoot("Global Cat");
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, globalCat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsAnotherSellersStoreCategory() {
+        CategoryManagementActor owner = actor(CatalogActorRole.SELLER);
+        CategoryManagementActor otherSeller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity storeCat = storeRoot(owner.userId(), "Owner Store Cat");
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(otherSeller, storeCat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsAlreadySoftDeletedCategory() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity storeCat = storeRoot(seller.userId(), "Deleted Store Cat");
+        storeCat.setDeletedAt(Instant.now());
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, storeCat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        verify(categoryRepository, never()).save(any());
+    }
+
     // =========================================================================
     // Outbox Event Publishing Tests (F28 / F29 / F30)
     // =========================================================================

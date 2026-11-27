@@ -1,5 +1,6 @@
 package com.nexus.catalog.interfaces.rest;
 
+import com.nexus.catalog.application.dto.response.ProductCategorySnapshotResponse;
 import com.nexus.catalog.application.dto.response.SkuOwnershipResponse;
 import com.nexus.catalog.application.service.SkuOwnershipService;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
@@ -86,6 +87,17 @@ public class InternalCatalogController {
         validateInternalToken(internalToken);
         List<SkuOwnershipResponse> response = skuOwnershipService.getSkuSnapshotsBatch(skuIds);
         return ApiResponse.ok("SKU snapshots retrieved successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/products/categories")
+    @Operation(summary = "Batch resolve canonical product category snapshots for internal services")
+    public ApiResponse<List<ProductCategorySnapshotResponse>> getProductCategoriesBatch(
+            @RequestHeader(value = "X-Internal-Token", required = false) String internalToken,
+            @RequestParam("productIds") List<UUID> productIds
+    ) {
+        validateInternalToken(internalToken);
+        List<ProductCategorySnapshotResponse> response = skuOwnershipService.getProductCategoriesBatch(productIds);
+        return ApiResponse.ok("Product categories retrieved successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @PatchMapping("/skus/{skuId}/stock")

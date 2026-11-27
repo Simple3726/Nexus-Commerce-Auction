@@ -24,7 +24,14 @@ function OrdersOverviewCard({ onProcessOrders }) {
     const total = orders.length
     const sumAmount = (list) =>
       list.reduce((acc, o) => acc + (Number(o.totalAmount ?? o.total) || 0), 0)
+    const sumSellerNet = (list) =>
+      list.reduce(
+        (acc, o) =>
+          acc + Math.max(0, (Number(o.subtotal ?? o.totalAmount ?? o.total) || 0) - (Number(o.discountAmount) || 0)),
+        0
+      )
     const pct = (count) => (total > 0 ? `${((count / total) * 100).toFixed(1)}%` : '0.0%')
+    const rawPct = (count) => (total > 0 ? (count / total) * 100 : 0)
     const fmt = (amt) => (amt > 0 ? formatVND(amt) : '0 đ')
 
     const pending = orders.filter((o) =>
@@ -34,7 +41,7 @@ function OrdersOverviewCard({ onProcessOrders }) {
       ['CONFIRMED', 'PROCESSING'].includes(String(o.status || '').toUpperCase())
     )
     const shipping = orders.filter((o) =>
-      ['SHIPPING', 'IN_TRANSIT'].includes(String(o.status || '').toUpperCase())
+      ['SHIPPED', 'SHIPPING', 'IN_TRANSIT'].includes(String(o.status || '').toUpperCase())
     )
     const delivered = orders.filter((o) =>
       ['DELIVERED', 'COMPLETED'].includes(String(o.status || '').toUpperCase())
@@ -45,51 +52,61 @@ function OrdersOverviewCard({ onProcessOrders }) {
 
     return {
       totalOrders: total,
-      settledGmv: fmt(sumAmount(delivered)),
+      settledGmv: fmt(sumSellerNet(delivered)),
       breakdown: [
         {
           label: 'Chờ xác nhận',
           colorDot: 'bg-amber-500',
+          barColor: 'bg-amber-500',
           labelColor: 'text-amber-900',
           count: pending.length,
           countColor: 'text-amber-700',
           percentage: pct(pending.length),
+          widthPct: rawPct(pending.length),
           amount: fmt(sumAmount(pending)),
         },
         {
           label: 'Đang chuẩn bị',
           colorDot: 'bg-blue-600',
+          barColor: 'bg-blue-600',
           labelColor: 'text-blue-900',
           count: processing.length,
           countColor: 'text-blue-700',
           percentage: pct(processing.length),
+          widthPct: rawPct(processing.length),
           amount: fmt(sumAmount(processing)),
         },
         {
           label: 'Đang vận chuyển',
           colorDot: 'bg-purple-600',
+          barColor: 'bg-purple-600',
           labelColor: 'text-purple-900',
           count: shipping.length,
           countColor: 'text-purple-700',
           percentage: pct(shipping.length),
+          widthPct: rawPct(shipping.length),
           amount: fmt(sumAmount(shipping)),
         },
         {
           label: 'Đã giao thành công',
           colorDot: 'bg-emerald-600',
+          barColor: 'bg-emerald-600',
           labelColor: 'text-emerald-900',
           count: delivered.length,
           countColor: 'text-emerald-700',
           percentage: pct(delivered.length),
-          amount: fmt(sumAmount(delivered)),
+          widthPct: rawPct(delivered.length),
+          amount: fmt(sumSellerNet(delivered)),
         },
         {
           label: 'Đã hủy / Hoàn trả',
           colorDot: 'bg-rose-500',
+          barColor: 'bg-rose-500',
           labelColor: 'text-rose-900',
           count: cancelled.length,
           countColor: 'text-rose-700',
           percentage: pct(cancelled.length),
+          widthPct: rawPct(cancelled.length),
           amount: fmt(sumAmount(cancelled)),
         },
       ],
@@ -115,10 +132,23 @@ function OrdersOverviewCard({ onProcessOrders }) {
 
         {/* Gradient Progress Bar */}
         <div
-          className="relative w-full h-3 rounded-full my-4 overflow-hidden shadow-inner ring-1 ring-black/5 bg-neutral-100"
+          className="relative w-full h-3 rounded-full my-4 overflow-hidden shadow-inner ring-1 ring-black/5 bg-neutral-100 flex"
           title={`Phân bổ đơn hàng: ${totalOrders} đơn`}
         >
-          <div className="w-full h-full rounded-full bg-neutral-200" />
+          {totalOrders > 0 ? (
+            breakdown.map((item) =>
+              item.widthPct > 0 ? (
+                <div
+                  key={item.label}
+                  className={`h-full ${item.barColor}`}
+                  style={{ width: `${item.widthPct}%` }}
+                  title={`${item.label}: ${item.count} (${item.percentage})`}
+                />
+              ) : null
+            )
+          ) : (
+            <div className="w-full h-full rounded-full bg-neutral-200" />
+          )}
         </div>
 
         {/* Detailed Status Breakdown List */}

@@ -100,8 +100,9 @@ public class WalletController {
             String vnpAmount = params.getOrDefault("vnp_Amount", "");
             String bankCode = params.getOrDefault("vnp_BankCode", "");
 
+            boolean isSuccessCode = "00".equals(responseCode);
             StringBuilder redirectUrl = new StringBuilder(frontendUrl)
-                    .append("?status=success")
+                    .append("?status=").append(isSuccessCode ? "success" : "failed")
                     .append("&txnRef=").append(txnRef)
                     .append("&responseCode=").append(responseCode);
 
@@ -127,8 +128,14 @@ public class WalletController {
 
     @PostMapping("/top-up/vnpay-verify")
     @Operation(summary = "Verify VNPay Return Params (Direct API)", description = "Allows frontend to verify return query params directly via REST API")
-    public ApiResponse<WalletResponse> verifyVnPayReturnDirect(@RequestBody Map<String, String> params) {
-        WalletResponse wallet = walletService.verifyVnpayReturn(params);
+    public ApiResponse<WalletResponse> verifyVnPayReturnDirect(
+            Authentication auth,
+            @RequestBody Map<String, String> params
+    ) {
+        UUID userId = auth != null ? CurrentUser.id(auth) : null;
+        WalletResponse wallet = userId != null
+                ? walletService.verifyVnpayReturn(userId, params)
+                : walletService.verifyVnpayReturn(params);
         return ApiResponse.ok("Wallet top-up verified and credited successfully", wallet, MDC.get(TraceIdFilter.MDC_KEY));
     }
 

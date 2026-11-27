@@ -36,12 +36,13 @@ const SAMPLE_SELLER_ORDERS = [
       },
     ],
     financials: {
+      subtotal: 8490000,
       escrowTotal: 8490000,
-      sellerNet: 8065500,
-      feeRate: '5.0%',
+      sellerNet: 8490000,
+      feeRate: '0%',
       escrowStatus: 'SECURED_IN_ESCROW',
       escrowStatusLabel: 'Đã bảo đảm ký quỹ 100%',
-      payoutEta: 'Giải ngân sau khi giao hàng thành công',
+      payoutEta: 'Giải ngân ngay khi giao hàng thành công',
       currency: 'VND',
     },
     fulfillment: {
@@ -91,12 +92,13 @@ const SAMPLE_SELLER_ORDERS = [
       },
     ],
     financials: {
+      subtotal: 82000000,
       escrowTotal: 82000000,
-      sellerNet: 77900000,
-      feeRate: '5.0%',
+      sellerNet: 82000000,
+      feeRate: '0%',
       escrowStatus: 'SECURED_IN_ESCROW',
       escrowStatusLabel: 'Đã bảo đảm ký quỹ 100%',
-      payoutEta: 'Giải ngân sau khi giao hàng thành công',
+      payoutEta: 'Giải ngân ngay khi giao hàng thành công',
       currency: 'VND',
     },
     fulfillment: {
@@ -146,9 +148,10 @@ const SAMPLE_SELLER_ORDERS = [
       },
     ],
     financials: {
+      subtotal: 89000000,
       escrowTotal: 89000000,
-      sellerNet: 84550000,
-      feeRate: '5.0%',
+      sellerNet: 89000000,
+      feeRate: '0%',
       escrowStatus: 'DISBURSED',
       escrowStatusLabel: 'Đã giải ngân',
       payoutEta: 'Đã chuyển khoản thành công',
@@ -332,5 +335,37 @@ describe('SellerOrdersPage', () => {
       ).toBeInTheDocument();
     });
     expect(screen.queryByText(/FUL_GHN_API_ERROR/i)).not.toBeInTheDocument();
+  });
+
+  it('excludes CANCELLED and PENDING_PAYMENT orders from delivered revenue and exposes Chờ thanh toán tab', () => {
+    const ordersWithPendingAndCancelled = [
+      ...SAMPLE_SELLER_ORDERS,
+      {
+        ...SAMPLE_SELLER_ORDERS[0],
+        id: 'NX-PENDING-1',
+        orderNumber: '#NX-PENDING-1',
+        status: 'PENDING_PAYMENT',
+        financials: { subtotal: 10000000, escrowTotal: 10000000, sellerNet: 10000000, feeRate: '0%' },
+      },
+      {
+        ...SAMPLE_SELLER_ORDERS[0],
+        id: 'NX-CANCEL-1',
+        orderNumber: '#NX-CANCEL-1',
+        status: 'CANCELLED',
+        financials: { subtotal: 50000000, escrowTotal: 50000000, sellerNet: 50000000, feeRate: '0%' },
+      },
+    ];
+
+    render(<SellerOrdersPage initialOrders={ordersWithPendingAndCancelled} />);
+
+    // Only the DELIVERED order (89.000.000 đ) counts toward Thực nhận (đơn đã giao)
+    const revenueLabel = screen.getByText('Thực nhận (đơn đã giao)');
+    const revenueCard = revenueLabel.closest('div');
+    expect(within(revenueCard).getByText('89.000.000 đ')).toBeInTheDocument();
+
+    const pendingPaymentTab = screen.getByRole('button', { name: /Chờ thanh toán/i });
+    fireEvent.click(pendingPaymentTab);
+    expect(screen.getByText('#NX-PENDING-1')).toBeInTheDocument();
+    expect(screen.queryByText('#NX-10466')).not.toBeInTheDocument();
   });
 });

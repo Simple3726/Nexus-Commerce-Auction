@@ -40,6 +40,7 @@ public class Order {
     private String carrierServiceCode;
     private String trackingNumber;
     private boolean statusLockedByAdmin;
+    private boolean demoSeed;
     private Instant estimatedDeliveryAt;
     private Instant paymentDeadlineAt;
     private Instant paidAt;

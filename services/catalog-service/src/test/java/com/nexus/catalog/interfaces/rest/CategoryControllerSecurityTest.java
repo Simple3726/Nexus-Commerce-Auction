@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -88,6 +89,13 @@ class CategoryControllerSecurityTest {
                         .param("scope", "STORE")
                         .param("sellerId", sellerId.toString()))
                 .andExpect(status().isOk());
+        when(categoryNavigationService.getPublicCategoryDetailBySlug(CategoryScope.GLOBAL, null, "ao-so-mi-ao-polo"))
+                .thenReturn(new CategoryDetailResponse(categoryId, null, "Áo sơ mi & Áo polo", 3,
+                        CategoryScope.GLOBAL, null, List.of(), "ao-so-mi-ao-polo"));
+        mockMvc.perform(get("/api/v1/categories/by-slug/{slug}", "ao-so-mi-ao-polo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.slug").value("ao-so-mi-ao-polo"))
+                .andExpect(jsonPath("$.data.name").value("Áo sơ mi & Áo polo"));
         mockMvc.perform(get("/api/v1/categories/{id}/products", categoryId)
                         .param("scope", "STORE")
                         .param("sellerId", sellerId.toString())
@@ -106,6 +114,8 @@ class CategoryControllerSecurityTest {
     @Test
     void guestCannotMutateCategories() throws Exception {
         mockMvc.perform(post("/api/v1/categories").contentType("application/json").content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/v1/categories/{id}", UUID.randomUUID()))
                 .andExpect(status().isUnauthorized());
     }
 

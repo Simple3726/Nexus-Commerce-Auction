@@ -12,11 +12,15 @@ import com.nexus.user.application.port.UserRepository;
 import com.nexus.user.domain.model.User;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.*;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -217,6 +221,8 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
         String rawForHash = action + "|" + category + "|" + actorId + "|" + targetId + "|" + payloadJson + "|" + Instant.now().toEpochMilli();
         String sha256 = computeSha256(rawForHash);
 
+        String resolvedIp = resolveEffectiveClientIp(ipAddress);
+
         AdminAuditLogJpaEntity entity = AdminAuditLogJpaEntity.builder()
                 .action(action != null ? action : "SYSTEM_AUDIT")
                 .service("user-service")
@@ -224,7 +230,7 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                 .actorId(actorId != null ? actorId : "SYS-000")
                 .actorName(actorName != null && !actorName.isBlank() ? actorName : "System Administrator")
                 .actorRole(actorRole != null && !actorRole.isBlank() ? actorRole : "ADMIN")
-                .ipAddress(ipAddress != null && !ipAddress.isBlank() ? ipAddress : "127.0.0.1")
+                .ipAddress(resolvedIp)
                 .location("Ho Chi Minh City, VN")
                 .targetType(targetType)
                 .targetId(targetId)
@@ -234,6 +240,90 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
 
         AdminAuditLogJpaEntity saved = auditLogRepository.save(entity);
         return toAuditResponse(saved);
+    }
+
+    public static String resolveEffectiveClientIp(String providedIp) {
+        String candidateFromRequest = extractClientIpFromCurrentRequest();
+        if (candidateFromRequest != null && !isLoopbackIp(candidateFromRequest)) {
+            return candidateFromRequest;
+        }
+        String cleanedProvided = firstIpToken(providedIp);
+        if (cleanedProvided != null && !isLoopbackIp(cleanedProvided)) {
+            return cleanedProvided;
+        }
+        if (candidateFromRequest != null) {
+            return candidateFromRequest;
+        }
+        return cleanedProvided != null ? cleanedProvided : "127.0.0.1";
+    }
+
+    private static String extractClientIpFromCurrentRequest() {
+        try {
+            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+            if (!(attrs instanceof ServletRequestAttributes sra)) {
+                return null;
+            }
+            HttpServletRequest request = sra.getRequest();
+            if (request == null) {
+                return null;
+            }
+            String[] headerNames = {
+                    "CF-Connecting-IP",
+                    "True-Client-IP",
+                    "X-Forwarded-For",
+                    "X-Real-IP",
+                    "X-Client-IP"
+            };
+            String firstSeen = null;
+            for (String header : headerNames) {
+                String raw = request.getHeader(header);
+                if (raw == null || raw.isBlank()) {
+                    continue;
+                }
+                for (String token : raw.split(",")) {
+                    String ip = token.trim();
+                    if (!ip.isEmpty() && !"unknown".equalsIgnoreCase(ip)) {
+                        if (firstSeen == null) {
+                            firstSeen = ip;
+                        }
+                        if (!isLoopbackIp(ip)) {
+                            return ip;
+                        }
+                    }
+                }
+            }
+            String remoteAddr = firstIpToken(request.getRemoteAddr());
+            if (remoteAddr != null && !isLoopbackIp(remoteAddr)) {
+                return remoteAddr;
+            }
+            return firstSeen != null ? firstSeen : remoteAddr;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String firstIpToken(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty() && !"unknown".equalsIgnoreCase(trimmed)) {
+                return trimmed;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isLoopbackIp(String ip) {
+        if (ip == null || ip.isBlank()) {
+            return true;
+        }
+        String normalized = ip.trim().toLowerCase(Locale.ROOT);
+        return "127.0.0.1".equals(normalized)
+                || "::1".equals(normalized)
+                || "0:0:0:0:0:0:0:1".equals(normalized)
+                || "localhost".equals(normalized);
     }
 
     @Override

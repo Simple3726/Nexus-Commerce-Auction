@@ -26,6 +26,9 @@ public class CategoryJpaEntity {
     @Column(nullable = false, length = 150)
     private String name;
 
+    @Column(name = "slug", length = 180)
+    private String slug;
+
     @Column(name = "description")
     private String description;
 

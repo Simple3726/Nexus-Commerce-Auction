@@ -78,45 +78,7 @@ public class RestUserAddressClientAdapter implements UserAddressClientPort {
                 return Optional.empty();
             }
 
-            UUID returnedUserId = parseUuid(data, "userId");
-            UUID returnedAddressId = parseUuid(data, "addressId");
-            if (!userId.equals(returnedUserId) || !addressId.equals(returnedAddressId)) {
-                throw new BusinessException(CommerceErrorCode.USER_SERVICE_UNAVAILABLE,
-                        "User address lookup returned mismatched identity");
-            }
-
-            return Optional.of(new UserAddressSnapshot(
-                    returnedAddressId,
-                    returnedUserId,
-                    textOrNull(data, "addressType"),
-                    textOrNull(data, "label"),
-                    textOrNull(data, "recipientName"),
-                    textOrNull(data, "phoneNumber"),
-                    textOrNull(data, "streetAddress"),
-                    textOrNull(data, "addressDetail"),
-                    textOrNull(data, "ward"),
-                    textOrNull(data, "province"),
-                    textOrNull(data, "country"),
-                    textOrNull(data, "fullAddress"),
-                    textOrNull(data, "formattedAddress"),
-                    textOrNull(data, "provinceCode"),
-                    textOrNull(data, "wardCode"),
-                    longOrNull(data, "ghnProvinceId"),
-                    longOrNull(data, "ghnWardId"),
-                    textOrNull(data, "ghnMappingStatus"),
-                    textOrNull(data, "adminCatalogVersion"),
-                    textOrNull(data, "verificationStatus"),
-                    textOrNull(data, "verificationProvider"),
-                    textOrNull(data, "locationPrecision"),
-                    textOrNull(data, "spatialVerificationStatus"),
-                    instantOrNull(data, "verifiedAt"),
-                    textOrNull(data, "verifiedStreetAddress"),
-                    decimalOrNull(data, "latitude"),
-                    decimalOrNull(data, "longitude"),
-                    textOrNull(data, "providerPlaceId"),
-                    textOrNull(data, "mapProvider"),
-                    boolOrNull(data, "isDefault")
-            ));
+            return Optional.of(parseSnapshot(userId, addressId, data));
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
                 return Optional.empty();
@@ -137,6 +99,90 @@ public class RestUserAddressClientAdapter implements UserAddressClientPort {
             throw new BusinessException(CommerceErrorCode.USER_SERVICE_UNAVAILABLE,
                     "Unable to verify saved shipping address at this time");
         }
+    }
+
+    @Override
+    public Optional<UserAddressSnapshot> getDefaultUserAddress(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        if (internalToken == null || internalToken.isBlank()) {
+            log.warn("Missing internal authentication configuration for user-service default address lookup");
+            return Optional.empty();
+        }
+
+        try {
+            JsonNode body = userRestClient.get()
+                    .uri("/api/v1/internal/users/{userId}/addresses/default", userId)
+                    .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, internalToken)
+                    .retrieve()
+                    .body(JsonNode.class);
+
+            if (body == null || body.isMissingNode() || !body.path("success").asBoolean(false)) {
+                return Optional.empty();
+            }
+
+            JsonNode data = body.path("data");
+            if (data.isMissingNode() || data.isNull()) {
+                return Optional.empty();
+            }
+
+            return Optional.of(parseSnapshot(userId, null, data));
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                return Optional.empty();
+            }
+            log.warn("user-service default address lookup failed with status={} for user={}",
+                    ex.getStatusCode().value(), userId);
+            return Optional.empty();
+        } catch (Exception ex) {
+            log.warn("user-service unreachable during default address lookup for user={}: {}",
+                    userId, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static UserAddressSnapshot parseSnapshot(UUID expectedUserId, UUID expectedAddressId, JsonNode data) {
+        UUID returnedUserId = parseUuid(data, "userId");
+        UUID returnedAddressId = parseUuid(data, "addressId");
+        if (!expectedUserId.equals(returnedUserId)
+                || (expectedAddressId != null && !expectedAddressId.equals(returnedAddressId))) {
+            throw new BusinessException(CommerceErrorCode.USER_SERVICE_UNAVAILABLE,
+                    "User address lookup returned mismatched identity");
+        }
+
+        return new UserAddressSnapshot(
+                returnedAddressId,
+                returnedUserId,
+                textOrNull(data, "addressType"),
+                textOrNull(data, "label"),
+                textOrNull(data, "recipientName"),
+                textOrNull(data, "phoneNumber"),
+                textOrNull(data, "streetAddress"),
+                textOrNull(data, "addressDetail"),
+                textOrNull(data, "ward"),
+                textOrNull(data, "province"),
+                textOrNull(data, "country"),
+                textOrNull(data, "fullAddress"),
+                textOrNull(data, "formattedAddress"),
+                textOrNull(data, "provinceCode"),
+                textOrNull(data, "wardCode"),
+                longOrNull(data, "ghnProvinceId"),
+                longOrNull(data, "ghnWardId"),
+                textOrNull(data, "ghnMappingStatus"),
+                textOrNull(data, "adminCatalogVersion"),
+                textOrNull(data, "verificationStatus"),
+                textOrNull(data, "verificationProvider"),
+                textOrNull(data, "locationPrecision"),
+                textOrNull(data, "spatialVerificationStatus"),
+                instantOrNull(data, "verifiedAt"),
+                textOrNull(data, "verifiedStreetAddress"),
+                decimalOrNull(data, "latitude"),
+                decimalOrNull(data, "longitude"),
+                textOrNull(data, "providerPlaceId"),
+                textOrNull(data, "mapProvider"),
+                boolOrNull(data, "isDefault")
+        );
     }
 
     private static String textOrNull(JsonNode node, String field) {

@@ -90,10 +90,11 @@ function normalizeAdminOrder(raw) {
   const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
   const subtotal = Number(raw.subtotal || totalAmount);
   const shippingFee = Number(raw.shippingFee || 0);
-  const platformFee = Math.round(totalAmount * 0.05);
-  const netSellerPayout = Math.max(0, totalAmount - platformFee);
+  const discountAmount = Number(raw.discountAmount || 0);
+  const platformFee = 0;
+  const netSellerPayout = Math.max(0, subtotal - discountAmount);
   const upperStatus = String(raw.status || 'PAID').toUpperCase();
-  const escrowLocked = ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(upperStatus) ? 0 : totalAmount;
+  const escrowLocked = ['PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(upperStatus) ? totalAmount : 0;
 
   return {
     id: String(id),
@@ -309,8 +310,8 @@ export default function AdminOrderManagementPage() {
       ['PROCESSING', 'SHIPPED', 'IN_TRANSIT', 'SHIPPING'].includes(String(o.status || '').toUpperCase())
     ).length
 
-    const escrowActiveOrders = orders.filter(
-      (o) => !['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(String(o.status || '').toUpperCase())
+    const escrowActiveOrders = orders.filter((o) =>
+      ['PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(String(o.status || '').toUpperCase())
     )
     const escrowAmount = escrowActiveOrders.reduce(
       (sum, o) => sum + Number(o.financials?.escrowTotal || o.financials?.totalAmount || 0),

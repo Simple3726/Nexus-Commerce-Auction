@@ -114,6 +114,7 @@ function normalizeAdminUserDetail(u) {
     totalTx: u.total_tx ?? u.totalTx ?? 0,
     auctionsWon: u.auctions_won ?? u.auctionsWon ?? 0,
     totalAuctionsJoined: u.total_auctions_joined ?? u.totalAuctionsJoined ?? 0,
+    auctionStatsAvailable: u.auction_stats_available ?? u.auctionStatsAvailable ?? null,
     complianceLogs: u.compliance_logs || u.complianceLogs || [],
     activityTrail: u.activity_trail || u.activityTrail || [],
     addresses: u.addresses || [],
@@ -820,7 +821,9 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          {user.totalAuctionsJoined || 0}
+                          {user.auctionStatsAvailable === false && (user.totalAuctionsJoined ?? 0) === 0
+                            ? '--'
+                            : (user.totalAuctionsJoined || 0)}
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
                           phiên
@@ -831,7 +834,11 @@ export default function AdminUserDetailPage({ userId = '' }) {
                           Mức độ tham gia
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          {user.totalAuctionsJoined > 0 ? 'Đang tham gia' : 'Chưa tham gia'}
+                          {user.auctionStatsAvailable === false && (user.totalAuctionsJoined ?? 0) === 0
+                            ? 'Chưa đồng bộ'
+                            : user.totalAuctionsJoined > 0
+                              ? 'Đang tham gia'
+                              : 'Chưa tham gia'}
                         </span>
                       </div>
                     </div>
@@ -850,7 +857,9 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          {user.auctionsWon || 0}
+                          {user.auctionStatsAvailable === false && (user.auctionsWon ?? 0) === 0
+                            ? '--'
+                            : (user.auctionsWon || 0)}
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
                           phiên thắng
@@ -861,7 +870,9 @@ export default function AdminUserDetailPage({ userId = '' }) {
                           Tỷ lệ nhận hàng
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          {user.auctionsWon > 0 ? 'Đã trúng đấu giá' : '0 phiên'}
+                          {user.auctionStatsAvailable === false
+                            ? (user.auctionsWon > 0 ? 'Theo đơn đã thanh toán' : 'Tạm gián đoạn')
+                            : (user.auctionsWon > 0 ? 'Đã trúng đấu giá' : '0 phiên')}
                         </span>
                       </div>
                     </div>

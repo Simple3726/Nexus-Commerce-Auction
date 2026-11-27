@@ -41,10 +41,11 @@ public class OrderAnalyticsRepositoryAdapter implements OrderAnalyticsRepository
         List<Object[]> rows = orderRepository.summarizeAdminOrders(excludedStatuses, escrowStatuses);
         if (rows == null || rows.isEmpty()) {
             return new AdminOrderSummaryRow(
-                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0L, 0L, 0L
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0L, 0L, 0L, 0L
             );
         }
         Object[] row = rows.get(0);
+        long escrowLockedCount = row.length > 7 ? toLong(row[7]) : 0L;
         return new AdminOrderSummaryRow(
                 toBigDecimal(row[0]),
                 toBigDecimal(row[1]),
@@ -52,7 +53,8 @@ public class OrderAnalyticsRepositoryAdapter implements OrderAnalyticsRepository
                 toBigDecimal(row[3]),
                 toLong(row[4]),
                 toLong(row[5]),
-                toLong(row[6])
+                toLong(row[6]),
+                escrowLockedCount
         );
     }
 

@@ -27,15 +27,24 @@ public class OrderAnalyticsApplicationService {
     public static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     /**
-     * Trạng thái bị loại khỏi doanh thu/GMV: chỉ loại CANCELLED theo quy tắc đã chốt.
+     * Trạng thái bị loại khỏi doanh thu/GMV: loại CANCELLED, REFUNDED và PENDING_PAYMENT.
      */
-    public static final Set<String> REVENUE_EXCLUDED_STATUSES = Set.of(OrderStatus.CANCELLED.name());
+    public static final Set<String> REVENUE_EXCLUDED_STATUSES = Set.of(
+            OrderStatus.CANCELLED.name(),
+            OrderStatus.REFUNDED.name(),
+            OrderStatus.PENDING_PAYMENT.name()
+    );
 
-    private static final Set<String> ESCROW_STATUSES = Set.of(
+    /**
+     * Trạng thái đơn hàng đang giữ tiền ký quỹ (Escrow Locked):
+     * Chỉ bao gồm các đơn đã thanh toán / đang xử lý vận chuyển trước khi giải ngân (DELIVERED),
+     * hoàn tiền (REFUNDED) hoặc hủy (CANCELLED).
+     */
+    public static final Set<String> ESCROW_STATUSES = Set.of(
+            OrderStatus.PAID.name(),
             OrderStatus.CONFIRMED.name(),
             OrderStatus.PROCESSING.name(),
-            OrderStatus.SHIPPED.name(),
-            OrderStatus.DELIVERED.name()
+            OrderStatus.SHIPPED.name()
     );
 
     private static final Set<String> ACTIVE_PENDING_STATUSES = Set.of(
@@ -89,7 +98,10 @@ public class OrderAnalyticsApplicationService {
                 : buildDailySellerAnalytics(sellerId, effectiveTimeframe, today);
     }
 
+    @Transactional
     public AdminOrderAnalyticsResponse getAdminAnalytics() {
+        resolveMissingCategoriesBestEffort();
+
         AdminOrderSummaryRow summary = analyticsRepository.summarizeAdminOrders(
                 REVENUE_EXCLUDED_STATUSES, ESCROW_STATUSES
         );
@@ -119,6 +131,7 @@ public class OrderAnalyticsApplicationService {
                 summary.directSalesGmv(),
                 summary.auctionGmv(),
                 summary.escrowLocked(),
+                summary.escrowLockedCount(),
                 summary.totalOrders(),
                 summary.completedOrders(),
                 completionRate,
@@ -129,18 +142,48 @@ public class OrderAnalyticsApplicationService {
         );
     }
 
+    private void resolveMissingCategoriesBestEffort() {
+        if (catalogClientPort == null) {
+            return;
+        }
+        try {
+            backfillMissingCategories();
+        } catch (Exception ex) {
+            log.warn("Best-effort category resolution during admin analytics read failed: {}", ex.getMessage());
+        }
+    }
+
     @Transactional
     public int backfillMissingCategories() {
         if (catalogClientPort == null) {
             return 0;
         }
         List<UUID> productIds = analyticsRepository.findDistinctProductIdsWithMissingCategory();
+        if (productIds == null || productIds.isEmpty()) {
+            return 0;
+        }
         int updated = 0;
+        Map<UUID, com.nexus.commerce.application.port.out.CatalogCategorySnapshot> batchSnapshots = Map.of();
+        try {
+            Map<UUID, com.nexus.commerce.application.port.out.CatalogCategorySnapshot> fetched =
+                    catalogClientPort.getProductCategories(productIds);
+            if (fetched != null) {
+                batchSnapshots = fetched;
+            }
+        } catch (Exception ex) {
+            log.debug("Batch category lookup failed during backfill, falling back per product: {}", ex.getMessage());
+        }
+
         for (UUID productId : productIds) {
+            if (productId == null) {
+                continue;
+            }
             try {
-                var snapshotOpt = catalogClientPort.getProductCategory(productId);
-                if (snapshotOpt.isPresent()) {
-                    var snapshot = snapshotOpt.get();
+                var snapshot = batchSnapshots.get(productId);
+                if (snapshot == null) {
+                    snapshot = catalogClientPort.getProductCategory(productId).orElse(null);
+                }
+                if (snapshot != null && snapshot.categoryId() != null) {
                     updated += analyticsRepository.backfillCategoryByProductId(
                             productId, snapshot.categoryId(), snapshot.categoryName()
                     );
@@ -331,10 +374,11 @@ public class OrderAnalyticsApplicationService {
             grandTotal = grandTotal.add(rev);
             String key = row.categoryId() != null ? row.categoryId().toString() : "OTHER";
             String name = (row.categoryName() != null && !row.categoryName().isBlank())
-                    ? row.categoryName()
+                    ? row.categoryName().trim()
                     : DEFAULT_CATEGORY_NAME;
-            merged.computeIfAbsent(key, ignored -> new CategoryAccumulator(row.categoryId(), name))
-                    .add(rev);
+            CategoryAccumulator acc = merged.computeIfAbsent(key, ignored -> new CategoryAccumulator(row.categoryId(), name));
+            acc.upgradeNameIfFallback(name);
+            acc.add(rev);
         }
 
         final BigDecimal denominator = grandTotal;
@@ -433,12 +477,21 @@ public class OrderAnalyticsApplicationService {
 
     private static final class CategoryAccumulator {
         final UUID categoryId;
-        final String name;
+        String name;
         BigDecimal revenue = BigDecimal.ZERO;
 
         CategoryAccumulator(UUID categoryId, String name) {
             this.categoryId = categoryId;
             this.name = name;
+        }
+
+        void upgradeNameIfFallback(String candidateName) {
+            if (DEFAULT_CATEGORY_NAME.equals(this.name)
+                    && candidateName != null
+                    && !candidateName.isBlank()
+                    && !DEFAULT_CATEGORY_NAME.equals(candidateName)) {
+                this.name = candidateName;
+            }
         }
 
         void add(BigDecimal amount) {

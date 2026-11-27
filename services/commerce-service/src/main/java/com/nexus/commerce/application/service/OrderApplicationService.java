@@ -2,12 +2,16 @@ package com.nexus.commerce.application.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.nexus.commerce.application.dto.CanonicalShippingSnapshot;
 import com.nexus.commerce.application.dto.InventoryReservationResult;
 import com.nexus.commerce.application.dto.PaymentSessionResult;
+import com.nexus.commerce.application.dto.ShippingAddressDto;
 import com.nexus.commerce.application.dto.ShippingQuoteResult;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
 import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
 import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
+import com.nexus.commerce.application.dto.request.UpdateOrderShippingAddressRequest;
 import com.nexus.commerce.application.dto.response.OrderItemResponse;
 import com.nexus.commerce.application.dto.response.OrderReceiverDto;
 import com.nexus.commerce.application.dto.response.OrderResponse;
@@ -19,6 +23,8 @@ import com.nexus.commerce.application.port.out.CatalogCategorySnapshot;
 import com.nexus.commerce.application.port.out.CatalogClientPort;
 import com.nexus.commerce.application.port.out.CheckoutRepositoryPort;
 import com.nexus.commerce.application.port.out.FulfillmentClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort;
+import com.nexus.commerce.application.port.out.UserAddressClientPort.UserAddressSnapshot;
 import com.nexus.commerce.application.port.out.UserWalletClientPort;
 import com.nexus.commerce.application.port.out.WalletEscrowResult;
 import com.nexus.commerce.domain.exception.CommerceErrorCode;
@@ -39,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -89,6 +96,9 @@ public class OrderApplicationService {
     @Autowired(required = false)
     private OrderStatusEventPublisher orderStatusEventPublisher;
 
+    @Autowired(required = false)
+    private UserAddressClientPort userAddressClientPort;
+
     @org.springframework.beans.factory.annotation.Value("${nexus.payment.order-timeout-minutes:15}")
     private int orderPaymentTimeoutMinutes = 15;
 
@@ -102,6 +112,10 @@ public class OrderApplicationService {
 
     public void setAuctionDepositClientPort(AuctionDepositClientPort auctionDepositClientPort) {
         this.auctionDepositClientPort = auctionDepositClientPort;
+    }
+
+    public void setUserAddressClientPort(UserAddressClientPort userAddressClientPort) {
+        this.userAddressClientPort = userAddressClientPort;
     }
 
     public OrderResponse placeOrder(UUID buyerId, CreateOrderRequest request) {
@@ -550,7 +564,9 @@ public class OrderApplicationService {
         return "ORD-" + dateStr + "-" + randSuffix;
     }
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .findAndRegisterModules()
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     private OrderReceiverDto parseReceiver(String shippingAddressJson) {
         if (shippingAddressJson == null || shippingAddressJson.isBlank()) {
@@ -795,6 +811,16 @@ public class OrderApplicationService {
             }
         }
 
+        if ((order.getShippingAddress() == null || order.getShippingAddress().isBlank())
+                && order.getUserId() != null) {
+            String backfilledAddress = resolveAuctionShippingAddressSnapshot(order.getUserId(), null, null);
+            if (backfilledAddress != null && !backfilledAddress.isBlank()) {
+                order.setShippingAddress(backfilledAddress);
+                order.setUpdatedAt(Instant.now());
+                order = orderRepository.save(order);
+            }
+        }
+
         String paymentUrl = resolvePaymentUrlForExistingOrder(order, "127.0.0.1", "VNPAY");
         return toResponse(order, paymentUrl);
     }
@@ -810,6 +836,7 @@ public class OrderApplicationService {
         UUID auctionId = req.auctionId();
         String idempotencyKey = "AUCTION-" + auctionId;
         String effectiveClientIp = (clientIp != null && !clientIp.isBlank()) ? clientIp : "127.0.0.1";
+        boolean hasExplicitAddressOverride = req.shippingAddressId() != null || req.shippingAddress() != null;
 
         Optional<Order> existingOpt = orderRepository.findByAuctionId(auctionId)
                 .or(() -> orderRepository.findByIdempotencyKey(idempotencyKey));
@@ -818,6 +845,17 @@ public class OrderApplicationService {
             if (existing.getUserId() != null && !buyerId.equals(existing.getUserId())) {
                 throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
                         "You do not have permission to access this auction order");
+            }
+            boolean missingAddress = existing.getShippingAddress() == null || existing.getShippingAddress().isBlank();
+            boolean canOverridePendingAddress = hasExplicitAddressOverride && existing.getStatus() == OrderStatus.PENDING_PAYMENT;
+            if (missingAddress || canOverridePendingAddress) {
+                String resolvedAddressJson = resolveAuctionShippingAddressSnapshot(
+                        buyerId, req.shippingAddressId(), req.shippingAddress());
+                if (resolvedAddressJson != null && !resolvedAddressJson.isBlank()) {
+                    existing.setShippingAddress(resolvedAddressJson);
+                    existing.setUpdatedAt(Instant.now());
+                    existing = orderRepository.save(existing);
+                }
             }
             String paymentUrl = resolvePaymentUrlForExistingOrder(existing, effectiveClientIp, "VNPAY");
             return toResponse(existing, paymentUrl);
@@ -829,13 +867,23 @@ public class OrderApplicationService {
                     "Đơn hàng cho phiên đấu giá đang được khởi tạo, vui lòng thử lại sau giây lát");
         }
 
+        String resolvedShippingAddress = resolveAuctionShippingAddressSnapshot(
+                buyerId, req.shippingAddressId(), req.shippingAddress());
+
         Order savedOrder;
         try {
             savedOrder = transactionTemplate.execute(status -> {
                 Optional<Order> insideOpt = orderRepository.findByAuctionId(auctionId)
                         .or(() -> orderRepository.findByIdempotencyKey(idempotencyKey));
                 if (insideOpt.isPresent()) {
-                    return insideOpt.get();
+                    Order existingInside = insideOpt.get();
+                    if ((existingInside.getShippingAddress() == null || existingInside.getShippingAddress().isBlank())
+                            && resolvedShippingAddress != null && !resolvedShippingAddress.isBlank()) {
+                        existingInside.setShippingAddress(resolvedShippingAddress);
+                        existingInside.setUpdatedAt(Instant.now());
+                        existingInside = orderRepository.save(existingInside);
+                    }
+                    return existingInside;
                 }
 
                 Instant now = Instant.now();
@@ -864,6 +912,7 @@ public class OrderApplicationService {
                         .discountAmount(BigDecimal.ZERO)
                         .shippingFee(BigDecimal.ZERO)
                         .totalAmount(req.finalPrice())
+                        .shippingAddress(resolvedShippingAddress)
                         .paymentDeadlineAt(paymentDeadlineAt)
                         .version(0)
                         .createdAt(now)
@@ -923,9 +972,155 @@ public class OrderApplicationService {
             throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
                     "You do not have permission to access this auction order");
         }
+        if ((savedOrder.getShippingAddress() == null || savedOrder.getShippingAddress().isBlank())
+                && resolvedShippingAddress != null && !resolvedShippingAddress.isBlank()) {
+            savedOrder.setShippingAddress(resolvedShippingAddress);
+            savedOrder.setUpdatedAt(Instant.now());
+            savedOrder = orderRepository.save(savedOrder);
+        }
 
         String paymentUrl = resolvePaymentUrlForExistingOrder(savedOrder, effectiveClientIp, "VNPAY");
         return toResponse(savedOrder, paymentUrl);
+    }
+
+    @Transactional
+    public OrderResponse updateOrderShippingAddress(
+            UUID buyerId,
+            String orderId,
+            UpdateOrderShippingAddressRequest request
+    ) {
+        if (buyerId == null) {
+            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY, "Buyer ID is required");
+        }
+        Order order = findOrderByIdentifier(orderId);
+        if (order.getUserId() != null && !buyerId.equals(order.getUserId())) {
+            throw new BusinessException(CommerceErrorCode.COMMERCE_ORDER_FORBIDDEN,
+                    "You do not have permission to update shipping address for this order");
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Shipping address can only be updated while order is PENDING_PAYMENT");
+        }
+
+        UUID addressId = request != null ? request.shippingAddressId() : null;
+        ShippingAddressDto rawAddress = request != null ? request.shippingAddress() : null;
+        String resolvedJson = resolveAuctionShippingAddressSnapshot(buyerId, addressId, rawAddress);
+        if (resolvedJson == null || resolvedJson.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Valid shipping address or saved default address is required");
+        }
+
+        order.setShippingAddress(resolvedJson);
+        order.setUpdatedAt(Instant.now());
+        Order saved = orderRepository.save(order);
+        String paymentUrl = resolvePaymentUrlForExistingOrder(saved, "127.0.0.1", "VNPAY");
+        return toResponse(saved, paymentUrl);
+    }
+
+    private String resolveAuctionShippingAddressSnapshot(
+            UUID buyerId,
+            UUID shippingAddressId,
+            ShippingAddressDto rawAddress
+    ) {
+        try {
+            if (shippingAddressId != null && userAddressClientPort != null) {
+                Optional<UserAddressSnapshot> byId = userAddressClientPort.getUserAddress(buyerId, shippingAddressId);
+                if (byId.isPresent()) {
+                    return serializeUserAddressSnapshot(byId.get(), "USER_SERVICE_SAVED");
+                }
+            }
+            if (rawAddress != null
+                    && rawAddress.fullName() != null && !rawAddress.fullName().isBlank()
+                    && rawAddress.phone() != null && !rawAddress.phone().isBlank()
+                    && rawAddress.street() != null && !rawAddress.street().isBlank()
+                    && rawAddress.city() != null && !rawAddress.city().isBlank()) {
+                ShippingAddressDto sanitized = new ShippingAddressDto(
+                        rawAddress.fullName().trim(),
+                        rawAddress.phone().trim(),
+                        rawAddress.street().trim(),
+                        rawAddress.ward() != null && !rawAddress.ward().isBlank() ? rawAddress.ward().trim() : null,
+                        rawAddress.district() != null && !rawAddress.district().isBlank() ? rawAddress.district().trim() : null,
+                        rawAddress.city().trim(),
+                        rawAddress.country()
+                );
+                CanonicalShippingSnapshot snapshot = CanonicalShippingSnapshot.builder()
+                        .fullName(sanitized.fullName())
+                        .phone(sanitized.phone())
+                        .street(sanitized.street())
+                        .ward(sanitized.ward())
+                        .district(sanitized.district())
+                        .city(sanitized.city())
+                        .country(sanitized.country())
+                        .fullAddress(sanitized.toFullAddressString())
+                        .verificationStatus("UNVERIFIED")
+                        .snapshotSource("AUCTION_SETTLEMENT_REQUEST")
+                        .resolvedAt(Instant.now())
+                        .build();
+                return objectMapper.writeValueAsString(snapshot);
+            }
+            if (userAddressClientPort != null && buyerId != null) {
+                Optional<UserAddressSnapshot> defaultOpt = userAddressClientPort.getDefaultUserAddress(buyerId);
+                if (defaultOpt.isPresent()) {
+                    return serializeUserAddressSnapshot(defaultOpt.get(), "USER_SERVICE_DEFAULT");
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Could not resolve shipping address snapshot for buyer {}: {}", buyerId, ex.getMessage());
+        }
+        return null;
+    }
+
+    private String serializeUserAddressSnapshot(UserAddressSnapshot saved, String snapshotSource) throws Exception {
+        if (saved == null) {
+            return null;
+        }
+        ShippingAddressDto authoritativeDto = new ShippingAddressDto(
+                saved.recipientName(),
+                saved.phoneNumber(),
+                saved.streetAddress(),
+                saved.ward(),
+                null,
+                saved.province(),
+                saved.country()
+        );
+        String computedFullAddress = (saved.fullAddress() != null && !saved.fullAddress().isBlank())
+                ? saved.fullAddress()
+                : authoritativeDto.toFullAddressString();
+        boolean userOwnedCoordinates = "USER_GPS".equalsIgnoreCase(saved.mapProvider());
+
+        CanonicalShippingSnapshot snapshot = CanonicalShippingSnapshot.builder()
+                .shippingAddressId(saved.addressId())
+                .addressType(saved.addressType())
+                .fullName(saved.recipientName())
+                .phone(saved.phoneNumber())
+                .street(saved.streetAddress())
+                .addressDetail(saved.addressDetail())
+                .ward(saved.ward())
+                .district(null)
+                .city(saved.province())
+                .country(authoritativeDto.country())
+                .fullAddress(computedFullAddress)
+                .formattedAddress(null)
+                .provinceCode(saved.provinceCode())
+                .wardCode(saved.wardCode())
+                .ghnProvinceId(saved.ghnProvinceId())
+                .ghnWardId(saved.ghnWardId())
+                .ghnMappingStatus(saved.ghnMappingStatus())
+                .adminCatalogVersion(saved.adminCatalogVersion())
+                .verificationStatus(saved.verificationStatus())
+                .verificationProvider(saved.verificationProvider())
+                .locationPrecision(saved.locationPrecision())
+                .spatialVerificationStatus(saved.spatialVerificationStatus())
+                .verifiedAt(saved.verifiedAt())
+                .verifiedStreetAddress(saved.verifiedStreetAddress())
+                .latitude(userOwnedCoordinates ? saved.latitude() : null)
+                .longitude(userOwnedCoordinates ? saved.longitude() : null)
+                .providerPlaceId(saved.providerPlaceId())
+                .mapProvider(saved.mapProvider())
+                .snapshotSource(snapshotSource)
+                .resolvedAt(Instant.now())
+                .build();
+        return objectMapper.writeValueAsString(snapshot);
     }
 
     private String generateAuctionOrderNumber(UUID auctionId) {
@@ -1122,9 +1317,9 @@ public class OrderApplicationService {
 
     @Transactional
     public OrderResponse updateAdminOrderStatus(UUID adminId, String orderId, String targetStatusStr, String note, Boolean resumeCarrierSync) {
-        if (note == null || note.isBlank()) {
-            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Vui lòng nhập lý do thay đổi trạng thái đơn hàng");
-        }
+        String trimmedNote = note == null ? "" : note.trim();
+        String historyNote = trimmedNote.isEmpty() ? null : trimmedNote;
+        String effectiveReason = trimmedNote.isEmpty() ? "Cập nhật bởi quản trị viên" : trimmedNote;
 
         Order order = findOrderByIdentifier(orderId);
 
@@ -1147,7 +1342,7 @@ public class OrderApplicationService {
 
         if (targetStatus == OrderStatus.CANCELLED) {
             order.setCancelledAt(Instant.now());
-            order.setCancelReason(note.trim());
+            order.setCancelReason(effectiveReason);
         } else if (targetStatus == OrderStatus.PAID) {
             if (order.getPaidAt() == null) {
                 order.setPaidAt(Instant.now());
@@ -1161,7 +1356,7 @@ public class OrderApplicationService {
             }
         } else if (targetStatus == OrderStatus.REFUNDED) {
             if (oldStatus != OrderStatus.REFUNDED) {
-                refundOrderToBuyer(order, note.trim());
+                refundOrderToBuyer(order, effectiveReason);
             }
         }
 
@@ -1175,12 +1370,12 @@ public class OrderApplicationService {
                 .changedBy(adminId != null ? adminId : UUID.fromString("00000000-0000-0000-0000-000000000001"))
                 .actorRole("ADMIN")
                 .changedAt(Instant.now())
-                .note(note.trim())
+                .note(historyNote)
                 .build();
         orderStatusHistoryRepository.save(history);
 
         if (orderStatusEventPublisher != null) {
-            orderStatusEventPublisher.publish(savedOrder, oldStatus, targetStatus, "ADMIN", note.trim());
+            orderStatusEventPublisher.publish(savedOrder, oldStatus, targetStatus, "ADMIN", historyNote);
         }
 
         return toResponse(savedOrder, null);
@@ -1237,13 +1432,24 @@ public class OrderApplicationService {
 
         WalletEscrowResult escrowResult;
         if (heldDeposit.compareTo(BigDecimal.ZERO) > 0) {
-            escrowResult = userWalletClientPort.settleAndDebitBuyer(
-                    buyerId,
-                    order.getTotalAmount(),
-                    heldDeposit,
-                    order.getOrderNumber(),
-                    "Thanh toán đơn đấu giá #" + order.getOrderNumber() + " qua Ví NEXUS (đã cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString() + " đ)"
-            );
+            String holdRef = order.getAuctionId() != null ? order.getAuctionId().toString() : null;
+            String description = "Thanh toán đơn đấu giá #" + order.getOrderNumber() + " qua Ví NEXUS (đã cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString() + " đ)";
+            escrowResult = holdRef != null
+                    ? userWalletClientPort.settleAndDebitBuyer(
+                            buyerId,
+                            order.getTotalAmount(),
+                            heldDeposit,
+                            order.getOrderNumber(),
+                            holdRef,
+                            description
+                    )
+                    : userWalletClientPort.settleAndDebitBuyer(
+                            buyerId,
+                            order.getTotalAmount(),
+                            heldDeposit,
+                            order.getOrderNumber(),
+                            description
+                    );
         } else {
             escrowResult = userWalletClientPort.debitBuyer(
                     buyerId,
@@ -1501,35 +1707,56 @@ public class OrderApplicationService {
 
         if (sellerAmounts.size() == 1) {
             UUID singleSellerId = sellerAmounts.keySet().iterator().next();
-            BigDecimal totalDisburse = order.getTotalAmount() != null && order.getTotalAmount().compareTo(BigDecimal.ZERO) > 0
-                    ? order.getTotalAmount()
-                    : sellerAmounts.get(singleSellerId);
-            try {
-                userWalletClientPort.creditSeller(
-                        singleSellerId,
-                        totalDisburse,
-                        order.getOrderNumber() + ":" + singleSellerId,
-                        "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber()
-                );
-                log.info("Disbursed total {} VND to seller {} for order {}", totalDisburse, singleSellerId, order.getOrderNumber());
-            } catch (Exception ex) {
-                log.error("Failed to disburse escrow to seller {} for order {}: {}", singleSellerId, order.getOrderNumber(), ex.getMessage());
+            BigDecimal sellerGross = sellerAmounts.get(singleSellerId);
+            BigDecimal base = (sellerGross != null && sellerGross.compareTo(BigDecimal.ZERO) > 0)
+                    ? sellerGross
+                    : (order.getSubtotal() != null && order.getSubtotal().compareTo(BigDecimal.ZERO) > 0
+                        ? order.getSubtotal()
+                        : (order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO));
+            BigDecimal discount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
+            BigDecimal totalDisburse = base.subtract(discount).max(BigDecimal.ZERO);
+            if (totalDisburse.compareTo(BigDecimal.ZERO) > 0) {
+                String referenceId = order.getOrderNumber() + ":" + singleSellerId;
+                String description = "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber();
+                try {
+                    userWalletClientPort.creditSeller(
+                            singleSellerId,
+                            totalDisburse,
+                            referenceId,
+                            description
+                    );
+                    log.info("Disbursed total {} VND to seller {} for order {}", totalDisburse, singleSellerId, order.getOrderNumber());
+                } catch (Exception ex) {
+                    log.error("Failed to disburse escrow to seller {} for order {}: {}", singleSellerId, order.getOrderNumber(), ex.getMessage());
+                    emitSellerDisbursementRetryOutbox(order, singleSellerId, totalDisburse, referenceId, description);
+                }
             }
         } else if (!sellerAmounts.isEmpty()) {
+            BigDecimal allSellersGross = sellerAmounts.values().stream()
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal orderDiscount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
             for (Map.Entry<UUID, BigDecimal> entry : sellerAmounts.entrySet()) {
                 UUID sId = entry.getKey();
                 BigDecimal amt = entry.getValue();
+                if (amt.compareTo(BigDecimal.ZERO) > 0 && orderDiscount.compareTo(BigDecimal.ZERO) > 0 && allSellersGross.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal proportionalDiscount = orderDiscount.multiply(amt)
+                            .divide(allSellersGross, 0, RoundingMode.HALF_UP);
+                    amt = amt.subtract(proportionalDiscount).max(BigDecimal.ZERO);
+                }
                 if (amt.compareTo(BigDecimal.ZERO) > 0) {
+                    String referenceId = order.getOrderNumber() + ":" + sId;
+                    String description = "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber();
                     try {
                         userWalletClientPort.creditSeller(
                                 sId,
                                 amt,
-                                order.getOrderNumber() + ":" + sId,
-                                "Giải ngân ký quỹ tiền bán hàng cho đơn #" + order.getOrderNumber()
+                                referenceId,
+                                description
                         );
                         log.info("Disbursed {} VND to multi-item seller {} for order {}", amt, sId, order.getOrderNumber());
                     } catch (Exception ex) {
                         log.error("Failed to disburse escrow to seller {} for order {}: {}", sId, order.getOrderNumber(), ex.getMessage());
+                        emitSellerDisbursementRetryOutbox(order, sId, amt, referenceId, description);
                     }
                 }
             }
@@ -1548,6 +1775,41 @@ public class OrderApplicationService {
                     log.info("Updated dispute {} to RESOLVED/released for delivered order {}", d.getDisputeCode(), order.getOrderNumber());
                 }
             });
+        }
+    }
+
+    private void emitSellerDisbursementRetryOutbox(
+            Order order,
+            UUID sellerId,
+            BigDecimal amount,
+            String referenceId,
+            String description
+    ) {
+        if (outboxEventRepository == null || objectMapper == null) {
+            return;
+        }
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("orderId", order.getOrderId());
+            payload.put("orderNumber", order.getOrderNumber());
+            payload.put("sellerId", sellerId);
+            payload.put("amount", amount);
+            payload.put("referenceId", referenceId);
+            payload.put("description", description);
+
+            outboxEventRepository.save(OutboxEvent.builder()
+                    .id(UUID.randomUUID())
+                    .eventType("seller.disbursement.retry.v1")
+                    .aggregateType("ORDER")
+                    .aggregateId(order.getOrderId())
+                    .payload(objectMapper.writeValueAsString(payload))
+                    .createdAt(Instant.now())
+                    .build());
+            log.info("Queued seller.disbursement.retry.v1 outbox event for order {} seller {} amount {}",
+                    order.getOrderNumber(), sellerId, amount);
+        } catch (Exception ex) {
+            log.error("Failed to queue seller.disbursement.retry.v1 outbox event for order {} seller {}: {}",
+                    order.getOrderNumber(), sellerId, ex.getMessage());
         }
     }
 

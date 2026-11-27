@@ -132,16 +132,27 @@ export default function AdminDashboard() {
       const activeAuctions = auctions.filter(isActiveAdminAuction)
       const auctionSummary = getAdminAuctionSummary(auctions)
       const escrowOrders = orders.filter((o) =>
-        ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(
+        ['PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(
           String(o.status || '').toUpperCase()
         )
       )
-      const escrowAmount = analytics
+      const hasAuthoritativeEscrowAmount =
+        analytics != null &&
+        typeof analytics.escrowLocked === 'number' &&
+        Number.isFinite(analytics.escrowLocked)
+      const hasAuthoritativeEscrowCount =
+        analytics != null &&
+        typeof analytics.escrowLockedCount === 'number' &&
+        Number.isFinite(analytics.escrowLockedCount)
+      const escrowAmount = hasAuthoritativeEscrowAmount
         ? analytics.escrowLocked
         : escrowOrders.reduce(
             (sum, o) => sum + (Number(o.totalAmount || o.amount) || 0),
             0
           )
+      const escrowLockedCount = hasAuthoritativeEscrowCount
+        ? analytics.escrowLockedCount
+        : escrowOrders.length
 
       if (analytics && Array.isArray(analytics.revenueByCategory)) {
         setCategoryRevenue(
@@ -209,8 +220,12 @@ export default function AdminDashboard() {
           title: 'Quỹ Bảo Vệ Ký Quỹ (Escrow)',
           value: escrowAmount,
           isCurrency: true,
-          change: 'An toàn 100%',
-          subtext: `${escrowOrders.length} giao dịch đang ký quỹ`,
+          change: hasAuthoritativeEscrowAmount ? 'An toàn 100%' : 'Tạm tính (trang 1)',
+          subtext: hasAuthoritativeEscrowCount
+            ? `${escrowLockedCount} giao dịch đang ký quỹ`
+            : analytics
+            ? `${escrowLockedCount} giao dịch đang ký quỹ`
+            : `${escrowLockedCount} giao dịch ký quỹ (dữ liệu tạm tính)`,
           icon: 'shield_lock',
           iconBg: 'bg-amber-50 text-amber-600 border-amber-100',
           trend: escrowAmount > 0 ? 'up' : 'neutral',

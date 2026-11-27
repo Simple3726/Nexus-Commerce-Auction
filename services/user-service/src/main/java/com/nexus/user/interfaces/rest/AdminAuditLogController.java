@@ -56,9 +56,9 @@ public class AdminAuditLogController {
         String actorName = String.valueOf(body.getOrDefault("actorName", "System Administrator"));
         String targetType = body.get("targetType") != null ? String.valueOf(body.get("targetType")) : "SYSTEM";
         String targetId = body.get("targetId") != null ? String.valueOf(body.get("targetId")) : null;
-        String clientIp = servletRequest != null && servletRequest.getRemoteAddr() != null
-                ? servletRequest.getRemoteAddr()
-                : "127.0.0.1";
+        String clientIp = com.nexus.user.application.service.AdminAuditLogServiceImpl.resolveEffectiveClientIp(
+                servletRequest != null ? servletRequest.getRemoteAddr() : null
+        );
 
         AuditLogResponse created = auditLogService.recordAudit(
                 action,

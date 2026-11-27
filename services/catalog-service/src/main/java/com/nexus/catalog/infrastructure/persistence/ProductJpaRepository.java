@@ -4,6 +4,8 @@ import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.ProductStatus;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -427,17 +429,56 @@ public interface ProductJpaRepository extends JpaRepository<ProductJpaEntity, UU
 
     long countBySellerIdAndStatusAndDeletedAtIsNull(UUID sellerId, ProductStatus status);
 
-    @Query("""
-        SELECT COUNT(p) FROM ProductJpaEntity p
-        WHERE p.sellerId = :sellerId
-          AND p.status = com.nexus.catalog.domain.model.ProductStatus.ACTIVE
-          AND p.deletedAt IS NULL
-          AND NOT EXISTS (
-              SELECT 1 FROM ProductHideStateJpaEntity h
-              WHERE h.productId = p.id AND h.hidden = true
-          )
-    """)
-    long countActivePublicProductsBySellerId(@Param("sellerId") UUID sellerId);
+    @Query(value = PublicProductVisibilitySql.EFFECTIVE_PUBLIC_PRODUCTS_CTE + """
+            SELECT COUNT(DISTINCT p.id)
+            FROM catalog_svc.products p
+            JOIN effective_public_products visible ON visible.product_id = p.id
+            WHERE p.seller_id = :sellerId
+              AND p.currency = :currency
+            """, nativeQuery = true)
+    long countActivePublicProductsBySellerId(
+            @Param("sellerId") UUID sellerId,
+            @Param("maxDepth") int maxDepth,
+            @Param("currency") String currency
+    );
+
+    default long countActivePublicProductsBySellerId(UUID sellerId) {
+        return countActivePublicProductsBySellerId(
+                sellerId,
+                CategoryHierarchyPolicy.maxDepth(),
+                com.nexus.catalog.domain.model.ProductCurrencyPolicy.VND
+        );
+    }
+
+    @Query(value = """
+            SELECT DISTINCT ON (p.id)
+                   p.id AS product_id,
+                   COALESCE(gcat_direct.id, gcat_member.id, cat_direct.id) AS category_id,
+                   COALESCE(gcat_direct.name, gcat_member.name, cat_direct.name) AS category_name
+            FROM catalog_svc.products p
+            LEFT JOIN catalog_svc.categories cat_direct
+                ON cat_direct.id = p.category_id
+            LEFT JOIN catalog_svc.store_category_global_mappings map_direct
+                ON map_direct.store_category_id = p.category_id
+               AND map_direct.status = 'APPROVED'
+            LEFT JOIN catalog_svc.categories gcat_direct
+                ON gcat_direct.id = map_direct.global_category_id
+            LEFT JOIN catalog_svc.product_category_memberships pcm
+                ON pcm.product_id = p.id
+            LEFT JOIN catalog_svc.store_category_global_mappings map_member
+                ON map_member.store_category_id = pcm.category_id
+               AND map_member.status = 'APPROVED'
+            LEFT JOIN catalog_svc.categories gcat_member
+                ON gcat_member.id = COALESCE(map_member.global_category_id, pcm.category_id)
+               AND gcat_member.scope = 'GLOBAL'
+            WHERE p.id IN (:productIds)
+            ORDER BY p.id,
+                     (gcat_direct.id IS NOT NULL) DESC,
+                     (gcat_member.id IS NOT NULL) DESC,
+                     gcat_member.level DESC NULLS LAST,
+                     gcat_member.id ASC NULLS LAST
+            """, nativeQuery = true)
+    List<ProductPublicCategoryRow> findCanonicalCategoriesByProductIds(@Param("productIds") Collection<UUID> productIds);
 
     Optional<ProductJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
 

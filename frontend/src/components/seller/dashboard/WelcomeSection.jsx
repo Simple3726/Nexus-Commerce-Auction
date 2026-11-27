@@ -1,22 +1,33 @@
 import { useState, useEffect } from 'react'
 import Icon from '../../common/Icon'
 import { getStoredAuthUser } from '../../../api/user'
+import { getSellerWallet } from '../../../api/wallet'
+import { formatVND } from '../../../utils/currency'
 
 const DEFAULT_STATS = {
   storeHealth: '100% Tốt',
   slaFulfillment: '100%',
-  nextPayout: '0 đ',
 }
 
 function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, currentUser: propUser }) {
   const verifiedTitle = 'Nhà bán hàng xác thực'
   const stats = DEFAULT_STATS
   const [syncedUser, setSyncedUser] = useState(null)
+  const [walletAvailableBalance, setWalletAvailableBalance] = useState(0)
 
   const currentUser = propUser || syncedUser || getStoredAuthUser()
   const greetingName = currentUser?.name || 'Đối tác'
 
   useEffect(() => {
+    let active = true
+    getSellerWallet()
+      .then((w) => {
+        if (active && w) {
+          setWalletAvailableBalance(Number(w.availableBalance ?? w.balance ?? 0))
+        }
+      })
+      .catch(() => {})
+
     const handleUserUpdate = (e) => {
       const detail = e?.detail
       if (detail) {
@@ -32,6 +43,7 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
     window.addEventListener('nexus_user_updated', handleUserUpdate)
 
     return () => {
+      active = false
       window.removeEventListener('nexus_user_updated', handleUserUpdate)
     }
   }, [])
@@ -67,7 +79,7 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
           </span>
           <span>•</span>
           <span className="inline-flex items-center gap-1 font-medium text-[#434343]">
-            Kỳ đối soát tiếp theo: <span className="text-[#222222] font-semibold">{stats.nextPayout}</span>
+            Số dư ví doanh thu: <span className="text-[#222222] font-semibold">{formatVND(walletAvailableBalance)}</span>
           </span>
         </div>
       </div>

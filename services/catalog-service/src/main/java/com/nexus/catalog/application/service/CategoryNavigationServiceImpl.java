@@ -74,8 +74,20 @@ public class CategoryNavigationServiceImpl implements CategoryNavigationService 
                 category.getLevel(),
                 category.getScope(),
                 category.getSellerId(),
-                lineage.stream().map(CategoryBreadcrumbResponse::fromEntity).toList()
+                lineage.stream().map(CategoryBreadcrumbResponse::fromEntity).toList(),
+                category.getSlug()
         );
+    }
+
+    @Override
+    public CategoryDetailResponse getPublicCategoryDetailBySlug(CategoryScope scope, UUID sellerId, String slug) {
+        requireValidContext(scope, sellerId);
+        if (slug == null || slug.isBlank()) {
+            throw new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND);
+        }
+        CategoryJpaEntity category = categoryRepository.findActiveBySlugInContext(slug.trim(), scope, sellerId)
+                .orElseThrow(() -> new BusinessException(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        return getPublicCategoryDetail(scope, sellerId, category.getId());
     }
 
     @Override
