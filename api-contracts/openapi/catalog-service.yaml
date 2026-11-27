@@ -10,36 +10,79 @@ servers:
 paths:
   /api/v1/products:
     get:
-      summary: Browse and search public product listings with pagination and filters
+      summary: Browse and filter public product listings with pagination and filters
       parameters:
         - name: page
           in: query
           schema:
             type: integer
+            minimum: 1
             default: 1
         - name: limit
           in: query
           schema:
             type: integer
-            default: 12
+            minimum: 1
+            maximum: 100
+            default: 20
         - name: q
           in: query
+          description: Keyword to search across product name, description, and SKU (max 200 chars)
           schema:
             type: string
+            maxLength: 200
         - name: categoryId
           in: query
+          description: Global category UUID (matches category and active descendants)
           schema:
             type: string
             format: uuid
-        - name: productType
+        - name: minPrice
+          in: query
+          description: Minimum display price filter (inclusive, non-negative)
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPrice
+          in: query
+          description: Maximum display price filter (inclusive, non-negative)
+          schema:
+            type: number
+            minimum: 0
+        - name: condition
           in: query
           schema:
             type: string
-            enum: [STANDARD, AUCTION, REAL_ESTATE, JOB, PRIVATE_SALE]
+            enum: [NEW, LIKE_NEW, USED]
+        - name: isAuction
+          in: query
+          description: Filter by auction mode (true = auction only, false = buy-now only)
+          schema:
+            type: boolean
+        - name: brand
+          in: query
+          description: Brand filter (max 100 chars)
+          schema:
+            type: string
+            maxLength: 100
         - name: sort
           in: query
           schema:
             type: string
+            enum: [newest, popular, price_asc, price_desc, relevance]
+            default: newest
+        - name: sellerId
+          in: query
+          description: Optional filter by sellerId (requires SELLER or ADMIN authentication)
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          description: Optional status filter for seller-scoped listing (ALL, DRAFT, ACTIVE, INACTIVE)
+          schema:
+            type: string
+            enum: [ALL, DRAFT, ACTIVE, INACTIVE]
       responses:
         '200':
           description: Paginated product list
@@ -47,6 +90,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponsePageProduct'
+        '400':
+          description: Invalid filter or pagination parameters (`INVALID_REQUEST`)
 
     post:
       summary: Create a new product listing (Seller/Admin)
@@ -63,6 +108,70 @@ paths:
           description: Product created successfully
         '403':
           description: Forbidden when unauthenticated or lacking Seller/Admin role
+
+  /api/v1/search:
+    get:
+      summary: Search public product listings with optional sellerId, categoryId, price, and sort filters
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sellerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: minPrice
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPrice
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - name: condition
+          in: query
+          schema:
+            type: string
+            enum: [NEW, LIKE_NEW, USED]
+        - name: isAuction
+          in: query
+          schema:
+            type: boolean
+        - name: brand
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated public product search result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageProduct'
 
   /api/v1/products/{id}:
     get:
@@ -122,6 +231,30 @@ paths:
         '200':
           description: Global category tree
 
+  /api/v1/categories/{id}:
+    delete:
+      summary: Soft-delete a category (SELLER deletes own STORE category; ADMIN deletes GLOBAL category)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Category deleted successfully
+        '401':
+          description: Unauthenticated access
+        '403':
+          description: Forbidden category access
+        '404':
+          description: Category not found
+        '409':
+          description: Category cannot be deleted due to active products, children, mappings, or attributes
+
   /api/v1/seller/categories:
     get:
       summary: List store-specific categories for authenticated Seller
@@ -152,6 +285,41 @@ paths:
       responses:
         '201':
           description: Seller category created
+
+  /api/v1/category-mappings/review-queue:
+    get:
+      summary: Get STORE-to-GLOBAL category mapping review queue (Admin only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED, ALL]
+            default: PENDING
+      responses:
+        '200':
+          description: Paginated category mapping review queue
+        '400':
+          description: Invalid pagination or status filter (`INVALID_REQUEST`)
+        '401':
+          description: Missing or invalid authentication (`CAT_CATEGORY_UNAUTHENTICATED`)
+        '403':
+          description: Caller is not ADMIN (`CAT_CATEGORY_UNAUTHORIZED`)
 
   /api/v1/admin/category-mappings:
     get:
@@ -879,6 +1047,83 @@ components:
         owned_by_seller:
           type: boolean
 
+    ProductCardResponse:
+      type: object
+      description: >
+        Public product summary card. Canonical JSON properties use camelCase
+        (displayPrice, isAuctionEnabled, sellerId, variantCount, defaultVariantId,
+        originalPrice, reviewCount). Deprecated snake_case aliases are emitted for
+        backward compatibility with existing clients.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        displayPrice:
+          type: number
+        display_price:
+          type: number
+          deprecated: true
+        currency:
+          type: string
+          example: VND
+        condition:
+          type: string
+          enum: [NEW, LIKE_NEW, USED]
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, INACTIVE, ARCHIVED]
+        isAuctionEnabled:
+          type: boolean
+        is_auction_enabled:
+          type: boolean
+          deprecated: true
+        thumbnail:
+          type: string
+          nullable: true
+        sellerId:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+          deprecated: true
+        variantCount:
+          type: integer
+        variant_count:
+          type: integer
+          deprecated: true
+        defaultVariantId:
+          type: string
+          format: uuid
+          nullable: true
+        default_variant_id:
+          type: string
+          format: uuid
+          nullable: true
+          deprecated: true
+        originalPrice:
+          type: number
+          nullable: true
+        original_price:
+          type: number
+          nullable: true
+          deprecated: true
+        rating:
+          type: number
+          nullable: true
+        reviewCount:
+          type: integer
+          nullable: true
+        review_count:
+          type: integer
+          nullable: true
+          deprecated: true
+
     ApiResponsePageProduct:
       type: object
       properties:
@@ -887,6 +1132,13 @@ components:
           example: true
         data:
           type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProductCardResponse'
+            pagination:
+              type: object
         traceId:
           type: string
         timestamp:

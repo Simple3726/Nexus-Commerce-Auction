@@ -49,8 +49,6 @@ export default function AuditToolbar({
   onVerifyIntegrity,
   isVerifyingIntegrity = false,
   onExportCsv,
-  onRefresh,
-  isRefreshing = false,
 }) {
   const searchInputRef = useRef(null)
 
@@ -187,25 +185,6 @@ export default function AuditToolbar({
             file_download
           </span>
           <span>Xuất Bản Ghi Kiểm Toán</span>
-        </Button>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={onRefresh}
-          disabled={isRefreshing}
-          title="Làm mới dữ liệu"
-          aria-label="Làm mới dữ liệu"
-        >
-          <span
-            aria-hidden="true"
-            className={`material-symbols-outlined text-[18px] ${
-              isRefreshing ? 'animate-spin' : ''
-            }`}
-          >
-            sync
-          </span>
         </Button>
       </div>
     </section>

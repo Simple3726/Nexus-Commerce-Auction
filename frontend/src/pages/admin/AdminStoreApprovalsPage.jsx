@@ -298,16 +298,6 @@ export default function AdminStoreApprovalsPage() {
               Thẩm định hồ sơ định danh (KYC) từ Người mua muốn đăng ký kinh doanh trên sàn NEXUS.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={fetchList}
-            className="self-start sm:self-auto rounded-xl gap-1.5"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-            <span>Làm mới danh sách</span>
-          </Button>
         </div>
 
         {/* Metric Overview Cards */}

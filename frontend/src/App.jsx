@@ -3,6 +3,7 @@ import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMod
 import { extractProductId } from './utils/productSlug'
 import { ChatProvider } from './context/ChatContext'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
+import AdminPortalShell from './components/layout/AdminPortalShell'
 import { resetReduxStore } from './store'
 import { clearApiCache } from './api/client'
 import {
@@ -329,121 +330,87 @@ function App() {
         ? access.redirectTo
         : routePath
 
-  // Admin Portal Routes
-  if (currentPath.startsWith('/admin/users/') && currentPath !== '/admin/users') {
-    const userId = currentPath.replace('/admin/users/', '')
-    return <AdminUserDetailPage userId={userId} />
-  }
+  // Admin Portal Routes (rendered inside persistent AdminPortalShell so navbar never reloads)
+  const adminRoute = (() => {
+    if (currentPath.startsWith('/admin/users/') && currentPath !== '/admin/users') {
+      const userId = currentPath.replace('/admin/users/', '')
+      return { activeNav: 'users', element: <AdminUserDetailPage userId={userId} /> }
+    }
+    if (currentPath === '/admin/user-detail') {
+      return { activeNav: 'users', element: <AdminUserDetailPage /> }
+    }
+    if (currentPath === '/admin/products' || currentPath === '/admin/product-management') {
+      return { activeNav: 'products', element: <AdminProductManagementPage /> }
+    }
+    if (currentPath === '/admin/transactions' || currentPath === '/admin/transaction' || currentPath === '/admin/escrow') {
+      return { activeNav: 'transactions', element: <AdminTransactionPage /> }
+    }
+    if (currentPath === '/admin/commerce' || currentPath === '/admin/commerce-hub') {
+      return { activeNav: 'commerce', element: <AdminCommercePage /> }
+    }
+    if (currentPath === '/admin/orders' || currentPath === '/admin/order-management') {
+      return { activeNav: 'orders', element: <AdminOrderManagementPage /> }
+    }
+    if (currentPath === '/admin' || currentPath === '/admin/dashboard' || currentPath === '/admin/overview') {
+      return { activeNav: 'dashboard', element: <AdminDashboard /> }
+    }
+    if (currentPath === '/admin/users' || currentPath === '/admin/user-management') {
+      return { activeNav: 'users', element: <AdminUserManagementPage /> }
+    }
+    if (currentPath === '/admin/store-approvals' || currentPath === '/admin/store-registrations') {
+      return { activeNav: 'store-approvals', element: <AdminStoreApprovalsPage /> }
+    }
+    if (currentPath === '/admin/auctions' || currentPath === '/admin/auction-management') {
+      return { activeNav: 'auctions', element: <AdminAuctionManagementPage /> }
+    }
+    if (currentPath === '/admin/categories' || currentPath === '/admin/category-management') {
+      return { activeNav: 'categories', element: <AdminCategoryManagementPage /> }
+    }
+    if (currentPath === '/admin/promotions' || currentPath === '/admin/promotion-management') {
+      return { activeNav: 'promotions', element: <AdminPromotionManagementPage /> }
+    }
+    if (currentPath === '/admin/roles' || currentPath === '/admin/role-management') {
+      return { activeNav: 'roles', element: <AdminRoleManagementPage /> }
+    }
+    if (currentPath === '/admin/disputes' || currentPath === '/admin/dispute-management') {
+      return { activeNav: 'disputes', element: <AdminDisputeManagementPage /> }
+    }
+    if (currentPath === '/admin/audit-logs' || currentPath === '/admin/audit') {
+      return { activeNav: 'audit-logs', element: <AdminAuditLogsPage /> }
+    }
+    if (currentPath === '/admin/event-logs' || currentPath === '/admin/events') {
+      return { activeNav: 'event-logs', element: <AdminEventLogsPage /> }
+    }
+    if (currentPath === '/admin/tickets/create' || currentPath === '/admin/tickets/new') {
+      return { activeNav: 'tickets', element: <AdminCreateTicketPage /> }
+    }
+    if (currentPath.startsWith('/admin/tickets/') && currentPath !== '/admin/tickets') {
+      const ticketId = currentPath.replace('/admin/tickets/', '')
+      return { activeNav: 'tickets', element: <AdminTicketDetailPage ticketId={ticketId} /> }
+    }
+    if (currentPath.startsWith('/support/tickets/') && currentPath !== '/support/tickets' && currentUser?.role === ROLES.ADMIN) {
+      const ticketId = currentPath.replace('/support/tickets/', '')
+      return { activeNav: 'tickets', element: <AdminTicketDetailPage ticketId={ticketId} /> }
+    }
+    if (currentPath === '/admin/ticket-detail' || currentPath === '/support/ticket-detail') {
+      return { activeNav: 'tickets', element: <AdminTicketDetailPage /> }
+    }
+    if (
+      currentPath === '/admin/tickets' ||
+      (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
+      (currentPath === '/support' && currentUser?.role === ROLES.ADMIN)
+    ) {
+      return { activeNav: 'tickets', element: <AdminTicketListPage /> }
+    }
+    return null
+  })()
 
-  if (currentPath === '/admin/user-detail') {
-    return <AdminUserDetailPage />
-  }
-
-  if (
-    currentPath === '/admin/products' ||
-    currentPath === '/admin/product-management'
-  ) {
-    return <AdminProductManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/transactions' ||
-    currentPath === '/admin/transaction' ||
-    currentPath === '/admin/escrow'
-  ) {
-    return <AdminTransactionPage />
-  }
-
-  if (
-    currentPath === '/admin/commerce' ||
-    currentPath === '/admin/commerce-hub'
-  ) {
-    return <AdminCommercePage />
-  }
-
-  if (
-    currentPath === '/admin/orders' ||
-    currentPath === '/admin/order-management'
-  ) {
-    return <AdminOrderManagementPage />
-  }
-
-  if (
-    currentPath === '/admin' ||
-    currentPath === '/admin/dashboard' ||
-    currentPath === '/admin/overview'
-  ) {
-    return <AdminDashboard />
-  }
-
-  if (
-    currentPath === '/admin/users' ||
-    currentPath === '/admin/user-management'
-  ) {
-    return <AdminUserManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/store-approvals' ||
-    currentPath === '/admin/store-registrations'
-  ) {
-    return <AdminStoreApprovalsPage />
-  }
-
-  if (
-    currentPath === '/admin/auctions' ||
-    currentPath === '/admin/auction-management'
-  ) {
-    return <AdminAuctionManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/categories' ||
-    currentPath === '/admin/category-management'
-  ) {
-    return <AdminCategoryManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/promotions' ||
-    currentPath === '/admin/promotion-management'
-  ) {
-    return <AdminPromotionManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/roles' ||
-    currentPath === '/admin/role-management'
-  ) {
-    return <AdminRoleManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/disputes' ||
-    currentPath === '/admin/dispute-management'
-  ) {
-    return <AdminDisputeManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/audit-logs' ||
-    currentPath === '/admin/audit'
-  ) {
-    return <AdminAuditLogsPage />
-  }
-
-  if (
-    currentPath === '/admin/event-logs' ||
-    currentPath === '/admin/events'
-  ) {
-    return <AdminEventLogsPage />
-  }
-
-  if (
-    currentPath === '/admin/tickets/create' ||
-    currentPath === '/admin/tickets/new'
-  ) {
-    return <AdminCreateTicketPage />
+  if (adminRoute) {
+    return (
+      <AdminPortalShell activeNav={adminRoute.activeNav} currentUrl={`${currentPath}${routeSearch}`}>
+        {adminRoute.element}
+      </AdminPortalShell>
+    )
   }
 
   if (
@@ -454,38 +421,9 @@ function App() {
     return <CustomerSupportCreatePage />
   }
 
-  if (
-    currentPath.startsWith('/admin/tickets/') &&
-    currentPath !== '/admin/tickets'
-  ) {
-    const ticketId = currentPath.replace('/admin/tickets/', '')
-    return <AdminTicketDetailPage ticketId={ticketId} />
-  }
-
-  if (
-    currentPath.startsWith('/support/tickets/') &&
-    currentPath !== '/support/tickets'
-  ) {
+  if (currentPath.startsWith('/support/tickets/') && currentPath !== '/support/tickets') {
     const ticketId = currentPath.replace('/support/tickets/', '')
-    if (currentUser?.role === ROLES.ADMIN) {
-      return <AdminTicketDetailPage ticketId={ticketId} />
-    }
     return <CustomerSupportCreatePage initialTicketId={ticketId} />
-  }
-
-  if (
-    currentPath === '/admin/ticket-detail' ||
-    currentPath === '/support/ticket-detail'
-  ) {
-    return <AdminTicketDetailPage />
-  }
-
-  if (
-    currentPath === '/admin/tickets' ||
-    (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
-    (currentPath === '/support' && currentUser?.role === ROLES.ADMIN)
-  ) {
-    return <AdminTicketListPage />
   }
 
   if (
@@ -787,6 +725,18 @@ function App() {
     return <ProductListPage />
   }
 
+  // SEO Category Route: /danh-muc/:slug
+  const categorySlugMatch = currentPath.match(/^\/danh-muc\/([^/]+)\/?$/)
+  if (categorySlugMatch) {
+    let decodedSlug = categorySlugMatch[1]
+    try {
+      decodedSlug = decodeURIComponent(categorySlugMatch[1])
+    } catch {
+      // keep raw slug if malformed percent-encoding
+    }
+    return <ProductListPage categorySlug={decodedSlug} />
+  }
+
   // Product List / Catalog Route
   if (currentPath === '/products') {
     return <ProductListPage />
@@ -794,7 +744,11 @@ function App() {
 
   // Fallback for public / unmatched routes: render Home, never force login
   if (currentUser?.role === ROLES.ADMIN) {
-    return <AdminDashboard />
+    return (
+      <AdminPortalShell activeNav="dashboard" currentUrl={`${currentPath}${routeSearch}`}>
+        <AdminDashboard />
+      </AdminPortalShell>
+    )
   }
   if (currentUser?.role === ROLES.SELLER) {
     return <SellerDashboardPage />

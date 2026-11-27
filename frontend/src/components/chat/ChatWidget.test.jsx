@@ -583,6 +583,21 @@ describe('ChatWidget & ChatContext', () => {
     }
   });
 
+  it('hides minimized floating chat FAB on /seller/* routes because SellerHeader already has chat trigger', async () => {
+    window.history.pushState({}, '', '/seller/products');
+    try {
+      render(
+        <ChatProvider>
+          <ChatWidget />
+        </ChatProvider>
+      );
+      expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('orders concurrent messages from Party A and Party B deterministically by seq / createdAt without jumping', async () => {
     const { compareChatMessages } = await import('../../api/chat');
     const unordered = [

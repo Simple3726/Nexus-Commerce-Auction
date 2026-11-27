@@ -154,4 +154,44 @@ class InternalUserAddressSecurityTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("USR_ADDRESS_NOT_FOUND"));
     }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/users/{userId}/addresses/default returns default shipping address snapshot")
+    void getDefaultUserAddress_validToken_returnsDefaultShippingAddress() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID addressId = UUID.randomUUID();
+        UserAddressResponse defaultShipping = UserAddressResponse.builder()
+                .id(addressId)
+                .userId(userId)
+                .addressType("SHIPPING")
+                .recipientName("Thai Tan Phu")
+                .phoneNumber("0909123456")
+                .streetAddress("45 Le Loi")
+                .ward("Phường Bến Nghé")
+                .province("Thành phố Hồ Chí Minh")
+                .country("Vietnam")
+                .fullAddress("45 Le Loi, Phường Bến Nghé, Thành phố Hồ Chí Minh")
+                .provinceCode("79")
+                .wardCode("26734")
+                .ghnProvinceId(202L)
+                .ghnWardId(20101L)
+                .ghnMappingStatus("MAPPED")
+                .verificationStatus("VERIFIED")
+                .isDefault(true)
+                .build();
+
+        when(userAddressService.getAddresses(userId)).thenReturn(List.of(defaultShipping));
+        when(userAddressService.getAddressById(userId, addressId)).thenReturn(defaultShipping);
+
+        mockMvc.perform(get("/api/v1/internal/users/{userId}/addresses/default", userId)
+                        .header("X-Internal-Token", "test-internal-secret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.addressId").value(addressId.toString()))
+                .andExpect(jsonPath("$.data.userId").value(userId.toString()))
+                .andExpect(jsonPath("$.data.recipientName").value("Thai Tan Phu"))
+                .andExpect(jsonPath("$.data.phoneNumber").value("0909123456"))
+                .andExpect(jsonPath("$.data.streetAddress").value("45 Le Loi"))
+                .andExpect(jsonPath("$.data.isDefault").value(true));
+    }
 }

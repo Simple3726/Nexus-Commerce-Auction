@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import LazySection from '../../components/common/LazySection'
-import { Button, Card, Badge, Skeleton } from '../../components/ui'
+import { Card, Badge, Skeleton } from '../../components/ui'
 import { formatVND } from '../../utils/currency'
 import { fetchAdminOrders, fetchAdminOrderAnalytics } from '../../api/orders'
 import {
@@ -101,7 +101,6 @@ const CATEGORY_COLORS = [
 export default function AdminDashboard() {
   const [filterPeriod, setFilterPeriod] = useState('30d')
   const [isLoading, setIsLoading] = useState(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [stats, setStats] = useState(INITIAL_STATS)
   const [recentOrders, setRecentOrders] = useState([])
   const [liveAuctions, setLiveAuctions] = useState([])
@@ -133,16 +132,27 @@ export default function AdminDashboard() {
       const activeAuctions = auctions.filter(isActiveAdminAuction)
       const auctionSummary = getAdminAuctionSummary(auctions)
       const escrowOrders = orders.filter((o) =>
-        ['PROCESSING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'].includes(
+        ['PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(
           String(o.status || '').toUpperCase()
         )
       )
-      const escrowAmount = analytics
+      const hasAuthoritativeEscrowAmount =
+        analytics != null &&
+        typeof analytics.escrowLocked === 'number' &&
+        Number.isFinite(analytics.escrowLocked)
+      const hasAuthoritativeEscrowCount =
+        analytics != null &&
+        typeof analytics.escrowLockedCount === 'number' &&
+        Number.isFinite(analytics.escrowLockedCount)
+      const escrowAmount = hasAuthoritativeEscrowAmount
         ? analytics.escrowLocked
         : escrowOrders.reduce(
             (sum, o) => sum + (Number(o.totalAmount || o.amount) || 0),
             0
           )
+      const escrowLockedCount = hasAuthoritativeEscrowCount
+        ? analytics.escrowLockedCount
+        : escrowOrders.length
 
       if (analytics && Array.isArray(analytics.revenueByCategory)) {
         setCategoryRevenue(
@@ -210,8 +220,12 @@ export default function AdminDashboard() {
           title: 'Quỹ Bảo Vệ Ký Quỹ (Escrow)',
           value: escrowAmount,
           isCurrency: true,
-          change: 'An toàn 100%',
-          subtext: `${escrowOrders.length} giao dịch đang ký quỹ`,
+          change: hasAuthoritativeEscrowAmount ? 'An toàn 100%' : 'Tạm tính (trang 1)',
+          subtext: hasAuthoritativeEscrowCount
+            ? `${escrowLockedCount} giao dịch đang ký quỹ`
+            : analytics
+            ? `${escrowLockedCount} giao dịch đang ký quỹ`
+            : `${escrowLockedCount} giao dịch ký quỹ (dữ liệu tạm tính)`,
           icon: 'shield_lock',
           iconBg: 'bg-amber-50 text-amber-600 border-amber-100',
           trend: escrowAmount > 0 ? 'up' : 'neutral',
@@ -288,12 +302,6 @@ export default function AdminDashboard() {
       isMounted = false
     }
   }, [loadDashboardData])
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true)
-    await loadDashboardData()
-    setIsRefreshing(false)
-  }
 
   const navigateTo = (path) => {
     if (window.nexusNavigate) {
@@ -376,26 +384,6 @@ export default function AdminDashboard() {
                 Năm 2026
               </button>
             </div>
-
-            {/* Refresh Button */}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border-[#E5E5E0] bg-white text-xs font-semibold text-[#3F3F46] hover:bg-slate-50 shadow-2xs cursor-pointer"
-            >
-              <span
-                className={`material-symbols-outlined text-[18px] ${
-                  isRefreshing ? 'animate-spin' : ''
-                }`}
-                aria-hidden="true"
-              >
-                refresh
-              </span>
-              <span>Làm Mới</span>
-            </Button>
           </div>
         </div>
 

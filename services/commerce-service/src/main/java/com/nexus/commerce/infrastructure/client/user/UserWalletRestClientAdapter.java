@@ -68,7 +68,7 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
 
     @Override
     public WalletEscrowResult debitBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(buyerId, "DEBIT_BUYER", amount, null, referenceId, "ORDER_PAYMENT", description);
+        return executeEscrowOperation(buyerId, "DEBIT_BUYER", amount, null, referenceId, null, "ORDER_PAYMENT", description);
     }
 
     @Override
@@ -79,21 +79,33 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
             String referenceId,
             String description
     ) {
+        return settleAndDebitBuyer(buyerId, totalAmount, settleHoldAmount, referenceId, null, description);
+    }
+
+    @Override
+    public WalletEscrowResult settleAndDebitBuyer(
+            UUID buyerId,
+            BigDecimal totalAmount,
+            BigDecimal settleHoldAmount,
+            String referenceId,
+            String holdReferenceId,
+            String description
+    ) {
         BigDecimal hold = settleHoldAmount != null ? settleHoldAmount.max(BigDecimal.ZERO) : BigDecimal.ZERO;
         if (hold.compareTo(BigDecimal.ZERO) <= 0) {
             return debitBuyer(buyerId, totalAmount, referenceId, description);
         }
-        return executeEscrowOperation(buyerId, "SETTLE_AND_DEBIT_BUYER", totalAmount, hold, referenceId, "ORDER_PAYMENT", description);
+        return executeEscrowOperation(buyerId, "SETTLE_AND_DEBIT_BUYER", totalAmount, hold, referenceId, holdReferenceId, "ORDER_PAYMENT", description);
     }
 
     @Override
     public WalletEscrowResult creditSeller(UUID sellerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(sellerId, "CREDIT_SELLER", amount, null, referenceId, "ESCROW_RELEASE", description);
+        return executeEscrowOperation(sellerId, "CREDIT_SELLER", amount, null, referenceId, null, "ESCROW_RELEASE", description);
     }
 
     @Override
     public WalletEscrowResult refundBuyer(UUID buyerId, BigDecimal amount, String referenceId, String description) {
-        return executeEscrowOperation(buyerId, "REFUND_BUYER", amount, null, referenceId, "REFUND", description);
+        return executeEscrowOperation(buyerId, "REFUND_BUYER", amount, null, referenceId, null, "REFUND", description);
     }
 
     private WalletEscrowResult executeEscrowOperation(
@@ -102,6 +114,7 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
             BigDecimal amount,
             BigDecimal settleHoldAmount,
             String referenceId,
+            String holdReferenceId,
             String referenceType,
             String description
     ) {
@@ -122,14 +135,23 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
         if (settleHoldAmount != null && settleHoldAmount.compareTo(BigDecimal.ZERO) > 0) {
             payload.put("settleHoldAmount", settleHoldAmount);
         }
+        if (holdReferenceId != null && !holdReferenceId.isBlank()) {
+            payload.put("holdReferenceId", holdReferenceId.trim());
+        }
 
         log.info("Sending internal wallet escrow request: op={}, userId={}, amount={}, ref={}",
                 operation, userId, amount, referenceId);
 
         try {
-            ApiResponse<WalletEscrowResult> response = userRestClient.post()
+            var reqSpec = userRestClient.post()
                     .uri("/api/v1/internal/wallets/escrow")
-                    .header(INTERNAL_TOKEN_HEADER, internalToken)
+                    .header(INTERNAL_TOKEN_HEADER, internalToken);
+            String forwardedIp = resolveCurrentClientIp();
+            if (forwardedIp != null) {
+                reqSpec.header("X-Forwarded-For", forwardedIp)
+                        .header("X-Real-IP", forwardedIp);
+            }
+            ApiResponse<WalletEscrowResult> response = reqSpec
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
                     .retrieve()
@@ -210,5 +232,26 @@ public class UserWalletRestClientAdapter implements UserWalletClientPort {
                 false,
                 Instant.now()
         );
+    }
+
+    private static String resolveCurrentClientIp() {
+        try {
+            var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra) {
+                var req = sra.getRequest();
+                if (req == null) return null;
+                for (String header : new String[]{"CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Real-IP"}) {
+                    String val = req.getHeader(header);
+                    if (val != null && !val.isBlank()) {
+                        String first = val.split(",")[0].trim();
+                        if (!first.isEmpty()) return first;
+                    }
+                }
+                String remote = req.getRemoteAddr();
+                if (remote != null && !remote.isBlank()) return remote.trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 }

@@ -98,4 +98,44 @@ class RestUserAddressClientAdapterTest {
                 prodEnv, InternalTokenAuthenticationFilter.DEFAULT_LOCAL_TOKEN))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    @DisplayName("getDefaultUserAddress fetches default address snapshot and returns empty on 404")
+    void getDefaultUserAddress_returnsSnapshotOrEmptyOn404() {
+        UUID userId = UUID.randomUUID();
+        UUID addressId = UUID.randomUUID();
+        String json = """
+                {
+                  "success": true,
+                  "data": {
+                    "addressId": "%s",
+                    "userId": "%s",
+                    "recipientName": "Thai Tan Phu",
+                    "phoneNumber": "0909123456",
+                    "streetAddress": "45 Le Loi",
+                    "ward": "Phường Bến Nghé",
+                    "province": "Thành phố Hồ Chí Minh",
+                    "country": "Vietnam",
+                    "provinceCode": "79",
+                    "wardCode": "26734",
+                    "ghnProvinceId": 202,
+                    "ghnWardId": 20101,
+                    "isDefault": true
+                  }
+                }
+                """.formatted(addressId, userId);
+
+        mockServer.expect(requestTo("http://user-service:8081/api/v1/internal/users/" + userId + "/addresses/default"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Internal-Token", "internal-test-token"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+
+        Optional<UserAddressSnapshot> res = adapter.getDefaultUserAddress(userId);
+        assertThat(res).isPresent();
+        assertThat(res.get().recipientName()).isEqualTo("Thai Tan Phu");
+        assertThat(res.get().phoneNumber()).isEqualTo("0909123456");
+        assertThat(res.get().streetAddress()).isEqualTo("45 Le Loi");
+        assertThat(res.get().isDefault()).isTrue();
+        mockServer.verify();
+    }
 }

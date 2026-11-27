@@ -1,5 +1,6 @@
 package com.nexus.catalog.application.service;
 
+import com.nexus.catalog.application.dto.response.ProductCategorySnapshotResponse;
 import com.nexus.catalog.application.dto.response.SkuOwnershipResponse;
 import com.nexus.catalog.application.port.SellerStoreDirectoryService;
 import com.nexus.catalog.domain.model.ProductStatus;
@@ -11,6 +12,7 @@ import com.nexus.catalog.infrastructure.persistence.ProductImageJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductJpaRepository;
+import com.nexus.catalog.infrastructure.persistence.ProductPublicCategoryRow;
 import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductVariantJpaRepository;
 import com.nexus.common.exception.BusinessException;
@@ -272,6 +274,34 @@ public class SkuOwnershipServiceImpl implements SkuOwnershipService {
         }
 
         return results;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductCategorySnapshotResponse> getProductCategoriesBatch(Collection<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> distinctIds = productIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .limit(100)
+                .toList();
+        if (distinctIds.isEmpty()) {
+            return List.of();
+        }
+        List<ProductPublicCategoryRow> rows = productRepository.findCanonicalCategoriesByProductIds(distinctIds);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        return rows.stream()
+                .filter(row -> row != null && row.productId() != null && row.categoryId() != null)
+                .map(row -> new ProductCategorySnapshotResponse(
+                        row.productId(),
+                        row.categoryId(),
+                        row.categoryName()
+                ))
+                .toList();
     }
 
     private String resolveCategoryName(UUID categoryId) {

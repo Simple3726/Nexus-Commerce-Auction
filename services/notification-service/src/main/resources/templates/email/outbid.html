@@ -4,17 +4,17 @@
     </div>
 
     <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 20px; font-weight: 800; letter-spacing: -0.3px;">
-        Xin chào <span class="highlight" th:text="${fullName != null ? fullName : 'Bidder'}">Bidder</span>,
+        Xin chào <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Quý khách'}">Quý khách</span>,
     </h2>
 
     <p style="margin: 0 0 16px 0; color: #475569; font-size: 15px;">
-        Giá đặt của bạn tại phiên đấu giá <b class="highlight" th:text="${auctionTitle != null ? auctionTitle : 'Auction Item'}">Auction Item</b> vừa bị người khác trả giá cao hơn.
+        Giá đặt của bạn tại phiên đấu giá <b class="highlight" th:text="${auctionTitle != null && !#strings.isEmpty(auctionTitle.trim()) ? auctionTitle : 'Phiên đấu giá'}">Phiên đấu giá</b> vừa bị người khác trả giá cao hơn.
     </p>
 
     <div class="info-card" style="border-left: 4px solid #e05638; background: #fffaf7;">
         <p style="margin: 0; color: #9a3412; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Mức giá thầu cao nhất hiện tại:</p>
         <p class="price" style="margin: 6px 0 0 0; font-size: 26px;">
-            <span th:text="${#numbers.formatDecimal(newAmount, 0, 'POINT', 0, 'POINT')}">1,000,000</span> VND
+            <span th:text="${newAmount != null ? #numbers.formatDecimal(newAmount, 0, 'POINT', 0, 'POINT') : '0'}">1.000.000</span> VND
         </p>
     </div>
 
@@ -23,6 +23,6 @@
     </p>
 
     <p style="text-align: center; margin-top: 24px;">
-        <a th:href="${auctionLink != null ? auctionLink : ((frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + '/auctions/' + auctionId)}" class="button">Bid Again Now</a>
+        <a th:href="${auctionLink != null ? auctionLink : ((frontendBaseUrl != null ? frontendBaseUrl : 'http://localhost:5173') + (auctionId != null && !#strings.isEmpty(auctionId.trim()) ? '/auctions/' + auctionId : '/auctions'))}" class="button">Đặt Giá Lại Ngay</a>
     </p>
 </div>

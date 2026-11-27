@@ -1345,10 +1345,10 @@ export const ProductConfigPanel = ({
       <div>
         {product?.category?.name && (
           <a
-            href={toCategoryPath(product?.category?.name || product?.category)}
+            href={toCategoryPath(product?.category || product?.category?.name)}
             onClick={(e) => {
               e.preventDefault();
-              const target = toCategoryPath(product?.category?.name || product?.category);
+              const target = toCategoryPath(product?.category || product?.category?.name);
               if (window.nexusNavigate) {
                 window.nexusNavigate(target);
               } else {

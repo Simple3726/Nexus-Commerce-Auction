@@ -43,6 +43,12 @@ export function OrdersFilterToolbar({
   const tabs = [
     { id: 'ALL', label: 'Tất cả đơn', count: stats.totalOrders },
     {
+      id: 'PENDING_PAYMENT',
+      label: 'Chờ thanh toán',
+      count: stats.pendingPayment || 0,
+      badgeClass: 'bg-neutral-100 text-neutral-800 border-neutral-300',
+    },
+    {
       id: 'PAID',
       label: 'Chờ xác nhận',
       count: stats.pendingConfirmation || 0,

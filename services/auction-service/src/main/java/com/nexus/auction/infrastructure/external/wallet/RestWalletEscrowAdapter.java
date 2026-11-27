@@ -100,9 +100,15 @@ public class RestWalletEscrowAdapter implements WalletEscrowPort {
         );
 
         try {
-            Map<String, Object> response = restClient.post()
+            var reqSpec = restClient.post()
                     .uri("/api/v1/internal/wallets/escrow")
-                    .header(INTERNAL_TOKEN_HEADER, internalToken)
+                    .header(INTERNAL_TOKEN_HEADER, internalToken);
+            String forwardedIp = resolveCurrentClientIp();
+            if (forwardedIp != null) {
+                reqSpec.header("X-Forwarded-For", forwardedIp)
+                        .header("X-Real-IP", forwardedIp);
+            }
+            Map<String, Object> response = reqSpec
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
@@ -247,5 +253,26 @@ public class RestWalletEscrowAdapter implements WalletEscrowPort {
         } catch (Exception ex) {
             log.error("Failed to credit forfeited deposit to sellerId={} auctionId={}: {}", sellerId, auctionId, ex.getMessage());
         }
+    }
+
+    private static String resolveCurrentClientIp() {
+        try {
+            var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra) {
+                var req = sra.getRequest();
+                if (req == null) return null;
+                for (String header : new String[]{"CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Real-IP"}) {
+                    String val = req.getHeader(header);
+                    if (val != null && !val.isBlank()) {
+                        String first = val.split(",")[0].trim();
+                        if (!first.isEmpty()) return first;
+                    }
+                }
+                String remote = req.getRemoteAddr();
+                if (remote != null && !remote.isBlank()) return remote.trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 }

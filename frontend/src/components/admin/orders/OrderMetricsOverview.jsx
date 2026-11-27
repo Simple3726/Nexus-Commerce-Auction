@@ -1,6 +1,6 @@
 import { Button, Card, Skeleton } from '../../ui'
 
-export default function OrderMetricsOverview({ metrics, isLoading = false, onExportCsv, onRefresh }) {
+export default function OrderMetricsOverview({ metrics, isLoading = false, onExportCsv }) {
   if (!metrics) return null
 
   return (
@@ -21,17 +21,6 @@ export default function OrderMetricsOverview({ metrics, isLoading = false, onExp
 
         {/* Quick Action Buttons */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            className="gap-2 border-[#e3e2df] bg-white text-[#574239] hover:bg-[#faf9f5] hover:text-[#1b1c1a]"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span>
-            <span>Làm mới dữ liệu</span>
-          </Button>
-
           <Button
             type="button"
             variant="default"

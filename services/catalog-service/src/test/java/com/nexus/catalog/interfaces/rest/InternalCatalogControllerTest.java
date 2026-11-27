@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nexus.catalog.application.dto.response.ProductCategorySnapshotResponse;
 import com.nexus.catalog.application.dto.response.SkuOwnershipResponse;
 import com.nexus.catalog.application.service.SkuOwnershipService;
 import com.nexus.catalog.infrastructure.config.SecurityConfig;
@@ -314,6 +315,38 @@ class InternalCatalogControllerTest {
                 .andExpect(jsonPath("$.data[0].sku").value("ROLEX-DAYTONA-01"))
                 .andExpect(jsonPath("$.data[0].productName").value("Rolex Daytona"))
                 .andExpect(jsonPath("$.data[0].imageUrl").value("https://cdn.nexus.com/daytona.jpg"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/catalog/products/categories without token returns 401")
+    void testBatchCategories_MissingToken_Returns401() throws Exception {
+        UUID productId = UUID.randomUUID();
+        mockMvc.perform(get("/api/v1/internal/catalog/products/categories")
+                        .param("productIds", productId.toString()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("CAT_INVALID_INTERNAL_TOKEN"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/catalog/products/categories with valid token returns resolved category list")
+    void testBatchCategories_ValidToken_Returns200() throws Exception {
+        UUID productId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+
+        when(skuOwnershipService.getProductCategoriesBatch(any()))
+                .thenReturn(java.util.List.of(
+                        new ProductCategorySnapshotResponse(productId, categoryId, "Điện tử")
+                ));
+
+        mockMvc.perform(get("/api/v1/internal/catalog/products/categories")
+                        .header("X-Internal-Token", validToken)
+                        .param("productIds", productId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].productId").value(productId.toString()))
+                .andExpect(jsonPath("$.data[0].categoryId").value(categoryId.toString()))
+                .andExpect(jsonPath("$.data[0].categoryName").value("Điện tử"));
     }
 }
 

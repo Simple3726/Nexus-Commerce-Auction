@@ -205,6 +205,7 @@ public class InventoryService {
         } catch (Exception ignored) {}
 
         UUID orderId = null;
+        UUID secondaryLookupId = null;
         if (requestBody != null) {
             Object orderIdObj = requestBody.get("orderId");
             if (orderIdObj == null) orderIdObj = requestBody.get("order_id");
@@ -213,15 +214,24 @@ public class InventoryService {
                     orderId = UUID.fromString(orderIdObj.toString().trim());
                 } catch (Exception ignored) {}
             }
+            Object secondaryObj = requestBody.get("checkoutId");
+            if (secondaryObj == null) secondaryObj = requestBody.get("checkout_id");
+            if (secondaryObj == null) secondaryObj = requestBody.get("auctionId");
+            if (secondaryObj == null) secondaryObj = requestBody.get("auction_id");
+            if (secondaryObj != null) {
+                try {
+                    secondaryLookupId = UUID.fromString(secondaryObj.toString().trim());
+                } catch (Exception ignored) {}
+            }
             if (targetId == null) {
                 Object resIdObj = requestBody.get("reservationId");
                 if (resIdObj == null) resIdObj = requestBody.get("reservation_id");
-                if (resIdObj == null) resIdObj = requestBody.get("auctionId");
-                if (resIdObj == null) resIdObj = requestBody.get("auction_id");
                 if (resIdObj != null) {
                     try {
                         targetId = UUID.fromString(resIdObj.toString().trim());
                     } catch (Exception ignored) {}
+                } else if (secondaryLookupId != null) {
+                    targetId = secondaryLookupId;
                 }
             }
         }
@@ -229,20 +239,21 @@ public class InventoryService {
             orderId = targetId;
         }
 
-        // Find active reservations matching targetId (reservation_id or reference_id) or orderId
+        // Find active reservations matching targetId (reservation_id or reference_id), orderId, or checkoutId/auctionId
         List<Map<String, Object>> reservations = Collections.emptyList();
-        if (targetId != null || orderId != null) {
+        if (targetId != null || orderId != null || secondaryLookupId != null) {
+            UUID effectiveSecondary = secondaryLookupId != null ? secondaryLookupId : orderId;
             reservations = jdbcTemplate.queryForList(
                     """
                     SELECT r.reservation_id, r.sku_id, r.warehouse_id, r.quantity, r.reference_id, r.reference_type,
                            i.quantity_on_hand, i.quantity_reserved
                     FROM inventory_reservation r
                     JOIN inventory i ON r.sku_id = i.sku_id AND r.warehouse_id = i.warehouse_id
-                    WHERE (r.reservation_id = ? OR r.reference_id = ? OR r.reference_id = ?)
+                    WHERE (r.reservation_id = ? OR r.reference_id = ? OR r.reference_id = ? OR r.reference_id = ?)
                       AND r.status = 'ACTIVE'
                     FOR UPDATE OF r, i
                     """,
-                    targetId, targetId, orderId
+                    targetId, targetId, orderId, effectiveSecondary
             );
         }
 
@@ -255,6 +266,17 @@ public class InventoryService {
                 int onHandBefore = ((Number) res.get("quantity_on_hand")).intValue();
                 int onHandAfter = Math.max(0, onHandBefore - qty);
 
+                boolean alreadyDeductedForOrder = false;
+                if (orderId != null) {
+                    Integer existingFulfillmentCount = jdbcTemplate.queryForObject(
+                            "SELECT count(*) FROM stock_movement WHERE reference_type = 'ORDER' AND reference_id = ? AND movement_type = 'ORDER_FULFILLMENT' AND sku_id = ?",
+                            Integer.class,
+                            orderId,
+                            skuId
+                    );
+                    alreadyDeductedForOrder = existingFulfillmentCount != null && existingFulfillmentCount > 0;
+                }
+
                 // Mark reservation COMMITTED
                 jdbcTemplate.update(
                         """
@@ -265,36 +287,52 @@ public class InventoryService {
                         resId
                 );
 
-                // Deduct both quantity_reserved and quantity_on_hand
-                jdbcTemplate.update(
-                        """
-                        UPDATE inventory
-                        SET quantity_reserved = GREATEST(0, quantity_reserved - ?),
-                            quantity_on_hand = GREATEST(0, quantity_on_hand - ?),
-                            updated_at = CURRENT_TIMESTAMP
-                        WHERE sku_id = ? AND warehouse_id = ?
-                        """,
-                        qty, qty, skuId, warehouseId
-                );
+                if (alreadyDeductedForOrder) {
+                    // Stock on hand was already deducted directly for this order; only clear locked reservation quantity
+                    jdbcTemplate.update(
+                            """
+                            UPDATE inventory
+                            SET quantity_reserved = GREATEST(0, quantity_reserved - ?),
+                                updated_at = CURRENT_TIMESTAMP
+                            WHERE sku_id = ? AND warehouse_id = ?
+                            """,
+                            qty, skuId, warehouseId
+                    );
+                } else {
+                    // Deduct both quantity_reserved and quantity_on_hand
+                    jdbcTemplate.update(
+                            """
+                            UPDATE inventory
+                            SET quantity_reserved = GREATEST(0, quantity_reserved - ?),
+                                quantity_on_hand = GREATEST(0, quantity_on_hand - ?),
+                                updated_at = CURRENT_TIMESTAMP
+                            WHERE sku_id = ? AND warehouse_id = ?
+                            """,
+                            qty, qty, skuId, warehouseId
+                    );
 
-                // Record stock_movement
-                String idempKey = "COMMIT:" + resId + ":" + skuId;
-                jdbcTemplate.update(
-                        """
-                        INSERT INTO stock_movement (
-                            sku_id, warehouse_id, movement_type, quantity,
-                            quantity_before, quantity_after, reference_type, reference_id,
-                            idempotency_key, note, created_at
-                        ) VALUES (
-                            ?, ?, 'ORDER_FULFILLMENT', ?,
-                            ?, ?, 'ORDER', ?,
-                            ?, ?, CURRENT_TIMESTAMP
-                        ) ON CONFLICT (idempotency_key) DO NOTHING
-                        """,
-                        skuId, warehouseId, -qty,
-                        onHandBefore, onHandAfter, orderId,
-                        idempKey, "Stock committed for Order " + orderId
-                );
+                    // Record stock_movement
+                    String idempKey = "COMMIT:" + resId + ":" + skuId;
+                    jdbcTemplate.update(
+                            """
+                            INSERT INTO stock_movement (
+                                sku_id, warehouse_id, movement_type, quantity,
+                                quantity_before, quantity_after, reference_type, reference_id,
+                                idempotency_key, note, created_at
+                            ) VALUES (
+                                ?, ?, 'ORDER_FULFILLMENT', ?,
+                                ?, ?, 'ORDER', ?,
+                                ?, ?, CURRENT_TIMESTAMP
+                            ) ON CONFLICT (idempotency_key) DO NOTHING
+                            """,
+                            skuId, warehouseId, -qty,
+                            onHandBefore, onHandAfter, orderId,
+                            idempKey, "Stock committed for Order " + orderId
+                    );
+
+                    // Sync catalog stock_quantity via internal API (decoupled)
+                    catalogInternalClient.adjustStock(skuId, -qty);
+                }
 
                 // Insert stock_allocation
                 try {
@@ -312,11 +350,8 @@ public class InventoryService {
                     log.warn("Could not insert stock_allocation for reservation [{}]: {}", resId, ex.getMessage());
                 }
 
-                // Sync catalog stock_quantity via internal API (decoupled)
-                catalogInternalClient.adjustStock(skuId, -qty);
-
-                log.info("Committed reservation [{}] for SKU [{}], qty [{}] on order [{}]",
-                        resId, skuId, qty, orderId);
+                log.info("Committed reservation [{}] for SKU [{}], qty [{}] on order [{}] (alreadyDeducted={})",
+                        resId, skuId, qty, orderId, alreadyDeductedForOrder);
             }
 
             Map<String, Object> resp = new LinkedHashMap<>();
@@ -481,10 +516,21 @@ public class InventoryService {
         if (payload != null && payload.get("orderId") != null) {
             UUID orderId = UUID.fromString(payload.get("orderId").toString());
             String checkoutId = payload.get("checkoutId") != null ? payload.get("checkoutId").toString() : null;
+            String auctionId = payload.get("auctionId") != null ? payload.get("auctionId").toString() : null;
 
             // First attempt to commit any reservation
-            String targetLookup = checkoutId != null ? checkoutId : orderId.toString();
-            commitReservation(targetLookup, Map.of("orderId", orderId));
+            String targetLookup = checkoutId != null
+                    ? checkoutId
+                    : (auctionId != null ? auctionId : orderId.toString());
+            Map<String, Object> commitReq = new HashMap<>();
+            commitReq.put("orderId", orderId);
+            if (checkoutId != null) {
+                commitReq.put("checkoutId", checkoutId);
+            }
+            if (auctionId != null) {
+                commitReq.put("auctionId", auctionId);
+            }
+            commitReservation(targetLookup, commitReq);
 
             // Ensure stock is deducted even if there was no prior reservation
             deductOrderStockDirectly(orderId);
@@ -511,9 +557,13 @@ public class InventoryService {
         if (payload != null) {
             Object orderIdObj = payload.get("orderId") != null ? payload.get("orderId") : payload.get("order_id");
             Object checkoutIdObj = payload.get("checkoutId") != null ? payload.get("checkoutId") : payload.get("checkout_id");
+            Object auctionIdObj = payload.get("auctionId") != null ? payload.get("auctionId") : payload.get("auction_id");
 
             if (checkoutIdObj != null) {
                 releaseReservation(checkoutIdObj.toString());
+            }
+            if (auctionIdObj != null) {
+                releaseReservation(auctionIdObj.toString());
             }
 
             if (orderIdObj != null) {

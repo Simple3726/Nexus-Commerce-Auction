@@ -4,6 +4,7 @@ import com.nexus.commerce.application.dto.request.CancelOrderRequest;
 import com.nexus.commerce.application.dto.request.CreateOrderRequest;
 import com.nexus.commerce.application.dto.request.EnsureAuctionOrderRequest;
 import com.nexus.commerce.application.dto.request.RequestOrderRefundRequest;
+import com.nexus.commerce.application.dto.request.UpdateOrderShippingAddressRequest;
 import com.nexus.commerce.application.dto.response.OrderResponse;
 import com.nexus.commerce.application.dto.response.RefundOrderResponse;
 import com.nexus.commerce.application.service.OrderApplicationService;
@@ -65,6 +66,21 @@ public class OrderController {
         String clientIp = resolveClientIp(servletRequest);
         OrderResponse response = orderApplicationService.ensureAuctionOrder(buyerId, request, clientIp);
         return ApiResponse.ok(response, traceId());
+    }
+
+    @RequestMapping(value = "/{orderId}/shipping-address", method = {RequestMethod.PATCH, RequestMethod.PUT})
+    @Operation(summary = "Update pending order shipping address", description = "Update shipping address on a PENDING_PAYMENT order before completing payment")
+    public ApiResponse<OrderResponse> updateOrderShippingAddress(
+            @PathVariable String orderId,
+            @RequestBody(required = false) UpdateOrderShippingAddressRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String headerRole,
+            Authentication auth
+    ) {
+        requireBuyer(auth, headerRole);
+        UUID buyerId = resolveUserId(auth, headerUserId);
+        OrderResponse response = orderApplicationService.updateOrderShippingAddress(buyerId, orderId, request);
+        return ApiResponse.ok("Cập nhật địa chỉ giao hàng thành công", response, traceId());
     }
 
     @GetMapping

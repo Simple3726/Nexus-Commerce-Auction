@@ -114,6 +114,7 @@ function normalizeAdminUserDetail(u) {
     totalTx: u.total_tx ?? u.totalTx ?? 0,
     auctionsWon: u.auctions_won ?? u.auctionsWon ?? 0,
     totalAuctionsJoined: u.total_auctions_joined ?? u.totalAuctionsJoined ?? 0,
+    auctionStatsAvailable: u.auction_stats_available ?? u.auctionStatsAvailable ?? null,
     complianceLogs: u.compliance_logs || u.complianceLogs || [],
     activityTrail: u.activity_trail || u.activityTrail || [],
     addresses: u.addresses || [],
@@ -124,7 +125,6 @@ function normalizeAdminUserDetail(u) {
 
 export default function AdminUserDetailPage({ userId = '' }) {
   const [toast, setToast] = useState(null)
-  const [isRefreshingTrail, setIsRefreshingTrail] = useState(false)
   const [isSubmittingStatus, setIsSubmittingStatus] = useState(false)
   const [searchFilter, setSearchFilter] = useState('')
   const [isFilterActive, setIsFilterActive] = useState(false)
@@ -255,20 +255,6 @@ export default function AdminUserDetailPage({ userId = '' }) {
       showToast(`Lỗi: ${errMsg}`, 'error')
     } finally {
       setIsSubmittingStatus(false)
-    }
-  }
-
-  const handleRefreshAudit = async () => {
-    if (!userId) return
-    setIsRefreshingTrail(true)
-    try {
-      const freshTrail = await getAdminUserActivityTrail(userId)
-      setActivityTrail(freshTrail)
-      showToast('Đã làm mới dữ liệu dấu vết kiểm toán', 'sync')
-    } catch {
-      showToast('Không thể làm mới dữ liệu dấu vết kiểm toán', 'error')
-    } finally {
-      setIsRefreshingTrail(false)
     }
   }
 
@@ -835,7 +821,9 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          {user.totalAuctionsJoined || 0}
+                          {user.auctionStatsAvailable === false && (user.totalAuctionsJoined ?? 0) === 0
+                            ? '--'
+                            : (user.totalAuctionsJoined || 0)}
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
                           phiên
@@ -846,7 +834,11 @@ export default function AdminUserDetailPage({ userId = '' }) {
                           Mức độ tham gia
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          {user.totalAuctionsJoined > 0 ? 'Đang tham gia' : 'Chưa tham gia'}
+                          {user.auctionStatsAvailable === false && (user.totalAuctionsJoined ?? 0) === 0
+                            ? 'Chưa đồng bộ'
+                            : user.totalAuctionsJoined > 0
+                              ? 'Đang tham gia'
+                              : 'Chưa tham gia'}
                         </span>
                       </div>
                     </div>
@@ -865,7 +857,9 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     <div className="flex flex-col mt-1">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-bold text-[#1b1c1a]">
-                          {user.auctionsWon || 0}
+                          {user.auctionStatsAvailable === false && (user.auctionsWon ?? 0) === 0
+                            ? '--'
+                            : (user.auctionsWon || 0)}
                         </span>
                         <span className="text-xs font-medium text-[#574239]">
                           phiên thắng
@@ -876,7 +870,9 @@ export default function AdminUserDetailPage({ userId = '' }) {
                           Tỷ lệ nhận hàng
                         </span>
                         <span className="font-semibold text-[#1b1c1a]">
-                          {user.auctionsWon > 0 ? 'Đã trúng đấu giá' : '0 phiên'}
+                          {user.auctionStatsAvailable === false
+                            ? (user.auctionsWon > 0 ? 'Theo đơn đã thanh toán' : 'Tạm gián đoạn')
+                            : (user.auctionsWon > 0 ? 'Đã trúng đấu giá' : '0 phiên')}
                         </span>
                       </div>
                     </div>
@@ -1099,23 +1095,6 @@ export default function AdminUserDetailPage({ userId = '' }) {
                     >
                       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         filter_list
-                      </span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={handleRefreshAudit}
-                      aria-label="Làm mới danh sách sự kiện"
-                      title="Làm mới danh sách"
-                      className="w-8 h-8 rounded-lg"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`material-symbols-outlined text-[18px] ${
-                          isRefreshingTrail ? 'animate-spin' : ''
-                        }`}
-                      >
-                        sync
                       </span>
                     </Button>
                   </div>

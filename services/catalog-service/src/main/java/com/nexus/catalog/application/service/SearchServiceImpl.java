@@ -81,7 +81,18 @@ public class SearchServiceImpl implements SearchService {
         if (query == null || query.isBlank()) {
             return new AutocompleteResponse(List.of(), List.of());
         }
-        String cleanQuery = query.trim();
+        String cleanQuery = java.text.Normalizer.normalize(query, java.text.Normalizer.Form.NFC)
+                .trim()
+                .replaceAll("\\s+", " ");
+        if (cleanQuery.isEmpty()) {
+            return new AutocompleteResponse(List.of(), List.of());
+        }
+        if (cleanQuery.length() > 200) {
+            cleanQuery = cleanQuery.substring(0, 200).trim();
+            if (cleanQuery.isEmpty()) {
+                return new AutocompleteResponse(List.of(), List.of());
+            }
+        }
         List<String> keywords = productRepository.findSuggestedKeywords(cleanQuery, 5);
         List<ProductJpaEntity> products = productRepository.findAutocompleteProducts(cleanQuery, 4);
 
@@ -149,7 +160,11 @@ public class SearchServiceImpl implements SearchService {
                 .stream()
                 .collect(Collectors.toMap(
                         ProductPublicCategoryRow::productId,
-                        category -> new CategoryBriefResponse(category.categoryId(), category.categoryName())
+                        category -> new CategoryBriefResponse(
+                                category.categoryId(),
+                                category.categoryName(),
+                                category.categorySlug()
+                        )
                 ));
         Map<UUID, List<ProductVariantJpaEntity>> variantsByProductId = variantRepository
                 .findByProductIdInAndDeletedAtIsNull(productIds).stream()
@@ -170,9 +185,21 @@ public class SearchServiceImpl implements SearchService {
     }
 
     private void validateQuery(SearchProductQuery query) {
+        if (query.minPrice() != null && query.minPrice().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice must be non-negative");
+        }
+        if (query.maxPrice() != null && query.maxPrice().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "maxPrice must be non-negative");
+        }
         if (query.minPrice() != null && query.maxPrice() != null
                 && query.minPrice().compareTo(query.maxPrice()) > 0) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice cannot be greater than maxPrice");
+        }
+        if (query.q() != null && query.q().length() > 200) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "q must not exceed 200 characters");
+        }
+        if (query.brand() != null && query.brand().length() > 100) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "brand must not exceed 100 characters");
         }
         if (!SUPPORTED_SORTS.contains(query.sort().toLowerCase(Locale.ROOT))) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST,

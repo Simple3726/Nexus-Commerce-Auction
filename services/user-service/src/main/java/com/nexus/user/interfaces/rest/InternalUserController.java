@@ -10,6 +10,7 @@ import com.nexus.user.application.dto.UserAddressResponse;
 import com.nexus.user.application.dto.WalletEscrowRequest;
 import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.dto.WalletResponse;
+import com.nexus.user.application.port.AuctionStatsClientPort;
 import com.nexus.user.application.service.ReputationService;
 import com.nexus.user.application.service.UserAddressService;
 import com.nexus.user.application.service.UserPermissionService;
@@ -60,6 +61,12 @@ public class InternalUserController {
     private StoreJpaRepository storeJpaRepository;
     private StoreRegistrationJpaRepository storeRegistrationJpaRepository;
     private SellerRegistrationJpaRepository sellerRegistrationJpaRepository;
+    private AuctionStatsClientPort auctionStatsClient;
+
+    @Autowired(required = false)
+    public void setAuctionStatsClient(@Nullable AuctionStatsClientPort auctionStatsClient) {
+        this.auctionStatsClient = auctionStatsClient;
+    }
 
     @Autowired(required = false)
     public void setStoreJpaRepository(@Nullable StoreJpaRepository storeJpaRepository) {
@@ -254,6 +261,61 @@ public class InternalUserController {
             ), MDC.get(TraceIdFilter.MDC_KEY));
         }
 
+        if ("auction.settled.v1".equalsIgnoreCase(eventType)
+                || "auction.completed.v1".equalsIgnoreCase(eventType)) {
+            Object rawWinnerId = payload.get("winnerId");
+            Object rawUserId = payload.get("userId");
+            if (rawWinnerId == null && rawUserId == null) {
+                throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED,
+                        "winnerId or userId is required in event payload");
+            }
+            if (rawWinnerId != null && rawUserId != null
+                    && !String.valueOf(rawWinnerId).trim().equalsIgnoreCase(String.valueOf(rawUserId).trim())) {
+                throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED,
+                        "winnerId and userId conflict in event payload");
+            }
+            UUID userId;
+            try {
+                userId = UUID.fromString(String.valueOf(rawWinnerId != null ? rawWinnerId : rawUserId).trim());
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED,
+                        "Invalid UUID format for winnerId/userId");
+            }
+            Object rawAuctionId = payload.get("auctionId");
+            String auctionId = rawAuctionId != null ? String.valueOf(rawAuctionId).trim() : "";
+            if (auctionId.isBlank() || auctionId.length() > 64 || !auctionId.matches("^[a-zA-Z0-9_-]+$")) {
+                throw new BusinessException(UserErrorCode.USR_VALIDATION_FAILED,
+                        "Valid auctionId is required in event payload");
+            }
+
+            boolean updated = false;
+            if (userJpaRepository != null) {
+                UserJpaEntity user = userJpaRepository.findByIdAndDeletedAtIsNull(userId).orElse(null);
+                if (user != null) {
+                    int currentWon = user.getAuctionsWon() != null ? user.getAuctionsWon() : 0;
+                    int resolvedWon = Math.max(currentWon, 1);
+                    if (auctionStatsClient != null) {
+                        resolvedWon = auctionStatsClient.getUserAuctionStats(userId)
+                                .map(stats -> Math.max(currentWon, Math.max(1, stats.auctionsWon())))
+                                .orElse(resolvedWon);
+                    }
+                    if (resolvedWon != currentWon) {
+                        user.setAuctionsWon(resolvedWon);
+                        userJpaRepository.save(user);
+                        updated = true;
+                    }
+                }
+            }
+
+            return ApiResponse.ok(Map.of(
+                    "handled", true,
+                    "applied", updated,
+                    "eventType", eventType,
+                    "userId", userId.toString(),
+                    "auctionId", auctionId
+            ), MDC.get(TraceIdFilter.MDC_KEY));
+        }
+
         log.debug("Ignored unhandled internal event type: {}", eventType);
         return ApiResponse.ok(Map.of("handled", false, "eventType", eventType), MDC.get(TraceIdFilter.MDC_KEY));
     }
@@ -290,6 +352,36 @@ public class InternalUserController {
         }
         InternalUserAuthorizationResponse response = userPermissionService.getInternalAuthorizationSnapshot(userId);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/users/{userId}/addresses/default")
+    @Operation(summary = "Lookup authoritative internal default shipping address for a user")
+    public ApiResponse<InternalUserAddressResponse> getDefaultUserAddress(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @PathVariable UUID userId
+    ) {
+        verifyInternalToken(token);
+        if (userAddressService == null) {
+            throw new BusinessException(UserErrorCode.USR_INTERNAL_ERROR, "Address lookup service unavailable");
+        }
+        List<UserAddressResponse> addresses = userAddressService.getAddresses(userId);
+        if (addresses == null || addresses.isEmpty()) {
+            throw new BusinessException(UserErrorCode.USR_ADDRESS_NOT_FOUND, "No saved address found for user");
+        }
+        UserAddressResponse chosen = addresses.stream()
+                .filter(Objects::nonNull)
+                .filter(a -> Boolean.TRUE.equals(a.isDefault()) && !"PICKUP".equalsIgnoreCase(a.addressType()))
+                .findFirst()
+                .or(() -> addresses.stream().filter(Objects::nonNull).filter(a -> Boolean.TRUE.equals(a.isDefault())).findFirst())
+                .or(() -> addresses.stream().filter(Objects::nonNull).filter(a -> !"PICKUP".equalsIgnoreCase(a.addressType())).findFirst())
+                .orElse(addresses.get(0));
+        if (chosen.id() != null) {
+            try {
+                chosen = userAddressService.getAddressById(userId, chosen.id());
+            } catch (Exception ignored) {
+            }
+        }
+        return ApiResponse.ok(InternalUserAddressResponse.from(chosen), MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @GetMapping("/users/{userId}/addresses/{addressId}")

@@ -42,7 +42,9 @@ describe('Transaction Ledger & Escrow page integration', () => {
 
     expect(await screen.findByText('TXN-2026-501')).toBeInTheDocument()
     expect(screen.getAllByText('20.000.000 đ').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('1.000.000 đ').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Thực nhận:\s*20\.000\.000 đ/i)).toBeInTheDocument()
+    expect(screen.queryByText('1.000.000 đ')).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: /Phí Sàn/i })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Giải ngân' }))
 
