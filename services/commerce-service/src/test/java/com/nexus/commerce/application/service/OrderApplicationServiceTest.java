@@ -967,14 +967,24 @@ class OrderApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("Admin fails when reason note is blank")
-    void adminFailsWhenReasonIsBlank() {
+    @DisplayName("Admin succeeds when reason note is blank (optional)")
+    void adminSucceedsWhenReasonIsBlank() {
         UUID adminId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
+        Order order = Order.builder()
+                .orderId(orderId)
+                .status(OrderStatus.PROCESSING)
+                .items(List.of())
+                .build();
 
-        assertThatThrownBy(() -> service.updateAdminOrderStatus(adminId, orderId.toString(), "DELIVERED", "   ", false))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Vui lòng nhập lý do");
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse res = service.updateAdminOrderStatus(adminId, orderId.toString(), "DELIVERED", "   ", false);
+
+        assertThat(res.status()).isEqualTo(OrderStatus.DELIVERED);
+        verify(orderStatusHistoryRepository).save(argThat(h ->
+                "ADMIN".equals(h.getActorRole()) && "DELIVERED".equals(h.getNewStatus()) && h.getNote() == null));
     }
 
     @Test
