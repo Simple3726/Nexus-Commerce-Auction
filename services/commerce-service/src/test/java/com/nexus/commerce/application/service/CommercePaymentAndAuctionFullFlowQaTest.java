@@ -356,6 +356,7 @@ class CommercePaymentAndAuctionFullFlowQaTest {
                 eq(totalAmount),
                 eq(heldDeposit),
                 eq(ensured.orderNumber()),
+                eq(auctionId.toString()),
                 anyString()
         )).thenReturn(WalletEscrowResult.success(buyerId, totalAmount, ensured.orderNumber()));
 
@@ -364,7 +365,7 @@ class CommercePaymentAndAuctionFullFlowQaTest {
 
         assertThat(paidResp.status()).isEqualTo(OrderStatus.PAID);
         verify(userWalletClientPort).settleAndDebitBuyer(
-                eq(buyerId), eq(totalAmount), eq(heldDeposit), eq(ensured.orderNumber()), anyString()
+                eq(buyerId), eq(totalAmount), eq(heldDeposit), eq(ensured.orderNumber()), eq(auctionId.toString()), anyString()
         );
         verify(userWalletClientPort, never()).debitBuyer(any(), any(), anyString(), anyString());
 
@@ -403,7 +404,7 @@ class CommercePaymentAndAuctionFullFlowQaTest {
         for (int attempt = 2; attempt <= 3; attempt++) {
             PaymentInitiationHelper.failAttempt(paymentService, paymentRepository, order2.orderId(), buyerId, attempt);
         }
-        when(userWalletClientPort.settleAndDebitBuyer(eq(buyerId), any(), any(), eq(order2.orderNumber()), anyString()))
+        when(userWalletClientPort.settleAndDebitBuyer(eq(buyerId), any(), any(), eq(order2.orderNumber()), eq(auction2.toString()), anyString()))
                 .thenReturn(WalletEscrowResult.success(buyerId, new BigDecimal("2000000"), order2.orderNumber()));
 
         OrderResponse paidAfter3Failures = orderApplicationService.payOrderWithWallet(buyerId, order2.orderId().toString());
@@ -654,7 +655,7 @@ class CommercePaymentAndAuctionFullFlowQaTest {
         assertThat(orderRepository.findById(cartOrder.getOrderId()).orElseThrow().getStatus()).isEqualTo(OrderStatus.SHIPPED);
 
         when(userWalletClientPort.creditSeller(eq(sellerId), any(), anyString(), anyString()))
-                .thenReturn(WalletEscrowResult.success(sellerId, new BigDecimal("1500000"), cartOrder.getOrderNumber()));
+                .thenReturn(WalletEscrowResult.success(sellerId, new BigDecimal("1468000"), cartOrder.getOrderNumber()));
 
         shipmentApplicationService.applyShipmentCallback(cartOrder.getOrderId(), "DELIVERED", "GHN888999VN", "GHN", "Giao thành công");
         shipmentApplicationService.applyShipmentCallback(cartOrder.getOrderId(), "DELIVERED", "GHN888999VN", "GHN", "Duplicate delivered callback");
@@ -664,7 +665,7 @@ class CommercePaymentAndAuctionFullFlowQaTest {
         assertThat(deliveredOrder.getCompletedAt()).isNotNull();
         verify(userWalletClientPort, times(1)).creditSeller(
                 eq(sellerId),
-                eq(new BigDecimal("1500000")),
+                eq(new BigDecimal("1468000")),
                 eq(cartOrder.getOrderNumber() + ":" + sellerId),
                 anyString()
         );
