@@ -27,6 +27,18 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
      */
     boolean existsByProductIdAndStatusIn(UUID productId, Collection<AuctionStatus> statuses);
 
+    boolean existsByProductId(UUID productId);
+
+    long countByProductId(UUID productId);
+
+    long countByProductIdAndStatusIn(UUID productId, Collection<AuctionStatus> statuses);
+
+    boolean existsBySkuId(UUID skuId);
+
+    long countBySkuId(UUID skuId);
+
+    long countBySkuIdAndStatusIn(UUID skuId, Collection<AuctionStatus> statuses);
+
     /**
      * BR-02 (SRS 3.5.1): Đếm số phiên đang mở (SCHEDULED + ACTIVE) của một Seller.
      */

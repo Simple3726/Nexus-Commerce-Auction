@@ -8,6 +8,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -26,8 +27,15 @@ public class SkuOwnershipResponse {
 
     private UUID sellerId;
     private String productName;
+    private String productDescription;
+    private String productCondition;
+    private String categoryName;
     private String variantName;
     private String imageUrl;
+    private List<String> imageUrls;
+    private String sellerName;
+    private String sellerAvatarUrl;
+    private UUID sellerStoreId;
     private String status;
     private String variantStatus;
     private Boolean isAuctionEnabled;

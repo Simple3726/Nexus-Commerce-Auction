@@ -368,5 +368,74 @@ class RestCatalogOwnershipAdapterTest {
         RestCatalogOwnershipAdapter unreachable = new RestCatalogOwnershipAdapter("http://localhost:1", expectedToken, false);
         assertTrue(unreachable.getSnapshotsBySkuIds(java.util.List.of(sku1)).isEmpty());
     }
+
+    @Test
+    @DisplayName("verifyOwnershipAndGetSnapshot: extracts full product/seller snapshot, canonical variantId, and rejects missing productId")
+    void testVerifyOwnership_FullSnapshotAndMissingProductIdFailClosed() {
+        UUID sellerId = UUID.randomUUID();
+        UUID canonicalProductId = UUID.randomUUID();
+        UUID canonicalVariantId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+
+        String enrichedJson = """
+                {
+                  "success": true,
+                  "data": {
+                    "productId": "%s",
+                    "variantId": "%s",
+                    "sku": "LEICA-M6-TI",
+                    "sellerId": "%s",
+                    "productName": "Leica M6 Titanium",
+                    "productDescription": "Fullset box giấy tờ sưu tầm",
+                    "productCondition": "USED",
+                    "categoryName": "Máy ảnh cổ điển",
+                    "variantName": "Titanium Body Only",
+                    "imageUrl": "https://cdn.nexus.com/leica-1.jpg",
+                    "imageUrls": [
+                      "https://cdn.nexus.com/leica-1.jpg",
+                      "https://cdn.nexus.com/leica-2.jpg"
+                    ],
+                    "sellerName": "Saigon Analog House",
+                    "sellerAvatarUrl": "https://cdn.nexus.com/saigon-avatar.jpg",
+                    "sellerStoreId": "%s",
+                    "eligible": true
+                  }
+                }
+                """.formatted(canonicalProductId, canonicalVariantId, sellerId, storeId);
+
+        responseStatusCode.set(200);
+        responseJson.set(enrichedJson);
+
+        RestCatalogOwnershipAdapter adapter = new RestCatalogOwnershipAdapter(baseUrl, expectedToken, false);
+        // Caller passes null productId and canonicalProductId as skuId (legacy single-variant lookup)
+        SkuProductSnapshot snapshot = adapter.verifyOwnershipAndGetSnapshot(sellerId, null, canonicalProductId, null, null);
+
+        assertEquals(canonicalProductId, snapshot.productId());
+        assertEquals(canonicalVariantId, snapshot.skuId());
+        assertEquals("LEICA-M6-TI", snapshot.skuCode());
+        assertEquals("Fullset box giấy tờ sưu tầm", snapshot.productDescription());
+        assertEquals("USED", snapshot.productCondition());
+        assertEquals("Máy ảnh cổ điển", snapshot.categoryName());
+        assertEquals("Titanium Body Only", snapshot.variantName());
+        assertEquals(java.util.List.of("https://cdn.nexus.com/leica-1.jpg", "https://cdn.nexus.com/leica-2.jpg"), snapshot.imageUrls());
+        assertEquals("Saigon Analog House", snapshot.sellerName());
+        assertEquals("https://cdn.nexus.com/saigon-avatar.jpg", snapshot.sellerAvatarUrl());
+        assertEquals(storeId, snapshot.sellerStoreId());
+
+        // Missing productId in catalog response must fail-closed
+        responseJson.set("""
+                {
+                  "success": true,
+                  "data": {
+                    "variantId": "%s",
+                    "productName": "Orphan SKU",
+                    "eligible": true
+                  }
+                }
+                """.formatted(canonicalVariantId));
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                adapter.verifyOwnershipAndGetSnapshot(sellerId, canonicalProductId, canonicalVariantId, "Fallback", null));
+        assertEquals(AuctionErrorCode.PRODUCT_NOT_ELIGIBLE_FOR_AUCTION, ex.getErrorCode());
+    }
 }
 

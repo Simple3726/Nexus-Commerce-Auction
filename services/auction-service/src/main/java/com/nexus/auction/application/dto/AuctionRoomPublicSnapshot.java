@@ -1,5 +1,6 @@
 package com.nexus.auction.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.nexus.auction.domain.model.Auction;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.Bid;
@@ -19,6 +20,7 @@ import java.util.UUID;
  * KHÔNG chứa dữ liệu riêng theo từng viewer (isLeading, isParticipating, isMine, myDepositStatus);
  * các trường phụ thuộc viewer và thời gian đếm ngược được tính động khi phục vụ từng request.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record AuctionRoomPublicSnapshot(
         UUID id,
         UUID productId,
@@ -47,8 +49,57 @@ public record AuctionRoomPublicSnapshot(
         InspectionCertificateDto inspectionCertificate,
         Set<UUID> allowedBidderIds,
         List<CachedBidItem> recentBids,
-        int uniqueBidderCount
+        int uniqueBidderCount,
+        String productDescription,
+        String productCondition,
+        String productCategory,
+        String skuCode,
+        String variantName,
+        List<String> imageUrls,
+        String sellerName,
+        String sellerAvatarUrl,
+        UUID sellerStoreId
 ) {
+    public AuctionRoomPublicSnapshot(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            UUID highestBidderId,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            Instant createdAt,
+            BigDecimal buyNowPrice,
+            BigDecimal reservePrice,
+            boolean depositRequired,
+            BigDecimal depositAmount,
+            InspectionCertificateDto inspectionCertificate,
+            Set<UUID> allowedBidderIds,
+            List<CachedBidItem> recentBids,
+            int uniqueBidderCount
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, currentPrice, minimumNextBid,
+                highestBidderId, bidCount, status, visibility, startTime, endTime,
+                originalEndTime, extensionCount, maxExtensions, createdAt,
+                buyNowPrice, reservePrice, depositRequired, depositAmount,
+                inspectionCertificate, allowedBidderIds, recentBids, uniqueBidderCount,
+                null, null, null, null, null, Collections.emptyList(), null, null, null
+        );
+    }
     public record CachedBidItem(
             UUID id,
             UUID auctionId,
@@ -90,12 +141,27 @@ public record AuctionRoomPublicSnapshot(
     }
 
     public static AuctionRoomPublicSnapshot fromDomain(Auction auction, List<Bid> recentBids, int uniqueBidderCount) {
+        return fromDomain(auction, recentBids, uniqueBidderCount, null);
+    }
+
+    public static AuctionRoomPublicSnapshot fromDomain(
+            Auction auction,
+            List<Bid> recentBids,
+            int uniqueBidderCount,
+            String resolvedSellerNameFallback
+    ) {
         List<CachedBidItem> bidItems = recentBids == null
                 ? Collections.emptyList()
                 : recentBids.stream().map(CachedBidItem::fromDomain).toList();
         Set<UUID> allowed = auction.getAllowedBidderIds() != null
                 ? Set.copyOf(auction.getAllowedBidderIds())
                 : Collections.emptySet();
+        List<String> images = auction.getImageUrlsSnapshot() != null && !auction.getImageUrlsSnapshot().isEmpty()
+                ? auction.getImageUrlsSnapshot()
+                : (hasText(auction.getImageUrlSnapshot()) ? List.of(auction.getImageUrlSnapshot().trim()) : Collections.emptyList());
+        String effectiveSellerName = hasText(auction.getSellerNameSnapshot())
+                ? auction.getSellerNameSnapshot()
+                : (hasText(resolvedSellerNameFallback) ? resolvedSellerNameFallback.trim() : null);
         return new AuctionRoomPublicSnapshot(
                 auction.getId(),
                 auction.getProductId(),
@@ -124,7 +190,16 @@ public record AuctionRoomPublicSnapshot(
                 InspectionCertificateDto.fromDomain(auction.getCertificate()),
                 allowed,
                 bidItems,
-                Math.max(0, uniqueBidderCount)
+                Math.max(0, uniqueBidderCount),
+                auction.getProductDescriptionSnapshot(),
+                auction.getProductConditionSnapshot(),
+                auction.getProductCategorySnapshot(),
+                auction.getSkuCodeSnapshot(),
+                auction.getVariantNameSnapshot(),
+                images,
+                effectiveSellerName,
+                auction.getSellerAvatarUrlSnapshot(),
+                auction.getSellerStoreIdSnapshot()
         );
     }
 
@@ -184,6 +259,13 @@ public record AuctionRoomPublicSnapshot(
                 ? null
                 : (currentPrice != null && currentPrice.compareTo(reservePrice) >= 0);
 
+        List<String> effectiveImages = imageUrls != null && !imageUrls.isEmpty()
+                ? imageUrls
+                : (hasText(imageUrl) ? List.of(imageUrl.trim()) : Collections.emptyList());
+        SellerSnapshotDto sellerSnapshot = (sellerId != null && (hasText(sellerName) || hasText(sellerAvatarUrl) || sellerStoreId != null))
+                ? new SellerSnapshotDto(sellerId, sellerStoreId, sellerName, sellerAvatarUrl)
+                : null;
+
         return new BuyerAuctionDetailResponse(
                 id,
                 productId,
@@ -217,7 +299,18 @@ public record AuctionRoomPublicSnapshot(
                 myDepositStatus != null ? myDepositStatus : "NONE",
                 inspectionCertificate,
                 Math.max(0, uniqueBidderCount),
-                Math.max(0, viewCount)
+                Math.max(0, viewCount),
+                productDescription,
+                productCondition,
+                productCategory,
+                skuCode,
+                variantName,
+                effectiveImages,
+                sellerSnapshot
         );
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }

@@ -7,6 +7,7 @@ import com.nexus.catalog.application.dto.request.UpdateProductRequest;
 import com.nexus.catalog.application.dto.request.UpdateProductVariantRequest;
 import com.nexus.catalog.application.dto.response.*;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
+import com.nexus.catalog.application.port.AuctionReferencePort;
 import com.nexus.catalog.application.port.SellerStoreDirectoryService;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCurrencyPolicy;
@@ -45,6 +46,7 @@ public class ProductServiceImpl implements ProductService {
     private final com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher;
     private final ProductVariantManager variantManager;
     private final SellerStoreDirectoryService sellerStoreDirectoryService;
+    private final AuctionReferencePort auctionReferencePort;
 
     public ProductServiceImpl(
             ProductJpaRepository productRepository,
@@ -65,6 +67,7 @@ public class ProductServiceImpl implements ProductService {
                 null,
                 null,
                 outboxPublisher,
+                null,
                 null
         );
     }
@@ -89,7 +92,8 @@ public class ProductServiceImpl implements ProductService {
                 null,
                 null,
                 outboxPublisher,
-                sellerStoreDirectoryService
+                sellerStoreDirectoryService,
+                null
         );
     }
 
@@ -114,6 +118,34 @@ public class ProductServiceImpl implements ProductService {
                 variantAttributeRepository,
                 categoryAttributeRepository,
                 outboxPublisher,
+                null,
+                null
+        );
+    }
+
+    public ProductServiceImpl(
+            ProductJpaRepository productRepository,
+            CategoryJpaRepository categoryRepository,
+            ProductCategoryMembershipJpaRepository membershipRepository,
+            StoreCategoryGlobalMappingJpaRepository mappingRepository,
+            ProductVariantJpaRepository variantRepository,
+            ProductImageJpaRepository imageRepository,
+            VariantAttributeValueJpaRepository variantAttributeRepository,
+            CategoryAttributeJpaRepository categoryAttributeRepository,
+            com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher,
+            SellerStoreDirectoryService sellerStoreDirectoryService
+    ) {
+        this(
+                productRepository,
+                categoryRepository,
+                membershipRepository,
+                mappingRepository,
+                variantRepository,
+                imageRepository,
+                variantAttributeRepository,
+                categoryAttributeRepository,
+                outboxPublisher,
+                sellerStoreDirectoryService,
                 null
         );
     }
@@ -129,7 +161,8 @@ public class ProductServiceImpl implements ProductService {
             VariantAttributeValueJpaRepository variantAttributeRepository,
             CategoryAttributeJpaRepository categoryAttributeRepository,
             com.nexus.catalog.infrastructure.event.CatalogOutboxPublisher outboxPublisher,
-            @Autowired(required = false) SellerStoreDirectoryService sellerStoreDirectoryService
+            @Autowired(required = false) SellerStoreDirectoryService sellerStoreDirectoryService,
+            @Autowired(required = false) AuctionReferencePort auctionReferencePort
     ) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
@@ -141,6 +174,7 @@ public class ProductServiceImpl implements ProductService {
         this.categoryAttributeRepository = categoryAttributeRepository;
         this.outboxPublisher = outboxPublisher;
         this.sellerStoreDirectoryService = sellerStoreDirectoryService;
+        this.auctionReferencePort = auctionReferencePort;
         this.variantManager = new ProductVariantManager(
                 variantRepository,
                 variantAttributeRepository,
@@ -444,6 +478,13 @@ public class ProductServiceImpl implements ProductService {
         UUID authenticatedActorId = requireAuthenticatedActor(actorId);
         ProductJpaEntity product = requireOwnedProduct(productId, authenticatedActorId, isAdmin);
         ProductVariantJpaEntity variant = variantManager.requireVariant(productId, variantId);
+        if (auctionReferencePort != null) {
+            AuctionReferencePort.AuctionReferenceStatus ref = auctionReferencePort.checkSkuReferences(variantId);
+            if (ref != null && ref.hasAnyAuction()) {
+                throw new BusinessException(CatalogErrorCode.VARIANT_LINKED_TO_AUCTION,
+                        "Cannot delete variant SKU because it is referenced by " + ref.totalAuctionCount() + " auction(s)");
+            }
+        }
         variantManager.softDeleteVariant(product, variant);
     }
 
@@ -714,6 +755,14 @@ public class ProductServiceImpl implements ProductService {
         if (!isAdmin && !entity.getSellerId().equals(authenticatedActorId)) {
             log.warn("User {} unauthorized to delete product {} owned by seller {}", authenticatedActorId, id, entity.getSellerId());
             throw new BusinessException(CatalogErrorCode.UNAUTHORIZED_PRODUCT_ACCESS);
+        }
+
+        if (auctionReferencePort != null) {
+            AuctionReferencePort.AuctionReferenceStatus ref = auctionReferencePort.checkProductReferences(id);
+            if (ref != null && ref.hasAnyAuction()) {
+                throw new BusinessException(CatalogErrorCode.PRODUCT_LINKED_TO_AUCTION,
+                        "Cannot delete product because it is referenced by " + ref.totalAuctionCount() + " auction(s)");
+            }
         }
 
         entity.setDeletedAt(Instant.now());

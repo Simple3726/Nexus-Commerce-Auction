@@ -7,6 +7,7 @@ import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
 import com.nexus.catalog.application.dto.response.ProductSellerResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.port.AuctionReferencePort;
 import com.nexus.catalog.application.port.SellerStoreDirectoryService;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
@@ -89,6 +90,9 @@ class ProductServiceImplTest {
     @Mock
     private SellerStoreDirectoryService sellerStoreDirectoryService;
 
+    @Mock
+    private AuctionReferencePort auctionReferencePort;
+
     @InjectMocks
     private ProductServiceImpl productService;
 
@@ -154,12 +158,48 @@ class ProductServiceImplTest {
     void deleteProduct_marksProductAsSoftDeleted() {
         ProductJpaEntity product = product();
         when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(auctionReferencePort.checkProductReferences(product.getId()))
+                .thenReturn(new AuctionReferencePort.AuctionReferenceStatus(false, false, 0, 0));
 
         productService.deleteProduct(product.getId(), product.getSellerId(), false);
 
         assertThat(product.getDeletedAt()).isNotNull();
         verify(productRepository).save(product);
         verify(outboxPublisher).publish(eq("catalog.product_deleted.v1"), eq(product.getId()), any());
+    }
+
+    @Test
+    void deleteProduct_whenLinkedToAuction_throwsConflictAndDoesNotSoftDelete() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(auctionReferencePort.checkProductReferences(product.getId()))
+                .thenReturn(new AuctionReferencePort.AuctionReferenceStatus(true, false, 1, 0));
+
+        assertThatThrownBy(() -> productService.deleteProduct(product.getId(), product.getSellerId(), false))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_LINKED_TO_AUCTION));
+
+        assertThat(product.getDeletedAt()).isNull();
+        verify(productRepository, never()).save(any());
+        verifyNoInteractions(outboxPublisher);
+    }
+
+    @Test
+    void deleteProduct_whenAuctionCheckUnavailable_failsClosedWith503() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(auctionReferencePort.checkProductReferences(product.getId()))
+                .thenThrow(new BusinessException(CatalogErrorCode.AUCTION_INTEGRITY_CHECK_UNAVAILABLE));
+
+        assertThatThrownBy(() -> productService.deleteProduct(product.getId(), product.getSellerId(), false))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.AUCTION_INTEGRITY_CHECK_UNAVAILABLE));
+
+        assertThat(product.getDeletedAt()).isNull();
+        verify(productRepository, never()).save(any());
+        verifyNoInteractions(outboxPublisher);
     }
 
     @Test

@@ -17,6 +17,7 @@ import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.CatalogOwnershipPort;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.InventoryReservationPort;
+import com.nexus.auction.application.port.out.SellerProfilePort;
 import com.nexus.auction.domain.event.AuctionCancelled;
 import com.nexus.auction.domain.event.AuctionCreated;
 import com.nexus.auction.domain.event.AuctionUpdated;
@@ -584,5 +585,73 @@ class SellerAuctionServiceTest {
         assertNotNull(res.inspectionCertificate());
         assertEquals("NX-CERT-PRESERVE", res.inspectionCertificate().certificateCode());
         assertEquals("Thẩm định viên B", res.inspectionCertificate().inspector());
+    }
+
+    @Test
+    @DisplayName("Tạo phiên lưu đầy đủ snapshot sản phẩm/seller, canonical SKU và fallback SellerProfilePort")
+    void createAuction_persistsCanonicalIdsAndFullProductSellerSnapshots() {
+        UUID canonicalSkuId = UUID.randomUUID();
+        UUID storeId = UUID.randomUUID();
+        SellerProfilePort sellerProfilePort = mock(SellerProfilePort.class);
+        service.setSellerProfilePort(sellerProfilePort);
+
+        CreateSellerAuctionCommand cmd = new CreateSellerAuctionCommand(
+                null,
+                productId, // caller passed productId instead of variantId
+                new BigDecimal("15000000"),
+                new BigDecimal("500000"),
+                VisibilityType.PUBLIC,
+                now.plus(Duration.ofHours(1)),
+                now.plus(Duration.ofHours(25)),
+                "Fallback Name",
+                "https://fallback.url",
+                null
+        );
+
+        when(auctionRepository.existsOpenAuctionBySkuId(productId)).thenReturn(false);
+        when(auctionRepository.existsOpenAuctionBySkuId(canonicalSkuId)).thenReturn(false);
+        when(auctionRepository.countOpenAuctionsBySellerId(sellerId)).thenReturn(0L);
+        when(catalogPort.verifyOwnershipAndGetSnapshot(eq(sellerId), isNull(), eq(productId), any(), any()))
+                .thenReturn(new CatalogOwnershipPort.SkuProductSnapshot(
+                        productId,
+                        canonicalSkuId,
+                        "Omega Speedmaster Moonwatch",
+                        "https://cdn.nexus.com/omega-1.jpg",
+                        true,
+                        "OMEGA-SPEED-01",
+                        "Calibre 3861 Sapphire Sandwich",
+                        "LIKE_NEW",
+                        "Đồng hồ cao cấp",
+                        "Sapphire 42mm",
+                        List.of("https://cdn.nexus.com/omega-1.jpg", "https://cdn.nexus.com/omega-2.jpg"),
+                        null, // missing in catalog snapshot -> triggers SellerProfilePort fallback
+                        "https://cdn.nexus.com/seller-avatar.jpg",
+                        storeId
+                ));
+        when(sellerProfilePort.getSellerNamesByIds(List.of(sellerId)))
+                .thenReturn(java.util.Map.of(sellerId, "Hanoi Horology Boutique"));
+        when(inventoryPort.reserveInventory(eq(canonicalSkuId), any(), eq(1), anyLong()))
+                .thenReturn(new InventoryReservationPort.ReservationResult("RES-CANON-1", true, "OK"));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuctionResponse response = service.createAuction(sellerId, cmd);
+
+        assertEquals(productId, response.productId());
+        assertEquals(canonicalSkuId, response.skuId());
+        assertEquals("OMEGA-SPEED-01", response.skuCode());
+        assertEquals("Hanoi Horology Boutique", response.sellerName());
+
+        org.mockito.ArgumentCaptor<Auction> captor = org.mockito.ArgumentCaptor.forClass(Auction.class);
+        verify(auctionRepository).save(captor.capture());
+        Auction saved = captor.getValue();
+        assertEquals("Calibre 3861 Sapphire Sandwich", saved.getProductDescriptionSnapshot());
+        assertEquals("LIKE_NEW", saved.getProductConditionSnapshot());
+        assertEquals("Đồng hồ cao cấp", saved.getProductCategorySnapshot());
+        assertEquals("OMEGA-SPEED-01", saved.getSkuCodeSnapshot());
+        assertEquals("Sapphire 42mm", saved.getVariantNameSnapshot());
+        assertEquals(List.of("https://cdn.nexus.com/omega-1.jpg", "https://cdn.nexus.com/omega-2.jpg"), saved.getImageUrlsSnapshot());
+        assertEquals("Hanoi Horology Boutique", saved.getSellerNameSnapshot());
+        assertEquals("https://cdn.nexus.com/seller-avatar.jpg", saved.getSellerAvatarUrlSnapshot());
+        assertEquals(storeId, saved.getSellerStoreIdSnapshot());
     }
 }

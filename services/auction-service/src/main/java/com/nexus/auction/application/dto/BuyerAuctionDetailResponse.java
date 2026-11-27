@@ -49,7 +49,14 @@ public record BuyerAuctionDetailResponse(
         @JsonProperty("inspection_certificate")
         InspectionCertificateDto inspectionCertificate,
         int uniqueBidderCount,
-        int viewCount
+        int viewCount,
+        String description,
+        String productCondition,
+        String category,
+        String skuCode,
+        String variantName,
+        List<String> images,
+        SellerSnapshotDto seller
 ) {
     /**
      * Constructor 25 tham số tương thích ngược với các test hiện hữu.
@@ -86,7 +93,8 @@ public record BuyerAuctionDetailResponse(
                 startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
                 status, visibility, startTime, endTime, originalEndTime, extensionCount,
                 maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
-                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", null, 0, 0
+                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", null, 0, 0,
+                null, null, null, null, null, Collections.emptyList(), null
         );
     }
 
@@ -126,7 +134,8 @@ public record BuyerAuctionDetailResponse(
                 startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
                 status, visibility, startTime, endTime, originalEndTime, extensionCount,
                 maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
-                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", inspectionCertificate, 0, 0
+                maskedHighestBidder, recentBids, createdAt, null, false, null, null, "NONE", inspectionCertificate, 0, 0,
+                null, null, null, null, null, Collections.emptyList(), null
         );
     }
 
@@ -172,7 +181,57 @@ public record BuyerAuctionDetailResponse(
                 status, visibility, startTime, endTime, originalEndTime, extensionCount,
                 maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
                 maskedHighestBidder, recentBids, createdAt, buyNowPrice, depositRequired,
-                depositAmount, reserveMet, myDepositStatus, inspectionCertificate, 0, 0
+                depositAmount, reserveMet, myDepositStatus, inspectionCertificate, 0, 0,
+                null, null, null, null, null, Collections.emptyList(), null
+        );
+    }
+
+    /**
+     * Constructor 33 tham số tương thích ngược.
+     */
+    public BuyerAuctionDetailResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            long endsInSeconds,
+            long startsInSeconds,
+            boolean isLeading,
+            boolean isParticipating,
+            String maskedHighestBidder,
+            List<BidHistoryItemResponse> recentBids,
+            Instant createdAt,
+            BigDecimal buyNowPrice,
+            boolean depositRequired,
+            BigDecimal depositAmount,
+            Boolean reserveMet,
+            String myDepositStatus,
+            InspectionCertificateDto inspectionCertificate,
+            int uniqueBidderCount,
+            int viewCount
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
+                status, visibility, startTime, endTime, originalEndTime, extensionCount,
+                maxExtensions, endsInSeconds, startsInSeconds, isLeading, isParticipating,
+                maskedHighestBidder, recentBids, createdAt, buyNowPrice, depositRequired,
+                depositAmount, reserveMet, myDepositStatus, inspectionCertificate, uniqueBidderCount, viewCount,
+                null, null, null, null, null, Collections.emptyList(), null
         );
     }
 
@@ -208,6 +267,23 @@ public record BuyerAuctionDetailResponse(
         List<BidHistoryItemResponse> bids = recentBids != null ? recentBids : Collections.emptyList();
         Boolean reserveMet = (a.getReservePrice() == null) ? null : (a.getCurrentPrice() != null && a.getCurrentPrice().compareTo(a.getReservePrice()) >= 0);
 
+        List<String> effectiveImages = a.getImageUrlsSnapshot() != null && !a.getImageUrlsSnapshot().isEmpty()
+                ? a.getImageUrlsSnapshot()
+                : (a.getImageUrlSnapshot() != null && !a.getImageUrlSnapshot().isBlank()
+                        ? List.of(a.getImageUrlSnapshot().trim())
+                        : Collections.emptyList());
+        SellerSnapshotDto sellerSnapshot = (a.getSellerId() != null
+                && ((a.getSellerNameSnapshot() != null && !a.getSellerNameSnapshot().isBlank())
+                        || (a.getSellerAvatarUrlSnapshot() != null && !a.getSellerAvatarUrlSnapshot().isBlank())
+                        || a.getSellerStoreIdSnapshot() != null))
+                ? new SellerSnapshotDto(
+                        a.getSellerId(),
+                        a.getSellerStoreIdSnapshot(),
+                        a.getSellerNameSnapshot(),
+                        a.getSellerAvatarUrlSnapshot()
+                )
+                : null;
+
         return new BuyerAuctionDetailResponse(
                 a.getId(),
                 a.getProductId(),
@@ -241,7 +317,14 @@ public record BuyerAuctionDetailResponse(
                 myDepositStatus != null ? myDepositStatus : "NONE",
                 InspectionCertificateDto.fromDomain(a.getCertificate()),
                 Math.max(0, uniqueBidderCount),
-                Math.max(0, viewCount)
+                Math.max(0, viewCount),
+                a.getProductDescriptionSnapshot(),
+                a.getProductConditionSnapshot(),
+                a.getProductCategorySnapshot(),
+                a.getSkuCodeSnapshot(),
+                a.getVariantNameSnapshot(),
+                effectiveImages,
+                sellerSnapshot
         );
     }
 

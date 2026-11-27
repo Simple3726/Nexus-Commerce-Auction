@@ -244,7 +244,7 @@ public record AuctionResponse(
         if (a == null) {
             return null;
         }
-        return fromDomain(a, a.getProductNameSnapshot(), a.getImageUrlSnapshot(), null, null);
+        return fromDomain(a, a.getProductNameSnapshot(), a.getImageUrlSnapshot(), a.getSellerNameSnapshot(), a.getSkuCodeSnapshot());
     }
 
     public static AuctionResponse fromDomain(
