@@ -878,4 +878,45 @@ describe('CheckoutAddAddressModal Component', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('allows manual address save fallthrough when verifyManualAddress fails with USR_ADDRESS_PROVIDER_UNAVAILABLE', async () => {
+    userApi.verifyManualAddress.mockRejectedValueOnce({
+      code: 'USR_ADDRESS_PROVIDER_UNAVAILABLE',
+      message: 'Address verification provider or administrative catalog is unavailable',
+    });
+    userApi.addAddress.mockResolvedValueOnce({
+      id: 'addr-shadow-manual-1',
+      verificationStatus: 'UNVERIFIED',
+    });
+
+    const onAddressAdded = vi.fn();
+    render(
+      <CheckoutAddAddressModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onAddressAdded={onAddressAdded}
+      />
+    );
+
+    await selectProvinceAndWard('VN-79', 'Phường Bến Thành');
+    fireEvent.change(screen.getByPlaceholderText(/Họ và tên đầy đủ/i), { target: { value: 'Trần Bình' } });
+    fireEvent.change(screen.getByPlaceholderText('0987654321'), { target: { value: '0909888777' } });
+    fireEvent.change(screen.getByPlaceholderText(/Nhập số nhà, tên đường/i), {
+      target: { value: 'Đường D2B' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu & Sử dụng địa chỉ này/i }));
+
+    await waitFor(() => {
+      expect(userApi.addAddress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          addressLine: 'Đường D2B',
+          provinceCode: 'VN-79',
+          wardCode: 'VN-79-26743',
+          providerPlaceId: null,
+        })
+      );
+      expect(onAddressAdded).toHaveBeenCalled();
+    });
+  });
 });
