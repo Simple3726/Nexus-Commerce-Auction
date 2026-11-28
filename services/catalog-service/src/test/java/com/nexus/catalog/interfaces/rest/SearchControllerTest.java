@@ -204,4 +204,24 @@ class SearchControllerTest {
         org.mockito.Mockito.verify(searchService).searchProducts(captor.capture());
         org.assertj.core.api.Assertions.assertThat(captor.getValue().sellerId()).isEqualTo(sellerId);
     }
+
+    @Test
+    void guestCanFilterSearchByDomainType() throws Exception {
+        PaginationResponse pagination = new PaginationResponse(1, 3, 0, 0);
+        when(searchService.searchProducts(any(SearchProductQuery.class)))
+                .thenReturn(ProductListEnvelope.of(new ProductListData(Collections.emptyList(), pagination)));
+
+        mockMvc.perform(get("/api/v1/search")
+                        .param("domainType", "PRIVATE_SALES")
+                        .param("page", "1")
+                        .param("limit", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        org.mockito.ArgumentCaptor<SearchProductQuery> captor = org.mockito.ArgumentCaptor.forClass(SearchProductQuery.class);
+        org.mockito.Mockito.verify(searchService).searchProducts(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().domainType())
+                .isEqualTo(com.nexus.catalog.domain.model.ProductDomainType.PRIVATE_SALES);
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().limit()).isEqualTo(3);
+    }
 }

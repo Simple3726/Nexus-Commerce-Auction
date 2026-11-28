@@ -238,7 +238,9 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
             throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
                     "Fulfillment shipping quotes API unavailable");
         } catch (RestClientException ex) {
-            log.warn("Failed to obtain shipping quotes from fulfillment-service: {}", ex.getMessage());
+            Throwable root = ex.getMostSpecificCause();
+            log.warn("Failed to obtain shipping quotes from fulfillment-service ({}: {}): {}",
+                    root.getClass().getSimpleName(), root.getMessage(), ex.getMessage());
             throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
                     "Dịch vụ vận chuyển hiện không khả dụng. Vui lòng thử lại sau.");
         }

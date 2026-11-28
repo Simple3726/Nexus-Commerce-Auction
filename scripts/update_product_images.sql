@@ -217,9 +217,11 @@ WHERE product_id = '70000001-0000-4000-8000-000000000010'; -- Túi Goyard Cap-Ve
 
 
 -- Nhóm 6: Đời sống & Nội thất cao cấp (80000001-...)
-UPDATE product_images 
-SET image_url = 'https://images.unsplash.com/photo-1580481077195-c3f25c7e0996?auto=format&fit=crop&w=1000&q=80'
-WHERE product_id = '80000001-0000-4000-8000-000000000001'; -- Ghế Herman Miller Aeron
+-- NOTE: 80000001-...-0001 (Ghế Herman Miller Aeron) & 80000001-...-0006 (Nồi cơm Cuckoo)
+-- previously pointed to dead Unsplash URLs (404 / ERR_BLOCKED_BY_ORB).
+-- They are now backed by bundled local studio images in scripts/assets/ and uploaded to
+-- MinIO bucket nexus-product-images via scripts/fix-broken-product-images-via-api.mjs
+-- or scripts/migrate-images-to-s3.mjs.
 
 UPDATE product_images 
 SET image_url = 'https://images.unsplash.com/photo-1558317374-067fb5f30001?auto=format&fit=crop&w=1000&q=80'
@@ -237,9 +239,7 @@ UPDATE product_images
 SET image_url = 'https://images.unsplash.com/photo-1517668808822-9ebb02f2a0e6?auto=format&fit=crop&w=1000&q=80'
 WHERE product_id = '80000001-0000-4000-8000-000000000005'; -- Máy pha cà phê DeLonghi
 
-UPDATE product_images 
-SET image_url = 'https://images.unsplash.com/photo-1584990347449-a681d4a0e91d?auto=format&fit=crop&w=1000&q=80'
-WHERE product_id = '80000001-0000-4000-8000-000000000006'; -- Nồi cơm Cuckoo
+-- 80000001-0000-4000-8000-000000000006 (Nồi cơm Cuckoo) handled via scripts/assets/cuckoo-twin-pressure-1-8l.jpg -> MinIO
 
 UPDATE product_images 
 SET image_url = 'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=1000&q=80'
