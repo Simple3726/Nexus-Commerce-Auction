@@ -9,6 +9,7 @@ import OrganizationCard from '../../components/seller/create-product/Organizatio
 const SellerFooter = lazy(() => import('../../components/layout/SellerFooter'))
 const ProductMediaCard = lazy(() => import('../../components/seller/create-product/ProductMediaCard'))
 import Icon from '../../components/common/Icon'
+import NexusLoader from '../../components/loading/NexusLoader'
 import { navigate } from '../../utils/navigation'
 import {
   saveSellerProduct,
@@ -22,7 +23,6 @@ import {
   isUuid,
   getProductPricingCache,
   saveProductPricingCache,
-  saveVariantImagesCache,
   getVariantAttributesCache,
   saveVariantAttributesCache,
   extractVariantImagesFromProductImages,
@@ -763,6 +763,8 @@ function SellerCreateProductPage() {
             null
 
           const resolvedCategoryId =
+            found?.sellerCategoryId ||
+            found?.storeCategoryId ||
             found?.categoryId ||
             found?.category_id ||
             found?.category?.id ||
@@ -1103,7 +1105,6 @@ function SellerCreateProductPage() {
         }
         saveProductPricingCache(targetEditId, updates)
         if (Array.isArray(formData.variants)) {
-          saveVariantImagesCache(targetEditId, formData.variants)
           saveVariantAttributesCache(targetEditId, formData.variants)
         }
         if (typeof window !== 'undefined') {
@@ -1270,7 +1271,6 @@ function SellerCreateProductPage() {
         }
         saveProductPricingCache(targetEditId, updates)
         if (Array.isArray(formData.variants)) {
-          saveVariantImagesCache(targetEditId, formData.variants)
           saveVariantAttributesCache(targetEditId, formData.variants)
         }
         if (typeof window !== 'undefined') {
@@ -1386,6 +1386,24 @@ function SellerCreateProductPage() {
 
   return (
     <div className="seller-products-nimbus bg-[#FAF9F5] text-[#222222] antialiased min-h-screen flex flex-col">
+      {/* Centered Loading Overlay while saving / updating */}
+      {isSubmitting && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEditMode ? 'Đang cập nhật sản phẩm' : 'Đang lưu sản phẩm'}
+          data-testid="seller-product-submitting-overlay"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 backdrop-blur-[2px] select-none"
+        >
+          <div className="bg-white/95 border border-[#E5E2DA] rounded-2xl px-8 py-6 shadow-2xl flex flex-col items-center justify-center">
+            <NexusLoader
+              showText
+              text={isEditMode ? 'Đang cập nhật sản phẩm...' : 'Đang lưu sản phẩm...'}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toast && (
         <div

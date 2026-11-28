@@ -5,7 +5,12 @@ import { parsePriceTyping, formatPriceInput, parseVNDAmount } from '../../utils/
 
 const subTreeCache = new Map();
 
-function resolveRootCategory(products = [], categories = [], selectedCategory = null) {
+function resolveRootCategory(
+  products = [],
+  categories = [],
+  selectedCategory = null,
+  activeCategoryDetail = null
+) {
   const validCats = (Array.isArray(categories) ? categories : []).filter((c) => c && c.id && c.id !== 'all');
   if (validCats.length === 0) return null;
 
@@ -44,6 +49,25 @@ function resolveRootCategory(products = [], categories = [], selectedCategory = 
     return walkToRoot(selectedCategory);
   }
 
+  if (selectedCategory) {
+    for (const [cachedRootId, tree] of subTreeCache.entries()) {
+      const containsSelected = (Array.isArray(tree) ? tree : []).some(
+        (lvl2) =>
+          String(lvl2?.id) === String(selectedCategory) ||
+          (Array.isArray(lvl2?.children) &&
+            lvl2.children.some((lvl3) => String(lvl3?.id) === String(selectedCategory)))
+      );
+      if (containsSelected && byId.has(String(cachedRootId))) {
+        return byId.get(String(cachedRootId));
+      }
+    }
+  }
+
+  const rootCrumbId = activeCategoryDetail?.breadcrumbs?.[0]?.id;
+  if (rootCrumbId && byId.has(String(rootCrumbId))) {
+    return byId.get(String(rootCrumbId));
+  }
+
   return null;
 }
 
@@ -52,6 +76,7 @@ export const FilterSidebar = ({
   products = [],
   onCategoriesLoaded,
   selectedCategory,
+  activeCategoryDetail = null,
   onSelectCategory,
   minPrice,
   maxPrice,
@@ -89,8 +114,8 @@ export const FilterSidebar = ({
   const [fetchedSubTree, setFetchedSubTree] = useState({ rootId: null, items: [] });
 
   const rootCategory = useMemo(
-    () => resolveRootCategory(products, categories, selectedCategory),
-    [products, categories, selectedCategory]
+    () => resolveRootCategory(products, categories, selectedCategory, activeCategoryDetail),
+    [products, categories, selectedCategory, activeCategoryDetail]
   );
 
   const rootId = rootCategory?.id ? String(rootCategory.id) : null;
@@ -285,7 +310,9 @@ export const FilterSidebar = ({
                 <div key={lvl2.id} className="space-y-1">
                   <button
                     type="button"
-                    onClick={() => onSelectCategory(isLvl2Selected ? null : lvl2.id)}
+                    onClick={() =>
+                      onSelectCategory(isLvl2Selected ? null : lvl2.id, isLvl2Selected ? null : lvl2)
+                    }
                     className={`w-full flex items-center justify-between py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       isLvl2Selected
                         ? 'bg-surface-container-low text-primary font-semibold border border-surface-container-high'
@@ -303,7 +330,12 @@ export const FilterSidebar = ({
                           <button
                             key={lvl3.id}
                             type="button"
-                            onClick={() => onSelectCategory(isLvl3Selected ? null : lvl3.id)}
+                            onClick={() =>
+                              onSelectCategory(
+                                isLvl3Selected ? null : lvl3.id,
+                                isLvl3Selected ? null : lvl3
+                              )
+                            }
                             className={`w-full flex items-center justify-between py-1 px-2 rounded-md text-[11px] transition-colors cursor-pointer text-left ${
                               isLvl3Selected
                                 ? 'bg-surface-container-low text-primary font-semibold'

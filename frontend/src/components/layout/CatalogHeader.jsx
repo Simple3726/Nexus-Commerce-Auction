@@ -138,6 +138,7 @@ export const CatalogHeader = ({
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isMobileSearchFocused, setIsMobileSearchFocused] = useState(false);
+  const [searchMode, setSearchMode] = useState('search');
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches());
   const [recentViews, setRecentViews] = useState(() => getRecentViews());
   const [autocompleteData, setAutocompleteData] = useState({ keywords: [], products: [] });
@@ -224,6 +225,17 @@ export const CatalogHeader = ({
     setIsSearchFocused(false);
     setIsMobileSearchFocused(false);
     setIsMobileMenuOpen(false);
+    if (searchMode === 'ai') {
+      window.dispatchEvent(
+        new CustomEvent('nexus_open_ai_assistant', {
+          detail: {
+            initialQuery: query,
+            autoSend: Boolean(query),
+          },
+        })
+      );
+      return;
+    }
     if (onSearchSubmit) {
       onSearchSubmit(query);
     } else if (onSearchChange) {
@@ -1024,10 +1036,81 @@ export const CatalogHeader = ({
           <form
             ref={searchContainerRef}
             onSubmit={handleSearchSubmit}
-            className="relative max-w-lg w-full hidden sm:flex items-center bg-surface-container-low border border-surface-container-high rounded-full focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all duration-150"
+            className={`relative max-w-lg w-full hidden sm:flex items-center rounded-full border transition-all duration-200 ${
+              searchMode === 'ai'
+                ? 'bg-[#FFF9F5] border-[#E46E2E]/60 focus-within:border-[#E46E2E] focus-within:ring-1 focus-within:ring-[#E46E2E]/40'
+                : 'bg-surface-container-low border-surface-container-high focus-within:border-primary focus-within:ring-1 focus-within:ring-primary'
+            }`}
             role="search"
           >
-            <div className="relative flex-1 flex items-center">
+            <div
+              data-testid="header-search-mode-switch"
+              className="relative ml-1.5 p-0.5 rounded-full bg-surface-container-high/70 border border-surface-container-high grid grid-cols-2 items-center shrink-0"
+              role="group"
+              aria-label="Chế độ tìm kiếm"
+            >
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-xs ${
+                  searchMode === 'ai'
+                    ? 'translate-x-full bg-[#E46E2E]'
+                    : 'translate-x-0 bg-white'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchMode('search');
+                  searchInputRef.current?.focus();
+                }}
+                aria-pressed={searchMode === 'search'}
+                className={`relative z-10 px-2.5 py-1 rounded-full text-[11px] font-semibold text-center transition-colors duration-200 cursor-pointer ${
+                  searchMode === 'search'
+                    ? 'text-on-surface'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                Tìm
+              </button>
+              <button
+                type="button"
+                data-testid="header-ai-assistant-trigger"
+                onClick={() => {
+                  setSearchMode('ai');
+                  searchInputRef.current?.focus();
+                }}
+                aria-pressed={searchMode === 'ai'}
+                aria-label="A.I Assistant"
+                title="A.I Assistant"
+                className={`relative z-10 px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
+                  searchMode === 'ai'
+                    ? 'text-white'
+                    : 'text-secondary hover:text-[#E46E2E]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`material-symbols-outlined text-[13px] transition-transform duration-300 ${
+                    searchMode === 'ai' ? 'scale-110 rotate-12' : 'scale-100 rotate-0'
+                  }`}
+                >
+                  auto_awesome
+                </span>
+                <span>AI</span>
+              </button>
+            </div>
+
+            <div className="relative flex-1 flex items-center min-w-0">
+              {searchMode === 'ai' && !localSearch && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-3 right-10 flex items-center overflow-hidden"
+                >
+                  <span className="animate-ai-search-text text-sm font-medium text-[#C2571D]/85">
+                    Bạn muốn tìm kiếm gì...
+                  </span>
+                </div>
+              )}
               <input
                 ref={searchInputRef}
                 type="text"
@@ -1035,50 +1118,36 @@ export const CatalogHeader = ({
                 onChange={handleSearchChange}
                 onFocus={() => setIsSearchFocused(true)}
                 onKeyDown={handleSearchKeyDown}
-                placeholder="Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập..."
-                className="w-full bg-transparent py-2 pl-4 pr-20 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
+                placeholder={
+                  searchMode === 'ai' ? '' : 'Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập...'
+                }
+                aria-label={
+                  searchMode === 'ai'
+                    ? 'Bạn muốn tìm kiếm gì với AI'
+                    : 'Tìm kiếm sản phẩm, phiên đấu giá, bộ sưu tập'
+                }
+                className="w-full bg-transparent py-2 pl-3 pr-10 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
               />
-              <div className="absolute inset-y-0 right-0 pr-1.5 flex items-center gap-1">
-                <button
-                  type="button"
-                  data-testid="header-ai-assistant-trigger"
-                  onClick={() => {
-                    setIsSearchFocused(false);
-                    window.dispatchEvent(
-                      new CustomEvent('nexus_open_ai_assistant', {
-                        detail: {
-                          initialQuery: (localSearch || '').trim(),
-                          autoSend: Boolean((localSearch || '').trim()),
-                        },
-                      })
-                    );
-                  }}
-                  aria-label="A.I Assistant"
-                  title="A.I Assistant"
-                  className="group relative w-7 h-7 rounded-full flex items-center justify-center bg-[#E46E2E] hover:bg-[#C2571D] text-white shadow-xs transition-all cursor-pointer"
-                >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[15px] text-white">
-                    auto_awesome
-                  </span>
-                  <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-[#E46E2E] text-white text-[10px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-md ring-1 ring-white/80 z-50">
-                    A.I Assistant
-                  </span>
-                </button>
+              <div className="absolute inset-y-0 right-0 pr-1.5 flex items-center">
                 <button
                   type="submit"
-                  aria-label="Thực hiện tìm kiếm"
-                  title="Tìm kiếm"
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-secondary hover:text-primary hover:bg-surface-container-highest cursor-pointer transition-colors"
+                  aria-label={searchMode === 'ai' ? 'Hỏi Trợ lý AI' : 'Thực hiện tìm kiếm'}
+                  title={searchMode === 'ai' ? 'Hỏi Trợ lý AI' : 'Tìm kiếm'}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                    searchMode === 'ai'
+                      ? 'bg-[#E46E2E] hover:bg-[#C2571D] text-white shadow-xs'
+                      : 'text-secondary hover:text-primary hover:bg-surface-container-highest'
+                  }`}
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                    search
+                  <span aria-hidden="true" className="material-symbols-outlined text-[17px]">
+                    {searchMode === 'ai' ? 'auto_awesome' : 'search'}
                   </span>
                 </button>
               </div>
             </div>
 
             {/* Quick Search Overlay / Autocomplete Dropdown */}
-            {isSearchFocused && renderSearchDropdown()}
+            {isSearchFocused && searchMode === 'search' && renderSearchDropdown()}
           </form>
         </div>
 
@@ -1570,28 +1639,86 @@ src={headerAvatar}
                   setIsMobileMenuOpen(false);
                   handleSearchSubmit(e);
                 }}
-                className="relative flex items-center bg-surface-container-low border border-surface-container-high rounded-full focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all duration-150"
+                className={`relative flex items-center rounded-full border transition-all duration-200 ${
+                  searchMode === 'ai'
+                    ? 'bg-[#FFF9F5] border-[#E46E2E]/60 focus-within:border-[#E46E2E] focus-within:ring-1 focus-within:ring-[#E46E2E]/40'
+                    : 'bg-surface-container-low border-surface-container-high focus-within:border-primary focus-within:ring-1 focus-within:ring-primary'
+                }`}
                 role="search"
               >
-                <input
-                  type="text"
-                  value={localSearch}
-                  onChange={handleSearchChange}
-                  onFocus={() => setIsMobileSearchFocused(true)}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="Tìm sản phẩm, phiên đấu giá..."
-                  className="w-full bg-transparent py-2.5 pl-4 pr-11 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
-                />
+                <div className="relative ml-1.5 p-0.5 rounded-full bg-surface-container-high/70 border border-surface-container-high grid grid-cols-2 items-center shrink-0">
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-xs ${
+                      searchMode === 'ai'
+                        ? 'translate-x-full bg-[#E46E2E]'
+                        : 'translate-x-0 bg-white'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSearchMode('search')}
+                    className={`relative z-10 px-2 py-1 rounded-full text-[11px] font-semibold text-center transition-colors duration-200 cursor-pointer ${
+                      searchMode === 'search' ? 'text-on-surface' : 'text-secondary'
+                    }`}
+                  >
+                    Tìm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchMode('ai')}
+                    className={`relative z-10 px-2 py-1 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-0.5 transition-colors duration-200 cursor-pointer ${
+                      searchMode === 'ai' ? 'text-white' : 'text-secondary'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`material-symbols-outlined text-[12px] transition-transform duration-300 ${
+                        searchMode === 'ai' ? 'scale-110 rotate-12' : 'scale-100 rotate-0'
+                      }`}
+                    >
+                      auto_awesome
+                    </span>
+                    <span>AI</span>
+                  </button>
+                </div>
+                <div className="relative flex-1 flex items-center min-w-0">
+                  {searchMode === 'ai' && !localSearch && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 left-3 right-10 flex items-center overflow-hidden"
+                    >
+                      <span className="animate-ai-search-text text-sm font-medium text-[#C2571D]/85">
+                        Bạn muốn tìm kiếm gì...
+                      </span>
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    value={localSearch}
+                    onChange={handleSearchChange}
+                    onFocus={() => setIsMobileSearchFocused(true)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder={searchMode === 'ai' ? '' : 'Tìm sản phẩm, phiên đấu giá...'}
+                    className="w-full bg-transparent py-2.5 pl-3 pr-11 text-sm text-on-surface placeholder:text-secondary focus:outline-none"
+                  />
+                </div>
                 <button
                   type="submit"
-                  aria-label="Tìm kiếm trên di động"
-                  className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-full flex items-center justify-center text-secondary hover:text-primary cursor-pointer"
+                  aria-label={searchMode === 'ai' ? 'Hỏi Trợ lý AI trên di động' : 'Tìm kiếm trên di động'}
+                  className={`absolute right-1.5 min-h-[34px] min-w-[34px] rounded-full flex items-center justify-center cursor-pointer ${
+                    searchMode === 'ai'
+                      ? 'bg-[#E46E2E] text-white'
+                      : 'text-secondary hover:text-primary'
+                  }`}
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">search</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+                    {searchMode === 'ai' ? 'auto_awesome' : 'search'}
+                  </span>
                 </button>
               </form>
 
-              {isMobileSearchFocused && renderSearchDropdown({ isMobile: true })}
+              {isMobileSearchFocused && searchMode === 'search' && renderSearchDropdown({ isMobile: true })}
             </div>
 
             <nav aria-label="Điều hướng di động" className="space-y-1">

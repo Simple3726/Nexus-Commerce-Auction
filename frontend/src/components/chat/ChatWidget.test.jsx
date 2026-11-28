@@ -358,7 +358,7 @@ describe('ChatWidget & ChatContext', () => {
     fireEvent.click(triggerBtn);
 
     await waitFor(() => {
-      expect(screen.getByText('Tin nhắn & Trao đổi NEXUS')).toBeInTheDocument();
+      expect(screen.getByText('Tin nhắn NEXUS')).toBeInTheDocument();
       expect(screen.getByText('Chọn một cuộc trò chuyện để bắt đầu')).toBeInTheDocument();
     });
 
@@ -765,5 +765,26 @@ describe('ChatWidget & ChatContext', () => {
     } finally {
       window.removeEventListener('wheel', windowWheelSpy);
     }
+  });
+
+  it('switches between Tin nhắn and Trợ lý AI tabs inside the unified chat dialog', async () => {
+    render(
+      <ChatProvider>
+        <ChatTriggerHarness />
+        <ChatWidget />
+      </ChatProvider>
+    );
+
+    fireEvent.click(screen.getByText('Mở Hộp Thư'));
+    await screen.findByTestId('nexus-chatbox-dialog');
+
+    const messagesTab = screen.getByTestId('chat-hub-tab-messages');
+    const aiTab = screen.getByTestId('chat-hub-tab-ai');
+    expect(messagesTab).toHaveAttribute('aria-selected', 'true');
+    expect(aiTab).toHaveAttribute('aria-selected', 'false');
+
+    fireEvent.click(aiTab);
+    expect(aiTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('ai-shopping-assistant-dialog')).toBeInTheDocument();
   });
 });

@@ -333,9 +333,41 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
               AND EXISTS (
                   SELECT 1
                   FROM visible_own_store_memberships membership
-                  JOIN selected_global_categories selected
-                    ON selected.category_id = membership.global_category_id
                   WHERE membership.product_id = p.id
+                    AND (
+                        EXISTS (
+                            SELECT 1
+                            FROM selected_global_categories selected
+                            WHERE selected.category_id = membership.global_category_id
+                        )
+                        OR (
+                            EXISTS (
+                                SELECT 1
+                                FROM selected_global_lineage lineage
+                                WHERE lineage.path_public
+                                  AND NOT lineage.has_cycle
+                                  AND membership.global_category_id = ANY(lineage.path)
+                            )
+                            AND EXISTS (
+                                SELECT 1
+                                FROM catalog_svc.categories target_cat
+                                WHERE target_cat.id = CAST(:categoryId AS uuid)
+                                  AND target_cat.level >= 2
+                                  AND LENGTH(REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(target_cat.name)), '[^a-z0-9]+', '', 'g')) >= 3
+                                  AND (
+                                      (' ' || REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(p.name)), '[^a-z0-9]+', ' ', 'g') || ' ')
+                                          LIKE '% ' || TRIM(REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(target_cat.name)), '[^a-z0-9]+', ' ', 'g')) || ' %'
+                                      OR EXISTS (
+                                          SELECT 1
+                                          FROM catalog_svc.product_attribute_values pav
+                                          WHERE pav.product_id = p.id
+                                            AND TRIM(REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(pav.value)), '[^a-z0-9]+', ' ', 'g'))
+                                                = TRIM(REGEXP_REPLACE(LOWER(catalog_svc.f_unaccent(target_cat.name)), '[^a-z0-9]+', ' ', 'g'))
+                                      )
+                                  )
+                            )
+                        )
+                    )
               )
             """);
             parameters.put("categoryId", query.categoryId());
