@@ -1,16 +1,21 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { getProducts } from '../../api/catalog';
+import { getProducts, searchProducts } from '../../api/catalog';
 import { getAuctionDiscoveryList } from '../../api/auction';
 import {
   getProductReviewSummariesBatch,
   getProductReviewSummary,
   formatRatingNoRound,
 } from '../../api/reviews';
-import { getRecentViews } from '../../utils/recentSearchHistory';
+import {
+  getRecentViews,
+  getUserInterestProfile,
+  rankProductsByUserInterest,
+} from '../../utils/recentSearchHistory';
 import { isUuid, toProductPath } from '../../utils/productSlug';
 
 export const HomePersonalizedFeedSection = () => {
-  const [recentViews] = useState(() => getRecentViews());
+  const [recentViews, setRecentViews] = useState(() => getRecentViews());
+  const [interestProfile, setInterestProfile] = useState(() => getUserInterestProfile());
   const [feedItems, setFeedItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [reviewSummaries, setReviewSummaries] = useState({});
@@ -19,33 +24,69 @@ export const HomePersonalizedFeedSection = () => {
   const dragStateRef = useRef({ isDown: false, startX: 0, scrollLeft: 0, moved: false });
 
   useEffect(() => {
+    const handleProfileSync = () => {
+      setRecentViews(getRecentViews());
+      setInterestProfile(getUserInterestProfile());
+    };
+    window.addEventListener('nexus_interest_profile_updated', handleProfileSync);
+    window.addEventListener('nexus_recent_searches_updated', handleProfileSync);
+    window.addEventListener('nexus_recent_views_updated', handleProfileSync);
+    return () => {
+      window.removeEventListener('nexus_interest_profile_updated', handleProfileSync);
+      window.removeEventListener('nexus_recent_searches_updated', handleProfileSync);
+      window.removeEventListener('nexus_recent_views_updated', handleProfileSync);
+    };
+  }, []);
+
+  useEffect(() => {
     let isCancelled = false;
+    const topKw = interestProfile?.topQueryKeyword || null;
+
     Promise.all([
       getProducts({ limit: 12 }).catch(() => ({ success: false })),
+      topKw
+        ? searchProducts({ q: topKw, sort: 'relevance', page: 1, limit: 8 }).catch(() => ({
+            success: false,
+          }))
+        : Promise.resolve({ success: false }),
       getAuctionDiscoveryList({ status: 'LIVE', page: 0, size: 8 }).catch(() => []),
-    ]).then(([prodRes, aucItems]) => {
+    ]).then(([prodRes, prefRes, aucItems]) => {
       if (isCancelled) return;
-      const products =
-        prodRes?.success && Array.isArray(prodRes.data?.items)
-          ? prodRes.data.items.map((p) => ({
-              id: `prod-${p.id}`,
-              rawId: p.id,
-              kind: 'DIRECT',
-              title: p.name,
-              category: p.category?.name || 'Mua ngay',
-              price: Number(p.display_price ?? p.displayPrice ?? 0),
-              rating: Number(p.rating ?? p.averageRating ?? 0),
-              reviewCount: Number(p.review_count ?? p.reviewCount ?? 0),
-              soldCount: Number(p.sold_count ?? p.soldCount ?? 0),
-              currency: p.currency || 'VND',
-              image:
-                p.thumbnail ||
-                p.primary_image_url ||
-                p.primaryImageUrl ||
-                'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
-              path: toProductPath(p.name, p.id),
-            }))
-          : [];
+      const baseItems =
+        prodRes?.success && Array.isArray(prodRes.data?.items) ? prodRes.data.items : [];
+      const prefItems =
+        prefRes?.success && Array.isArray(prefRes.data?.items) ? prefRes.data.items : [];
+
+      const seenRawIds = new Set();
+      const mergedRawProducts = [];
+      for (const p of [...prefItems, ...baseItems]) {
+        if (p?.id && !seenRawIds.has(String(p.id))) {
+          seenRawIds.add(String(p.id));
+          mergedRawProducts.push(p);
+        }
+      }
+
+      const rankedRawProducts = rankProductsByUserInterest(mergedRawProducts, interestProfile);
+
+      const products = rankedRawProducts.map((p) => ({
+        id: `prod-${p.id}`,
+        rawId: p.id,
+        kind: 'DIRECT',
+        title: p.name,
+        description: p.description || '',
+        category: p.category?.name || 'Mua ngay',
+        price: Number(p.display_price ?? p.displayPrice ?? 0),
+        rating: Number(p.rating ?? p.averageRating ?? 0),
+        reviewCount: Number(p.review_count ?? p.reviewCount ?? 0),
+        soldCount: Number(p.sold_count ?? p.soldCount ?? 0),
+        currency: p.currency || 'VND',
+        image:
+          p.thumbnail ||
+          p.primary_image_url ||
+          p.primaryImageUrl ||
+          'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+        path: toProductPath(p.name, p.id),
+      }));
 
       const uuidIds = products
         .map((p) => p.rawId)
@@ -97,14 +138,14 @@ export const HomePersonalizedFeedSection = () => {
           }))
         : [];
 
-      // Trộn xen kẽ sản phẩm mua ngay & phiên đấu giá
+      // Trộn sản phẩm mua ngay & phiên đấu giá, sau đó xếp hạng ưu tiên theo sở thích người dùng (VD: Laptop lên đầu)
       const blended = [];
       const maxLen = Math.max(products.length, auctions.length);
       for (let i = 0; i < maxLen; i += 1) {
         if (products[i]) blended.push(products[i]);
         if (auctions[i]) blended.push(auctions[i]);
       }
-      setFeedItems(blended);
+      setFeedItems(rankProductsByUserInterest(blended, interestProfile));
     }).finally(() => {
       if (!isCancelled) setIsLoading(false);
     });
@@ -112,7 +153,7 @@ export const HomePersonalizedFeedSection = () => {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [interestProfile]);
 
   const filteredItems = useMemo(() => {
     if (filterMode === 'DIRECT') return feedItems.filter((item) => item.kind === 'DIRECT');
@@ -224,9 +265,20 @@ export const HomePersonalizedFeedSection = () => {
                 <span className="text-xs font-bold text-[#E46E2E] tracking-widest uppercase block">
                   Khám phá dành riêng cho bạn
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#222222] tracking-tight">
-                  Gợi Ý Cho Bạn
-                </h2>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-[#222222] tracking-tight">
+                    Gợi Ý Cho Bạn
+                  </h2>
+                  {interestProfile?.topDomainLabel && (
+                    <span
+                      data-testid="personalized-interest-badge"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FFF5EE] border border-[#E46E2E]/30 text-xs font-bold text-[#C2410C]"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">auto_awesome</span>
+                      <span>Ưu tiên theo sở thích: {interestProfile.topDomainLabel}</span>
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-2">
