@@ -148,6 +148,8 @@ const AuctionMediaViewerInner = ({
           <img
             src={currentImage.url}
             alt={currentImage.title || title || 'Ảnh vật phẩm đấu giá'}
+            width={500}
+            height={500}
             loading="eager"
             fetchPriority="high"
             decoding="sync"
@@ -219,7 +221,7 @@ const AuctionMediaViewerInner = ({
                 size="icon"
                 onClick={handlePrev}
                 aria-label="Ảnh trước"
-                className="absolute left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-[#C2410C] shadow-xs transition-opacity cursor-pointer"
+                className="absolute left-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-[#C2410C] shadow-xs transition-opacity cursor-pointer"
               >
                 <span aria-hidden="true" className="material-symbols-outlined text-[20px]">chevron_left</span>
               </Button>
@@ -229,7 +231,7 @@ const AuctionMediaViewerInner = ({
                 size="icon"
                 onClick={handleNext}
                 aria-label="Ảnh tiếp theo"
-                className="absolute right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-[#C2410C] shadow-xs transition-opacity cursor-pointer"
+                className="absolute right-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-surface-container-lowest/95 border-surface-container-high text-on-surface hover:border-brand hover:text-[#C2410C] shadow-xs transition-opacity cursor-pointer"
               >
                 <span aria-hidden="true" className="material-symbols-outlined text-[20px]">chevron_right</span>
               </Button>
