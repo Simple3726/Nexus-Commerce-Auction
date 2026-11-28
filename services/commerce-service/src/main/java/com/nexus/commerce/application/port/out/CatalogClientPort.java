@@ -18,6 +18,10 @@ public interface CatalogClientPort {
         return Optional.empty();
     }
 
+    default Optional<String> getProductPrimaryImageUrl(UUID productId) {
+        return Optional.empty();
+    }
+
     default Map<UUID, CatalogCategorySnapshot> getProductCategories(Collection<UUID> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return Map.of();
