@@ -6,6 +6,7 @@ import com.nexus.catalog.application.dto.request.UpdateProductVariantRequest;
 import com.nexus.catalog.application.dto.request.VariantAttributeRequest;
 import com.nexus.catalog.application.dto.response.ProductResponse;
 import com.nexus.catalog.application.dto.response.ProductVariantResponse;
+import com.nexus.catalog.application.port.AuctionReferencePort;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductStatus;
@@ -55,6 +56,8 @@ class ProductVariantServiceTest {
     private CategoryAttributeJpaRepository categoryAttributeRepository;
     @Mock
     private CatalogOutboxPublisher outboxPublisher;
+    @Mock
+    private AuctionReferencePort auctionReferencePort;
 
     private ProductServiceImpl productService;
 
@@ -74,7 +77,9 @@ class ProductVariantServiceTest {
                 imageRepository,
                 variantAttributeRepository,
                 categoryAttributeRepository,
-                outboxPublisher
+                outboxPublisher,
+                null,
+                auctionReferencePort
         );
         lenient().when(categoryRepository.findByIdForShare(any(UUID.class)))
                 .thenAnswer(inv -> categoryRepository.findById(inv.getArgument(0)));
@@ -289,8 +294,37 @@ class ProductVariantServiceTest {
         assertThat(updated.initialStock()).isEqualTo(25);
         assertThat(updated.status()).isEqualTo("INACTIVE");
 
+        when(auctionReferencePort.checkSkuReferences(variantId))
+                .thenReturn(new AuctionReferencePort.AuctionReferenceStatus(false, false, 0, 0));
         productService.deleteVariant(product.getId(), variantId, sellerId, false);
         assertThat(variant.getDeletedAt()).isNotNull();
+    }
+
+    @Test
+    void deleteVariant_whenLinkedToAuction_throwsConflictAndDoesNotSoftDelete() {
+        ProductJpaEntity product = sampleProduct();
+        UUID variantId = UUID.randomUUID();
+        ProductVariantJpaEntity variant = ProductVariantJpaEntity.builder()
+                .id(variantId)
+                .productId(product.getId())
+                .sku("NX-AUC-LOCKED")
+                .variantName("Auction Variant")
+                .price(new BigDecimal("7500000"))
+                .stockQuantity(1)
+                .status("ACTIVE")
+                .build();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(variantRepository.findByIdAndProductIdAndDeletedAtIsNull(variantId, product.getId()))
+                .thenReturn(Optional.of(variant));
+        when(auctionReferencePort.checkSkuReferences(variantId))
+                .thenReturn(new AuctionReferencePort.AuctionReferenceStatus(true, true, 1, 1));
+
+        assertThatThrownBy(() -> productService.deleteVariant(product.getId(), variantId, sellerId, false))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.VARIANT_LINKED_TO_AUCTION));
+
+        assertThat(variant.getDeletedAt()).isNull();
     }
 
     private ProductJpaEntity sampleProduct() {

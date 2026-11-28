@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -34,6 +35,15 @@ public class Auction {
     private final UUID sellerId;
     private String productNameSnapshot;
     private String imageUrlSnapshot;
+    private String productDescriptionSnapshot;
+    private String productConditionSnapshot;
+    private String productCategorySnapshot;
+    private String skuCodeSnapshot;
+    private String variantNameSnapshot;
+    private List<String> imageUrlsSnapshot = Collections.emptyList();
+    private String sellerNameSnapshot;
+    private String sellerAvatarUrlSnapshot;
+    private UUID sellerStoreIdSnapshot;
     private BigDecimal startingPrice;
     private BigDecimal bidIncrement;
     private VisibilityType visibility;
@@ -1069,6 +1079,49 @@ public class Auction {
 
     public void setProductNameSnapshot(String productNameSnapshot) { this.productNameSnapshot = productNameSnapshot; }
     public void setImageUrlSnapshot(String imageUrlSnapshot) { this.imageUrlSnapshot = imageUrlSnapshot; }
+    public String getProductDescriptionSnapshot() { return productDescriptionSnapshot; }
+    public String getProductConditionSnapshot() { return productConditionSnapshot; }
+    public String getProductCategorySnapshot() { return productCategorySnapshot; }
+    public String getSkuCodeSnapshot() { return skuCodeSnapshot; }
+    public String getVariantNameSnapshot() { return variantNameSnapshot; }
+    public List<String> getImageUrlsSnapshot() { return imageUrlsSnapshot; }
+    public String getSellerNameSnapshot() { return sellerNameSnapshot; }
+    public String getSellerAvatarUrlSnapshot() { return sellerAvatarUrlSnapshot; }
+    public UUID getSellerStoreIdSnapshot() { return sellerStoreIdSnapshot; }
+
+    public void applyProductSellerSnapshot(
+            String productDescriptionSnapshot,
+            String productConditionSnapshot,
+            String productCategorySnapshot,
+            String skuCodeSnapshot,
+            String variantNameSnapshot,
+            List<String> imageUrlsSnapshot,
+            String sellerNameSnapshot,
+            String sellerAvatarUrlSnapshot,
+            UUID sellerStoreIdSnapshot
+    ) {
+        this.productDescriptionSnapshot = productDescriptionSnapshot;
+        this.productConditionSnapshot = productConditionSnapshot;
+        this.productCategorySnapshot = productCategorySnapshot;
+        this.skuCodeSnapshot = skuCodeSnapshot;
+        this.variantNameSnapshot = variantNameSnapshot;
+        if (imageUrlsSnapshot != null && !imageUrlsSnapshot.isEmpty()) {
+            this.imageUrlsSnapshot = imageUrlsSnapshot.stream()
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .filter(s -> !s.isBlank())
+                    .distinct()
+                    .toList();
+        } else if (this.imageUrlSnapshot != null && !this.imageUrlSnapshot.isBlank()) {
+            this.imageUrlsSnapshot = List.of(this.imageUrlSnapshot.trim());
+        } else {
+            this.imageUrlsSnapshot = Collections.emptyList();
+        }
+        this.sellerNameSnapshot = sellerNameSnapshot;
+        this.sellerAvatarUrlSnapshot = sellerAvatarUrlSnapshot;
+        this.sellerStoreIdSnapshot = sellerStoreIdSnapshot;
+    }
+
     public void setReservationId(String reservationId) { this.reservationId = reservationId; }
     public void setCertificate(AuctionCertificate certificate) { this.certificate = certificate; }
     public void setAllowedBidderIds(Collection<UUID> bidderIds) {

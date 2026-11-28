@@ -46,6 +46,34 @@ public class AuctionEntity {
     @Column(name = "image_url_snapshot", columnDefinition = "TEXT")
     private String imageUrlSnapshot;
 
+    @Column(name = "product_description_snapshot", columnDefinition = "TEXT")
+    private String productDescriptionSnapshot;
+
+    @Column(name = "product_condition_snapshot", length = 50)
+    private String productConditionSnapshot;
+
+    @Column(name = "product_category_snapshot", length = 255)
+    private String productCategorySnapshot;
+
+    @Column(name = "sku_code_snapshot", length = 100)
+    private String skuCodeSnapshot;
+
+    @Column(name = "variant_name_snapshot", length = 255)
+    private String variantNameSnapshot;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "image_urls_snapshot", columnDefinition = "jsonb")
+    private String imageUrlsSnapshot;
+
+    @Column(name = "seller_name_snapshot", length = 255)
+    private String sellerNameSnapshot;
+
+    @Column(name = "seller_avatar_url_snapshot", columnDefinition = "TEXT")
+    private String sellerAvatarUrlSnapshot;
+
+    @Column(name = "seller_store_id_snapshot")
+    private UUID sellerStoreIdSnapshot;
+
     @Column(name = "starting_price", nullable = false, precision = 19, scale = 2)
     private BigDecimal startingPrice;
 
@@ -481,4 +509,31 @@ public class AuctionEntity {
 
     public String getCertificateFindings() { return certificateFindings; }
     public void setCertificateFindings(String certificateFindings) { this.certificateFindings = certificateFindings; }
+
+    public String getProductDescriptionSnapshot() { return productDescriptionSnapshot; }
+    public void setProductDescriptionSnapshot(String productDescriptionSnapshot) { this.productDescriptionSnapshot = productDescriptionSnapshot; }
+
+    public String getProductConditionSnapshot() { return productConditionSnapshot; }
+    public void setProductConditionSnapshot(String productConditionSnapshot) { this.productConditionSnapshot = productConditionSnapshot; }
+
+    public String getProductCategorySnapshot() { return productCategorySnapshot; }
+    public void setProductCategorySnapshot(String productCategorySnapshot) { this.productCategorySnapshot = productCategorySnapshot; }
+
+    public String getSkuCodeSnapshot() { return skuCodeSnapshot; }
+    public void setSkuCodeSnapshot(String skuCodeSnapshot) { this.skuCodeSnapshot = skuCodeSnapshot; }
+
+    public String getVariantNameSnapshot() { return variantNameSnapshot; }
+    public void setVariantNameSnapshot(String variantNameSnapshot) { this.variantNameSnapshot = variantNameSnapshot; }
+
+    public String getImageUrlsSnapshot() { return imageUrlsSnapshot; }
+    public void setImageUrlsSnapshot(String imageUrlsSnapshot) { this.imageUrlsSnapshot = imageUrlsSnapshot; }
+
+    public String getSellerNameSnapshot() { return sellerNameSnapshot; }
+    public void setSellerNameSnapshot(String sellerNameSnapshot) { this.sellerNameSnapshot = sellerNameSnapshot; }
+
+    public String getSellerAvatarUrlSnapshot() { return sellerAvatarUrlSnapshot; }
+    public void setSellerAvatarUrlSnapshot(String sellerAvatarUrlSnapshot) { this.sellerAvatarUrlSnapshot = sellerAvatarUrlSnapshot; }
+
+    public UUID getSellerStoreIdSnapshot() { return sellerStoreIdSnapshot; }
+    public void setSellerStoreIdSnapshot(UUID sellerStoreIdSnapshot) { this.sellerStoreIdSnapshot = sellerStoreIdSnapshot; }
 }

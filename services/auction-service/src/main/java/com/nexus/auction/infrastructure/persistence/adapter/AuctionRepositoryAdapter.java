@@ -101,6 +101,54 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
     }
 
     @Override
+    public boolean existsAnyAuctionByProductId(UUID productId) {
+        if (productId == null) {
+            return false;
+        }
+        return jpa.existsByProductId(productId);
+    }
+
+    @Override
+    public long countAuctionsByProductId(UUID productId) {
+        if (productId == null) {
+            return 0L;
+        }
+        return jpa.countByProductId(productId);
+    }
+
+    @Override
+    public long countOpenAuctionsByProductId(UUID productId) {
+        if (productId == null) {
+            return 0L;
+        }
+        return jpa.countByProductIdAndStatusIn(productId, OPEN_STATUSES);
+    }
+
+    @Override
+    public boolean existsAnyAuctionBySkuId(UUID skuId) {
+        if (skuId == null) {
+            return false;
+        }
+        return jpa.existsBySkuId(skuId);
+    }
+
+    @Override
+    public long countAuctionsBySkuId(UUID skuId) {
+        if (skuId == null) {
+            return 0L;
+        }
+        return jpa.countBySkuId(skuId);
+    }
+
+    @Override
+    public long countOpenAuctionsBySkuId(UUID skuId) {
+        if (skuId == null) {
+            return 0L;
+        }
+        return jpa.countBySkuIdAndStatusIn(skuId, OPEN_STATUSES);
+    }
+
+    @Override
     public long countOpenAuctionsBySellerId(UUID sellerId) {
         if (sellerId == null) {
             return 0L;
@@ -289,6 +337,15 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
             entity.setCertificateSummary(null);
             entity.setCertificateFindings(null);
         }
+        entity.setProductDescriptionSnapshot(a.getProductDescriptionSnapshot());
+        entity.setProductConditionSnapshot(a.getProductConditionSnapshot());
+        entity.setProductCategorySnapshot(a.getProductCategorySnapshot());
+        entity.setSkuCodeSnapshot(a.getSkuCodeSnapshot());
+        entity.setVariantNameSnapshot(a.getVariantNameSnapshot());
+        entity.setImageUrlsSnapshot(serializeStringList(a.getImageUrlsSnapshot()));
+        entity.setSellerNameSnapshot(a.getSellerNameSnapshot());
+        entity.setSellerAvatarUrlSnapshot(a.getSellerAvatarUrlSnapshot());
+        entity.setSellerStoreIdSnapshot(a.getSellerStoreIdSnapshot());
         return entity;
     }
 
@@ -316,7 +373,7 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 cert = null;
             }
         }
-        return new Auction(
+        Auction domain = new Auction(
                 e.getId(),
                 e.getProductId(),
                 e.getSkuId(),
@@ -357,6 +414,42 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 e.getFailReason(),
                 cert
         );
+        domain.applyProductSellerSnapshot(
+                e.getProductDescriptionSnapshot(),
+                e.getProductConditionSnapshot(),
+                e.getProductCategorySnapshot(),
+                e.getSkuCodeSnapshot(),
+                e.getVariantNameSnapshot(),
+                deserializeStringList(e.getImageUrlsSnapshot()),
+                e.getSellerNameSnapshot(),
+                e.getSellerAvatarUrlSnapshot(),
+                e.getSellerStoreIdSnapshot()
+        );
+        return domain;
+    }
+
+    private String serializeStringList(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(values);
+        } catch (JsonProcessingException ex) {
+            log.warn("Không thể serialize image_urls_snapshot sang JSON: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private List<String> deserializeStringList(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (JsonProcessingException ex) {
+            log.warn("Không thể deserialize image_urls_snapshot từ JSON: {}", ex.getMessage());
+            return Collections.emptyList();
+        }
     }
 
     private String serializeFindings(List<AuctionCertificate.FindingItem> findings) {

@@ -5,9 +5,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.nexus.catalog.application.dto.response.SkuOwnershipResponse;
+import com.nexus.catalog.application.port.SellerStoreDirectoryService;
 import com.nexus.catalog.domain.model.ProductCondition;
 import com.nexus.catalog.domain.model.ProductStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
+import com.nexus.catalog.infrastructure.persistence.CategoryJpaEntity;
+import com.nexus.catalog.infrastructure.persistence.CategoryJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductHideStateJpaRepository;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
@@ -344,6 +347,50 @@ class SkuOwnershipServiceImplTest {
         verify(variantRepository, times(1)).findAllById(any());
         verify(productRepository, times(1)).findAllById(any());
         verify(imageRepository, times(1)).findByProductIdInOrderBySortOrderAscIdAsc(any());
+    }
+
+    @Test
+    @DisplayName("verifyOwnership: returns enriched product & seller snapshots and tolerates seller lookup outage")
+    void testVerifyOwnership_EnrichedSnapshotAndSellerFallback() {
+        CategoryJpaRepository categoryRepo = mock(CategoryJpaRepository.class);
+        SellerStoreDirectoryService sellerDir = mock(SellerStoreDirectoryService.class);
+        SkuOwnershipServiceImpl enrichedService = new SkuOwnershipServiceImpl(
+                productRepository, variantRepository, hideStateRepository, imageRepository, categoryRepo, sellerDir);
+
+        activeProduct.setDescription("Phiên bản giới hạn đầy đủ hộp sổ thẻ 2024");
+        UUID storeId = UUID.randomUUID();
+        when(variantRepository.findByIdAndDeletedAtIsNull(variantId)).thenReturn(Optional.of(activeVariant));
+        when(productRepository.findByIdAndDeletedAtIsNull(productId)).thenReturn(Optional.of(activeProduct));
+        when(hideStateRepository.existsByProductIdAndHiddenTrue(productId)).thenReturn(false);
+        when(imageRepository.findByProductIdOrderBySortOrderAscIdAsc(productId)).thenReturn(List.of(
+                ProductImageJpaEntity.builder().id(UUID.randomUUID()).productId(productId)
+                        .imageUrl("https://cdn.nexus.com/angle-2.jpg").isPrimary(false).sortOrder(1).build(),
+                ProductImageJpaEntity.builder().id(UUID.randomUUID()).productId(productId)
+                        .imageUrl("https://cdn.nexus.com/primary.jpg").isPrimary(true).sortOrder(0).build()
+        ));
+        when(categoryRepo.findById(activeProduct.getCategoryId())).thenReturn(Optional.of(
+                CategoryJpaEntity.builder().id(activeProduct.getCategoryId()).name("Đồng hồ xa xỉ").build()
+        ));
+        when(sellerDir.getSellerStore(sellerId)).thenReturn(new SellerStoreDirectoryService.SellerStoreProfile(
+                new SellerStoreDirectoryService.SellerStoreProfile.SellerProfile(sellerId, "Chủ shop", "https://cdn.nexus.com/avatar.jpg"),
+                new SellerStoreDirectoryService.SellerStoreProfile.StoreProfile(storeId, "Luxury Timepieces VN", 4.9, 120L)
+        ));
+
+        SkuOwnershipResponse ok = enrichedService.verifyOwnership(variantId.toString(), sellerId);
+        assertEquals("Phiên bản giới hạn đầy đủ hộp sổ thẻ 2024", ok.getProductDescription());
+        assertEquals("NEW", ok.getProductCondition());
+        assertEquals("Đồng hồ xa xỉ", ok.getCategoryName());
+        assertEquals(List.of("https://cdn.nexus.com/primary.jpg", "https://cdn.nexus.com/angle-2.jpg"), ok.getImageUrls());
+        assertEquals("Luxury Timepieces VN", ok.getSellerName());
+        assertEquals("https://cdn.nexus.com/avatar.jpg", ok.getSellerAvatarUrl());
+        assertEquals(storeId, ok.getSellerStoreId());
+
+        // Seller directory failure must NOT break SKU ownership verification
+        when(sellerDir.getSellerStore(sellerId)).thenThrow(new RuntimeException("user-service timeout"));
+        SkuOwnershipResponse resilient = enrichedService.verifyOwnership(variantId.toString(), sellerId);
+        assertTrue(resilient.isEligible());
+        assertEquals("Đồng hồ xa xỉ", resilient.getCategoryName());
+        assertNull(resilient.getSellerName());
     }
 
     @Test

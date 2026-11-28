@@ -143,7 +143,7 @@ public class V6AuctionCertificateAndInquiriesMigrationIntegrationTest {
             assertThat(mi.getState().isApplied()).isTrue();
         }
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6");
+        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6");
     }
 
     // =====================================================================

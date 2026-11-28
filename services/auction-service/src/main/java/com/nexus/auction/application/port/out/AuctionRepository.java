@@ -25,6 +25,30 @@ public interface AuctionRepository {
         return false;
     }
 
+    default boolean existsAnyAuctionByProductId(UUID productId) {
+        return false;
+    }
+
+    default long countAuctionsByProductId(UUID productId) {
+        return 0L;
+    }
+
+    default long countOpenAuctionsByProductId(UUID productId) {
+        return 0L;
+    }
+
+    default boolean existsAnyAuctionBySkuId(UUID skuId) {
+        return false;
+    }
+
+    default long countAuctionsBySkuId(UUID skuId) {
+        return 0L;
+    }
+
+    default long countOpenAuctionsBySkuId(UUID skuId) {
+        return 0L;
+    }
+
     default long countOpenAuctionsBySellerId(UUID sellerId) {
         return 0L;
     }
