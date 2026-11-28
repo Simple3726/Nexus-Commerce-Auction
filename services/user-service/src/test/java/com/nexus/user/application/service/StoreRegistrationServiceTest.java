@@ -210,10 +210,16 @@ class StoreRegistrationServiceTest {
                 .status("PENDING_REVIEW")
                 .build();
 
+        UUID generatedStoreId = UUID.randomUUID();
         when(storeRegistrationRepository.findById(regId)).thenReturn(Optional.of(reg));
         when(userRepository.findByIdAndDeletedAtIsNull(userId)).thenReturn(Optional.of(buyerUser));
         when(walletRepository.findByUserIdAndType(userId, "SELLER")).thenReturn(Optional.empty());
         when(storeRepository.findBySellerId(userId)).thenReturn(Optional.empty());
+        when(storeRepository.save(any(StoreJpaEntity.class))).thenAnswer(inv -> {
+            StoreJpaEntity entity = inv.getArgument(0);
+            entity.setId(generatedStoreId);
+            return entity;
+        });
 
         StoreRegistrationResponse response = storeRegistrationService.approveRegistration(adminId, regId);
 
@@ -224,10 +230,19 @@ class StoreRegistrationServiceTest {
 
         verify(storeRegistrationRepository).save(reg);
         verify(userRepository).save(buyerUser);
+        ArgumentCaptor<StoreJpaEntity> storeCaptor = ArgumentCaptor.forClass(StoreJpaEntity.class);
+        verify(storeRepository).save(storeCaptor.capture());
+        StoreJpaEntity savedStore = storeCaptor.getValue();
+        assertEquals(userId, savedStore.getSellerId());
+        assertEquals("NEXUS Watch Boutique", savedStore.getName());
+        assertEquals("nexus-watch-boutique", savedStore.getSlug());
+        assertEquals("ACTIVE", savedStore.getStatus());
+
         ArgumentCaptor<WalletJpaEntity> walletCaptor = ArgumentCaptor.forClass(WalletJpaEntity.class);
         verify(walletRepository).save(walletCaptor.capture());
         WalletJpaEntity createdWallet = walletCaptor.getValue();
         assertEquals(userId, createdWallet.getUserId());
+        assertEquals(generatedStoreId, createdWallet.getStoreId());
         assertEquals("SELLER", createdWallet.getType());
         assertEquals("VND", createdWallet.getCurrency());
         assertEquals(0, BigDecimal.ZERO.compareTo(createdWallet.getBalance()));
