@@ -179,7 +179,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
             <button
               type="button"
               onClick={handleZoomOut}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer"
+              aria-label="Thu nhỏ ảnh"
+              className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer"
               title="Thu nhỏ (-)"
             >
               <span className="material-symbols-outlined text-[16px]">remove</span>
@@ -193,7 +194,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
               type="button"
               onClick={handleZoomIn}
               disabled={zoomScale >= 3.5}
-              className="w-7 h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer disabled:opacity-40"
+              aria-label="Phóng to ảnh"
+              className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center rounded text-ink hover:bg-surface hover:text-[#E46E2E] transition-colors cursor-pointer disabled:opacity-40"
               title="Phóng to (+)"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
@@ -204,7 +206,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
             <button
               type="button"
               onClick={handleResetZoom}
-              className="w-7 h-7 flex items-center justify-center rounded text-secondary hover:bg-surface hover:text-ink transition-colors cursor-pointer"
+              aria-label="Đặt lại mức thu phóng"
+              className="w-9 h-9 sm:w-7 sm:h-7 flex items-center justify-center rounded text-secondary hover:bg-surface hover:text-ink transition-colors cursor-pointer"
               title="Đặt lại mức thu phóng"
             >
               <span className="material-symbols-outlined text-[16px]">close</span>
@@ -217,6 +220,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
           key={currentHeroUrl}
           src={currentHeroUrl}
           alt={currentHeroAlt}
+          width={460}
+          height={460}
           loading="eager"
           fetchPriority="high"
           decoding="sync"
@@ -272,6 +277,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
                   <img
                     src={img.url}
                     alt={img.alt}
+                    width={80}
+                    height={80}
                     loading="lazy"
                     decoding="async"
                     onError={(e) => {

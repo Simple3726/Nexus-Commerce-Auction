@@ -451,9 +451,11 @@ export const ProductDetailContent = ({
       </main>
 
       {/* Shared Footer Execution */}
-      <Suspense fallback={null}>
-        <CatalogFooter />
-      </Suspense>
+      <LazySection minHeightClass="min-h-[160px]">
+        <Suspense fallback={null}>
+          <CatalogFooter />
+        </Suspense>
+      </LazySection>
     </div>
   );
 };
