@@ -66,6 +66,101 @@ export const ACTOR_ROLE_LABELS_VI = {
   CARRIER: 'Vận chuyển GHN',
   BUYER: 'Người mua',
   SYSTEM: 'Hệ thống NEXUS',
+  WEBHOOK: 'Hệ thống vận chuyển',
+}
+
+/**
+ * Việt hóa mọi ghi chú lịch sử chuyển trạng thái đơn hàng từ backend (commerce-service / fulfillment-service).
+ */
+export function formatStatusHistoryNoteVi(note) {
+  if (!note) return ''
+  const trimmed = String(note).trim()
+  if (!trimmed) return ''
+
+  const sellerCancelMatch = trimmed.match(
+    /^Seller cancelled GHN waybill(?:\s+([A-Za-z0-9_-]+))?(?::\s*(.+))?$/i
+  )
+  if (sellerCancelMatch) {
+    const code = sellerCancelMatch[1] ? ` ${sellerCancelMatch[1]}` : ''
+    const reason = sellerCancelMatch[2] ? `: ${sellerCancelMatch[2].trim()}` : ''
+    return `Người bán đã hủy vận đơn GHN${code}${reason}`
+  }
+
+  const ghnCreatedWithCode = trimmed.match(/^GHN waybill\s+([A-Za-z0-9_-]+)\s+created$/i)
+  if (ghnCreatedWithCode) {
+    return `Đã tạo vận đơn GHN ${ghnCreatedWithCode[1]}`
+  }
+
+  if (/^GHN waybill created$/i.test(trimmed)) {
+    return 'Đã tạo vận đơn GHN'
+  }
+
+  const ghnCodeOnly = trimmed.match(/^GHN waybill\s+([A-Za-z0-9_-]+)$/i)
+  if (ghnCodeOnly) {
+    return `Đã tạo vận đơn GHN ${ghnCodeOnly[1]}`
+  }
+
+  const shipmentCancelMatch = trimmed.match(/^Shipment cancelled(?::\s*(.+))?$/i)
+  if (shipmentCancelMatch) {
+    return shipmentCancelMatch[1] ? `Đã hủy vận đơn: ${shipmentCancelMatch[1].trim()}` : 'Đã hủy vận đơn'
+  }
+
+  const checkoutMatch = trimmed.match(/^Order created from checkout\s+(.+)$/i)
+  if (checkoutMatch) {
+    return `Đơn hàng được khởi tạo từ phiên thanh toán ${checkoutMatch[1]}`
+  }
+
+  const auctionSettledMatch = trimmed.match(
+    /^Auction order created asynchronously from auction\.settled\.v1\s*\(auctionId=([^)]+)\)$/i
+  )
+  if (auctionSettledMatch) {
+    return `Đơn đấu giá được tạo tự động sau khi chốt phiên (Mã phiên: ${auctionSettledMatch[1]})`
+  }
+
+  const auctionEnsuredMatch = trimmed.match(
+    /^Auction order ensured from settlement view\s*\(auctionId=([^)]+)\)$/i
+  )
+  if (auctionEnsuredMatch) {
+    return `Đơn đấu giá được đồng bộ từ kết quả chốt phiên (Mã phiên: ${auctionEnsuredMatch[1]})`
+  }
+
+  const vnpayTxnMatch = trimmed.match(/^Payment confirmed via VNPay txn\s+(.+)$/i)
+  if (vnpayTxnMatch) {
+    return `Đã xác nhận thanh toán qua VNPAY (Mã GD: ${vnpayTxnMatch[1]})`
+  }
+
+  const vnpayIpnMatch = trimmed.match(/^Payment confirmed via VNPAY IPN\s*\(TxnNo:\s*([^)]+)\)$/i)
+  if (vnpayIpnMatch) {
+    return `Đã xác nhận thanh toán qua VNPAY IPN (Mã GD: ${vnpayIpnMatch[1]})`
+  }
+
+  const maxAttemptsMatch = trimmed.match(
+    /^Order auto-cancelled:\s*Exceeded max payment attempts\s*\((\d+)\)$/i
+  )
+  if (maxAttemptsMatch) {
+    return `Đơn hàng tự động hủy: Vượt quá số lần thanh toán tối đa (${maxAttemptsMatch[1]} lần)`
+  }
+
+  if (/^Order auto-cancelled:\s*Payment timeout window expired$/i.test(trimmed)) {
+    return 'Đơn hàng tự động hủy: Hết thời hạn thanh toán'
+  }
+
+  const autoCancelMatch = trimmed.match(/^Order auto-cancelled(?::\s*(.+))?$/i)
+  if (autoCancelMatch) {
+    return autoCancelMatch[1]
+      ? `Đơn hàng tự động hủy: ${autoCancelMatch[1].trim()}`
+      : 'Đơn hàng tự động hủy'
+  }
+
+  if (/^Cancelled by seller$/i.test(trimmed)) return 'Đã hủy bởi người bán'
+  if (/^Cancelled by buyer$/i.test(trimmed)) return 'Đã hủy bởi người mua'
+  if (/^Cancelled by admin$/i.test(trimmed)) return 'Đã hủy bởi quản trị viên'
+  if (/^Cancelled by system$/i.test(trimmed)) return 'Đã hủy bởi hệ thống'
+
+  const ghnLabel = GHN_STATUS_LABELS_VI[trimmed] || GHN_STATUS_LABELS_VI[trimmed.toLowerCase()]
+  if (ghnLabel) return ghnLabel
+
+  return trimmed
 }
 
 /**
@@ -253,7 +348,7 @@ export function normalizeStatusHistoryItem(item = {}, index = 0) {
     actorRoleLabel: ACTOR_ROLE_LABELS_VI[actorRole] || actorRole,
     changedAt,
     createdAt: changedAt,
-    note: item.note || '',
+    note: formatStatusHistoryNoteVi(item.note),
   }
 }
 
