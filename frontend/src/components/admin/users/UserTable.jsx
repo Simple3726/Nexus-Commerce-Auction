@@ -147,13 +147,16 @@ export default function UserTable({
   }
 
   return (
-    <section className="bg-white border border-[#E5E5E0] rounded-xl shadow-2xs">
+    <section
+      className="bg-white border border-[#E5E5E0] rounded-2xl shadow-xs font-nimbus"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {/* ------------------------------------------------------------- */}
       {/* MOBILE CARD VIEW (iPhone / Small Screens < 768px)              */}
       {/* ------------------------------------------------------------- */}
       <div className="block md:hidden">
         {/* Mobile Select-All Banner */}
-        <div className="bg-[#FAF9F5] px-4 py-2.5 border-b border-[#E5E5E0] flex items-center justify-between text-xs rounded-t-xl">
+        <div className="bg-[#FAF9F5] px-4 py-2.5 border-b border-[#E5E5E0] flex items-center justify-between text-xs rounded-t-2xl">
           <label className="flex items-center gap-2 font-semibold text-[#434343] cursor-pointer">
             <input
               type="checkbox"
@@ -166,7 +169,7 @@ export default function UserTable({
             />
             <span>Chọn Tất Cả ({users.length})</span>
           </label>
-          <span className="text-[11px] text-[#434343] font-mono">
+          <span className="text-[11px] text-[#434343] tabular-nums">
             Đã chọn {selectedUserIds.length}
           </span>
         </div>
@@ -190,6 +193,8 @@ export default function UserTable({
             {users.map((user) => {
               const isSelected = selectedUserIds.includes(user.id)
               const isSuspended = user.status === 'suspended'
+              const shortId = String(user.id || '').slice(0, 8)
+              const scoreValue = user.score ?? 0
 
               return (
                 <div
@@ -203,7 +208,7 @@ export default function UserTable({
                 >
                   {/* Top: Checkbox, Avatar, Name, ID & Badges */}
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
                       <input
                         type="checkbox"
                         checked={isSelected}
@@ -228,42 +233,45 @@ export default function UserTable({
                           {user.initials}
                         </div>
                       )}
-                      <div className="flex flex-col">
+                      <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span
                             onClick={() => onViewUserDetail(user)}
-                            className="text-sm font-bold text-[#222222] hover:text-[#E46E2E] cursor-pointer transition-colors"
+                            className="text-sm font-semibold text-[#1b1c1a] hover:text-[#E46E2E] cursor-pointer transition-colors truncate"
                           >
                             {user.name}
                           </span>
-                          <span className="text-[10px] font-mono text-[#434343] px-1 py-0.2 bg-[#FAF9F5] border border-[#E5E5E0] rounded">
-                            #{user.id}
+                          <span
+                            title={user.id}
+                            className="text-[10px] tabular-nums text-[#525252] px-1.5 py-0.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded whitespace-nowrap"
+                          >
+                            #{shortId}
                           </span>
                         </div>
-                        <span className="text-xs text-[#434343] font-mono truncate max-w-[180px]">
+                        <span className="text-xs text-[#525252] truncate max-w-[200px]">
                           {user.email}
                         </span>
                       </div>
                     </div>
 
-                    {/* Status Pill & 3-Dots Menu */}
+                    {/* Status Pill & Action Icons */}
                     <div className="flex items-center gap-1 shrink-0">
                       {user.status === 'active' && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                          ACTIVE
+                          {user.statusLabel || 'Đang hoạt động'}
                         </span>
                       )}
                       {user.status === 'suspended' && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
                           <span className="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
-                          SUSPENDED
+                          {user.statusLabel || 'Đã khóa'}
                         </span>
                       )}
                       {user.status === 'pending' && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                          PENDING
+                          {user.statusLabel || 'Chờ duyệt KYC'}
                         </span>
                       )}
 
@@ -281,39 +289,41 @@ export default function UserTable({
                   {/* Middle Meta: Phone, KYC, Role, Score */}
                   <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-[#E5E5E0]/60 text-xs">
                     <div>
-                      <span className="text-[10px] font-semibold text-[#434343] uppercase tracking-wider block">
-                        Role &amp; Phone
+                      <span className="text-[10px] font-semibold text-[#525252] uppercase tracking-wider block">
+                        Vai trò &amp; SĐT
                       </span>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <span
-                          className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold border ${getRoleBadgeClasses(
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${getRoleBadgeClasses(
                             user.role
                           )}`}
                         >
                           {user.roleLabel || user.role}
                         </span>
-                        <span className="text-xs text-[#222222] font-medium truncate">
-                          {user.phone}
+                        <span className="text-xs text-[#222222] font-medium tabular-nums truncate">
+                          {user.phone || 'Chưa cập nhật'}
                         </span>
                       </div>
                       <div
-                        className={`flex items-center gap-1 mt-0.5 text-[10px] truncate ${user.securityColor || 'text-emerald-700'
+                        className={`flex items-center gap-1 mt-0.5 text-[11px] truncate ${user.securityColor || 'text-[#757575]'
                           }`}
                       >
                         <span className="material-symbols-outlined text-[13px]">
-                          {user.securityIcon || 'verified'}
+                          {user.securityIcon || 'badge'}
                         </span>
-                        <span className="font-mono truncate">{user.idType}</span>
+                        <span className="tabular-nums truncate">{user.idType}</span>
                       </div>
                     </div>
 
                     <div>
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-[#222222]">
-                          Score: {user.score}/100
+                        <span className="font-semibold text-[#222222] tabular-nums">
+                          {user.score !== null && user.score !== undefined
+                            ? `Uy tín: ${user.score}/100`
+                            : 'Chưa có điểm'}
                         </span>
-                        {user.rating && (
-                          <span className="text-[10px] text-amber-600 font-bold flex items-center">
+                        {user.rating !== null && user.rating !== undefined && (
+                          <span className="text-[10px] text-amber-600 font-semibold flex items-center tabular-nums">
                             ★ {user.rating}
                           </span>
                         )}
@@ -321,23 +331,23 @@ export default function UserTable({
                       <div className="w-full bg-[#E5E5E0] h-1.5 rounded-full overflow-hidden mt-1">
                         <div
                           className={`h-full rounded-full ${getProgressBarColor(user)}`}
-                          style={{ width: `${user.score}%` }}
+                          style={{ width: `${scoreValue}%` }}
                         ></div>
                       </div>
-                      <span className="text-[10px] text-[#434343] block mt-0.5 truncate">
-                        {user.tier}
+                      <span className="text-[10px] text-[#525252] block mt-0.5 truncate">
+                        {user.totalTx > 0 ? `${user.totalTx} giao dịch` : user.tier}
                       </span>
                     </div>
                   </div>
 
                   {/* Bottom: Timestamps */}
-                  <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-[#E5E5E0]/50 text-xs text-[#434343]">
-                    <span className="text-[11px]">
-                      Registered: {user.registeredDate}
+                  <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-[#E5E5E0]/50 text-xs text-[#525252]">
+                    <span className="text-[11px] tabular-nums">
+                      Đăng ký: {user.registeredDate}
                     </span>
                     <span className="text-[11px]">
                       {user.isOnline ? (
-                        <span className="text-emerald-700 font-semibold">Online Now</span>
+                        <span className="text-emerald-700 font-semibold">Đang trực tuyến</span>
                       ) : (
                         user.lastActive
                       )}
@@ -353,10 +363,13 @@ export default function UserTable({
       {/* ------------------------------------------------------------- */}
       {/* DESKTOP & TABLET TABLE VIEW (iPad / Desktop >= 768px)          */}
       {/* ------------------------------------------------------------- */}
-      <div className="hidden md:block w-full overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[1100px]">
+      <div className="hidden md:block w-full overflow-x-auto rounded-t-2xl">
+        <table
+          aria-label="Bảng danh sách người dùng hệ thống"
+          className="w-full text-left border-collapse min-w-[920px]"
+        >
           <thead>
-            <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0]">
+            <tr className="bg-[#FAF9F5] border-b border-[#E5E5E0] text-[11px] font-bold text-[#434343] uppercase tracking-wider">
               <th className="py-3.5 pl-4 pr-2 w-10 text-center" scope="col">
                 <input
                   type="checkbox"
@@ -365,55 +378,37 @@ export default function UserTable({
                     if (input) input.indeterminate = isIndeterminate
                   }}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all users"
+                  aria-label="Chọn tất cả người dùng"
                   className="rounded border-[#cfc4c5] text-[#E46E2E] focus:ring-0 cursor-pointer w-4 h-4 accent-[#E46E2E]"
                 />
               </th>
-              <th
-                className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
-                scope="col"
-              >
+              <th className="py-3.5 px-3 whitespace-nowrap" scope="col">
                 Hồ Sơ Người Dùng
               </th>
-              <th
-                className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
-                scope="col"
-              >
-                Số Điện Thoại &amp; Định Danh
+              <th className="py-3.5 px-3 whitespace-nowrap" scope="col">
+                SĐT &amp; Định Danh
               </th>
-              <th
-                className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
-                scope="col"
-              >
+              <th className="py-3.5 px-3 whitespace-nowrap" scope="col">
                 Vai Trò
               </th>
-              <th
-                className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
-                scope="col"
-              >
+              <th className="py-3.5 px-3 whitespace-nowrap" scope="col">
                 Độ Tin Cậy &amp; Uy Tín
               </th>
-              <th
-                className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
-                scope="col"
-              >
+              <th className="py-3.5 px-3 whitespace-nowrap" scope="col">
                 Trạng Thái
               </th>
-              <th
-                className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-[#434343]"
-                scope="col"
-              >
-                Ngày Đăng Ký / Hoạt Động
+              <th className="py-3.5 px-3 whitespace-nowrap" scope="col">
+                Ngày Đăng Ký
               </th>
               <th
-                className="py-3.5 pl-4 pr-6 text-xs font-semibold uppercase tracking-wider text-[#434343] text-right whitespace-nowrap"
+                className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap sticky right-0 z-10 bg-[#FAF9F5] border-l border-[#E5E5E0]/70"
                 scope="col"
               >
                 Thao Tác
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E5E5E0]/60">
+          <tbody className="divide-y divide-[#E5E5E0]/60 text-[13px] leading-5">
             {isLoading && users.length === 0 ? (
               <tr>
                 <td
@@ -445,7 +440,9 @@ export default function UserTable({
                     <span className="material-symbols-outlined text-[36px] text-gray-400">
                       person_search
                     </span>
-                    <p className="text-sm font-medium">No users match your filters.</p>
+                    <p className="text-sm font-medium text-[#222222]">
+                      Không tìm thấy người dùng phù hợp với bộ lọc.
+                    </p>
                   </div>
                 </td>
               </tr>
@@ -453,7 +450,8 @@ export default function UserTable({
               users.map((user) => {
                 const isSelected = selectedUserIds.includes(user.id)
                 const isSuspended = user.status === 'suspended'
-                const isPending = user.status === 'pending'
+                const shortId = String(user.id || '').slice(0, 8)
+                const scoreValue = user.score ?? 0
 
                 return (
                   <tr
@@ -471,13 +469,13 @@ export default function UserTable({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => onToggleSelectUser(user.id)}
-                        aria-label={`Select ${user.name}`}
+                        aria-label={`Chọn ${user.name}`}
                         className="rounded border-[#cfc4c5] accent-[#E46E2E] cursor-pointer w-4 h-4"
                       />
                     </td>
 
                     {/* User Profile Column */}
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3">
                       <div className="flex items-center gap-3">
                         {user.avatar ? (
                           <div className="relative w-10 h-10 rounded-full overflow-hidden bg-[#efeeea] shrink-0 border border-[#E5E5E0]">
@@ -497,16 +495,18 @@ export default function UserTable({
                             {user.initials}
                           </div>
                         )}
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-2">
+                        <div className="flex flex-col min-w-0">
+                          <div className="flex items-center gap-1.5">
                             <span
                               onClick={() => onViewUserDetail(user)}
-                              className="text-sm font-semibold text-[#222222] hover:text-[#E46E2E] cursor-pointer transition-colors"
+                              title={user.name}
+                              className="text-sm font-semibold text-[#1b1c1a] hover:text-[#E46E2E] cursor-pointer transition-colors whitespace-nowrap truncate max-w-[180px]"
                             >
                               {user.name}
                             </span>
                             <a
                               href={`/admin/users/${user.id}`}
+                              title={user.id}
                               onClick={(e) => {
                                 e.preventDefault()
                                 if (window.nexusNavigate) {
@@ -515,12 +515,12 @@ export default function UserTable({
                                   onViewUserDetail(user)
                                 }
                               }}
-                              className="text-[10px] font-mono text-[#434343] hover:text-[#000000] hover:border-[#1b1c1a] px-1.5 py-0.2 bg-[#FAF9F5] border border-[#E5E5E0] rounded transition-colors"
+                              className="text-[11px] tabular-nums text-[#525252] hover:text-[#1b1c1a] hover:border-[#1b1c1a] px-1.5 py-0.5 bg-[#FAF9F5] border border-[#E5E5E0] rounded transition-colors whitespace-nowrap shrink-0"
                             >
-                              #{user.id}
+                              #{shortId}
                             </a>
                           </div>
-                          <span className="text-xs text-[#434343] font-mono">
+                          <span className="text-xs text-[#525252] truncate max-w-[230px] mt-0.5">
                             {user.email}
                           </span>
                         </div>
@@ -528,27 +528,27 @@ export default function UserTable({
                     </td>
 
                     {/* Phone & Identification */}
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <div className="flex flex-col">
-                        <span className="text-xs font-medium text-[#222222]">
-                          {user.phone}
+                        <span className={`text-xs font-medium tabular-nums ${user.phone ? 'text-[#1b1c1a]' : 'text-[#757575] italic'}`}>
+                          {user.phone || 'Chưa cập nhật'}
                         </span>
                         <div
-                          className={`flex items-center gap-1 mt-0.5 text-[11px] ${user.securityColor || 'text-emerald-700'
+                          className={`flex items-center gap-1 mt-0.5 text-[11px] ${user.securityColor || 'text-[#757575]'
                             }`}
                         >
                           <span className="material-symbols-outlined text-[14px]">
-                            {user.securityIcon || 'verified'}
+                            {user.securityIcon || 'badge'}
                           </span>
-                          <span className="font-mono">{user.idType}</span>
+                          <span className="tabular-nums">{user.idType}</span>
                         </div>
                       </div>
                     </td>
 
                     {/* Role */}
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getRoleBadgeClasses(
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap ${getRoleBadgeClasses(
                           user.role
                         )}`}
                       >
@@ -557,17 +557,19 @@ export default function UserTable({
                     </td>
 
                     {/* Trust & Reputation */}
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <div className="flex flex-col gap-1 w-36">
                         <div className="flex items-center justify-between text-xs">
                           <span
-                            className={`font-semibold ${isSuspended ? 'text-rose-700' : 'text-[#222222]'
+                            className={`font-semibold tabular-nums ${isSuspended ? 'text-rose-700' : 'text-[#1b1c1a]'
                               }`}
                           >
-                            Score: {user.score}/100
+                            {user.score !== null && user.score !== undefined
+                              ? `Uy tín: ${user.score}/100`
+                              : 'Chưa có điểm'}
                           </span>
-                          {user.rating ? (
-                            <span className="text-[10px] text-amber-600 font-semibold flex items-center">
+                          {user.rating !== null && user.rating !== undefined && (
+                            <span className="text-[11px] text-amber-600 font-semibold flex items-center tabular-nums">
                               <span
                                 className="material-symbols-outlined text-[13px] text-amber-500"
                                 style={{ fontVariationSettings: "'FILL' 1" }}
@@ -576,21 +578,6 @@ export default function UserTable({
                               </span>{' '}
                               {user.rating}
                             </span>
-                          ) : (
-                            <span
-                              className={`text-[10px] font-semibold ${isSuspended
-                                ? 'text-rose-600'
-                                : user.role === 'admin'
-                                  ? 'text-purple-700'
-                                  : isPending
-                                    ? 'text-amber-600'
-                                    : user.role === 'support'
-                                      ? 'text-emerald-700'
-                                      : 'text-[#434343]'
-                                }`}
-                            >
-                              {user.tierSub || user.tier}
-                            </span>
                           )}
                         </div>
                         <div className="w-full bg-[#E5E5E0] h-1.5 rounded-full overflow-hidden">
@@ -598,58 +585,66 @@ export default function UserTable({
                             className={`h-full rounded-full transition-all duration-300 ${getProgressBarColor(
                               user
                             )}`}
-                            style={{ width: `${user.score}%` }}
+                            style={{ width: `${scoreValue}%` }}
                           ></div>
                         </div>
-                        <span className="text-[10px] text-[#434343] font-medium truncate">
-                          {user.tier}
+                        <span className="text-[11px] text-[#525252] font-medium truncate">
+                          {user.totalTx > 0 ? `${user.totalTx} giao dịch` : user.tier}
                         </span>
                       </div>
                     </td>
 
                     {/* Status */}
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       {user.status === 'active' && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                           <span
                             className={`w-1.5 h-1.5 rounded-full bg-emerald-600 ${user.pulse ? 'animate-pulse' : ''
                               }`}
                           ></span>
-                          ACTIVE
+                          {user.statusLabel || 'Đang hoạt động'}
                         </span>
                       )}
                       {user.status === 'suspended' && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
                           <span className="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
-                          SUSPENDED
+                          {user.statusLabel || 'Đã khóa'}
                         </span>
                       )}
                       {user.status === 'pending' && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                          PENDING KYC
+                          {user.statusLabel || 'Chờ duyệt KYC'}
                         </span>
                       )}
                     </td>
 
                     {/* Registered / Last Active */}
-                    <td className="py-3.5 px-4">
-                      <div className="flex flex-col text-xs text-[#434343]">
-                        <span className="text-[#222222] font-medium">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <div className="flex flex-col text-xs text-[#525252]">
+                        <span className="text-[#1b1c1a] font-medium tabular-nums">
                           {user.registeredDate}
                         </span>
                         {user.isOnline ? (
                           <span className="text-[11px] font-semibold text-emerald-700">
-                            {user.lastActive}
+                            Đang trực tuyến
                           </span>
-                        ) : (
+                        ) : user.lastActive ? (
                           <span className="text-[11px]">{user.lastActive}</span>
-                        )}
+                        ) : null}
                       </div>
                     </td>
 
-                    {/* Actions Column: Permanently Visible Inline Action Buttons */}
-                    <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
+                    {/* Actions Column: Sticky right so always accessible at 100% zoom */}
+                    <td
+                      className={`py-3.5 pl-3 pr-4 text-right whitespace-nowrap sticky right-0 z-10 border-l border-[#E5E5E0]/60 ${
+                        isSuspended
+                          ? 'bg-[#fffafa] group-hover:bg-[#fdf2f4]'
+                          : isSelected
+                          ? 'bg-[#FAF9F5]'
+                          : 'bg-white group-hover:bg-[#FAF9F5]'
+                      }`}
+                    >
                       <UserRowActions
                         user={user}
                         onViewUserDetail={onViewUserDetail}

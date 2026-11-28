@@ -670,7 +670,9 @@ if (request.phone() != null) {
                 user.getAddress(),
                 user.getDob(),
                 localStats.auctionsWon(),
-                localStats.totalTx()
+                localStats.totalTx(),
+                user.getCreatedAt(),
+                user.getAvatarUrl()
         );
     }
 
