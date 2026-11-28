@@ -1,5 +1,15 @@
 import { useState } from 'react'
 import Icon from '../../common/Icon'
+import { Select } from '../../ui'
+
+const ADJUST_REASON_OPTIONS = [
+  'Nhập lô hàng mới từ nhà cung cấp',
+  'Xuất hủy hàng hư hỏng',
+  'Chênh lệch kiểm kê kho thực tế',
+  'Nhập lại hàng khách hoàn trả',
+  'Hàng mẫu trưng bày / Khuyến mãi',
+  'Điều chỉnh thủ công khác',
+]
 
 export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
   const [mode, setMode] = useState('ADD') // 'ADD' | 'REMOVE' | 'SET'
@@ -49,9 +59,9 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white border border-[#E5E2DA] rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
+      <div className="bg-white border border-[#E5E2DA] rounded-2xl max-w-lg w-full shadow-2xl overflow-visible animate-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E2DA] bg-[#FAF9F5]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E2DA] bg-[#FAF9F5] rounded-t-2xl">
           <div className="flex items-center gap-2">
             <div className="p-1.5 bg-orange-100 text-[#E46E2E] rounded-lg">
               <Icon name="tune" className="size-5" />
@@ -175,19 +185,16 @@ export function AdjustStockModal({ isOpen, onClose, product, onConfirm }) {
             >
               Lý do kiểm kê
             </label>
-            <select
+            <Select
               id="adjust-stock-reason"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-[#FAF9F5] border border-[#DDD8CE] rounded-lg text-[#1A1A1A] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E]"
-            >
-              <option value="Nhập lô hàng mới từ nhà cung cấp">Nhập lô hàng mới từ nhà cung cấp</option>
-              <option value="Xuất hủy hàng hư hỏng">Xuất hủy hàng hư hỏng</option>
-              <option value="Chênh lệch kiểm kê kho thực tế">Chênh lệch kiểm kê kho thực tế</option>
-              <option value="Nhập lại hàng khách hoàn trả">Nhập lại hàng khách hoàn trả</option>
-              <option value="Hàng mẫu trưng bày / Khuyến mãi">Hàng mẫu trưng bày / Khuyến mãi</option>
-              <option value="Điều chỉnh thủ công khác">Điều chỉnh thủ công khác</option>
-            </select>
+              onValueChange={setReason}
+              options={ADJUST_REASON_OPTIONS}
+              searchable={false}
+              ariaLabel="Lý do kiểm kê"
+              triggerClassName="w-full h-9 text-xs bg-[#FAF9F5] border-[#DDD8CE] rounded-lg text-[#1A1A1A] hover:bg-white focus:ring-[#E46E2E] focus:border-[#E46E2E]"
+              contentClassName="z-[60]"
+            />
           </div>
 
           {/* Optional Notes */}

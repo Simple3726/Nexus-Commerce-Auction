@@ -310,6 +310,14 @@ export function AuctionsTable({
                           </span>
                         </div>
                       </div>
+                    ) : lot.totalBids > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenBidHistory(lot)}
+                        className="text-xs font-medium text-sky-800 hover:text-sky-950 underline underline-offset-2 cursor-pointer"
+                      >
+                        Xem người đặt ({lot.totalBids})
+                      </button>
                     ) : (
                       <span className="text-[#52525B] text-xs italic">Chưa có lượt đặt</span>
                     )}

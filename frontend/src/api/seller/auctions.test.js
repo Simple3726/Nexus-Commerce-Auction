@@ -88,6 +88,34 @@ describe('seller auctions API client', () => {
     })
   })
 
+  it('fetches all statuses and filters terminal states client-side when status=ENDED', async () => {
+    const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          { id: 'auc-live', product_name: 'Live Watch', status: 'ACTIVE', starting_price: 1000000, bid_increment: 50000 },
+          { id: 'auc-completed', product_name: 'Completed Watch', status: 'COMPLETED', starting_price: 2000000, current_price: 2500000, bid_increment: 50000, bid_count: 3 },
+          { id: 'auc-settled', product_name: 'Settled Watch', status: 'SETTLED', starting_price: 3000000, current_price: 3500000, bid_increment: 50000, bid_count: 4 },
+          { id: 'auc-cancelled', product_name: 'Cancelled Watch', status: 'CANCELLED', starting_price: 1500000, bid_increment: 50000, bid_count: 0 },
+        ],
+        page: 1,
+        size: 50,
+        total_elements: 4,
+        total_pages: 1,
+        has_next: false,
+      },
+    })
+
+    const list = await getSellerAuctions({ page: 0, size: 10, status: 'ENDED' })
+
+    expect(spy).toHaveBeenCalledWith('/seller/auctions', {
+      method: 'GET',
+      params: { page: 0, size: 50 },
+    })
+    expect(list.map((i) => i.id)).toEqual(['auc-completed', 'auc-settled', 'auc-cancelled'])
+    expect(list.every((i) => i.status === 'ENDED')).toBe(true)
+  })
+
   it('calls POST /seller/auctions with all configured fields', async () => {
     const spy = vi.spyOn(clientModule, 'request').mockResolvedValue({
       success: true,

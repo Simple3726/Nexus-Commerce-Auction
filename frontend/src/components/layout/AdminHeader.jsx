@@ -519,7 +519,7 @@ function AdminHeaderInner({ activeNav = 'users', currentUrl = '' }) {
 
           {!isCollapsed && (
             <div className="flex items-center gap-1 shrink-0">
-              <NotificationBell />
+              <NotificationBell align="left" />
               <Button
                 type="button"
                 variant="ghost"
@@ -555,7 +555,7 @@ function AdminHeaderInner({ activeNav = 'users', currentUrl = '' }) {
                 left_panel_open
               </span>
             </Button>
-            <NotificationBell />
+            <NotificationBell align="left" />
           </div>
         )}
 

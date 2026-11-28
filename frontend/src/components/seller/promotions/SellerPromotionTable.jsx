@@ -133,8 +133,8 @@ export default function SellerPromotionTable({
               className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
             >
               <option value="ALL">Tất cả phạm vi</option>
-              <option value="SHOP_ALL">🏪 Toàn bộ Shop</option>
-              <option value="SHOP_PRODUCT">📦 Sản phẩm cụ thể</option>
+              <option value="SHOP_ALL">Toàn bộ Shop</option>
+              <option value="SHOP_PRODUCT">Sản phẩm cụ thể</option>
             </select>
           </div>
 

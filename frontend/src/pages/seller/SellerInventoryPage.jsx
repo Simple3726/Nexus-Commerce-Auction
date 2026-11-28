@@ -230,39 +230,6 @@ export function SellerInventoryPage() {
     setSelectedIds(ids)
   }
 
-  // Inline stock stepper change -> POST /api/v1/seller/inventory/adjust
-  const handleInlineStockChange = async (skuId, newStock) => {
-    const target = products.find((p) => (p.skuId || p.id) === skuId)
-    const prevStock = Number(target?.quantityOnHand ?? target?.stock) || 0
-    setProducts((prev) =>
-      prev.map((p) => ((p.skuId || p.id) === skuId ? withAdjustedOnHand(p, newStock) : p))
-    )
-    try {
-      const result = await adjustInventoryStock({
-        skuId,
-        newStock,
-        reason: 'Điều chỉnh nhanh trực tiếp trên bảng',
-        notes: `Cập nhật tồn kho cho mã ${target?.sku || skuId}`,
-      })
-      const confirmed = result?.newStock ?? newStock
-      setProducts((prev) =>
-        prev.map((p) =>
-          (p.skuId || p.id) === skuId
-            ? result?.item
-              ? { ...p, ...result.item, quantityOnHand: confirmed, stock: confirmed }
-              : withAdjustedOnHand(p, confirmed)
-            : p
-        )
-      )
-      showToast(`Đã cập nhật tồn kho "${target?.name || 'sản phẩm'}" thành ${confirmed} sản phẩm`)
-    } catch (err) {
-      setProducts((prev) =>
-        prev.map((p) => ((p.skuId || p.id) === skuId ? withAdjustedOnHand(p, prevStock) : p))
-      )
-      showToast(err?.message || 'Không thể cập nhật tồn kho')
-    }
-  }
-
   // Confirm single adjust modal -> POST /api/v1/seller/inventory/adjust
   const handleConfirmAdjust = async ({ skuId, newStock, reason, notes }) => {
     const target = products.find((p) => (p.skuId || p.id) === skuId)
@@ -394,10 +361,6 @@ export function SellerInventoryPage() {
         {/* KPI Hero Section */}
         <InventorySummaryHero
           stats={stats}
-          onRefresh={() => {
-            loadInventory()
-            showToast('Đang đồng bộ số liệu tồn kho mới nhất')
-          }}
           onOpenAuditLogs={() => {
             setAuditPage(1)
             setIsAuditModalOpen(true)
@@ -439,7 +402,6 @@ export function SellerInventoryPage() {
           selectedIds={selectedIds}
           onToggleSelect={handleToggleSelect}
           onSelectAll={handleSelectAll}
-          onInlineStockChange={handleInlineStockChange}
           onOpenAdjustModal={(p) => setAdjustTargetProduct(p)}
           onClearFilters={() => {
             setActiveTab('ALL')

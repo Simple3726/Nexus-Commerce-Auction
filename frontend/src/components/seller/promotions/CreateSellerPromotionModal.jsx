@@ -1,8 +1,14 @@
 import { useState } from 'react'
 import Icon from '../../common/Icon'
+import { Select } from '../../ui'
 import { formatVND, formatPriceInput, parsePriceTyping, parseVNDAmount } from '../../../utils/currency'
 import { formatToDDMMYYYY } from '../../../utils/date'
 import VietnameseDateInput from '../../common/VietnameseDateInput'
+
+const DISCOUNT_TYPE_OPTIONS = [
+  { value: 'PERCENTAGE', label: 'Giảm theo phần trăm (%)' },
+  { value: 'FIXED_AMOUNT', label: 'Giảm số tiền cố định (VNĐ)' },
+]
 
 function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
   const isEdit = Boolean(promoToEdit)
@@ -175,10 +181,9 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
             <label className="block text-xs font-semibold text-[#222222] mb-1">
               Hình thức giảm giá *
             </label>
-            <select
+            <Select
               value={discountType}
-              onChange={(e) => {
-                const nextType = e.target.value
+              onValueChange={(nextType) => {
                 setDiscountType(nextType)
                 if (nextType === 'FIXED_AMOUNT') {
                   setDiscountValue('50.000')
@@ -186,11 +191,11 @@ function SellerPromotionForm({ onClose, promoToEdit, onSavePromotion }) {
                   setDiscountValue('15')
                 }
               }}
-              className="w-full px-3 py-2 text-xs bg-white border border-[#E5E2DA] rounded-lg focus:outline-none focus:border-[#E46E2E] text-[#222222]"
-            >
-              <option value="PERCENTAGE">Giảm theo phần trăm (%)</option>
-              <option value="FIXED_AMOUNT">Giảm số tiền cố định (VNĐ)</option>
-            </select>
+              options={DISCOUNT_TYPE_OPTIONS}
+              ariaLabel="Hình thức giảm giá"
+              triggerClassName="h-[34px] text-xs rounded-lg border-[#E5E2DA] bg-white px-3 font-normal"
+              contentClassName="text-xs"
+            />
           </div>
 
           <div>

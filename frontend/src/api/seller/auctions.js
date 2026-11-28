@@ -75,7 +75,8 @@ export function mapUiStatusToApi(status) {
   const s = String(status || '').toUpperCase()
   if (s === 'LIVE' || s === 'ACTIVE') return 'ACTIVE'
   if (s === 'UPCOMING' || s === 'SCHEDULED') return 'SCHEDULED'
-  if (s === 'ENDED') return 'ENDED'
+  // Backend /seller/auctions only accepts a single AuctionStatus enum value,
+  // so status=ENDED would miss SETTLED, COMPLETED, UNPAID, FAILED, and CANCELLED.
   return undefined
 }
 
@@ -217,9 +218,11 @@ export async function getSellerAuctionDashboard() {
  * Trả về mảng đã chuẩn hóa (đồng thời đính kèm thuộc tính không liệt kê `.pagination` cho UI phân trang).
  */
 export async function getSellerAuctions(params = {}) {
+  const isEndedFilter = String(params.status || '').toUpperCase() === 'ENDED'
+  const requestedSize = params.size ?? 10
   const query = {
     page: params.page ?? 0,
-    size: params.size ?? 10,
+    size: isEndedFilter ? Math.max(requestedSize, 50) : requestedSize,
   }
   const apiStatus = mapUiStatusToApi(params.status)
   if (apiStatus) query.status = apiStatus
@@ -242,13 +245,20 @@ export async function getSellerAuctions(params = {}) {
     : []
 
   const nowMs = Date.now()
-  const items = rawItems.map((item) => normalizeSellerAuction(item, nowMs)).filter(Boolean)
+  let items = rawItems.map((item) => normalizeSellerAuction(item, nowMs)).filter(Boolean)
+  if (isEndedFilter) {
+    items = items.filter((item) => item.status === 'ENDED')
+  }
 
-  const totalElements = toNumber(payload?.totalElements ?? payload?.total_elements, items.length)
-  const resolvedSize = Math.max(1, toNumber(payload?.size, query.size))
+  const totalElements = isEndedFilter
+    ? items.length
+    : toNumber(payload?.totalElements ?? payload?.total_elements, items.length)
+  const resolvedSize = Math.max(1, toNumber(payload?.size, requestedSize))
   const totalPages = Math.max(
     1,
-    toNumber(payload?.totalPages ?? payload?.total_pages, Math.ceil(totalElements / resolvedSize))
+    isEndedFilter
+      ? Math.ceil(totalElements / resolvedSize)
+      : toNumber(payload?.totalPages ?? payload?.total_pages, Math.ceil(totalElements / resolvedSize))
   )
 
   Object.defineProperty(items, 'pagination', {
@@ -257,7 +267,7 @@ export async function getSellerAuctions(params = {}) {
       size: resolvedSize,
       totalElements,
       totalPages,
-      hasNext: Boolean(payload?.hasNext ?? payload?.has_next),
+      hasNext: isEndedFilter ? false : Boolean(payload?.hasNext ?? payload?.has_next),
     },
     enumerable: false,
   })

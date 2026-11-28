@@ -775,7 +775,10 @@ function App() {
           {renderCurrentRoute()}
         </Suspense>
       </ErrorBoundary>
-      {currentUser ? (
+      {currentUser &&
+      !['/login', '/signin', '/signup', '/register', '/forgot-password', '/reset-password', '/verify-email'].includes(
+        routePath.replace(/\/+$/, '') || '/'
+      ) ? (
         <ErrorBoundary variant="widget" resetKey={routePath}>
           <Suspense fallback={null}>
             <ChatWidget />

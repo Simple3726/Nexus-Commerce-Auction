@@ -89,8 +89,8 @@ export function saveVariantImagesCache(productId, variants) {
         Array.isArray(v.images) && v.images.length > 0
           ? v.images
           : v.image_url
-          ? [v.image_url]
-          : []
+            ? [v.image_url]
+            : []
       )
         .filter((u) => typeof u === 'string' && !u.startsWith('blob:'))
         .map((u) => u.split('#')[0])
@@ -339,11 +339,11 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
   const rawProdAttrs = pricingMeta?.attributes ?? existingMeta?.attributes
   const cleanedProdAttrs = Array.isArray(rawProdAttrs)
     ? rawProdAttrs
-        .filter((a) => a && (a.attribute_id || a.attributeId) && a.value && String(a.value).trim() !== '')
-        .map((a) => ({
-          attribute_id: a.attribute_id || a.attributeId,
-          value: String(a.value).trim(),
-        }))
+      .filter((a) => a && (a.attribute_id || a.attributeId) && a.value && String(a.value).trim() !== '')
+      .map((a) => ({
+        attribute_id: a.attribute_id || a.attributeId,
+        value: String(a.value).trim(),
+      }))
     : []
   const stockEntries = Object.entries(mergedStocks)
   const vattrsEntries = Object.entries(mergedVariantAttrs)
@@ -396,8 +396,8 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
       Array.isArray(v.images) && v.images.length > 0
         ? v.images
         : v.image_url
-        ? [v.image_url]
-        : []
+          ? [v.image_url]
+          : []
     for (const vUrl of vImgs) {
       if (typeof vUrl === 'string' && /^https?:\/\//i.test(vUrl)) {
         const cleanUrl = vUrl.split('#')[0]
@@ -606,9 +606,9 @@ export async function getSellerProducts(params = {}) {
   )
   const totalCount = Number(
     rawPagination?.total ??
-      rawPagination?.totalElements ??
-      rawPagination?.total_elements ??
-      items.length
+    rawPagination?.totalElements ??
+    rawPagination?.total_elements ??
+    items.length
   )
   if (params.page === undefined && totalPages > 1) {
     const pageLimit = params.limit || 50
@@ -840,11 +840,11 @@ export async function getSellerProducts(params = {}) {
         p.primaryImageUrl ||
         (Array.isArray(p.images) && p.images.length > 0
           ? p.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
-            p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
-            p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
-            p.images[0]?.imageUrl ||
-            p.images[0]?.image_url ||
-            p.images[0]?.url
+          p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+          p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+          p.images[0]?.imageUrl ||
+          p.images[0]?.image_url ||
+          p.images[0]?.url
           : null) ||
         'https://placehold.co/400x400?text=Nexus+Product',
       images: p.images || [],
@@ -859,8 +859,8 @@ export async function getSellerProducts(params = {}) {
       attributes: Array.isArray(cached?.attributes)
         ? cached.attributes
         : Array.isArray(p.attributes)
-        ? p.attributes
-        : [],
+          ? p.attributes
+          : [],
     }
   })
 
@@ -1048,10 +1048,10 @@ export function formatVariantPayload(v) {
     v.initialStock !== undefined && v.initialStock !== ''
       ? Number(v.initialStock)
       : v.quantity !== undefined && v.quantity !== ''
-      ? Number(v.quantity)
-      : v.stock !== undefined && v.stock !== ''
-      ? Number(v.stock)
-      : 0;
+        ? Number(v.quantity)
+        : v.stock !== undefined && v.stock !== ''
+          ? Number(v.stock)
+          : 0;
 
   const payload = {
     sku: (v.sku || '').trim(),
@@ -1101,7 +1101,7 @@ export async function createSellerProduct(product) {
   const activeSellerId = getActiveSellerId(product.sellerId)
   const categoryId = resolveCategoryId(product.categoryId || product.category_id, activeSellerId)
 
-    const rawVariants = Array.isArray(product.variants) ? product.variants : [];
+  const rawVariants = Array.isArray(product.variants) ? product.variants : [];
   const formattedVariants = rawVariants
     .map(formatVariantPayload)
     .filter((v) => v && (v.sku || v.variantName || v.price > 0));
@@ -1255,8 +1255,7 @@ export async function createSellerProduct(product) {
     } catch (patchErr) {
       console.error('Failed to activate newly created product:', patchErr)
       const err = new Error(
-        `Đã lưu bản nháp vào hệ thống nhưng chưa thể kích hoạt đăng bán: ${
-          patchErr?.message || 'Lỗi publish'
+        `Đã lưu bản nháp vào hệ thống nhưng chưa thể kích hoạt đăng bán: ${patchErr?.message || 'Lỗi publish'
         }`
       )
       err.status = patchErr.status || 500
@@ -1568,6 +1567,31 @@ export async function getProductVariants(productId, params = {}) {
       variantAttrsMap: dbVariantAttrsMap,
     } = extractVariantImagesFromProductImages(productImages || []);
 
+    // Build ordered distinct color values so all sizes of Color #k map to dbMainImages[k]
+    const distinctColorValues = [];
+    if (dbMainImages.length > 1) {
+      for (const it of list) {
+        const skuUp = (it.sku || '').trim().toUpperCase();
+        const rawItAttrs =
+          Array.isArray(it.attributes) && it.attributes.length > 0
+            ? it.attributes
+            : attrsCache[it.id] ||
+              (skuUp && attrsCache[skuUp]) ||
+              (skuUp && dbVariantAttrsMap?.[skuUp]) ||
+              [];
+        const colorAttr = (rawItAttrs || []).find((a) => {
+          const aid = a.attributeId || a.attribute_id;
+          const known = aid ? KNOWN_ATTRIBUTE_MAP[aid] : null;
+          const code = String(a.code || known?.code || '').toLowerCase();
+          return code === 'color';
+        });
+        const colorVal = colorAttr?.value != null ? String(colorAttr.value).trim() : '';
+        if (colorVal && !distinctColorValues.includes(colorVal)) {
+          distinctColorValues.push(colorVal);
+        }
+      }
+    }
+
     return list.map((item, idx) => {
       const skuUpper = (item.sku || '').trim().toUpperCase();
       const dbImgs = (skuUpper && dbVariantImagesMap[skuUpper]) || [];
@@ -1576,41 +1600,6 @@ export async function getProductVariants(productId, params = {}) {
         (skuUpper && imageCache[skuUpper]) ||
         []
       ).filter((u) => typeof u === 'string' && !u.startsWith('blob:'));
-
-      let resolvedImages =
-        Array.isArray(item.images) && item.images.length > 0
-          ? item.images
-          : dbImgs.length > 0
-          ? dbImgs
-          : cachedImgs.length > 0
-          ? cachedImgs
-          : item.image_url
-          ? [item.image_url]
-          : [];
-
-      // Fallback: if multiple main images exist, pair by index
-      if (resolvedImages.length === 0 && dbMainImages.length > 1 && dbMainImages[idx]) {
-        const cand = dbMainImages[idx];
-        const candUrl = typeof cand === 'string' ? cand : (cand?.imageUrl || cand?.image_url || cand?.url);
-        if (candUrl) resolvedImages = [candUrl.split('#')[0]];
-      }
-
-      const liveMappedStock =
-        (item.id ? liveVariantStockMap.get(String(item.id)) : undefined) ??
-        (skuUpper ? liveVariantStockMap.get(skuUpper) : undefined);
-
-      // Ưu tiên số liệu từ backend (available/live inventory, hoặc catalog stock_quantity được fulfillment đồng bộ).
-      // Số "seller đã khai báo" nhúng trong metadata ảnh chỉ là phương án cuối cùng,
-      // vì nó là snapshot lúc tạo sản phẩm và không phản ánh hàng đã bán / đang giữ.
-      const resolvedStock =
-        liveMappedStock ??
-        item.quantityAvailable ??
-        item.quantity_available ??
-        item.initialStock ??
-        item.stock_quantity ??
-        item.stock ??
-        (skuUpper ? dbStockMap?.[skuUpper] : undefined) ??
-        0;
 
       const fallbackAttrs =
         attrsCache[item.id] ||
@@ -1637,6 +1626,46 @@ export async function getProductVariants(productId, params = {}) {
           value: a.value,
         };
       });
+
+      let resolvedImages =
+        Array.isArray(item.images) && item.images.length > 0
+          ? item.images
+          : dbImgs.length > 0
+            ? dbImgs
+            : cachedImgs.length > 0
+              ? cachedImgs
+              : item.image_url
+                ? [item.image_url]
+                : [];
+
+      // Fallback: if multiple main images exist, pair by color index first, then variant index
+      if (resolvedImages.length === 0 && dbMainImages.length > 1) {
+        const colorAttr = resolvedAttrs.find((a) => String(a.code || '').toLowerCase() === 'color');
+        const colorIdx = colorAttr?.value
+          ? distinctColorValues.indexOf(String(colorAttr.value).trim())
+          : -1;
+        const targetIdx = colorIdx >= 0 ? colorIdx : idx;
+        const cand = dbMainImages[targetIdx];
+        const candUrl = typeof cand === 'string' ? cand : (cand?.imageUrl || cand?.image_url || cand?.url);
+        if (candUrl) resolvedImages = [candUrl.split('#')[0]];
+      }
+
+      const liveMappedStock =
+        (item.id ? liveVariantStockMap.get(String(item.id)) : undefined) ??
+        (skuUpper ? liveVariantStockMap.get(skuUpper) : undefined);
+
+      // Ưu tiên số liệu từ backend (available/live inventory, hoặc catalog stock_quantity được fulfillment đồng bộ).
+      // Số "seller đã khai báo" nhúng trong metadata ảnh chỉ là phương án cuối cùng,
+      // vì nó là snapshot lúc tạo sản phẩm và không phản ánh hàng đã bán / đang giữ.
+      const resolvedStock =
+        liveMappedStock ??
+        item.quantityAvailable ??
+        item.quantity_available ??
+        item.initialStock ??
+        item.stock_quantity ??
+        item.stock ??
+        (skuUpper ? dbStockMap?.[skuUpper] : undefined) ??
+        0;
 
       return {
         ...item,

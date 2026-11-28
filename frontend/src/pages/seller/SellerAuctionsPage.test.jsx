@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { SellerAuctionsPage } from './SellerAuctionsPage'
 import * as sellerAuctionsApi from '../../api/seller/auctions'
+import * as auctionApi from '../../api/auction'
 import * as sellerProductsApi from '../../api/seller/products'
 import * as sellerInventoryApi from '../../api/seller/inventory'
 import * as sellerCategoriesApi from '../../api/seller/categories'
@@ -222,6 +223,52 @@ describe('SellerAuctionsPage', () => {
     expect(await screen.findByText(/Dòng thời gian đặt giá/i)).toBeInTheDocument()
     fireEvent.click(screen.getByTitle('Đóng ngăn chi tiết'))
     expect(screen.queryByText(/Dòng thời gian đặt giá/i)).not.toBeInTheDocument()
+  })
+
+  it('fetches bid history from GET /auctions/{id}/bids when lot.bids is empty', async () => {
+    const serverLots = [
+      {
+        ...SAMPLE_SELLER_AUCTIONS[0],
+        id: 'auc-server-bids-1',
+        totalBids: 2,
+        topBidder: null,
+        bids: [],
+      },
+    ]
+    vi.spyOn(sellerAuctionsApi, 'getSellerAuctions').mockResolvedValue(serverLots)
+    const bidsSpy = vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      {
+        id: 'bid-1',
+        bidderName: 'Khách***01',
+        amount: 285000000,
+        placedAt: '2026-11-28T10:00:00Z',
+        timestamp: '17:00:00',
+        isWinning: true,
+      },
+      {
+        id: 'bid-2',
+        bidderName: 'Khách***02',
+        amount: 280000000,
+        placedAt: '2026-11-28T09:55:00Z',
+        timestamp: '16:55:00',
+        isWinning: false,
+      },
+    ])
+
+    render(<SellerAuctionsPage />)
+
+    const viewBidsButton = await screen.findByRole('button', {
+      name: /Xem lịch sử đặt giá cho LÔ #4412 \(2 lượt đặt\)/i,
+    })
+    expect(screen.getByRole('button', { name: 'Xem người đặt (2)' })).toBeInTheDocument()
+    fireEvent.click(viewBidsButton)
+
+    await waitFor(() => {
+      expect(bidsSpy).toHaveBeenCalledWith('auc-server-bids-1', { sort: 'TIME_DESC', size: 50 })
+      expect(screen.getByText('Khách***01')).toBeInTheDocument()
+      expect(screen.getByText('Khách***02')).toBeInTheDocument()
+      expect(screen.getByText('Dòng thời gian đặt giá (2 lượt)')).toBeInTheDocument()
+    })
   })
 
   it('submits CreateAuctionModal to POST /seller/auctions with full server payload', async () => {

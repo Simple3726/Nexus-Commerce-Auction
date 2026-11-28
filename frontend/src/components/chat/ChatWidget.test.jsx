@@ -219,6 +219,7 @@ function ChatTriggerHarness() {
 
 describe('ChatWidget & ChatContext', () => {
   beforeEach(() => {
+    window.history.pushState({}, '', '/');
     mockAuthUser = { id: 'usr-current-buyer', fullName: 'Khánh Văn', role: 'BUYER' };
     resetTestFixtures();
     Element.prototype.scrollIntoView = vi.fn();
@@ -593,6 +594,24 @@ describe('ChatWidget & ChatContext', () => {
       );
       expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
       expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('hides floating chat button on auth routes (/login, /signup, /forgot-password, /reset-password, /verify-email)', async () => {
+    try {
+      for (const authPath of ['/login', '/signup', '/forgot-password', '/reset-password', '/verify-email']) {
+        window.history.pushState({}, '', authPath);
+        const { unmount } = render(
+          <ChatProvider>
+            <ChatWidget />
+          </ChatProvider>
+        );
+        expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('nexus-chatbox-dialog')).not.toBeInTheDocument();
+        unmount();
+      }
     } finally {
       window.history.pushState({}, '', '/');
     }
