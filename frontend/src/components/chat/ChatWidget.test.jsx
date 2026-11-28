@@ -302,7 +302,7 @@ describe('ChatWidget & ChatContext', () => {
     });
   });
 
-  it('collapses to compact overlapping avatar pill (no orange header), expands full list on hover, and opens conversation on click', async () => {
+  it('collapses to single round chat icon (no stacked avatar pill), and reopens on click or collapses on outside click', async () => {
     render(
       <ChatProvider>
         <ChatTriggerHarness />
@@ -320,29 +320,23 @@ describe('ChatWidget & ChatContext', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn hộp thoại chat' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
       expect(screen.queryByText('Tin nhắn & Trao đổi NEXUS')).not.toBeInTheDocument();
     });
 
-    // Hovering expands the full horizontal scrollable list
-    fireEvent.mouseEnter(screen.getByTestId('nexus-chatbox-dialog'));
+    // Clicking the single chat icon reopens the chat dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' }));
 
     await waitFor(() => {
-      expect(screen.getByTitle('Horizon Horology')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTitle('Horizon Horology'));
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
       expect(screen.getByPlaceholderText('Nhập tin nhắn trao đổi...')).toBeInTheDocument();
     });
 
-    // Clicking outside collapses the chatbox
+    // Clicking outside collapses the chatbox back to the single chat icon
     fireEvent.mouseDown(document.body);
 
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
     });
   });
 
@@ -379,13 +373,12 @@ describe('ChatWidget & ChatContext', () => {
     fireEvent.change(input, { target: { value: 'Xin chào shop!' } });
     fireEvent.submit(input.closest('form'));
 
-    // Collapse chat
+    // Collapse chat — keeps single round chat icon at bottom-right
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn hộp thoại chat' }));
 
-    // Now the avatar dock has replaced the round chat icon at bottom-right
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
     });
   });
 
@@ -568,10 +561,190 @@ describe('ChatWidget & ChatContext', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn hộp thoại chat' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('nexus-chatbox-minimized-avatars')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).toBeInTheDocument();
       const badge = screen.getByTestId('nexus-chatbox-unread-badge');
       expect(badge).toBeInTheDocument();
       expect(badge).toHaveTextContent('2');
     });
+  });
+
+  it('hides minimized floating chat FAB on /admin/* routes so it never overlaps Admin Drawer action buttons (SCRUM-190-FE-02)', async () => {
+    window.history.pushState({}, '', '/admin/disputes');
+    try {
+      render(
+        <ChatProvider>
+          <ChatWidget />
+        </ChatProvider>
+      );
+      expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('hides minimized floating chat FAB on /seller/* routes because SellerHeader already has chat trigger', async () => {
+    window.history.pushState({}, '', '/seller/products');
+    try {
+      render(
+        <ChatProvider>
+          <ChatWidget />
+        </ChatProvider>
+      );
+      expect(screen.queryByRole('button', { name: 'Mở hộp thoại chat NEXUS' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nexus-chatbox-minimized-avatars')).not.toBeInTheDocument();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('orders concurrent messages from Party A and Party B deterministically by seq / createdAt without jumping', async () => {
+    const { compareChatMessages } = await import('../../api/chat');
+    const unordered = [
+      { id: 'm-3', seq: 3, senderId: 'seller-1', content: 'Tin 3', createdAt: '2026-11-25T10:00:01.000000Z' },
+      { id: 'm-pending', clientMessageId: 'client-99', _optimisticStatus: 'sending', senderId: 'buyer-1', content: 'Đang gửi', createdAt: '2026-11-25T09:59:59.000Z' },
+      { id: 'm-1', seq: 1, senderId: 'buyer-1', content: 'Tin 1', createdAt: '2026-11-25T10:00:00.000500Z' },
+      { id: 'm-2', seq: 2, senderId: 'seller-1', content: 'Tin 2', createdAt: '2026-11-25T10:00:00.000100Z' },
+    ];
+    const sorted = [...unordered].sort(compareChatMessages);
+    expect(sorted.map((m) => m.id)).toEqual(['m-1', 'm-2', 'm-3', 'm-pending']);
+
+    // Fallback when seq is absent: sub-millisecond createdAt + id tie-breaker
+    const noSeq = [
+      { id: 'uuid-b', senderId: 'seller-1', createdAt: '2026-11-25T10:00:00.000500Z' },
+      { id: 'uuid-a', senderId: 'buyer-1', createdAt: '2026-11-25T10:00:00.000100Z' },
+    ].sort(compareChatMessages);
+    expect(noSeq.map((m) => m.id)).toEqual(['uuid-a', 'uuid-b']);
+  });
+
+  it('serializes rapid consecutive sendMessage calls per conversation so 5,6,7,8,9 never hit server out of order', async () => {
+    pendingSendResolver = {};
+
+    render(
+      <ChatProvider>
+        <ChatTriggerHarness />
+        <ChatWidget />
+      </ChatProvider>
+    );
+
+    fireEvent.click(screen.getByText('Mở Hộp Thư'));
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Nhập tin nhắn trao đổi...')).toBeInTheDocument();
+    });
+
+    const input = screen.getByPlaceholderText('Nhập tin nhắn trao đổi...');
+    const form = input.closest('form');
+    for (const num of ['5', '6', '7', '8', '9']) {
+      fireEvent.change(input, { target: { value: num } });
+      fireEvent.submit(form);
+    }
+
+    // While '5' is still in-flight, '6'..'9' are queued and must NOT hit the server yet
+    await waitFor(() => {
+      expect(typeof pendingSendResolver.wait).toBe('function');
+    });
+    expect(testMessages['conv-commerce-nexus-audio']).toHaveLength(0);
+
+    // Release each queued request one by one
+    for (let i = 0; i < 5; i += 1) {
+      await waitFor(() => {
+        expect(typeof pendingSendResolver.wait).toBe('function');
+      });
+      const resolveCurrent = pendingSendResolver.wait;
+      pendingSendResolver.wait = null;
+      resolveCurrent();
+    }
+
+    await waitFor(() => {
+      expect(testMessages['conv-commerce-nexus-audio']).toHaveLength(5);
+    });
+    // testMessages stores newest-first (unshift), so oldest-to-newest is ['5','6','7','8','9']
+    const chronological = [...testMessages['conv-commerce-nexus-audio']].reverse().map((m) => m.content);
+    expect(chronological).toEqual(['5', '6', '7', '8', '9']);
+  });
+
+  it('renders one date divider per calendar day between messages from different days', async () => {
+    testMessages['conv-commerce-nexus-audio'] = [
+      {
+        messageId: 'msg-day2-b',
+        conversationId: 'conv-commerce-nexus-audio',
+        senderId: 'seller-nexus-audio',
+        senderRole: 'SELLER',
+        messageType: 'TEXT',
+        content: 'Tin ngày 19 thứ hai',
+        clientMessageId: 'c-day2-b',
+        createdAt: '2026-11-19T09:15:00Z',
+      },
+      {
+        messageId: 'msg-day2-a',
+        conversationId: 'conv-commerce-nexus-audio',
+        senderId: 'usr-current-buyer',
+        senderRole: 'BUYER',
+        messageType: 'TEXT',
+        content: 'Tin ngày 19 đầu tiên',
+        clientMessageId: 'c-day2-a',
+        createdAt: '2026-11-19T08:00:00Z',
+      },
+      {
+        messageId: 'msg-day1-a',
+        conversationId: 'conv-commerce-nexus-audio',
+        senderId: 'usr-current-buyer',
+        senderRole: 'BUYER',
+        messageType: 'TEXT',
+        content: 'Tin ngày 18',
+        clientMessageId: 'c-day1-a',
+        createdAt: '2026-11-18T10:00:00Z',
+      },
+    ];
+
+    render(
+      <ChatProvider>
+        <ChatTriggerHarness />
+        <ChatWidget />
+      </ChatProvider>
+    );
+
+    fireEvent.click(screen.getByText('Mở Hộp Thư'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Tin ngày 18')).toBeInTheDocument();
+      expect(screen.getByText('Tin ngày 19 đầu tiên')).toBeInTheDocument();
+      expect(screen.getByText('Tin ngày 19 thứ hai')).toBeInTheDocument();
+    });
+
+    const separators = screen.getAllByTestId('chat-date-divider');
+    expect(separators).toHaveLength(3);
+    expect(screen.getByText('T4 18/11/2026')).toBeInTheDocument();
+    expect(screen.getByText('T5 19/11/2026')).toBeInTheDocument();
+  });
+
+  it('prevents wheel scroll chaining to outer page when scrolling past top or bottom of chat', async () => {
+    const windowWheelSpy = vi.fn();
+    window.addEventListener('wheel', windowWheelSpy);
+
+    try {
+      render(
+        <ChatProvider>
+          <ChatTriggerHarness />
+          <ChatWidget />
+        </ChatProvider>
+      );
+
+      fireEvent.click(screen.getByText('Mở Hộp Thư'));
+      const dialog = await screen.findByTestId('nexus-chatbox-dialog');
+
+      const wheelEvent = new WheelEvent('wheel', {
+        deltaY: 120,
+        bubbles: true,
+        cancelable: true,
+      });
+      const notCancelled = dialog.dispatchEvent(wheelEvent);
+
+      expect(notCancelled).toBe(false);
+      expect(wheelEvent.defaultPrevented).toBe(true);
+      expect(windowWheelSpy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('wheel', windowWheelSpy);
+    }
   });
 });

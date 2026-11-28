@@ -1,12 +1,14 @@
 package com.nexus.fulfillment.interfaces.rest;
 
-import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.InternalEventRequest;
 import com.nexus.fulfillment.application.service.InventoryService;
 import com.nexus.fulfillment.application.service.ProductVariantCreatedEventListener;
-import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
+import com.nexus.fulfillment.infrastructure.config.FulfillmentInternalAuth;
+import jakarta.annotation.PostConstruct;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,15 +26,32 @@ public class InternalEventController {
     private final ProductVariantCreatedEventListener eventListener;
     private final InventoryService inventoryService;
     private final String internalApiToken;
+    private final Environment environment;
 
     public InternalEventController(
             ProductVariantCreatedEventListener eventListener,
             InventoryService inventoryService,
             @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalApiToken
     ) {
+        this(eventListener, inventoryService, internalApiToken, null);
+    }
+
+    @Autowired
+    public InternalEventController(
+            ProductVariantCreatedEventListener eventListener,
+            InventoryService inventoryService,
+            @Value("${nexus.internal.token:nexus-internal-secret-token}") String internalApiToken,
+            @Autowired(required = false) Environment environment
+    ) {
         this.eventListener = eventListener;
         this.inventoryService = inventoryService;
         this.internalApiToken = internalApiToken;
+        this.environment = environment;
+    }
+
+    @PostConstruct
+    void validateConfig() {
+        FulfillmentInternalAuth.validateProdConfiguration(environment, internalApiToken);
     }
 
     @PostMapping("/events")
@@ -40,9 +59,7 @@ public class InternalEventController {
             @RequestHeader(value = "X-Internal-Token", required = false) String token,
             @Valid @RequestBody InternalEventRequest request
     ) {
-        if (token == null || !token.equals(internalApiToken)) {
-            throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
-        }
+        FulfillmentInternalAuth.requireValidToken(token, internalApiToken);
 
         String eventType = request.getEventType();
         if ("order.paid.v1".equals(eventType) || "order.paid".equals(eventType)) {
@@ -73,9 +90,7 @@ public class InternalEventController {
             @RequestHeader(value = "X-Internal-Token", required = false) String token,
             @RequestBody(required = false) Map<String, Object> request
     ) {
-        if (token == null || !token.equals(internalApiToken)) {
-            throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
-        }
+        FulfillmentInternalAuth.requireValidToken(token, internalApiToken);
 
         return ResponseEntity.ok(inventoryService.createReservation(request));
     }
@@ -86,9 +101,7 @@ public class InternalEventController {
             @PathVariable String id,
             @RequestBody(required = false) Map<String, Object> request
     ) {
-        if (token == null || !token.equals(internalApiToken)) {
-            throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
-        }
+        FulfillmentInternalAuth.requireValidToken(token, internalApiToken);
         return ResponseEntity.ok(inventoryService.commitReservation(id, request));
     }
 
@@ -98,9 +111,7 @@ public class InternalEventController {
             @PathVariable String id,
             @RequestBody(required = false) Map<String, Object> request
     ) {
-        if (token == null || !token.equals(internalApiToken)) {
-            throw new BusinessException(FulfillmentErrorCode.INVALID_INTERNAL_TOKEN);
-        }
+        FulfillmentInternalAuth.requireValidToken(token, internalApiToken);
         return ResponseEntity.ok(inventoryService.releaseReservation(id, request));
     }
 }

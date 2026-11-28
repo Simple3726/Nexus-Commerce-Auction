@@ -1,6 +1,40 @@
+import { useMemo, useState } from 'react'
+import { getPaymentMethodMeta } from '../../../api/orders'
+import { Button, Card, PaginationBar } from '../../ui'
+
 function formatVND(amount) {
   if (!amount && amount !== 0) return '0 đ';
   return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
+}
+
+function getEscrowBadge(status) {
+  switch (status) {
+    case 'PENDING_PAYMENT':
+      return {
+        label: 'Chưa thanh toán',
+        icon: 'schedule',
+        className: 'text-amber-700',
+      }
+    case 'CANCELLED':
+    case 'CANCELLED_RETURN':
+      return {
+        label: 'Đã hủy / Không ký quỹ',
+        icon: 'cancel',
+        className: 'text-rose-700',
+      }
+    case 'REFUNDED':
+      return {
+        label: 'Đã hoàn tiền',
+        icon: 'undo',
+        className: 'text-neutral-600',
+      }
+    default:
+      return {
+        label: 'Đã ký quỹ Escrow',
+        icon: 'lock',
+        className: 'text-emerald-700',
+      }
+  }
 }
 
 export default function OrderTable({
@@ -12,6 +46,17 @@ export default function OrderTable({
   onInspectOrder,
   onCopyTracking,
 }) {
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  const totalPages = Math.max(1, Math.ceil(orders.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
+  const paginatedOrders = useMemo(() => {
+    const startIndex = (safeCurrentPage - 1) * pageSize
+    return orders.slice(startIndex, startIndex + pageSize)
+  }, [orders, safeCurrentPage, pageSize])
+
   const isAllSelected =
     orders.length > 0 && selectedOrderIds.length === orders.length
 
@@ -87,35 +132,35 @@ export default function OrderTable({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[#efeeea] shadow-xs overflow-hidden">
+    <Card className="bg-white rounded-2xl border-[#efeeea] shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#efeeea] bg-[#faf9f5] text-[11px] font-semibold uppercase tracking-wider text-[#574239]">
-              <th className="py-3.5 pl-3.5 pr-2 w-9">
+              <th scope="col" className="py-3.5 pl-3.5 pr-2 w-9">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Select all orders"
+                  aria-label="Chọn tất cả đơn hàng"
                   className="w-4 h-4 rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Mã đơn &amp; Hình thức</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Sản phẩm</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Người mua / Người bán</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Tổng thanh toán</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Vận chuyển GHN</th>
-              <th className="py-3.5 px-2.5 whitespace-nowrap">Trạng thái</th>
-              <th className="py-3.5 pr-3.5 pl-2.5 text-right whitespace-nowrap">Thao tác</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Mã đơn &amp; Hình thức</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Sản phẩm</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Người mua / Người bán</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Tổng thanh toán</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Vận chuyển GHN</th>
+              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Trạng thái</th>
+              <th scope="col" className="py-3.5 pr-3.5 pl-2.5 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#efeeea] text-xs text-[#1b1c1a]">
             {isLoading && orders.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-[#574239]">
+                <td colSpan={8} className="py-12 text-center text-[#574239]" aria-live="polite">
                   <div className="flex flex-col items-center justify-center gap-2.5">
-                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]">
+                    <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E]" aria-hidden="true">
                       <span className="material-symbols-outlined text-[22px] animate-spin">
                         sync
                       </span>
@@ -133,7 +178,7 @@ export default function OrderTable({
               <tr>
                 <td colSpan={8} className="py-12 text-center text-[#574239]">
                   <div className="flex flex-col items-center justify-center gap-2">
-                    <span className="material-symbols-outlined text-[36px] text-[#dec0b4]">
+                    <span className="material-symbols-outlined text-[36px] text-[#dec0b4]" aria-hidden="true">
                       receipt_long
                     </span>
                     <p className="font-medium text-sm text-[#1b1c1a]">Không tìm thấy đơn hàng phù hợp</p>
@@ -142,7 +187,7 @@ export default function OrderTable({
                 </td>
               </tr>
             ) : (
-              orders.map((order) => {
+              paginatedOrders.map((order) => {
                 const isSelected = selectedOrderIds.includes(order.id)
                 const firstItem = order.items?.[0]
 
@@ -159,7 +204,7 @@ export default function OrderTable({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => onToggleSelectOrder(order.id)}
-                        aria-label={`Select order ${order.orderNumber}`}
+                        aria-label={`Chọn đơn hàng ${order.orderNumber}`}
                         className="w-4 h-4 rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                       />
                     </td>
@@ -256,10 +301,24 @@ export default function OrderTable({
                           {formatVND(order.financials?.totalAmount || order.financials?.escrowTotal)}
                         </span>
 
-                        <span className="text-xs font-medium text-emerald-700 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[13px]">lock</span>
-                          <span>Đã ký quỹ Escrow</span>
-                        </span>
+                        {(() => {
+                          const escrow = getEscrowBadge(order.status)
+                          const pm = getPaymentMethodMeta(order.paymentMethod)
+                          return (
+                            <>
+                              <span className={`text-xs font-medium flex items-center gap-1 ${escrow.className}`}>
+                                <span className="material-symbols-outlined text-[13px]">{escrow.icon}</span>
+                                <span>{escrow.label}</span>
+                              </span>
+                              <span
+                                className={`inline-flex items-center w-fit px-1.5 py-0.5 rounded text-[10px] font-semibold border ${pm.badgeClass}`}
+                                title={pm.label}
+                              >
+                                {pm.shortLabel}
+                              </span>
+                            </>
+                          )
+                        })()}
                       </div>
                     </td>
 
@@ -275,14 +334,17 @@ export default function OrderTable({
                             {order.fulfillment?.trackingNumber || order.trackingNumber || 'Chưa tạo vận đơn'}
                           </span>
                           {order.fulfillment?.trackingNumber && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' && (
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon-xs"
                               onClick={() => onCopyTracking(order.fulfillment.trackingNumber)}
-                              className="p-0.5 text-[#574239] hover:text-[#1b1c1a] rounded transition-colors cursor-pointer"
+                              className="p-0.5 text-[#574239] hover:text-[#1b1c1a] rounded"
+                              aria-label={`Sao chép mã vận đơn ${order.fulfillment.trackingNumber}`}
                               title="Sao chép mã"
                             >
-                              <span className="material-symbols-outlined text-[14px]">content_copy</span>
-                            </button>
+                              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -303,14 +365,17 @@ export default function OrderTable({
                     {/* Actions */}
                     <td className="py-4 pr-3.5 pl-2.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
+                        <Button
                           type="button"
+                          variant="brand"
+                          size="xs"
                           onClick={() => onInspectOrder(order)}
-                          className="px-2.5 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
-                          title="Trọng tài / Can thiệp trạng thái"
+                          className="px-2.5 py-1 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg shadow-2xs whitespace-nowrap"
+                          aria-label={`Xem chi tiết và xử lý đơn hàng ${order.orderNumber}`}
+                          title="Xem chi tiết & Xử lý đơn hàng"
                         >
-                          Trọng tài
-                        </button>
+                          Xử lý
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -320,6 +385,24 @@ export default function OrderTable({
           </tbody>
         </table>
       </div>
-    </div>
+
+      {!isLoading && orders.length > 0 && (
+        <PaginationBar
+          currentPage={safeCurrentPage}
+          totalPages={totalPages}
+          totalItems={orders.length}
+          pageSize={pageSize}
+          pageSizeOptions={[10, 20, 50, 100]}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize)
+            setCurrentPage(1)
+          }}
+          itemLabel="đơn hàng"
+          ariaLabel="Phân trang danh sách đơn hàng"
+          className="px-4 py-3 border-t border-[#e5e2de] bg-[#faf9f5]/60 rounded-none border-x-0 border-b-0"
+        />
+      )}
+    </Card>
   )
 }

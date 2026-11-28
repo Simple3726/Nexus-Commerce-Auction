@@ -5,6 +5,7 @@ import com.nexus.auction.application.dto.BidResult;
 import com.nexus.auction.application.dto.PlaceBidCommand;
 import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.BidRepository;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.HighestBidCache;
@@ -49,10 +50,16 @@ public class PlaceBidTxExecutor {
     private final AuctionDepositRepository depositRepository;
     private final AuctionDepositUseCase depositService;
     private AuctionRealtimePublisher realtimePublisher;
+    private AuctionRoomCache roomCache;
 
     @Autowired(required = false)
     public void setRealtimePublisher(AuctionRealtimePublisher realtimePublisher) {
         this.realtimePublisher = realtimePublisher;
+    }
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
     }
 
     @Autowired
@@ -156,6 +163,9 @@ public class PlaceBidTxExecutor {
 
         // Cập nhật cache và Transactional Outbox trong cùng transaction
         cache.put(auction.getId(), event.amount(), cmd.bidderId());
+        if (roomCache != null) {
+            roomCache.evict(auction.getId());
+        }
         events.publish("Auction", auction.getId().toString(), BidPlaced.TYPE, event);
 
         if (event.previousBidderId() != null && !event.previousBidderId().equals(cmd.bidderId())) {

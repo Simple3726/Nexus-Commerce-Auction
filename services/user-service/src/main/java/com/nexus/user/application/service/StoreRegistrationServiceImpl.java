@@ -5,11 +5,13 @@ import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.user.application.dto.*;
 import com.nexus.user.application.port.DomainEventPublisher;
 import com.nexus.user.domain.event.SellerRegistrationReviewed;
+import com.nexus.user.domain.model.address.*;
+import com.nexus.user.domain.port.address.AddressVerificationService;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
 import com.nexus.user.infrastructure.persistence.*;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -27,13 +30,62 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class StoreRegistrationServiceImpl implements StoreRegistrationService {
 
     private final StoreRegistrationJpaRepository storeRegistrationRepository;
     private final UserJpaRepository userRepository;
     private final UserAddressJpaRepository userAddressRepository;
     private final DomainEventPublisher eventPublisher;
+    private final AddressVerificationService addressVerificationService;
+    private final WalletJpaRepository walletRepository;
+    private final StoreJpaRepository storeRepository;
+
+    @Autowired(required = false)
+    private KycMediaUrlValidator kycMediaUrlValidator;
+
+    public StoreRegistrationServiceImpl(
+            StoreRegistrationJpaRepository storeRegistrationRepository,
+            UserJpaRepository userRepository,
+            UserAddressJpaRepository userAddressRepository,
+            DomainEventPublisher eventPublisher,
+            AddressVerificationService addressVerificationService
+    ) {
+        this(
+                storeRegistrationRepository,
+                userRepository,
+                userAddressRepository,
+                eventPublisher,
+                addressVerificationService,
+                null,
+                null
+        );
+    }
+
+    @Autowired
+    public StoreRegistrationServiceImpl(
+            StoreRegistrationJpaRepository storeRegistrationRepository,
+            UserJpaRepository userRepository,
+            UserAddressJpaRepository userAddressRepository,
+            DomainEventPublisher eventPublisher,
+            AddressVerificationService addressVerificationService,
+            @Autowired(required = false) WalletJpaRepository walletRepository,
+            @Autowired(required = false) StoreJpaRepository storeRepository
+    ) {
+        this.storeRegistrationRepository = storeRegistrationRepository;
+        this.userRepository = userRepository;
+        this.userAddressRepository = userAddressRepository;
+        this.eventPublisher = eventPublisher;
+        this.addressVerificationService = addressVerificationService;
+        this.walletRepository = walletRepository;
+        this.storeRepository = storeRepository;
+    }
+
+    private String validateDocumentUrl(String rawUrl, String fieldName) {
+        if (kycMediaUrlValidator != null) {
+            return kycMediaUrlValidator.validateOptional(rawUrl, fieldName);
+        }
+        return KycMediaUrlValidator.validateOptional(rawUrl, fieldName, null);
+    }
 
     @Override
     @Transactional
@@ -58,6 +110,27 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 ? request.businessType().trim().toUpperCase()
                 : "INDIVIDUAL";
 
+        VerificationResult verification = addressVerificationService.enforceOrAudit(new AddressVerificationCommand(
+                "STORE_REGISTRATION",
+                null,
+                userId,
+                "CREATE",
+                trimOrNull(request.provinceCode()),
+                request.city().trim(),
+                trimOrNull(request.wardCode()),
+                trimOrNull(request.ward()),
+                request.pickupAddress().trim(),
+                trimOrNull(request.pickupAddressDetail()),
+                trimOrNull(request.providerPlaceId()),
+                request.pickupLatitude(),
+                request.pickupLongitude(),
+                trimOrNull(request.verificationStatus()),
+                request.verified(),
+                trimOrNull(request.verificationToken()),
+                "Vietnam",
+                trimOrNull(request.pinConfirmationToken())
+        ));
+
         StoreRegistrationJpaEntity entity = StoreRegistrationJpaEntity.builder()
                 .userId(userId)
                 .storeName(cleanStoreName)
@@ -65,16 +138,36 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .email(request.email().trim().toLowerCase())
                 .businessType(businessType)
                 .identificationNumber(request.identificationNumber().trim())
-                .pickupAddress(request.pickupAddress().trim())
-                .city(request.city().trim())
-                .ward(request.ward() != null ? request.ward().trim() : null)
+                .pickupAddress(verification.isVerified() && verification.verifiedStreetAddress() != null
+                        ? verification.verifiedStreetAddress()
+                        : request.pickupAddress().trim())
+                .city(verification.provinceName() != null ? verification.provinceName() : request.city().trim())
+                .ward(verification.wardName() != null ? verification.wardName() : (request.ward() != null ? request.ward().trim() : null))
+                .pickupProvinceCode(verification.provinceCode())
+                .pickupWardCode(verification.wardCode())
+                .ghnProvinceId(verification.ghnProvinceId())
+                .ghnWardId(verification.ghnWardId())
+                .ghnMappingStatus(verification.ghnMappingStatus() != null ? verification.ghnMappingStatus().name() : GhnMappingStatus.UNMAPPED.name())
+                .adminCatalogVersion(verification.catalogVersion())
+                .verifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null)
+                .pickupAddressDetail(trimOrNull(request.pickupAddressDetail()))
+                .pickupFormattedAddress(verification.formattedAddress())
+                .pickupLatitude(verification.isAcceptedForWrite() ? verification.latitude() : request.pickupLatitude())
+                .pickupLongitude(verification.isAcceptedForWrite() ? verification.longitude() : request.pickupLongitude())
+                .pickupProviderPlaceId(verification.isAcceptedForWrite() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()))
+                .addressVerificationStatus(verification.status().name())
+                .addressVerificationProvider(verification.provider())
+                .pickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name())
+                .spatialVerificationStatus(verification.spatialVerification() != null ? verification.spatialVerification().name() : SpatialVerificationState.NOT_AVAILABLE.name())
+                .addressVerifiedAt(verification.verifiedAt())
+                .addressVerificationFailureReason(verification.failureReason() != null ? verification.failureReason().name() : null)
                 .description(request.description() != null ? request.description().trim() : null)
                 .bankName(request.bankName() != null ? request.bankName().trim() : null)
                 .bankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null)
                 .bankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null)
-                .cccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null)
-                .cccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null)
-                .taxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null)
+                .cccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"))
+                .cccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"))
+                .taxDocumentUrl(validateDocumentUrl(request.taxDocumentUrl(), "tax_document_url"))
                 .status("PENDING_REVIEW")
                 .build();
 
@@ -106,6 +199,33 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
         String cleanStoreName = request.storeName().trim();
         Optional<StoreRegistrationJpaEntity> latestOpt = storeRegistrationRepository.findFirstByUserIdOrderByCreatedAtDesc(userId);
 
+        VerificationResult verification = addressVerificationService.enforceOrAudit(new AddressVerificationCommand(
+                "STORE_REGISTRATION",
+                latestOpt.map(StoreRegistrationJpaEntity::getId).orElse(null),
+                userId,
+                "RESUBMIT",
+                trimOrNull(request.provinceCode()),
+                request.city().trim(),
+                trimOrNull(request.wardCode()),
+                trimOrNull(request.ward()),
+                request.pickupAddress().trim(),
+                trimOrNull(request.pickupAddressDetail()),
+                trimOrNull(request.providerPlaceId()),
+                request.pickupLatitude(),
+                request.pickupLongitude(),
+                trimOrNull(request.verificationStatus()),
+                request.verified(),
+                trimOrNull(request.verificationToken()),
+                "Vietnam",
+                trimOrNull(request.pinConfirmationToken())
+        ));
+
+        String effectiveStreet = verification.isVerified() && verification.verifiedStreetAddress() != null
+                ? verification.verifiedStreetAddress()
+                : request.pickupAddress().trim();
+        String effectiveCity = verification.provinceName() != null ? verification.provinceName() : request.city().trim();
+        String effectiveWard = verification.wardName() != null ? verification.wardName() : (request.ward() != null ? request.ward().trim() : null);
+
         StoreRegistrationJpaEntity entityToSave;
         if (latestOpt.isPresent() && "REJECTED".equalsIgnoreCase(latestOpt.get().getStatus())) {
             entityToSave = latestOpt.get();
@@ -114,16 +234,34 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
             entityToSave.setEmail(request.email().trim().toLowerCase());
             entityToSave.setBusinessType(request.businessType() != null ? request.businessType().trim().toUpperCase() : "INDIVIDUAL");
             entityToSave.setIdentificationNumber(request.identificationNumber().trim());
-            entityToSave.setPickupAddress(request.pickupAddress().trim());
-            entityToSave.setCity(request.city().trim());
-            entityToSave.setWard(request.ward() != null ? request.ward().trim() : null);
+            entityToSave.setPickupAddress(effectiveStreet);
+            entityToSave.setCity(effectiveCity);
+            entityToSave.setWard(effectiveWard);
+            entityToSave.setPickupProvinceCode(verification.provinceCode());
+            entityToSave.setPickupWardCode(verification.wardCode());
+            entityToSave.setGhnProvinceId(verification.ghnProvinceId());
+            entityToSave.setGhnWardId(verification.ghnWardId());
+            entityToSave.setGhnMappingStatus(verification.ghnMappingStatus() != null ? verification.ghnMappingStatus().name() : GhnMappingStatus.UNMAPPED.name());
+            entityToSave.setAdminCatalogVersion(verification.catalogVersion());
+            entityToSave.setVerifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null);
+            entityToSave.setPickupAddressDetail(trimOrNull(request.pickupAddressDetail()));
+            entityToSave.setPickupFormattedAddress(verification.formattedAddress());
+            entityToSave.setPickupLatitude(verification.isAcceptedForWrite() ? verification.latitude() : request.pickupLatitude());
+            entityToSave.setPickupLongitude(verification.isAcceptedForWrite() ? verification.longitude() : request.pickupLongitude());
+            entityToSave.setPickupProviderPlaceId(verification.isAcceptedForWrite() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()));
+            entityToSave.setAddressVerificationStatus(verification.status().name());
+            entityToSave.setAddressVerificationProvider(verification.provider());
+            entityToSave.setPickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name());
+            entityToSave.setSpatialVerificationStatus(verification.spatialVerification() != null ? verification.spatialVerification().name() : SpatialVerificationState.NOT_AVAILABLE.name());
+            entityToSave.setAddressVerifiedAt(verification.verifiedAt());
+            entityToSave.setAddressVerificationFailureReason(verification.failureReason() != null ? verification.failureReason().name() : null);
             entityToSave.setDescription(request.description() != null ? request.description().trim() : null);
             entityToSave.setBankName(request.bankName() != null ? request.bankName().trim() : null);
             entityToSave.setBankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null);
             entityToSave.setBankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null);
-            entityToSave.setCccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null);
-            entityToSave.setCccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null);
-            entityToSave.setTaxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null);
+            entityToSave.setCccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"));
+            entityToSave.setCccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"));
+            entityToSave.setTaxDocumentUrl(validateDocumentUrl(request.taxDocumentUrl(), "tax_document_url"));
             entityToSave.setStatus("PENDING_REVIEW");
             entityToSave.setRejectionReason(null);
             entityToSave.setReviewedBy(null);
@@ -136,16 +274,34 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                     .email(request.email().trim().toLowerCase())
                     .businessType(request.businessType() != null ? request.businessType().trim().toUpperCase() : "INDIVIDUAL")
                     .identificationNumber(request.identificationNumber().trim())
-                    .pickupAddress(request.pickupAddress().trim())
-                    .city(request.city().trim())
-                    .ward(request.ward() != null ? request.ward().trim() : null)
+                    .pickupAddress(effectiveStreet)
+                    .city(effectiveCity)
+                    .ward(effectiveWard)
+                    .pickupProvinceCode(verification.provinceCode())
+                    .pickupWardCode(verification.wardCode())
+                    .ghnProvinceId(verification.ghnProvinceId())
+                    .ghnWardId(verification.ghnWardId())
+                    .ghnMappingStatus(verification.ghnMappingStatus() != null ? verification.ghnMappingStatus().name() : GhnMappingStatus.UNMAPPED.name())
+                    .adminCatalogVersion(verification.catalogVersion())
+                    .verifiedPickupAddress(verification.isVerified() ? verification.verifiedStreetAddress() : null)
+                    .pickupAddressDetail(trimOrNull(request.pickupAddressDetail()))
+                    .pickupFormattedAddress(verification.formattedAddress())
+                    .pickupLatitude(verification.isAcceptedForWrite() ? verification.latitude() : request.pickupLatitude())
+                    .pickupLongitude(verification.isAcceptedForWrite() ? verification.longitude() : request.pickupLongitude())
+                    .pickupProviderPlaceId(verification.isAcceptedForWrite() ? verification.providerPlaceId() : trimOrNull(request.providerPlaceId()))
+                    .addressVerificationStatus(verification.status().name())
+                    .addressVerificationProvider(verification.provider())
+                    .pickupLocationPrecision(verification.precision() != null ? verification.precision().name() : AddressPrecision.UNKNOWN.name())
+                    .spatialVerificationStatus(verification.spatialVerification() != null ? verification.spatialVerification().name() : SpatialVerificationState.NOT_AVAILABLE.name())
+                    .addressVerifiedAt(verification.verifiedAt())
+                    .addressVerificationFailureReason(verification.failureReason() != null ? verification.failureReason().name() : null)
                     .description(request.description() != null ? request.description().trim() : null)
                     .bankName(request.bankName() != null ? request.bankName().trim() : null)
                     .bankAccountNumber(request.bankAccountNumber() != null ? request.bankAccountNumber().trim() : null)
                     .bankAccountHolder(request.bankAccountHolder() != null ? request.bankAccountHolder().trim() : null)
-                    .cccdFrontUrl(request.cccdFrontUrl() != null ? request.cccdFrontUrl().trim() : null)
-                    .cccdBackUrl(request.cccdBackUrl() != null ? request.cccdBackUrl().trim() : null)
-                    .taxDocumentUrl(request.taxDocumentUrl() != null ? request.taxDocumentUrl().trim() : null)
+                    .cccdFrontUrl(validateDocumentUrl(request.cccdFrontUrl(), "cccd_front_url"))
+                    .cccdBackUrl(validateDocumentUrl(request.cccdBackUrl(), "cccd_back_url"))
+                    .taxDocumentUrl(validateDocumentUrl(request.taxDocumentUrl(), "tax_document_url"))
                     .status("PENDING_REVIEW")
                     .build();
         }
@@ -234,6 +390,18 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 reg.getPickupAddress(),
                 reg.getCity(),
                 reg.getWard(),
+                reg.getPickupProvinceCode(),
+                reg.getPickupWardCode(),
+                reg.getGhnProvinceId(),
+                reg.getGhnWardId(),
+                reg.getGhnMappingStatus(),
+                reg.getVerifiedPickupAddress(),
+                reg.getPickupAddressDetail(),
+                reg.getAddressVerificationStatus(),
+                reg.getPickupLocationPrecision(),
+                reg.getSpatialVerificationStatus(),
+                reg.getAddressVerifiedAt(),
+                reg.getAddressVerificationFailureReason(),
                 reg.getDescription(),
                 reg.getBankName(),
                 reg.getBankAccountNumber(),
@@ -385,6 +553,27 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
             throw new BusinessException(UserErrorCode.USR_STORE_REGISTRATION_ALREADY_PROCESSED);
         }
 
+        VerificationResult approvedVerification = null;
+        if (addressVerificationService.currentMode() == AddressVerificationMode.ENFORCE) {
+            approvedVerification = addressVerificationService.enforceOrAuditAdminReverification(new AddressVerificationCommand(
+                    "STORE_REGISTRATION",
+                    reg.getId(),
+                    reg.getUserId(),
+                    "ADMIN_APPROVE",
+                    reg.getPickupProvinceCode(),
+                    reg.getCity(),
+                    reg.getPickupWardCode(),
+                    reg.getWard(),
+                    reg.getPickupAddress(),
+                    reg.getPickupAddressDetail(),
+                    reg.getPickupProviderPlaceId(),
+                    reg.getPickupLatitude(),
+                    reg.getPickupLongitude(),
+                    reg.getAddressVerificationStatus(),
+                    null
+            ));
+        }
+
         reg.setStatus("APPROVED");
         reg.setReviewedBy(adminId);
         reg.setReviewedAt(Instant.now());
@@ -403,26 +592,73 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
         }
         userRepository.save(user);
 
-        // Tạo địa chỉ kho hàng mặc định
-        try {
-            String fullAddr = reg.getPickupAddress() + ", " +
-                    (reg.getWard() != null && !reg.getWard().isBlank() ? reg.getWard() + ", " : "") +
-                    reg.getCity();
-
-            UserAddressJpaEntity address = UserAddressJpaEntity.builder()
+        // Tự động khởi tạo Ví SELLER (0 VND) ngay khi Admin duyệt KYC gian hàng
+        if (walletRepository != null && walletRepository.findByUserIdAndType(user.getId(), "SELLER").isEmpty()) {
+            UUID storeId = storeRepository != null
+                    ? storeRepository.findBySellerId(user.getId()).map(StoreJpaEntity::getId).orElse(null)
+                    : null;
+            WalletJpaEntity sellerWallet = WalletJpaEntity.builder()
                     .userId(user.getId())
-                    .label("Kho hàng / Địa chỉ lấy hàng")
-                    .recipientName(reg.getStoreName())
-                    .phoneNumber(reg.getPhone())
-                    .province(reg.getCity())
-                    .ward(reg.getWard() != null ? reg.getWard() : "")
-                    .streetAddress(reg.getPickupAddress())
-                    .fullAddress(fullAddr)
-                    .country("Vietnam")
+                    .storeId(storeId)
+                    .type("SELLER")
+                    .currency("VND")
+                    .balance(BigDecimal.ZERO)
+                    .holdBalance(BigDecimal.ZERO)
+                    .status("ACTIVE")
                     .build();
-            userAddressRepository.save(address);
+            walletRepository.save(sellerWallet);
+            log.info("Auto-created SELLER wallet for user {} on store registration approval {}", user.getId(), reg.getId());
+        }
+
+        // Tạo địa chỉ kho hàng mặc định với đầy đủ verification metadata (không tự nâng cấp legacy thành VERIFIED)
+        String verifStatus = approvedVerification != null
+                ? approvedVerification.status().name()
+                : (reg.getAddressVerificationStatus() != null ? reg.getAddressVerificationStatus() : AddressVerificationStatus.UNVERIFIED.name());
+        String fullAddr = (reg.getPickupAddressDetail() != null && !reg.getPickupAddressDetail().isBlank() ? reg.getPickupAddressDetail() + ", " : "") +
+                reg.getPickupAddress() + ", " +
+                (reg.getWard() != null && !reg.getWard().isBlank() ? reg.getWard() + ", " : "") +
+                reg.getCity();
+
+        UserAddressJpaEntity warehouseAddress = UserAddressJpaEntity.builder()
+                .userId(user.getId())
+                .addressType("PICKUP")
+                .label("Kho hàng / Địa chỉ lấy hàng")
+                .recipientName(reg.getStoreName())
+                .phoneNumber(reg.getPhone())
+                .province(reg.getCity())
+                .ward(reg.getWard() != null ? reg.getWard() : "")
+                .provinceCode(approvedVerification != null ? approvedVerification.provinceCode() : reg.getPickupProvinceCode())
+                .wardCode(approvedVerification != null ? approvedVerification.wardCode() : reg.getPickupWardCode())
+                .ghnProvinceId(approvedVerification != null ? approvedVerification.ghnProvinceId() : reg.getGhnProvinceId())
+                .ghnWardId(approvedVerification != null ? approvedVerification.ghnWardId() : reg.getGhnWardId())
+                .ghnMappingStatus(reg.getGhnMappingStatus() != null ? reg.getGhnMappingStatus() : GhnMappingStatus.UNMAPPED.name())
+                .adminCatalogVersion(reg.getAdminCatalogVersion())
+                .streetAddress(reg.getPickupAddress())
+                .verifiedStreetAddress(reg.getVerifiedPickupAddress())
+                .addressDetail(reg.getPickupAddressDetail())
+                .formattedAddress(reg.getPickupFormattedAddress())
+                .fullAddress(fullAddr)
+                .country("Vietnam")
+                .latitude(approvedVerification != null ? approvedVerification.latitude() : reg.getPickupLatitude())
+                .longitude(approvedVerification != null ? approvedVerification.longitude() : reg.getPickupLongitude())
+                .providerPlaceId(approvedVerification != null ? approvedVerification.providerPlaceId() : reg.getPickupProviderPlaceId())
+                .verificationStatus(verifStatus)
+                .verificationProvider(approvedVerification != null ? approvedVerification.provider() : reg.getAddressVerificationProvider())
+                .locationPrecision(reg.getPickupLocationPrecision() != null ? reg.getPickupLocationPrecision() : AddressPrecision.UNKNOWN.name())
+                .spatialVerificationStatus(reg.getSpatialVerificationStatus() != null ? reg.getSpatialVerificationStatus() : SpatialVerificationState.NOT_AVAILABLE.name())
+                .verifiedAt((AddressVerificationStatus.VERIFIED.name().equals(verifStatus)
+                        || AddressVerificationStatus.PIN_CONFIRMED.name().equals(verifStatus))
+                        ? (approvedVerification != null ? approvedVerification.verifiedAt() : reg.getAddressVerifiedAt())
+                        : null)
+                .verificationFailureReason(reg.getAddressVerificationFailureReason())
+                .build();
+        try {
+            userAddressRepository.save(warehouseAddress);
         } catch (Exception e) {
-            log.warn("Non-critical: could not create default warehouse address for user {}: {}", user.getId(), e.getMessage());
+            if (addressVerificationService.currentMode() == AddressVerificationMode.ENFORCE) {
+                throw e;
+            }
+            log.warn("Non-critical (SHADOW): could not create default warehouse address for user {}: {}", user.getId(), e.getMessage());
         }
 
         log.info("Store registration APPROVED: regId={}, userId={}, storeName={}, reviewedBy={}",
@@ -499,6 +735,10 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 "REJECTED",
                 "Hồ sơ mở gian hàng đã bị từ chối."
         );
+    }
+
+    private static String trimOrNull(String val) {
+        return (val != null && !val.isBlank()) ? val.trim() : null;
     }
 }
 

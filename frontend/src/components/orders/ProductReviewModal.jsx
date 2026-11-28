@@ -173,6 +173,8 @@ export const ProductReviewModal = ({
                         src={item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=100&q=80'}
                         alt={item.title}
                         className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[#E5E5E0]"
+                        loading="lazy"
+                        decoding="async"
                       />
                       <span className="truncate font-semibold text-[#222222]">{item.title}</span>
                     </button>
@@ -188,6 +190,8 @@ export const ProductReviewModal = ({
                   src={activeProduct.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=150&q=80'}
                   alt={activeProduct.title}
                   className="w-12 h-12 rounded-xl object-cover border border-[#E5E5E0]"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div className="min-w-0 flex-1">
                   <h4 className="text-xs font-bold text-[#222222] truncate">{activeProduct.title}</h4>
@@ -277,7 +281,7 @@ export const ProductReviewModal = ({
               <div className="flex items-center gap-2 flex-wrap">
                 {mediaList.map((url, idx) => (
                   <div key={idx} className="relative w-16 h-16 rounded-xl border border-[#E5E5E0] overflow-hidden group">
-                    <img src={url} alt={`media-${idx}`} className="w-full h-full object-cover" />
+                    <img src={url} alt={`media-${idx}`} className="w-full h-full object-cover" loading="lazy" decoding="async"/>
                     <button
                       type="button"
                       onClick={() => handleRemoveMedia(idx)}

@@ -11,10 +11,14 @@ describe('CatalogHeader Search & Autocomplete', () => {
     vi.clearAllMocks();
   });
 
-  it('renders search input with placeholder', () => {
+  it('renders search input with placeholder and right search icon without scope switcher', () => {
     render(<CatalogHeader />);
     const input = screen.getByPlaceholderText(/Tìm kiếm sản phẩm/i);
     expect(input).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Phạm vi tìm kiếm/i })).not.toBeInTheDocument();
+    const submitBtn = screen.getByRole('button', { name: /Thực hiện tìm kiếm/i });
+    expect(submitBtn).toHaveTextContent('search');
+    expect(submitBtn).not.toHaveTextContent('↵');
   });
 
   it('shows Recent Searches and Recent Views when search input is focused', async () => {
@@ -35,6 +39,8 @@ describe('CatalogHeader Search & Autocomplete', () => {
       expect(screen.getByText('tai nghe sony')).toBeInTheDocument();
       expect(screen.getByText(/Sản phẩm vừa xem/i)).toBeInTheDocument();
       expect(screen.getByText('Seiko 5 Automatic')).toBeInTheDocument();
+      expect(screen.queryByTitle('Xóa từ khóa này')).not.toBeInTheDocument();
+      expect(screen.queryByTitle('Xóa khỏi lịch sử xem')).not.toBeInTheDocument();
     });
   });
 
@@ -79,6 +85,17 @@ describe('CatalogHeader Search & Autocomplete', () => {
     const danhMucButton = screen.getByRole('button', { name: /danh mục/i });
     expect(danhMucButton.className).not.toContain('text-primary');
     expect(danhMucButton.className).toContain('text-secondary');
+
+    expect(screen.queryByRole('link', { name: /^Trang Chủ$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Kho Voucher/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Kênh Người Bán/i })).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Danh sách yêu thích')).not.toBeInTheDocument();
+
+    const navigateMock = vi.fn();
+    window.nexusNavigate = navigateMock;
+    fireEvent.click(screen.getByRole('link', { name: /NEXUS/i }));
+    expect(navigateMock).toHaveBeenCalledWith('/');
+    delete window.nexusNavigate;
   });
 });
 
@@ -194,20 +211,21 @@ describe('CatalogHeader Category Mega-Menu', () => {
     expect(screen.getByText('Flycam')).toBeInTheDocument();
   });
 
-  it('navigates to category URL and closes menu when clicking Level-2 or Level-3 links', async () => {
+  it('navigates to SEO category URL and closes menu when clicking Xem tất cả, Level-2 or Level-3 links', async () => {
     const navigateMock = vi.fn();
     window.nexusNavigate = navigateMock;
 
     vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
-      { id: 'l1-watch', name: 'Đồng Hồ Thật', level: 1, parentId: null },
+      { id: 'l1-watch', name: 'Đồng Hồ Thật', slug: 'dong-ho-that', level: 1, parentId: null },
     ]);
     vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockResolvedValue([
       {
         id: 'l2-mech',
         name: 'Đồng Hồ Cơ',
+        slug: 'dong-ho-co',
         level: 2,
         parentId: 'l1-watch',
-        children: [{ id: 'l3-auto', name: 'Automatic Thụy Sĩ', level: 3, parentId: 'l2-mech' }],
+        children: [{ id: 'l3-auto', name: 'Automatic Thụy Sĩ', slug: 'automatic-thuy-si', level: 3, parentId: 'l2-mech' }],
       },
     ]);
 
@@ -217,11 +235,21 @@ describe('CatalogHeader Category Mega-Menu', () => {
     const l1Btn = await screen.findByRole('button', { name: /Đồng Hồ Thật/i });
     fireEvent.click(l1Btn);
 
+    const viewAllLink = await screen.findByRole('link', { name: /Xem tất cả/i });
+    expect(viewAllLink).toHaveAttribute('href', '/danh-muc/dong-ho-that');
+
     const l3Link = await screen.findByRole('link', { name: /Automatic Thụy Sĩ/i });
-    expect(l3Link).toHaveAttribute('href', '/products?category=l3-auto');
+    expect(l3Link).toHaveAttribute('href', '/danh-muc/automatic-thuy-si');
 
     fireEvent.click(l3Link);
-    expect(navigateMock).toHaveBeenCalledWith('/products?category=l3-auto');
+    expect(navigateMock).toHaveBeenCalledWith('/danh-muc/automatic-thuy-si');
+    expect(screen.queryByRole('menu', { name: /Danh Mục Sản Phẩm/i })).not.toBeInTheDocument();
+
+    // Re-open and click "Xem tất cả"
+    fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
+    const viewAllAgain = await screen.findByRole('link', { name: /Xem tất cả/i });
+    fireEvent.click(viewAllAgain);
+    expect(navigateMock).toHaveBeenCalledWith('/danh-muc/dong-ho-that');
     expect(screen.queryByRole('menu', { name: /Danh Mục Sản Phẩm/i })).not.toBeInTheDocument();
   });
 
@@ -240,6 +268,53 @@ describe('CatalogHeader Category Mega-Menu', () => {
       expect(screen.getByRole('button', { name: /Trang Sức/i })).toHaveAttribute('aria-pressed', 'true');
       expect(getTreeSpy).toHaveBeenCalledWith('cat-hover-1');
     });
+  });
+
+  it('preloads all Level-1 categories and subtrees on initial mount so hovering another category renders immediately', async () => {
+    const getRootsSpy = vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
+      { id: 'cat-keyboard', name: 'Bàn phím cơ & Phụ kiện', level: 1, parentId: null },
+      { id: 'cat-realestate', name: 'Bất động sản', level: 1, parentId: null },
+    ]);
+    const getTreeSpy = vi.spyOn(catalogApi, 'getGlobalCategoryMegaMenuTree').mockImplementation(async (id) => {
+      if (id === 'cat-realestate') {
+        return [
+          {
+            id: 'l2-condo',
+            name: 'Căn hộ cao cấp',
+            level: 2,
+            parentId: 'cat-realestate',
+            children: [{ id: 'l3-penthouse', name: 'Penthouse', level: 3, parentId: 'l2-condo' }],
+          },
+        ];
+      }
+      return [
+        {
+          id: 'l2-keycaps',
+          name: 'Keycap Artisan',
+          level: 2,
+          parentId: 'cat-keyboard',
+          children: [],
+        },
+      ];
+    });
+
+    render(<CatalogHeader />);
+
+    // Preloaded on mount before opening Danh Mục
+    await waitFor(() => {
+      expect(getRootsSpy).toHaveBeenCalledTimes(1);
+      expect(getTreeSpy).toHaveBeenCalledWith('cat-keyboard');
+      expect(getTreeSpy).toHaveBeenCalledWith('cat-realestate');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
+    const realEstateBtn = await screen.findByRole('button', { name: /Bất động sản/i });
+    fireEvent.mouseEnter(realEstateBtn);
+
+    expect(screen.getByText('Căn hộ cao cấp')).toBeInTheDocument();
+    expect(screen.getByText('Penthouse')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Đang tải danh mục con')).not.toBeInTheDocument();
+    expect(getTreeSpy).toHaveBeenCalledTimes(2);
   });
 
   it('displays distinct product count (not total quantity) in cart badge across add, quantity change, and remove', async () => {
@@ -270,6 +345,38 @@ describe('CatalogHeader Category Mega-Menu', () => {
     removeCartItem('prod-2');
     await waitFor(() => {
       expect(screen.getByText('2')).toBeInTheDocument();
+    });
+  });
+
+  it('shows Đăng Nhập and Đăng Ký when unauthenticated and clears all auth storage on Đăng Xuất', async () => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+
+    const { unmount } = render(<CatalogHeader />);
+    expect(screen.getByRole('link', { name: /Đăng Nhập/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /Đăng Ký/i })).toHaveAttribute('href', '/signup');
+    expect(screen.queryByTitle('Menu tài khoản')).not.toBeInTheDocument();
+    unmount();
+
+    window.localStorage.setItem(
+      'nexus_user',
+      JSON.stringify({ id: 'usr-99', name: 'Test User', email: 'test@example.com', role: 'BUYER' })
+    );
+    window.localStorage.setItem('nexus_user_profile', JSON.stringify({ id: 'usr-99', email: 'test@example.com' }));
+    window.localStorage.setItem('nexus_access_token', 'fake-token');
+    window.sessionStorage.setItem('nexus_user', JSON.stringify({ id: 'usr-99', email: 'test@example.com' }));
+
+    render(<CatalogHeader />);
+    fireEvent.click(screen.getByTitle('Menu tài khoản'));
+    fireEvent.click(screen.getByRole('button', { name: /Đăng Xuất/i }));
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem('nexus_user')).toBeNull();
+      expect(window.localStorage.getItem('nexus_user_profile')).toBeNull();
+      expect(window.localStorage.getItem('nexus_access_token')).toBeNull();
+      expect(window.sessionStorage.getItem('nexus_user')).toBeNull();
+      expect(screen.getByRole('link', { name: /Đăng Nhập/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Đăng Ký/i })).toBeInTheDocument();
     });
   });
 });

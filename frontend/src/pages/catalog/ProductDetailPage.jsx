@@ -1,18 +1,14 @@
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
 import { ProductStoreBanner, ProductStoreBannerSkeleton } from '../../components/catalog/ProductStoreBanner';
-import { ProductTabs } from '../../components/catalog/ProductTabs';
-import { RealEstateDetailView } from '../../components/catalog/RealEstateDetailView';
-import { JobDetailView } from '../../components/catalog/JobDetailView';
-import { RelatedProductsSection } from '../../components/catalog/RelatedProductsSection';
-import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, MOCK_PRODUCT_LIST } from '../../api/catalog';
+import { LazySection } from '../../components/common/LazySection';
+import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, getCategoryDetail, getCategoryBySlug, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
+import { getProductReviewSummary } from '../../api/reviews';
 import { getPublicUserProfile } from '../../api/user';
 import { isSellerWorkspace } from '../../utils/auth';
-import { SellerProductDetailView } from '../../components/seller/products/SellerProductDetailView';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { saveRecentView } from '../../utils/recentSearchHistory';
 import { toSlug, toProductPath, toCategoryPath, extractProductId, isUuid, getSlugMapping, saveSlugMapping } from '../../utils/productSlug';
@@ -25,6 +21,16 @@ import {
   upsertSingleProduct,
   CATALOG_TTL_MS,
 } from '../../store';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
+const ProductTabs = lazyNamed(() => import('../../components/catalog/ProductTabs'), 'ProductTabs');
+const RealEstateDetailView = lazyNamed(() => import('../../components/catalog/RealEstateDetailView'), 'RealEstateDetailView');
+const JobDetailView = lazyNamed(() => import('../../components/catalog/JobDetailView'), 'JobDetailView');
+const RelatedProductsSection = lazyNamed(() => import('../../components/catalog/RelatedProductsSection'), 'RelatedProductsSection');
+const SellerProductDetailView = lazyNamed(() => import('../../components/seller/products/SellerProductDetailView'), 'SellerProductDetailView');
 
 const isRealEstateProduct = (product) => {
   const catId = product?.category?.id?.toLowerCase() || '';
@@ -107,6 +113,45 @@ export const ProductDetailContent = ({
   const [compatibleProducts, setCompatibleProducts] = useState(() =>
     preloadedCompatible !== undefined ? preloadedCompatible : []
   );
+  const catId = product?.category?.id || product?.categoryId || product?.category_id;
+  const catSlug = product?.category?.slug;
+  const categoryLookupKey = `${catId || ''}:${catSlug || ''}`;
+  const [categoryBreadcrumbState, setCategoryBreadcrumbState] = useState({
+    key: '',
+    items: [],
+  });
+  const categoryBreadcrumbs =
+    (catId || catSlug) && categoryBreadcrumbState.key === categoryLookupKey
+      ? categoryBreadcrumbState.items
+      : [];
+
+  useEffect(() => {
+    if (!catId && !catSlug) {
+      return undefined;
+    }
+    let isCancelled = false;
+
+    const loadCategoryLineage = async () => {
+      let res = null;
+      if (catId && isUuid(String(catId))) {
+        res = await getCategoryDetail(catId);
+      } else if (catSlug) {
+        res = await getCategoryBySlug(catSlug);
+      }
+      if (!isCancelled) {
+        const items =
+          res?.success && Array.isArray(res.data?.breadcrumbs) && res.data.breadcrumbs.length > 0
+            ? res.data.breadcrumbs
+            : [];
+        setCategoryBreadcrumbState({ key: categoryLookupKey, items });
+      }
+    };
+
+    loadCategoryLineage();
+    return () => {
+      isCancelled = true;
+    };
+  }, [catId, catSlug, categoryLookupKey]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -187,7 +232,11 @@ export const ProductDetailContent = ({
   }, [product]);
 
   if (isSeller) {
-    return <SellerProductDetailView product={product} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-8 text-sm text-neutral-500">Đang tải giao diện người bán...</div>}>
+        <SellerProductDetailView product={product} />
+      </Suspense>
+    );
   }
 
   return (
@@ -195,10 +244,10 @@ export const ProductDetailContent = ({
       {/* Top App Bar */}
       <CatalogHeader />
 
-      {/* Breadcrumbs Bar */}
-      <section className="w-full bg-surface border-b border-line/60">
+      {/* Breadcrumbs Bar (hidden on mobile) */}
+      <section className="hidden sm:block w-full bg-surface border-b border-line/60">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-secondary">
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-secondary">
             <a
               href="/"
               onClick={(e) => {
@@ -214,43 +263,76 @@ export const ProductDetailContent = ({
             >
               Trang chủ
             </a>
-            <span className="material-symbols-outlined text-[14px] text-outline-variant">
-              chevron_right
-            </span>
-            <a
-              href="/products"
-              onClick={(e) => {
-                e.preventDefault();
-                if (window.nexusNavigate) {
-                  window.nexusNavigate('/products');
-                } else {
-                  window.history.pushState({}, '', '/products');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-              }}
-              className="hover:text-on-surface transition-colors cursor-pointer"
-            >
-              Danh mục
-            </a>
-            <span className="material-symbols-outlined text-[14px] text-outline-variant">
-              chevron_right
-            </span>
-            <a
-              href={toCategoryPath(product?.category?.name || product?.category)}
-              onClick={(e) => {
-                e.preventDefault();
-                const target = toCategoryPath(product?.category?.name || product?.category);
-                if (window.nexusNavigate) {
-                  window.nexusNavigate(target);
-                } else {
-                  window.history.pushState({}, '', target);
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-              }}
-              className="hover:text-on-surface transition-colors cursor-pointer"
-            >
-              {product?.category?.name || 'Sản phẩm tuyển chọn'}
-            </a>
+            {categoryBreadcrumbs.length > 0 ? (
+              categoryBreadcrumbs.map((crumb, idx) => {
+                const crumbPath = toCategoryPath(crumb);
+                return (
+                  <span key={crumb.id || crumb.name || idx} className="inline-flex items-center gap-1.5 sm:gap-2">
+                    <span className="material-symbols-outlined text-[14px] text-outline-variant">
+                      chevron_right
+                    </span>
+                    <a
+                      href={crumbPath}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        if (window.nexusNavigate) {
+                          window.nexusNavigate(crumbPath);
+                        } else {
+                          window.history.pushState({}, '', crumbPath);
+                          window.dispatchEvent(new PopStateEvent('popstate'));
+                        }
+                      }}
+                      className="hover:text-on-surface transition-colors cursor-pointer"
+                    >
+                      {crumb.name}
+                    </a>
+                  </span>
+                );
+              })
+            ) : product?.category?.name ? (
+              <span className="inline-flex items-center gap-1.5 sm:gap-2">
+                <span className="material-symbols-outlined text-[14px] text-outline-variant">
+                  chevron_right
+                </span>
+                <a
+                  href={toCategoryPath(product?.category || product?.category?.name)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const target = toCategoryPath(product?.category || product?.category?.name);
+                    if (window.nexusNavigate) {
+                      window.nexusNavigate(target);
+                    } else {
+                      window.history.pushState({}, '', target);
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }
+                  }}
+                  className="hover:text-on-surface transition-colors cursor-pointer"
+                >
+                  {product.category.name}
+                </a>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 sm:gap-2">
+                <span className="material-symbols-outlined text-[14px] text-outline-variant">
+                  chevron_right
+                </span>
+                <a
+                  href="/products"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (window.nexusNavigate) {
+                      window.nexusNavigate('/products');
+                    } else {
+                      window.history.pushState({}, '', '/products');
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }
+                  }}
+                  className="hover:text-on-surface transition-colors cursor-pointer"
+                >
+                  Sản phẩm
+                </a>
+              </span>
+            )}
             <span className="material-symbols-outlined text-[14px] text-outline-variant">
               chevron_right
             </span>
@@ -262,8 +344,8 @@ export const ProductDetailContent = ({
       </section>
 
       {/* Main Product Detail Viewport */}
-      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-7">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left Column: Balanced Product Showcase Gallery (6 Cols) */}
           <div className="lg:col-span-6 lg:sticky lg:top-24">
             <ProductGallery
@@ -299,17 +381,25 @@ export const ProductDetailContent = ({
         />
 
         {/* Tabbed Specifications, Description & Reviews */}
-        <ProductTabs
-          product={product}
-          preloadedReviews={preloadedReviews}
-          preloadedSummary={preloadedReviewSummary}
-        />
+        <LazySection minHeightClass="min-h-[200px]">
+          <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse my-6" />}>
+            <ProductTabs
+              product={product}
+              preloadedReviews={preloadedReviews}
+              preloadedSummary={preloadedReviewSummary}
+            />
+          </Suspense>
+        </LazySection>
 
         {/* Related Products Section with Skeleton Loading */}
-        <RelatedProductsSection
-          currentProduct={product}
-          preloadedProducts={preloadedRelated}
-        />
+        <LazySection minHeightClass="min-h-[220px]">
+          <Suspense fallback={null}>
+            <RelatedProductsSection
+              currentProduct={product}
+              preloadedProducts={preloadedRelated}
+            />
+          </Suspense>
+        </LazySection>
 
         {/* 1. Similar Products Section (Sản phẩm thay thế phù hợp) */}
         {similarProducts.length > 0 && (
@@ -361,7 +451,9 @@ export const ProductDetailContent = ({
       </main>
 
       {/* Shared Footer Execution */}
-      <CatalogFooter />
+      <Suspense fallback={null}>
+        <CatalogFooter />
+      </Suspense>
     </div>
   );
 };
@@ -468,7 +560,9 @@ export function ProductDetailSkeleton() {
           </div>
         </section>
       </main>
-      <CatalogFooter />
+      <Suspense fallback={null}>
+        <CatalogFooter />
+      </Suspense>
     </div>
   );
 }
@@ -525,11 +619,16 @@ export const ProductDetailPage = ({ productId }) => {
   );
   const [loading, setLoading] = useState(!initialProduct && Boolean(effectiveProductId));
   const [error, setError] = useState(null);
+  const fetchedProductIdRef = useRef(null);
 
   useEffect(() => {
     let isCancelled = false;
 
     if (!effectiveProductId || (isTestEnv && initialProduct)) {
+      return;
+    }
+
+    if (fetchedProductIdRef.current === effectiveProductId && product?.id) {
       return;
     }
 
@@ -540,11 +639,21 @@ export const ProductDetailPage = ({ productId }) => {
     );
 
     const fetchProduct = async () => {
+      const expectedVariantsCount = Number(
+        currentCachedProduct?.variant_count ?? currentCachedProduct?.variantCount ?? 0
+      );
+      const missingExpectedVariants =
+        expectedVariantsCount > 0 &&
+        (!Array.isArray(currentCachedProduct?.variants) ||
+          currentCachedProduct.variants.length === 0);
+
       if (
         !isTestEnv &&
         currentCachedProduct?._hasFullDetail &&
+        !missingExpectedVariants &&
         isCacheFresh(currentCachedProduct._updatedAt, CATALOG_TTL_MS) &&
         currentCachedExtras &&
+        currentCachedExtras.reviewSummary !== undefined &&
         isCacheFresh(currentCachedExtras._fetchedAt, CATALOG_TTL_MS)
       ) {
         await Promise.resolve();
@@ -554,7 +663,9 @@ export const ProductDetailPage = ({ productId }) => {
         setPreloadedSimilar(currentCachedExtras.similar || []);
         setPreloadedCompatible(currentCachedExtras.compatible || []);
         setPreloadedRelated(currentCachedExtras.related || []);
-        setPreloadedReviews(currentCachedExtras.reviews || []);
+        setPreloadedReviews(
+          Array.isArray(currentCachedExtras.reviews) ? currentCachedExtras.reviews : undefined
+        );
         setPreloadedReviewSummary(currentCachedExtras.reviewSummary || null);
         setLoading(false);
         return;
@@ -628,11 +739,12 @@ export const ProductDetailPage = ({ productId }) => {
             return;
           }
 
-          // Priority Phase 1: Await Product variants + Store info before rendering product state
-          // so variants, price, and inventory never flash incorrect interim states.
-          const [variantsRes, sellerInfoRes] = await Promise.allSettled([
+          // Priority Phase 1: Await Product variants + Store info + Review summary before rendering product state
+          // so variants, price, rating, and inventory never flash incorrect interim states.
+          const [variantsRes, sellerInfoRes, reviewSummaryRes] = await Promise.allSettled([
             getProductVariants(data.id, { productImages: data.images }),
             isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
+            isUuid(data.id) ? getProductReviewSummary(data.id) : Promise.resolve(null),
           ]);
 
           if (isCancelled) return;
@@ -647,6 +759,8 @@ export const ProductDetailPage = ({ productId }) => {
 
           const resolvedSellerData =
             sellerInfoRes.status === 'fulfilled' ? sellerInfoRes.value : null;
+          const resolvedReviewSummary =
+            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null;
 
           if (!resolvedSellerData && sId && isUuid(sId)) {
             await getPublicUserProfile(sId).catch(() => {});
@@ -654,7 +768,9 @@ export const ProductDetailPage = ({ productId }) => {
           }
 
           setInitialSellerData(resolvedSellerData);
+          setPreloadedReviewSummary(resolvedReviewSummary);
           setProduct({ ...data });
+          fetchedProductIdRef.current = effectiveProductId;
 
           dispatch(
             upsertSingleProduct({
@@ -662,6 +778,7 @@ export const ProductDetailPage = ({ productId }) => {
               isFullDetail: true,
               extras: {
                 sellerInfo: resolvedSellerData,
+                reviewSummary: resolvedReviewSummary,
               },
             })
           );
@@ -687,7 +804,8 @@ export const ProductDetailPage = ({ productId }) => {
     return () => {
       isCancelled = true;
     };
-  }, [dispatch, reduxStore, effectiveProductId, initialProduct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, reduxStore, effectiveProductId]);
 
   useEffect(() => {
     if (product?.name && typeof document !== 'undefined') {
@@ -745,17 +863,27 @@ export const ProductDetailPage = ({ productId }) => {
             Browse Available Products
           </a>
         </main>
+        <Suspense fallback={null}>
         <CatalogFooter />
+      </Suspense>
       </div>
     );
   }
 
   if (isRealEstate) {
-    return <RealEstateDetailView key={product?.id} product={product} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-8 text-sm text-neutral-500">Đang tải chi tiết bất động sản...</div>}>
+        <RealEstateDetailView key={product?.id} product={product} />
+      </Suspense>
+    );
   }
 
   if (isJob) {
-    return <JobDetailView key={product?.id} product={product} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center p-8 text-sm text-neutral-500">Đang tải chi tiết tuyển dụng...</div>}>
+        <JobDetailView key={product?.id} product={product} />
+      </Suspense>
+    );
   }
 
   return (

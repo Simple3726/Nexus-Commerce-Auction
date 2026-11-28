@@ -61,6 +61,37 @@ describe('user API profile persistence', () => {
       expect(user.email).toBe('hoa.nguyen@nexus.vn');
       expect(user.role).toBe('SELLER');
     });
+
+    it('purges stale generic "Thành viên" in localStorage in favor of real JWT name or email prefix', () => {
+      localStorage.setItem(
+        'nexus_user',
+        JSON.stringify({
+          id: '18f6fc85-5060-4e71-bfec-7754443e1922',
+          name: 'Thành viên',
+          alias: 'Thành viên',
+          email: 'sellermaivankhanh2005@gmail.com',
+          role: 'SELLER',
+        })
+      );
+
+      const payloadObj = {
+        sub: '18f6fc85-5060-4e71-bfec-7754443e1922',
+        fullName: 'Khánh Văn',
+        email: 'sellermaivankhanh2005@gmail.com',
+        role: 'SELLER',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      };
+      const rawBase64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
+      const encodedPayload = rawBase64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      document.cookie = `access_token=header.${encodedPayload}.signature; path=/`;
+
+      const user = getStoredAuthUser();
+      expect(user).not.toBeNull();
+      expect(user.name).toBe('Khánh Văn');
+      expect(user.alias).toBe('Khánh Văn');
+      const persisted = JSON.parse(localStorage.getItem('nexus_user'));
+      expect(persisted.name).toBe('Khánh Văn');
+    });
   });
 
   describe('shipping address persistence APIs', () => {
@@ -361,6 +392,193 @@ describe('user API profile persistence', () => {
       });
       expect(res.kycDataIntegrity).toBe('100% Match');
       expect(res.fraudAiAnomaly).toBe('Very Low (01/100)');
+    });
+  });
+
+  describe('P0-2 Address Verification Token & Purpose Propagation', () => {
+    it('serializes verification_token on addAddress and updateAddress without fabricating tokens on GET responses', async () => {
+      const { addAddress, updateAddress, getAddresses, invalidateAddressesCache } = await import('./user');
+      const client = await import('./client');
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValueOnce({
+        id: 'addr-created-1',
+        verification_status: 'VERIFIED',
+      });
+
+      await addAddress({
+        label: 'Home',
+        recipientName: 'Nguyen Van A',
+        phone: '0901234567',
+        addressLine: '123 Lê Lợi',
+        addressDetail: 'Tầng 2',
+        ward: 'Phường Bến Thành',
+        city: 'Thành phố Hồ Chí Minh',
+        provinceCode: 'VN-79',
+        wardCode: 'VN-79-26743',
+        providerPlaceId: 'vietmap-123',
+        mapProvider: 'VIETMAP',
+        verificationToken: 'hmac-tok-create',
+      });
+
+      const createCallOpts = requestSpy.mock.calls[0][1];
+      expect(JSON.parse(createCallOpts.body)).toMatchObject({
+        provider_place_id: 'vietmap-123',
+        verification_token: 'hmac-tok-create',
+        address_detail: 'Tầng 2',
+      });
+
+      requestSpy.mockResolvedValueOnce({ id: 'addr-created-1', verification_status: 'VERIFIED' });
+      await updateAddress('addr-created-1', {
+        label: 'Home',
+        recipientName: 'Nguyen Van A',
+        phone: '0901234567',
+        addressLine: '123 Lê Lợi',
+        ward: 'Phường Bến Thành',
+        city: 'Thành phố Hồ Chí Minh',
+        verificationToken: 'hmac-tok-update',
+      });
+      const updateCallOpts = requestSpy.mock.calls[1][1];
+      expect(JSON.parse(updateCallOpts.body).verification_token).toBe('hmac-tok-update');
+
+      invalidateAddressesCache();
+      requestSpy.mockResolvedValueOnce([
+        {
+          id: 'addr-created-1',
+          street_address: '123 Lê Lợi',
+          ward: 'Phường Bến Thành',
+          province: 'Thành phố Hồ Chí Minh',
+          verification_status: 'VERIFIED',
+        },
+      ]);
+      const fetched = await getAddresses(true);
+      expect(fetched[0].verificationToken).toBeUndefined();
+    });
+
+    it('sends purpose and addressDetail in getPlaceDetail query params', async () => {
+      const { getPlaceDetail } = await import('./user');
+      const client = await import('./client');
+
+      const requestSpy = vi.spyOn(client, 'request').mockResolvedValueOnce({
+        data: { placeId: 'p-1', verificationToken: 'hmac-detail-tok' },
+      });
+
+      const detail = await getPlaceDetail('p-1', {
+        provinceCode: 'VN-79',
+        wardCode: 'VN-79-26743',
+        purpose: 'STORE_REGISTRATION',
+        addressDetail: 'Kho B2',
+      });
+
+      expect(requestSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/users/geocoding/place-detail?'),
+        { method: 'GET' }
+      );
+      const url = requestSpy.mock.calls[0][0];
+      expect(url).toContain('placeId=p-1');
+      expect(url).toContain('provinceCode=VN-79');
+      expect(url).toContain('wardCode=VN-79-26743');
+      expect(url).toContain('purpose=STORE_REGISTRATION');
+      expect(url).toContain('addressDetail=Kho+B2');
+      expect(detail.verificationToken).toBe('hmac-detail-tok');
+    });
+
+    it('forwards verificationToken in submitStoreRegistration and resubmitStoreRegistration payloads', async () => {
+      const { submitStoreRegistration, resubmitStoreRegistration } = await import('./storeRegistration');
+      const client = await import('./client');
+
+      const requestSpy = vi
+        .spyOn(client, 'request')
+        .mockResolvedValueOnce({ id: 'sr-1', status: 'PENDING_REVIEW' })
+        .mockResolvedValueOnce({ id: 'sr-1', status: 'PENDING_REVIEW' });
+
+      await submitStoreRegistration({
+        storeName: 'Nexus Store',
+        storePhone: '0901234567',
+        storeEmail: 'store@nexus.vn',
+        city: 'Thành phố Hồ Chí Minh',
+        provinceCode: 'VN-79',
+        ward: 'Phường Bến Thành',
+        wardCode: 'VN-79-26743',
+        pickupAddress: '2 Hải Triều',
+        pickupAddressDetail: 'Kho A',
+        providerPlaceId: 'vm-2',
+        verificationToken: 'hmac-store-tok-submit',
+      });
+      expect(JSON.parse(requestSpy.mock.calls[0][1].body).verificationToken).toBe('hmac-store-tok-submit');
+
+      await resubmitStoreRegistration({
+        storeName: 'Nexus Store',
+        storePhone: '0901234567',
+        storeEmail: 'store@nexus.vn',
+        city: 'Thành phố Hồ Chí Minh',
+        provinceCode: 'VN-79',
+        ward: 'Phường Bến Thành',
+        wardCode: 'VN-79-26743',
+        pickupAddress: '2 Hải Triều',
+        pickupAddressDetail: 'Kho A',
+        providerPlaceId: 'vm-2',
+        verificationToken: 'hmac-store-tok-resubmit',
+      });
+      expect(JSON.parse(requestSpy.mock.calls[1][1].body).verificationToken).toBe('hmac-store-tok-resubmit');
+    });
+
+    it('calls verifyManualAddress and forwards pin_confirmation_token and sessionToken', async () => {
+      const { verifyManualAddress, addAddress, getPlaceDetail, autocompleteAddress } = await import('./user');
+      const client = await import('./client');
+
+      const requestSpy = vi
+        .spyOn(client, 'request')
+        .mockResolvedValueOnce({
+          data: {
+            verificationOutcome: 'NEEDS_PIN_CONFIRMATION',
+            pinConfirmationToken: 'pct-tok-1',
+            suggestedLatitude: 10.779,
+            suggestedLongitude: 106.69,
+            maxPinDriftMeters: 1500,
+          },
+        })
+        .mockResolvedValueOnce({ id: 'addr-pin-1', verification_status: 'PIN_CONFIRMED' })
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce({ data: { placeId: 'p-sess', verificationToken: 'avt-1' } });
+
+      const manualRes = await verifyManualAddress({
+        provinceCode: 'VN-79',
+        wardCode: 'VN-79-26743',
+        streetAddress: '123/45 Hẻm 12 Lê Văn Sỹ',
+        purpose: 'USER_ADDRESS',
+      });
+      expect(requestSpy.mock.calls[0][0]).toBe('/users/geocoding/verify-manual');
+      expect(manualRes.pinConfirmationToken).toBe('pct-tok-1');
+
+      await addAddress({
+        label: 'Alley',
+        recipientName: 'Mai',
+        phone: '0901234567',
+        addressLine: '123/45 Hẻm 12 Lê Văn Sỹ',
+        ward: 'Phường Bến Thành',
+        city: 'Thành phố Hồ Chí Minh',
+        provinceCode: 'VN-79',
+        wardCode: 'VN-79-26743',
+        latitude: 10.7791,
+        longitude: 106.6901,
+        pinConfirmationToken: 'pct-tok-1',
+      });
+      const addBody = JSON.parse(requestSpy.mock.calls[1][1].body);
+      expect(addBody.pin_confirmation_token).toBe('pct-tok-1');
+
+      await autocompleteAddress('123 Hem Test Session', {
+        provinceCode: 'VN-79',
+        wardCode: 'VN-79-26743',
+        sessionToken: '11111111-2222-4333-8444-555555555555',
+      });
+      expect(requestSpy.mock.calls[2][0]).toContain('sessionToken=11111111-2222-4333-8444-555555555555');
+
+      await getPlaceDetail('p-sess', {
+        provinceCode: 'VN-79',
+        wardCode: 'VN-79-26743',
+        sessionToken: '11111111-2222-4333-8444-555555555555',
+      });
+      expect(requestSpy.mock.calls[3][0]).toContain('sessionToken=11111111-2222-4333-8444-555555555555');
     });
   });
 });

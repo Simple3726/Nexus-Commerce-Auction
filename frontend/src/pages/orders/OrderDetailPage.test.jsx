@@ -182,7 +182,7 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
           fromStatusLabel: 'Đã thanh toán',
           toStatusLabel: 'Đã xác nhận',
           actorRole: 'ADMIN',
-          actorRoleLabel: 'Trọng tài Admin',
+          actorRoleLabel: 'CSKH NEXUS',
           note: 'Đã xác minh thanh toán hợp lệ cho người mua',
           changedAt: '2026-11-07T09:30:00Z',
         },
@@ -197,7 +197,7 @@ describe('OrderDetailPage Fulfillment Integration Tests', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Đơn hàng đang được bảo chứng bởi Trọng tài Admin NEXUS/i)
+        screen.getByText(/Đơn hàng đang được hỗ trợ bởi Bộ phận CSKH NEXUS/i)
       ).toBeInTheDocument();
       expect(
         screen.getAllByText(/Đã xác minh thanh toán hợp lệ cho người mua/i).length

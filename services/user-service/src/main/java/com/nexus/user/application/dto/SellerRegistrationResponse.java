@@ -24,6 +24,18 @@ public record SellerRegistrationResponse(
         String pickupCity,
         String pickupDistrict,
         String pickupWard,
+        String pickupProvinceCode,
+        String pickupWardCode,
+        Long ghnProvinceId,
+        Long ghnWardId,
+        String ghnMappingStatus,
+        String verifiedPickupAddress,
+        String pickupAddressDetail,
+        String addressVerificationStatus,
+        String pickupLocationPrecision,
+        String spatialVerificationStatus,
+        Instant addressVerifiedAt,
+        String addressVerificationFailureReason,
         String identityFullName,
         String identityNumber,
         LocalDate identityIssueDate,
@@ -69,6 +81,18 @@ public record SellerRegistrationResponse(
                 .pickupCity(entity.getPickupCity())
                 .pickupDistrict(entity.getPickupDistrict())
                 .pickupWard(entity.getPickupWard())
+                .pickupProvinceCode(entity.getPickupProvinceCode())
+                .pickupWardCode(entity.getPickupWardCode())
+                .ghnProvinceId(entity.getGhnProvinceId())
+                .ghnWardId(entity.getGhnWardId())
+                .ghnMappingStatus(entity.getGhnMappingStatus())
+                .verifiedPickupAddress(entity.getVerifiedPickupAddress())
+                .pickupAddressDetail(entity.getPickupAddressDetail())
+                .addressVerificationStatus(entity.getAddressVerificationStatus())
+                .pickupLocationPrecision(entity.getPickupLocationPrecision())
+                .spatialVerificationStatus(entity.getSpatialVerificationStatus())
+                .addressVerifiedAt(entity.getAddressVerifiedAt())
+                .addressVerificationFailureReason(entity.getAddressVerificationFailureReason())
                 .identityFullName(entity.getIdentityFullName())
                 .identityNumber(entity.getIdentityNumber())
                 .identityIssueDate(entity.getIdentityIssueDate())

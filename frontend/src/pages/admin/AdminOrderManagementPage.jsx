@@ -1,13 +1,27 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { lazy, Suspense, useState, useMemo, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import OrderMetricsOverview from '../../components/admin/orders/OrderMetricsOverview'
 import OrderToolbar from '../../components/admin/orders/OrderToolbar'
 import OrderTable from '../../components/admin/orders/OrderTable'
-import OrderDetailDrawer from '../../components/admin/orders/OrderDetailDrawer'
-import ForceReleaseEscrowModal from '../../components/admin/orders/ForceReleaseEscrowModal'
-import { fetchAdminOrders, updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders'
+
+const OrderDetailDrawer = lazy(() => import('../../components/admin/orders/OrderDetailDrawer'))
+const ForceReleaseEscrowModal = lazy(() => import('../../components/admin/orders/ForceReleaseEscrowModal'))
+
+const SHIPPING_STATUSES = ['PROCESSING', 'SHIPPED', 'IN_TRANSIT', 'SHIPPING']
+
+function getStatusFilterFromLocation() {
+  if (typeof window === 'undefined') return 'all'
+  const params = new URLSearchParams(window.location.search)
+  const raw = params.get('status')
+  if (!raw) return 'all'
+  const normalized = raw.trim().toUpperCase()
+  if (normalized === 'SHIPPING') return 'SHIPPING'
+  return normalized
+}
+import { fetchAllAdminOrders, updateAdminOrderStatus, ORDER_STATUS_LABELS_VI } from '../../api/orders'
 import { getPublicUserProfile } from '../../api/user'
+import { useOrderRealtimeSync } from '../../hooks/useOrderRealtimeSync'
 
 function normalizeAdminOrder(raw) {
   if (!raw) return null;
@@ -76,10 +90,11 @@ function normalizeAdminOrder(raw) {
   const totalAmount = Number(raw.totalAmount || raw.subtotal || raw.financials?.totalDisbursed || 0);
   const subtotal = Number(raw.subtotal || totalAmount);
   const shippingFee = Number(raw.shippingFee || 0);
-  const platformFee = Math.round(totalAmount * 0.05);
-  const netSellerPayout = Math.max(0, totalAmount - platformFee);
+  const discountAmount = Number(raw.discountAmount || 0);
+  const platformFee = 0;
+  const netSellerPayout = Math.max(0, subtotal - discountAmount);
   const upperStatus = String(raw.status || 'PAID').toUpperCase();
-  const escrowLocked = ['DELIVERED', 'CANCELLED', 'REFUNDED'].includes(upperStatus) ? 0 : totalAmount;
+  const escrowLocked = ['PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(upperStatus) ? totalAmount : 0;
 
   return {
     id: String(id),
@@ -90,6 +105,7 @@ function normalizeAdminOrder(raw) {
       ? new Date(raw.createdAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
       : (raw.placedAt || 'Vừa xong'),
     type: raw.source === 'AUCTION' ? 'auction' : 'retail',
+    paymentMethod: String(raw.paymentMethod || raw.payment_method || 'COD').toUpperCase(),
     status: raw.status || 'PAID',
     statusLabel: raw.statusLabel || ORDER_STATUS_LABELS_VI[raw.status] || raw.status,
     statusLockedByAdmin: Boolean(raw.statusLockedByAdmin),
@@ -139,16 +155,17 @@ export default function AdminOrderManagementPage() {
   const loadOrders = useCallback(async () => {
     setIsLoading(true)
     try {
-      const data = await fetchAdminOrders()
+      const data = await fetchAllAdminOrders()
       const list = Array.isArray(data) ? data : []
       const normalized = list.map(normalizeAdminOrder).filter(Boolean)
       setOrders(normalized)
+      setIsLoading(false)
       setSelectedOrderForDetail((prev) => {
         if (!prev) return null
         return normalized.find((o) => o.id === prev.id) || prev
       })
 
-      // Enrich real seller & buyer profiles (storeName, fullName, avatarUrl, trustScore)
+      // Enrich real seller & buyer profiles in background without blocking table render
       const userIdsToFetch = Array.from(
         new Set(
           normalized
@@ -168,47 +185,47 @@ export default function AdminOrderManagementPage() {
           })
         )
         if (profileMap.size > 0) {
-          const enriched = normalized.map((o) => {
-            const sp = o.seller?.id ? profileMap.get(String(o.seller.id)) : null
-            const bp = o.buyer?.id ? profileMap.get(String(o.buyer.id)) : null
-            if (!sp && !bp) return o
-            return {
-              ...o,
-              seller: sp
-                ? {
-                    ...o.seller,
-                    name:
-                      sp.store_name ||
-                      sp.storeName ||
-                      sp.full_name ||
-                      sp.fullName ||
-                      o.seller.name,
-                    avatar: sp.avatar_url || sp.avatarUrl || o.seller.avatar,
-                    trustScore: sp.trust_score ?? sp.trustScore ?? o.seller.trustScore ?? null,
-                  }
-                : o.seller,
-              buyer: bp
-                ? {
-                    ...o.buyer,
-                    avatar: bp.avatar_url || bp.avatarUrl || o.buyer.avatar,
-                    name:
-                      o.buyer.name && o.buyer.name !== 'Khách hàng'
-                        ? o.buyer.name
-                        : bp.full_name || bp.fullName || o.buyer.name,
-                  }
-                : o.buyer,
-            }
-          })
-          setOrders(enriched)
+          const applyProfiles = (items) =>
+            items.map((o) => {
+              const sp = o.seller?.id ? profileMap.get(String(o.seller.id)) : null
+              const bp = o.buyer?.id ? profileMap.get(String(o.buyer.id)) : null
+              if (!sp && !bp) return o
+              return {
+                ...o,
+                seller: sp
+                  ? {
+                      ...o.seller,
+                      name:
+                        sp.store_name ||
+                        sp.storeName ||
+                        sp.full_name ||
+                        sp.fullName ||
+                        o.seller.name,
+                      avatar: sp.avatar_url || sp.avatarUrl || o.seller.avatar,
+                      trustScore: sp.trust_score ?? sp.trustScore ?? o.seller.trustScore ?? null,
+                    }
+                  : o.seller,
+                buyer: bp
+                  ? {
+                      ...o.buyer,
+                      avatar: bp.avatar_url || bp.avatarUrl || o.buyer.avatar,
+                      name:
+                        o.buyer.name && o.buyer.name !== 'Khách hàng'
+                          ? o.buyer.name
+                          : bp.full_name || bp.fullName || o.buyer.name,
+                    }
+                  : o.buyer,
+              }
+            })
+          setOrders((prev) => applyProfiles(prev))
           setSelectedOrderForDetail((prev) => {
             if (!prev) return null
-            return enriched.find((o) => o.id === prev.id) || prev
+            return applyProfiles([prev])[0] || prev
           })
         }
       }
     } catch (err) {
       console.warn('Cannot load admin orders:', err?.message)
-    } finally {
       setIsLoading(false)
     }
   }, [])
@@ -220,6 +237,65 @@ export default function AdminOrderManagementPage() {
     })
     return () => { active = false }
   }, [loadOrders])
+
+  const handleRealtimeOrderEvent = useCallback(
+    (event) => {
+      const targetId = event?.orderId ? String(event.orderId) : null
+      const nextStatus = String(event?.newStatus || '').toUpperCase()
+      if (!targetId || !nextStatus) return
+      const nextLabel = event.statusLabel || ORDER_STATUS_LABELS_VI[nextStatus] || nextStatus
+      let matched = false
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (String(o.id) === targetId) {
+            matched = true
+            return {
+              ...o,
+              status: nextStatus,
+              statusLabel: nextLabel,
+              trackingNumber: event.trackingNumber ?? o.trackingNumber,
+              statusLockedByAdmin:
+                typeof event.statusLockedByAdmin === 'boolean'
+                  ? event.statusLockedByAdmin
+                  : o.statusLockedByAdmin,
+              fulfillment: {
+                ...(o.fulfillment || {}),
+                trackingNumber: event.trackingNumber ?? o.fulfillment?.trackingNumber,
+              },
+            }
+          }
+          return o
+        })
+      )
+      setSelectedOrderForDetail((prev) => {
+        if (!prev || String(prev.id) !== targetId) return prev
+        return {
+          ...prev,
+          status: nextStatus,
+          statusLabel: nextLabel,
+          trackingNumber: event.trackingNumber ?? prev.trackingNumber,
+          statusLockedByAdmin:
+            typeof event.statusLockedByAdmin === 'boolean'
+              ? event.statusLockedByAdmin
+              : prev.statusLockedByAdmin,
+          fulfillment: {
+            ...(prev.fulfillment || {}),
+            trackingNumber: event.trackingNumber ?? prev.fulfillment?.trackingNumber,
+          },
+        }
+      })
+      if (!matched) {
+        loadOrders()
+      }
+    },
+    [loadOrders]
+  )
+
+  useOrderRealtimeSync({
+    enabled: true,
+    onOrderEvent: handleRealtimeOrderEvent,
+    onSyncFallback: loadOrders,
+  })
 
   const metrics = useMemo(() => {
     const totalCount = orders.length
@@ -234,8 +310,8 @@ export default function AdminOrderManagementPage() {
       ['PROCESSING', 'SHIPPED', 'IN_TRANSIT', 'SHIPPING'].includes(String(o.status || '').toUpperCase())
     ).length
 
-    const escrowActiveOrders = orders.filter(
-      (o) => !['DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(String(o.status || '').toUpperCase())
+    const escrowActiveOrders = orders.filter((o) =>
+      ['PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(String(o.status || '').toUpperCase())
     )
     const escrowAmount = escrowActiveOrders.reduce(
       (sum, o) => sum + Number(o.financials?.escrowTotal || o.financials?.totalAmount || 0),
@@ -264,8 +340,29 @@ export default function AdminOrderManagementPage() {
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(getStatusFilterFromLocation)
   const [typeFilter, setTypeFilter] = useState('all')
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setStatusFilter(getStatusFilterFromLocation())
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const handleStatusFilterChange = useCallback((nextStatus) => {
+    setStatusFilter(nextStatus)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      if (!nextStatus || nextStatus === 'all') {
+        url.searchParams.delete('status')
+      } else {
+        url.searchParams.set('status', nextStatus === 'SHIPPING' ? 'shipping' : nextStatus)
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+    }
+  }, [])
 
   // Selection State
   const [selectedOrderIds, setSelectedOrderIds] = useState([])
@@ -306,7 +403,11 @@ export default function AdminOrderManagementPage() {
 
       // Status
       if (statusFilter !== 'all') {
-        if (order.status !== statusFilter) {
+        if (statusFilter === 'SHIPPING') {
+          if (!SHIPPING_STATUSES.includes(order.status)) {
+            return false
+          }
+        } else if (order.status !== statusFilter) {
           return false
         }
       }
@@ -339,7 +440,7 @@ export default function AdminOrderManagementPage() {
 
   const handleResetFilters = () => {
     setSearchQuery('')
-    setStatusFilter('all')
+    handleStatusFilterChange('all')
     setTypeFilter('all')
     setSelectedOrderIds([])
     showToast('Đã đặt lại bộ lọc về mặc định')
@@ -494,14 +595,18 @@ export default function AdminOrderManagementPage() {
   }
 
   return (
-    <div className="bg-[#faf9f5] font-sans text-[#1b1c1a] min-h-screen flex flex-col">
+    <div className="bg-[#faf9f5] font-nimbus text-[#1b1c1a] min-h-screen flex flex-col">
       {/* Global Admin Header with active nav set to 'orders' */}
       <AdminHeader activeNav="orders" />
 
       {/* Toast Notification Container */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 transform transition-all duration-300 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 animate-in slide-in-from-bottom-5">
-          <span className="material-symbols-outlined text-[20px] text-emerald-400">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 transform transition-all duration-300 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#000000] text-white shadow-2xl border border-white/10 animate-in slide-in-from-bottom-5"
+        >
+          <span className="material-symbols-outlined text-[20px] text-emerald-400" aria-hidden="true">
             {toastMessage.icon || 'check_circle'}
           </span>
           <span className="text-xs font-medium tracking-wide">
@@ -516,6 +621,7 @@ export default function AdminOrderManagementPage() {
           {/* Top KPI Metrics Overview */}
           <OrderMetricsOverview
             metrics={metrics}
+            isLoading={isLoading}
             onExportCsv={handleExportCsv}
             onRefresh={handleRefresh}
           />
@@ -525,7 +631,7 @@ export default function AdminOrderManagementPage() {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
+            onStatusFilterChange={handleStatusFilterChange}
             typeFilter={typeFilter}
             onTypeFilterChange={setTypeFilter}
             selectedCount={selectedOrderIds.length}
@@ -549,26 +655,34 @@ export default function AdminOrderManagementPage() {
       </main>
 
       {/* Slide-over Order Detail Drawer */}
-      <OrderDetailDrawer
-        order={selectedOrderForDetail}
-        isOpen={isDetailDrawerOpen}
-        onClose={() => setIsDetailDrawerOpen(false)}
-        onOpenEscrowModal={(order) => {
-          setIsDetailDrawerOpen(false)
-          handleOpenEscrowModal(order)
-        }}
-        onCopyTracking={handleCopyTracking}
-        onShowToast={showToast}
-        onStatusChanged={loadOrders}
-      />
+      <Suspense fallback={null}>
+        {isDetailDrawerOpen && (
+          <OrderDetailDrawer
+            order={selectedOrderForDetail}
+            isOpen={isDetailDrawerOpen}
+            onClose={() => setIsDetailDrawerOpen(false)}
+            onOpenEscrowModal={(order) => {
+              setIsDetailDrawerOpen(false)
+              handleOpenEscrowModal(order)
+            }}
+            onCopyTracking={handleCopyTracking}
+            onShowToast={showToast}
+            onStatusChanged={loadOrders}
+          />
+        )}
+      </Suspense>
 
       {/* Escrow Settlement & Arbitration Modal */}
-      <ForceReleaseEscrowModal
-        order={selectedOrderForEscrow}
-        isOpen={isEscrowModalOpen}
-        onClose={() => setIsEscrowModalOpen(false)}
-        onConfirmAction={handleConfirmEscrowAction}
-      />
+      <Suspense fallback={null}>
+        {isEscrowModalOpen && (
+          <ForceReleaseEscrowModal
+            order={selectedOrderForEscrow}
+            isOpen={isEscrowModalOpen}
+            onClose={() => setIsEscrowModalOpen(false)}
+            onConfirmAction={handleConfirmEscrowAction}
+          />
+        )}
+      </Suspense>
 
       {/* Global Admin Footer */}
       <AdminFooter />

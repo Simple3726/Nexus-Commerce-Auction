@@ -1,6 +1,7 @@
 package com.nexus.auction.worker;
 
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.domain.event.AuctionFailed;
 import com.nexus.auction.domain.event.AuctionSettled;
@@ -46,10 +47,16 @@ public class AuctionSettlementJob {
     private final Duration paymentDeadlineWindow;
     private final com.nexus.auction.application.port.in.AuctionDepositUseCase depositService;
     private com.nexus.auction.application.port.out.AuctionRealtimePublisher realtimePublisher;
+    private AuctionRoomCache roomCache;
 
     @Autowired(required = false)
     public void setRealtimePublisher(com.nexus.auction.application.port.out.AuctionRealtimePublisher realtimePublisher) {
         this.realtimePublisher = realtimePublisher;
+    }
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
     }
 
     @Autowired
@@ -187,6 +194,10 @@ public class AuctionSettlementJob {
                     log.error("Failed to release deposits for failed auction {}: {}", saved.getId(), ex.getMessage());
                 }
             }
+        }
+
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
         }
 
         if (realtimePublisher != null) {

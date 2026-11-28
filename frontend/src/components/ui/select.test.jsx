@@ -73,5 +73,24 @@ describe('Shadcn Select Component', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.querySelector('[data-slot="select-content"]')).toBeNull();
   });
+
+  it('respects explicit custom width classes without forcing conflicting w-full', () => {
+    const { rerender } = render(
+      <Select value="PUBLIC" onChange={vi.fn()} options={sampleOptions} />
+    );
+    expect(document.querySelector('[data-slot="select"]')).toHaveClass('w-full');
+
+    rerender(
+      <Select
+        value="PUBLIC"
+        onChange={vi.fn()}
+        className="w-[205px] shrink-0"
+        options={sampleOptions}
+      />
+    );
+    const root = document.querySelector('[data-slot="select"]');
+    expect(root).toHaveClass('w-[205px]');
+    expect(root).not.toHaveClass('w-full');
+  });
 });
 

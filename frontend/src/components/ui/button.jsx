@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useRef, useState } from 'react';
 import { cn } from './cn';
 
 const BUTTON_VARIANTS = {
@@ -37,15 +37,53 @@ export const Button = forwardRef(function Button(
     variant = 'default',
     size = 'default',
     type = 'button',
+    loading = false,
+    loadingText,
+    preventDoubleClick = true,
+    disabled,
+    onClick,
     children,
     ...props
   },
   ref
 ) {
+  const inFlightRef = useRef(false);
+  const [asyncPending, setAsyncPending] = useState(false);
+
+  const isBusy = Boolean(loading || asyncPending);
+  const isDisabled = Boolean(disabled || isBusy);
+
+  const handleClick = (event) => {
+    if (isDisabled) {
+      event.preventDefault();
+      return;
+    }
+    if (preventDoubleClick && inFlightRef.current) {
+      event.preventDefault();
+      return;
+    }
+    if (typeof onClick !== 'function') {
+      return;
+    }
+
+    const result = onClick(event);
+    if (preventDoubleClick && result && typeof result.then === 'function') {
+      inFlightRef.current = true;
+      setAsyncPending(true);
+      Promise.resolve(result).finally(() => {
+        inFlightRef.current = false;
+        setAsyncPending(false);
+      });
+    }
+  };
+
   return (
     <button
       ref={ref}
       type={type}
+      disabled={isDisabled}
+      aria-busy={isBusy ? 'true' : undefined}
+      onClick={onClick ? handleClick : undefined}
       data-slot="button"
       className={cn(
         'inline-flex items-center justify-center gap-1.5 font-semibold whitespace-nowrap transition-all duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:opacity-50 disabled:pointer-events-none',
@@ -55,7 +93,15 @@ export const Button = forwardRef(function Button(
       )}
       {...props}
     >
-      {children}
+      {loading && (
+        <span
+          className="material-symbols-outlined text-[16px] animate-spin shrink-0"
+          aria-hidden="true"
+        >
+          progress_activity
+        </span>
+      )}
+      {loading && loadingText ? <span>{loadingText}</span> : children}
     </button>
   );
 });

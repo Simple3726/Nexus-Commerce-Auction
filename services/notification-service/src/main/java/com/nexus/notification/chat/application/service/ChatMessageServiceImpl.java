@@ -514,6 +514,7 @@ public class ChatMessageServiceImpl implements ChatMessageUseCase {
             ));
         }
 
+        long nextSeq = lockedConversation.allocateNextMessageSeq();
         ChatMessage messageToPersist = ChatMessage.createUserMessage(
                 messageId,
                 conversationId,
@@ -524,6 +525,7 @@ public class ChatMessageServiceImpl implements ChatMessageUseCase {
                 input.clientMessageId(),
                 resolvedItemSnapshot,
                 domainAttachments,
+                nextSeq,
                 now
         );
 

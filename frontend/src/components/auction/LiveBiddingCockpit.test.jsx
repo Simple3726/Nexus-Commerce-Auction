@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import LiveBiddingCockpit from './LiveBiddingCockpit';
@@ -257,5 +257,255 @@ describe('LiveBiddingCockpit component', () => {
     expect(screen.getByText('Chờ bắt đầu')).toBeInTheDocument();
     expect(screen.getByText(/Hệ thống không nhận đặt cọc trước/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Phiên chưa bắt đầu/i })).toBeDisabled();
+  });
+
+  it('opens a single unified Buy Now modal including 10% deposit notice when user has not deposited yet (SUB-BUG-03)', async () => {
+    const handleBuyNow = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          startingPrice: 30000000,
+          buyNowPrice: 60000000,
+          depositRequired: true,
+          depositAmount: 3000000,
+          myDepositStatus: 'NONE',
+        }}
+        walletBalance={{ availableBalance: 70000000, holdBalance: 0 }}
+        onBuyNow={handleBuyNow}
+      />
+    );
+
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay • 60\.000\.000/i });
+    await user.click(buyNowBtn);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByText('Xác nhận Mua ngay')).toBeInTheDocument();
+    expect(screen.queryByText(/Xác nhận giữ cọc 10% & Đặt giá/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/Tiền cọc tự động tạm giữ \(10%\):/i)).toBeInTheDocument();
+    expect(within(dialog).getByText('3.000.000 đ')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xác nhận mua ngay' }));
+    expect(handleBuyNow).toHaveBeenCalledTimes(1);
+    expect(handleBuyNow).toHaveBeenCalledWith(60000000);
+  });
+
+  it('freezes countdown at 00:00:00 and updates reserve badge immediately when auction is CANCELLED or SETTLED (SUB-BUG-04)', () => {
+    const { rerender } = render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          status: 'CANCELLED',
+          endsInSeconds: 86400,
+          endsAtMs: Date.now() + 86400 * 1000,
+        }}
+      />
+    );
+
+    expect(screen.getByText('Đã kết thúc')).toBeInTheDocument();
+    expect(screen.getAllByText('00')).toHaveLength(3);
+
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          status: 'SETTLED',
+          endedByBuyNow: true,
+          reserveMet: false,
+          buyNowPrice: 60000000,
+          currentHighestBid: 60000000,
+          endsInSeconds: 86400,
+          endsAtMs: Date.now() + 86400 * 1000,
+        }}
+      />
+    );
+
+    expect(screen.getAllByText('00')).toHaveLength(3);
+    expect(screen.getByText('Đã đạt giá sàn')).toBeInTheDocument();
+  });
+
+  it('allows clearing and typing a custom bid digit by digit without clamping to minValidBid mid-typing', async () => {
+    const handlePlaceBid = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+        onPlaceBid={handlePlaceBid}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    expect(input).toHaveValue('50.000.000');
+
+    await user.clear(input);
+    expect(input).toHaveValue('');
+
+    await user.type(input, '5');
+    expect(input).toHaveValue('5');
+
+    await user.type(input, '5000000');
+    expect(input).toHaveValue('55.000.000');
+
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
+    expect(handlePlaceBid).toHaveBeenCalledTimes(1);
+    expect(handlePlaceBid).toHaveBeenCalledWith(55000000);
+  });
+
+  it('blocks submit and preserves manual input (never forces back to minValidBid) on blur or submit click when typed bid is below minValidBid', async () => {
+    const handlePlaceBid = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+        onPlaceBid={handlePlaceBid}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    await user.clear(input);
+    await user.type(input, '10000000{Enter}');
+
+    expect(handlePlaceBid).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/50\.000\.000/);
+    expect(input).toHaveValue('10.000.000');
+
+    // On blur (e.g. clicking outside or tabbing), user's manual draft is NEVER forced back to minValidBid
+    await user.tab();
+    expect(input).toHaveValue('10.000.000');
+
+    // Clicking "Đặt giá thầu" with the mouse also must NOT snap to 50.000.000 or submit an unintended bid
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
+    expect(handlePlaceBid).not.toHaveBeenCalled();
+    expect(input).toHaveValue('10.000.000');
+
+    // User can continue editing their typed number (e.g. append '0' -> 100.000.000) and submit cleanly
+    await user.type(input, '0');
+    expect(input).toHaveValue('100.000.000');
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu/i }));
+    expect(handlePlaceBid).toHaveBeenCalledTimes(1);
+    expect(handlePlaceBid).toHaveBeenCalledWith(100000000);
+  });
+
+  it('allows explicit reset to minValidBid via helper button and preserves caret when editing mid-string digits', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    await user.clear(input);
+    await user.type(input, '12000000');
+    await user.tab();
+
+    expect(input).toHaveValue('12.000.000');
+    const resetBtn = screen.getByRole('button', { name: /Đặt về mức tối thiểu/i });
+    await user.click(resetBtn);
+    expect(input).toHaveValue('50.000.000');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Focus and insert digit in the middle ('5|0.000.000' -> type '5' -> '55|0.000.000')
+    await user.click(input);
+    input.setSelectionRange(1, 1);
+    await user.keyboard('5');
+    expect(input).toHaveValue('550.000.000');
+    expect(input.selectionStart).toBe(2);
+  });
+
+  it('keeps step buttons and quick chips working accurately after manual input', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    await user.clear(input);
+    await user.type(input, '55000000');
+
+    await user.click(screen.getByRole('button', { name: 'Tăng giá đặt' }));
+    expect(input).toHaveValue('55.500.000');
+
+    await user.click(screen.getByRole('button', { name: 'Giảm giá đặt' }));
+    expect(input).toHaveValue('55.000.000');
+
+    await user.click(screen.getByRole('button', { name: /\+2 bước/i }));
+    expect(input).toHaveValue('50.500.000');
+  });
+
+  it('syncs minValidBid from WebSocket when idle, but preserves draft while input is focused', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 49500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 50000000,
+        }}
+      />
+    );
+
+    const input = screen.getByLabelText('Số tiền đặt giá');
+    expect(input).toHaveValue('50.000.000');
+
+    // Idle sync when WebSocket raises minimumNextBid
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 50500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 51000000,
+        }}
+      />
+    );
+    expect(input).toHaveValue('51.000.000');
+
+    // Focused typing must not be overwritten by WebSocket update
+    await user.clear(input);
+    await user.type(input, '55');
+    expect(input).toHaveValue('55');
+
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 51500000,
+          minimumBidIncrement: 500000,
+          minimumNextBid: 52000000,
+        }}
+      />
+    );
+    expect(input).toHaveValue('55');
   });
 });

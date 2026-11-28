@@ -12,32 +12,41 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
   const [selectedFilter, setSelectedFilter] = useState('ALL'); // 'ALL' | 5 | 4 | 3 | 2 | 1 | 'WITH_COMMENT' | 'WITH_MEDIA'
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedMedia, setSelectedMedia] = useState(null);
-  const hasPreloaded = preloadedReviews !== undefined || preloadedSummary !== undefined;
+  const hasPreloadedReviews = Array.isArray(preloadedReviews);
+  const hasPreloadedSummary = preloadedSummary !== undefined;
   const [fetchedReviews, setFetchedReviews] = useState([]);
   const [fetchedSummary, setFetchedSummary] = useState(null);
 
   const apiReviews = useMemo(
-    () => (Array.isArray(preloadedReviews) ? preloadedReviews : fetchedReviews),
-    [preloadedReviews, fetchedReviews]
+    () => (hasPreloadedReviews ? preloadedReviews : fetchedReviews),
+    [hasPreloadedReviews, preloadedReviews, fetchedReviews]
   );
-  const apiSummary = preloadedSummary !== undefined ? preloadedSummary : fetchedSummary;
+  const apiSummary = hasPreloadedSummary ? preloadedSummary : fetchedSummary;
 
   const PAGE_SIZE = 5;
 
   useEffect(() => {
     let isCancelled = false;
-    if (hasPreloaded || !product?.id || !isUuid(String(product.id))) return;
+    if ((hasPreloadedReviews && hasPreloadedSummary) || !product?.id || !isUuid(String(product.id))) return;
     if (isTestEnv && (typeof window === 'undefined' || !window.__TEST_ENABLE_REVIEWS_EFFECT__)) return;
 
     const loadReviews = async () => {
       try {
         const [reviewsRes, summaryRes] = await Promise.all([
-          getProductReviews(product.id, { page: 1, limit: 50 }),
-          getProductReviewSummary(product.id),
+          hasPreloadedReviews
+            ? Promise.resolve(null)
+            : getProductReviews(product.id, { page: 1, limit: 50 }),
+          hasPreloadedSummary
+            ? Promise.resolve(null)
+            : getProductReviewSummary(product.id),
         ]);
         if (!isCancelled) {
-          setFetchedReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : []);
-          if (summaryRes) setFetchedSummary(summaryRes);
+          if (!hasPreloadedReviews) {
+            setFetchedReviews(Array.isArray(reviewsRes?.items) ? reviewsRes.items : []);
+          }
+          if (!hasPreloadedSummary && summaryRes) {
+            setFetchedSummary(summaryRes);
+          }
         }
       } catch {
         // ignore and keep fallback
@@ -48,7 +57,7 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
     return () => {
       isCancelled = true;
     };
-  }, [hasPreloaded, product?.id]);
+  }, [hasPreloadedReviews, hasPreloadedSummary, product?.id]);
 
   const rawReviews = useMemo(() => {
     let list = [...apiReviews];
@@ -156,26 +165,26 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
   ];
 
   return (
-    <div ref={reviewsContainerRef} className="pt-6 space-y-6">
+    <div ref={reviewsContainerRef} className="pt-4 sm:pt-6 space-y-4 sm:space-y-6">
       {/* Redesigned Buyer Review Summary Header */}
-      <div className="bg-[#fffbf8] border border-[#f8ece5] rounded-xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center gap-6">
+      <div className="bg-[#fffbf8] border border-[#f8ece5] rounded-xl p-4 sm:p-6 flex flex-col md:flex-row items-start md:items-center gap-4 sm:gap-6">
         {/* Left Rating Block */}
-        <div className="flex flex-col items-center justify-center min-w-[150px] sm:min-w-[180px] shrink-0 text-center">
+        <div className="w-full md:w-auto flex flex-col items-center justify-center md:min-w-[180px] shrink-0 text-center">
           <div className="flex items-baseline gap-1 text-[#E46E2E]">
-            <span className="text-3xl sm:text-4xl font-bold tabular-nums">
+            <span className="text-2xl sm:text-4xl font-bold tabular-nums">
               {ratingScore}
             </span>
-            <span className="text-base sm:text-lg font-medium">trên 5</span>
+            <span className="text-xs sm:text-lg font-medium">trên 5</span>
           </div>
 
           {/* Star rating representation */}
-          <div className="flex items-center gap-0.5 text-[#E46E2E] mt-2">
+          <div className="flex items-center gap-0.5 text-[#E46E2E] mt-1.5 sm:mt-2">
             {[1, 2, 3, 4, 5].map((star) => {
               const diff = Number(ratingScore) - star + 1;
               const isFilled = diff >= 0.8;
               const isHalf = diff >= 0.3 && diff < 0.8;
               return (
-                <span key={star} className="material-symbols-outlined text-[20px] sm:text-[22px] fill">
+                <span key={star} className="material-symbols-outlined text-[18px] sm:text-[22px] fill">
                   {isFilled ? 'star' : isHalf ? 'star_half' : 'star'}
                 </span>
               );
@@ -184,7 +193,7 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
         </div>
 
         {/* Right Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 flex-1">
           {filterTabs.map((tab) => {
             const isActive = selectedFilter === tab.id;
             return (
@@ -192,7 +201,7 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectFilter(tab.id)}
-                className={`px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm rounded transition-all cursor-pointer select-none ${
+                className={`px-2.5 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-sm rounded transition-all cursor-pointer select-none ${
                   isActive
                     ? 'bg-white border-2 border-[#E46E2E] text-[#E46E2E] font-semibold shadow-2xs'
                     : 'bg-white border border-line hover:border-[#E46E2E]/60 text-ink hover:text-[#E46E2E]'
@@ -208,11 +217,11 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
       {/* Review List */}
       <div className="space-y-4">
         {currentReviews.length === 0 ? (
-          <div className="py-12 text-center text-secondary bg-surface/50 rounded-xl border border-line">
-            <span className="material-symbols-outlined text-4xl text-outline-variant mb-2">
+          <div className="py-10 sm:py-12 text-center text-secondary bg-surface/50 rounded-xl border border-line">
+            <span className="material-symbols-outlined text-3xl sm:text-4xl text-outline-variant mb-2">
               rate_review
             </span>
-            <p className="text-sm font-medium">
+            <p className="text-xs sm:text-sm font-medium">
               {rawReviews.length === 0
                 ? 'Chưa có đánh giá nào cho sản phẩm này.'
                 : 'Chưa có đánh giá nào cho bộ lọc này.'}
@@ -229,6 +238,8 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
                       src={rev.avatar}
                       alt={rev.author || 'User'}
                       className="w-10 h-10 rounded-full object-cover border border-line shrink-0"
+                      loading="lazy"
+                      decoding="async"
                     />
                   ) : (
                     <div className="w-10 h-10 rounded-full bg-[#E46E2E]/10 border border-[#E46E2E]/20 text-[#E46E2E] font-bold text-sm flex items-center justify-center shrink-0">
@@ -297,6 +308,8 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
                           src={imgUrl}
                           alt={`Review attachment ${mIdx + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          loading="lazy"
+                          decoding="async"
                         />
                       </button>
                     ))}
@@ -388,6 +401,8 @@ export const ProductBuyerReviews = ({ product, preloadedReviews, preloadedSummar
               src={selectedMedia}
               alt="Review attachment preview"
               className="max-h-[80vh] w-auto max-w-full object-contain rounded-lg"
+              loading="lazy"
+              decoding="async"
             />
           </div>
         </div>

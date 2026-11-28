@@ -29,6 +29,9 @@ public class WalletTransactionJpaEntity {
     @Column(name = "reference_type", nullable = false, length = 50)
     private String referenceType; // TOP_UP, WITHDRAWAL, ORDER_PAYMENT, ESCROW_RELEASE, AUCTION_DEPOSIT, PLATFORM_FEE, REFUND
 
+    @Column(name = "hold_reference_id", length = 100)
+    private String holdReferenceId;
+
     @Column(precision = 19, scale = 2, nullable = false)
     private BigDecimal amount;
 
@@ -37,6 +40,15 @@ public class WalletTransactionJpaEntity {
 
     @Column(name = "balance_after", precision = 19, scale = 2, nullable = false)
     private BigDecimal balanceAfter;
+
+    @Column(name = "hold_balance_before", precision = 19, scale = 2)
+    private BigDecimal holdBalanceBefore;
+
+    @Column(name = "hold_balance_after", precision = 19, scale = 2)
+    private BigDecimal holdBalanceAfter;
+
+    @Column(name = "available_balance_after", precision = 19, scale = 2)
+    private BigDecimal availableBalanceAfter;
 
     @Column(nullable = false, length = 10)
     private String direction; // CREDIT, DEBIT

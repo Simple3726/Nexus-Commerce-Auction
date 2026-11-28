@@ -188,7 +188,9 @@ function ProductMediaCard({ formData, onChange }) {
               className="relative group rounded-xl border border-[#E5E2DA] overflow-hidden bg-stone-100 aspect-square shadow-2xs"
             >
               <img
-                className="w-full h-full object-cover"
+                loading="lazy"
+decoding="async"
+className="w-full h-full object-cover"
                 src={
                   img?.image_url ||
                   img?.imageUrl ||

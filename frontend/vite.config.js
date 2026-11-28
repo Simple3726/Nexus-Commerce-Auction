@@ -1284,6 +1284,32 @@ export default defineConfig({
     tailwindcss(),
     ...(GATEWAY_URL ? [] : [categoryMappingSyncPlugin()]),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+            {
+              name: 'vendor-motion',
+              test: /node_modules[\\/](motion|framer-motion)[\\/]/,
+            },
+            {
+              name: 'vendor-realtime',
+              test: /node_modules[\\/]@stomp[\\/]stompjs[\\/]/,
+            },
+            {
+              name: 'vendor-forms',
+              test: /node_modules[\\/]react-hook-form[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: GATEWAY_URL
       ? {

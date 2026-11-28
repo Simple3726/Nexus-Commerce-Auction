@@ -5,9 +5,12 @@ import { Select } from '../../components/ui'
 import {
   getSellerWallet,
   getSellerTransactions,
-  requestSellerWithdrawal,
+  requestSellerWithdrawalOtp,
+  resendSellerWithdrawalOtp,
+  verifySellerWithdrawalOtp,
   getMyPayouts,
 } from '../../api/wallet'
+import WithdrawOtpModal from '../../components/wallet/WithdrawOtpModal'
 import { VIETNAM_BANKS } from '../../api/user'
 import { formatVND, parseVNDAmount } from '../../utils/currency'
 import { getAuthUser } from '../../utils/auth'
@@ -116,25 +119,17 @@ export default function SellerWalletPage() {
     if (txFilter === 'ALL') return transactions
     return transactions.filter((t) => {
       if (txFilter === 'REVENUE') {
-        return (
-          t.referenceType === 'ORDER_REVENUE' ||
-          t.referenceType === 'ORDER' ||
-          t.referenceType === 'AUCTION_SETTLEMENT'
-        )
+        return [
+          'ESCROW_RELEASE',
+          'AUCTION_DEPOSIT_FORFEIT_CREDIT',
+          'ORDER_REVENUE',
+          'ORDER',
+          'ORDER_SETTLEMENT',
+          'AUCTION_SETTLEMENT',
+        ].includes(t.referenceType)
       }
       if (txFilter === 'PAYOUT') {
-        return (
-          t.referenceType === 'PAYOUT' ||
-          t.referenceType === 'WITHDRAW' ||
-          t.referenceType === 'SELLER_PAYOUT'
-        )
-      }
-      if (txFilter === 'FEE') {
-        return (
-          t.referenceType === 'PLATFORM_FEE' ||
-          t.referenceType === 'COMMISSION' ||
-          t.referenceType === 'FEE'
-        )
+        return ['WITHDRAWAL', 'PAYOUT', 'WITHDRAW', 'SELLER_PAYOUT'].includes(t.referenceType)
       }
       return true
     })
@@ -145,7 +140,9 @@ export default function SellerWalletPage() {
   const holdBalance = wallet?.holdBalance || 0
   const totalBalance = wallet?.balance || availableBalance + holdBalance
 
-  // 2. Handle Withdraw Submission
+  const [otpChallenge, setOtpChallenge] = useState(null)
+
+  // 2. Handle Withdraw Submission (Step 1: Send Email OTP)
   const handleWithdrawSubmit = async (e) => {
     e.preventDefault()
     const numericAmount = parseVNDAmount(withdrawAmount)
@@ -172,26 +169,42 @@ export default function SellerWalletPage() {
 
     try {
       setIsSubmittingWithdraw(true)
-      await requestSellerWithdrawal({
+      const challenge = await requestSellerWithdrawalOtp({
         amount: numericAmount,
         bankCode: selectedBankCode,
         bankAccountNumber: accountNumber.trim(),
-        bankAccountName: accountHolder.trim().toUpperCase(),
+        bankAccountHolder: accountHolder.trim().toUpperCase(),
       })
 
+      setOtpChallenge(challenge)
       showToast(
-        `Đã tạo yêu cầu rút ${formatVND(numericAmount)} thành công! Bộ phận kế toán sàn sẽ xét duyệt trong 24 giờ làm việc.`,
+        `Mã OTP 6 số đã được gửi tới ${challenge.maskedEmail || 'email của bạn'}.`,
         'success'
       )
-      setWithdrawAmount('')
-      setAccountNumber('')
-      setActiveTab('payouts')
-      await loadSellerWalletData()
     } catch (err) {
-      showToast(err?.message || 'Không thể tạo yêu cầu rút doanh thu. Vui lòng thử lại.', 'error')
+      showToast(err?.message || 'Không thể gửi mã OTP rút doanh thu. Vui lòng thử lại.', 'error')
     } finally {
       setIsSubmittingWithdraw(false)
     }
+  }
+
+  const handleVerifySellerWithdrawOtp = async (otpCode) => {
+    const payout = await verifySellerWithdrawalOtp({ otpCode })
+    setOtpChallenge(null)
+    showToast(
+      `Rút ${formatVND(payout?.amount || 0)} thành công qua xác thực OTP Email!`,
+      'success'
+    )
+    setWithdrawAmount('')
+    setAccountNumber('')
+    setActiveTab('payouts')
+    await loadSellerWalletData()
+  }
+
+  const handleResendSellerWithdrawOtp = async () => {
+    const updated = await resendSellerWithdrawalOtp()
+    setOtpChallenge(updated)
+    return updated
   }
 
   const setPresetWithdrawPercent = (percent) => {
@@ -390,14 +403,14 @@ export default function SellerWalletPage() {
                 )}
               </div>
               <p className="text-[11px] text-[#737373] mt-1">
-                Đơn hàng đang vận chuyển hoặc phiên đấu giá đang trong chu kỳ bảo hành khiếu nại.
+                Khoản tiền tạm giữ khi đang xử lý lệnh rút hoặc có khiếu nại cần đối soát.
               </p>
             </div>
 
             <div className="pt-5 mt-4 border-t border-[#F0ECE1] flex items-center justify-between text-xs text-[#737373]">
               <span className="flex items-center gap-1">
                 <span className="material-symbols-outlined text-sm text-amber-500">lock_clock</span>
-                <span>Mở khóa sau T+3 nhận hàng</span>
+                <span>Giải ngân ngay khi giao thành công</span>
               </span>
               <button
                 type="button"
@@ -521,7 +534,6 @@ export default function SellerWalletPage() {
                   { id: 'ALL', label: 'Tất cả' },
                   { id: 'REVENUE', label: 'Doanh thu' },
                   { id: 'PAYOUT', label: 'Rút tiền' },
-                  { id: 'FEE', label: 'Phí sàn' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -564,7 +576,7 @@ export default function SellerWalletPage() {
                       <th className="py-4 px-4 whitespace-nowrap">Phân loại</th>
                       <th className="py-4 px-4 whitespace-nowrap">Mô tả / Tham chiếu</th>
                       <th className="py-4 px-4 text-right whitespace-nowrap">Biến động</th>
-                      <th className="py-4 px-4 text-right whitespace-nowrap">Số dư sau GD</th>
+                      <th className="py-4 px-4 text-right whitespace-nowrap">Số dư khả dụng sau GD</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0ECE1]">
@@ -612,7 +624,16 @@ export default function SellerWalletPage() {
                             </span>
                           </td>
                           <td className="py-4 px-4 text-right text-[15px] font-semibold text-[#333333] tabular-nums whitespace-nowrap">
-                            {tx.balanceAfter != null ? formatVND(tx.balanceAfter) : '---'}
+                            <div>
+                              {(tx.availableBalanceAfter ?? tx.balanceAfter) != null
+                                ? formatVND(tx.availableBalanceAfter ?? tx.balanceAfter)
+                                : '---'}
+                            </div>
+                            {tx.holdBalanceAfter > 0 && (
+                              <div className="text-xs font-normal text-amber-700 mt-0.5">
+                                Đang giữ: {formatVND(tx.holdBalanceAfter)}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       )
@@ -748,12 +769,12 @@ export default function SellerWalletPage() {
                   {isSubmittingWithdraw ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Đang xử lý yêu cầu rút...</span>
+                      <span>Đang gửi mã OTP...</span>
                     </>
                   ) : (
                     <>
-                      <span className="material-symbols-outlined text-base">send</span>
-                      <span>Gửi yêu cầu rút doanh thu</span>
+                      <span className="material-symbols-outlined text-base">mark_email_read</span>
+                      <span>Nhận mã OTP rút doanh thu</span>
                     </>
                   )}
                 </button>
@@ -789,8 +810,8 @@ export default function SellerWalletPage() {
                     <span className="font-bold text-emerald-600">Miễn phí (0 VND)</span>
                   </div>
                   <div className="flex justify-between py-1 pt-2">
-                    <span className="text-[#737373]">Thời gian duyệt dự kiến:</span>
-                    <span className="font-semibold text-[#222222]">Trong 24h làm việc</span>
+                    <span className="text-[#737373]">Phương thức xử lý:</span>
+                    <span className="font-semibold text-emerald-700">Tự động tức thì qua OTP Email</span>
                   </div>
                 </div>
               </div>
@@ -802,9 +823,9 @@ export default function SellerWalletPage() {
                   <span>Quy định rút doanh thu người bán</span>
                 </div>
                 <ul className="text-[11px] text-[#737373] space-y-2 list-disc list-inside leading-relaxed">
-                  <li>Lệnh rút tiền sẽ được bộ phận Kế toán & Kiểm soát Nexus thẩm định đối soát.</li>
-                  <li>Doanh thu phải có nguồn gốc từ các đơn hàng hợp lệ đã bàn giao cho người mua.</li>
-                  <li>Nếu phát hiện hành vi gian lận hoặc khiếu nại chưa giải quyết, lệnh rút có thể bị tạm ngưng để xác minh.</li>
+                  <li>Giao dịch rút tiền được xác thực tự động bằng mã OTP 6 chữ số gửi tới email tài khoản (hiệu lực 5 phút).</li>
+                  <li>Doanh thu phải có nguồn gốc từ các đơn hàng hợp lệ đã hoàn tất đối soát.</li>
+                  <li>Số tiền rút bị khóa theo đúng thông tin ngân hàng đã nhập khi yêu cầu OTP.</li>
                 </ul>
               </div>
             </div>
@@ -900,12 +921,12 @@ export default function SellerWalletPage() {
                               {po.bankCode} - {po.bankAccountNumber}
                             </div>
                             <div className="text-xs text-[#666666] uppercase mt-0.5">
-                              {po.bankAccountName || '---'}
+                              {po.bankAccountHolder || po.bankAccountName || '---'}
                             </div>
                           </td>
                           <td className="py-4 px-4 whitespace-nowrap">{statusBadge}</td>
                           <td className="py-4 px-4 text-[#555555] text-[13px] max-w-xs">
-                            {po.adminNote || po.rejectionReason || 'Đang xử lý theo luồng kế toán'}
+                            {po.note || po.adminNote || po.rejectionReason || 'Xác thực OTP Email'}
                           </td>
                         </tr>
                       )
@@ -934,9 +955,9 @@ export default function SellerWalletPage() {
                 <div className="w-8 h-8 rounded-lg bg-white border border-[#DDD8CE] flex items-center justify-center text-[#E46E2E]">
                   <span className="material-symbols-outlined text-base">schedule</span>
                 </div>
-                <h3 className="text-xs font-bold text-[#222222]">1. Chu kỳ ký quỹ T+3</h3>
+                <h3 className="text-xs font-bold text-[#222222]">1. Giải ngân ngay khi giao hàng</h3>
                 <p className="text-[11px] text-[#737373] leading-relaxed">
-                  Khi người mua nhận được hàng hoặc phiên đấu giá kết thúc, tiền sẽ vào mục &quot;Doanh thu chờ đối soát&quot;. Sau 3 ngày không có khiếu nại, tiền sẽ tự động chuyển sang &quot;Doanh thu khả dụng&quot;.
+                  Khi đơn hàng chuyển sang trạng thái Đã giao thành công, 100% tiền hàng (0% phí sàn, không bao gồm phí vận chuyển GHN) sẽ được cộng trực tiếp vào Doanh thu khả dụng.
                 </p>
               </div>
 
@@ -963,6 +984,14 @@ export default function SellerWalletPage() {
           </div>
         )}
       </main>
+
+      <WithdrawOtpModal
+        isOpen={Boolean(otpChallenge)}
+        otpChallenge={otpChallenge}
+        onVerify={handleVerifySellerWithdrawOtp}
+        onResend={handleResendSellerWithdrawOtp}
+        onClose={() => setOtpChallenge(null)}
+      />
 
       {/* Seller Footer */}
       <SellerFooter />

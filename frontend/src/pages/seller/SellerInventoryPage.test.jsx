@@ -15,7 +15,7 @@ const FIXTURE_INVENTORY = [
     quantityOnHand: 7,
     quantityReserved: 2,
     quantityAvailable: 5,
-    lowStockThreshold: 5,
+    lowStockThreshold: 4,
     stock: 7,
     thumbnail: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d',
   },
@@ -289,5 +289,36 @@ describe('SellerInventoryPage', () => {
         { skuId: 'sku-003', delta: 25, reason: 'Nhập kho hàng loạt từ nhà cung cấp' },
       ])
     })
+  })
+
+  it('classifies SKU with on-hand > 0 but reserved == on-hand (available = 0) as Hết hàng', async () => {
+    vi.spyOn(inventoryApi, 'getSellerInventory').mockResolvedValueOnce({
+      items: [
+        {
+          id: 'sku-reserved-all',
+          skuId: 'sku-reserved-all',
+          productId: 'prod-reserved-all',
+          name: 'Sản phẩm đang giữ hết toàn bộ tồn kho',
+          sku: 'NX-RSV-01',
+          category: 'Phụ kiện',
+          displayPrice: 500000,
+          quantityOnHand: 5,
+          quantityReserved: 5,
+          quantityAvailable: 0,
+          lowStockThreshold: 5,
+          stock: 5,
+        },
+      ],
+      page: 1,
+      size: 100,
+      totalElements: 1,
+      totalPages: 1,
+    })
+
+    render(<SellerInventoryPage />)
+    await waitFor(() => expect(screen.getByText('NX-RSV-01')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /^Hết hàng/i }))
+    expect(screen.getByText('Sản phẩm đang giữ hết toàn bộ tồn kho')).toBeInTheDocument()
   })
 })

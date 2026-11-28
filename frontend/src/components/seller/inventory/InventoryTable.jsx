@@ -3,6 +3,7 @@ import Icon from '../../common/Icon'
 import { formatVND } from '../../../utils/currency'
 import { navigate } from '../../../utils/navigation'
 import { toSellerEditProductPath } from '../../../utils/productSlug'
+import { getAvailableStock } from '../../../api/seller/inventory'
 
 export function InventoryTable({
   products = [],
@@ -39,8 +40,8 @@ export function InventoryTable({
     }
   }
 
-  const renderStockBadge = (onHand, threshold) => {
-    if (onHand === 0) {
+  const renderStockBadge = (available, threshold) => {
+    if (available === 0) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 whitespace-nowrap">
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
@@ -48,7 +49,7 @@ export function InventoryTable({
         </span>
       )
     }
-    if (onHand <= threshold) {
+    if (available <= threshold) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
@@ -59,7 +60,7 @@ export function InventoryTable({
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 whitespace-nowrap">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-        Ổn định ({onHand})
+        Ổn định ({available})
       </span>
     )
   }
@@ -147,6 +148,7 @@ export function InventoryTable({
                 const isSelected = selectedIds.includes(rowId)
                 const onHand = Number(product.quantityOnHand ?? product.stock) || 0
                 const reserved = Number(product.quantityReserved) || 0
+                const available = getAvailableStock(product)
                 const threshold = Number(product.lowStockThreshold) || 5
                 const price = Number(product.displayPrice || product.price) || 0
                 const valuation = onHand * price
@@ -216,7 +218,7 @@ export function InventoryTable({
                     </td>
 
                     {/* Stock Status Badge */}
-                    <td className="py-4 px-3 whitespace-nowrap">{renderStockBadge(onHand, threshold)}</td>
+                    <td className="py-4 px-3 whitespace-nowrap">{renderStockBadge(available, threshold)}</td>
 
                     {/* Quantity On Hand Inline Stepper */}
                     <td className="py-3 px-3 text-center">

@@ -21,13 +21,25 @@ import {
   resubmitStoreRegistration,
   getStoreRegistrationStatus,
 } from '../../api/storeRegistration';
-import { uploadProductImages } from '../../api/media';
+import { getPlaceDetail, verifyManualAddress } from '../../api/user';
+import { getBrowserGoogleMapsApiKey } from '../../components/address/googleMapsConfig';
 import {
-  FALLBACK_VIETNAM_PROVINCES,
-  fetchProvinces,
-  fetchWardsByProvince,
-  findProvince,
-} from '../../api/vietnamProvinces';
+  uploadKycDocumentImage,
+  deleteKycDocumentImage,
+  isInvalidLocalMediaUrl,
+  MAX_IMAGE_FILE_SIZE_BYTES,
+} from '../../api/media';
+import {
+  fetchAdminProvinces,
+  fetchAdminWards,
+  findCatalogProvince,
+  findCatalogWard,
+} from '../../api/administrativeCatalog';
+import {
+  AddressAutocompleteField,
+} from '../../components/address/AddressAutocompleteField';
+import { InteractiveAddressMapPicker } from '../../components/profile/InteractiveAddressMapPicker';
+import { formatAddressVerificationError } from '../../components/address/addressVerificationError';
 import { useNotifications } from '../../context/NotificationContext';
 
 const VIETNAM_BANKS = [
@@ -123,6 +135,8 @@ function KycDocumentUploadCard({
             src={value}
             alt={label}
             className="w-full h-full object-cover group-hover:scale-102 group-hover:opacity-90 transition-all duration-300"
+            loading="lazy"
+            decoding="async"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex flex-col justify-end p-3">
             <div className="flex items-center justify-between gap-2">
@@ -191,7 +205,7 @@ function KycDocumentUploadCard({
                 Kéo thả hoặc nhấn để chọn ảnh
               </span>
               <span className="text-[11px] text-neutral-400 max-w-[200px] leading-tight">
-                {hint || 'Định dạng JPG, PNG, WEBP (Tối đa 10MB)'}
+                {hint || 'Định dạng JPG, PNG, WEBP (Tối đa 5MB)'}
               </span>
             </div>
           )}
@@ -234,6 +248,12 @@ export const StoreRegisterPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const [pinMapGoogleState, setPinMapGoogleState] = useState({
+    required: false,
+    ready: false,
+    unavailable: false,
+    provenance: 'NONE',
+  });
 
   // Form Fields
   const [form, setForm] = useState({
@@ -241,9 +261,18 @@ export const StoreRegisterPage = () => {
     phone: currentUser?.phone || '',
     email: currentUser?.email || '',
     description: '',
-    city: 'Thành phố Hồ Chí Minh',
+    city: '',
+    provinceCode: '',
     ward: '',
+    wardCode: '',
     pickupAddress: '',
+    pickupAddressDetail: '',
+    providerPlaceId: null,
+    verificationToken: null,
+    pinConfirmationToken: null,
+    pickupLatitude: null,
+    pickupLongitude: null,
+    addressVerificationStatus: 'UNVERIFIED',
     businessType: 'INDIVIDUAL', // INDIVIDUAL, HOUSEHOLD, ENTERPRISE
     identificationNumber: '',
     bankName: 'Vietcombank',
@@ -255,13 +284,18 @@ export const StoreRegisterPage = () => {
     agreedToTerms: false,
   });
 
-  // Uploading and preview state
+  // Uploading, preview and pin challenge state
   const [uploadingSlots, setUploadingSlots] = useState({});
+  const [pinChallenge, setPinChallenge] = useState(null);
   const [previewModal, setPreviewModal] = useState({ open: false, url: '', title: '' });
+  const hasBrowserGoogleMapsKey = Boolean(getBrowserGoogleMapsApiKey());
+  const isPinMapUnavailable = Boolean(
+    pinChallenge && (!hasBrowserGoogleMapsKey || pinMapGoogleState.unavailable)
+  );
 
-  // Province & Ward Dropdowns
-  const [provincesList, setProvincesList] = useState(FALLBACK_VIETNAM_PROVINCES);
-  const [selectedProvince, setSelectedProvince] = useState('Thành phố Hồ Chí Minh');
+  // Unified 2-Level Province & Ward Dropdowns (no legacy 63-province fallback)
+  const [provincesList, setProvincesList] = useState([]);
+  const [selectedProvince, setSelectedProvince] = useState('');
   const [wardsList, setWardsList] = useState([]);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
 
@@ -285,8 +319,14 @@ export const StoreRegisterPage = () => {
               businessType: res.businessType || 'INDIVIDUAL',
               identificationNumber: res.identificationNumber || '',
               pickupAddress: res.pickupAddress || '',
-              city: res.city || res.province || 'Thành phố Hồ Chí Minh',
+              pickupAddressDetail: res.pickupAddressDetail || '',
+              city: res.city || res.province || '',
+              provinceCode: res.pickupProvinceCode || res.provinceCode || '',
               ward: res.ward || '',
+              wardCode: res.pickupWardCode || res.wardCode || '',
+              providerPlaceId: res.pickupProviderPlaceId || res.providerPlaceId || null,
+              verificationToken: null,
+              addressVerificationStatus: res.addressVerificationStatus || 'UNVERIFIED',
               description: res.description || '',
               bankName: res.bankName || prev.bankName,
               bankAccountNumber: res.bankAccountNumber || '',
@@ -309,27 +349,29 @@ export const StoreRegisterPage = () => {
     };
   }, []);
 
-  // Fetch Provinces
+  // Fetch Provinces (unified 2-level catalog)
   useEffect(() => {
-    fetchProvinces()
+    fetchAdminProvinces()
       .then((list) => {
-        if (list && list.length > 0) setProvincesList(list);
+        if (Array.isArray(list)) setProvincesList(list);
       })
-      .catch(() => {});
+      .catch(() => setProvincesList([]));
   }, []);
 
   // Fetch Wards when Province changes
   useEffect(() => {
     let isMounted = true;
-    if (!selectedProvince) {
+    if (!selectedProvince || provincesList.length === 0) {
       return;
     }
-    const prov = findProvince(provincesList, selectedProvince);
-    const code = prov?.code || 79;
+    const prov = findCatalogProvince(provincesList, selectedProvince);
+    if (!prov?.code) {
+      return;
+    }
     Promise.resolve()
       .then(() => {
         if (isMounted) setIsLoadingWards(true);
-        return fetchWardsByProvince(code);
+        return fetchAdminWards(prov.code);
       })
       .then((w) => {
         if (isMounted) setWardsList(w || []);
@@ -366,7 +408,47 @@ export const StoreRegisterPage = () => {
   }, [wardsList]);
 
   const updateField = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    if (field === 'ward' || field === 'pickupAddress' || field === 'pickupAddressDetail') {
+      setPinChallenge(null);
+    }
+    setForm((prev) => {
+      if (field === 'ward') {
+        const matchedWard = findCatalogWard(wardsList, value);
+        return {
+          ...prev,
+          ward: matchedWard ? matchedWard.name : value,
+          wardCode: matchedWard ? matchedWard.code : '',
+          providerPlaceId: null,
+          verificationToken: null,
+          pinConfirmationToken: null,
+          pickupLatitude: null,
+          pickupLongitude: null,
+          addressVerificationStatus: 'UNVERIFIED',
+        };
+      }
+      if (field === 'pickupAddress') {
+        return {
+          ...prev,
+          pickupAddress: value,
+          providerPlaceId: null,
+          verificationToken: null,
+          pinConfirmationToken: null,
+          pickupLatitude: null,
+          pickupLongitude: null,
+          addressVerificationStatus: 'UNVERIFIED',
+        };
+      }
+      if (field === 'pickupAddressDetail') {
+        return {
+          ...prev,
+          pickupAddressDetail: value,
+          verificationToken: null,
+          pinConfirmationToken: null,
+          addressVerificationStatus: 'UNVERIFIED',
+        };
+      }
+      return { ...prev, [field]: value };
+    });
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -378,11 +460,21 @@ export const StoreRegisterPage = () => {
   };
 
   const handleProvinceChange = (newVal) => {
+    setPinChallenge(null);
     setSelectedProvince(newVal);
+    const matchedProv = findCatalogProvince(provincesList, newVal);
     setForm((prev) => ({
       ...prev,
-      city: newVal,
+      city: matchedProv ? matchedProv.name : newVal,
+      provinceCode: matchedProv ? matchedProv.code : '',
       ward: '',
+      wardCode: '',
+      providerPlaceId: null,
+      verificationToken: null,
+      pinConfirmationToken: null,
+      pickupLatitude: null,
+      pickupLongitude: null,
+      addressVerificationStatus: 'UNVERIFIED',
     }));
     setFieldErrors((prev) => {
       const next = { ...prev };
@@ -392,20 +484,55 @@ export const StoreRegisterPage = () => {
     });
   };
 
-  // Upload handler for document images
+  const KYC_FIELD_TO_SLOT = {
+    cccdFrontUrl: 'cccd_front',
+    cccdBackUrl: 'cccd_back',
+    taxDocumentUrl: 'tax_document',
+  };
+
+  // Upload handler for document images (KYC endpoint accessible to BUYER; never stores blob: fallback)
   const handleUploadDocument = async (fieldKey, files) => {
     if (!files || files.length === 0) return;
     const file = files[0];
+    if (file.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [fieldKey]: 'Kích thước ảnh giấy tờ không được vượt quá 5MB.',
+      }));
+      return;
+    }
+    const previousUrl = form[fieldKey] || '';
     setUploadingSlots((prev) => ({ ...prev, [fieldKey]: true }));
+    setFieldErrors((prev) => ({ ...prev, [fieldKey]: '' }));
     try {
-      const res = await uploadProductImages([file]);
-      if (res && res[0] && res[0].url) {
-        updateField(fieldKey, res[0].url);
+      const res = await uploadKycDocumentImage(file, {
+        documentType: KYC_FIELD_TO_SLOT[fieldKey],
+        previousUrl,
+      });
+      if (res && res.url && !isInvalidLocalMediaUrl(res.url)) {
+        updateField(fieldKey, res.url);
+      } else {
+        setFieldErrors((prev) => ({
+          ...prev,
+          [fieldKey]: 'Hệ thống lưu trữ không trả về đường dẫn ảnh hợp lệ. Vui lòng thử lại.',
+        }));
       }
     } catch (err) {
       console.warn('Lỗi tải ảnh tài liệu KYC:', err);
+      setFieldErrors((prev) => ({
+        ...prev,
+        [fieldKey]: err?.message || 'Không thể tải ảnh giấy tờ lên máy chủ. Vui lòng thử lại.',
+      }));
     } finally {
       setUploadingSlots((prev) => ({ ...prev, [fieldKey]: false }));
+    }
+  };
+
+  const handleRemoveDocument = (fieldKey) => {
+    const existingUrl = form[fieldKey];
+    updateField(fieldKey, '');
+    if (existingUrl && typeof deleteKycDocumentImage === 'function') {
+      deleteKycDocumentImage(existingUrl);
     }
   };
 
@@ -478,21 +605,40 @@ export const StoreRegisterPage = () => {
       if (form.businessType === 'INDIVIDUAL') {
         if (!form.cccdFrontUrl) {
           errors.cccdFrontUrl = 'Vui lòng tải lên ảnh Mặt trước Căn cước công dân (CCCD)';
+        } else if (isInvalidLocalMediaUrl(form.cccdFrontUrl)) {
+          errors.cccdFrontUrl = 'Ảnh Mặt trước CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
         if (!form.cccdBackUrl) {
           errors.cccdBackUrl = 'Vui lòng tải lên ảnh Mặt sau Căn cước công dân (CCCD)';
+        } else if (isInvalidLocalMediaUrl(form.cccdBackUrl)) {
+          errors.cccdBackUrl = 'Ảnh Mặt sau CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
       } else {
         if (!form.taxDocumentUrl) {
           errors.taxDocumentUrl = 'Vui lòng tải lên ảnh Giấy phép ĐKKD hoặc Mã số thuế';
+        } else if (isInvalidLocalMediaUrl(form.taxDocumentUrl)) {
+          errors.taxDocumentUrl = 'Ảnh Giấy phép ĐKKD / MST chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
         if (!form.cccdFrontUrl) {
           errors.cccdFrontUrl = 'Vui lòng tải lên ảnh CCCD của Người đại diện pháp luật';
+        } else if (isInvalidLocalMediaUrl(form.cccdFrontUrl)) {
+          errors.cccdFrontUrl = 'Ảnh CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
         }
+      }
+      if (form.cccdBackUrl && isInvalidLocalMediaUrl(form.cccdBackUrl)) {
+        errors.cccdBackUrl = 'Ảnh Mặt sau CCCD chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại.';
       }
     }
 
     if (step === 4) {
+      if (
+        isInvalidLocalMediaUrl(form.cccdFrontUrl) ||
+        isInvalidLocalMediaUrl(form.cccdBackUrl) ||
+        isInvalidLocalMediaUrl(form.taxDocumentUrl)
+      ) {
+        errors.cccdFrontUrl =
+          'Ảnh giấy tờ KYC không hợp lệ (URL cục bộ/tạm thời). Vui lòng quay lại Bước 3 để tải lại ảnh.';
+      }
       if (!form.agreedToTerms) {
         errors.agreedToTerms =
           'Vui lòng tích chọn đồng ý cam kết bán hàng chính hãng và tuân thủ quy chế ký quỹ Escrow';
@@ -508,7 +654,7 @@ export const StoreRegisterPage = () => {
     return true;
   };
 
-  const handleNextStep = () => {
+  const handleNextStep = async () => {
     if (validateStep(currentStep)) {
       if (currentStep === 1) {
         setForm((prev) => ({
@@ -517,6 +663,68 @@ export const StoreRegisterPage = () => {
           phone: prev.phone.trim(),
           email: prev.email.trim(),
         }));
+      }
+      if (currentStep === 2 && isPinMapUnavailable) {
+        const msg =
+          'Thiếu cấu hình khóa Google Maps JavaScript API (VITE_GOOGLE_MAPS_API_KEY). Không thể xác nhận ghim kho hàng từ dữ liệu Google.';
+        setFieldErrors((prev) => ({ ...prev, pickupAddress: msg }));
+        setSubmitError(msg);
+        return;
+      }
+      if (
+        currentStep === 2 &&
+        !pinChallenge &&
+        !form.providerPlaceId &&
+        !form.verificationToken &&
+        !form.pinConfirmationToken &&
+        typeof verifyManualAddress === 'function'
+      ) {
+        try {
+          const manualRes = await verifyManualAddress({
+            provinceCode: form.provinceCode,
+            wardCode: form.wardCode,
+            streetAddress: form.pickupAddress,
+            addressDetail: form.pickupAddressDetail,
+            purpose: 'STORE_REGISTRATION',
+          });
+          if (manualRes?.verificationOutcome === 'NEEDS_PIN_CONFIRMATION' && manualRes?.pinConfirmationToken) {
+            const suggestedLat = Number(manualRes.suggestedLatitude ?? manualRes.latitude);
+            const suggestedLng = Number(manualRes.suggestedLongitude ?? manualRes.longitude);
+            setPinChallenge({
+              token: manualRes.pinConfirmationToken,
+              suggestedLatitude: suggestedLat,
+              suggestedLongitude: suggestedLng,
+              maxPinDriftMeters: manualRes.maxPinDriftMeters ?? 1500,
+              viewport: manualRes.viewport || null,
+              reasonCode: manualRes.reasonCode || 'PIN_CONFIRMATION_REQUIRED',
+            });
+            setForm((prev) => ({
+              ...prev,
+              pickupLatitude: suggestedLat,
+              pickupLongitude: suggestedLng,
+              pinConfirmationToken: manualRes.pinConfirmationToken,
+            }));
+            return;
+          }
+          if (manualRes?.verificationOutcome === 'VERIFIED' && manualRes?.verificationToken) {
+            setForm((prev) => ({
+              ...prev,
+              pickupAddress: manualRes.streetAddress || prev.pickupAddress,
+              providerPlaceId: manualRes.placeId || prev.providerPlaceId,
+              verificationToken: manualRes.verificationToken,
+              pickupLatitude: manualRes.latitude ?? prev.pickupLatitude,
+              pickupLongitude: manualRes.longitude ?? prev.pickupLongitude,
+            }));
+          }
+        } catch (err) {
+          const errCode = err?.code || err?.error?.code;
+          if (errCode?.startsWith('USR_ADDRESS_') && errCode !== 'USR_ADDRESS_PROVIDER_UNAVAILABLE') {
+            const msg = formatAddressVerificationError(err);
+            setFieldErrors((prev) => ({ ...prev, pickupAddress: msg }));
+            setSubmitError(msg);
+            return;
+          }
+        }
       }
       setCurrentStep((prev) => Math.min(prev + 1, 4));
       window.scrollTo({ top: 120, behavior: 'smooth' });
@@ -538,6 +746,23 @@ export const StoreRegisterPage = () => {
     setIsSubmitting(true);
     setSubmitError('');
 
+    let effectiveVerificationToken = form.verificationToken || null;
+    if (form.providerPlaceId && !effectiveVerificationToken && typeof getPlaceDetail === 'function') {
+      try {
+        const refreshed = await getPlaceDetail(form.providerPlaceId, {
+          provinceCode: form.provinceCode,
+          wardCode: form.wardCode,
+          purpose: 'STORE_REGISTRATION',
+          addressDetail: form.pickupAddressDetail,
+        });
+        if (refreshed?.verificationToken) {
+          effectiveVerificationToken = refreshed.verificationToken;
+        }
+      } catch {
+        // Keep verificationToken null in SHADOW mode or let backend enforce
+      }
+    }
+
     const payload = {
       storeName: form.storeName.trim(),
       storeEmail: form.email.trim(),
@@ -547,8 +772,16 @@ export const StoreRegisterPage = () => {
       description: form.description.trim(),
       province: form.city,
       city: form.city,
+      provinceCode: form.provinceCode || null,
       ward: form.ward || '',
+      wardCode: form.wardCode || null,
       pickupAddress: form.pickupAddress.trim(),
+      pickupAddressDetail: form.pickupAddressDetail?.trim() || null,
+      providerPlaceId: form.providerPlaceId || null,
+      verificationToken: effectiveVerificationToken,
+      pinConfirmationToken: form.pinConfirmationToken || null,
+      pickupLatitude: form.pickupLatitude ?? null,
+      pickupLongitude: form.pickupLongitude ?? null,
       businessType: form.businessType,
       identificationNumber: form.identificationNumber.trim(),
       bankName: form.bankName,
@@ -593,7 +826,7 @@ export const StoreRegisterPage = () => {
       });
       window.scrollTo({ top: 120, behavior: 'smooth' });
     } catch (err) {
-      setSubmitError(err.message || 'Không thể nộp hồ sơ đăng ký. Vui lòng thử lại sau.');
+      setSubmitError(formatAddressVerificationError(err) || 'Không thể nộp hồ sơ đăng ký. Vui lòng thử lại sau.');
     } finally {
       setIsSubmitting(false);
     }
@@ -998,7 +1231,7 @@ export const StoreRegisterPage = () => {
                           searchPlaceholder="Tìm nhanh Tỉnh / Thành phố..."
                           options={provinceSelectOptions}
                           searchable={true}
-                          allowCustomInput={true}
+                          allowCustomInput={false}
                           size="md"
                           triggerClassName="h-11 text-xs sm:text-sm rounded-xl border-neutral-200 bg-white"
                         />
@@ -1029,7 +1262,7 @@ export const StoreRegisterPage = () => {
                           searchPlaceholder="Tìm nhanh Phường / Xã..."
                           options={wardSelectOptions}
                           searchable={true}
-                          allowCustomInput={true}
+                          allowCustomInput={false}
                           size="md"
                           triggerClassName="h-11 text-xs sm:text-sm rounded-xl border-neutral-200 bg-white"
                         />
@@ -1042,28 +1275,95 @@ export const StoreRegisterPage = () => {
                       </div>
                     </div>
 
-                    <div>
-                      <Label htmlFor="pickupAddress" className="text-xs font-bold text-neutral-700 mb-1.5 block">
-                        3. Địa chỉ cụ thể (Số nhà, tên đường, thôn/ấp) <span className="text-[#E46E2E]">*</span>
-                      </Label>
-                      <Input
-                        id="pickupAddress"
-                        type="text"
-                        required
-                        value={form.pickupAddress}
-                        onChange={(e) => updateField('pickupAddress', e.target.value)}
-                        placeholder="VD: 215 Đường 138, Khu phố 3, Tòa nhà Văn phòng..."
-                        className={`w-full h-11 px-4 text-xs sm:text-sm rounded-xl ${
-                          fieldErrors.pickupAddress ? 'border-red-400 bg-red-50/20' : 'border-neutral-200'
-                        }`}
-                      />
-                      {fieldErrors.pickupAddress && (
-                        <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[14px]">error</span>
-                          <span>{fieldErrors.pickupAddress}</span>
-                        </p>
-                      )}
-                    </div>
+                    <AddressAutocompleteField
+                      id="pickupAddress"
+                      purpose="STORE_REGISTRATION"
+                      label="3. Địa chỉ cụ thể kho hàng (Tìm & chọn gợi ý)"
+                      detailLabel="Chi tiết kho / Tòa nhà / Cổng vào (không bắt buộc)"
+                      province={form.city}
+                      provinceCode={form.provinceCode}
+                      ward={form.ward}
+                      wardCode={form.wardCode}
+                      value={form.pickupAddress}
+                      addressDetail={form.pickupAddressDetail}
+                      providerPlaceId={form.providerPlaceId}
+                      verificationStatus={form.addressVerificationStatus}
+                      placeholder="VD: 215 Đường 138, Tên đường..."
+                      detailPlaceholder="VD: Kho B2, Cổng số 2..."
+                      onStreetTextChange={(val) => updateField('pickupAddress', val)}
+                      onAddressDetailChange={(val) => updateField('pickupAddressDetail', val)}
+                      onSelectSuggestion={(loc) => {
+                        const needsPin = loc?.verificationOutcome === 'NEEDS_PIN_CONFIRMATION' && loc?.pinConfirmationToken;
+                        if (needsPin) {
+                          setPinChallenge({
+                            token: loc.pinConfirmationToken,
+                            suggestedLatitude: Number(loc.suggestedLatitude ?? loc.latitude),
+                            suggestedLongitude: Number(loc.suggestedLongitude ?? loc.longitude),
+                            maxPinDriftMeters: loc.maxPinDriftMeters ?? 1500,
+                            viewport: loc.viewport || null,
+                            reasonCode: loc.reasonCode || 'PIN_CONFIRMATION_REQUIRED',
+                          });
+                        } else {
+                          setPinChallenge(null);
+                        }
+                        setForm((prev) => ({
+                          ...prev,
+                          pickupAddress: loc.streetAddress || loc.mainText || prev.pickupAddress,
+                          providerPlaceId: loc.placeId || null,
+                          verificationToken: needsPin ? null : (loc.verificationToken || null),
+                          pinConfirmationToken: needsPin ? loc.pinConfirmationToken : null,
+                          pickupLatitude: loc.suggestedLatitude ?? loc.latitude ?? null,
+                          pickupLongitude: loc.suggestedLongitude ?? loc.longitude ?? null,
+                          addressVerificationStatus: 'UNVERIFIED',
+                        }));
+                        setFieldErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.pickupAddress;
+                          return next;
+                        });
+                      }}
+                      error={fieldErrors.pickupAddress}
+                    />
+
+                    {pinChallenge && (
+                      <div
+                        data-testid="store-pin-challenge-panel"
+                        className="p-4 rounded-2xl border border-amber-300 bg-amber-50/70 space-y-3"
+                      >
+                        <div className="flex items-start gap-2 text-xs text-amber-900">
+                          <span className="material-symbols-outlined text-[18px] text-[#E46E2E] shrink-0 mt-0.5">
+                            where_to_vote
+                          </span>
+                          <div>
+                            <p className="font-semibold">
+                              Vui lòng xác nhận hoặc kéo ghim đúng vị trí kho nhận hàng trên bản đồ
+                            </p>
+                            <p className="text-[11px] text-amber-800 mt-0.5">
+                              Kéo ghim trong bán kính tối đa {pinChallenge.maxPinDriftMeters}m rồi bấm &ldquo;Tiếp tục&rdquo;.
+                            </p>
+                          </div>
+                        </div>
+                        <InteractiveAddressMapPicker
+                          pinChallengeMode={true}
+                          locationProvenance={pinChallenge.provider || 'GOOGLE_PLACES'}
+                          anchorCenter={{
+                            lat: pinChallenge.suggestedLatitude,
+                            lng: pinChallenge.suggestedLongitude,
+                          }}
+                          maxDriftMeters={pinChallenge.maxPinDriftMeters}
+                          latitude={form.pickupLatitude ?? pinChallenge.suggestedLatitude}
+                          longitude={form.pickupLongitude ?? pinChallenge.suggestedLongitude}
+                          onGoogleMapStateChange={setPinMapGoogleState}
+                          onPinDrag={({ latitude, longitude }) => {
+                            setForm((prev) => ({
+                              ...prev,
+                              pickupLatitude: latitude,
+                              pickupLongitude: longitude,
+                            }));
+                          }}
+                        />
+                      </div>
+                    )}
 
                     <Card className="bg-[#FAF9F5] p-4 rounded-xl border border-neutral-200 text-xs text-neutral-600 flex items-start gap-2.5">
                       <span className="material-symbols-outlined text-[20px] text-[#E46E2E] shrink-0 mt-0.5">
@@ -1195,7 +1495,7 @@ export const StoreRegisterPage = () => {
                             error={fieldErrors.cccdFrontUrl}
                             testId="input-cccd-front"
                             onFileSelect={(files) => handleUploadDocument('cccdFrontUrl', files)}
-                            onRemove={() => updateField('cccdFrontUrl', '')}
+                            onRemove={() => handleRemoveDocument('cccdFrontUrl')}
                             onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                           />
 
@@ -1208,7 +1508,7 @@ export const StoreRegisterPage = () => {
                             error={fieldErrors.cccdBackUrl}
                             testId="input-cccd-back"
                             onFileSelect={(files) => handleUploadDocument('cccdBackUrl', files)}
-                            onRemove={() => updateField('cccdBackUrl', '')}
+                            onRemove={() => handleRemoveDocument('cccdBackUrl')}
                             onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                           />
                         </div>
@@ -1225,7 +1525,7 @@ export const StoreRegisterPage = () => {
                               error={fieldErrors.taxDocumentUrl}
                               testId="input-tax-document"
                               onFileSelect={(files) => handleUploadDocument('taxDocumentUrl', files)}
-                              onRemove={() => updateField('taxDocumentUrl', '')}
+                              onRemove={() => handleRemoveDocument('taxDocumentUrl')}
                               onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                             />
 
@@ -1238,7 +1538,7 @@ export const StoreRegisterPage = () => {
                               error={fieldErrors.cccdFrontUrl}
                               testId="input-cccd-front"
                               onFileSelect={(files) => handleUploadDocument('cccdFrontUrl', files)}
-                              onRemove={() => updateField('cccdFrontUrl', '')}
+                              onRemove={() => handleRemoveDocument('cccdFrontUrl')}
                               onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                             />
                           </div>
@@ -1253,7 +1553,7 @@ export const StoreRegisterPage = () => {
                               error={fieldErrors.cccdBackUrl}
                               testId="input-cccd-back"
                               onFileSelect={(files) => handleUploadDocument('cccdBackUrl', files)}
-                              onRemove={() => updateField('cccdBackUrl', '')}
+                              onRemove={() => handleRemoveDocument('cccdBackUrl')}
                               onPreview={(url, title) => setPreviewModal({ open: true, url, title })}
                             />
                           </div>
@@ -1505,6 +1805,8 @@ export const StoreRegisterPage = () => {
                                     src={form.cccdFrontUrl}
                                     alt="Mặt trước CCCD"
                                     className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
                                   <div className="p-1 bg-neutral-50 text-[10px] font-bold text-neutral-700 truncate text-center border-t border-neutral-100">
                                     {form.businessType === 'INDIVIDUAL' ? 'CCCD Mặt trước' : 'CCCD Đại diện'}
@@ -1526,6 +1828,8 @@ export const StoreRegisterPage = () => {
                                     src={form.cccdBackUrl}
                                     alt="Mặt sau CCCD"
                                     className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
                                   <div className="p-1 bg-neutral-50 text-[10px] font-bold text-neutral-700 truncate text-center border-t border-neutral-100">
                                     CCCD Mặt sau
@@ -1547,6 +1851,8 @@ export const StoreRegisterPage = () => {
                                     src={form.taxDocumentUrl}
                                     alt="Giấy phép ĐKKD / MST"
                                     className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
                                   <div className="p-1 bg-neutral-50 text-[10px] font-bold text-neutral-700 truncate text-center border-t border-neutral-100">
                                     GPKD / MST
@@ -1654,6 +1960,8 @@ export const StoreRegisterPage = () => {
                   src={previewModal.url}
                   alt={previewModal.title}
                   className="max-h-[68vh] w-auto max-w-full object-contain mx-auto rounded-lg shadow-sm"
+                  loading="lazy"
+                  decoding="async"
                 />
               </div>
               <div className="flex justify-end pt-3">

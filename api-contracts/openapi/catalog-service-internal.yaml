@@ -126,6 +126,39 @@ paths:
                   code: "CAT_VARIANT_NOT_FOUND"
                   message: "Không tìm thấy biến thể SKU: NON-EXISTENT"
 
+  /api/v1/internal/catalog/products/categories:
+    get:
+      summary: Resolve authoritative global categories for a batch of product IDs
+      security:
+        - InternalTokenAuth: []
+      parameters:
+        - name: productIds
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              format: uuid
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of canonical product category snapshots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductCategorySnapshotListEnvelope'
+        '401':
+          description: Thiếu hoặc sai header X-Internal-Token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+
 components:
   securitySchemes:
     InternalTokenAuth:
@@ -233,4 +266,30 @@ components:
             details:
               type: object
               nullable: true
+
+    ProductCategorySnapshotListEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductCategorySnapshotItem'
+
+    ProductCategorySnapshotItem:
+      type: object
+      properties:
+        productId:
+          type: string
+          format: uuid
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+        categoryName:
+          type: string
+          nullable: true
 

@@ -110,6 +110,11 @@ function formatTrackingEventDescription(desc) {
   if (!desc) return '';
   const trimmed = String(desc).trim();
 
+  const cancelMatch = trimmed.match(/^Shipment cancelled(?::\s*(.*))?$/i);
+  if (cancelMatch) {
+    return cancelMatch[1] ? `Đã hủy vận đơn: ${cancelMatch[1]}` : 'Đã hủy vận đơn';
+  }
+
   // Dịch các thông báo tạo vận đơn GHN sang tiếng Việt chuẩn cho người mua
   if (/^GHN waybill created\b/i.test(trimmed)) {
     return 'Đã khởi tạo vận đơn GHN thành công';
@@ -142,9 +147,12 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
   const [isLogOpen, setIsLogOpen] = useState(true);
 
   const effectiveId = orderId || order?.orderId || order?.id;
+  const orderStatusUpper = order?.status ? String(order.status).toUpperCase() : null;
+  const shouldSkipRemoteTracking =
+    orderStatusUpper === 'PENDING_PAYMENT' || orderStatusUpper === 'CANCELLED';
 
   const loadTracking = useCallback(async () => {
-    if (!effectiveId) return;
+    if (!effectiveId || shouldSkipRemoteTracking) return;
     setLoading(true);
     try {
       const res = await getBuyerOrderTracking(effectiveId);
@@ -157,10 +165,10 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
     } finally {
       setLoading(false);
     }
-  }, [effectiveId]);
+  }, [effectiveId, shouldSkipRemoteTracking]);
 
   useEffect(() => {
-    if (!effectiveId) return;
+    if (!effectiveId || shouldSkipRemoteTracking) return;
     let active = true;
 
     Promise.resolve().then(() => {
@@ -184,7 +192,7 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
     return () => {
       active = false;
     };
-  }, [effectiveId]);
+  }, [effectiveId, shouldSkipRemoteTracking]);
 
   const trackingNumber =
     (isRealTrackingCode(remoteShipment?.trackingNumber) && remoteShipment.trackingNumber) ||
@@ -551,8 +559,8 @@ export function ShipmentTrackingTimeline({ orderId, order }) {
             </span>
             {isLockedByAdmin && (
               <Badge variant="warning" className="gap-1 text-[10px] py-0 px-2">
-                <span className="material-symbols-outlined text-[12px]">gavel</span>
-                <span>Bảo chứng Trọng tài Admin</span>
+                <span className="material-symbols-outlined text-[12px]">support_agent</span>
+                <span>Hỗ trợ bởi CSKH NEXUS</span>
               </Badge>
             )}
           </div>

@@ -1,9 +1,23 @@
+import { useEffect } from 'react'
+import { Button } from '../../ui'
+
 export default function DeleteCategoryModal({
   isOpen,
   onClose,
   category,
   onConfirmDelete,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
+
   if (!isOpen || !category) return null
 
   const isLocked =
@@ -14,11 +28,17 @@ export default function DeleteCategoryModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 font-nimbus"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
       aria-modal="true"
+      aria-labelledby="delete-category-modal-title"
       role="dialog"
+      onClick={onClose}
     >
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div
+        className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#FAF9F5]">
           <div className="flex items-center gap-2">
@@ -26,20 +46,29 @@ export default function DeleteCategoryModal({
               className={`material-symbols-outlined text-[20px] ${
                 isLocked ? 'text-amber-600' : 'text-rose-600'
               }`}
+              aria-hidden="true"
             >
               {isLocked ? 'lock' : 'delete_forever'}
             </span>
-            <h2 className="text-base font-bold text-[#222222]">
+            <h2
+              id="delete-category-modal-title"
+              style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+              className="text-base font-bold text-[#222222]"
+            >
               {isLocked ? 'Danh Mục Được Bảo Vệ Không Thể Xóa' : 'Xác Nhận Xóa Danh Mục'}
             </h2>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onClose}
-            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+            aria-label="Đóng hộp thoại"
+            className="w-8 h-8 text-[#525252] hover:text-[#222222] hover:bg-gray-100 rounded-lg"
           >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+              close
+            </span>
+          </Button>
         </div>
 
         {/* Content */}
@@ -49,19 +78,22 @@ export default function DeleteCategoryModal({
             <strong className="text-[#222222] block mt-0.5 text-sm font-semibold truncate">
               {category.name}
             </strong>
-            <div className="flex items-center gap-2 font-mono text-[11px] text-[#434343] mt-1">
+            <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] text-[#434343] mt-1">
               <span>{category.slug}</span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span>{`Cấp ${category.level}`}</span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span>{category.skus} SKU được gán</span>
             </div>
           </div>
 
           {isLocked ? (
-            <div className="p-3.5 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
+            <div
+              role="alert"
+              className="p-3.5 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1"
+            >
               <div className="flex items-center gap-1.5 font-bold">
-                <span className="material-symbols-outlined text-[16px] text-amber-700">
+                <span className="material-symbols-outlined text-[16px] text-amber-700" aria-hidden="true">
                   warning
                 </span>
                 <span>Chính sách bảo vệ danh mục</span>
@@ -74,16 +106,16 @@ export default function DeleteCategoryModal({
                   </>
                 ) : category.skus > 0 && category.children?.length > 0 ? (
                   <>
-                    chứa <strong className="text-[#222222]">{category.skus} sản phẩm (SKU) đang hoạt động</strong> và{' '}
-                    <strong className="text-[#222222]">{category.children.length} danh mục con</strong>.
+                    chứa <strong className="text-[#222222] tabular-nums">{category.skus} sản phẩm (SKU) đang hoạt động</strong> và{' '}
+                    <strong className="text-[#222222] tabular-nums">{category.children.length} danh mục con</strong>.
                   </>
                 ) : category.skus > 0 ? (
                   <>
-                    chứa <strong className="text-[#222222]">{category.skus} sản phẩm (SKU) đang hoạt động</strong>.
+                    chứa <strong className="text-[#222222] tabular-nums">{category.skus} sản phẩm (SKU) đang hoạt động</strong>.
                   </>
                 ) : (
                   <>
-                    chứa <strong className="text-[#222222]">{category.children?.length || 0} danh mục con</strong>.
+                    chứa <strong className="text-[#222222] tabular-nums">{category.children?.length || 0} danh mục con</strong>.
                   </>
                 )}
                 {' '}
@@ -96,31 +128,31 @@ export default function DeleteCategoryModal({
             <p className="text-xs text-[#434343] leading-relaxed">
               Bạn có chắc chắn muốn xóa vĩnh viễn danh mục{' '}
               <strong className="text-[#222222]">{category.name}</strong> ({category.slug}) không?
-              Danh mục này hiện có <strong className="text-emerald-700">0 SKU</strong> và có thể xóa an toàn khỏi cơ sở dữ liệu.
+              Danh mục này hiện có <strong className="text-emerald-700 tabular-nums">0 SKU</strong> và có thể xóa an toàn khỏi cơ sở dữ liệu.
             </p>
           )}
 
           {/* Action Buttons */}
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#E5E5E0]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-[#434343] hover:text-[#222222] transition-colors cursor-pointer"
-            >
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-[#E5E5E0]">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               {isLocked ? 'Đóng' : 'Hủy'}
-            </button>
+            </Button>
             {!isLocked && (
-              <button
+              <Button
                 type="button"
+                variant="destructive"
+                size="sm"
                 onClick={() => {
                   onConfirmDelete(category.id)
                   onClose()
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                className="bg-rose-600 hover:bg-rose-700 text-white border-transparent px-4"
               >
-                <span className="material-symbols-outlined text-[16px]">delete</span>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  delete
+                </span>
                 <span>Xóa vĩnh viễn</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>

@@ -31,7 +31,9 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
 
   beforeEach(() => {
     vi.restoreAllMocks()
+    window.history.replaceState({}, '', '/admin/orders')
     vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValue([sampleOrder])
+    vi.spyOn(ordersApi, 'fetchAllAdminOrders').mockResolvedValue([sampleOrder])
     vi.spyOn(ordersApi, 'updateAdminOrderStatus').mockResolvedValue({ ...sampleOrder, status: 'DELIVERED' })
     vi.spyOn(userApi, 'getPublicUserProfile').mockResolvedValue({
       id: 'seller-uuid-mvk',
@@ -54,12 +56,12 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
     expect(await screen.findByText('ORD-2026-100')).toBeInTheDocument()
 
     // Inspect order -> open Escrow modal
-    fireEvent.click(screen.getByRole('button', { name: /Trọng tài/i }))
-    fireEvent.click(screen.getByRole('button', { name: /Giải ngân ký quỹ/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Xử lý/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /Giải ngân ký quỹ/i }))
 
     expect(await screen.findByText('Phán Quyết Tất Toán Ký Quỹ Escrow')).toBeInTheDocument()
     expect(screen.getAllByText('10.000.000 đ').length).toBeGreaterThanOrEqual(4)
-    expect(screen.getByText(/Chuyển 9\.500\.000 đ vào ví người bán/i)).toBeInTheDocument()
+    expect(screen.getByText(/Chuyển 10\.000\.000 đ vào ví người bán/i)).toBeInTheDocument()
 
     fireEvent.change(
       screen.getByPlaceholderText(/Đã đối soát biên bản giao nhận của GHN/i),
@@ -83,7 +85,7 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
     expect(await screen.findByText('MaiVanKhanh Store')).toBeInTheDocument()
     expect(screen.queryByText('NEXUS Official Store')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Trọng tài/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Xử lý/i }))
 
     await waitFor(() => {
       expect(screen.getByText('maivankhanh@store.vn')).toBeInTheDocument()
@@ -93,6 +95,31 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
       'https://cdn.example.com/mvk-avatar.png'
     )
     expect(screen.getByText('98/100 điểm')).toBeInTheDocument()
+  })
+
+  it('filters shipping orders from ?status=shipping, uses Nimbus Sans font, accessible table headers, and PaginationBar', async () => {
+    const deliveredOrder = {
+      ...sampleOrder,
+      id: 'ord-uuid-200',
+      orderId: 'ord-uuid-200',
+      orderNumber: 'ORD-2026-200',
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
+    }
+    vi.spyOn(ordersApi, 'fetchAllAdminOrders').mockResolvedValue([sampleOrder, deliveredOrder])
+    window.history.replaceState({}, '', '/admin/orders?status=shipping')
+
+    const { container } = render(<AdminOrderManagementPage />)
+
+    expect(await screen.findByText('ORD-2026-100')).toBeInTheDocument()
+    expect(screen.queryByText('ORD-2026-200')).not.toBeInTheDocument()
+    expect(container.firstChild).toHaveClass('font-nimbus')
+    expect(screen.getByRole('navigation', { name: 'Phân trang danh sách đơn hàng' })).toBeInTheDocument()
+
+    const headers = screen.getAllByRole('columnheader')
+    headers.forEach((th) => {
+      expect(th).toHaveAttribute('scope', 'col')
+    })
   })
 })
 

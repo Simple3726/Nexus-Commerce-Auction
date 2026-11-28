@@ -1,12 +1,29 @@
-import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
+import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
+import { shouldShowAiAssistant } from './utils/aiAssistantVisibility'
 import { extractProductId } from './utils/productSlug'
 import { ChatProvider } from './context/ChatContext'
-import { ChatWidget } from './components/chat/ChatWidget'
+import { ErrorBoundary } from './components/common/ErrorBoundary'
+import AdminPortalShell from './components/layout/AdminPortalShell'
+import { resetReduxStore } from './store'
+import { clearApiCache } from './api/client'
+import {
+  Skeleton,
+  ProductCardSkeleton,
+  AuctionRoomSkeleton,
+  AuctionDiscoverySkeleton,
+  ShoppingCartSkeleton,
+} from './components/ui/skeleton'
 
 // Helper for named export components
 const lazyNamed = (factory, name) =>
   lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
+
+const ChatWidget = lazyNamed(() => import('./components/chat/ChatWidget'), 'ChatWidget')
+const AiShoppingAssistantWidget = lazyNamed(
+  () => import('./components/catalog/AiShoppingAssistantWidget'),
+  'AiShoppingAssistantWidget',
+)
 
 // Home & Private Sales (Lazy loaded)
 const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
@@ -75,24 +92,117 @@ const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage
 const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
 const NotificationCenterPage = lazy(() => import('./pages/notifications/NotificationCenterPage'))
 
-// Loading Fallback Component
-function PageFallback() {
+// Loading Fallback Component (Route-aware Full Page Skeleton preventing wrong layout on Slow 4G)
+function PageFallback({ routePath = '' }) {
+  const currentPath =
+    routePath || (typeof window !== 'undefined' ? window.location.pathname : '')
+
+  if (currentPath.startsWith('/auctions/') && currentPath !== '/auctions') {
+    return <AuctionRoomSkeleton withHeader />
+  }
+
+  if (currentPath === '/auctions') {
+    return <AuctionDiscoverySkeleton withHeader />
+  }
+
+  if (currentPath === '/cart' || currentPath.startsWith('/cart/')) {
+    return <ShoppingCartSkeleton withHeader />
+  }
+
   return (
-    <div className="min-h-screen bg-[#FDFBF7] flex flex-col items-center justify-center p-6 text-neutral-800">
-      <div className="relative flex items-center justify-center mb-4">
-        <div className="w-12 h-12 rounded-full border-4 border-[#DDD8CE] border-t-[#E46E2E] animate-spin" />
-        <span className="absolute font-bold text-xs tracking-wider text-[#E46E2E]">N</span>
+    <div
+      role="status"
+      aria-label="Đang tải giao diện"
+      className="min-h-screen bg-[#FAF9F5] flex flex-col text-neutral-800"
+    >
+      <span className="sr-only">Đang tải...</span>
+      {/* Sticky Header Skeleton */}
+      <header className="h-16 sm:h-20 bg-white border-b border-[#E5E5E0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Skeleton className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl" />
+          <Skeleton className="w-24 sm:w-28 h-5 rounded-lg" />
+        </div>
+        <Skeleton className="hidden md:block flex-1 max-w-md h-10 rounded-full" />
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="w-9 h-9 rounded-full" />
+          <Skeleton className="w-9 h-9 rounded-full" />
+          <Skeleton className="hidden sm:block w-28 h-9 rounded-full" />
+        </div>
+      </header>
+
+      {/* Main Content Skeleton */}
+      <div className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+        {/* Hero Banner Skeleton */}
+        <Skeleton className="w-full h-56 sm:h-80 lg:h-96 rounded-3xl" />
+
+        {/* 4-Card Strip Skeleton (Vouchers / Highlights) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="bg-white border border-[#EAEAEA] rounded-2xl p-4 space-y-3 shadow-2xs"
+            >
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-4 w-20 rounded-md" />
+                <Skeleton className="h-3.5 w-16 rounded-md" />
+              </div>
+              <Skeleton className="h-6 w-2/3 rounded-lg" />
+              <Skeleton className="h-3.5 w-full rounded-md" />
+              <Skeleton className="h-9 w-full rounded-xl mt-2" />
+            </div>
+          ))}
+        </div>
+
+        {/* Product Grid Skeleton */}
+        <ProductCardSkeleton count={8} />
       </div>
-      <p className="text-sm font-medium text-neutral-500 animate-pulse tracking-wide">
-        Đang tải...
-      </p>
     </div>
   )
 }
 
+function getAuthAccountKey(user) {
+  if (!user) return null
+  if (user.id) return String(user.id)
+  if (user.email) return String(user.email).toLowerCase().trim()
+  return null
+}
+
 function App() {
   const [routePath, setRoutePath] = useState(window.location.pathname)
+  const [routeSearch, setRouteSearch] = useState(() =>
+    typeof window !== 'undefined' ? window.location.search : ''
+  )
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  )
   const [currentUser, setCurrentUser] = useState(() => getAuthUser())
+  const lastAccountKeyRef = useRef(getAuthAccountKey(currentUser))
+
+  const syncAuthUser = useCallback(() => {
+    const nextUser = getAuthUser()
+    const nextKey = getAuthAccountKey(nextUser)
+    if (nextKey !== lastAccountKeyRef.current) {
+      lastAccountKeyRef.current = nextKey
+      clearApiCache()
+      resetReduxStore()
+    }
+    setCurrentUser((prevUser) => {
+      if (!prevUser && !nextUser) return prevUser
+      if (
+        prevUser &&
+        nextUser &&
+        prevUser.id === nextUser.id &&
+        prevUser.email === nextUser.email &&
+        prevUser.role === nextUser.role &&
+        prevUser.name === nextUser.name &&
+        prevUser.avatar === nextUser.avatar &&
+        prevUser.storeName === nextUser.storeName
+      ) {
+        return prevUser
+      }
+      return nextUser
+    })
+  }, [])
 
   const navigate = useCallback((path) => {
     const targetPath = path.split('?')[0].split('#')[0]
@@ -102,51 +212,64 @@ function App() {
       window.dispatchEvent(new PopStateEvent('popstate'))
     }
     setRoutePath(targetPath)
-    setCurrentUser(getAuthUser())
+    setRouteSearch(typeof window !== 'undefined' ? window.location.search : '')
+    syncAuthUser()
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  }, [syncAuthUser])
 
   useEffect(() => {
     window.nexusNavigate = navigate
     const handlePopState = () => {
       setRoutePath(window.location.pathname)
-      setCurrentUser(getAuthUser())
+      setRouteSearch(window.location.search)
+      syncAuthUser()
     }
+    const handleOffline = () => setIsOffline(true)
+    const handleOnline = () => setIsOffline(false)
     const handleAuthChange = () => {
-      const nextUser = getAuthUser();
-      setCurrentUser((prevUser) => {
-        if (!prevUser && !nextUser) return prevUser;
-        if (
-          prevUser &&
-          nextUser &&
-          prevUser.id === nextUser.id &&
-          prevUser.email === nextUser.email &&
-          prevUser.role === nextUser.role &&
-          prevUser.name === nextUser.name &&
-          prevUser.avatar === nextUser.avatar &&
-          prevUser.storeName === nextUser.storeName
-        ) {
-          return prevUser;
-        }
-        return nextUser;
-      });
+      syncAuthUser()
     };
 
     window.addEventListener('popstate', handlePopState)
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('online', handleOnline)
     window.addEventListener('nexus_user_updated', handleAuthChange)
     window.addEventListener('nexus_auth_changed', handleAuthChange)
     window.addEventListener('nexus_workspace_mode_changed', handleAuthChange)
 
     return () => {
       window.removeEventListener('popstate', handlePopState)
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('online', handleOnline)
       window.removeEventListener('nexus_user_updated', handleAuthChange)
       window.removeEventListener('nexus_auth_changed', handleAuthChange)
       window.removeEventListener('nexus_workspace_mode_changed', handleAuthChange)
       delete window.nexusNavigate
     }
-  }, [navigate])
+  }, [navigate, syncAuthUser])
 
   const renderCurrentRoute = () => {
+    if (isOffline) {
+      throw new Error(
+        'Mất kết nối mạng (Offline). Không thể tải dữ liệu và tài nguyên trang.'
+      )
+    }
+
+    if (routeSearch) {
+      const params = new URLSearchParams(routeSearch)
+      const testErr = params.get('test_error')
+      if (testErr === 'chunk') {
+        throw new Error(
+          'Failed to fetch dynamically imported module: Mô phỏng lỗi tải gói tài nguyên (ChunkLoadError)'
+        )
+      }
+      if (testErr) {
+        throw new Error(
+          'Mô phỏng sự cố hiển thị giao diện (ErrorBoundary Test Mode).'
+        )
+      }
+    }
+
     // =========================================================================
     // RBAC ROUTE GUARD (SRS 3.1.1, 3.1.2)
     // Enforce role-based page protection across Admin, Seller, Buyer, and Guest
@@ -212,121 +335,87 @@ function App() {
         ? access.redirectTo
         : routePath
 
-  // Admin Portal Routes
-  if (currentPath.startsWith('/admin/users/') && currentPath !== '/admin/users') {
-    const userId = currentPath.replace('/admin/users/', '')
-    return <AdminUserDetailPage userId={userId} />
-  }
+  // Admin Portal Routes (rendered inside persistent AdminPortalShell so navbar never reloads)
+  const adminRoute = (() => {
+    if (currentPath.startsWith('/admin/users/') && currentPath !== '/admin/users') {
+      const userId = currentPath.replace('/admin/users/', '')
+      return { activeNav: 'users', element: <AdminUserDetailPage userId={userId} /> }
+    }
+    if (currentPath === '/admin/user-detail') {
+      return { activeNav: 'users', element: <AdminUserDetailPage /> }
+    }
+    if (currentPath === '/admin/products' || currentPath === '/admin/product-management') {
+      return { activeNav: 'products', element: <AdminProductManagementPage /> }
+    }
+    if (currentPath === '/admin/transactions' || currentPath === '/admin/transaction' || currentPath === '/admin/escrow') {
+      return { activeNav: 'transactions', element: <AdminTransactionPage /> }
+    }
+    if (currentPath === '/admin/commerce' || currentPath === '/admin/commerce-hub') {
+      return { activeNav: 'commerce', element: <AdminCommercePage /> }
+    }
+    if (currentPath === '/admin/orders' || currentPath === '/admin/order-management') {
+      return { activeNav: 'orders', element: <AdminOrderManagementPage /> }
+    }
+    if (currentPath === '/admin' || currentPath === '/admin/dashboard' || currentPath === '/admin/overview') {
+      return { activeNav: 'dashboard', element: <AdminDashboard /> }
+    }
+    if (currentPath === '/admin/users' || currentPath === '/admin/user-management') {
+      return { activeNav: 'users', element: <AdminUserManagementPage /> }
+    }
+    if (currentPath === '/admin/store-approvals' || currentPath === '/admin/store-registrations') {
+      return { activeNav: 'store-approvals', element: <AdminStoreApprovalsPage /> }
+    }
+    if (currentPath === '/admin/auctions' || currentPath === '/admin/auction-management') {
+      return { activeNav: 'auctions', element: <AdminAuctionManagementPage /> }
+    }
+    if (currentPath === '/admin/categories' || currentPath === '/admin/category-management') {
+      return { activeNav: 'categories', element: <AdminCategoryManagementPage /> }
+    }
+    if (currentPath === '/admin/promotions' || currentPath === '/admin/promotion-management') {
+      return { activeNav: 'promotions', element: <AdminPromotionManagementPage /> }
+    }
+    if (currentPath === '/admin/roles' || currentPath === '/admin/role-management') {
+      return { activeNav: 'roles', element: <AdminRoleManagementPage /> }
+    }
+    if (currentPath === '/admin/disputes' || currentPath === '/admin/dispute-management') {
+      return { activeNav: 'disputes', element: <AdminDisputeManagementPage /> }
+    }
+    if (currentPath === '/admin/audit-logs' || currentPath === '/admin/audit') {
+      return { activeNav: 'audit-logs', element: <AdminAuditLogsPage /> }
+    }
+    if (currentPath === '/admin/event-logs' || currentPath === '/admin/events') {
+      return { activeNav: 'event-logs', element: <AdminEventLogsPage /> }
+    }
+    if (currentPath === '/admin/tickets/create' || currentPath === '/admin/tickets/new') {
+      return { activeNav: 'tickets', element: <AdminCreateTicketPage /> }
+    }
+    if (currentPath.startsWith('/admin/tickets/') && currentPath !== '/admin/tickets') {
+      const ticketId = currentPath.replace('/admin/tickets/', '')
+      return { activeNav: 'tickets', element: <AdminTicketDetailPage ticketId={ticketId} /> }
+    }
+    if (currentPath.startsWith('/support/tickets/') && currentPath !== '/support/tickets' && currentUser?.role === ROLES.ADMIN) {
+      const ticketId = currentPath.replace('/support/tickets/', '')
+      return { activeNav: 'tickets', element: <AdminTicketDetailPage ticketId={ticketId} /> }
+    }
+    if (currentPath === '/admin/ticket-detail' || currentPath === '/support/ticket-detail') {
+      return { activeNav: 'tickets', element: <AdminTicketDetailPage /> }
+    }
+    if (
+      currentPath === '/admin/tickets' ||
+      (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
+      (currentPath === '/support' && currentUser?.role === ROLES.ADMIN)
+    ) {
+      return { activeNav: 'tickets', element: <AdminTicketListPage /> }
+    }
+    return null
+  })()
 
-  if (currentPath === '/admin/user-detail') {
-    return <AdminUserDetailPage />
-  }
-
-  if (
-    currentPath === '/admin/products' ||
-    currentPath === '/admin/product-management'
-  ) {
-    return <AdminProductManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/transactions' ||
-    currentPath === '/admin/transaction' ||
-    currentPath === '/admin/escrow'
-  ) {
-    return <AdminTransactionPage />
-  }
-
-  if (
-    currentPath === '/admin/commerce' ||
-    currentPath === '/admin/commerce-hub'
-  ) {
-    return <AdminCommercePage />
-  }
-
-  if (
-    currentPath === '/admin/orders' ||
-    currentPath === '/admin/order-management'
-  ) {
-    return <AdminOrderManagementPage />
-  }
-
-  if (
-    currentPath === '/admin' ||
-    currentPath === '/admin/dashboard' ||
-    currentPath === '/admin/overview'
-  ) {
-    return <AdminDashboard />
-  }
-
-  if (
-    currentPath === '/admin/users' ||
-    currentPath === '/admin/user-management'
-  ) {
-    return <AdminUserManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/store-approvals' ||
-    currentPath === '/admin/store-registrations'
-  ) {
-    return <AdminStoreApprovalsPage />
-  }
-
-  if (
-    currentPath === '/admin/auctions' ||
-    currentPath === '/admin/auction-management'
-  ) {
-    return <AdminAuctionManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/categories' ||
-    currentPath === '/admin/category-management'
-  ) {
-    return <AdminCategoryManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/promotions' ||
-    currentPath === '/admin/promotion-management'
-  ) {
-    return <AdminPromotionManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/roles' ||
-    currentPath === '/admin/role-management'
-  ) {
-    return <AdminRoleManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/disputes' ||
-    currentPath === '/admin/dispute-management'
-  ) {
-    return <AdminDisputeManagementPage />
-  }
-
-  if (
-    currentPath === '/admin/audit-logs' ||
-    currentPath === '/admin/audit'
-  ) {
-    return <AdminAuditLogsPage />
-  }
-
-  if (
-    currentPath === '/admin/event-logs' ||
-    currentPath === '/admin/events'
-  ) {
-    return <AdminEventLogsPage />
-  }
-
-  if (
-    currentPath === '/admin/tickets/create' ||
-    currentPath === '/admin/tickets/new'
-  ) {
-    return <AdminCreateTicketPage />
+  if (adminRoute) {
+    return (
+      <AdminPortalShell activeNav={adminRoute.activeNav} currentUrl={`${currentPath}${routeSearch}`}>
+        {adminRoute.element}
+      </AdminPortalShell>
+    )
   }
 
   if (
@@ -337,38 +426,9 @@ function App() {
     return <CustomerSupportCreatePage />
   }
 
-  if (
-    currentPath.startsWith('/admin/tickets/') &&
-    currentPath !== '/admin/tickets'
-  ) {
-    const ticketId = currentPath.replace('/admin/tickets/', '')
-    return <AdminTicketDetailPage ticketId={ticketId} />
-  }
-
-  if (
-    currentPath.startsWith('/support/tickets/') &&
-    currentPath !== '/support/tickets'
-  ) {
+  if (currentPath.startsWith('/support/tickets/') && currentPath !== '/support/tickets') {
     const ticketId = currentPath.replace('/support/tickets/', '')
-    if (currentUser?.role === ROLES.ADMIN) {
-      return <AdminTicketDetailPage ticketId={ticketId} />
-    }
     return <CustomerSupportCreatePage initialTicketId={ticketId} />
-  }
-
-  if (
-    currentPath === '/admin/ticket-detail' ||
-    currentPath === '/support/ticket-detail'
-  ) {
-    return <AdminTicketDetailPage />
-  }
-
-  if (
-    currentPath === '/admin/tickets' ||
-    (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
-    (currentPath === '/support' && currentUser?.role === ROLES.ADMIN)
-  ) {
-    return <AdminTicketListPage />
   }
 
   if (
@@ -670,6 +730,18 @@ function App() {
     return <ProductListPage />
   }
 
+  // SEO Category Route: /danh-muc/:slug
+  const categorySlugMatch = currentPath.match(/^\/danh-muc\/([^/]+)\/?$/)
+  if (categorySlugMatch) {
+    let decodedSlug = categorySlugMatch[1]
+    try {
+      decodedSlug = decodeURIComponent(categorySlugMatch[1])
+    } catch {
+      // keep raw slug if malformed percent-encoding
+    }
+    return <ProductListPage categorySlug={decodedSlug} />
+  }
+
   // Product List / Catalog Route
   if (currentPath === '/products') {
     return <ProductListPage />
@@ -677,7 +749,11 @@ function App() {
 
   // Fallback for public / unmatched routes: render Home, never force login
   if (currentUser?.role === ROLES.ADMIN) {
-    return <AdminDashboard />
+    return (
+      <AdminPortalShell activeNav="dashboard" currentUrl={`${currentPath}${routeSearch}`}>
+        <AdminDashboard />
+      </AdminPortalShell>
+    )
   }
   if (currentUser?.role === ROLES.SELLER) {
     return <SellerDashboardPage />
@@ -687,10 +763,32 @@ function App() {
 
   return (
     <ChatProvider>
-      <Suspense fallback={<PageFallback />}>
-        {renderCurrentRoute()}
-      </Suspense>
-      <ChatWidget />
+      <ErrorBoundary
+        variant="page"
+        resetKey={`${routePath}:${isOffline ? 'offline' : 'online'}:${routeSearch}`}
+        onReset={() => {
+          setIsOffline(typeof navigator !== 'undefined' && navigator.onLine === false)
+          setRouteSearch(typeof window !== 'undefined' ? window.location.search : '')
+        }}
+      >
+        <Suspense fallback={<PageFallback routePath={routePath} />}>
+          {renderCurrentRoute()}
+        </Suspense>
+      </ErrorBoundary>
+      {currentUser ? (
+        <ErrorBoundary variant="widget" resetKey={routePath}>
+          <Suspense fallback={null}>
+            <ChatWidget />
+          </Suspense>
+        </ErrorBoundary>
+      ) : null}
+      {shouldShowAiAssistant(routePath, currentUser, isOffline) ? (
+        <ErrorBoundary variant="widget" resetKey="ai-assistant-widget">
+          <Suspense fallback={null}>
+            <AiShoppingAssistantWidget />
+          </Suspense>
+        </ErrorBoundary>
+      ) : null}
     </ChatProvider>
   )
 }

@@ -7,6 +7,8 @@ spring:
     name: catalog-service
   servlet:
     multipart:
+      # Outer servlet cap stays at 10MB so private CV uploads (/api/v1/job-applications/cv/upload, max 10MB)
+      # continue to work; image uploads (/api/v1/media/*) enforce a strict 5MB limit in MediaServiceImpl.
       max-file-size: 10MB
       max-request-size: 50MB
   config:
@@ -65,6 +67,10 @@ nexus:
   internal:
     token: ${NEXUS_INTERNAL_TOKEN:${INTERNAL_API_TOKEN:nexus-internal-secret-token}}
   services:
+    auction:
+      url: ${AUCTION_SERVICE_URL:http://localhost:8084}
+      connect-timeout-ms: ${AUCTION_CONNECT_TIMEOUT_MS:2000}
+      read-timeout-ms: ${AUCTION_READ_TIMEOUT_MS:3000}
     fulfillment:
       url: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
       connect-timeout-ms: ${FULFILLMENT_CONNECT_TIMEOUT_MS:3000}
@@ -89,6 +95,12 @@ nexus:
     base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
     connect-timeout-ms: ${USER_SERVICE_CONNECT_TIMEOUT_MS:2000}
     read-timeout-ms: ${USER_SERVICE_READ_TIMEOUT_MS:3000}
+  ai:
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+      timeout-ms: ${GEMINI_TIMEOUT_MS:6000}
 
 management:
   endpoints:
@@ -113,6 +125,7 @@ logging:
 storage:
   s3:
     bucket-name: ${S3_BUCKET:nexus-product-images}
+    cv-bucket-name: ${S3_CV_BUCKET:${STORAGE_S3_CV_BUCKET:nexus-private-cvs}}
     region: ${S3_REGION:ap-southeast-1}
     endpoint: ${S3_ENDPOINT:http://localhost:9000}
     access-key: ${S3_ACCESS_KEY:minioadmin}

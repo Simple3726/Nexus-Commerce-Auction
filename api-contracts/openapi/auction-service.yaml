@@ -113,7 +113,7 @@ paths:
   /api/v1/auctions/{id}/bids:
     post:
       summary: Đặt giá thầu vào phiên đấu giá (API 3)
-      description: Đặt giá thầu cho phiên đấu giá đang diễn ra (ACTIVE). Yêu cầu Bearer JWT hợp lệ và header Idempotency-Key chống trùng lặp.
+      description: Đặt giá thầu cho phiên đấu giá đang diễn ra (ACTIVE). Cho phép tài khoản BUYER hoặc SELLER (tham gia đấu giá chéo phiên của shop khác bằng Ví BUYER; bị chặn tự đấu giá phiên của chính mình với AUC_004). Yêu cầu Bearer JWT hợp lệ và header Idempotency-Key chống trùng lặp.
       security:
         - BearerAuth: []
       parameters:
@@ -235,8 +235,8 @@ paths:
 
   /api/v1/users/me/bids:
     get:
-      summary: Lịch sử đặt giá cá nhân của người mua (API 5)
-      description: Trả về danh sách các lượt đặt giá của chính người dùng đang đăng nhập dựa trên JWT claim sub, ghép kèm thông tin snapshot của phiên đấu giá.
+      summary: Lịch sử đặt giá cá nhân (API 5)
+      description: Trả về danh sách các lượt đặt giá của chính người dùng đang đăng nhập (BUYER hoặc SELLER) dựa trên JWT claim sub, ghép kèm thông tin snapshot của phiên đấu giá.
       security:
         - BearerAuth: []
       parameters:
@@ -334,9 +334,115 @@ paths:
         '201':
           description: Tạo phiên đấu giá thành công
 
+  /api/v1/admin/auctions:
+    get:
+      summary: Admin giám sát toàn bộ phiên đấu giá kèm snapshot sản phẩm, tên cửa hàng, mã SKU và thống kê toàn DB
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [DRAFT, SCHEDULED, ACTIVE, ENDED, SETTLED, COMPLETED, UNPAID, FAILED, CANCELLED]
+        - name: seller_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PUBLIC, RESTRICTED]
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+      responses:
+        '200':
+          description: Danh sách phiên đấu giá cho Admin kèm thống kê tổng hợp
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponseAdminAuction'
+        '401':
+          description: Chưa xác thực danh tính
+        '403':
+          description: Yêu cầu quyền ADMIN
+
+  /api/v1/admin/auctions/stats:
+    get:
+      summary: Thống kê tổng hợp toàn DB theo trạng thái phiên đấu giá cho Admin Dashboard
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: seller_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PUBLIC, RESTRICTED]
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Thống kê tổng hợp toàn DB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseAdminAuctionSummary'
+        '401':
+          description: Chưa xác thực danh tính
+        '403':
+          description: Yêu cầu quyền ADMIN
+
+  /api/v1/admin/auctions/{id}/force-cancel:
+    post:
+      summary: Admin cưỡng chế hủy phiên đấu giá vi phạm và tự động nhả tồn kho đã khóa
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Hủy phiên đấu giá thành công
+
   /api/v1/admin/auctions/{id}/cancel:
     post:
-      summary: Admin buộc hủy phiên đấu giá vi phạm và tự động nhả tồn kho đã khóa
+      summary: Admin buộc hủy phiên đấu giá vi phạm và tự động nhả tồn kho đã khóa (alias của force-cancel)
       security:
         - BearerAuth: []
       parameters:
@@ -356,6 +462,31 @@ paths:
       responses:
         '200':
           description: Xử lý sự kiện thành công
+
+  /api/v1/internal/users/{userId}/auction-stats:
+    get:
+      summary: Retrieve finalized auction wins (SETTLED/COMPLETED) and distinct auctions joined for a user
+      parameters:
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authoritative user auction participation and win statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAuctionStatsResponse'
+        '401':
+          description: Missing or invalid X-Internal-Token
 
 components:
   securitySchemes:
@@ -709,6 +840,153 @@ components:
         data:
           $ref: '#/components/schemas/AuctionSettlementResponse'
 
+    AdminAuctionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        sku_id:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        productNameSnapshot:
+          type: string
+        product_name_snapshot:
+          type: string
+        image_url:
+          type: string
+        imageUrlSnapshot:
+          type: string
+        image_url_snapshot:
+          type: string
+        seller_name:
+          type: string
+          nullable: true
+        sellerName:
+          type: string
+          nullable: true
+        sku_code:
+          type: string
+          nullable: true
+        skuCode:
+          type: string
+          nullable: true
+        starting_price:
+          type: number
+        bid_increment:
+          type: number
+        visibility:
+          type: string
+          enum: [PUBLIC, RESTRICTED]
+        current_price:
+          type: number
+        bid_count:
+          type: integer
+        status:
+          type: string
+          enum: [DRAFT, SCHEDULED, ACTIVE, ENDED, SETTLED, COMPLETED, UNPAID, FAILED, CANCELLED]
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AdminAuctionSummaryDto:
+      type: object
+      properties:
+        total_auctions:
+          type: integer
+        totalAuctions:
+          type: integer
+        active_count:
+          type: integer
+        activeCount:
+          type: integer
+        scheduled_count:
+          type: integer
+        scheduledCount:
+          type: integer
+        ended_count:
+          type: integer
+        endedCount:
+          type: integer
+        settled_count:
+          type: integer
+        settledCount:
+          type: integer
+        completed_count:
+          type: integer
+        completedCount:
+          type: integer
+        unpaid_count:
+          type: integer
+        unpaidCount:
+          type: integer
+        cancelled_count:
+          type: integer
+        cancelledCount:
+          type: integer
+        failed_count:
+          type: integer
+        failedCount:
+          type: integer
+        total_bids:
+          type: integer
+        totalBids:
+          type: integer
+        active_volume:
+          type: number
+        activeVolume:
+          type: number
+
+    PageResponseAdminAuction:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AdminAuctionResponse'
+            page:
+              type: integer
+            size:
+              type: integer
+            total_elements:
+              type: integer
+            total_pages:
+              type: integer
+            has_next:
+              type: boolean
+            summary:
+              $ref: '#/components/schemas/AdminAuctionSummaryDto'
+
+    ApiResponseAdminAuctionSummary:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/AdminAuctionSummaryDto'
+
     ApiErrorResponse:
       type: object
       properties:
@@ -733,3 +1011,16 @@ components:
         timestamp:
           type: string
           format: date-time
+
+    UserAuctionStatsResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        auctionsWon:
+          type: integer
+          format: int64
+        totalAuctionsJoined:
+          type: integer
+          format: int64

@@ -722,6 +722,8 @@ export const JobDetailView = ({ product }) => {
                   src={company.logo}
                   alt={formatCompanyName(company.name)}
                   className="w-14 h-14 rounded-xl object-cover border border-[#E5E2DA]"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1">
@@ -980,6 +982,8 @@ export const JobDetailView = ({ product }) => {
                   src={company.logo}
                   alt={formatCompanyName(company.name)}
                   className="w-9 h-9 rounded-lg object-cover"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div>
                   <div className="text-sm font-bold text-[#222222]">Recruitment - {formatCompanyName(company.name)}</div>

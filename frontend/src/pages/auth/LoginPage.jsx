@@ -7,6 +7,8 @@ import AuthHeader from '../../components/layout/AuthHeader'
 import NexusLoader from '../../components/loading/NexusLoader'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { getUserProfile } from '../../api/user'
+import { clearApiCache } from '../../api/client'
+import { resetReduxStore } from '../../store'
 
 function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -29,6 +31,8 @@ function LoginPage() {
         window.sessionStorage?.removeItem('nexus_user')
         window.localStorage?.removeItem('nexus_user')
       }
+      clearApiCache()
+      resetReduxStore()
 
       // Store tokens into cookies matching backend TokenResponse DTO
       setAuthCookies(result, { remember })
@@ -161,10 +165,16 @@ function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-surface text-on-surface">
+    <div className="font-nimbus flex min-h-screen flex-col justify-between bg-surface text-on-surface">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       <AuthHeader />
 
-      <main className="flex w-full flex-1 flex-col items-center justify-center bg-surface px-6 pt-16">
+      <main id="main-content" className="flex w-full flex-1 flex-col items-center justify-center bg-surface px-6 pt-16">
         <div className="mx-auto flex w-full max-w-6xl flex-col py-6 md:py-10">
           <div className="grid grid-cols-1 overflow-hidden rounded-[16px] border border-line bg-white shadow-lg lg:grid-cols-12">
             <AuthShowcase />

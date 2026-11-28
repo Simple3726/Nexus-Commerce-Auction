@@ -76,6 +76,20 @@ frontend:test:
     - npm config set fetch-retry-mintimeout 20000
     - npm config set fetch-retry-maxtimeout 120000
     - npm ci --cache .npm --prefer-offline || npm ci --cache .npm
+    - |
+      MISSING_PKGS=""
+      if [ ! -d "node_modules/@rolldown/binding-linux-x64-musl" ] && [ -f "node_modules/rolldown/package.json" ]; then
+        ROLLDOWN_VER=$(node -p "require('./node_modules/rolldown/package.json').version")
+        MISSING_PKGS="$MISSING_PKGS @rolldown/binding-linux-x64-musl@${ROLLDOWN_VER}"
+      fi
+      if [ ! -d "node_modules/@tailwindcss/oxide-linux-x64-musl" ] && [ -f "node_modules/@tailwindcss/oxide/package.json" ]; then
+        OXIDE_VER=$(node -p "require('./node_modules/@tailwindcss/oxide/package.json').version")
+        MISSING_PKGS="$MISSING_PKGS @tailwindcss/oxide-linux-x64-musl@${OXIDE_VER}"
+      fi
+      if [ -n "$MISSING_PKGS" ]; then
+        echo "Installing missing Alpine native bindings:$MISSING_PKGS"
+        npm install --no-save --no-package-lock --cache .npm $MISSING_PKGS
+      fi
   script:
     - npm run lint
     - npm run test

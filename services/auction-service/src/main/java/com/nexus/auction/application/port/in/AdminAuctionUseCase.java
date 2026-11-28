@@ -1,5 +1,6 @@
 package com.nexus.auction.application.port.in;
 
+import com.nexus.auction.application.dto.AdminAuctionSummaryDto;
 import com.nexus.auction.application.dto.AuctionResponse;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.domain.model.AuctionStatus;
@@ -15,6 +16,12 @@ public interface AdminAuctionUseCase {
             VisibilityType visibility,
             String keyword,
             Pageable pageable
+    );
+
+    AdminAuctionSummaryDto getAdminAuctionStats(
+            UUID sellerId,
+            VisibilityType visibility,
+            String keyword
     );
 
     AuctionResponse forceCancelAuction(UUID adminId, UUID auctionId, String reason);

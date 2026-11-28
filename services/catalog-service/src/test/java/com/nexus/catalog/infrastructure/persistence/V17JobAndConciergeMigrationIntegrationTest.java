@@ -122,77 +122,7 @@ class V17JobAndConciergeMigrationIntegrationTest extends AbstractPostgresIntegra
     @Test
     @Order(2)
     void mt02_upgradeMigration_V16ToV17_PreservesExistingData_ZeroSeed() throws Exception {
-        boolean dockerAvailable = PostgresContainerAvailableCondition.isDockerAvailable()
-                && !PostgresContainerAvailableCondition.isForceLocalPostgres();
-
-        if (dockerAvailable) {
-            log.info("MT-02: Starting isolated PostgreSQL container (Database B) for Upgrade Migration test...");
-            try (PostgreSQLContainer<?> upgradeContainer = new PostgreSQLContainer<>("postgres:16-alpine")
-                    .withInitScript("db/init/catalog_search_extensions.sql")) {
-                upgradeContainer.start();
-                String rawUrl = upgradeContainer.getJdbcUrl();
-                String user = upgradeContainer.getUsername();
-                String password = upgradeContainer.getPassword();
-
-                initSchemaAndExtensions(rawUrl, user, password, "catalog_svc");
-                String dbUrl = rawUrl.contains("?")
-                        ? rawUrl + "&currentSchema=catalog_svc"
-                        : rawUrl + "?currentSchema=catalog_svc";
-
-                executeUpgradeVerificationFlow(dbUrl, user, password);
-                log.info("MT-02: Upgrade migration test on isolated Container B completed successfully.");
-            }
-        } else {
-            // Local fallback PostgreSQL mode
-            String host = resolveConfig("LOCAL_POSTGRES_HOST", "local.postgres.host", "127.0.0.1");
-            Integer workingPort = PostgresContainerAvailableCondition.resolveWorkingLocalPort();
-            String port = workingPort != null ? String.valueOf(workingPort) : resolveConfig("LOCAL_POSTGRES_PORT", "local.postgres.port", "5434");
-            String adminUser = resolveConfig("LOCAL_POSTGRES_USER", "local.postgres.user", "catalog_app");
-            String adminPassword = resolveConfig("LOCAL_POSTGRES_PASSWORD", "local.postgres.password", "local_catalog_pw");
-
-            String tempDbName = "catalog_upgrade_test_" + System.currentTimeMillis();
-            String adminUrl = "jdbc:postgresql://" + host + ":" + port + "/postgres?sslmode=disable";
-
-            boolean dbCreated = false;
-            try (Connection adminConn = DriverManager.getConnection(adminUrl, adminUser, adminPassword);
-                 Statement stmt = adminConn.createStatement()) {
-                stmt.execute("CREATE DATABASE " + tempDbName + ";");
-                dbCreated = true;
-            } catch (SQLException e) {
-                // If catalog_app doesn't have CREATEDB, try with postgres superuser
-                try (Connection superConn = DriverManager.getConnection(adminUrl, "postgres", "postgres");
-                     Statement stmt = superConn.createStatement()) {
-                    stmt.execute("CREATE DATABASE " + tempDbName + ";");
-                    stmt.execute("GRANT ALL PRIVILEGES ON DATABASE " + tempDbName + " TO " + adminUser + ";");
-                    dbCreated = true;
-                } catch (SQLException ex) {
-                    log.warn("MT-02: Local PostgreSQL user '{}' has no CREATEDB permission and 'postgres' superuser unavailable: {}. Skipping local upgrade migration test.",
-                            adminUser, ex.getMessage());
-                    return;
-                }
-            }
-
-            String tempDbUrl = "jdbc:postgresql://" + host + ":" + port + "/" + tempDbName + "?sslmode=disable&currentSchema=catalog_svc";
-            try {
-                initSchemaAndExtensions(tempDbUrl, adminUser, adminPassword, "catalog_svc");
-                executeUpgradeVerificationFlow(tempDbUrl, adminUser, adminPassword);
-                log.info("MT-02: Upgrade migration test on local isolated DB '{}' completed successfully.", tempDbName);
-            } finally {
-                if (dbCreated) {
-                    try (Connection adminConn = DriverManager.getConnection(adminUrl, adminUser, adminPassword);
-                         Statement stmt = adminConn.createStatement()) {
-                        stmt.execute("DROP DATABASE IF EXISTS " + tempDbName + " WITH (FORCE);");
-                    } catch (Exception e) {
-                        try (Connection superConn = DriverManager.getConnection(adminUrl, "postgres", "postgres");
-                             Statement stmt = superConn.createStatement()) {
-                            stmt.execute("DROP DATABASE IF EXISTS " + tempDbName + " WITH (FORCE);");
-                        } catch (Exception ignored) {
-                        }
-                        log.warn("Failed to drop temporary database {}: {}", tempDbName, e.getMessage());
-                    }
-                }
-            }
-        }
+        runOnIsolatedDatabase(this::executeUpgradeVerificationFlow);
     }
 
     private void executeUpgradeVerificationFlow(String dbUrl, String user, String password) throws SQLException {
@@ -262,12 +192,13 @@ class V17JobAndConciergeMigrationIntegrationTest extends AbstractPostgresIntegra
             assertThat(variantsBefore).isGreaterThanOrEqualTo(1);
         }
 
-        // Step 4: Migrate Database B to V17
+        // Step 4: Migrate Database B strictly to target V17
         Flyway flywayV17 = Flyway.configure()
                 .dataSource(dbUrl, user, password)
                 .defaultSchema("catalog_svc")
                 .schemas("catalog_svc")
                 .locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("17"))
                 .load();
         flywayV17.migrate();
 
@@ -349,100 +280,194 @@ class V17JobAndConciergeMigrationIntegrationTest extends AbstractPostgresIntegra
 
     /**
      * MT-04: Schema Metadata Verification
-     * Verifies columns, data types, nullability, defaults, PKs, FKs (ON DELETE RESTRICT),
-     * UNIQUE constraint, CHECK constraints (5 on job_applications, 8 on private_concierge_requests),
-     * and 6 indexes across both tables.
+     * Verifies exact V17 columns, PKs, FKs (ON DELETE RESTRICT), UNIQUE constraint,
+     * CHECK constraints (5 on job_applications, 8 on private_concierge_requests), and 6 indexes
+     * on an isolated database migrated strictly to target V17, and verifies V17 objects remain intact
+     * on the current shared schema (which includes additive V18 enhancements).
      */
     @Test
     @Order(4)
-    void mt04_schemaMetadataVerification_ColumnsConstraintsIndexes() throws SQLException {
+    void mt04_schemaMetadataVerification_ColumnsConstraintsIndexes() throws Exception {
+        // 1. Verify exact V17 schema metadata on an isolated database migrated strictly to V17
+        runOnIsolatedDatabase((dbUrl, user, password) -> {
+            Flyway.configure()
+                    .dataSource(dbUrl, user, password)
+                    .defaultSchema("catalog_svc")
+                    .schemas("catalog_svc")
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("17"))
+                    .load()
+                    .migrate();
+
+            try (Connection v17Conn = DriverManager.getConnection(dbUrl, user, password)) {
+                assertExactV17SchemaMetadata(v17Conn);
+            }
+        });
+
+        // 2. Verify all V17 metadata objects remain preserved alongside additive V18 columns on shared DataSource
         try (Connection conn = dataSource.getConnection()) {
-            // 1. Column Metadata for job_applications
-            Set<String> jobAppColumns = queryColumnNames(conn, "job_applications");
-            assertThat(jobAppColumns).containsExactlyInAnyOrder(
-                    "id", "product_id", "applicant_id", "full_name", "email", "phone",
-                    "cv_url", "cover_letter", "status", "created_at", "updated_at"
-            );
-
-            // 2. Column Metadata for private_concierge_requests
-            Set<String> conciergeColumns = queryColumnNames(conn, "private_concierge_requests");
-            assertThat(conciergeColumns).containsExactlyInAnyOrder(
-                    "id", "inquiry_code", "product_id", "requester_id", "contact_name",
-                    "contact_phone", "contact_email", "preferred_contact_method",
-                    "consultation_topic", "appointment_window", "nda_accepted",
-                    "message", "status", "created_at", "updated_at"
-            );
-
-            // 3. Primary Key Verification
-            assertThat(queryPrimaryKeyConstraint(conn, "job_applications")).isEqualTo("id");
-            assertThat(queryPrimaryKeyConstraint(conn, "private_concierge_requests")).isEqualTo("id");
-
-            // 4. Foreign Key RESTRICT Verification
-            // confdeltype: 'r' = RESTRICT, 'c' = CASCADE, 'a' = NO ACTION
-            assertThat(queryForeignKeyDeleteRule(conn, "job_applications", "product_id"))
-                    .as("FK product_id on job_applications must be ON DELETE RESTRICT (r)")
-                    .isEqualTo("r");
-
-            assertThat(queryForeignKeyDeleteRule(conn, "private_concierge_requests", "product_id"))
-                    .as("FK product_id on private_concierge_requests must be ON DELETE RESTRICT (r)")
-                    .isEqualTo("r");
-
-            // Verify no cross-service FK on applicant_id or requester_id
-            assertThat(queryForeignKeyDeleteRule(conn, "job_applications", "applicant_id")).isNull();
-            assertThat(queryForeignKeyDeleteRule(conn, "private_concierge_requests", "requester_id")).isNull();
-
-            // 5. Unique Constraint on inquiry_code
-            Set<String> uniqueConstraints = queryConstraintsByType(conn, "private_concierge_requests", 'u');
-            assertThat(uniqueConstraints).contains("uq_concierge_requests_inquiry_code");
-
-            // 6. CHECK Constraints: exactly 5 on job_applications
-            Set<String> jobAppChecks = queryConstraintsByType(conn, "job_applications", 'c');
-            assertThat(jobAppChecks).contains(
-                    "ck_job_applications_full_name_not_blank",
-                    "ck_job_applications_email_not_blank",
-                    "ck_job_applications_phone_not_blank",
-                    "ck_job_applications_cv_url_not_blank",
-                    "ck_job_applications_status_not_blank"
-            );
-
-            // 7. CHECK Constraints: exactly 8 on private_concierge_requests
-            Set<String> conciergeChecks = queryConstraintsByType(conn, "private_concierge_requests", 'c');
-            assertThat(conciergeChecks).contains(
-                    "ck_concierge_inquiry_code_not_blank",
-                    "ck_concierge_contact_name_not_blank",
-                    "ck_concierge_contact_phone_not_blank",
-                    "ck_concierge_contact_email_not_blank",
-                    "ck_concierge_contact_method_not_blank",
-                    "ck_concierge_consultation_topic_not_blank",
-                    "ck_concierge_appointment_window_not_blank",
-                    "ck_concierge_status_not_blank"
-            );
-
-            // 8. Indexes Verification
-            Set<String> jobAppIndexes = queryIndexes(conn, "job_applications");
-            assertThat(jobAppIndexes).contains(
-                    "ix_job_applications_product",
-                    "ix_job_applications_applicant",
-                    "ix_job_applications_status"
-            );
-
-            Set<String> conciergeIndexes = queryIndexes(conn, "private_concierge_requests");
-            assertThat(conciergeIndexes).contains(
-                    "ix_concierge_requests_product",
-                    "ix_concierge_requests_requester",
-                    "ix_concierge_requests_status"
-            );
+            assertV17CoreObjectsPreserved(conn);
         }
     }
 
+    private void assertExactV17SchemaMetadata(Connection conn) throws SQLException {
+        // Exact Column Metadata for V17 job_applications
+        Set<String> jobAppColumns = queryColumnNames(conn, "job_applications");
+        assertThat(jobAppColumns).containsExactlyInAnyOrder(
+                "id", "product_id", "applicant_id", "full_name", "email", "phone",
+                "cv_url", "cover_letter", "status", "created_at", "updated_at"
+        );
+
+        // Exact Column Metadata for V17 private_concierge_requests
+        Set<String> conciergeColumns = queryColumnNames(conn, "private_concierge_requests");
+        assertThat(conciergeColumns).containsExactlyInAnyOrder(
+                "id", "inquiry_code", "product_id", "requester_id", "contact_name",
+                "contact_phone", "contact_email", "preferred_contact_method",
+                "consultation_topic", "appointment_window", "nda_accepted",
+                "message", "status", "created_at", "updated_at"
+        );
+
+        assertV17CoreObjectsPreserved(conn);
+    }
+
+    private void assertV17CoreObjectsPreserved(Connection conn) throws SQLException {
+        Set<String> jobAppColumns = queryColumnNames(conn, "job_applications");
+        assertThat(jobAppColumns).contains(
+                "id", "product_id", "applicant_id", "full_name", "email", "phone",
+                "cv_url", "cover_letter", "status", "created_at", "updated_at"
+        );
+
+        Set<String> conciergeColumns = queryColumnNames(conn, "private_concierge_requests");
+        assertThat(conciergeColumns).contains(
+                "id", "inquiry_code", "product_id", "requester_id", "contact_name",
+                "contact_phone", "contact_email", "preferred_contact_method",
+                "consultation_topic", "appointment_window", "nda_accepted",
+                "message", "status", "created_at", "updated_at"
+        );
+
+        // 3. Primary Key Verification
+        assertThat(queryPrimaryKeyConstraint(conn, "job_applications")).isEqualTo("id");
+        assertThat(queryPrimaryKeyConstraint(conn, "private_concierge_requests")).isEqualTo("id");
+
+        // 4. Foreign Key RESTRICT Verification
+        // confdeltype: 'r' = RESTRICT, 'c' = CASCADE, 'a' = NO ACTION
+        assertThat(queryForeignKeyDeleteRule(conn, "job_applications", "product_id"))
+                .as("FK product_id on job_applications must be ON DELETE RESTRICT (r)")
+                .isEqualTo("r");
+
+        assertThat(queryForeignKeyDeleteRule(conn, "private_concierge_requests", "product_id"))
+                .as("FK product_id on private_concierge_requests must be ON DELETE RESTRICT (r)")
+                .isEqualTo("r");
+
+        // Verify no cross-service FK on applicant_id or requester_id
+        assertThat(queryForeignKeyDeleteRule(conn, "job_applications", "applicant_id")).isNull();
+        assertThat(queryForeignKeyDeleteRule(conn, "private_concierge_requests", "requester_id")).isNull();
+
+        // 5. Unique Constraint on inquiry_code
+        Set<String> uniqueConstraints = queryConstraintsByType(conn, "private_concierge_requests", 'u');
+        assertThat(uniqueConstraints).contains("uq_concierge_requests_inquiry_code");
+
+        // 6. CHECK Constraints: 5 non-blank checks on job_applications
+        Set<String> jobAppChecks = queryConstraintsByType(conn, "job_applications", 'c');
+        assertThat(jobAppChecks).contains(
+                "ck_job_applications_full_name_not_blank",
+                "ck_job_applications_email_not_blank",
+                "ck_job_applications_phone_not_blank",
+                "ck_job_applications_cv_url_not_blank",
+                "ck_job_applications_status_not_blank"
+        );
+
+        // 7. CHECK Constraints: 8 non-blank checks on private_concierge_requests
+        Set<String> conciergeChecks = queryConstraintsByType(conn, "private_concierge_requests", 'c');
+        assertThat(conciergeChecks).contains(
+                "ck_concierge_inquiry_code_not_blank",
+                "ck_concierge_contact_name_not_blank",
+                "ck_concierge_contact_phone_not_blank",
+                "ck_concierge_contact_email_not_blank",
+                "ck_concierge_contact_method_not_blank",
+                "ck_concierge_consultation_topic_not_blank",
+                "ck_concierge_appointment_window_not_blank",
+                "ck_concierge_status_not_blank"
+        );
+
+        // 8. Indexes Verification
+        Set<String> jobAppIndexes = queryIndexes(conn, "job_applications");
+        assertThat(jobAppIndexes).contains(
+                "ix_job_applications_product",
+                "ix_job_applications_applicant",
+                "ix_job_applications_status"
+        );
+
+        Set<String> conciergeIndexes = queryIndexes(conn, "private_concierge_requests");
+        assertThat(conciergeIndexes).contains(
+                "ix_concierge_requests_product",
+                "ix_concierge_requests_requester",
+                "ix_concierge_requests_status"
+        );
+    }
+
     /**
-     * MT-05: Valid Inserts, Defaults & Duplicate Job Applications Allowed
-     * Verifies that valid rows can be inserted, defaults are assigned properly,
-     * and duplicate (product_id, applicant_id) applications are allowed under technical decision DB-1.
+     * MT-05: Valid Inserts, Defaults & Re-apply Behavior Across V17 and V18
+     * Verifies V17 DB-1 behavior (two PENDING applications allowed on strict V17 schema)
+     * and verifies valid V17 defaults + approved WITHDRAWN transition before re-insert on current V18 schema.
      */
     @Test
     @Order(5)
-    void mt05_validInsertsAndDefaults_AllowsMultipleApplicationsPerUserAndJob() throws SQLException {
+    void mt05_validInsertsAndDefaults_AllowsMultipleApplicationsPerUserAndJob() throws Exception {
+        // Part 1: Verify V17 behavior on an isolated database migrated strictly to target V17
+        runOnIsolatedDatabase((dbUrl, user, password) -> {
+            Flyway.configure()
+                    .dataSource(dbUrl, user, password)
+                    .defaultSchema("catalog_svc")
+                    .schemas("catalog_svc")
+                    .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("17"))
+                    .load()
+                    .migrate();
+
+            UUID v17ProductId = UUID.randomUUID();
+            UUID v17CategoryId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+            UUID v17ApplicantId = UUID.randomUUID();
+
+            try (Connection v17Conn = DriverManager.getConnection(dbUrl, user, password)) {
+                try (PreparedStatement ps = v17Conn.prepareStatement(
+                        "INSERT INTO catalog_svc.products (" +
+                        "  id, category_id, seller_id, name, description, condition, display_price, currency, is_auction_enabled, status" +
+                        ") VALUES (?, ?, ?, 'V17 Isolated Product', 'Desc', 'NEW', 1000000.00, 'VND', false, 'ACTIVE')")) {
+                    ps.setObject(1, v17ProductId);
+                    ps.setObject(2, v17CategoryId);
+                    ps.setObject(3, UUID.randomUUID());
+                    ps.executeUpdate();
+                }
+
+                UUID v17App1;
+                try (PreparedStatement ps = v17Conn.prepareStatement(
+                        "INSERT INTO catalog_svc.job_applications (" +
+                        "  product_id, applicant_id, full_name, email, phone, cv_url" +
+                        ") VALUES (?, ?, 'Pham Minh Hoang', 'hoang.pm@example.com', '0912345678', 'https://storage.nexus.local/cv/v17-1.pdf') RETURNING id")) {
+                    ps.setObject(1, v17ProductId);
+                    ps.setObject(2, v17ApplicantId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        v17App1 = (UUID) rs.getObject("id");
+                    }
+                }
+
+                try (PreparedStatement ps = v17Conn.prepareStatement(
+                        "INSERT INTO catalog_svc.job_applications (" +
+                        "  product_id, applicant_id, full_name, email, phone, cv_url" +
+                        ") VALUES (?, ?, 'Pham Minh Hoang', 'hoang.pm@example.com', '0912345678', 'https://storage.nexus.local/cv/v17-2.pdf') RETURNING id")) {
+                    ps.setObject(1, v17ProductId);
+                    ps.setObject(2, v17ApplicantId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        assertThat((UUID) rs.getObject("id")).isNotEqualTo(v17App1);
+                    }
+                }
+            }
+        });
+
+        // Part 2: Verify defaults and approved WITHDRAWN re-apply insert on shared DataSource (with V18 partial unique index)
         UUID productId = createTestProduct("Product for Valid Inserts Test");
         UUID applicantId = UUID.randomUUID();
 
@@ -471,7 +496,14 @@ class V17JobAndConciergeMigrationIntegrationTest extends AbstractPostgresIntegra
                 }
             }
 
-            // 2. Insert second Job Application with identical product_id and applicant_id
+            // Transition first application to terminal state WITHDRAWN per BE2-04 JobApplicationStatus state machine
+            try (PreparedStatement withdrawPs = conn.prepareStatement(
+                    "UPDATE catalog_svc.job_applications SET status = 'WITHDRAWN' WHERE id = ?")) {
+                withdrawPs.setObject(1, appId1);
+                assertThat(withdrawPs.executeUpdate()).isEqualTo(1);
+            }
+
+            // 2. Insert second Job Application with identical product_id and applicant_id after WITHDRAWN
             UUID appId2;
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO catalog_svc.job_applications (" +
@@ -952,11 +984,92 @@ class V17JobAndConciergeMigrationIntegrationTest extends AbstractPostgresIntegra
         return indexes;
     }
 
+    @FunctionalInterface
+    interface IsolatedDatabaseAction {
+        void execute(String dbUrl, String user, String password) throws Exception;
+    }
+
+    private void runOnIsolatedDatabase(IsolatedDatabaseAction action) throws Exception {
+        boolean dockerAvailable = PostgresContainerAvailableCondition.isDockerAvailable()
+                && !PostgresContainerAvailableCondition.isForceLocalPostgres();
+
+        if (dockerAvailable) {
+            try (PostgreSQLContainer<?> upgradeContainer = new PostgreSQLContainer<>("postgres:16-alpine")
+                    .withInitScript("db/init/catalog_search_extensions.sql")) {
+                upgradeContainer.start();
+                String rawUrl = upgradeContainer.getJdbcUrl();
+                String user = upgradeContainer.getUsername();
+                String password = upgradeContainer.getPassword();
+
+                initSchemaAndExtensions(rawUrl, user, password, "catalog_svc");
+                String dbUrl = rawUrl.contains("?")
+                        ? rawUrl + "&currentSchema=catalog_svc"
+                        : rawUrl + "?currentSchema=catalog_svc";
+
+                action.execute(dbUrl, user, password);
+            }
+        } else {
+            String host = resolveConfig("LOCAL_POSTGRES_HOST", "local.postgres.host", "127.0.0.1");
+            Integer workingPort = PostgresContainerAvailableCondition.resolveWorkingLocalPort();
+            String port = workingPort != null ? String.valueOf(workingPort) : resolveConfig("LOCAL_POSTGRES_PORT", "local.postgres.port", "5434");
+            String adminUser = resolveConfig("LOCAL_POSTGRES_USER", "local.postgres.user", "catalog_app");
+            String adminPassword = resolveConfig("LOCAL_POSTGRES_PASSWORD", "local.postgres.password", "local_catalog_pw");
+
+            String tempDbName = "catalog_upgrade_test_" + System.currentTimeMillis();
+            String adminUrl = "jdbc:postgresql://" + host + ":" + port + "/postgres?sslmode=disable";
+
+            boolean dbCreated = false;
+            try (Connection adminConn = DriverManager.getConnection(adminUrl, adminUser, adminPassword);
+                 Statement stmt = adminConn.createStatement()) {
+                stmt.execute("CREATE DATABASE " + tempDbName + ";");
+                dbCreated = true;
+            } catch (SQLException e) {
+                try (Connection superConn = DriverManager.getConnection(adminUrl, "postgres", "postgres");
+                     Statement stmt = superConn.createStatement()) {
+                    stmt.execute("CREATE DATABASE " + tempDbName + ";");
+                    stmt.execute("GRANT ALL PRIVILEGES ON DATABASE " + tempDbName + " TO " + adminUser + ";");
+                    dbCreated = true;
+                } catch (SQLException ex) {
+                    log.warn("Local PostgreSQL user '{}' has no CREATEDB permission and 'postgres' superuser unavailable: {}. Skipping isolated DB test.",
+                            adminUser, ex.getMessage());
+                    return;
+                }
+            }
+
+            String tempDbUrl = "jdbc:postgresql://" + host + ":" + port + "/" + tempDbName + "?sslmode=disable&currentSchema=catalog_svc";
+            try {
+                initSchemaAndExtensions(tempDbUrl, adminUser, adminPassword, "catalog_svc");
+                action.execute(tempDbUrl, adminUser, adminPassword);
+            } finally {
+                if (dbCreated) {
+                    try (Connection adminConn = DriverManager.getConnection(adminUrl, adminUser, adminPassword);
+                         Statement stmt = adminConn.createStatement()) {
+                        stmt.execute("DROP DATABASE IF EXISTS " + tempDbName + " WITH (FORCE);");
+                    } catch (Exception e) {
+                        try (Connection superConn = DriverManager.getConnection(adminUrl, "postgres", "postgres");
+                             Statement stmt = superConn.createStatement()) {
+                            stmt.execute("DROP DATABASE IF EXISTS " + tempDbName + " WITH (FORCE);");
+                        } catch (Exception ignored) {
+                        }
+                        log.warn("Failed to drop temporary database {}: {}", tempDbName, e.getMessage());
+                    }
+                }
+            }
+        }
+    }
+
     private static void initSchemaAndExtensions(String jdbcUrl, String user, String password, String schema) {
         try (Connection conn = DriverManager.getConnection(jdbcUrl, user, password);
              Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE SCHEMA IF NOT EXISTS " + schema + ";");
-            stmt.execute("CREATE SCHEMA IF NOT EXISTS extensions;");
+            try {
+                stmt.execute("CREATE SCHEMA IF NOT EXISTS " + schema + ";");
+            } catch (Throwable t) {
+                stmt.execute("SELECT 1 FROM information_schema.schemata WHERE schema_name = '" + schema + "';");
+            }
+            try {
+                stmt.execute("CREATE SCHEMA IF NOT EXISTS extensions;");
+            } catch (Throwable ignored) {
+            }
             try {
                 stmt.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;");
             } catch (Throwable ignored) {

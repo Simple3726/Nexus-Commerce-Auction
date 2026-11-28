@@ -37,6 +37,10 @@ data:
   AUCTION_SERVICE_URL: "http://auction-service:8084"
   NOTIFICATION_SERVICE_URL: "http://notification-service:8085"
   FULFILLMENT_SERVICE_URL: "http://fulfillment-service:8086"
+  FULFILLMENT_CONNECT_TIMEOUT_MS: "3000"
+  FULFILLMENT_READ_TIMEOUT_MS: "12000"
+  SHIPPING_QUOTE_CONNECT_TIMEOUT_MS: "2000"
+  SHIPPING_QUOTE_API_TIMEOUT_MS: "3500"
 
   # Bật relay sự kiện catalog sang notification-service
   CATALOG_OUTBOX_ROUTE_NOTIFICATION_ENABLED: "true"
@@ -50,3 +54,9 @@ data:
 
   # Google OAuth 2.0 Client ID (User Service verification & Frontend parity)
   GOOGLE_CLIENT_ID: "551946192972-t45l59s0nc1scgtat1qc5dhmere3bafm.apps.googleusercontent.com"
+
+  # Address Verification (Google Hybrid Phase G1 SAFE defaults — SHADOW / no PostGIS)
+  ADDRESS_VERIFICATION_MODE: "SHADOW"
+  ADDRESS_VERIFICATION_PROVIDER: "GOOGLE_PLACES"
+  ADDRESS_SPATIAL_PROVIDER: "UNAVAILABLE"
+  ADDRESS_REQUIRE_POLYGON_BOUNDARY: "false"

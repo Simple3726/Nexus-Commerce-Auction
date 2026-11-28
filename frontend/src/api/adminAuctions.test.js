@@ -5,6 +5,8 @@ import {
   fetchAdminAuctions,
   createAdminAuction,
   cancelAdminAuction,
+  isActiveAdminAuction,
+  getAdminAuctionSummary,
 } from './adminAuctions'
 
 describe('Admin Auction APIs & Normalization (auction-service)', () => {
@@ -38,16 +40,16 @@ describe('Admin Auction APIs & Normalization (auction-service)', () => {
       expect(normalized.title).toBe('Patek Philippe Nautilus 5711/1R')
       expect(normalized.image).toBe('https://images.example.com/patek.jpg')
       expect(normalized.status).toBe('live')
-      expect(normalized.statusLabel).toBe('LIVE')
+      expect(normalized.statusLabel).toBe('ĐANG DIỄN RA')
       expect(normalized.currentBid).toBe(112500)
-      expect(normalized.currentBidFormatted).toBe('$112,500.00')
+      expect(normalized.currentBidFormatted).toBe('112.500 đ')
       expect(normalized.startingPrice).toBe(80000)
-      expect(normalized.startPriceFormatted).toBe('$80,000.00')
+      expect(normalized.startPriceFormatted).toBe('80.000 đ')
       expect(normalized.bidCount).toBe(24)
-      expect(normalized.timeStatus).toMatch(/Ends in \d+h \d+m/)
+      expect(normalized.timeStatus).toMatch(/Còn \d+g \d+p/)
     })
 
-    it('correctly maps SCHEDULED auction to upcoming', () => {
+    it('correctly maps SCHEDULED auction to upcoming with Vietnamese status label', () => {
       const futureStart = new Date(Date.now() + 86400000 * 2).toISOString()
       const raw = {
         id: '22222222-2222-3333-4444-555555555555',
@@ -63,8 +65,8 @@ describe('Admin Auction APIs & Normalization (auction-service)', () => {
       const normalized = normalizeAdminAuction(raw)
 
       expect(normalized.status).toBe('upcoming')
-      expect(normalized.statusLabel).toBe('UPCOMING')
-      expect(normalized.timeStatus).toMatch(/Starts in \d+d/)
+      expect(normalized.statusLabel).toBe('SẮP DIỄN RA')
+      expect(normalized.timeStatus).toMatch(/Mở sau \d+ ngày/)
     })
 
     it('correctly maps ENDED and SETTLED auctions', () => {
@@ -219,6 +221,68 @@ describe('Admin Auction APIs & Normalization (auction-service)', () => {
         method: 'POST',
         body: JSON.stringify({ reason: 'Administrative order' }),
       })
+    })
+  })
+
+  describe('P1 snapshot normalization, SKU verbatim, active status, and summary helpers', () => {
+    it('maps snake_case product_name, image_url, seller_name, sku_code verbatim and uses /placeholder-product.svg fallback', () => {
+      const normalized = normalizeAdminAuction({
+        id: 'auc-snap-1',
+        product_name: 'HiFiMan Susvara Planar',
+        image_url: null,
+        seller_name: 'Audio Flagship Store',
+        sku_code: 'PLANAR-STD-01',
+        status: 'ACTIVE',
+        end_time: new Date(Date.now() - 60000).toISOString(), // past client clock but persisted ACTIVE
+      })
+
+      expect(normalized.title).toBe('HiFiMan Susvara Planar')
+      expect(normalized.productNameSnapshot).toBe('HiFiMan Susvara Planar')
+      expect(normalized.image).toBe('/placeholder-product.svg')
+      expect(normalized.imageUrlSnapshot).toBeNull()
+      expect(normalized.sellerName).toBe('Audio Flagship Store')
+      expect(normalized.seller.name).toBe('Audio Flagship Store')
+      expect(normalized.sku).toBe('PLANAR-STD-01')
+      expect(normalized.skuCode).toBe('PLANAR-STD-01')
+      expect(normalized.status).toBe('live')
+      expect(normalized.rawStatus).toBe('ACTIVE')
+      expect(isActiveAdminAuction(normalized)).toBe(true)
+    })
+
+    it('attaches non-enumerable meta.summary and computes authoritative summary via getAdminAuctionSummary', async () => {
+      vi.spyOn(client, 'request').mockResolvedValue({
+        data: {
+          items: [
+            { id: '1', product_name: 'Lot A', status: 'ACTIVE', current_price: 1000000 },
+          ],
+          page: 1,
+          size: 10,
+          total_elements: 15,
+          total_pages: 2,
+          has_next: true,
+          summary: {
+            total_auctions: 15,
+            active_count: 3,
+            scheduled_count: 4,
+            ended_count: 6,
+            cancelled_count: 2,
+            active_volume: 45000000,
+          },
+        },
+      })
+
+      const result = await fetchAdminAuctions()
+      expect(result).toHaveLength(1)
+      expect(result.meta?.summary?.active_count).toBe(3)
+      expect(result.meta?.pagination?.totalElements).toBe(15)
+
+      const summary = getAdminAuctionSummary(result)
+      expect(summary.totalAuctions).toBe(15)
+      expect(summary.activeCount).toBe(3)
+      expect(summary.scheduledCount).toBe(4)
+      expect(summary.endedCount).toBe(6)
+      expect(summary.cancelledCount).toBe(2)
+      expect(summary.activeVolume).toBe(45000000)
     })
   })
 })

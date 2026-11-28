@@ -18,11 +18,13 @@ import static org.mockito.Mockito.when;
 import com.nexus.catalog.application.dto.response.MediaFileResponse;
 import com.nexus.catalog.application.port.ObjectStorageService;
 import com.nexus.catalog.application.port.ObjectStorageService.ObjectStorageException;
+import com.nexus.catalog.application.port.ObjectStorageService.StoredObject;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaEntity;
 import com.nexus.catalog.infrastructure.persistence.ProductImageJpaRepository;
 import com.nexus.common.exception.BusinessException;
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -109,13 +111,151 @@ class MediaServiceImplTest {
     }
 
     @Test
-    void rejectsIndividualFileOverTenMegabytes() {
-        byte[] oversized = new byte[(int) MediaServiceImpl.MAX_FILE_SIZE_BYTES + 1];
-        System.arraycopy(JPEG, 0, oversized, 0, JPEG.length);
+    void rejectsIndividualFileOverFiveMegabytes() {
+        assertThat(MediaServiceImpl.MAX_FILE_SIZE_BYTES).isEqualTo(5L * 1024 * 1024);
 
-        assertCode(() -> service.uploadImages(owner, List.of(file("big.jpg", oversized))),
+        byte[] oversized5MbPlus1 = new byte[(int) MediaServiceImpl.MAX_FILE_SIZE_BYTES + 1];
+        System.arraycopy(JPEG, 0, oversized5MbPlus1, 0, JPEG.length);
+
+        assertCode(() -> service.uploadImages(owner, List.of(file("big-5mb-plus-1.jpg", oversized5MbPlus1))),
                 CatalogErrorCode.MEDIA_FILE_TOO_LARGE);
+
+        byte[] oversized6Mb = new byte[6 * 1024 * 1024];
+        System.arraycopy(JPEG, 0, oversized6Mb, 0, JPEG.length);
+        assertCode(() -> service.uploadImages(owner, List.of(file("size-6mb.jpg", oversized6Mb))),
+                CatalogErrorCode.MEDIA_FILE_TOO_LARGE);
+        assertCode(() -> service.uploadAvatar(owner, file("avatar-6mb.jpg", oversized6Mb)),
+                CatalogErrorCode.MEDIA_FILE_TOO_LARGE);
+        assertCode(() -> service.uploadKycDocument(owner, file("kyc-6mb.jpg", oversized6Mb)),
+                CatalogErrorCode.MEDIA_FILE_TOO_LARGE);
+
         verifyNoInteractions(storage);
+    }
+
+    @Test
+    void acceptsExactFiveMegabyteImage() {
+        byte[] exact5Mb = new byte[(int) MediaServiceImpl.MAX_FILE_SIZE_BYTES];
+        System.arraycopy(JPEG, 0, exact5Mb, 0, JPEG.length);
+
+        List<MediaFileResponse> result = service.uploadImages(owner, List.of(file("exact-5mb.jpg", exact5Mb)));
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).size()).isEqualTo(5L * 1024 * 1024);
+        verify(storage, times(1)).put(anyString(), any(InputStream.class), eq(5L * 1024 * 1024), eq("image/jpeg"));
+    }
+
+    @Test
+    void uploadAvatar_cleansUpPreviousAvatarsForSameOwnerAfterSuccess() {
+        String oldAvatar1 = "avatars/" + owner + "/2026/10/old-1.jpg";
+        String oldAvatar2 = "avatars/" + owner + "/2026/11/old-2.png";
+        List<String> putKeys = new ArrayList<>();
+        when(storage.listObjects("avatars/" + owner + "/")).thenAnswer(inv -> {
+            List<StoredObject> objects = new ArrayList<>();
+            objects.add(new StoredObject(oldAvatar1, Instant.parse("2026-10-01T00:00:00Z")));
+            objects.add(new StoredObject(oldAvatar2, Instant.parse("2026-11-01T00:00:00Z")));
+            putKeys.forEach(k -> objects.add(new StoredObject(k, Instant.parse("2026-11-26T00:00:00Z"))));
+            return objects;
+        });
+        org.mockito.Mockito.doAnswer(inv -> {
+            putKeys.add(inv.getArgument(0));
+            return null;
+        }).when(storage).put(anyString(), any(InputStream.class), anyLong(), anyString());
+
+        MediaFileResponse res = service.uploadAvatar(owner, file("new-avatar.jpg", JPEG));
+
+        assertThat(res.url()).contains("avatars/" + owner + "/");
+        assertThat(putKeys).hasSize(1);
+        verify(storage).deleteQuietly(oldAvatar1);
+        verify(storage).deleteQuietly(oldAvatar2);
+        verify(storage, never()).deleteQuietly(putKeys.get(0));
+    }
+
+    @Test
+    void uploadAvatar_whenPutFails_doesNotDeleteExistingAvatars() {
+        doThrow(new ObjectStorageException("minio down", new RuntimeException()))
+                .when(storage).put(anyString(), any(InputStream.class), anyLong(), anyString());
+
+        assertCode(() -> service.uploadAvatar(owner, file("avatar.jpg", JPEG)),
+                CatalogErrorCode.MEDIA_STORAGE_UNAVAILABLE);
+
+        verify(storage, never()).listObjects(anyString());
+        verify(storage, never()).deleteQuietly(anyString());
+    }
+
+    @Test
+    void uploadKycDocument_withSlotAndPreviousUrl_cleansUpOldSlotAndReplacedObjectOnly() {
+        String oldFlatKey = "kyc/" + owner + "/2026/10/old-flat.jpg";
+        String oldSlotKey = "kyc/" + owner + "/cccd_front/2026/11/old-front.jpg";
+        String otherUserKey = "kyc/" + UUID.randomUUID() + "/2026/11/other.jpg";
+        List<String> putKeys = new ArrayList<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            putKeys.add(inv.getArgument(0));
+            return null;
+        }).when(storage).put(anyString(), any(InputStream.class), anyLong(), anyString());
+        when(storage.listObjects("kyc/" + owner + "/cccd_front/")).thenAnswer(inv -> List.of(
+                new StoredObject(oldSlotKey, Instant.parse("2026-11-01T00:00:00Z")),
+                new StoredObject(putKeys.get(0), Instant.parse("2026-11-26T00:00:00Z"))));
+
+        MediaFileResponse res = service.uploadKycDocument(
+                owner,
+                file("cccd-front.jpg", JPEG),
+                "cccdFrontUrl",
+                "http://cdn.test/" + oldFlatKey);
+
+        assertThat(res.url()).contains("kyc/" + owner + "/cccd_front/");
+        verify(storage).deleteQuietly(oldFlatKey);
+        verify(storage).deleteQuietly(oldSlotKey);
+        verify(storage, never()).deleteQuietly(putKeys.get(0));
+
+        // Cross-owner previousUrl must never be deleted (anti-IDOR)
+        service.uploadKycDocument(owner, file("cccd-back.jpg", PNG), "cccd_back", "http://cdn.test/" + otherUserKey);
+        verify(storage, never()).deleteQuietly(otherUserKey);
+    }
+
+    @Test
+    void uploadKycDocument_withoutSlot_prunesOlderObjectsBeyondRetentionCap() {
+        String oldest1 = "kyc/" + owner + "/2026/10/k1.jpg";
+        String oldest2 = "kyc/" + owner + "/2026/10/k2.jpg";
+        String recent1 = "kyc/" + owner + "/2026/11/k3.jpg";
+        String recent2 = "kyc/" + owner + "/2026/11/k4.jpg";
+        List<String> putKeys = new ArrayList<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            putKeys.add(inv.getArgument(0));
+            return null;
+        }).when(storage).put(anyString(), any(InputStream.class), anyLong(), anyString());
+        when(storage.listObjects("kyc/" + owner + "/")).thenAnswer(inv -> List.of(
+                new StoredObject(oldest1, Instant.parse("2026-10-01T00:00:00Z")),
+                new StoredObject(oldest2, Instant.parse("2026-10-05T00:00:00Z")),
+                new StoredObject(recent1, Instant.parse("2026-11-20T00:00:00Z")),
+                new StoredObject(recent2, Instant.parse("2026-11-25T00:00:00Z")),
+                new StoredObject(putKeys.get(0), Instant.parse("2026-11-26T00:00:00Z"))));
+
+        service.uploadKycDocument(owner, file("k5.jpg", JPEG));
+
+        verify(storage).deleteQuietly(oldest1);
+        verify(storage).deleteQuietly(oldest2);
+        verify(storage, never()).deleteQuietly(recent1);
+        verify(storage, never()).deleteQuietly(recent2);
+        verify(storage, never()).deleteQuietly(putKeys.get(0));
+    }
+
+    @Test
+    void uploadKycDocument_rejectsUnsupportedDocumentType() {
+        assertCode(() -> service.uploadKycDocument(owner, file("x.jpg", JPEG), "../etc/passwd", null),
+                CatalogErrorCode.INVALID_REQUEST);
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void deleteKycDocument_deletesOwnedObjectAndRejectsCrossOwner() {
+        String ownedKey = "kyc/" + owner + "/cccd_front/2026/11/abc.jpg";
+        service.deleteKycDocument(owner, "https://cdn.test/" + ownedKey);
+        verify(storage).delete(ownedKey);
+
+        String otherOwnerKey = "kyc/" + UUID.randomUUID() + "/cccd_front/2026/11/abc.jpg";
+        assertCode(() -> service.deleteKycDocument(owner, "https://cdn.test/" + otherOwnerKey),
+                CatalogErrorCode.UNAUTHORIZED_MEDIA_ACCESS);
+        verify(storage, never()).delete(otherOwnerKey);
     }
 
     @Test

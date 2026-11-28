@@ -8,6 +8,12 @@ import com.nexus.user.application.dto.WalletEscrowResponse;
 import com.nexus.user.application.dto.WalletResponse;
 import com.nexus.user.application.service.ReputationService;
 import com.nexus.user.application.service.WalletService;
+import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaEntity;
+import com.nexus.user.infrastructure.persistence.SellerRegistrationJpaRepository;
+import com.nexus.user.infrastructure.persistence.StoreJpaEntity;
+import com.nexus.user.infrastructure.persistence.StoreJpaRepository;
+import com.nexus.user.infrastructure.persistence.StoreRegistrationJpaEntity;
+import com.nexus.user.infrastructure.persistence.StoreRegistrationJpaRepository;
 import com.nexus.user.infrastructure.persistence.UserJpaEntity;
 import com.nexus.user.infrastructure.persistence.UserJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,10 +61,22 @@ class InternalUserControllerTest {
     @Mock
     private UserJpaRepository userJpaRepository;
 
+    @Mock
+    private StoreJpaRepository storeJpaRepository;
+
+    @Mock
+    private StoreRegistrationJpaRepository storeRegistrationJpaRepository;
+
+    @Mock
+    private SellerRegistrationJpaRepository sellerRegistrationJpaRepository;
+
     @BeforeEach
     void setUp() {
         InternalUserController controller = new InternalUserController(
                 walletService, reputationService, environment, userJpaRepository);
+        controller.setStoreJpaRepository(storeJpaRepository);
+        controller.setStoreRegistrationJpaRepository(storeRegistrationJpaRepository);
+        controller.setSellerRegistrationJpaRepository(sellerRegistrationJpaRepository);
         ReflectionTestUtils.setField(controller, "internalToken", "nexus-internal-secret-token");
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -462,5 +480,117 @@ class InternalUserControllerTest {
     void getWalletBalance_missingToken_returnsForbidden() throws Exception {
         mockMvc.perform(get("/api/v1/internal/wallets/{userId}/balance", UUID.randomUUID()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/users/sellers/batch rejects missing X-Internal-Token with 403")
+    void getSellerProfilesBatch_missingToken_returnsForbidden() throws Exception {
+        mockMvc.perform(get("/api/v1/internal/users/sellers/batch")
+                        .param("sellerIds", UUID.randomUUID().toString()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/internal/users/sellers/batch resolves store name precedence across stores, registrations, alias, and fullName")
+    void getSellerProfilesBatch_resolvesPrecedenceAndDeduplicates() throws Exception {
+        UUID sellerWithStore = UUID.randomUUID();
+        UUID sellerWithStoreReg = UUID.randomUUID();
+        UUID sellerWithSellerReg = UUID.randomUUID();
+        UUID sellerWithAliasOnly = UUID.randomUUID();
+        UUID sellerWithFullNameOnly = UUID.randomUUID();
+
+        UserJpaEntity uStore = UserJpaEntity.builder().id(sellerWithStore).fullName("Owner One").alias("owner1").build();
+        UserJpaEntity uStoreReg = UserJpaEntity.builder().id(sellerWithStoreReg).fullName("Owner Two").build();
+        UserJpaEntity uSellerReg = UserJpaEntity.builder().id(sellerWithSellerReg).fullName("Owner Three").build();
+        UserJpaEntity uAlias = UserJpaEntity.builder().id(sellerWithAliasOnly).fullName("Owner Four").alias("Audio Pro").build();
+        UserJpaEntity uFullName = UserJpaEntity.builder().id(sellerWithFullNameOnly).fullName("Nguyễn Văn Năm").build();
+
+        StoreJpaEntity store = StoreJpaEntity.builder()
+                .sellerId(sellerWithStore).name("Nexus Luxury Store").status("ACTIVE").build();
+        StoreRegistrationJpaEntity storeReg = StoreRegistrationJpaEntity.builder()
+                .userId(sellerWithStoreReg).storeName("Reg Store Alpha").build();
+        SellerRegistrationJpaEntity sellerReg = SellerRegistrationJpaEntity.builder()
+                .userId(sellerWithSellerReg).storeName("Legacy Seller Shop").build();
+
+        when(userJpaRepository.findAllById(any()))
+                .thenReturn(java.util.List.of(uStore, uStoreReg, uSellerReg, uAlias, uFullName));
+        when(storeJpaRepository.findBySellerIdIn(any()))
+                .thenReturn(java.util.List.of(store));
+        when(storeRegistrationJpaRepository.findByUserIdInOrderByCreatedAtDesc(any()))
+                .thenReturn(java.util.List.of(storeReg));
+        when(sellerRegistrationJpaRepository.findByUserIdInOrderByCreatedAtDesc(any()))
+                .thenReturn(java.util.List.of(sellerReg));
+
+        mockMvc.perform(get("/api/v1/internal/users/sellers/batch")
+                        .header("X-Internal-Token", "nexus-internal-secret-token")
+                        .param("sellerIds",
+                                sellerWithStore.toString(),
+                                sellerWithStore.toString(),
+                                sellerWithStoreReg.toString(),
+                                sellerWithSellerReg.toString(),
+                                sellerWithAliasOnly.toString(),
+                                sellerWithFullNameOnly.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.length()").value(5))
+                .andExpect(jsonPath("$.data[0].sellerId").value(sellerWithStore.toString()))
+                .andExpect(jsonPath("$.data[0].storeName").value("Nexus Luxury Store"))
+                .andExpect(jsonPath("$.data[0].sellerName").value("Nexus Luxury Store"))
+                .andExpect(jsonPath("$.data[0].storeStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$.data[1].storeName").value("Reg Store Alpha"))
+                .andExpect(jsonPath("$.data[1].sellerName").value("Reg Store Alpha"))
+                .andExpect(jsonPath("$.data[2].storeName").value("Legacy Seller Shop"))
+                .andExpect(jsonPath("$.data[2].sellerName").value("Legacy Seller Shop"))
+                .andExpect(jsonPath("$.data[3].sellerName").value("Audio Pro"))
+                .andExpect(jsonPath("$.data[4].sellerName").value("Nguyễn Văn Năm"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/internal/events handles auction.settled.v1 idempotently")
+    void consumeInternalEvent_auctionSettled_reconcilesAuctionWins() throws Exception {
+        UUID winnerId = UUID.randomUUID();
+        UserJpaEntity buyer = UserJpaEntity.builder()
+                .id(winnerId)
+                .fullName("Test Buyer")
+                .email("buyer@example.test")
+                .role("BUYER")
+                .status("ACTIVE")
+                .auctionsWon(0)
+                .totalTx(0)
+                .reputationScore(100)
+                .build();
+
+        com.nexus.user.application.port.AuctionStatsClientPort statsClient =
+                org.mockito.Mockito.mock(com.nexus.user.application.port.AuctionStatsClientPort.class);
+        InternalUserController ctrlWithStats = new InternalUserController(
+                walletService, reputationService, environment, userJpaRepository);
+        ctrlWithStats.setAuctionStatsClient(statsClient);
+        ReflectionTestUtils.setField(ctrlWithStats, "internalToken", "nexus-internal-secret-token");
+        MockMvc customMvc = MockMvcBuilders.standaloneSetup(ctrlWithStats)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        when(userJpaRepository.findByIdAndDeletedAtIsNull(winnerId)).thenReturn(java.util.Optional.of(buyer));
+        when(statsClient.getUserAuctionStats(winnerId)).thenReturn(java.util.Optional.of(
+                new com.nexus.user.application.port.AuctionStatsClientPort.UserAuctionStatsSnapshot(winnerId, 2, 4, true)
+        ));
+
+        Map<String, Object> envelope = Map.of(
+                "eventType", "auction.settled.v1",
+                "payload", Map.of(
+                        "winnerId", winnerId.toString(),
+                        "auctionId", "auc-1001"
+                )
+        );
+
+        customMvc.perform(post("/api/v1/internal/events")
+                        .header("X-Internal-Token", "nexus-internal-secret-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(envelope)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.handled").value(true))
+                .andExpect(jsonPath("$.data.applied").value(true));
+
+        verify(userJpaRepository).save(org.mockito.ArgumentMatchers.argThat(u -> u.getAuctionsWon() == 2));
     }
 }

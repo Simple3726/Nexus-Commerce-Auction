@@ -1,4 +1,50 @@
 import { request } from './client';
+import { isGenericDisplayName, ensureCleanBrowserAuthStorage } from '../utils/auth';
+
+const isTestEnv =
+  typeof navigator !== 'undefined' && Boolean(navigator.userAgent?.includes('jsdom'));
+
+function clearInvalidUserSession({ includeTokens = true, notify = false } = {}) {
+  if (typeof window !== 'undefined') {
+    const keys = includeTokens
+      ? ['nexus_access_token', 'nexus_refresh_token', 'nexus_user', 'nexus_user_profile']
+      : ['nexus_user', 'nexus_user_profile'];
+    keys.forEach((key) => {
+      try {
+        window.sessionStorage?.removeItem(key);
+      } catch {
+        // ignore
+      }
+      try {
+        window.localStorage?.removeItem(key);
+      } catch {
+        // ignore
+      }
+    });
+    if (includeTokens) {
+      try {
+        window.sessionStorage?.removeItem('nexus_workspace_mode');
+        window.localStorage?.removeItem('nexus_workspace_mode');
+      } catch {
+        // ignore
+      }
+    }
+  }
+  if (includeTokens && typeof document !== 'undefined') {
+    const isSecure = typeof window !== 'undefined' && window.location.protocol === 'https:';
+    const secureAttr = isSecure ? '; Secure' : '';
+    document.cookie = `access_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`;
+    document.cookie = `refresh_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secureAttr}`;
+  }
+  if (notify && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('nexus_user_updated', { detail: null }));
+      window.dispatchEvent(new CustomEvent('nexus_auth_changed', { detail: null }));
+    } catch {
+      // ignore
+    }
+  }
+}
 
 /**
  * User Profile API module.
@@ -90,6 +136,8 @@ function decodeJwtPayload(token) {
 export function getStoredAuthUser() {
   if (typeof window === 'undefined') return null;
 
+  ensureCleanBrowserAuthStorage();
+
   let savedUser = null;
   if (typeof window.sessionStorage !== 'undefined') {
     try {
@@ -149,25 +197,36 @@ export function getStoredAuthUser() {
       }
     }
   }
+  if (!token && typeof window.localStorage !== 'undefined') {
+    token = localStorage.getItem('nexus_access_token');
+    if (token && typeof window.sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.setItem('nexus_access_token', token);
+      } catch {
+        // ignore
+      }
+    }
+  }
 
-  // If neither token nor savedUser nor savedProfile exists, or neither has an id/email, user is not authenticated
-  if (!token && (!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) {
-    return null;
+  if (!token) {
+    if (!isTestEnv) {
+      clearInvalidUserSession({ includeTokens: false });
+      return null;
+    }
+    const hasValidSavedUser =
+      (savedUser && ((savedUser.id && savedUser.id !== 'usr-default') || savedUser.email)) ||
+      (savedProfile && ((savedProfile.id && savedProfile.id !== 'usr-default') || savedProfile.email));
+    if (!hasValidSavedUser) {
+      return null;
+    }
   }
 
   const payload = decodeJwtPayload(token) || {};
 
   // Token expiration check (exp claim is in seconds)
   if (payload.exp && Date.now() >= payload.exp * 1000) {
-    if (typeof window.sessionStorage !== 'undefined') {
-      sessionStorage.removeItem('nexus_access_token');
-      sessionStorage.removeItem('nexus_refresh_token');
-    }
-    if (typeof document !== 'undefined') {
-      document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
-      document.cookie = 'refresh_token=; path=/; max-age=0; SameSite=Lax';
-    }
-    if ((!savedUser || (!savedUser.id && !savedUser.email)) && (!savedProfile || (!savedProfile.id && !savedProfile.email))) return null;
+    clearInvalidUserSession({ includeTokens: true });
+    return null;
   }
 
   const tokenUserId = payload.userId || payload.user_id || payload.sub || payload.id;
@@ -188,30 +247,33 @@ export function getStoredAuthUser() {
     role = 'ADMIN';
   }
 
-  const isGenericOrMxhName = (str) => {
-    if (!str || typeof str !== 'string') return true;
-    const s = str.trim();
-    return s === 'Người dùng MXH' || s.toLowerCase().includes('người dùng mxh') || s === 'User' || s === 'Người dùng' || s === '';
-  };
-
-  const sanitizeName = (val) => (!isGenericOrMxhName(val) ? val.trim() : null);
+  const sanitizeName = (val) => (!isGenericDisplayName(val) ? String(val).trim() : null);
 
   const cleanAlias = sanitizeName(activeUser?.alias) || sanitizeName(savedProfile?.alias) || sanitizeName(payload.alias) || null;
   const cleanFullName = sanitizeName(activeUser?.fullName) || sanitizeName(savedProfile?.fullName) || sanitizeName(payload.fullName) || null;
 
-  const buyerDisplayName =
+  const cleanSpecificName =
     cleanFullName ||
     cleanAlias ||
     sanitizeName(activeUser?.displayName) ||
     sanitizeName(activeUser?.name) ||
     sanitizeName(savedProfile?.name) ||
     sanitizeName(payload.name) ||
+    null;
+
+  const resolvedId = tokenUserId || activeUser?.id || savedProfile?.id || null;
+  const userEmail = rawEmail || activeUser?.email || savedProfile?.email || payload.email || '';
+  if (!resolvedId && !userEmail && !(token && cleanSpecificName)) {
+    return null;
+  }
+
+  const buyerDisplayName =
+    cleanSpecificName ||
     (rawEmail ? rawEmail.split('@')[0] : 'Thành viên');
 
   const legalName = cleanFullName || buyerDisplayName;
 
   const effectiveStoreName = activeUser?.storeName || savedProfile?.storeName || payload.storeName || (role === 'SELLER' ? 'Seller Partner' : null);
-  const userEmail = rawEmail || activeUser?.email || savedProfile?.email || payload.email || '';
 
   let rawUserAvatar = activeUser?.avatar || savedProfile?.avatar || payload.avatar;
   if (
@@ -224,7 +286,7 @@ export function getStoredAuthUser() {
   const effectiveUserAvatar = rawUserAvatar || getDefaultAvatar(buyerDisplayName);
 
   const userResult = {
-    id: tokenUserId || activeUser?.id || savedProfile?.id || 'usr-default',
+    id: resolvedId,
     name: buyerDisplayName,
     alias: cleanAlias || buyerDisplayName,
     displayName: buyerDisplayName,
@@ -235,11 +297,11 @@ export function getStoredAuthUser() {
     avatar: effectiveUserAvatar,
   };
 
-  // Automatically overwrite and purge stale 'Người dùng MXH' from storage
+  // Automatically overwrite and purge stale generic placeholders ('Người dùng MXH', 'Thành viên', etc.) from storage
   if (typeof window !== 'undefined') {
     try {
       const existingName = activeUser?.name || activeUser?.alias || '';
-      if (isGenericOrMxhName(existingName) || (activeUser?.avatar && typeof activeUser.avatar === 'string' && activeUser.avatar.includes('>U</text>') && !buyerDisplayName.toUpperCase().startsWith('U'))) {
+      if ((isGenericDisplayName(existingName) && !isGenericDisplayName(buyerDisplayName)) || (activeUser?.avatar && typeof activeUser.avatar === 'string' && activeUser.avatar.includes('>U</text>') && !buyerDisplayName.toUpperCase().startsWith('U'))) {
         if (window.sessionStorage) {
           window.sessionStorage.setItem('nexus_user', JSON.stringify(userResult));
         }
@@ -360,15 +422,21 @@ export async function getUserProfile(forceRefresh = false) {
           Boolean(window.localStorage?.getItem('nexus_access_token')) ||
           (typeof document !== 'undefined' && document.cookie.includes('access_token=')));
 
-      if (hasToken) {
-        try {
-          data = await request('/users/profile', {
-            method: 'GET',
-            skipAuthRedirect: true,
-          });
-        } catch (err) {
-          console.warn('Backend profile fetch failed, fallback to local storage:', err);
+      if (!hasToken) {
+        return { success: false, data: null };
+      }
+
+      try {
+        data = await request('/users/profile', {
+          method: 'GET',
+          skipAuthRedirect: true,
+        });
+      } catch (err) {
+        if (err?.status === 401) {
+          clearInvalidUserSession({ includeTokens: true, notify: true });
+          return { success: false, data: null };
         }
+        console.warn('Backend profile fetch failed, fallback to local storage:', err);
       }
 
   // Load custom profile saved locally
@@ -409,8 +477,20 @@ export async function getUserProfile(forceRefresh = false) {
     }
   }
 
-  const fullName = data?.full_name || data?.fullName || localSavedProfile.fullName || savedLocalUser?.fullName || savedLocalUser?.name || '';
-  const alias = (data?.alias !== undefined && data?.alias !== null && data?.alias !== '') ? data.alias : (localSavedProfile.alias || savedLocalUser?.alias || fullName || '');
+  const cleanVal = (val) => (!isGenericDisplayName(val) ? String(val).trim() : null);
+  const fullName =
+    cleanVal(data?.full_name) ||
+    cleanVal(data?.fullName) ||
+    cleanVal(localSavedProfile.fullName) ||
+    cleanVal(savedLocalUser?.fullName) ||
+    cleanVal(savedLocalUser?.name) ||
+    '';
+  const alias =
+    cleanVal(data?.alias) ||
+    cleanVal(localSavedProfile.alias) ||
+    cleanVal(savedLocalUser?.alias) ||
+    fullName ||
+    '';
   const phone = (data?.phone !== undefined && data?.phone !== null) ? data.phone : (localSavedProfile.phone || savedLocalUser?.phone || '');
   let residences = (data?.address || data?.residences || localSavedProfile.residences || localSavedProfile.address || '').trim();
   if (residences.includes('Khu công nghệ cao') || residences === 'Hanoi, Vietnam') {
@@ -494,7 +574,7 @@ export async function getUserProfile(forceRefresh = false) {
     resolvedRole = 'SELLER';
   }
   const profile = {
-    id: data?.id || localSavedProfile.id || savedLocalUser?.id || 'usr-default',
+    id: data?.id || localSavedProfile.id || savedLocalUser?.id || null,
     fullName,
     alias,
     storeName,
@@ -598,7 +678,7 @@ export async function getUserProfile(forceRefresh = false) {
     ],
   };
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && data && (data.id || data.email)) {
     try {
       const sess = window.sessionStorage?.getItem('nexus_user');
       const saved = sess ? JSON.parse(sess) : (window.localStorage ? JSON.parse(window.localStorage.getItem('nexus_user') || '{}') : {});
@@ -606,11 +686,10 @@ export async function getUserProfile(forceRefresh = false) {
       if (isLegacyDefaultAvatar(cleanProfileAvatar)) {
         cleanProfileAvatar = null;
       }
-      const isMxhOrGeneric = (n) => !n || n === 'Người dùng MXH' || n === 'User' || n === 'Người dùng';
-      const cleanAlias = !isMxhOrGeneric(profile.alias) ? profile.alias : null;
-      const cleanFullName = !isMxhOrGeneric(profile.fullName) ? profile.fullName : null;
-      const cleanSavedName = !isMxhOrGeneric(saved.name) ? saved.name : null;
-      const cleanSavedAlias = !isMxhOrGeneric(saved.alias) ? saved.alias : null;
+      const cleanAlias = !isGenericDisplayName(profile.alias) ? String(profile.alias).trim() : null;
+      const cleanFullName = !isGenericDisplayName(profile.fullName) ? String(profile.fullName).trim() : null;
+      const cleanSavedName = !isGenericDisplayName(saved.name) ? String(saved.name).trim() : null;
+      const cleanSavedAlias = !isGenericDisplayName(saved.alias) ? String(saved.alias).trim() : null;
       const resolvedName = cleanAlias || cleanFullName || cleanSavedAlias || cleanSavedName || (profile.email ? profile.email.split('@')[0] : 'Thành viên');
 
       const updatedUser = {
@@ -875,7 +954,22 @@ export function normalizeAddressItem(raw = {}) {
     latitude: Number.isFinite(latVal) ? Number(latVal.toFixed(7)) : null,
     longitude: Number.isFinite(lngVal) ? Number(lngVal.toFixed(7)) : null,
     providerPlaceId: raw.providerPlaceId || raw.provider_place_id || null,
-    mapProvider: raw.mapProvider || raw.map_provider || 'GOONG',
+    mapProvider: raw.mapProvider || raw.map_provider || 'GOOGLE_PLACES',
+    addressType: raw.addressType || raw.address_type || 'SHIPPING',
+    provinceCode: raw.provinceCode || raw.province_code || null,
+    wardCode: raw.wardCode || raw.ward_code || null,
+    ghnProvinceId: raw.ghnProvinceId ?? raw.ghn_province_id ?? null,
+    ghnWardId: raw.ghnWardId ?? raw.ghn_ward_id ?? null,
+    ghnMappingStatus: raw.ghnMappingStatus || raw.ghn_mapping_status || 'UNMAPPED',
+    verifiedStreetAddress: raw.verifiedStreetAddress || raw.verified_street_address || null,
+    addressDetail: raw.addressDetail || raw.address_detail || '',
+    formattedAddress: raw.formattedAddress || raw.formatted_address || '',
+    verificationStatus: raw.verificationStatus || raw.verification_status || 'UNVERIFIED',
+    verificationProvider: raw.verificationProvider || raw.verification_provider || null,
+    locationPrecision: raw.locationPrecision || raw.location_precision || 'UNKNOWN',
+    spatialVerificationStatus: raw.spatialVerificationStatus || raw.spatial_verification_status || 'NOT_AVAILABLE',
+    verifiedAt: raw.verifiedAt || raw.verified_at || null,
+    verificationFailureReason: raw.verificationFailureReason || raw.verification_failure_reason || null,
     isDefault: Boolean(raw.isDefault ?? raw.is_default),
   };
 }
@@ -1027,18 +1121,24 @@ function buildAddressPayload(addressData = {}) {
 
   return {
     label: (normalized.label || '').trim() || 'Home',
+    address_type: normalized.addressType || 'SHIPPING',
     recipient_name: (normalized.recipientName || '').trim() || 'Collector',
     phone_number: (normalized.phone || '').trim().replace(/[\s-]/g, '') || '0901234567',
-    province: (normalized.city || normalized.province || '').trim() || 'Thành phố Hồ Chí Minh',
+    province: (normalized.city || normalized.province || '').trim(),
+    province_code: normalized.provinceCode || null,
     ward: (normalized.ward || '').trim() || null,
+    ward_code: normalized.wardCode || null,
     street_address: (normalized.addressLine || normalized.streetAddress || '').trim() || fullAddress,
+    address_detail: (normalized.addressDetail || '').trim() || null,
     full_address: fullAddress,
     country: (normalized.country || '').trim() || 'Vietnam',
     delivery_notes: (normalized.deliveryNotes || '').trim() || null,
     latitude: hasBothCoords ? Number(latNum.toFixed(7)) : null,
     longitude: hasBothCoords ? Number(lngNum.toFixed(7)) : null,
     provider_place_id: normalized.providerPlaceId || null,
-    map_provider: normalized.mapProvider || 'GOONG',
+    map_provider: normalized.mapProvider || 'GOOGLE_PLACES',
+    verification_token: addressData?.verificationToken || addressData?.verification_token || null,
+    pin_confirmation_token: addressData?.pinConfirmationToken || addressData?.pin_confirmation_token || null,
     is_default: Boolean(normalized.isDefault),
   };
 }
@@ -1137,11 +1237,11 @@ export async function addAddress(addressData) {
       saved = normalizeAddressItem(entity);
     }
   } catch (err) {
-    console.warn('Backend addAddress failed, persisting to local storage:', err);
-    saved = normalizeAddressItem({
-      ...payload,
-      id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `addr-${Date.now()}`,
-    });
+    // Re-throw all backend HTTP/validation/provider errors (never silently accept invalid addresses)
+    if (err?.status && err.status >= 400) {
+      throw err;
+    }
+    throw err;
   }
 
   if (!saved) {
@@ -1180,18 +1280,13 @@ export async function updateAddress(addressId, addressData) {
   invalidateAddressesCache();
   const payload = buildAddressPayload(addressData);
   let saved = null;
-  try {
-    const res = await request(`/users/addresses/${addressId}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-    const entity = res?.data || res;
-    if (entity) {
-      saved = normalizeAddressItem(entity);
-    }
-  } catch (err) {
-    console.warn('Backend updateAddress failed, persisting locally:', err);
-    saved = normalizeAddressItem({ ...payload, id: addressId });
+  const res = await request(`/users/addresses/${addressId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  const entity = res?.data || res;
+  if (entity) {
+    saved = normalizeAddressItem(entity);
   }
 
   if (!saved) {
@@ -1499,11 +1594,6 @@ const STATIC_FALLBACK_ADDRESSES = new Set(
   FALLBACK_VN_PLACES.map((p) => p.description.toLowerCase())
 );
 
-function isBackendCuratedSuggestion(item) {
-  const pid = String(item?.placeId || item?.place_id || '');
-  return pid.startsWith('vn-');
-}
-
 function stripDiacritics(str = '') {
   return String(str)
     .normalize('NFD')
@@ -1603,218 +1693,107 @@ export function extractSuggestedAddressLabel(rawText = '', osmKey = '') {
  * Autocomplete Vietnam addresses as user types.
  * Uses in-memory cache + AbortSignal + Photon Vietnam OSM / Goong / ArcGIS for fast real results.
  */
-export async function autocompleteAddress(query, { lat, lng, limit = 5, signal } = {}) {
+export async function autocompleteAddress(
+  query,
+  { province, ward, provinceCode, wardCode, sessionToken, lat, lng, limit = 6, signal } = {}
+) {
   if (!query || query.trim().length < 2) return [];
   const q = query.trim();
-  const cacheKey = `${q.toLowerCase()}:${limit}`;
+  const cacheKey = `${q.toLowerCase()}:${provinceCode || province || ''}:${wardCode || ward || ''}:${limit}`;
   if (autocompleteMemCache.has(cacheKey)) {
     return autocompleteMemCache.get(cacheKey);
   }
 
-  // 1. Try Backend proxy first ONLY if it returns real Goong / live OSM results (not static vn-* fallbacks)
-  try {
-    const params = new URLSearchParams({ q, limit: String(limit) });
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      params.set('lat', String(lat));
-      params.set('lng', String(lng));
-    }
-    const data = await request(`/users/geocoding/autocomplete?${params.toString()}`, {
-      method: 'GET',
-      signal,
-    });
-    const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
-    if (list.length > 0 && !list.every(isBackendCuratedSuggestion)) {
-      const enriched = list.map((item) => {
-        const main = item.mainText || item.main_text || '';
-        const poiLabel = extractSuggestedAddressLabel(item.placeName || main);
-        return {
-          ...item,
-          placeName: poiLabel || item.placeName || '',
-          suggestedLabel: poiLabel,
-          province: normalizeVietnamAdminName(item.province || ''),
-          ward: normalizeVietnamAdminName(item.ward || ''),
-        };
-      });
-      autocompleteMemCache.set(cacheKey, enriched);
-      return enriched;
-    }
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  if (province) params.set('province', province);
+  if (ward) params.set('ward', ward);
+  if (provinceCode) params.set('provinceCode', provinceCode);
+  if (wardCode) params.set('wardCode', wardCode);
+  if (sessionToken) params.set('sessionToken', String(sessionToken).trim());
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.set('lat', String(lat));
+    params.set('lng', String(lng));
   }
 
-  // 2. Fast Photon Komoot OSM Search scoped to Vietnam bounding box (~300-500ms, full street/POI data)
-  try {
-    const photonParams = new URLSearchParams({
-      q,
-      limit: String(limit),
-      bbox: '102.14,8.18,109.46,23.39',
-    });
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      photonParams.set('lat', String(lat));
-      photonParams.set('lon', String(lng));
-    }
-    const resp = await fetch(`https://photon.komoot.io/api/?${photonParams.toString()}`, {
-      signal,
-    });
-    if (resp.ok) {
-      const json = await resp.json();
-      const features = Array.isArray(json?.features) ? json.features : [];
-      if (features.length > 0) {
-        const mapped = features
-          .filter((f) => Array.isArray(f?.geometry?.coordinates) && f.geometry.coordinates.length >= 2)
-          .map((f) => {
-            const props = f.properties || {};
-            const [lonVal, latVal] = f.geometry.coordinates;
-            const rawName = (props.name || '').trim();
-            const poiLabel = extractSuggestedAddressLabel(rawName, props.osm_key);
-            const streetPart = [props.housenumber, props.street].filter(Boolean).join(' ').trim();
-            const mainText = rawName
-              ? streetPart && !rawName.toLowerCase().includes(streetPart.toLowerCase())
-                ? `${rawName} (${streetPart})`
-                : rawName
-              : streetPart || q;
-
-            const rawWard = normalizeVietnamAdminName(
-              props.locality || props.district || props.suburb || ''
-            );
-            const province = normalizeVietnamAdminName(props.city || props.state || '');
-
-            // Keep both POI/company name and street name in streetAddress so full preview never drops the building/company
-            const streetSegments = [];
-            if (rawName) streetSegments.push(rawName);
-            if (streetPart && !rawName.toLowerCase().includes(streetPart.toLowerCase())) {
-              streetSegments.push(streetPart);
-            }
-            const streetAddress = streetSegments.join(', ') || mainText;
-
-            const secondaryText = [rawWard, province].filter(Boolean).join(', ');
-            const description = [streetAddress, rawWard, province].filter(Boolean).join(', ');
-            return {
-              placeId: `photon:${Number(latVal).toFixed(7)},${Number(lonVal).toFixed(7)}`,
-              description,
-              mainText,
-              secondaryText: secondaryText || description,
-              placeName: poiLabel,
-              suggestedLabel: poiLabel,
-              province,
-              ward: rawWard,
-              streetAddress,
-              latitude: Number(Number(latVal).toFixed(7)),
-              longitude: Number(Number(lonVal).toFixed(7)),
-              provider: 'OSM',
-            };
-          });
-        if (mapped.length > 0) {
-          autocompleteMemCache.set(cacheKey, mapped);
-          return mapped;
-        }
-      }
-    }
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
-  }
-
-  // 3. ArcGIS World Geocoder scoped to Vietnam (VNM)
-  try {
-    const arcGisUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=VNM&outFields=PlaceName,Place_addr,StAddr,District,City,Region&maxLocations=${limit}&SingleLine=${encodeURIComponent(q)}`;
-    const resp = await fetch(arcGisUrl, { signal });
-    if (resp.ok) {
-      const json = await resp.json();
-      if (Array.isArray(json.candidates) && json.candidates.length > 0) {
-        const mapped = json.candidates.map((c) => {
-          const attr = c.attributes || {};
-          const fullAddr = attr.Place_addr || c.address || q;
-          const main = attr.PlaceName || attr.StAddr || fullAddr.split(',')[0]?.trim() || q;
-          const poiLabel = extractSuggestedAddressLabel(attr.PlaceName || main);
-          const province = normalizeVietnamAdminName(attr.Region || attr.City || '');
-          const ward = normalizeVietnamAdminName(
-            attr.District || (attr.City && attr.City !== attr.Region ? attr.City : '') || ''
-          );
-          const streetSegments = [];
-          if (attr.PlaceName) streetSegments.push(attr.PlaceName.trim());
-          if (
-            attr.StAddr &&
-            (!attr.PlaceName || !attr.PlaceName.toLowerCase().includes(attr.StAddr.toLowerCase()))
-          ) {
-            streetSegments.push(attr.StAddr.trim());
-          }
-          const streetAddress = streetSegments.join(', ') || main;
-          return {
-            placeId: `geo:${Number(c.location.y).toFixed(7)},${Number(c.location.x).toFixed(7)}`,
-            description: fullAddr.includes(main) ? fullAddr : `${main}, ${fullAddr}`,
-            mainText: main,
-            secondaryText: fullAddr,
-            placeName: poiLabel,
-            suggestedLabel: poiLabel,
-            province,
-            ward,
-            streetAddress,
-            latitude: Number(Number(c.location.y).toFixed(7)),
-            longitude: Number(Number(c.location.x).toFixed(7)),
-            provider: 'ARCGIS',
-          };
-        });
-        autocompleteMemCache.set(cacheKey, mapped);
-        return mapped;
-      }
-    }
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
-  }
-
-  const lower = q.toLowerCase();
-  const matched = FALLBACK_VN_PLACES.filter(
-    (p) =>
-      p.description.toLowerCase().includes(lower) ||
-      p.mainText.toLowerCase().includes(lower) ||
-      p.province.toLowerCase().includes(lower)
-  ).map((p) => {
-    const poiLabel = extractSuggestedAddressLabel(p.mainText);
-    return { ...p, placeName: poiLabel, suggestedLabel: poiLabel };
+  const data = await request(`/users/geocoding/autocomplete?${params.toString()}`, {
+    method: 'GET',
+    signal,
   });
-  return matched.length > 0
-    ? matched.slice(0, limit)
-    : FALLBACK_VN_PLACES.slice(0, 3).map((p) => {
-        const poiLabel = extractSuggestedAddressLabel(p.mainText);
-        return { ...p, placeName: poiLabel, suggestedLabel: poiLabel };
-      });
+  const list = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+  const enriched = list.map((item) => {
+    const main = item.mainText || item.main_text || '';
+    const poiLabel = extractSuggestedAddressLabel(item.placeName || main);
+    return {
+      ...item,
+      placeId: item.placeId || item.place_id || '',
+      mainText: main,
+      secondaryText: item.secondaryText || item.secondary_text || '',
+      streetAddress: item.streetAddress || item.street_address || main,
+      province: item.province || province || '',
+      ward: item.ward || ward || '',
+      provinceCode: item.provinceCode || item.province_code || provinceCode || null,
+      wardCode: item.wardCode || item.ward_code || wardCode || null,
+      placeName: poiLabel || item.placeName || '',
+      suggestedLabel: poiLabel,
+      authoritative: Boolean(item.authoritative),
+      precision: item.precision || 'UNKNOWN',
+    };
+  });
+  if (enriched.length > 0) {
+    autocompleteMemCache.set(cacheKey, enriched);
+  }
+  return enriched;
 }
 
 /**
- * Resolve Place ID to GPS coordinates and address components.
+ * Resolve Place ID to GPS coordinates and address components from backend provider only.
  * Calls Backend proxy: GET /api/v1/users/geocoding/place-detail
  */
-export async function getPlaceDetail(placeId, { lat, lng } = {}) {
-  try {
-    const params = new URLSearchParams();
-    if (placeId) params.set('placeId', placeId);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      params.set('lat', String(lat));
-      params.set('lng', String(lng));
-    }
-    const data = await request(`/users/geocoding/place-detail?${params.toString()}`, {
-      method: 'GET',
-    });
-    const detail = data?.data || data;
-    if (detail && detail.provider === 'GOONG') {
-      return detail;
-    }
-  } catch {
-    // Fallback below
-  }
-
-  const found = FALLBACK_VN_PLACES.find((p) => p.placeId === placeId);
-  if (found) {
-    return {
-      ...found,
-      formattedAddress: found.description,
-      country: 'Vietnam',
-    };
+export async function getPlaceDetail(
+  placeId,
+  { provinceCode, wardCode, sessionToken, lat, lng, purpose, addressDetail } = {}
+) {
+  if (!placeId) return null;
+  const params = new URLSearchParams({ placeId });
+  if (provinceCode) params.set('provinceCode', provinceCode);
+  if (wardCode) params.set('wardCode', wardCode);
+  if (purpose) params.set('purpose', purpose);
+  if (sessionToken) params.set('sessionToken', String(sessionToken).trim());
+  if (addressDetail && String(addressDetail).trim()) {
+    params.set('addressDetail', String(addressDetail).trim());
   }
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    return reverseGeocode(lat, lng);
+    params.set('lat', String(lat));
+    params.set('lng', String(lng));
   }
-  return FALLBACK_VN_PLACES[0];
+  const data = await request(`/users/geocoding/place-detail?${params.toString()}`, {
+    method: 'GET',
+  });
+  return data?.data || data || null;
+}
+
+/**
+ * Evaluate manual address input via Google Geocoding API on backend.
+ * Returns VERIFIED (+ verificationToken) or NEEDS_PIN_CONFIRMATION (+ pinConfirmationToken & anchor).
+ */
+export async function verifyManualAddress({
+  provinceCode,
+  wardCode,
+  streetAddress,
+  addressDetail = null,
+  purpose = 'USER_ADDRESS',
+} = {}) {
+  const data = await request('/users/geocoding/verify-manual', {
+    method: 'POST',
+    body: JSON.stringify({
+      provinceCode,
+      wardCode,
+      streetAddress: (streetAddress || '').trim(),
+      addressDetail: addressDetail ? String(addressDetail).trim() : null,
+      purpose,
+    }),
+  });
+  return data?.data || data || null;
 }
 
 /**

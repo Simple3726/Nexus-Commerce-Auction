@@ -1,12 +1,13 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react'
 import SellerHeader from '../../components/layout/SellerHeader'
-import SellerFooter from '../../components/layout/SellerFooter'
 import BasicInfoCard from '../../components/seller/create-product/BasicInfoCard'
 import InventoryCard from '../../components/seller/create-product/InventoryCard'
 import PricingCard from '../../components/seller/create-product/PricingCard'
 import ProductStatusCard from '../../components/seller/create-product/ProductStatusCard'
 import OrganizationCard from '../../components/seller/create-product/OrganizationCard'
-import ProductMediaCard from '../../components/seller/create-product/ProductMediaCard'
+
+const SellerFooter = lazy(() => import('../../components/layout/SellerFooter'))
+const ProductMediaCard = lazy(() => import('../../components/seller/create-product/ProductMediaCard'))
 import Icon from '../../components/common/Icon'
 import { navigate } from '../../utils/navigation'
 import {
@@ -16,6 +17,7 @@ import {
   getStoredSellerProducts,
   getSellerProducts,
   getProductVariants,
+  getFulfillmentInventory,
   getActiveSellerId,
   isUuid,
   getProductPricingCache,
@@ -409,9 +411,11 @@ function SellerCreateProductPage() {
                 ? found.variants.map((v) => {
                     const skuUpper = (v.sku || '').trim().toUpperCase()
                     const resolvedVStock =
-                      (skuUpper && initStockMap?.[skuUpper]) ??
+                      v.quantityAvailable ??
+                      v.quantity_available ??
                       v.stock ??
                       v.initialStock ??
+                      (skuUpper && initStockMap?.[skuUpper]) ??
                       0
                     const vAttrs =
                       Array.isArray(v.attributes) && v.attributes.length > 0
@@ -564,6 +568,22 @@ function SellerCreateProductPage() {
           try {
             const vars = await getProductVariants(found.id, { productImages: found.images })
             if (Array.isArray(vars) && vars.length > 0) {
+              const liveInvResults = await Promise.allSettled(
+                vars.map((v) =>
+                  v.id ? getFulfillmentInventory(v.id) : Promise.resolve(null)
+                )
+              )
+              const liveInvMap = new Map()
+              vars.forEach((v, idx) => {
+                const res = liveInvResults[idx]
+                if (res?.status === 'fulfilled' && res.value) {
+                  const qty = res.value.quantity_available ?? res.value.quantityAvailable
+                  if (qty !== undefined && qty !== null && !isNaN(Number(qty))) {
+                    liveInvMap.set(String(v.id), Math.max(0, Number(qty)))
+                  }
+                }
+              })
+
               const prevVarMap = new Map()
               if (Array.isArray(found.variants)) {
                 found.variants.forEach((pv) => {
@@ -593,12 +613,15 @@ function SellerCreateProductPage() {
                     ? prevV.attributes
                     : []
 
+                const liveQty = v.id ? liveInvMap.get(String(v.id)) : undefined
+                const resolvedStock = liveQty ?? v.stock ?? v.initialStock ?? prevV?.stock ?? 0
+
                 return {
                   ...v,
                   images: resolvedImages,
                   image_url: resolvedImages[0] || v.image_url || '',
-                  stock: v.stock ?? v.initialStock ?? prevV?.stock ?? 10,
-                  initialStock: v.stock ?? v.initialStock ?? prevV?.initialStock ?? 10,
+                  stock: resolvedStock,
+                  initialStock: resolvedStock,
                   attributes: (rawVAttrs || []).map((a) => ({
                     ...a,
                     attribute_id: a.attributeId || a.attribute_id,
@@ -1354,7 +1377,9 @@ function SellerCreateProductPage() {
           <div aria-hidden="true" className="w-10 h-10 border-4 border-[#E46E2E] border-t-transparent rounded-full animate-spin mb-4" />
           <p className="text-sm font-semibold text-[#52525B]">Đang tải thông tin sản phẩm...</p>
         </main>
+        <Suspense fallback={null}>
         <SellerFooter />
+      </Suspense>
       </div>
     )
   }
@@ -1465,7 +1490,9 @@ function SellerCreateProductPage() {
               <OrganizationCard formData={formData} onChange={handleChange} />
 
               {/* 6. Images */}
-              <ProductMediaCard formData={formData} onChange={handleChange} />
+              <Suspense fallback={<div className="h-44 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProductMediaCard formData={formData} onChange={handleChange} />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -1514,7 +1541,9 @@ function SellerCreateProductPage() {
         </div>
       </div>
 
-      <SellerFooter />
+      <Suspense fallback={null}>
+        <SellerFooter />
+      </Suspense>
     </div>
   )
 }

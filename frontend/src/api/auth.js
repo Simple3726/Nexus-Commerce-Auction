@@ -1,4 +1,4 @@
-import { request, getRefreshToken } from './client'
+import { request, getRefreshToken, clearApiCache } from './client'
 
 /**
  * Store authentication tokens in cookies and sessionStorage matching backend TokenResponse DTO.
@@ -10,6 +10,7 @@ import { request, getRefreshToken } from './client'
  */
 export function setAuthCookies(tokenData, { remember = true } = {}) {
   if (!tokenData) return
+  clearApiCache()
 
   const accessToken = tokenData.accessToken || tokenData.access_token
   const refreshToken = tokenData.refreshToken || tokenData.refresh_token
@@ -40,11 +41,19 @@ export function setAuthCookies(tokenData, { remember = true } = {}) {
               .join('')
           )
           const payload = JSON.parse(decodedStr)
+          const jwtEmail = payload.email || ''
+          const rawJwtName = payload.fullName || payload.name || payload.alias || ''
+          const resolvedJwtName =
+            rawJwtName && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rawJwtName).trim())
+              ? String(rawJwtName).trim()
+              : (jwtEmail ? String(jwtEmail).split('@')[0] : 'Thành viên')
           userObj = {
             id: payload.userId || payload.user_id || payload.sub || payload.id || null,
-            email: payload.email || payload.sub || '',
+            email: jwtEmail,
             role: (payload.role || 'BUYER').toUpperCase().trim(),
-            name: payload.name || payload.fullName || payload.sub || 'User',
+            name: resolvedJwtName,
+            fullName: payload.fullName || payload.name || resolvedJwtName,
+            alias: payload.alias || resolvedJwtName,
           }
         }
       }
@@ -79,6 +88,7 @@ export function setAuthCookies(tokenData, { remember = true } = {}) {
  * Clears sessionStorage and resets cookies without forcing other active tabs to lose their session.
  */
 export function clearAuthCookies() {
+  clearApiCache()
   let currentTabUserId = null
   if (typeof window !== 'undefined') {
     try {
@@ -99,21 +109,31 @@ export function clearAuthCookies() {
     }
 
     if (window.localStorage) {
+      const clearLocalAuthKeys = () => {
+        window.localStorage.removeItem('nexus_user')
+        window.localStorage.removeItem('nexus_workspace_mode')
+        window.localStorage.removeItem('nexus_user_profile')
+        window.localStorage.removeItem('nexus_access_token')
+        window.localStorage.removeItem('nexus_refresh_token')
+      }
       try {
         const local = window.localStorage.getItem('nexus_user')
-        if (local) {
+        if (!local) {
+          clearLocalAuthKeys()
+        } else {
           const parsed = JSON.parse(local)
-          if (!parsed.id || !currentTabUserId || parsed.id === currentTabUserId) {
-            window.localStorage.removeItem('nexus_user')
-            window.localStorage.removeItem('nexus_workspace_mode')
-            window.localStorage.removeItem('nexus_user_profile')
-            window.localStorage.removeItem('nexus_access_token')
-            window.localStorage.removeItem('nexus_refresh_token')
+          if (
+            !parsed.id ||
+            parsed.id === 'usr-default' ||
+            !currentTabUserId ||
+            currentTabUserId === 'usr-default' ||
+            parsed.id === currentTabUserId
+          ) {
+            clearLocalAuthKeys()
           }
         }
       } catch {
-        window.localStorage.removeItem('nexus_user')
-        window.localStorage.removeItem('nexus_user_profile')
+        clearLocalAuthKeys()
       }
     }
   }
@@ -224,12 +244,18 @@ export const authApi = {
     }).finally(() => {
       clearAuthCookies()
       if (typeof window !== 'undefined') {
+        const authKeys = [
+          'nexus_user',
+          'nexus_user_profile',
+          'nexus_access_token',
+          'nexus_refresh_token',
+          'nexus_workspace_mode',
+        ]
         try {
-          window.sessionStorage?.removeItem('nexus_user')
-          window.sessionStorage?.removeItem('nexus_access_token')
-          window.sessionStorage?.removeItem('nexus_refresh_token')
-          window.localStorage?.removeItem('nexus_access_token')
-          window.localStorage?.removeItem('nexus_refresh_token')
+          authKeys.forEach((key) => {
+            window.sessionStorage?.removeItem(key)
+            window.localStorage?.removeItem(key)
+          })
           window.dispatchEvent(new CustomEvent('nexus_cart_updated', { detail: [] }))
         } catch {
           // ignore

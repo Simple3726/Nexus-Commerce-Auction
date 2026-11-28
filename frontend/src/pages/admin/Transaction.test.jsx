@@ -42,7 +42,9 @@ describe('Transaction Ledger & Escrow page integration', () => {
 
     expect(await screen.findByText('TXN-2026-501')).toBeInTheDocument()
     expect(screen.getAllByText('20.000.000 đ').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('1.000.000 đ').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Thực nhận:\s*20\.000\.000 đ/i)).toBeInTheDocument()
+    expect(screen.queryByText('1.000.000 đ')).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: /Phí Sàn/i })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Giải ngân' }))
 
@@ -65,6 +67,24 @@ describe('Transaction Ledger & Escrow page integration', () => {
         false
       )
     })
+  })
+
+  it('uses Nimbus Sans font, accessible table headers, PaginationBar, and lazy detail drawer', async () => {
+    const { container } = render(<Transaction />)
+
+    expect(await screen.findByText('TXN-2026-501')).toBeInTheDocument()
+    expect(container.firstChild).toHaveClass('font-nimbus')
+    expect(screen.getByRole('navigation', { name: 'Phân trang lịch sử giao dịch' })).toBeInTheDocument()
+
+    const headers = screen.getAllByRole('columnheader')
+    headers.forEach((th) => {
+      expect(th).toHaveAttribute('scope', 'col')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Chi tiết/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveClass('font-nimbus')
   })
 })
 

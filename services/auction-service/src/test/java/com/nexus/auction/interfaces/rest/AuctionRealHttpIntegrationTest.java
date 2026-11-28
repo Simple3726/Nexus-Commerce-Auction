@@ -2,6 +2,7 @@ package com.nexus.auction.interfaces.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nexus.auction.application.port.out.WalletBalancePort;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.VisibilityType;
 import com.nexus.auction.infrastructure.persistence.AbstractPostgresIntegrationTest;
@@ -56,6 +57,9 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @MockBean
     private JwtDecoder jwtDecoder;
+
+    @MockBean
+    private WalletBalancePort walletBalancePort;
 
     private static final String BUYER_TOKEN = "buyer-token-xyz";
     private static final String SELLER_TOKEN = "seller-token-xyz";
@@ -118,6 +122,14 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
                         .expiresAt(Instant.now().plusSeconds(3600))
                         .build()
         );
+
+        when(walletBalancePort.getBuyerBalance(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new WalletBalancePort.WalletBalanceSnapshot(
+                        new BigDecimal("100000000"),
+                        BigDecimal.ZERO,
+                        new BigDecimal("100000000"),
+                        "ACTIVE"
+                ));
     }
 
     // --- API 1: GET /api/v1/auctions ---
@@ -266,22 +278,56 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("HTTP API 3 - Role SELLER bị chặn đặt giá ở Spring Security filter (403 Forbidden)")
-    void api3_placeBid_asSeller_returns403() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(SELLER_TOKEN);
-        headers.set("Idempotency-Key", "key-seller-bid");
-        PlaceBidRequest body = new PlaceBidRequest(new BigDecimal("12000000"));
+    @DisplayName("HTTP API 3 - Role SELLER đặt giá vào phiên của shop khác thành công (201 Created) và tự đặt giá phiên của mình bị chặn (403 AUC_004)")
+    void api3_placeBid_asSeller_crossShopSucceedsAndSelfBidReturns403() {
+        // Cross-shop bid on ACTIVE_AUCTION_ID (owned by d1000000-...-0001 != SELLER_ID)
+        HttpHeaders crossHeaders = new HttpHeaders();
+        crossHeaders.setContentType(MediaType.APPLICATION_JSON);
+        crossHeaders.setBearerAuth(SELLER_TOKEN);
+        crossHeaders.set("Idempotency-Key", "key-seller-cross-shop-" + UUID.randomUUID());
+        PlaceBidRequest crossBody = new PlaceBidRequest(new BigDecimal("12000000"));
 
-        ResponseEntity<Map> response = restTemplate.exchange(
+        ResponseEntity<Map> crossResponse = restTemplate.exchange(
                 baseUrl("/api/v1/auctions/" + ACTIVE_AUCTION_ID + "/bids"),
                 HttpMethod.POST,
-                new HttpEntity<>(body, headers),
+                new HttpEntity<>(crossBody, crossHeaders),
                 Map.class
         );
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(crossResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // Self-bid on Seller's own auction -> 403 AUC_004
+        UUID ownAuctionId = UUID.randomUUID();
+        Instant now = Instant.now();
+        auctionJpaRepository.saveAndFlush(new AuctionEntity(
+                ownAuctionId,
+                SELLER_ID,
+                AuctionStatus.ACTIVE,
+                new BigDecimal("10000000"),
+                new BigDecimal("500000"),
+                new BigDecimal("10000000"),
+                null,
+                now.minus(Duration.ofMinutes(10)),
+                now.plus(Duration.ofHours(3)),
+                0
+        ));
+
+        HttpHeaders selfHeaders = new HttpHeaders();
+        selfHeaders.setContentType(MediaType.APPLICATION_JSON);
+        selfHeaders.setBearerAuth(SELLER_TOKEN);
+        selfHeaders.set("Idempotency-Key", "key-seller-self-" + UUID.randomUUID());
+        PlaceBidRequest selfBody = new PlaceBidRequest(new BigDecimal("10500000"));
+
+        ResponseEntity<Map> selfResponse = restTemplate.exchange(
+                baseUrl("/api/v1/auctions/" + ownAuctionId + "/bids"),
+                HttpMethod.POST,
+                new HttpEntity<>(selfBody, selfHeaders),
+                Map.class
+        );
+
+        assertThat(selfResponse.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        Map error = (Map) selfResponse.getBody().get("error");
+        assertThat(error.get("code")).isEqualTo("AUC_004");
     }
 
     @Test
@@ -479,8 +525,8 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("HTTP API 5 - Role SELLER gọi /users/me/bids bị từ chối 403 Forbidden")
-    void api5_getMyBids_asSeller_returns403() {
+    @DisplayName("HTTP API 5 - Role SELLER gọi /users/me/bids thành công trả về 200 OK")
+    void api5_getMyBids_asSeller_returns200() {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(SELLER_TOKEN);
 
@@ -491,7 +537,9 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
                 Map.class
         );
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("success")).isEqualTo(true);
     }
 
     @Test
@@ -610,5 +658,40 @@ class AuctionRealHttpIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(data.get("is_winner")).isEqualTo(false);
         assertThat(data.get("winner_id")).isNull();
         assertThat(data.get("masked_winner_name")).isNotNull();
+    }
+
+    // --- Admin API: GET /api/v1/admin/auctions & GET /api/v1/admin/auctions/stats ---
+
+    @Test
+    @DisplayName("HTTP Admin API - Admin lấy danh sách và thống kê toàn DB qua PostgreSQL thật (200 OK)")
+    void adminApi_listAndStats_asAdmin_returnsSnapshotAndConsistentCounts() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(ADMIN_TOKEN);
+
+        ResponseEntity<Map> listResp = restTemplate.exchange(
+                baseUrl("/api/v1/admin/auctions?page=0&size=2"),
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                Map.class
+        );
+        assertThat(listResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(listResp.getBody()).isNotNull();
+        Map listData = (Map) listResp.getBody().get("data");
+        assertThat(listData.get("items")).isInstanceOf(java.util.List.class);
+        Map summary = (Map) listData.get("summary");
+        assertThat(summary).isNotNull();
+
+        ResponseEntity<Map> statsResp = restTemplate.exchange(
+                baseUrl("/api/v1/admin/auctions/stats"),
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                Map.class
+        );
+        assertThat(statsResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(statsResp.getBody()).isNotNull();
+        Map statsData = (Map) statsResp.getBody().get("data");
+        assertThat(statsData).isNotNull();
+        assertThat(statsData.get("active_count")).isEqualTo(summary.get("active_count"));
+        assertThat(statsData.get("total_auctions")).isEqualTo(summary.get("total_auctions"));
     }
 }

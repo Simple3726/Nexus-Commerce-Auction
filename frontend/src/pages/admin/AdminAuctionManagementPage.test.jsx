@@ -1,0 +1,83 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import AdminAuctionManagementPage from './AdminAuctionManagementPage'
+import * as adminAuctionsApi from '../../api/adminAuctions'
+
+vi.mock('../../components/layout/AdminHeader', () => ({
+  default: () => <header data-testid="admin-header">AdminHeader</header>,
+}))
+
+vi.mock('../../components/layout/AdminFooter', () => ({
+  default: () => <footer data-testid="admin-footer">AdminFooter</footer>,
+}))
+
+describe('AdminAuctionManagementPage integration', () => {
+  const sampleAuctions = [
+    {
+      id: 'auc-1',
+      code: 'AUC-2026-01',
+      title: 'Rolex Submariner Vintage 1968',
+      sku: 'SKU-RLX-68',
+      category: 'Watches',
+      status: 'live',
+      statusLabel: 'ĐANG DIỄN RA',
+      currentBid: 250000000,
+      currentBidFormatted: '250.000.000 đ',
+      startPriceFormatted: '180.000.000 đ',
+      reserveStatus: 'Đã đạt giá sàn',
+      reserveMet: true,
+      bidCount: 14,
+      image: 'https://cdn.example.com/rolex.jpg',
+      seller: { id: 'slr-1', name: 'Heritage Watch', badge: 'VIP', score: '99/100' },
+    },
+    {
+      id: 'auc-2',
+      code: 'AUC-2026-02',
+      title: 'Leica M3 Classic',
+      sku: 'SKU-LCA-M3',
+      category: 'Cameras',
+      status: 'ended',
+      statusLabel: 'ĐÃ KẾT THÚC',
+      currentBid: 95000000,
+      currentBidFormatted: '95.000.000 đ',
+      startPriceFormatted: '70.000.000 đ',
+      reserveStatus: 'Đã đạt giá sàn',
+      reserveMet: true,
+      bidCount: 8,
+      image: 'https://cdn.example.com/leica.jpg',
+      seller: { id: 'slr-2', name: 'Saigon Optics', badge: 'Đã xác minh', score: '96/100' },
+    },
+  ]
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    window.history.replaceState({}, '', '/admin/auctions')
+    vi.spyOn(adminAuctionsApi, 'fetchAdminAuctions').mockResolvedValue(sampleAuctions)
+  })
+
+  it('uses Nimbus Sans font, accessible table headers, PaginationBar, and lazy CreateAuctionModal', async () => {
+    const { container } = render(<AdminAuctionManagementPage />)
+
+    expect(await screen.findByText('Rolex Submariner Vintage 1968')).toBeInTheDocument()
+    expect(container.firstChild).toHaveClass('font-nimbus')
+    expect(screen.getByRole('navigation', { name: 'Phân trang danh sách phiên đấu giá' })).toBeInTheDocument()
+
+    const headers = screen.getAllByRole('columnheader')
+    headers.forEach((th) => {
+      expect(th).toHaveAttribute('scope', 'col')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Tạo Lô Đấu Giá/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveClass('font-nimbus')
+  })
+
+  it('filters live auctions automatically when ?status=live is in URL', async () => {
+    window.history.replaceState({}, '', '/admin/auctions?status=live')
+    render(<AdminAuctionManagementPage />)
+
+    expect(await screen.findByText('Rolex Submariner Vintage 1968')).toBeInTheDocument()
+    expect(screen.queryByText('Leica M3 Classic')).not.toBeInTheDocument()
+  })
+})

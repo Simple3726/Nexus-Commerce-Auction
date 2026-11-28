@@ -131,7 +131,9 @@ export const TransactionCard = ({
         {/* Left Column: Product Thumbnail + Details */}
         <div className="flex items-start gap-4 sm:gap-5 flex-1 w-full lg:w-auto">
           <img
-            src={transaction.image}
+            loading="lazy"
+decoding="async"
+src={transaction.image}
             alt={transaction.title}
             className="w-20 h-20 sm:w-24 sm:h-24 rounded-lg object-cover bg-surface border border-surface-container-high shrink-0"
             onError={(e) => {

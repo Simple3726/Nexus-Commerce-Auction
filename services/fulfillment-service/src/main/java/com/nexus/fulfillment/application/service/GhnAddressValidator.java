@@ -1,10 +1,17 @@
 package com.nexus.fulfillment.application.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.ShippingDtos.Address;
 import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
 import com.nexus.fulfillment.infrastructure.ghn.GhnClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.text.Normalizer;
@@ -16,20 +23,35 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Validates a province/ward pair against GHN's current master data. */
+/** Validates a province/ward pair against GHN's current master data (with Redis + stale-if-error caching). */
 @Component
 public class GhnAddressValidator {
 
+    private static final Logger log = LoggerFactory.getLogger(GhnAddressValidator.class);
     private static final Duration CACHE_TTL = Duration.ofHours(24);
+    private static final String REDIS_KEY_PREFIX = "fulfillment:ghn-master:v1:";
 
     private record Unit(long id, String name) {}
     private record Cached(Instant loadedAt, List<Unit> units) {}
 
     private final GhnClient ghnClient;
+    @Nullable
+    private final StringRedisTemplate redisTemplate;
+    private final ObjectMapper objectMapper;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
     public GhnAddressValidator(GhnClient ghnClient) {
+        this(ghnClient, null, new ObjectMapper());
+    }
+
+    @Autowired
+    public GhnAddressValidator(
+            GhnClient ghnClient,
+            @Autowired(required = false) @Nullable StringRedisTemplate redisTemplate,
+            @Autowired(required = false) @Nullable ObjectMapper objectMapper) {
         this.ghnClient = ghnClient;
+        this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
     }
 
     /** Returns an address using the canonical province and ward names returned by GHN. */
@@ -58,10 +80,47 @@ public class GhnAddressValidator {
 
     private List<Unit> cached(String key, java.util.function.Supplier<List<Unit>> loader) {
         Cached existing = cache.get(key);
-        if (existing != null && existing.loadedAt().plus(CACHE_TTL).isAfter(Instant.now())) return existing.units();
-        List<Unit> units = loader.get();
-        cache.put(key, new Cached(Instant.now(), units));
-        return units;
+        if (existing != null && existing.loadedAt().plus(CACHE_TTL).isAfter(Instant.now())) {
+            return existing.units();
+        }
+        List<Unit> redisUnits = readFromRedis(key);
+        if (redisUnits != null && !redisUnits.isEmpty()) {
+            cache.put(key, new Cached(Instant.now(), redisUnits));
+            return redisUnits;
+        }
+        try {
+            List<Unit> units = loader.get();
+            cache.put(key, new Cached(Instant.now(), units));
+            writeToRedis(key, units);
+            return units;
+        } catch (RuntimeException ex) {
+            if (existing != null && !existing.units().isEmpty()) {
+                log.warn("GHN master-data refresh failed for {} ({}); serving stale cached units", key, ex.getMessage());
+                return existing.units();
+            }
+            throw ex;
+        }
+    }
+
+    @Nullable
+    private List<Unit> readFromRedis(String key) {
+        if (redisTemplate == null) return null;
+        try {
+            String raw = redisTemplate.opsForValue().get(REDIS_KEY_PREFIX + key);
+            if (raw == null || raw.isBlank()) return null;
+            return objectMapper.readValue(raw, new TypeReference<List<Unit>>() {});
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void writeToRedis(String key, List<Unit> units) {
+        if (redisTemplate == null || units == null || units.isEmpty()) return;
+        try {
+            redisTemplate.opsForValue().set(REDIS_KEY_PREFIX + key, objectMapper.writeValueAsString(units), CACHE_TTL);
+        } catch (Exception ignored) {
+            // Redis caching is best-effort; local in-memory cache still serves this instance.
+        }
     }
 
     private static List<Unit> units(JsonNode response) {

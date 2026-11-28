@@ -1,5 +1,8 @@
 import { request } from './client'
 
+/** Maximum allowed size per uploaded image (5 MB), aligned with catalog-service MediaServiceImpl. */
+export const MAX_IMAGE_FILE_SIZE_BYTES = 5 * 1024 * 1024
+
 /**
  * Upload multiple product images to MinIO storage via Backend Media API.
  * Returns array of { mediaId, url, name } objects.
@@ -105,5 +108,117 @@ export async function uploadAvatarImage(fileOrBlob, filename = 'avatar.jpg') {
   return {
     mediaId: data?.mediaId || data?.id || '',
     url,
+  }
+}
+
+/**
+ * Checks whether a media URL is an invalid temporary/local browser URL
+ * (blob:, data:, file:, javascript:, localhost, or loopback IP) that must
+ * never be persisted or rendered across origins.
+ *
+ * @param {string} url
+ * @returns {boolean}
+ */
+export function isInvalidLocalMediaUrl(url) {
+  if (!url || typeof url !== 'string') return false
+  const trimmed = url.trim()
+  if (!trimmed) return false
+  const lower = trimmed.toLowerCase()
+  if (
+    lower.startsWith('blob:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('file:') ||
+    lower.startsWith('javascript:')
+  ) {
+    return true
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return true
+    }
+    const host = (parsed.hostname || '').toLowerCase()
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.endsWith('.localhost')
+    )
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Upload a single KYC verification document image to MinIO/S3 via Backend Media API.
+ * Available to any authenticated user (including BUYER applying for Seller KYC).
+ * Never falls back to blob:/data: URLs.
+ *
+ * @param {File|Blob} fileOrBlob
+ * @param {string|{ filename?: string, documentType?: string, previousUrl?: string }} [filenameOrOptions='kyc-document.jpg']
+ * @returns {Promise<{ mediaId: string, url: string, name: string }>}
+ */
+export async function uploadKycDocumentImage(fileOrBlob, filenameOrOptions = 'kyc-document.jpg') {
+  if (!fileOrBlob) {
+    throw new Error('Vui lòng chọn tệp ảnh giấy tờ KYC.')
+  }
+
+  const options =
+    typeof filenameOrOptions === 'string'
+      ? { filename: filenameOrOptions }
+      : (filenameOrOptions || {})
+  const filename = options.filename || 'kyc-document.jpg'
+
+  const formData = new FormData()
+  if (typeof File !== 'undefined' && fileOrBlob instanceof File) {
+    formData.append('file', fileOrBlob)
+  } else {
+    formData.append('file', fileOrBlob, filename)
+  }
+  if (options.documentType) {
+    formData.append('documentType', options.documentType)
+  }
+  if (options.previousUrl && !isInvalidLocalMediaUrl(options.previousUrl)) {
+    formData.append('previousUrl', options.previousUrl)
+  }
+
+  const res = await request('/media/kyc-documents', {
+    method: 'POST',
+    body: formData,
+  })
+
+  const data = res?.data !== undefined ? res.data : res
+  const url = data?.url || data?.imageUrl || data?.image_url
+  if (!url || isInvalidLocalMediaUrl(url)) {
+    throw new Error('Hệ thống lưu trữ không trả về URL ảnh hợp lệ. Vui lòng thử lại.')
+  }
+
+  return {
+    mediaId: data?.mediaId || data?.id || '',
+    url,
+    name: fileOrBlob?.name || data?.fileName || filename,
+  }
+}
+
+/**
+ * Best-effort deletion of a caller-owned KYC verification document from MinIO/S3.
+ *
+ * @param {string} targetUrlOrId
+ * @returns {Promise<boolean>}
+ */
+export async function deleteKycDocumentImage(targetUrlOrId) {
+  if (!targetUrlOrId || isInvalidLocalMediaUrl(targetUrlOrId)) return false
+
+  try {
+    await request(`/media/kyc-documents?target=${encodeURIComponent(targetUrlOrId)}`, {
+      method: 'DELETE',
+    })
+    return true
+  } catch (err) {
+    console.warn('Failed to delete KYC media on backend:', err?.message || err)
+    return false
   }
 }

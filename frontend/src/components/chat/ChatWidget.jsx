@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_CHANNEL_TYPES,
   CHAT_PARTICIPANT_ROLES,
@@ -84,6 +84,51 @@ function formatShortTime(iso) {
   return `${hh}:${mm}`;
 }
 
+function toLocalDateKey(dateObj) {
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  const mo = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const yyyy = dateObj.getFullYear();
+  return `${yyyy}-${mo}-${dd}`;
+}
+
+function getMessageDateKey(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return toLocalDateKey(d);
+}
+
+const WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const CHAT_SESSION_GAP_MS = 15 * 60 * 1000;
+
+function formatDateDividerLabel(iso, todayKey, yesterdayKey) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const key = toLocalDateKey(d);
+  if (key === todayKey) return 'Hôm nay';
+  if (key === yesterdayKey) return 'Hôm qua';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${WEEKDAY_VI[d.getDay()]} ${dd}/${mo}/${yyyy}`;
+}
+
+function formatSessionDividerLabel(iso, todayKey, yesterdayKey) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const key = toLocalDateKey(d);
+  if (key === todayKey) return `${hh}:${mm} Hôm nay`;
+  if (key === yesterdayKey) return `${hh}:${mm} Hôm qua`;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${hh}:${mm} ${dd}/${mo}/${yyyy}`;
+}
+
 function formatCurrency(price, currency = 'VND') {
   if (price == null || Number.isNaN(Number(price))) return '';
   return `${Number(price).toLocaleString('vi-VN')} ${currency === 'VND' ? '₫' : currency}`;
@@ -165,6 +210,8 @@ function ChatAttachmentImage({ attachment }) {
         src={src}
         alt={attachment.fileName || 'Ảnh đính kèm'}
         className="max-w-[180px] max-h-[160px] rounded-lg object-cover border border-white/40 shadow-2xs"
+        loading="lazy"
+        decoding="async"
       />
     </a>
   );
@@ -203,11 +250,21 @@ export function ChatWidget() {
 
   const [draftText, setDraftText] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
-  const [isDockHovered, setIsDockHovered] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
   const [showSharedItemsPanel, setShowSharedItemsPanel] = useState(false);
   const [mobileView, setMobileView] = useState('list');
+  const [pathname, setPathname] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
+  const [calendarDayKeys] = useState(() => {
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    return {
+      todayKey: toLocalDateKey(today),
+      yesterdayKey: toLocalDateKey(yesterday),
+    };
+  });
   const containerRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -244,6 +301,47 @@ export function ChatWidget() {
   }, []);
 
   useEffect(() => {
+    if (!isOpen || !containerRef.current) return undefined;
+    const dialogEl = containerRef.current;
+
+    const findScrollableAncestor = (startNode) => {
+      let node = startNode instanceof Element ? startNode : null;
+      while (node && node !== dialogEl) {
+        const style = window.getComputedStyle(node);
+        const canScrollY =
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          node.scrollHeight > node.clientHeight + 1;
+        if (canScrollY) {
+          return node;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
+
+    const handleWheelIsolation = (e) => {
+      e.stopPropagation();
+      const scrollable = findScrollableAncestor(e.target);
+      if (!scrollable) {
+        e.preventDefault();
+        return;
+      }
+      const deltaY = e.deltaY;
+      if (deltaY === 0) return;
+      const atTop = scrollable.scrollTop <= 0;
+      const atBottom = scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1;
+      if ((deltaY < 0 && atTop) || (deltaY > 0 && atBottom)) {
+        e.preventDefault();
+      }
+    };
+
+    dialogEl.addEventListener('wheel', handleWheelIsolation, { passive: false });
+    return () => {
+      dialogEl.removeEventListener('wheel', handleWheelIsolation);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen || isMinimized) return undefined;
     const handlePointerDownOutside = (event) => {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
@@ -260,7 +358,7 @@ export function ChatWidget() {
     const el = messagesContainerRef.current;
     const latestBottomId =
       messages.length > 0
-        ? messages[messages.length - 1]?.id || messages[messages.length - 1]?.clientMessageId
+        ? messages[messages.length - 1]?.clientMessageId || messages[messages.length - 1]?.id
         : null;
     const convChanged = lastConvIdRef.current !== activeConversationId;
     const bottomChanged = lastBottomMsgIdRef.current !== latestBottomId;
@@ -301,7 +399,25 @@ export function ChatWidget() {
     }
   }, [isOpen, isMinimized, activeConversationId]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncRoute = () => {
+      setPathname(window.location.pathname || '/');
+    };
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, []);
+
   if (!isAuthenticated) return null;
+
+  const activePathname =
+    typeof window !== 'undefined' && window.location.pathname
+      ? window.location.pathname
+      : pathname;
+  const isPortalRoute =
+    activePathname.startsWith('/admin') || activePathname.startsWith('/seller');
 
   const activeChannelMeta =
     CHANNEL_META[activeConversation?.channelType] || CHANNEL_META[CHAT_CHANNEL_TYPES.COMMERCE];
@@ -340,19 +456,9 @@ export function ChatWidget() {
   };
 
   if (!isOpen || isMinimized) {
-    const unreadConversations = conversations.filter((c) => Number(c.unreadCount || 0) > 0);
-    const mergedDockCandidates = [];
-    const seenDockIds = new Set();
-    [...unreadConversations, ...recentConversations].forEach((conv) => {
-      if (conv?.id && !seenDockIds.has(conv.id)) {
-        seenDockIds.add(conv.id);
-        mergedDockCandidates.push(conv);
-      }
-    });
-    const avatarListSource =
-      mergedDockCandidates.length > 0 ? mergedDockCandidates : conversations;
-    const visibleStacked = avatarListSource.slice(0, 3);
-    const extraCount = Math.max(0, avatarListSource.length - 3);
+    if (isPortalRoute) {
+      return null;
+    }
     const conversationsUnreadSum = conversations.reduce(
       (sum, c) => sum + Number(c.unreadCount || 0),
       0
@@ -369,7 +475,6 @@ export function ChatWidget() {
       }
       setIsOpen(true);
       setIsMinimized(false);
-      setIsDockHovered(false);
       if (conversations.length === 0) {
         refreshConversations();
       }
@@ -378,169 +483,27 @@ export function ChatWidget() {
     return (
       <div
         ref={containerRef}
-        className="fixed bottom-4 right-4 z-50 origin-bottom-right animate-chatbox-dock"
+        className="fixed bottom-4 right-4 z-30 origin-bottom-right animate-chatbox-dock"
       >
-        {conversations.length > 0 ? (
-          /* Avatar Dock replaces the round button after conversations are loaded */
-          <div className="relative">
-            <Card
-              role="dialog"
-              aria-label="Hộp thoại tin nhắn thu gọn"
-              data-testid="nexus-chatbox-dialog"
-              onMouseEnter={() => setIsDockHovered(true)}
-              onMouseLeave={() => setIsDockHovered(false)}
-              className={cn(
-                'bg-surface-container-lowest/95 backdrop-blur-xl border border-line rounded-full shadow-lg transition-all',
-                isDockHovered
-                  ? 'overflow-visible duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] min-w-[240px] max-w-[380px] px-3.5 py-1.5'
-                  : 'overflow-visible duration-550 ease-[cubic-bezier(0.16,1,0.3,1)] max-w-[96px] px-2.5 py-1.5'
-              )}
+        <button
+          type="button"
+          data-testid="nexus-chatbox-dialog"
+          onClick={() => handleOpenChat()}
+          aria-label="Mở hộp thoại chat NEXUS"
+          title="Tin nhắn & Trao đổi NEXUS"
+          className="relative w-12 h-12 rounded-full bg-[#E46E2E] hover:bg-[#C2571D] active:scale-95 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-all duration-300 ease-out cursor-pointer focus:outline-none ring-2 ring-white shrink-0"
+        >
+          <span className="material-symbols-outlined text-[22px]">forum</span>
+          {dockUnreadCount > 0 && (
+            <span
+              data-testid="nexus-chatbox-unread-badge"
+              aria-label={`${dockUnreadCount} tin nhắn chưa đọc`}
+              className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md"
             >
-              {!isDockHovered ? (
-                /* Idle compact state: max width = 2 avatars side-by-side, up to 3 overlapping + "+N" */
-                <button
-                  type="button"
-                  data-testid="nexus-chatbox-minimized-avatars"
-                  onClick={() => handleOpenChat()}
-                  title="Mở cuộc trò chuyện gần đây"
-                  aria-label="Mở rộng hộp thoại chat"
-                  className="relative flex items-center justify-center w-full cursor-pointer focus:outline-none animate-chatbox-stack"
-                >
-                  <div className="flex items-center -space-x-3">
-                    {visibleStacked.map((conv, idx) => {
-                      const partner = getPartnerDisplay(conv, currentUserId);
-                      const hasUnread = Number(conv.unreadCount || 0) > 0;
-                      return (
-                        <div
-                          key={conv.id}
-                          style={{ zIndex: 3 - idx }}
-                          className={cn(
-                            'w-9 h-9 rounded-full bg-[#E46E2E] text-white font-bold text-[11px] flex items-center justify-center overflow-hidden shadow-2xs shrink-0 transition-transform duration-300 ease-out',
-                            hasUnread ? 'ring-2 ring-red-500' : 'ring-2 ring-white'
-                          )}
-                        >
-                          {partner.avatar ? (
-                            <img
-                              src={partner.avatar}
-                              alt={partner.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            (partner.name || 'NX').slice(0, 2).toUpperCase()
-                          )}
-                        </div>
-                      );
-                    })}
-                    {extraCount > 0 && (
-                      <div
-                        style={{ zIndex: 0 }}
-                        className="w-9 h-9 rounded-full bg-orange-100 text-[#C2571D] font-bold text-[11px] flex items-center justify-center ring-2 ring-white shrink-0 transition-transform duration-300 ease-out"
-                      >
-                        +{extraCount}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              ) : (
-                /* Hover expanded horizontal strip: min-width >= 4 avatars, horizontally scrollable */
-                <div
-                  data-testid="nexus-chatbox-minimized-avatars"
-                  className="flex items-center gap-2.5 overflow-x-auto pt-1.5 pb-1 animate-chatbox-expand"
-                >
-                  {conversations.map((conv) => {
-                    const partner = getPartnerDisplay(conv, currentUserId);
-                    const isSelected = conv.id === activeConversationId;
-                    const channelMeta =
-                      CHANNEL_META[conv.channelType] || CHANNEL_META[CHAT_CHANNEL_TYPES.COMMERCE];
-                    return (
-                      <button
-                        key={conv.id}
-                        type="button"
-                        onClick={() => {
-                          handleOpenChat(conv.id);
-                          setMobileView('thread');
-                        }}
-                        title={partner.name}
-                        className="group relative shrink-0 cursor-pointer focus:outline-none py-0.5"
-                      >
-                        <div
-                          className={cn(
-                            'w-10 h-10 rounded-full bg-[#E46E2E] text-white font-bold text-xs flex items-center justify-center overflow-hidden transition-transform duration-150 group-hover:-translate-y-0.5',
-                            isSelected ? 'ring-2 ring-[#E46E2E] ring-offset-2' : 'ring-1 ring-line'
-                          )}
-                        >
-                          {partner.avatar ? (
-                            <img
-                              src={partner.avatar}
-                              alt={partner.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            (partner.name || 'NX').slice(0, 2).toUpperCase()
-                          )}
-                        </div>
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white text-[#E46E2E] border border-[#F1DACB] flex items-center justify-center shadow-xs"
-                          aria-hidden="true"
-                        >
-                          <span className="material-symbols-outlined text-[10px] leading-none">
-                            {channelMeta.icon}
-                          </span>
-                        </span>
-                        {conv.unreadCount > 0 && (
-                          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white shadow-sm transition-transform duration-300 ease-out">
-                            {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleOpenChat()}
-                    aria-label="Mở rộng hộp thoại chat"
-                    title="Mở rộng"
-                    className="w-9 h-9 rounded-full shrink-0 text-secondary hover:text-[#E46E2E] hover:bg-orange-50 active:scale-90 transition-all duration-300 ease-out cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">open_in_full</span>
-                  </Button>
-                </div>
-              )}
-            </Card>
-            {!isDockHovered && dockUnreadCount > 0 && (
-              <span
-                data-testid="nexus-chatbox-unread-badge"
-                aria-label={`${dockUnreadCount} tin nhắn chưa đọc`}
-                className="pointer-events-none absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md z-20"
-              >
-                {dockUnreadCount > 99 ? '99+' : dockUnreadCount}
-              </span>
-            )}
-          </div>
-        ) : (
-          /* Before loading conversations: show the round chat button */
-          <button
-            type="button"
-            data-testid="nexus-chatbox-dialog"
-            onClick={() => handleOpenChat()}
-            aria-label="Mở hộp thoại chat NEXUS"
-            title="Tin nhắn & Trao đổi NEXUS"
-            className="relative w-12 h-12 rounded-full bg-[#E46E2E] hover:bg-[#C2571D] active:scale-95 text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-all duration-300 ease-out cursor-pointer focus:outline-none ring-2 ring-white shrink-0"
-          >
-            <span className="material-symbols-outlined text-[22px]">forum</span>
-            {totalUnread > 0 && (
-              <span
-                data-testid="nexus-chatbox-unread-badge"
-                aria-label={`${totalUnread} tin nhắn chưa đọc`}
-                className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white shadow-md"
-              >
-                {totalUnread > 99 ? '99+' : totalUnread}
-              </span>
-            )}
-          </button>
-        )}
+              {dockUnreadCount > 99 ? '99+' : dockUnreadCount}
+            </span>
+          )}
+        </button>
       </div>
     );
   }
@@ -626,7 +589,7 @@ export function ChatWidget() {
           </div>
 
           {/* Conversation Items */}
-          <div className="flex-1 overflow-y-auto divide-y divide-line/60">
+          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-line/60">
             {isLoadingList && conversations.length === 0 ? (
               <div className="p-6 text-center text-xs text-secondary">Đang tải hội thoại...</div>
             ) : conversations.length === 0 ? (
@@ -662,6 +625,8 @@ export function ChatWidget() {
                           src={partner.avatar}
                           alt={partner.name}
                           className="w-full h-full object-cover"
+                          loading="lazy"
+                          decoding="async"
                         />
                       ) : (
                         (partner.name || 'NX').slice(0, 2).toUpperCase()
@@ -814,6 +779,8 @@ export function ChatWidget() {
                           src={activeConversation.complaint.targetItem.thumbnail}
                           alt={activeConversation.complaint.targetItem.title}
                           className="w-9 h-9 rounded-lg object-cover border border-orange-200 shrink-0"
+                          loading="lazy"
+                          decoding="async"
                         />
                       )}
                       <div className="min-w-0">
@@ -903,6 +870,8 @@ export function ChatWidget() {
                                 src={item.thumbnail}
                                 alt={item.title}
                                 className="w-10 h-10 rounded-lg object-cover border border-line shrink-0"
+                                loading="lazy"
+                                decoding="async"
                               />
                             )}
                             <div className="min-w-0">
@@ -936,7 +905,7 @@ export function ChatWidget() {
               <div
                 ref={messagesContainerRef}
                 onScroll={handleTimelineScroll}
-                className="flex-1 overflow-y-auto p-4 space-y-3.5 relative"
+                className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-1 relative"
                 style={{
                   background:
                     'radial-gradient(circle at 15% 20%, rgba(228, 110, 46, 0.22) 0%, transparent 45%), radial-gradient(circle at 85% 75%, rgba(251, 146, 60, 0.24) 0%, transparent 50%), radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.9) 0%, #F7F2EA 100%)',
@@ -980,7 +949,47 @@ export function ChatWidget() {
                     Hãy gửi tin nhắn đầu tiên để bắt đầu trao đổi.
                   </div>
                 ) : (
-                  messages.map((msg) => {
+                  messages.map((msg, index) => {
+                    const msgKey = msg.clientMessageId || msg.id;
+                    const dateKey = getMessageDateKey(msg.createdAt);
+                    const prevDateKey =
+                      index > 0 ? getMessageDateKey(messages[index - 1]?.createdAt) : '';
+                    const showDateDivider = Boolean(dateKey && dateKey !== prevDateKey);
+                    const prevTimeMs =
+                      index > 0 ? new Date(messages[index - 1]?.createdAt).getTime() : NaN;
+                    const currTimeMs = new Date(msg.createdAt).getTime();
+                    const showSessionDivider =
+                      !showDateDivider &&
+                      Number.isFinite(prevTimeMs) &&
+                      Number.isFinite(currTimeMs) &&
+                      currTimeMs - prevTimeMs >= CHAT_SESSION_GAP_MS;
+                    const dateLabel = showDateDivider
+                      ? formatDateDividerLabel(
+                          msg.createdAt,
+                          calendarDayKeys.todayKey,
+                          calendarDayKeys.yesterdayKey
+                        )
+                      : showSessionDivider
+                        ? formatSessionDividerLabel(
+                            msg.createdAt,
+                            calendarDayKeys.todayKey,
+                            calendarDayKeys.yesterdayKey
+                          )
+                        : '';
+                    const dateDividerNode =
+                      showDateDivider || showSessionDivider ? (
+                        <div
+                          data-testid="chat-date-divider"
+                          className="flex justify-center my-2"
+                          role="separator"
+                          aria-label={dateLabel}
+                        >
+                          <span className="px-3 py-0.5 rounded-full bg-neutral-700/35 backdrop-blur-xs text-[11px] font-medium text-white shadow-2xs">
+                            {dateLabel}
+                          </span>
+                        </div>
+                      ) : null;
+
                     const isMine = msg.senderId === currentUserId;
                     const isSystem =
                       msg.messageType === 'SYSTEM' || msg.senderRole === 'SYSTEM';
@@ -990,57 +999,101 @@ export function ChatWidget() {
                     );
                     const displaySenderName =
                       senderParticipant?.name || msg.senderName || roleMeta.label;
+                    const isStaffMsg =
+                      msg.senderRole !== 'BUYER' && msg.senderRole !== 'SELLER';
+
+                    const prevMsg = index > 0 ? messages[index - 1] : null;
+                    const prevIsSystem =
+                      prevMsg &&
+                      (prevMsg.messageType === 'SYSTEM' || prevMsg.senderRole === 'SYSTEM');
+                    const isFirstInGroup =
+                      !prevMsg ||
+                      showDateDivider ||
+                      showSessionDivider ||
+                      prevIsSystem ||
+                      prevMsg.senderId !== msg.senderId;
+
+                    const nextMsg = index < messages.length - 1 ? messages[index + 1] : null;
+                    const nextIsSystem =
+                      nextMsg &&
+                      (nextMsg.messageType === 'SYSTEM' || nextMsg.senderRole === 'SYSTEM');
+                    const nextDateKey = nextMsg ? getMessageDateKey(nextMsg.createdAt) : '';
+                    const nextTimeMs = nextMsg ? new Date(nextMsg.createdAt).getTime() : NaN;
+                    const nextHasDivider =
+                      Boolean(nextMsg) &&
+                      (Boolean(nextDateKey && nextDateKey !== dateKey) ||
+                        (Number.isFinite(currTimeMs) &&
+                          Number.isFinite(nextTimeMs) &&
+                          nextTimeMs - currTimeMs >= CHAT_SESSION_GAP_MS));
+                    const isLastInGroup =
+                      !nextMsg ||
+                      nextIsSystem ||
+                      nextHasDivider ||
+                      nextMsg.senderId !== msg.senderId;
 
                     if (isSystem) {
                       return (
-                        <div key={msg.id} className="flex justify-center">
-                          <div className="max-w-md px-3.5 py-2 rounded-xl backdrop-blur-md bg-white/40 border border-orange-200/80 text-[11px] text-[#9A3412] text-center shadow-2xs">
-                            <span className="font-semibold">{displaySenderName}: </span>
-                            <span>{msg.content}</span>
-                            <span className="block text-[10px] text-[#C2571D]/80 mt-0.5">
-                              {formatDateTime(msg.createdAt)}
-                            </span>
+                        <Fragment key={msgKey}>
+                          {dateDividerNode}
+                          <div className="flex justify-center py-1.5">
+                            <div className="max-w-md px-3.5 py-2 rounded-xl backdrop-blur-md bg-white/40 border border-orange-200/80 text-[11px] text-[#9A3412] text-center shadow-2xs">
+                              <span className="font-semibold">{displaySenderName}: </span>
+                              <span>{msg.content}</span>
+                              <span className="block text-[10px] text-[#C2571D]/80 mt-0.5">
+                                {formatDateTime(msg.createdAt)}
+                              </span>
+                            </div>
                           </div>
-                        </div>
+                        </Fragment>
                       );
                     }
 
                     return (
-                      <div
-                        key={msg.id}
-                        className={cn('flex flex-col', isMine ? 'items-end' : 'items-start')}
-                      >
-                        <div className="flex items-center gap-1.5 mb-1 px-1">
-                          <span className="text-[11px] font-semibold text-on-surface">
-                            {isMine ? 'Bạn' : displaySenderName}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className={cn('px-1.5 py-0 text-[9px] font-semibold', roleMeta.className)}
-                          >
-                            {roleMeta.label}
-                          </Badge>
-                          <span className="text-[10px] text-secondary">
-                            {formatDateTime(msg.createdAt)}
-                          </span>
-                        </div>
-
-                        <LiquidGlassCard
-                          draggable={false}
-                          shadowIntensity="xs"
-                          glowIntensity="none"
-                          blurIntensity="xl"
-                          borderRadius="16px"
+                      <Fragment key={msgKey}>
+                        {dateDividerNode}
+                        <div
                           className={cn(
-                            'max-w-[82%] px-4 py-3 text-xs transition-opacity duration-150',
-                            isMine
-                              ? 'bg-[#E46E2E]/85 text-white'
-                              : 'bg-white/20 text-on-surface',
-                            msg._optimisticStatus === 'sending' && 'opacity-85',
-                            msg._optimisticStatus === 'error' && 'ring-1 ring-red-400/70'
+                            'flex flex-col',
+                            isMine ? 'items-end' : 'items-start',
+                            isFirstInGroup && index > 0 && !showDateDivider && !showSessionDivider && 'mt-2.5'
                           )}
                         >
-                          <div className="space-y-2">
+                        {isStaffMsg && isFirstInGroup && (
+                          <div className="flex items-center gap-1.5 mb-1 px-1">
+                            <span className="text-[11px] font-semibold text-on-surface">
+                              {displaySenderName}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={cn('px-1.5 py-0 text-[9px] font-semibold', roleMeta.className)}
+                            >
+                              {roleMeta.label}
+                            </Badge>
+                          </div>
+                        )}
+
+                        <div
+                          className={cn(
+                            'flex items-start max-w-[85%]',
+                            isMine ? 'justify-end' : 'justify-start'
+                          )}
+                        >
+                          <LiquidGlassCard
+                            draggable={false}
+                            shadowIntensity="xs"
+                            glowIntensity="none"
+                            blurIntensity="xl"
+                            borderRadius="16px"
+                            className={cn(
+                              'px-3.5 py-2.5 text-xs transition-opacity duration-150',
+                              isMine
+                                ? 'bg-[#E46E2E]/85 text-white'
+                                : 'bg-white/60 text-on-surface',
+                              msg._optimisticStatus === 'sending' && 'opacity-85',
+                              msg._optimisticStatus === 'error' && 'ring-1 ring-red-400/70'
+                            )}
+                          >
+                            <div className="space-y-1.5">
                           {msg.attachedItemSnapshot && (
                             <div
                               onClick={() => navigateToItem(msg.attachedItemSnapshot.url)}
@@ -1056,6 +1109,8 @@ export function ChatWidget() {
                                   src={msg.attachedItemSnapshot.thumbnail}
                                   alt={msg.attachedItemSnapshot.title}
                                   className="w-11 h-11 rounded-lg object-cover shrink-0"
+                                  loading="lazy"
+                                  decoding="async"
                                 />
                               )}
                               <div className="min-w-0 flex-1">
@@ -1118,8 +1173,20 @@ export function ChatWidget() {
                           {msg.content && (
                             <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
                           )}
+                          {isLastInGroup && (
+                            <div
+                              className={cn(
+                                'text-[10px] tabular-nums leading-none pt-0.5',
+                                isMine ? 'text-white/80 text-right' : 'text-secondary/80 text-left'
+                              )}
+                              title={formatDateTime(msg.createdAt)}
+                            >
+                              {formatShortTime(msg.createdAt) || formatDateTime(msg.createdAt)}
+                            </div>
+                          )}
                           </div>
                         </LiquidGlassCard>
+                        </div>
 
                         {msg._optimisticStatus === 'sending' && (
                           <div
@@ -1141,7 +1208,8 @@ export function ChatWidget() {
                             <span>{msg._errorText || 'Gửi thất bại'}</span>
                           </div>
                         )}
-                      </div>
+                        </div>
+                      </Fragment>
                     );
                   })
                 )}
@@ -1157,6 +1225,8 @@ export function ChatWidget() {
                         src={pendingAttachedItem.thumbnail}
                         alt={pendingAttachedItem.title}
                         className="w-9 h-9 rounded-lg object-cover border border-orange-200 shrink-0"
+                        loading="lazy"
+                        decoding="async"
                       />
                     )}
                     <div className="min-w-0">

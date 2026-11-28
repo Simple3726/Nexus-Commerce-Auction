@@ -225,13 +225,14 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
  * Tương ứng Backend: GET /api/v1/auctions/{id}
  * @param {string} auctionId
  */
-export async function getAuctionDetail(auctionId) {
+export async function getAuctionDetail(auctionId, { noCache = true } = {}) {
   if (!auctionId) {
     return { success: false, data: null };
   }
 
   const res = await request(`/auctions/${auctionId}`, {
     method: 'GET',
+    noCache,
   });
   const receivedAt = Date.now();
 
@@ -314,7 +315,7 @@ export function normalizeAuctionSettlement(raw) {
  * @param {number} [options.size=20]
  * @returns {Promise<Array>} danh sách đã chuẩn hóa
  */
-export async function getAuctionBids(auctionId, { sort = 'TIME_DESC', page, size = 20 } = {}) {
+export async function getAuctionBids(auctionId, { sort = 'TIME_DESC', page, size = 20, noCache = true } = {}) {
   if (!auctionId) return [];
 
   const query = new URLSearchParams({ sort, size: String(size) });
@@ -323,6 +324,7 @@ export async function getAuctionBids(auctionId, { sort = 'TIME_DESC', page, size
   }
   const res = await request(`/auctions/${auctionId}/bids?${query.toString()}`, {
     method: 'GET',
+    noCache,
   });
 
   const items = res?.data?.items ?? res?.items ?? (Array.isArray(res?.data) ? res.data : []);
@@ -365,13 +367,14 @@ export async function getMyBids({ status, page = 0, size = 10 } = {}) {
  * Tương ứng Backend: GET /api/v1/auctions/{id}/settlement
  * @param {string} auctionId
  */
-export async function getAuctionSettlement(auctionId) {
+export async function getAuctionSettlement(auctionId, { noCache = true } = {}) {
   if (!auctionId) {
     return { success: false, data: null };
   }
 
   const res = await request(`/auctions/${auctionId}/settlement`, {
     method: 'GET',
+    noCache,
   });
 
   const payload = res?.data ?? res ?? null;
@@ -518,9 +521,10 @@ export async function depositAuction(auctionId) {
  * Tương ứng Backend: GET /api/v1/auctions/{auctionId}/deposits/me
  * @param {string} auctionId
  */
-export async function getMyAuctionDeposit(auctionId) {
+export async function getMyAuctionDeposit(auctionId, { noCache = true } = {}) {
   if (!auctionId) return null;
   return request(`/auctions/${auctionId}/deposits/me`, {
     method: 'GET',
+    noCache,
   });
 }

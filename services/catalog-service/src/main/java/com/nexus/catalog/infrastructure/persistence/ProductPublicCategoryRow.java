@@ -9,6 +9,10 @@ import java.util.UUID;
 public record ProductPublicCategoryRow(
         UUID productId,
         UUID categoryId,
-        String categoryName
+        String categoryName,
+        String categorySlug
 ) {
+    public ProductPublicCategoryRow(UUID productId, UUID categoryId, String categoryName) {
+        this(productId, categoryId, categoryName, null);
+    }
 }

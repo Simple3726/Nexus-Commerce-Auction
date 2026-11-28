@@ -1,0 +1,20 @@
+<p>Xin chào <span class="highlight" th:text="${fullName != null && !#strings.isEmpty(fullName.trim()) ? fullName : 'Quý khách'}">Quý khách</span>,</p>
+
+<p>Hệ thống vừa nhận được yêu cầu <b>rút tiền tự động</b> từ Ví <b th:text="${walletType ?: 'BUYER'}">BUYER</b> trên <b>NEXUS – Sàn Đấu Giá &amp; Thương Mại Điện Tử</b>.</p>
+
+<div style="background: #fff7ed; border: 1px solid #fed7aa; padding: 14px 16px; margin: 16px 0; border-radius: 8px; font-size: 13px; color: #431407;">
+    <p style="margin: 0 0 6px 0;"><b>Số tiền rút:</b> <span style="color: #c2410c; font-weight: 700;" th:text="${amount}">500,000 VND</span></p>
+    <p style="margin: 0 0 6px 0;"><b>Ngân hàng thụ hưởng:</b> <span th:text="${bankCode}">VCB</span></p>
+    <p style="margin: 0 0 6px 0;"><b>Số tài khoản:</b> <span th:text="${bankAccountNumber}">1234567890</span></p>
+    <p style="margin: 0;"><b>Chủ tài khoản:</b> <span th:text="${bankAccountHolder}">NGUYEN VAN A</span></p>
+</div>
+
+<p>Vui lòng nhập mã xác thực OTP 6 chữ số bên dưới trên website để hoàn tất giao dịch:</p>
+
+<div style="background: #f8fafc; border: 1px dashed #94a3b8; padding: 20px; margin: 20px 0; border-radius: 8px; text-align: center;">
+    <p style="margin: 0; color: #64748b; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Mã xác thực OTP rút tiền:</p>
+    <p style="margin: 10px 0 0 0; font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #ea580c;" th:text="${otpCode}">123456</p>
+</div>
+
+<p style="color: #64748b; font-size: 13px;">* Mã OTP có hiệu lực trong <b>5 phút</b> và chỉ áp dụng cho đúng số tiền &amp; tài khoản ngân hàng ở trên. Tuyệt đối không chia sẻ mã này cho bất kỳ ai.</p>
+<p style="color: #64748b; font-size: 13px;">Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email và đổi mật khẩu tài khoản ngay lập tức.</p>

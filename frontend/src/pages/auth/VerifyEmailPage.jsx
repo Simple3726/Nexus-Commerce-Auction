@@ -91,19 +91,29 @@ function VerifyEmailPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-surface font-sans text-on-surface">
+    <div className="font-nimbus flex min-h-screen flex-col justify-between bg-surface text-on-surface">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       {/* Top Header */}
       <header className="w-full bg-surface/80 shadow-[0_1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-12">
           <a
             href="/marketplace"
-            className="flex items-center gap-2 text-xs font-medium text-on-surface-variant transition-colors hover:text-on-surface"
+            className="flex items-center gap-2 text-xs font-medium text-on-surface-variant transition-colors hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md px-1.5 py-1"
           >
-            <Icon name="arrow_back" className="size-[18px]" />
+            <Icon name="arrow_back" className="size-[18px]" aria-hidden="true" />
             <span>Quay lại Cửa hàng</span>
           </a>
 
-          <a href="/marketplace" className="flex items-center gap-2">
+          <a
+            href="/marketplace"
+            aria-label="NEXUS Đấu giá - Trang chủ"
+            className="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md px-1.5 py-1"
+          >
             <span className="text-base font-bold tracking-widest text-on-surface uppercase">
               NEXUS
             </span>
@@ -112,14 +122,14 @@ function VerifyEmailPage() {
             </span>
           </a>
 
-          <div className="flex w-24 justify-end">
+          <div className="flex w-24 justify-end" aria-hidden="true">
             <Icon name="lock" className="size-5 text-secondary" />
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex w-full flex-1 items-center justify-center bg-surface px-6 py-8">
+      <main id="main-content" className="flex w-full flex-1 items-center justify-center bg-surface px-6 py-8">
         <div className="mx-auto w-full max-w-5xl">
           <div className="flex w-full flex-col overflow-hidden rounded-3xl bg-white shadow-xl md:flex-row">
             {/* Left Column: Context & Security */}

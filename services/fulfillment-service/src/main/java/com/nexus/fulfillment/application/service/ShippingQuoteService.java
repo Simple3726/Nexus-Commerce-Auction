@@ -5,10 +5,12 @@ import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.application.dto.ShippingDtos.Address;
 import com.nexus.fulfillment.application.dto.ShippingDtos.CarrierQuote;
 import com.nexus.fulfillment.application.dto.ShippingDtos.QuoteRequest;
+import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
 import com.nexus.fulfillment.infrastructure.ghn.GhnClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.lang.Nullable;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -27,11 +29,15 @@ public class ShippingQuoteService {
 
     private static final Logger log = LoggerFactory.getLogger(ShippingQuoteService.class);
 
+    private static final String MODE_ENFORCE = "ENFORCE";
+    private static final String MODE_SHADOW = "SHADOW";
+
     private final GhnClient ghnClient;
     private final GhnPayloadFactory payloadFactory;
     private final GhnAddressValidator addressValidator;
     @Nullable
     private final StringRedisTemplate redisTemplate;
+    private String addressVerificationMode;
 
     private record CachedQuote(BigDecimal fee, Instant eta, int days, Instant cachedAt) {}
     private final Map<String, CachedQuote> quoteCache = new ConcurrentHashMap<>();
@@ -41,26 +47,42 @@ public class ShippingQuoteService {
     @Autowired
     public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory,
                                 GhnAddressValidator addressValidator,
-                                @Nullable StringRedisTemplate redisTemplate) {
+                                @Nullable StringRedisTemplate redisTemplate,
+                                @Value("${nexus.address.verification.mode:SHADOW}") String addressVerificationMode) {
         this.ghnClient = ghnClient;
         this.payloadFactory = payloadFactory;
         this.addressValidator = addressValidator;
         this.redisTemplate = redisTemplate;
+        this.addressVerificationMode = normalizeVerificationMode(addressVerificationMode);
+    }
+
+    public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory,
+                                GhnAddressValidator addressValidator,
+                                @Nullable StringRedisTemplate redisTemplate) {
+        this(ghnClient, payloadFactory, addressValidator, redisTemplate, MODE_SHADOW);
     }
 
     /** Kept for the sandbox integration test and other direct callers. */
     public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory) {
-        this(ghnClient, payloadFactory, new GhnAddressValidator(ghnClient), null);
+        this(ghnClient, payloadFactory, new GhnAddressValidator(ghnClient), null, MODE_SHADOW);
     }
 
+    void setAddressVerificationMode(String addressVerificationMode) {
+        this.addressVerificationMode = normalizeVerificationMode(addressVerificationMode);
+    }
+
+    private static String normalizeVerificationMode(String mode) {
+        return (mode != null && MODE_ENFORCE.equalsIgnoreCase(mode.trim())) ? MODE_ENFORCE : MODE_SHADOW;
+    }
+
+    private record CanonicalizedDestination(Address address, boolean ghnMasterUnavailable, @Nullable Exception cause) {}
+
     public List<CarrierQuote> quote(QuoteRequest request) {
-        Address destination = request.destination();
-        try {
-            destination = addressValidator.canonicalize(request.destination());
-        } catch (Exception ex) {
-            log.debug("Canonicalization skipped or address not in GHN master data {}: {}",
-                    request.destination(), ex.getMessage());
+        if (request == null) {
+            throw new BusinessException(FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS);
         }
+        CanonicalizedDestination canonicalized = canonicalizeForQuote(request.destination());
+        Address destination = canonicalized.address();
 
         int serviceType = payloadFactory.serviceTypeFor(request.items(), request.totalWeightGrams());
         int weight = request.totalWeightGrams() != null && request.totalWeightGrams() > 0 ? request.totalWeightGrams() : 500;
@@ -73,6 +95,15 @@ public class ShippingQuoteService {
 
         CachedQuote cached = loadCachedQuote(cacheKey);
         if (cached != null) return carrierQuote(cached, serviceType);
+
+        if (canonicalized.ghnMasterUnavailable()) {
+            // GHN already timed out / was unreachable during master-data lookup under SHADOW mode;
+            // return estimated quote immediately instead of burning another remote timeout on preview().
+            Exception outageCause = canonicalized.cause() != null
+                    ? canonicalized.cause()
+                    : new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE, "GHN master-data unavailable");
+            return buildShadowFallbackQuote(destination, cacheKey, serviceType, request.totalWeightGrams(), outageCause);
+        }
 
         try {
             Map<String, Object> body = payloadFactory.build(
@@ -103,18 +134,79 @@ public class ShippingQuoteService {
             CachedQuote freshQuote = new CachedQuote(fee, eta, days, Instant.now());
             storeCachedQuote(cacheKey, freshQuote);
             return carrierQuote(freshQuote, serviceType);
+        } catch (BusinessException ex) {
+            if (isDestinationAddressRejection(ex)) {
+                throw new BusinessException(FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS, ex.getMessage());
+            }
+            if (MODE_ENFORCE.equals(addressVerificationMode)) {
+                throw ex;
+            }
+            return buildShadowFallbackQuote(destination, cacheKey, serviceType, request.totalWeightGrams(), ex);
         } catch (Exception ex) {
-            log.warn("GHN quote preview unavailable ({}: {}). Returning resilient estimated shipping quote.",
-                    ex.getClass().getSimpleName(), ex.getMessage());
-
-            BigDecimal fee = calculateResilientFee(destination, request.totalWeightGrams(), serviceType);
-            int days = estimateDeliveryDays(destination);
-            Instant eta = Instant.now().plus(Duration.ofDays(days));
-
-            CachedQuote fallbackQuote = new CachedQuote(fee, eta, days, Instant.now());
-            storeCachedQuote(cacheKey, fallbackQuote);
-            return carrierQuote(fallbackQuote, serviceType);
+            if (MODE_ENFORCE.equals(addressVerificationMode)) {
+                throw new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE,
+                        "GHN shipping quote service unavailable");
+            }
+            return buildShadowFallbackQuote(destination, cacheKey, serviceType, request.totalWeightGrams(), ex);
         }
+    }
+
+    private CanonicalizedDestination canonicalizeForQuote(@Nullable Address rawDestination) {
+        try {
+            return new CanonicalizedDestination(addressValidator.canonicalize(rawDestination), false, null);
+        } catch (BusinessException ex) {
+            if (isDestinationAddressRejection(ex)) {
+                throw ex;
+            }
+            if (MODE_ENFORCE.equals(addressVerificationMode)) {
+                throw ex;
+            }
+            log.warn("GHN master-data lookup unavailable during quote ({}); proceeding with basic 2-level validation under SHADOW mode",
+                    ex.getMessage());
+            return new CanonicalizedDestination(validateBasicDestinationStructure(rawDestination), true, ex);
+        } catch (Exception ex) {
+            if (MODE_ENFORCE.equals(addressVerificationMode)) {
+                throw new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE,
+                        "GHN master-data canonicalization unavailable");
+            }
+            log.warn("GHN master-data lookup failed during quote ({}); proceeding with basic 2-level validation under SHADOW mode",
+                    ex.getMessage());
+            return new CanonicalizedDestination(validateBasicDestinationStructure(rawDestination), true, ex);
+        }
+    }
+
+    private static Address validateBasicDestinationStructure(@Nullable Address address) {
+        if (address == null || isBlank(address.city()) || isBlank(address.ward())) {
+            throw new BusinessException(FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS);
+        }
+        return address;
+    }
+
+    private static boolean isDestinationAddressRejection(BusinessException ex) {
+        return ex.getErrorCode() == FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS
+                || GhnPayloadFactory.isToAddressConflict(ex);
+    }
+
+    private List<CarrierQuote> buildShadowFallbackQuote(
+            Address destination,
+            String cacheKey,
+            int serviceType,
+            @Nullable Integer totalWeightGrams,
+            Exception cause
+    ) {
+        log.warn("GHN quote preview unavailable under SHADOW mode ({}: {}). Returning estimated shipping quote.",
+                cause.getClass().getSimpleName(), cause.getMessage());
+        BigDecimal fee = calculateResilientFee(destination, totalWeightGrams, serviceType);
+        int days = estimateDeliveryDays(destination);
+        Instant eta = Instant.now().plus(Duration.ofDays(days));
+
+        CachedQuote fallbackQuote = new CachedQuote(fee, eta, days, Instant.now());
+        storeCachedQuote(cacheKey, fallbackQuote);
+        return carrierQuote(fallbackQuote, serviceType);
+    }
+
+    private static boolean isBlank(@Nullable String value) {
+        return value == null || value.isBlank();
     }
 
     private static BigDecimal calculateResilientFee(@Nullable Address destination, @Nullable Integer totalWeightGrams, int serviceType) {

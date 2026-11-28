@@ -755,7 +755,7 @@ export default function AdminProductManagementPage() {
             aria-label="Tìm kiếm và bộ lọc sản phẩm"
             className="bg-white rounded-2xl p-3 border border-[#E5E5E0] flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 shadow-xs"
           >
-            <div className="relative flex-1 min-w-[260px]">
+            <div className="relative flex-1 w-full sm:min-w-[260px]">
               <label htmlFor="product-search-input" className="sr-only">
                 Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng
               </label>
@@ -770,13 +770,8 @@ export default function AdminProductManagementPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng"
                 placeholder="Tìm sản phẩm theo tên, mã SKU hoặc tên gian hàng..."
-                className="h-9 pl-9 pr-14 bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#525252]"
+                className="h-9 pl-9 pr-4 bg-[#FAF9F5] border-[#E5E5E0] text-xs text-[#222222] placeholder:text-[#525252]"
               />
-              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none" aria-hidden="true">
-                <kbd className="px-1.5 py-0.5 text-[10px] font-semibold font-mono bg-[#efeeea] text-[#434343] rounded border border-[#E5E5E0]">
-                  ⌘K
-                </kbd>
-              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

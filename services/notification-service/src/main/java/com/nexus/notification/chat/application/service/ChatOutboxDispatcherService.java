@@ -321,6 +321,7 @@ public class ChatOutboxDispatcherService {
                 ChatChannelType channelType = ChatChannelType.valueOf(requireText(root, "channelType"));
                 String content = root.hasNonNull("content") ? root.get("content").asText() : null;
                 Instant createdAt = Instant.parse(requireText(root, "createdAt"));
+                long seq = root.path("seq").asLong(0L);
                 JsonNode attachedSnapshot = root.has("attachedItemSnapshot") && !root.get("attachedItemSnapshot").isNull()
                         ? root.get("attachedItemSnapshot")
                         : null;
@@ -352,7 +353,8 @@ public class ChatOutboxDispatcherService {
                         content,
                         attachments,
                         attachedSnapshot,
-                        createdAt
+                        createdAt,
+                        seq
                 );
                 return new ParsedOutboxPayload(msgEvent, null);
             }

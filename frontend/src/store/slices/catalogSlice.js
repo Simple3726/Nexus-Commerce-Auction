@@ -20,9 +20,12 @@ const normalizeProductsIntoDraft = (state, items = [], isFullDetail = false) => 
     const merged = {
       ...existing,
       ...item,
-      _hasFullDetail: Boolean(isFullDetail || existing._hasFullDetail),
+      _hasFullDetail: Boolean(
+        !item._incompleteVariants && (isFullDetail || existing._hasFullDetail)
+      ),
       _updatedAt: Date.now(),
     };
+    delete merged._incompleteVariants;
     nextById[idKey] = merged;
 
     const explicitSlug = merged.slug ? String(merged.slug).trim() : '';
@@ -56,8 +59,16 @@ export const prefetchProductDetailRedux = createAsyncThunk(
     const existingProduct = state?.productsById?.[idKey];
     const existingExtras = state?.productExtrasById?.[idKey];
 
+    const expectedVariantsCount = Number(
+      existingProduct?.variant_count ?? existingProduct?.variantCount ?? 0
+    );
+    const missingExpectedVariants =
+      expectedVariantsCount > 0 &&
+      (!Array.isArray(existingProduct?.variants) || existingProduct.variants.length === 0);
+
     if (
       existingProduct?._hasFullDetail &&
+      !missingExpectedVariants &&
       isCacheFresh(existingProduct._updatedAt, CATALOG_TTL_MS) &&
       existingExtras &&
       isCacheFresh(existingExtras._fetchedAt, CATALOG_TTL_MS)
@@ -92,6 +103,13 @@ export const prefetchProductDetailRedux = createAsyncThunk(
       variantsRes.value.length > 0
     ) {
       data.variants = variantsRes.value;
+    }
+
+    const expectedVariants = Number(data?.variant_count ?? data?.variantCount ?? 0);
+    const hasLoadedVariants =
+      expectedVariants === 0 || (Array.isArray(data.variants) && data.variants.length > 0);
+    if (!hasLoadedVariants) {
+      data._incompleteVariants = true;
     }
 
     const extras = {

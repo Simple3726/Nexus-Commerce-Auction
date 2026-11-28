@@ -26,6 +26,7 @@ public interface OrderItemSpringDataRepository extends JpaRepository<OrderItemJp
             FROM OrderItemJpaEntity i
             JOIN i.order o
             WHERE i.sellerId = :sellerId
+              AND o.demoSeed = false
               AND o.createdAt >= :from
               AND o.createdAt < :to
             """)
@@ -39,7 +40,8 @@ public interface OrderItemSpringDataRepository extends JpaRepository<OrderItemJp
             SELECT i.sellerId, COALESCE(SUM(i.subtotal), 0), COUNT(DISTINCT o.orderId)
             FROM OrderItemJpaEntity i
             JOIN i.order o
-            WHERE o.status NOT IN :excludedStatuses
+            WHERE o.demoSeed = false
+              AND o.status NOT IN :excludedStatuses
             GROUP BY i.sellerId
             ORDER BY SUM(i.subtotal) DESC
             """)
@@ -52,7 +54,8 @@ public interface OrderItemSpringDataRepository extends JpaRepository<OrderItemJp
             SELECT i.categoryId, i.categoryName, COALESCE(SUM(i.subtotal), 0)
             FROM OrderItemJpaEntity i
             JOIN i.order o
-            WHERE o.status NOT IN :excludedStatuses
+            WHERE o.demoSeed = false
+              AND o.status NOT IN :excludedStatuses
             GROUP BY i.categoryId, i.categoryName
             ORDER BY SUM(i.subtotal) DESC
             """)
@@ -67,5 +70,18 @@ public interface OrderItemSpringDataRepository extends JpaRepository<OrderItemJp
             @Param("productId") UUID productId,
             @Param("categoryId") UUID categoryId,
             @Param("categoryName") String categoryName
+    );
+
+    @Query("""
+            SELECT i.productId, COUNT(DISTINCT o.userId), COALESCE(SUM(i.quantity), 0)
+            FROM OrderItemJpaEntity i
+            JOIN i.order o
+            WHERE i.productId IN :productIds
+              AND o.status IN :includedStatuses
+            GROUP BY i.productId
+            """)
+    List<Object[]> findProductSalesStatsByProductIds(
+            @Param("productIds") Collection<UUID> productIds,
+            @Param("includedStatuses") Collection<String> includedStatuses
     );
 }

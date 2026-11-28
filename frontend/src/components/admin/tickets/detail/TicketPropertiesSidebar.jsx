@@ -1,3 +1,22 @@
+import { Card, Select, Button } from '../../../ui'
+
+const STATUS_OPTIONS = [
+  { value: 'OPEN', label: 'Đang mở (OPEN)' },
+  { value: 'IN_PROGRESS', label: 'Đang xử lý (IN_PROGRESS)' },
+  { value: 'PENDING_CUSTOMER', label: 'Chờ khách hàng (PENDING_CUSTOMER)' },
+  { value: 'ESCALATED', label: 'Đã chuyển cấp (ESCALATED)' },
+  { value: 'RESOLVED', label: 'Đã giải quyết (RESOLVED)' },
+  { value: 'CLOSED', label: 'Đã đóng (CLOSED)' },
+]
+
+const PRIORITY_OPTIONS = [
+  { value: 'HIGH', label: 'Ưu tiên cao' },
+  { value: 'URGENT', label: 'Khẩn cấp' },
+  { value: 'CRITICAL', label: 'Đặc biệt nghiêm trọng' },
+  { value: 'MEDIUM', label: 'Trung bình' },
+  { value: 'LOW', label: 'Thấp' },
+]
+
 export default function TicketPropertiesSidebar({
   ticket,
   onStatusChange,
@@ -29,18 +48,19 @@ export default function TicketPropertiesSidebar({
     : 'MEDIUM'
 
   const customerName = ticket.customer360?.name || 'Khách hàng'
-  const customerInitials = customerName
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase() || 'KH'
+  const customerInitials =
+    customerName
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'KH'
 
   return (
     <div className="flex flex-col gap-5">
       {/* Card 1: Ticket Properties */}
-      <div className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
+      <Card className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#efeeea]">
           <h3 className="font-semibold text-[#222222] text-xs uppercase tracking-wider flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
@@ -55,52 +75,47 @@ export default function TicketPropertiesSidebar({
 
         <div className="space-y-3.5 text-xs">
           <div>
-            <label className="block text-[#574239] mb-1 font-medium">Trạng thái</label>
-            <div className="relative">
-              <select
-                aria-label="Trạng thái phiếu"
-                value={normalizedStatusVal}
-                onChange={(e) => onStatusChange && onStatusChange(e.target.value)}
-                className="w-full bg-[#f4f4f0] rounded-lg px-3 py-2 text-[#1b1c1a] font-semibold appearance-none outline-none border border-transparent focus:border-[#E46E2E] cursor-pointer"
-              >
-                <option value="OPEN">Đang mở (OPEN)</option>
-                <option value="IN_PROGRESS">Đang xử lý (IN_PROGRESS)</option>
-                <option value="PENDING_CUSTOMER">Chờ khách hàng (PENDING_CUSTOMER)</option>
-                <option value="ESCALATED">Đã chuyển cấp (ESCALATED)</option>
-                <option value="RESOLVED">Đã giải quyết (RESOLVED)</option>
-                <option value="CLOSED">Đã đóng (CLOSED)</option>
-              </select>
-              <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-[18px] text-[#574239] pointer-events-none">
-                expand_more
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[#574239] mb-1 font-medium">Mức độ ưu tiên</label>
-            <div className="relative">
-              <select
-                aria-label="Mức độ ưu tiên"
-                value={normalizedPriorityVal}
-                onChange={(e) => onPriorityChange && onPriorityChange(e.target.value)}
-                className="w-full bg-[#f4f4f0] rounded-lg px-3 py-2 text-red-600 font-semibold appearance-none outline-none border border-transparent focus:border-[#E46E2E] cursor-pointer"
-              >
-                <option value="HIGH">Ưu tiên cao</option>
-                <option value="URGENT">Khẩn cấp</option>
-                <option value="CRITICAL">Đặc biệt nghiêm trọng</option>
-                <option value="MEDIUM">Trung bình</option>
-                <option value="LOW">Thấp</option>
-              </select>
-              <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-[18px] text-[#574239] pointer-events-none">
-                expand_more
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[#574239] mb-1 font-medium">
-              Chuyên viên phụ trách
+            <label
+              htmlFor="ticket-status-select"
+              className="block text-[#574239] mb-1 font-medium"
+            >
+              Trạng thái
             </label>
+            <Select
+              id="ticket-status-select"
+              ariaLabel="Trạng thái phiếu"
+              value={normalizedStatusVal}
+              onValueChange={(val) => onStatusChange && onStatusChange(val)}
+              options={STATUS_OPTIONS}
+              size="sm"
+              searchable={false}
+              triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-[#1b1c1a] font-semibold text-xs"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="ticket-priority-select"
+              className="block text-[#574239] mb-1 font-medium"
+            >
+              Mức độ ưu tiên
+            </label>
+            <Select
+              id="ticket-priority-select"
+              ariaLabel="Mức độ ưu tiên"
+              value={normalizedPriorityVal}
+              onValueChange={(val) => onPriorityChange && onPriorityChange(val)}
+              options={PRIORITY_OPTIONS}
+              size="sm"
+              searchable={false}
+              triggerClassName="bg-[#FAF9F5] border-[#E5E5E0] text-red-600 font-semibold text-xs"
+            />
+          </div>
+
+          <div>
+            <span className="block text-[#574239] mb-1 font-medium">
+              Chuyên viên phụ trách
+            </span>
             <div className="flex items-center gap-2 p-2 bg-[#f4f4f0] rounded-lg border border-[#E5E5E0]">
               <div className="w-6 h-6 rounded-full bg-[#222222] text-white flex items-center justify-center text-[10px] font-bold">
                 {ticket.assignedSpecialist?.initials || 'UN'}
@@ -113,28 +128,31 @@ export default function TicketPropertiesSidebar({
                   {ticket.assignedSpecialist?.role || 'Chuyên viên hỗ trợ'}
                 </div>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={onReassignSpecialist}
                 className="p-1 text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer"
                 title="Đổi chuyên viên phụ trách"
+                aria-label="Đổi chuyên viên phụ trách"
               >
                 <span className="material-symbols-outlined text-[16px]">edit</span>
-              </button>
+              </Button>
             </div>
           </div>
 
           <div>
-            <label className="block text-[#574239] mb-1 font-medium">
+            <span className="block text-[#574239] mb-1 font-medium">
               Hàng đợi &amp; Điều phối
-            </label>
+            </span>
             <div className="px-3 py-2 bg-[#f4f4f0] rounded-lg text-[#1b1c1a] font-medium border border-[#E5E5E0]">
               {ticket.queueRouting}
             </div>
           </div>
 
           <div>
-            <label className="block text-[#574239] mb-1.5 font-medium">Nhãn phân loại</label>
+            <span className="block text-[#574239] mb-1.5 font-medium">Nhãn phân loại</span>
             <div className="flex flex-wrap gap-1.5">
               {(ticket.tags || []).map((tag, idx) => (
                 <span
@@ -147,10 +165,10 @@ export default function TicketPropertiesSidebar({
             </div>
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* Card 2: Customer 360 Information */}
-      <div className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
+      <Card className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#efeeea]">
           <h3 className="font-semibold text-[#222222] text-xs uppercase tracking-wider flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
@@ -171,6 +189,8 @@ export default function TicketPropertiesSidebar({
                 src={ticket.customer360.avatar}
                 alt={customerName}
                 className="w-full h-full object-cover"
+                loading="lazy"
+                decoding="async"
               />
             ) : (
               <span>{customerInitials}</span>
@@ -183,7 +203,7 @@ export default function TicketPropertiesSidebar({
             <div className="text-xs text-[#574239] truncate">
               {ticket.customer360?.email || 'Chưa cung cấp'}
             </div>
-            <div className="text-[11px] text-[#574239]">
+            <div className="text-[11px] text-[#574239] tabular-nums">
               {ticket.customer360?.phone || 'Chưa cung cấp'}
             </div>
           </div>
@@ -193,7 +213,7 @@ export default function TicketPropertiesSidebar({
         <div className="p-3 bg-[#f4f4f0] rounded-lg mb-4 border border-[#E5E5E0]">
           <div className="flex items-center justify-between mb-1.5 text-xs">
             <span className="text-[#574239] font-medium">Điểm tin cậy ký quỹ</span>
-            <span className="font-bold text-[#222222]">
+            <span className="font-bold text-[#222222] tabular-nums">
               {ticket.customer360?.trustScore ?? 100} / 100
             </span>
           </div>
@@ -219,7 +239,7 @@ export default function TicketPropertiesSidebar({
               className="p-2.5 bg-[#f4f4f0] rounded-lg border border-[#E5E5E0]"
             >
               <div className="text-[11px] text-[#574239]">{st.label}</div>
-              <div className="font-bold text-[#222222] text-sm mt-0.5 truncate">
+              <div className="font-bold text-[#222222] text-sm mt-0.5 truncate tabular-nums">
                 {st.value}
               </div>
             </div>
@@ -228,21 +248,23 @@ export default function TicketPropertiesSidebar({
 
         {/* Quick Links */}
         <div className="space-y-1.5 pt-2 border-t border-[#efeeea] text-xs">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={onViewUserProfile}
-            className="w-full flex items-center justify-between p-1.5 rounded hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer text-left"
+            className="w-full flex items-center justify-between p-1.5 h-8 rounded hover:bg-[#efeeea] text-[#574239] hover:text-[#1b1c1a] transition-colors cursor-pointer text-left"
           >
             <span>Xem toàn bộ hồ sơ người dùng</span>
             <span className="material-symbols-outlined text-[16px]">
               chevron_right
             </span>
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {/* Card 3: Associated Order & Escrow Details */}
-      <div className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
+      <Card className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#efeeea]">
           <h3 className="font-semibold text-[#222222] text-xs uppercase tracking-wider flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
@@ -263,6 +285,8 @@ export default function TicketPropertiesSidebar({
                 src={ticket.lotContext.image}
                 alt={ticket.lotContext.itemTitle}
                 className="w-full h-full object-cover"
+                loading="lazy"
+                decoding="async"
               />
             ) : (
               <span className="material-symbols-outlined text-2xl text-[#574239]">
@@ -277,7 +301,7 @@ export default function TicketPropertiesSidebar({
             <div className="text-[11px] text-[#574239]">
               {ticket.lotContext?.itemMeta || 'Hỗ trợ khách hàng'}
             </div>
-            <div className="text-sm font-bold text-[#222222] mt-0.5">
+            <div className="text-sm font-bold text-[#222222] mt-0.5 tabular-nums">
               {ticket.lotContext?.price || 'Theo hồ sơ'}
             </div>
           </div>
@@ -308,25 +332,29 @@ export default function TicketPropertiesSidebar({
 
         {/* Actions */}
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#efeeea]">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={onInspectEscrow}
-            className="px-2.5 py-1.5 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold transition-colors text-center border border-[#E5E5E0] cursor-pointer"
+            className="px-2.5 h-8 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold border-[#E5E5E0] cursor-pointer"
           >
             Đối soát ký quỹ
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={onViewLot}
-            className="px-2.5 py-1.5 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold transition-colors text-center border border-[#E5E5E0] cursor-pointer"
+            className="px-2.5 h-8 rounded-lg bg-[#efeeea] hover:bg-[#e3e2df] text-[#1b1c1a] text-xs font-semibold border-[#E5E5E0] cursor-pointer"
           >
             Xem phiên đấu giá
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {/* Card 4: SLA & Resolution Timeline */}
-      <div className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
+      <Card className="bg-white rounded-xl p-5 shadow-xs border border-[#E5E5E0]">
         <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#efeeea]">
           <h3 className="font-semibold text-[#222222] text-xs uppercase tracking-wider flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px] text-[#E46E2E]">
@@ -354,7 +382,7 @@ export default function TicketPropertiesSidebar({
             </div>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   )
 }

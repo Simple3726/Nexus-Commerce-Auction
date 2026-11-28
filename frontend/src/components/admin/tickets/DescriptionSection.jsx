@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { Input, Textarea } from '../../ui'
 
 export default function DescriptionSection({
   subject,
@@ -16,7 +17,6 @@ export default function DescriptionSection({
     if (onFormatAction) {
       onFormatAction(action)
     } else {
-      // Default formatting helpers
       const snippetMap = {
         bold: '**văn bản in đậm**',
         italic: '_văn bản in nghiêng_',
@@ -48,7 +48,6 @@ export default function DescriptionSection({
         onAddAttachment(newAttachment)
       })
     }
-    // reset input
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
     }
@@ -77,19 +76,22 @@ export default function DescriptionSection({
         >
           Tiêu đề phiếu hỗ trợ <span className="text-red-500">*</span>
         </label>
-        <input
+        <Input
           id="ticketSubject"
           type="text"
           value={subject}
           onChange={(e) => onSubjectChange(e.target.value)}
           placeholder="Nhập tiêu đề tóm tắt sự cố cần xử lý..."
-          className="w-full h-11 px-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border border-[#E5E5E0] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#E46E2E] focus:border-[#E46E2E] transition-all"
+          className="w-full h-11 px-3.5 text-sm text-[#222222] placeholder:text-[#434343]/60 bg-[#FFFFFF] border-[#E5E5E0] rounded-lg"
         />
       </div>
 
       {/* Rich Text Editor Mockup */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-[#222222] flex items-center justify-between">
+        <label
+          htmlFor="ticketDescription"
+          className="text-xs font-semibold text-[#222222] flex items-center justify-between"
+        >
           <span>
             Mô tả chi tiết &amp; Nhật ký sự cố <span className="text-red-500">*</span>
           </span>
@@ -105,6 +107,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('bold')}
               title="In đậm"
+              aria-label="In đậm"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">format_bold</span>
@@ -113,6 +116,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('italic')}
               title="In nghiêng"
+              aria-label="In nghiêng"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">format_italic</span>
@@ -121,6 +125,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('code')}
               title="Mã nguồn"
+              aria-label="Mã nguồn"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">code</span>
@@ -132,6 +137,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('bullet')}
               title="Danh sách dấu đầu dòng"
+              aria-label="Danh sách dấu đầu dòng"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">
@@ -142,6 +148,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('number')}
               title="Danh sách đánh số"
+              aria-label="Danh sách đánh số"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">
@@ -152,6 +159,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('quote')}
               title="Trích dẫn"
+              aria-label="Trích dẫn"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">format_quote</span>
@@ -163,6 +171,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('link')}
               title="Chèn liên kết"
+              aria-label="Chèn liên kết"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">link</span>
@@ -171,6 +180,7 @@ export default function DescriptionSection({
               type="button"
               onClick={() => handleToolbarClick('stamp')}
               title="Chèn dấu kiểm toán"
+              aria-label="Chèn dấu kiểm toán"
               className="w-7 h-7 rounded hover:bg-[#FFFFFF] text-[#434343] hover:text-[#222222] flex items-center justify-center transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">verified</span>
@@ -178,21 +188,22 @@ export default function DescriptionSection({
           </div>
 
           {/* Textarea body */}
-          <textarea
+          <Textarea
+            id="ticketDescription"
             rows={6}
             value={description}
             onChange={(e) => onDescriptionChange(e.target.value)}
             placeholder="Nhập mô tả chi tiết khiếu nại khách hàng, nội dung tranh chấp hoặc yêu cầu giữ ký quỹ..."
-            className="w-full p-3.5 text-sm text-[#222222] placeholder-[#434343]/60 bg-[#FFFFFF] border-none focus:outline-none resize-y leading-relaxed font-sans"
+            className="w-full p-3.5 text-sm text-[#222222] placeholder:text-[#434343]/60 bg-[#FFFFFF] border-0 shadow-none focus-visible:ring-0 resize-y leading-relaxed"
           />
         </div>
       </div>
 
       {/* Attachment Zone */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold text-[#222222]">
+        <span className="text-xs font-semibold text-[#222222]">
           Tài liệu hỗ trợ &amp; Tệp chứng cứ đính kèm
-        </label>
+        </span>
 
         {/* Hidden native input */}
         <input
@@ -214,7 +225,8 @@ export default function DescriptionSection({
           }}
           role="button"
           tabIndex={0}
-          className="border border-dashed border-[#E5E5E0] rounded-xl p-6 bg-[#efeeea]/40 hover:bg-[#efeeea]/70 transition-colors flex flex-col items-center justify-center text-center cursor-pointer group"
+          aria-label="Tải lên tài liệu hỗ trợ và tệp chứng cứ đính kèm"
+          className="border border-dashed border-[#E5E5E0] rounded-xl p-6 bg-[#efeeea]/40 hover:bg-[#efeeea]/70 transition-colors flex flex-col items-center justify-center text-center cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]/40"
         >
           <div className="w-12 h-12 rounded-full bg-[#FFFFFF] border border-[#E5E5E0] flex items-center justify-center text-[#434343] group-hover:text-[#E46E2E] group-hover:border-[#E46E2E] transition-all shadow-2xs">
             <span className="material-symbols-outlined text-[24px]">cloud_upload</span>
@@ -272,6 +284,7 @@ export default function DescriptionSection({
                   type="button"
                   onClick={() => onRemoveAttachment(file.id)}
                   title="Gỡ tệp đính kèm"
+                  aria-label={`Gỡ tệp đính kèm ${file.name}`}
                   className="text-[#434343] hover:text-red-600 transition-colors p-1 cursor-pointer shrink-0 ml-2"
                 >
                   <span className="material-symbols-outlined text-[18px]">delete</span>

@@ -192,5 +192,64 @@ class OrderRepositoryAdapterTest {
         assertThat(saved.getCarrierCost()).isEqualByComparingTo(BigDecimal.valueOf(30000));
         assertThat(saved.getEstimatedDeliveryAt()).isEqualTo(eta);
     }
+
+    @Test
+    @DisplayName("findByUserId with page and limit should use 2-step ID pagination to avoid HHH90003004")
+    void findByUserId_withPagination_shouldUseTwoStepQuery() {
+        OrderJpaEntity entity = OrderJpaEntity.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-BUYER-1")
+                .idempotencyKey("idemp-b1")
+                .source("CART")
+                .checkoutId(checkoutId)
+                .userId(userId)
+                .status(OrderStatus.PAID.name())
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(120000))
+                .totalAmount(BigDecimal.valueOf(120000))
+                .items(new ArrayList<>())
+                .build();
+
+        when(repository.findUserOrderIds(eq(userId), any())).thenReturn(List.of(orderId));
+        when(repository.findByOrderIdInOrderByCreatedAtDesc(List.of(orderId))).thenReturn(List.of(entity));
+
+        List<Order> orders = adapter.findByUserId(userId, 1, 20);
+
+        assertThat(orders).hasSize(1);
+        assertThat(orders.get(0).getOrderId()).isEqualTo(orderId);
+        verify(repository).findUserOrderIds(eq(userId), any());
+        verify(repository).findByOrderIdInOrderByCreatedAtDesc(List.of(orderId));
+    }
+
+    @Test
+    @DisplayName("findRecentOrders and findExpiredPendingCartOrders should use 2-step ID pagination and short-circuit on empty IDs")
+    void twoStepPagination_shouldShortCircuitWhenNoIdsFound() {
+        Instant now = Instant.now();
+        when(repository.findAllOrderIds(any())).thenReturn(List.of());
+        when(repository.findExpiredPendingCartOrderIds(eq(now), any())).thenReturn(List.of(orderId));
+        when(repository.findLegacyExpiredPendingCartOrderIds(eq(now), any())).thenReturn(List.of());
+
+        OrderJpaEntity expiredEntity = OrderJpaEntity.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-EXP-1")
+                .idempotencyKey("idemp-exp-1")
+                .source("CART")
+                .userId(userId)
+                .status(OrderStatus.PENDING_PAYMENT.name())
+                .currency("VND")
+                .subtotal(BigDecimal.valueOf(50000))
+                .totalAmount(BigDecimal.valueOf(50000))
+                .items(new ArrayList<>())
+                .build();
+        when(repository.findByOrderIdInOrderByPaymentDeadlineAtAsc(List.of(orderId))).thenReturn(List.of(expiredEntity));
+
+        assertThat(adapter.findRecentOrders(10)).isEmpty();
+        assertThat(adapter.findExpiredPendingCartOrders(now, 50)).hasSize(1);
+        assertThat(adapter.findLegacyExpiredPendingCartOrders(now, 50)).isEmpty();
+
+        verify(repository, never()).findByOrderIdInOrderByCreatedAtDesc(any());
+        verify(repository).findByOrderIdInOrderByPaymentDeadlineAtAsc(List.of(orderId));
+        verify(repository, never()).findByOrderIdInOrderByCreatedAtAsc(any());
+    }
 }
 

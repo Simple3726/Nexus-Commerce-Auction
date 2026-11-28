@@ -57,7 +57,7 @@ export default function DisputeToolbar({
   return (
     <div className="bg-[#FFFFFF] p-4 rounded-t-lg border border-[#E5E5E0] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
       {/* Search Bar */}
-      <div className="relative flex-1 min-w-[300px]">
+      <div className="relative flex-1 w-full sm:min-w-[300px]">
         <label htmlFor="disputeSearchInput" className="sr-only">
           Tìm kiếm khiếu nại theo mã tranh chấp, mã đơn hàng hoặc tài khoản
         </label>
@@ -74,11 +74,8 @@ export default function DisputeToolbar({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Tìm kiếm khiếu nại theo mã tranh chấp, mã đơn hàng, tài khoản..."
-          className="h-9 pl-10 pr-12 text-xs"
+          className="h-9 pl-10 pr-4 text-xs"
         />
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-medium text-[#434343] bg-[#E2DFDE] px-1.5 py-0.5 rounded pointer-events-none">
-          ⌘K
-        </span>
       </div>
 
       {/* Dropdown Filters */}

@@ -18,7 +18,9 @@ export const CollectorOverviewHero = ({
         <div className="flex items-start sm:items-center gap-5">
           <div className="relative shrink-0">
             <img
-              src={profile.avatar}
+              loading="lazy"
+decoding="async"
+src={profile.avatar}
               alt={profile.name}
               className="w-16 h-16 rounded-full object-cover border-2 border-surface-container"
               onError={(e) => {

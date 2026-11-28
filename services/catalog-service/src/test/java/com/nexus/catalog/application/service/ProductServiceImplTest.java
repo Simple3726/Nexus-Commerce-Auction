@@ -7,6 +7,7 @@ import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.dto.response.ProductResponse;
 import com.nexus.catalog.application.dto.response.ProductSellerResponse;
 import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
+import com.nexus.catalog.application.port.AuctionReferencePort;
 import com.nexus.catalog.application.port.SellerStoreDirectoryService;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
 import com.nexus.catalog.domain.model.CategoryScope;
@@ -89,6 +90,9 @@ class ProductServiceImplTest {
     @Mock
     private SellerStoreDirectoryService sellerStoreDirectoryService;
 
+    @Mock
+    private AuctionReferencePort auctionReferencePort;
+
     @InjectMocks
     private ProductServiceImpl productService;
 
@@ -154,12 +158,48 @@ class ProductServiceImplTest {
     void deleteProduct_marksProductAsSoftDeleted() {
         ProductJpaEntity product = product();
         when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(auctionReferencePort.checkProductReferences(product.getId()))
+                .thenReturn(new AuctionReferencePort.AuctionReferenceStatus(false, false, 0, 0));
 
         productService.deleteProduct(product.getId(), product.getSellerId(), false);
 
         assertThat(product.getDeletedAt()).isNotNull();
         verify(productRepository).save(product);
         verify(outboxPublisher).publish(eq("catalog.product_deleted.v1"), eq(product.getId()), any());
+    }
+
+    @Test
+    void deleteProduct_whenLinkedToAuction_throwsConflictAndDoesNotSoftDelete() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(auctionReferencePort.checkProductReferences(product.getId()))
+                .thenReturn(new AuctionReferencePort.AuctionReferenceStatus(true, false, 1, 0));
+
+        assertThatThrownBy(() -> productService.deleteProduct(product.getId(), product.getSellerId(), false))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_LINKED_TO_AUCTION));
+
+        assertThat(product.getDeletedAt()).isNull();
+        verify(productRepository, never()).save(any());
+        verifyNoInteractions(outboxPublisher);
+    }
+
+    @Test
+    void deleteProduct_whenAuctionCheckUnavailable_failsClosedWith503() {
+        ProductJpaEntity product = product();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(auctionReferencePort.checkProductReferences(product.getId()))
+                .thenThrow(new BusinessException(CatalogErrorCode.AUCTION_INTEGRITY_CHECK_UNAVAILABLE));
+
+        assertThatThrownBy(() -> productService.deleteProduct(product.getId(), product.getSellerId(), false))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.AUCTION_INTEGRITY_CHECK_UNAVAILABLE));
+
+        assertThat(product.getDeletedAt()).isNull();
+        verify(productRepository, never()).save(any());
+        verifyNoInteractions(outboxPublisher);
     }
 
     @Test
@@ -472,8 +512,49 @@ class ProductServiceImplTest {
     }
 
     @Test
-    void createProduct_rejectsPendingStoreMappingBeforeAnyPersistence() {
-        assertCreateRejectsNonApprovedStoreMapping(StoreCategoryGlobalMappingStatus.PENDING);
+    void createProduct_allowsPendingStoreMappingAsDraft() {
+        ProductJpaEntity product = product();
+        UUID storeCategoryId = product.getCategoryId();
+        UUID globalCategoryId = UUID.randomUUID();
+        when(categoryRepository.findById(storeCategoryId)).thenReturn(Optional.of(
+                activeStoreCategory(storeCategoryId, null, product.getSellerId())));
+        when(mappingRepository.findById(storeCategoryId)).thenReturn(Optional.of(
+                mapping(storeCategoryId, globalCategoryId, StoreCategoryGlobalMappingStatus.PENDING)));
+        when(categoryRepository.findById(globalCategoryId)).thenReturn(Optional.of(
+                activeCategory(globalCategoryId, null)));
+        when(productRepository.save(any(ProductJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductResponse response = productService.createProduct(product.getSellerId(), product.getSellerId(),
+                new CreateProductRequest(storeCategoryId, product.getSellerId(), "Pending category draft", "Description",
+                        ProductCondition.NEW, new BigDecimal("100000"), ProductCurrencyPolicy.VND, false));
+
+        assertThat(response.status()).isEqualTo(ProductStatus.DRAFT);
+        assertThat(response.categoryIds()).containsExactly(storeCategoryId);
+        verify(productRepository).save(any(ProductJpaEntity.class));
+        verify(membershipRepository).saveAll(any());
+    }
+
+    @Test
+    void createProduct_rejectsPendingStoreMappingWhoseGlobalTargetIsInactive() {
+        ProductJpaEntity product = product();
+        UUID globalCategoryId = UUID.randomUUID();
+        CategoryJpaEntity inactiveGlobal = activeCategory(globalCategoryId, null);
+        inactiveGlobal.setStatus("INACTIVE");
+        when(categoryRepository.findById(product.getCategoryId())).thenReturn(Optional.of(
+                activeStoreCategory(product.getCategoryId(), null, product.getSellerId())));
+        when(mappingRepository.findById(product.getCategoryId())).thenReturn(Optional.of(
+                mapping(product.getCategoryId(), globalCategoryId, StoreCategoryGlobalMappingStatus.PENDING)));
+        when(categoryRepository.findById(globalCategoryId)).thenReturn(Optional.of(inactiveGlobal));
+
+        assertThatThrownBy(() -> productService.createProduct(product.getSellerId(), product.getSellerId(),
+                new CreateProductRequest(product.getCategoryId(), product.getSellerId(), "Pending inactive target", "Description",
+                        ProductCondition.NEW, new BigDecimal("100000"), ProductCurrencyPolicy.VND, false)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_INACTIVE));
+
+        verify(productRepository, never()).save(any());
+        verify(membershipRepository, never()).saveAll(any());
     }
 
     @Test
@@ -732,6 +813,7 @@ class ProductServiceImplTest {
     @Test
     void updateProduct_rejectsPendingNewStoreMembershipWithoutRemovingExistingMembership() {
         ProductJpaEntity product = product();
+        product.setStatus(ProductStatus.ACTIVE);
         UUID removableCategoryId = UUID.randomUUID();
         UUID pendingCategoryId = UUID.randomUUID();
         UUID globalCategoryId = UUID.randomUUID();
@@ -754,6 +836,100 @@ class ProductServiceImplTest {
 
         verify(membershipRepository, never()).deleteAll(any());
         verify(membershipRepository, never()).saveAll(any());
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProduct_allowsPendingNewStoreMembershipWhenProductIsDraft() {
+        ProductJpaEntity product = product();
+        UUID pendingCategoryId = UUID.randomUUID();
+        UUID globalCategoryId = UUID.randomUUID();
+        ProductCategoryMembershipJpaEntity originalMembership = membership(product.getId(), product.getCategoryId());
+        ProductCategoryMembershipJpaEntity replacementMembership = membership(product.getId(), pendingCategoryId);
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(
+                List.of(originalMembership), List.of(replacementMembership));
+        when(categoryRepository.findById(pendingCategoryId)).thenReturn(Optional.of(
+                activeStoreCategory(pendingCategoryId, null, product.getSellerId())));
+        when(mappingRepository.findById(pendingCategoryId)).thenReturn(Optional.of(
+                mapping(pendingCategoryId, globalCategoryId, StoreCategoryGlobalMappingStatus.PENDING)));
+        when(categoryRepository.findById(globalCategoryId)).thenReturn(Optional.of(
+                activeCategory(globalCategoryId, null)));
+        when(productRepository.save(product)).thenReturn(product);
+
+        ProductResponse response = productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(pendingCategoryId, null, null, null, null, null, null, null));
+
+        assertThat(response.status()).isEqualTo(ProductStatus.DRAFT);
+        assertThat(response.categoryId()).isEqualTo(pendingCategoryId);
+        verify(membershipRepository).delete(originalMembership);
+        verify(membershipRepository).save(any(ProductCategoryMembershipJpaEntity.class));
+        verify(productRepository).save(product);
+    }
+
+    @Test
+    void updateProduct_rejectsActivatingDraftProductWhenStoreMappingIsPending() {
+        ProductJpaEntity product = product();
+        UUID storeCategoryId = product.getCategoryId();
+        UUID globalCategoryId = UUID.randomUUID();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(List.of(
+                membership(product.getId(), storeCategoryId)
+        ));
+        when(mappingRepository.findById(storeCategoryId)).thenReturn(Optional.of(
+                mapping(storeCategoryId, globalCategoryId, StoreCategoryGlobalMappingStatus.PENDING)));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, ProductStatus.ACTIVE)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT));
+
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProduct_allowsActivatingDraftProductWhenStoreMappingIsApproved() {
+        ProductJpaEntity product = product();
+        UUID storeCategoryId = product.getCategoryId();
+        UUID globalCategoryId = UUID.randomUUID();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(List.of(
+                membership(product.getId(), storeCategoryId)
+        ));
+        when(mappingRepository.findById(storeCategoryId)).thenReturn(Optional.of(
+                approvedMapping(storeCategoryId, globalCategoryId)));
+        when(productRepository.save(product)).thenReturn(product);
+
+        ProductResponse response = productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(null, null, null, null, null, null, null, ProductStatus.ACTIVE));
+
+        assertThat(response.status()).isEqualTo(ProductStatus.ACTIVE);
+        verify(productRepository).save(product);
+    }
+
+    @Test
+    void updateProduct_rejectsAddingPendingStoreCategoryWhenActivatingDraftProduct() {
+        ProductJpaEntity product = product();
+        UUID pendingCategoryId = UUID.randomUUID();
+        UUID globalCategoryId = UUID.randomUUID();
+        when(productRepository.findByIdAndDeletedAtIsNull(product.getId())).thenReturn(Optional.of(product));
+        when(membershipRepository.findByIdProductId(product.getId())).thenReturn(List.of(
+                membership(product.getId(), product.getCategoryId())
+        ));
+        when(categoryRepository.findById(pendingCategoryId)).thenReturn(Optional.of(
+                activeStoreCategory(pendingCategoryId, null, product.getSellerId())));
+        when(mappingRepository.findById(pendingCategoryId)).thenReturn(Optional.of(
+                mapping(pendingCategoryId, globalCategoryId, StoreCategoryGlobalMappingStatus.PENDING)));
+
+        assertThatThrownBy(() -> productService.updateProduct(product.getId(), product.getSellerId(), false,
+                new UpdateProductRequest(pendingCategoryId, null, null, null, null, null, null, ProductStatus.ACTIVE)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.PRODUCT_CATEGORY_MEMBERSHIP_CONFLICT));
+
+        verify(membershipRepository, never()).delete(any());
+        verify(membershipRepository, never()).save(any());
         verify(productRepository, never()).save(any());
     }
 

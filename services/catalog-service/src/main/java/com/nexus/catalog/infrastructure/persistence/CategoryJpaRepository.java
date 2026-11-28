@@ -19,6 +19,35 @@ import org.springframework.stereotype.Repository;
 public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, UUID> {
     Optional<CategoryJpaEntity> findByIdAndDeletedAtIsNull(UUID id);
 
+    @Query("""
+            SELECT c FROM CategoryJpaEntity c
+            WHERE LOWER(c.slug) = LOWER(:slug)
+              AND c.scope = :scope
+              AND ((:sellerId IS NULL AND c.sellerId IS NULL) OR c.sellerId = :sellerId)
+              AND UPPER(c.status) = 'ACTIVE'
+              AND c.deletedAt IS NULL
+            """)
+    Optional<CategoryJpaEntity> findActiveBySlugInContext(
+            @Param("slug") String slug,
+            @Param("scope") CategoryScope scope,
+            @Param("sellerId") UUID sellerId
+    );
+
+    @Query("""
+            SELECT (COUNT(c) > 0) FROM CategoryJpaEntity c
+            WHERE LOWER(c.slug) = LOWER(:slug)
+              AND c.scope = :scope
+              AND ((:sellerId IS NULL AND c.sellerId IS NULL) OR c.sellerId = :sellerId)
+              AND c.deletedAt IS NULL
+              AND (:excludeId IS NULL OR c.id <> :excludeId)
+            """)
+    boolean existsActiveSlugInContext(
+            @Param("slug") String slug,
+            @Param("scope") CategoryScope scope,
+            @Param("sellerId") UUID sellerId,
+            @Param("excludeId") UUID excludeId
+    );
+
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT c FROM CategoryJpaEntity c WHERE c.id = :id")
     Optional<CategoryJpaEntity> findByIdForShare(@Param("id") UUID id);
@@ -40,13 +69,14 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
      */
     @Query(value = PublicCategoryVisibilitySql.PUBLIC_STORE_CATEGORY_CTE + """
             , category_lineage (
-                id, parent_id, name, description, level, status, created_at, updated_at,
-                deleted_at, created_by, updated_by, scope, seller_id,
+                id, parent_id, name, slug, description, level, status, created_at, updated_at,
+                deleted_at, created_by, updated_by, scope, seller_id, domain_type,
                 mapping_public, path, traversal_depth
             ) AS (
                 SELECT c.id,
                        c.parent_id,
                        c.name,
+                       c.slug,
                        c.description,
                        c.level,
                        c.status,
@@ -57,6 +87,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
                        c.updated_by,
                        c.scope,
                        c.seller_id,
+                       c.domain_type,
                        (CAST(:scope AS varchar) <> 'STORE'
                            OR c.id IN (SELECT store_category_id FROM public_store_categories)),
                        ARRAY[c.id]::uuid[],
@@ -69,6 +100,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
                 SELECT parent.id,
                        parent.parent_id,
                        parent.name,
+                       parent.slug,
                        parent.description,
                        parent.level,
                        parent.status,
@@ -79,6 +111,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
                        parent.updated_by,
                        parent.scope,
                        parent.seller_id,
+                       parent.domain_type,
                        lineage.mapping_public
                            AND (CAST(:scope AS varchar) <> 'STORE'
                                OR parent.id IN (SELECT store_category_id FROM public_store_categories)),
@@ -101,6 +134,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
             SELECT id,
                    parent_id,
                    name,
+                   slug,
                    description,
                    level,
                    status,
@@ -110,7 +144,8 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
                    created_by,
                    updated_by,
                    scope,
-                   seller_id
+                   seller_id,
+                   domain_type
             FROM category_lineage
             WHERE EXISTS (SELECT 1 FROM valid_mapping_lineage)
             ORDER BY traversal_depth DESC
@@ -297,6 +332,8 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
     List<CategoryJpaEntity> findByParentIdInAndStatusAndDeletedAtIsNull(Collection<UUID> parentIds, String status);
 
     List<CategoryJpaEntity> findByParentIdAndDeletedAtIsNull(UUID parentId);
+
+    List<CategoryJpaEntity> findAllByScopeAndDeletedAtIsNullOrderByLevelAscNameAsc(CategoryScope scope);
 
     boolean existsByParentIdAndDeletedAtIsNull(UUID parentId);
 }

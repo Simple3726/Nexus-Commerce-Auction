@@ -195,6 +195,32 @@ class PaymentServiceImplTest {
         assertThat(saved.getAmount()).isEqualByComparingTo("3200000.00");
     }
 
+    @Test
+    @DisplayName("initiatePayment: Throws COMMERCE_ORDER_PAYMENT_EXPIRED when order paymentDeadlineAt has passed")
+    void initiatePayment_whenPastOrderPaymentDeadline_throwsExpired() {
+        Order expiredOrder = Order.builder()
+                .orderId(UUID.randomUUID())
+                .orderNumber("NEXUS-ORD-EXP1")
+                .userId(testUserId)
+                .source("CART")
+                .status(OrderStatus.PENDING_PAYMENT)
+                .totalAmount(new BigDecimal("500000.00"))
+                .currency("VND")
+                .paymentDeadlineAt(Instant.now().minusSeconds(60))
+                .build();
+        orderRepository.save(expiredOrder);
+
+        PaymentInitiateRequest request = PaymentInitiateRequest.builder()
+                .orderId(expiredOrder.getOrderId())
+                .provider(PaymentProvider.VNPAY)
+                .build();
+
+        assertThatThrownBy(() -> paymentService.initiatePayment(request, testUserId, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CommerceErrorCode.COMMERCE_ORDER_PAYMENT_EXPIRED));
+    }
+
     // --- In-Memory Test Doubles ---
     private static class InMemoryOrderRepository implements OrderRepository {
         private final Map<UUID, Order> store = new HashMap<>();

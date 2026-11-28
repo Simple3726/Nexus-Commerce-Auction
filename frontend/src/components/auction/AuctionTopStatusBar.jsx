@@ -5,12 +5,12 @@ export const AuctionTopStatusBar = ({ auction }) => {
         {/* Left: Understated live auction badge & room participant count */}
         <div className="flex items-center space-x-2.5">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 font-semibold text-xs">
-            <span className="w-2 h-2 rounded-full bg-rose-600 inline-block animate-pulse"></span>
+            <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rose-600 inline-block animate-pulse motion-reduce:animate-none"></span>
             <span>Đấu giá trực tiếp</span>
           </span>
-          <span className="text-secondary">•</span>
+          <span aria-hidden="true" className="text-secondary">•</span>
           <span className="inline-flex items-center gap-1.5 text-secondary">
-            <span className="material-symbols-outlined text-[16px] text-secondary">group</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-secondary">group</span>
             <span className="text-on-surface font-medium tabular-nums">
               {auction?.liveBiddersCount || 0}
             </span>
@@ -27,7 +27,7 @@ export const AuctionTopStatusBar = ({ auction }) => {
             {auction?.title || 'Phiên đấu giá trực tuyến'}
           </span>
           <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-medium bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-            <span className="material-symbols-outlined text-[14px] text-emerald-700">verified</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-emerald-700">verified</span>
             <span>{auction?.escrowStatus || 'Bảo chứng ký quỹ 100%'}</span>
           </span>
         </div>

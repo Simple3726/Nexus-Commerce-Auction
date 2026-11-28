@@ -35,6 +35,9 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
     @Value("${nexus.internal.token:nexus-internal-secret-token}")
     private String internalToken;
 
+    @Value("${nexus.payment.inventory-reservation-ttl-minutes:16}")
+    private int reservationTtlMinutes = 16;
+
     @Override
     public InventoryReservationResult reserveInventory(UUID checkoutId, UUID orderId, List<CheckoutItem> items, String idempotencyKey) {
         log.info("Requesting inventory reservation from fulfillment-service for checkout {} idempotencyKey {}",
@@ -49,11 +52,12 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
                     .toList()
                     : List.of();
 
+            int ttl = reservationTtlMinutes > 0 ? reservationTtlMinutes : 16;
             Map<String, Object> requestBody = Map.of(
                     "referenceType", "CHECKOUT",
                     "referenceId", checkoutId,
                     "idempotencyKey", idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString(),
-                    "ttlMinutes", 15,
+                    "ttlMinutes", ttl,
                     "items", itemPayloads
             );
 
@@ -234,7 +238,9 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
             throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
                     "Fulfillment shipping quotes API unavailable");
         } catch (RestClientException ex) {
-            log.warn("Failed to obtain shipping quotes from fulfillment-service: {}", ex.getMessage());
+            Throwable root = ex.getMostSpecificCause();
+            log.warn("Failed to obtain shipping quotes from fulfillment-service ({}: {}): {}",
+                    root.getClass().getSimpleName(), root.getMessage(), ex.getMessage());
             throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
                     "Dịch vụ vận chuyển hiện không khả dụng. Vui lòng thử lại sau.");
         }
@@ -283,8 +289,15 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
 
     @Override
     public Map<String, Object> cancelShipment(UUID orderId) {
+        return cancelShipment(orderId, null);
+    }
+
+    @Override
+    public Map<String, Object> cancelShipment(UUID orderId, String reason) {
+        Map<String, String> body = new java.util.LinkedHashMap<>();
+        body.put("reason", reason == null ? "" : reason);
         return shipmentCall(() -> fulfillmentRestClient.post().uri("/api/v1/internal/shipments/by-order/{id}/cancel", orderId)
-                .header("X-Internal-Token", internalToken).retrieve()
+                .header("X-Internal-Token", internalToken).body(body).retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
     }
 

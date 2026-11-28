@@ -20,6 +20,12 @@ import java.util.*;
 @RequiredArgsConstructor
 public class SellerInventoryService {
 
+    /**
+     * Số lượng có thể bán của một SKU (đã trừ hàng đang giữ & không khả dụng). Nếu SKU chưa có dòng
+     * inventory thì dùng tồn kho catalog làm giá trị dự phòng.
+     */
+    private static final String AVAILABLE_EXPR = "COALESCE(inv.quantity_available, pv.stock_quantity, 0)";
+
     private final JdbcTemplate jdbcTemplate;
     private final CatalogInternalClient catalogInternalClient;
 
@@ -34,13 +40,25 @@ public class SellerInventoryService {
         int currentPage = Math.max(1, page);
         int offset = (currentPage - 1) * limit;
 
+        // Một SKU có thể có nhiều dòng inventory (mỗi kho một dòng). Gộp (SUM) theo SKU để tránh
+        // trả trùng dòng / lấy nhầm dòng của kho khác, và để khớp cách createReservation tính tồn.
+        // "Khả dụng" = on_hand - reserved - unavailable (hàng đang giữ cho đơn/đấu giá KHÔNG còn bán được),
+        // đây cũng là con số buyer nhìn thấy nên trạng thái kho phải dựa trên available chứ không phải on_hand.
         StringBuilder whereClause = new StringBuilder("""
             FROM catalog_svc.product_variants pv
             JOIN catalog_svc.products p ON pv.product_id = p.id AND p.deleted_at IS NULL
             LEFT JOIN catalog_svc.categories c ON p.category_id = c.id
-            LEFT JOIN fulfillment_svc.inventory inv ON pv.id = inv.sku_id
+            LEFT JOIN (
+                SELECT sku_id,
+                       SUM(quantity_on_hand)      AS quantity_on_hand,
+                       SUM(quantity_reserved)     AS quantity_reserved,
+                       SUM(quantity_available)    AS quantity_available,
+                       MIN(low_stock_threshold)   AS low_stock_threshold
+                FROM fulfillment_svc.inventory
+                GROUP BY sku_id
+            ) inv ON pv.id = inv.sku_id
             LEFT JOIN catalog_svc.product_images pi ON p.id = pi.product_id AND pi.is_primary = TRUE
-            WHERE p.seller_id = ?
+            WHERE p.seller_id = ? AND pv.deleted_at IS NULL
         """);
 
         List<Object> params = new ArrayList<>();
@@ -63,11 +81,11 @@ public class SellerInventoryService {
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
             switch (status.toUpperCase()) {
                 case "LOW_STOCK" -> whereClause.append(
-                        " AND (COALESCE(inv.quantity_on_hand, pv.stock_quantity, 0) <= COALESCE(inv.low_stock_threshold, 5) AND COALESCE(inv.quantity_on_hand, pv.stock_quantity, 0) > 0)");
+                        " AND (" + AVAILABLE_EXPR + " <= COALESCE(inv.low_stock_threshold, 5) AND " + AVAILABLE_EXPR + " > 0)");
                 case "OUT_OF_STOCK" -> whereClause.append(
-                        " AND (COALESCE(inv.quantity_on_hand, pv.stock_quantity, 0) = 0)");
+                        " AND (" + AVAILABLE_EXPR + " = 0)");
                 case "IN_STOCK" -> whereClause.append(
-                        " AND (COALESCE(inv.quantity_on_hand, pv.stock_quantity, 0) > COALESCE(inv.low_stock_threshold, 5))");
+                        " AND (" + AVAILABLE_EXPR + " > COALESCE(inv.low_stock_threshold, 5))");
             }
         }
 
@@ -77,15 +95,14 @@ public class SellerInventoryService {
             totalElements = 0L;
         }
 
-        String dataSql = """
-            SELECT pv.id AS sku_id, p.id AS product_id, pv.sku, p.name AS product_name,
-                   pv.variant_name, c.name AS category_name, pi.image_url,
-                   COALESCE(pv.price, p.display_price, 0) AS display_price,
-                   COALESCE(inv.quantity_on_hand, pv.stock_quantity, 0) AS quantity_on_hand,
-                   COALESCE(inv.quantity_reserved, 0) AS quantity_reserved,
-                   COALESCE(inv.quantity_available, GREATEST(0, COALESCE(inv.quantity_on_hand, pv.stock_quantity, 0) - COALESCE(inv.quantity_reserved, 0))) AS quantity_available,
-                   COALESCE(inv.low_stock_threshold, 5) AS low_stock_threshold
-        """ + whereClause + " ORDER BY p.created_at DESC, pv.sku ASC LIMIT ? OFFSET ?";
+        String dataSql = "SELECT pv.id AS sku_id, p.id AS product_id, pv.sku, p.name AS product_name, "
+                + "pv.variant_name, c.name AS category_name, pi.image_url, "
+                + "COALESCE(pv.price, p.display_price, 0) AS display_price, "
+                + "COALESCE(inv.quantity_on_hand, pv.stock_quantity, 0) AS quantity_on_hand, "
+                + "COALESCE(inv.quantity_reserved, 0) AS quantity_reserved, "
+                + "GREATEST(0, " + AVAILABLE_EXPR + ") AS quantity_available, "
+                + "COALESCE(inv.low_stock_threshold, 5) AS low_stock_threshold "
+                + whereClause + " ORDER BY p.created_at DESC, pv.sku ASC LIMIT ? OFFSET ?";
 
         List<Object> queryParams = new ArrayList<>(params);
         queryParams.add(limit);

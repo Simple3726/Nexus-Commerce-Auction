@@ -10,36 +10,79 @@ servers:
 paths:
   /api/v1/products:
     get:
-      summary: Browse and search public product listings with pagination and filters
+      summary: Browse and filter public product listings with pagination and filters
       parameters:
         - name: page
           in: query
           schema:
             type: integer
+            minimum: 1
             default: 1
         - name: limit
           in: query
           schema:
             type: integer
-            default: 12
+            minimum: 1
+            maximum: 100
+            default: 20
         - name: q
           in: query
+          description: Keyword to search across product name, description, and SKU (max 200 chars)
           schema:
             type: string
+            maxLength: 200
         - name: categoryId
           in: query
+          description: Global category UUID (matches category and active descendants)
           schema:
             type: string
             format: uuid
-        - name: productType
+        - name: minPrice
+          in: query
+          description: Minimum display price filter (inclusive, non-negative)
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPrice
+          in: query
+          description: Maximum display price filter (inclusive, non-negative)
+          schema:
+            type: number
+            minimum: 0
+        - name: condition
           in: query
           schema:
             type: string
-            enum: [STANDARD, AUCTION, REAL_ESTATE, JOB, PRIVATE_SALE]
+            enum: [NEW, LIKE_NEW, USED]
+        - name: isAuction
+          in: query
+          description: Filter by auction mode (true = auction only, false = buy-now only)
+          schema:
+            type: boolean
+        - name: brand
+          in: query
+          description: Brand filter (max 100 chars)
+          schema:
+            type: string
+            maxLength: 100
         - name: sort
           in: query
           schema:
             type: string
+            enum: [newest, popular, price_asc, price_desc, relevance]
+            default: newest
+        - name: sellerId
+          in: query
+          description: Optional filter by sellerId (requires SELLER or ADMIN authentication)
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          description: Optional status filter for seller-scoped listing (ALL, DRAFT, ACTIVE, INACTIVE)
+          schema:
+            type: string
+            enum: [ALL, DRAFT, ACTIVE, INACTIVE]
       responses:
         '200':
           description: Paginated product list
@@ -47,6 +90,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponsePageProduct'
+        '400':
+          description: Invalid filter or pagination parameters (`INVALID_REQUEST`)
 
     post:
       summary: Create a new product listing (Seller/Admin)
@@ -63,6 +108,70 @@ paths:
           description: Product created successfully
         '403':
           description: Forbidden when unauthenticated or lacking Seller/Admin role
+
+  /api/v1/search:
+    get:
+      summary: Search public product listings with optional sellerId, categoryId, price, and sort filters
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sellerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: minPrice
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPrice
+          in: query
+          schema:
+            type: number
+            minimum: 0
+        - name: condition
+          in: query
+          schema:
+            type: string
+            enum: [NEW, LIKE_NEW, USED]
+        - name: isAuction
+          in: query
+          schema:
+            type: boolean
+        - name: brand
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated public product search result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponsePageProduct'
 
   /api/v1/products/{id}:
     get:
@@ -122,6 +231,30 @@ paths:
         '200':
           description: Global category tree
 
+  /api/v1/categories/{id}:
+    delete:
+      summary: Soft-delete a category (SELLER deletes own STORE category; ADMIN deletes GLOBAL category)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Category deleted successfully
+        '401':
+          description: Unauthenticated access
+        '403':
+          description: Forbidden category access
+        '404':
+          description: Category not found
+        '409':
+          description: Category cannot be deleted due to active products, children, mappings, or attributes
+
   /api/v1/seller/categories:
     get:
       summary: List store-specific categories for authenticated Seller
@@ -152,6 +285,41 @@ paths:
       responses:
         '201':
           description: Seller category created
+
+  /api/v1/category-mappings/review-queue:
+    get:
+      summary: Get STORE-to-GLOBAL category mapping review queue (Admin only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, APPROVED, REJECTED, ALL]
+            default: PENDING
+      responses:
+        '200':
+          description: Paginated category mapping review queue
+        '400':
+          description: Invalid pagination or status filter (`INVALID_REQUEST`)
+        '401':
+          description: Missing or invalid authentication (`CAT_CATEGORY_UNAUTHENTICATED`)
+        '403':
+          description: Caller is not ADMIN (`CAT_CATEGORY_UNAUTHORIZED`)
 
   /api/v1/admin/category-mappings:
     get:
@@ -225,6 +393,601 @@ paths:
         '404':
           description: SKU not found
 
+  /api/v1/products/{productId}/apply:
+    post:
+      summary: API 01 – Submit a job application for a public JOBS listing (BUYER/SELLER/ADMIN)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitJobApplicationRequest'
+      responses:
+        '201':
+          description: Job application submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseJobApplication'
+              example:
+                success: true
+                message: Job application submitted successfully
+                data:
+                  id: 8f31d210-4c92-48d8-b10b-93a4d3f12980
+                  productId: 550e8400-e29b-41d4-a716-446655440000
+                  productName: Senior Java Microservices Architect
+                  applicantId: 11111111-2222-3333-4444-555555555555
+                  fullName: Nguyen Van A
+                  email: nguyenvana@example.com
+                  phone: "+84901234567"
+                  cvFileId: c9b19772-6a17-4269-9f97-05f9a6e82011
+                  cvFileName: resume.pdf
+                  cvDownloadUrl: /api/v1/job-applications/8f31d210-4c92-48d8-b10b-93a4d3f12980/cv
+                  coverLetter: Interested in the architect role.
+                  status: PENDING
+                  createdAt: "2026-11-19T07:00:00Z"
+                  updatedAt: "2026-11-19T07:00:00Z"
+                traceId: 4f8b92c1e0a34d56
+                timestamp: "2026-11-19T07:00:00Z"
+        '400':
+          description: Validation error, self-application (`CAT_JOB_SELF_APPLICATION_FORBIDDEN`), invalid CV (`CAT_CV_FILE_INVALID`), domain conflict (`CAT_PRODUCT_DOMAIN_CONFLICT`), or non-JOBS listing (`CAT_PRODUCT_NOT_ELIGIBLE_FOR_JOB_APPLICATION`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: Unauthorized
+        '404':
+          description: Listing not found or not publicly visible (`CAT_PRODUCT_NOT_FOUND`)
+        '409':
+          description: Duplicate active application (`CAT_JOB_APPLICATION_DUPLICATE`) or CV already attached (`CAT_CV_FILE_ALREADY_ATTACHED`)
+
+  /api/v1/job-applications/cv/upload:
+    post:
+      summary: API 13 – Upload validated PDF/DOCX CV (<= 10 MB) into private bucket (Authenticated)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: CV uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseCvUpload'
+              example:
+                success: true
+                message: CV uploaded successfully
+                data:
+                  cvFileId: c9b19772-6a17-4269-9f97-05f9a6e82011
+                  fileName: resume.pdf
+                  contentType: application/pdf
+                  size: 482910
+                  sha256Checksum: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+                  uploadedAt: "2026-11-19T06:59:30Z"
+                traceId: 7d8e9f0a1b2c3d4e
+                timestamp: "2026-11-19T06:59:30Z"
+        '400':
+          description: Missing/empty file (`CAT_CV_FILE_REQUIRED`) or unreadable upload (`CAT_CV_FILE_INVALID`)
+        '401':
+          description: Unauthorized
+        '413':
+          description: File exceeds 10 MB limit (`CAT_CV_FILE_TOO_LARGE`)
+        '415':
+          description: Unsupported or unsafe PDF/DOCX binary (`CAT_CV_UNSUPPORTED_FORMAT`)
+        '503':
+          description: Private object storage unavailable (`CAT_MEDIA_STORAGE_UNAVAILABLE`)
+
+  /api/v1/job-applications/me:
+    get:
+      summary: API 02 – List my submitted job applications (Authenticated, ordered by createdAt DESC, id DESC)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/JobApplicationStatus'
+        - name: productId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paginated job applications owned by the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseJobApplicationPage'
+        '400':
+          description: Validation error
+        '401':
+          description: Unauthorized
+
+  /api/v1/job-applications/{applicationId}:
+    get:
+      summary: API 03 – Get job application detail (Applicant Owner, Product Seller Owner, or Admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job application details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseJobApplication'
+        '400':
+          description: Invalid UUID parameter
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_JOB_APPLICATION_ACCESS_DENIED`)
+        '404':
+          description: Job application not found (`CAT_JOB_APPLICATION_NOT_FOUND`)
+
+  /api/v1/job-applications/{applicationId}/withdraw:
+    patch:
+      summary: API 04 – Withdraw an active job application (Applicant Owner only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job application withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseJobApplication'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_JOB_APPLICATION_ACCESS_DENIED`)
+        '404':
+          description: Job application not found (`CAT_JOB_APPLICATION_NOT_FOUND`)
+        '409':
+          description: Invalid state transition (`CAT_JOB_APPLICATION_INVALID_STATE_TRANSITION`)
+
+  /api/v1/job-applications/{applicationId}/cv:
+    get:
+      summary: API 14a – Download CV attached to an application (Applicant Owner, Job Seller Owner, or Admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: "Hardened attachment download stream (X-Content-Type-Options: nosniff, Cache-Control: private no-store, Content-Security-Policy: default-src 'none' sandbox)"
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_CV_ACCESS_DENIED`)
+        '404':
+          description: Application or CV file not found (`CAT_JOB_APPLICATION_NOT_FOUND` / `CAT_CV_FILE_NOT_FOUND`)
+
+  /api/v1/job-applications/cv/{cvFileId}:
+    get:
+      summary: API 14b – Download CV by cvFileId (Owner/Admin when UPLOADED; Seller allowed only when ATTACHED to owned listing)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: cvFileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Hardened attachment download stream
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_CV_ACCESS_DENIED`)
+        '404':
+          description: CV file not found (`CAT_CV_FILE_NOT_FOUND`)
+
+  /api/v1/seller/products/{productId}/job-applications:
+    get:
+      summary: API 05 – List job applications for an owned listing (SELLER Owner or ADMIN)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/JobApplicationStatus'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paginated job applications for the product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseJobApplicationPage'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Seller/Admin permission required (`CAT_UNAUTHORIZED_ACCESS`)
+        '404':
+          description: Product not found (`CAT_PRODUCT_NOT_FOUND`)
+
+  /api/v1/seller/job-applications/{applicationId}/status:
+    patch:
+      summary: API 06 – Update job application status (SELLER Owner or ADMIN)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateJobApplicationStatusRequest'
+      responses:
+        '200':
+          description: Job application status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseJobApplication'
+        '400':
+          description: Invalid status payload
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_UNAUTHORIZED_ACCESS` / `CAT_JOB_APPLICATION_ACCESS_DENIED`)
+        '404':
+          description: Application or product not found
+        '409':
+          description: Invalid state transition (`CAT_JOB_APPLICATION_INVALID_STATE_TRANSITION`)
+
+  /api/v1/products/{productId}/concierge-requests:
+    post:
+      summary: API 07 – Submit private concierge request for REAL_ESTATE or PRIVATE_SALES listing (Authenticated)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitConciergeRequestDto'
+      responses:
+        '201':
+          description: Concierge inquiry created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseConciergeRequest'
+              example:
+                success: true
+                message: Private concierge request submitted successfully
+                data:
+                  id: a12bc345-6789-4def-8012-3456789abcde
+                  inquiryCode: PRV-INQ-8K4M9P2X7Q
+                  productId: 770e8400-e29b-41d4-a716-446655440000
+                  productName: Patek Philippe Grand Complications Ref. 5270P
+                  requesterId: 11111111-2222-3333-4444-555555555555
+                  contactName: Tran Thi B
+                  contactPhone: "+84987654321"
+                  contactEmail: tranthib@example.com
+                  preferredContactMethod: WHATSAPP_SIGNAL
+                  consultationTopic: BESPOKE_ACQUISITION
+                  budgetRange: 100K_500K_USD
+                  appointmentWindow: "2026-11-15 Afternoon (14:00 - 17:00)"
+                  ndaAccepted: true
+                  message: Interested in private vault viewing.
+                  status: NEW
+                  createdAt: "2026-11-19T07:05:00Z"
+                  updatedAt: "2026-11-19T07:05:00Z"
+                traceId: 9a1c34e5f6b78901
+                timestamp: "2026-11-19T07:05:00Z"
+        '400':
+          description: Validation error, NDA required (`CAT_CONCIERGE_NDA_REQUIRED`), self-inquiry (`CAT_CONCIERGE_SELF_INQUIRY_FORBIDDEN`), domain conflict (`CAT_PRODUCT_DOMAIN_CONFLICT`), or ineligible product (`CAT_PRODUCT_NOT_ELIGIBLE_FOR_CONCIERGE`)
+        '401':
+          description: Unauthorized
+        '404':
+          description: Listing not found or not publicly visible (`CAT_PRODUCT_NOT_FOUND`)
+
+  /api/v1/concierge-requests/me:
+    get:
+      summary: API 08 – List my submitted private concierge requests (Authenticated)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [NEW, CONTACTED, CONSULTATION_SCHEDULED, SCHEDULED, CLOSED, CANCELLED]
+        - name: productId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paginated concierge requests owned by caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseConciergeRequestPage'
+        '400':
+          description: Validation error
+        '401':
+          description: Unauthorized
+
+  /api/v1/concierge-requests/{requestId}:
+    get:
+      summary: API 09 – Get concierge request detail (Requester Owner, Product Seller Owner, or Admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Concierge request details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseConciergeRequest'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_CONCIERGE_REQUEST_ACCESS_DENIED`)
+        '404':
+          description: Request not found (`CAT_CONCIERGE_REQUEST_NOT_FOUND`)
+
+  /api/v1/concierge-requests/{requestId}/cancel:
+    patch:
+      summary: API 10 – Cancel an open concierge request (Requester Owner only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Concierge request cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseConciergeRequest'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_CONCIERGE_REQUEST_ACCESS_DENIED`)
+        '404':
+          description: Request not found (`CAT_CONCIERGE_REQUEST_NOT_FOUND`)
+        '409':
+          description: Invalid state transition (`CAT_CONCIERGE_INVALID_STATE_TRANSITION`)
+
+  /api/v1/seller/products/{productId}/concierge-requests:
+    get:
+      summary: API 11 – List concierge requests for an owned listing (SELLER Owner or ADMIN)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [NEW, CONTACTED, CONSULTATION_SCHEDULED, SCHEDULED, CLOSED, CANCELLED]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paginated concierge requests for product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseConciergeRequestPage'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Seller/Admin permission required (`CAT_UNAUTHORIZED_ACCESS`)
+        '404':
+          description: Product not found (`CAT_PRODUCT_NOT_FOUND`)
+
+  /api/v1/seller/concierge-requests/{requestId}/status:
+    patch:
+      summary: API 12 – Update concierge request status (SELLER Owner or ADMIN; SCHEDULED normalizes to CONSULTATION_SCHEDULED)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateConciergeRequestStatusDto'
+      responses:
+        '200':
+          description: Concierge request status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseConciergeRequest'
+        '400':
+          description: Invalid status value
+        '401':
+          description: Unauthorized
+        '403':
+          description: Access denied (`CAT_UNAUTHORIZED_ACCESS` / `CAT_CONCIERGE_REQUEST_ACCESS_DENIED`)
+        '404':
+          description: Request or product not found
+        '409':
+          description: Invalid state transition (`CAT_CONCIERGE_INVALID_STATE_TRANSITION`)
+
 components:
   securitySchemes:
     BearerAuth:
@@ -284,6 +1047,83 @@ components:
         owned_by_seller:
           type: boolean
 
+    ProductCardResponse:
+      type: object
+      description: >
+        Public product summary card. Canonical JSON properties use camelCase
+        (displayPrice, isAuctionEnabled, sellerId, variantCount, defaultVariantId,
+        originalPrice, reviewCount). Deprecated snake_case aliases are emitted for
+        backward compatibility with existing clients.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        displayPrice:
+          type: number
+        display_price:
+          type: number
+          deprecated: true
+        currency:
+          type: string
+          example: VND
+        condition:
+          type: string
+          enum: [NEW, LIKE_NEW, USED]
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, INACTIVE, ARCHIVED]
+        isAuctionEnabled:
+          type: boolean
+        is_auction_enabled:
+          type: boolean
+          deprecated: true
+        thumbnail:
+          type: string
+          nullable: true
+        sellerId:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+          deprecated: true
+        variantCount:
+          type: integer
+        variant_count:
+          type: integer
+          deprecated: true
+        defaultVariantId:
+          type: string
+          format: uuid
+          nullable: true
+        default_variant_id:
+          type: string
+          format: uuid
+          nullable: true
+          deprecated: true
+        originalPrice:
+          type: number
+          nullable: true
+        original_price:
+          type: number
+          nullable: true
+          deprecated: true
+        rating:
+          type: number
+          nullable: true
+        reviewCount:
+          type: integer
+          nullable: true
+        review_count:
+          type: integer
+          nullable: true
+          deprecated: true
+
     ApiResponsePageProduct:
       type: object
       properties:
@@ -292,6 +1132,346 @@ components:
           example: true
         data:
           type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProductCardResponse'
+            pagination:
+              type: object
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    JobApplicationStatus:
+      type: string
+      enum: [PENDING, REVIEWING, SHORTLISTED, REJECTED, ACCEPTED, WITHDRAWN]
+
+    ConciergeRequestStatus:
+      type: string
+      enum: [NEW, CONTACTED, CONSULTATION_SCHEDULED, CLOSED, CANCELLED]
+
+    SubmitJobApplicationRequest:
+      type: object
+      required:
+        - fullName
+        - email
+        - phone
+        - cvFileId
+      properties:
+        fullName:
+          type: string
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 30
+          pattern: "^[0-9+()\\-\\s]{7,30}$"
+        cvFileId:
+          type: string
+          format: uuid
+        coverLetter:
+          type: string
+          maxLength: 5000
+        cvUrl:
+          type: string
+          maxLength: 500
+
+    UpdateJobApplicationStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/JobApplicationStatus'
+
+    CvUploadResponse:
+      type: object
+      properties:
+        cvFileId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        contentType:
+          type: string
+        size:
+          type: integer
+          format: int64
+        sha256Checksum:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+
+    JobApplicationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        applicantId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        cvFileId:
+          type: string
+          format: uuid
+          nullable: true
+        cvFileName:
+          type: string
+          nullable: true
+        cvDownloadUrl:
+          type: string
+          nullable: true
+        coverLetter:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/JobApplicationStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SubmitConciergeRequestDto:
+      type: object
+      required:
+        - contactName
+        - contactPhone
+        - preferredContactMethod
+      properties:
+        contactName:
+          type: string
+          maxLength: 150
+        contactPhone:
+          type: string
+          maxLength: 30
+          pattern: "^[0-9+()\\-\\s]{7,30}$"
+        contactEmail:
+          type: string
+          format: email
+          maxLength: 150
+        preferredContactMethod:
+          type: string
+          maxLength: 40
+          enum: [PHONE, EMAIL, WHATSAPP_SIGNAL, PRIVATE_CONCIERGE_CALL, IN_PERSON]
+        consultationTopic:
+          type: string
+          maxLength: 50
+        budgetRange:
+          type: string
+          maxLength: 100
+        appointmentWindow:
+          type: string
+          maxLength: 150
+        preferredDate:
+          type: string
+          maxLength: 50
+        preferredWindow:
+          type: string
+          maxLength: 80
+        ndaAccepted:
+          type: boolean
+        message:
+          type: string
+          maxLength: 5000
+
+    UpdateConciergeRequestStatusDto:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [CONTACTED, CONSULTATION_SCHEDULED, SCHEDULED, CLOSED]
+
+    ConciergeRequestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        inquiryCode:
+          type: string
+        productId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        requesterId:
+          type: string
+          format: uuid
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        contactEmail:
+          type: string
+          nullable: true
+        preferredContactMethod:
+          type: string
+        consultationTopic:
+          type: string
+        budgetRange:
+          type: string
+          nullable: true
+        appointmentWindow:
+          type: string
+          nullable: true
+        ndaAccepted:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/ConciergeRequestStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PageResponseJobApplication:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobApplicationResponse'
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    PageResponseConciergeRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConciergeRequestResponse'
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    ApiResponseJobApplication:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/JobApplicationResponse'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    ApiResponseJobApplicationPage:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/PageResponseJobApplication'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    ApiResponseCvUpload:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/CvUploadResponse'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    ApiResponseConciergeRequest:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ConciergeRequestResponse'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    ApiResponseConciergeRequestPage:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/PageResponseConciergeRequest'
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    ApiErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: string
         traceId:
           type: string
         timestamp:

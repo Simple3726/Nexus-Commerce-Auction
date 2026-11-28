@@ -1,8 +1,10 @@
-export default function OrderMetricsOverview({ metrics, onExportCsv, onRefresh }) {
+import { Button, Card, Skeleton } from '../../ui'
+
+export default function OrderMetricsOverview({ metrics, isLoading = false, onExportCsv }) {
   if (!metrics) return null
 
   return (
-    <div className="flex flex-col w-full mb-6">
+    <section aria-label="Tổng quan chỉ số đơn hàng" className="flex flex-col w-full mb-6">
       {/* Top Header */}
       <div className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -19,35 +21,47 @@ export default function OrderMetricsOverview({ metrics, onExportCsv, onRefresh }
 
         {/* Quick Action Buttons */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
+          <Button
             type="button"
-            onClick={onRefresh}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#574239] bg-white border border-[#e3e2df] rounded-xl hover:bg-[#faf9f5] hover:text-[#1b1c1a] transition-colors shadow-xs cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[18px]">sync</span>
-            <span>Làm mới dữ liệu</span>
-          </button>
-
-          <button
-            type="button"
+            variant="default"
+            size="sm"
             onClick={onExportCsv}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#000000] hover:bg-[#1b1c1a] rounded-xl transition-all shadow-sm hover:shadow cursor-pointer"
+            className="gap-2 bg-[#000000] text-white hover:bg-[#1b1c1a]"
           >
-            <span className="material-symbols-outlined text-[18px]">download</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
             <span>Xuất CSV đơn hàng</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* 4 Primary KPI Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-2">
+        {isLoading ? (
+          [...Array(4)].map((_, idx) => (
+            <Card
+              key={idx}
+              className="bg-white p-5 rounded-2xl border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px]"
+              aria-busy="true"
+            >
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3.5 w-28" />
+                <Skeleton className="w-8 h-8 rounded-lg" />
+              </div>
+              <div className="mt-4 space-y-2">
+                <Skeleton className="h-7 w-32" />
+                <Skeleton className="h-3.5 w-36" />
+              </div>
+            </Card>
+          ))
+        ) : (
+          <>
         {/* Total Orders */}
-        <div className="bg-white p-5 rounded-2xl border border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
+        <Card className="bg-white p-5 rounded-2xl border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#574239]">
               Tổng đơn hàng
             </span>
-            <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#1b1c1a]">
+            <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#1b1c1a]" aria-hidden="true">
               <span className="material-symbols-outlined text-[18px]">receipt_long</span>
             </div>
           </div>
@@ -61,15 +75,15 @@ export default function OrderMetricsOverview({ metrics, onExportCsv, onRefresh }
               {metrics.totalOrders.subText}
             </p>
           </div>
-        </div>
+        </Card>
 
         {/* Gross Merchandise Value */}
-        <div className="bg-white p-5 rounded-2xl border border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
+        <Card className="bg-white p-5 rounded-2xl border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#574239]">
               Tổng giá trị giao dịch
             </span>
-            <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E]">
+            <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] flex items-center justify-center text-[#E46E2E]" aria-hidden="true">
               <span className="material-symbols-outlined text-[18px]">payments</span>
             </div>
           </div>
@@ -83,15 +97,15 @@ export default function OrderMetricsOverview({ metrics, onExportCsv, onRefresh }
               {metrics.totalGmv.subText}
             </p>
           </div>
-        </div>
+        </Card>
 
         {/* Escrow Secured Volume */}
-        <div className="bg-white p-5 rounded-2xl border border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
+        <Card className="bg-white p-5 rounded-2xl border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#574239]">
               Đang ký quỹ Escrow
             </span>
-            <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center text-purple-700">
+            <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center text-purple-700" aria-hidden="true">
               <span className="material-symbols-outlined text-[18px]">lock</span>
             </div>
           </div>
@@ -105,15 +119,15 @@ export default function OrderMetricsOverview({ metrics, onExportCsv, onRefresh }
               {metrics.escrowSecured.lockedCount}
             </p>
           </div>
-        </div>
+        </Card>
 
         {/* Pending Settlement SLA */}
-        <div className="bg-white p-5 rounded-2xl border border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
+        <Card className="bg-white p-5 rounded-2xl border-[#efeeea] shadow-xs flex flex-col justify-between min-h-[132px] hover:border-[#dec0b4] transition-colors">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#574239]">
               Đang vận chuyển
             </span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-700">
+            <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-700" aria-hidden="true">
               <span className="material-symbols-outlined text-[18px]">local_shipping</span>
             </div>
           </div>
@@ -127,8 +141,10 @@ export default function OrderMetricsOverview({ metrics, onExportCsv, onRefresh }
               {metrics.pendingSettlement.subText}
             </p>
           </div>
-        </div>
+        </Card>
+          </>
+        )}
       </div>
-    </div>
+    </section>
   )
 }

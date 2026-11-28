@@ -1,8 +1,12 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { CheckoutTopNav } from '../../components/checkout/CheckoutTopNav';
 import { CheckoutStepForm, isMockAddress } from '../../components/checkout/CheckoutStepForm';
-import { CheckoutStepSuccess } from '../../components/checkout/CheckoutStepSuccess';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const CheckoutStepSuccess = lazyNamed(() => import('../../components/checkout/CheckoutStepSuccess'), 'CheckoutStepSuccess');
+const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
 import {
   getCartItems,
   getCartItemKey,
@@ -43,12 +47,47 @@ import {
   selectCachedSavedAddresses,
 } from '../../store';
 
+const CHECKOUT_SUCCESS_STORAGE_KEY = 'nexus_last_checkout_success';
+const CHECKOUT_SUCCESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+function readPersistedCheckoutSuccess() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const orderParam = params.get('order');
+    const raw = sessionStorage.getItem(CHECKOUT_SUCCESS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.orderData) return null;
+    if (parsed.savedAt && Date.now() - parsed.savedAt > CHECKOUT_SUCCESS_TTL_MS) {
+      sessionStorage.removeItem(CHECKOUT_SUCCESS_STORAGE_KEY);
+      return null;
+    }
+    if (orderParam && parsed.orderId === orderParam) {
+      return parsed;
+    }
+    const localCart = getCartItems();
+    const sel = getCheckoutSelection();
+    const hasNewCheckoutItems =
+      (Array.isArray(localCart) && localCart.length > 0) ||
+      (sel?.mode === 'BUY_NOW' && Array.isArray(sel.items) && sel.items.length > 0);
+    if (!hasNewCheckoutItems) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export const CheckoutPage = () => {
   const dispatch = useDispatch();
   const reduxStore = useStore();
 
+  const [persistedSuccess] = useState(() => readPersistedCheckoutSuccess());
+
   // Step State: 'checkout' (1) | 'success' (3). VNPAY leaves the app for the gateway between them.
-  const [currentStep, setCurrentStep] = useState('checkout');
+  const [currentStep, setCurrentStep] = useState(() => (persistedSuccess ? 'success' : 'checkout'));
 
   // Order & Form State
   const [selectedAddress, setSelectedAddress] = useState(() => {
@@ -86,6 +125,7 @@ export const CheckoutPage = () => {
   const [shippingQuoteError, setShippingQuoteError] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const submitOrderLockRef = useRef(false);
   const [buyerWallet, setBuyerWallet] = useState(null);
   const [isLoadingWallet, setIsLoadingWallet] = useState(() => Boolean(getAccessToken()));
 
@@ -383,8 +423,8 @@ export const CheckoutPage = () => {
   const lastQuotedWeightKeyRef = useRef('');
 
   // Stored order payload for the success step
-  const [completedOrder, setCompletedOrder] = useState(null);
-  const [orderId, setOrderId] = useState('');
+  const [completedOrder, setCompletedOrder] = useState(() => persistedSuccess?.orderData || null);
+  const [orderId, setOrderId] = useState(() => persistedSuccess?.orderId || '');
   const [isRedirecting, setIsRedirecting] = useState(false);
   const pendingAddressRef = useRef(null);
   const shippingRequestIdRef = useRef(0);
@@ -554,14 +594,21 @@ export const CheckoutPage = () => {
         try {
           options = await getShippingOptions(currentCheckoutId, addressInput, parcelMetricsRef.current);
         } catch (firstErr) {
+          const errCode = String(firstErr?.code || '');
+          const errMsg = String(firstErr?.message || '').toLowerCase();
+          const isAddressError =
+            errCode === 'COMMERCE_COM_INVALID_REQUEST' ||
+            errCode === 'FUL_INVALID_SHIPPING_ADDRESS' ||
+            errMsg.includes('shipping address') ||
+            errMsg.includes('địa chỉ');
           const isSessionError =
-            firstErr?.status === 400 ||
-            firstErr?.status === 404 ||
-            firstErr?.code === 'COMMERCE_CHECKOUT_EXPIRED' ||
-            firstErr?.code === 'COMMERCE_CHECKOUT_ALREADY_COMPLETED' ||
-            firstErr?.code === 'COMMERCE_CHECKOUT_NOT_FOUND' ||
-            String(firstErr?.message || '').toLowerCase().includes('expired') ||
-            String(firstErr?.message || '').toLowerCase().includes('closed');
+            !isAddressError &&
+            (firstErr?.status === 404 ||
+              errCode === 'COMMERCE_CHECKOUT_EXPIRED' ||
+              errCode === 'COMMERCE_CHECKOUT_ALREADY_COMPLETED' ||
+              errCode === 'COMMERCE_CHECKOUT_NOT_FOUND' ||
+              errMsg.includes('expired') ||
+              errMsg.includes('closed'));
 
           if (isSessionError) {
             const recovered = await reinitializeActiveCheckout();
@@ -745,10 +792,11 @@ export const CheckoutPage = () => {
   );
 
   useEffect(() => {
+    if (currentStep === 'success') return;
     if (initAttemptedRef.current) return;
     initAttemptedRef.current = true;
     initSession();
-  }, [initSession]);
+  }, [currentStep, initSession]);
 
   const handleRefreshShippingOptions = useCallback(
     async (addressForm) => {
@@ -785,6 +833,9 @@ export const CheckoutPage = () => {
    * Nothing is faked on failure: the buyer stays on the form with the backend's error message.
    */
   const handleSubmitCheckout = async (orderPayload) => {
+    if (submitOrderLockRef.current || isSubmittingOrder || isRedirecting) {
+      return;
+    }
     setCheckoutError('');
 
     if (!getAccessToken()) {
@@ -805,9 +856,19 @@ export const CheckoutPage = () => {
       return;
     }
 
+    submitOrderLockRef.current = true;
     setIsSubmittingOrder(true);
     try {
-      const shippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
+      const rawAddressId = orderPayload.shippingAddressId || selectedAddress?.id || null;
+      const effectiveShippingAddressId =
+        typeof rawAddressId === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawAddressId.trim())
+          ? rawAddressId.trim()
+          : null;
+      const baseShippingAddr = orderPayload.shippingAddressDto || orderPayload.shippingDetails;
+      const shippingAddr = effectiveShippingAddressId
+        ? { ...baseShippingAddr, shippingAddressId: effectiveShippingAddressId }
+        : baseShippingAddr;
 
       {
         // Reuse the quote already displayed to the buyer. Query GHN again only if
@@ -820,6 +881,15 @@ export const CheckoutPage = () => {
               setShippingOptions(currentOptions);
             }
           } catch (optErr) {
+            const optCode = String(optErr?.code || '');
+            const optMsg = String(optErr?.message || '').toLowerCase();
+            if (
+              optCode === 'COMMERCE_COM_INVALID_REQUEST' ||
+              optCode === 'FUL_INVALID_SHIPPING_ADDRESS' ||
+              optMsg.includes('shipping address')
+            ) {
+              throw optErr;
+            }
             console.warn('Failed to query shipping options during checkout submit, attempting session recovery:', optErr);
             try {
               const recoveredSession = await reinitializeActiveCheckout();
@@ -865,12 +935,19 @@ export const CheckoutPage = () => {
             carrierCode: candidateOpt?.carrierCode || 'GHN',
             serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
             shippingAddress: shippingAddr,
+            ...(effectiveShippingAddressId ? { shippingAddressId: effectiveShippingAddressId } : {}),
             couponCode: orderPayload.couponCode,
           });
           setCheckoutSession(activeSession);
         } catch (confirmErr) {
           const errCode = String(confirmErr?.code || '');
           const errMsg = String(confirmErr?.message || '').toLowerCase();
+          const isSavedAddressRejected =
+            errCode === 'COMMERCE_COM_INVALID_REQUEST' &&
+            (errMsg.includes('shipping address') || errMsg.includes('does not belong'));
+          if (isSavedAddressRejected) {
+            throw confirmErr;
+          }
           const isSessionOrQuoteError =
             confirmErr?.status === 400 ||
             confirmErr?.status === 404 ||
@@ -906,6 +983,7 @@ export const CheckoutPage = () => {
               carrierCode: candidateOpt?.carrierCode || 'GHN',
               serviceTypeCode: candidateOpt?.serviceTypeCode || 'STANDARD',
               shippingAddress: shippingAddr,
+              ...(effectiveShippingAddressId ? { shippingAddressId: effectiveShippingAddressId } : {}),
               couponCode: orderPayload.couponCode,
             });
             setCheckoutSession(activeSession);
@@ -917,7 +995,6 @@ export const CheckoutPage = () => {
 
       const placedOrder = await placeOrder({
         checkoutId: activeSession.checkoutId,
-        shippingAddress: orderPayload.shippingAddressDto || orderPayload.shippingDetails,
         paymentMethod: orderPayload.paymentMethod,
         note: orderPayload.shippingDetails?.orderNote || orderNote,
       });
@@ -973,14 +1050,31 @@ export const CheckoutPage = () => {
         return;
       }
 
-      // COD: only remove the purchased items from local cart, leaving unchecked items intact
+      // COD / WALLET: only remove the purchased items from local cart, leaving unchecked items intact
       removePurchasedItemsLocally(placedOrder.items || items);
+      const finalOrderNumber = placedOrder.orderNumber || placedOrder.orderId || '';
+      try {
+        sessionStorage.setItem(
+          CHECKOUT_SUCCESS_STORAGE_KEY,
+          JSON.stringify({
+            orderId: finalOrderNumber,
+            orderData: enrichedPayload,
+            savedAt: Date.now(),
+          })
+        );
+        if (typeof window !== 'undefined' && finalOrderNumber && window.history?.replaceState) {
+          window.history.replaceState(null, '', `/checkout?order=${encodeURIComponent(finalOrderNumber)}`);
+        }
+      } catch {
+        // ignore storage/history errors
+      }
       setCurrentStep('success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setIsRedirecting(false);
       setCheckoutError(err?.message || 'Không thể đặt hàng. Vui lòng thử lại.');
     } finally {
+      submitOrderLockRef.current = false;
       setIsSubmittingOrder(false);
     }
   };
@@ -1055,12 +1149,16 @@ export const CheckoutPage = () => {
             )}
 
             {currentStep === 'success' && (
-              <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
+              <Suspense fallback={<div className="h-64 rounded-2xl bg-[#F3EFE8]/60 animate-pulse my-6" />}>
+                <CheckoutStepSuccess orderData={completedOrder} orderId={orderId} />
+              </Suspense>
             )}
       </main>
 
       {/* Global Footer */}
-      <CatalogFooter />
+      <Suspense fallback={null}>
+        <CatalogFooter />
+      </Suspense>
     </div>
   );
 };

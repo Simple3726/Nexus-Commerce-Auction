@@ -1,15 +1,19 @@
 package com.nexus.auction.application.service;
 
+import com.nexus.auction.application.dto.AuctionRealtimeUpdate;
 import com.nexus.auction.application.dto.AuctionResponse;
 import com.nexus.auction.application.dto.CreateSellerAuctionCommand;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.dto.SellerDashboardDto;
 import com.nexus.auction.application.dto.UpdateSellerAuctionCommand;
 import com.nexus.auction.application.port.in.SellerAuctionUseCase;
+import com.nexus.auction.application.port.out.AuctionRealtimePublisher;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.CatalogOwnershipPort;
 import com.nexus.auction.application.port.out.DomainEventPublisher;
 import com.nexus.auction.application.port.out.InventoryReservationPort;
+import com.nexus.auction.application.port.out.SellerProfilePort;
 import com.nexus.auction.domain.event.AuctionCancelled;
 import com.nexus.auction.domain.event.AuctionCreated;
 import com.nexus.auction.domain.event.AuctionUpdated;
@@ -48,6 +52,24 @@ public class SellerAuctionService implements SellerAuctionUseCase {
     private final long minDurationMinutes;
     private final long maxDurationHours;
     private final int maxActiveAuctions;
+    private AuctionRealtimePublisher realtimePublisher;
+    private AuctionRoomCache roomCache;
+    private SellerProfilePort sellerProfilePort;
+
+    @Autowired(required = false)
+    public void setRealtimePublisher(AuctionRealtimePublisher realtimePublisher) {
+        this.realtimePublisher = realtimePublisher;
+    }
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
+
+    @Autowired(required = false)
+    public void setSellerProfilePort(SellerProfilePort sellerProfilePort) {
+        this.sellerProfilePort = sellerProfilePort;
+    }
 
     @Autowired
     public SellerAuctionService(
@@ -111,7 +133,7 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 maxDurationHours
         );
 
-        // Xác thực quyền sở hữu SKU từ Catalog Service
+        // Xác thực quyền sở hữu SKU từ Catalog Service và lấy canonical IDs + snapshot
         var snapshot = catalogPort.verifyOwnershipAndGetSnapshot(
                 sellerId,
                 cmd.productId(),
@@ -119,19 +141,24 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 cmd.productName(),
                 cmd.imageUrl()
         );
+        UUID resolvedProductId = snapshot.productId() != null ? snapshot.productId() : cmd.productId();
+        UUID resolvedSkuId = snapshot.skuId() != null ? snapshot.skuId() : cmd.skuId();
+        if (!Objects.equals(resolvedSkuId, cmd.skuId())) {
+            Auction.validateSkuExclusivity(auctions.existsOpenAuctionBySkuId(resolvedSkuId));
+        }
 
         // Khóa tồn kho bên Fulfillment Service
         long ttlSeconds = Math.max(3600L, Duration.between(now, cmd.endTime()).getSeconds() + 24 * 3600 + 15 * 60);
         UUID auctionId = UUID.randomUUID();
-        var resResult = inventoryPort.reserveInventory(cmd.skuId(), auctionId, 1, ttlSeconds);
+        var resResult = inventoryPort.reserveInventory(resolvedSkuId, auctionId, 1, ttlSeconds);
         String reservationId = resResult.reservationId();
 
         BigDecimal mandatoryDeposit = Auction.calculateMandatoryDeposit(cmd.startingPrice());
 
         Auction auction = Auction.create(
                 auctionId,
-                cmd.productId(),
-                cmd.skuId(),
+                resolvedProductId,
+                resolvedSkuId,
                 sellerId,
                 snapshot.productName(),
                 snapshot.imageUrl(),
@@ -155,6 +182,30 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 now
         );
 
+        String sellerNameSnapshot = snapshot.sellerName();
+        if ((sellerNameSnapshot == null || sellerNameSnapshot.isBlank()) && sellerProfilePort != null) {
+            try {
+                var sellerNames = sellerProfilePort.getSellerNamesByIds(List.of(sellerId));
+                if (sellerNames != null) {
+                    sellerNameSnapshot = sellerNames.get(sellerId);
+                }
+            } catch (Exception ex) {
+                log.warn("Best-effort seller profile lookup failed while creating auction for sellerId={}: {}",
+                        sellerId, ex.getMessage());
+            }
+        }
+        auction.applyProductSellerSnapshot(
+                snapshot.productDescription(),
+                snapshot.productCondition(),
+                snapshot.categoryName(),
+                snapshot.skuCode(),
+                snapshot.variantName(),
+                snapshot.imageUrls(),
+                sellerNameSnapshot,
+                snapshot.sellerAvatarUrl(),
+                snapshot.sellerStoreId()
+        );
+
         if (cmd.inspectionCertificate() != null && !cmd.inspectionCertificate().isEmpty()) {
             auction.setCertificate(cmd.inspectionCertificate().toDomain());
         }
@@ -166,7 +217,7 @@ public class SellerAuctionService implements SellerAuctionUseCase {
             // Quy tắc bù trừ E4 (Compensation): Nếu lưu DB thất bại, lập tức nhả kho đã giữ
             log.error("Lưu phiên đấu giá thất bại vào DB, thực hiện bù trừ nhả kho reservationId={}: {}",
                     reservationId, ex.getMessage());
-            inventoryPort.releaseReservation(reservationId, cmd.skuId(), auctionId, "AUCTION_CREATION_FAILED_COMPENSATION");
+            inventoryPort.releaseReservation(reservationId, resolvedSkuId, auctionId, "AUCTION_CREATION_FAILED_COMPENSATION");
             throw ex;
         }
 
@@ -186,7 +237,13 @@ public class SellerAuctionService implements SellerAuctionUseCase {
         );
         events.publish("Auction", saved.getId().toString(), AuctionCreated.TYPE, createdEvent);
 
-        return AuctionResponse.fromDomain(saved);
+        return AuctionResponse.fromDomain(
+                saved,
+                saved.getProductNameSnapshot(),
+                saved.getImageUrlSnapshot(),
+                saved.getSellerNameSnapshot(),
+                saved.getSkuCodeSnapshot()
+        );
     }
 
     @Override
@@ -244,6 +301,9 @@ public class SellerAuctionService implements SellerAuctionUseCase {
                 now
         );
         events.publish("Auction", saved.getId().toString(), AuctionUpdated.TYPE, updatedEvent);
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
+        }
 
         return AuctionResponse.fromDomain(saved);
     }
@@ -297,6 +357,15 @@ public class SellerAuctionService implements SellerAuctionUseCase {
             } catch (Exception ex) {
                 log.error("Failed to release deposits on seller cancellation for auction {}: {}", saved.getId(), ex.getMessage());
             }
+        }
+
+        if (roomCache != null) {
+            roomCache.evict(saved.getId());
+        }
+        if (realtimePublisher != null) {
+            realtimePublisher.publishAuctionUpdate(
+                    AuctionRealtimeUpdate.forStatusChange("AUCTION_CANCELLED", saved, now)
+            );
         }
 
         return AuctionResponse.fromDomain(saved);

@@ -137,6 +137,49 @@ function Build-AllServices {
     }
 }
 
+function New-EncodedLaunchCommand {
+    param(
+        [string]$WorkDir,
+        [string]$Title = "",
+        [string]$Color = "White",
+        [string]$CommandText,
+        [string]$Jdk21Path = "",
+        [bool]$Silent = $false
+    )
+
+    $banner = if (-not $Silent -and $Title) {
+        @"
+`$host.UI.RawUI.WindowTitle = '$Title'
+Write-Host '===================================================' -ForegroundColor $Color
+Write-Host ' Starting $Title...' -ForegroundColor $Color
+Write-Host '===================================================' -ForegroundColor $Color
+"@
+    } else {
+        ""
+    }
+
+    $jdkBlock = if ($Jdk21Path) {
+        @"
+if (Test-Path '$Jdk21Path') {
+    `$env:JAVA_HOME = '$Jdk21Path'
+    `$env:Path = '$Jdk21Path\bin;' + `$env:Path
+}
+"@
+    } else {
+        ""
+    }
+
+    $scriptBody = @"
+$jdkBlock
+`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'
+Set-Location -LiteralPath "$WorkDir"
+$banner
+$CommandText
+"@
+    $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
+    return [System.Convert]::ToBase64String($bytes)
+}
+
 function Start-Services {
     $selected = @()
     if ($Services -eq "all") {
@@ -153,139 +196,76 @@ function Start-Services {
         return
     }
 
+    $psExe = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    if (-not (Test-Path $psExe)) {
+        $psCmd = Get-Command powershell.exe, pwsh.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        $psExe = if ($psCmd) { $psCmd.Source } else { "powershell.exe" }
+    }
+
     Write-Host "`n==========================================================================" -ForegroundColor Cyan
     Write-Host "             STARTING $($selected.Count) NEXUS MICROSERVICE(S)           " -ForegroundColor Cyan
     Write-Host "==========================================================================" -ForegroundColor Cyan
 
-    $hasWt = (Get-Command wt -ErrorAction SilentlyContinue) -ne $null
+    $hasWt = (Get-Command wt.exe -ErrorAction SilentlyContinue) -ne $null
     $useTabs = ($Mode -eq "tabs") -or ($Mode -eq "auto" -and $hasWt)
+    $isSilent = ($Mode -eq "hidden")
+    $mvnCmd = "if (Test-Path '..\mvnw.cmd') { ..\mvnw.cmd spring-boot:run } else { mvn spring-boot:run }"
 
-    if ($Mode -eq "hidden") {
+    if ($isSilent) {
         Write-Host "--> Launching microservices silently in the background (hidden)..." -ForegroundColor Green
-
-        foreach ($svc in $selected) {
-            $svcPath = "$Root\services\$($svc.Dir)"
-            $scriptBody = @"
-if ('$activeJdk21') {
-    `$env:JAVA_HOME = '$activeJdk21'
-    `$env:Path = '$activeJdk21\bin;' + `$env:Path
-}
-`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'
-cd "$svcPath"
-if (Test-Path '..\mvnw.cmd') {
-    ..\mvnw.cmd spring-boot:run
-} else {
-    mvn spring-boot:run
-}
-"@
-            $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
-            $encodedCmd = [System.Convert]::ToBase64String($bytes)
-
-            Write-Host "  Launching $($svc.Name) silently (Port: $($svc.Port))..." -ForegroundColor Gray
-            Start-Process powershell -WindowStyle Hidden -ArgumentList "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encodedCmd
-            Start-Sleep -Milliseconds 600
-        }
-
-        if ($WithFrontend) {
-            $fePath = "$Root\frontend"
-            $feScriptBody = @"
-cd "$fePath"
-npm run dev
-"@
-            $feBytes = [System.Text.Encoding]::Unicode.GetBytes($feScriptBody)
-            $feEncoded = [System.Convert]::ToBase64String($feBytes)
-            Write-Host "  Launching frontend silently (Port: 5173)..." -ForegroundColor Gray
-            Start-Process powershell -WindowStyle Hidden -ArgumentList "-ExecutionPolicy", "Bypass", "-EncodedCommand", $feEncoded
-        }
     } elseif ($useTabs -and $hasWt) {
         Write-Host "--> Launching via Windows Terminal (wt.exe) with tabs..." -ForegroundColor Green
-
-        foreach ($svc in $selected) {
-            $svcPath = "$Root\services\$($svc.Dir)"
-            $scriptBody = @"
-if ('$activeJdk21') {
-    `$env:JAVA_HOME = '$activeJdk21'
-    `$env:Path = '$activeJdk21\bin;' + `$env:Path
-}
-`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'
-cd "$svcPath"
-`$host.UI.RawUI.WindowTitle = '$($svc.Name) [:$($svc.Port)]'
-Write-Host '===================================================' -ForegroundColor $($svc.Color)
-Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color)
-Write-Host '===================================================' -ForegroundColor $($svc.Color)
-if (Test-Path '..\mvnw.cmd') {
-    ..\mvnw.cmd spring-boot:run
-} else {
-    mvn spring-boot:run
-}
-"@
-            $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
-            $encodedCmd = [System.Convert]::ToBase64String($bytes)
-
-            Write-Host "  Opening tab for $($svc.Name) (Port: $($svc.Port))..." -ForegroundColor Gray
-            Start-Process "wt.exe" -ArgumentList @("-w", "0", "new-tab", "--title", "$($svc.Name)", "powershell", "-NoExit", "-EncodedCommand", $encodedCmd)
-            Start-Sleep -Milliseconds 600
-        }
-
-        if ($WithFrontend) {
-            $fePath = "$Root\frontend"
-            $feScriptBody = @"
-cd "$fePath"
-`$host.UI.RawUI.WindowTitle = 'frontend [:5173]'
-Write-Host '===================================================' -ForegroundColor Green
-Write-Host ' Starting Nexus Frontend on port 5173...' -ForegroundColor Green
-Write-Host '===================================================' -ForegroundColor Green
-npm run dev
-"@
-            $feBytes = [System.Text.Encoding]::Unicode.GetBytes($feScriptBody)
-            $feEncoded = [System.Convert]::ToBase64String($feBytes)
-            Write-Host "  Opening tab for frontend (Port: 5173)..." -ForegroundColor Gray
-            Start-Process "wt.exe" -ArgumentList @("-w", "0", "new-tab", "--title", "frontend", "powershell", "-NoExit", "-EncodedCommand", $feEncoded)
-        }
     } else {
         Write-Host "--> Launching via separate PowerShell windows..." -ForegroundColor Green
+    }
 
-        foreach ($svc in $selected) {
-            $svcPath = "$Root\services\$($svc.Dir)"
-            $scriptBody = @"
-if ('$activeJdk21') {
-    `$env:JAVA_HOME = '$activeJdk21'
-    `$env:Path = '$activeJdk21\bin;' + `$env:Path
-}
-`$env:MAVEN_OPTS = '-Xms128m -Xmx384m'
-cd "$svcPath"
-`$host.UI.RawUI.WindowTitle = '$($svc.Name) [:$($svc.Port)]'
-Write-Host '===================================================' -ForegroundColor $($svc.Color)
-Write-Host ' Starting $($svc.Name) on port $($svc.Port)...' -ForegroundColor $($svc.Color)
-Write-Host '===================================================' -ForegroundColor $($svc.Color)
-if (Test-Path '..\mvnw.cmd') {
-    ..\mvnw.cmd spring-boot:run
-} else {
-    mvn spring-boot:run
-}
-"@
-            $bytes = [System.Text.Encoding]::Unicode.GetBytes($scriptBody)
-            $encodedCmd = [System.Convert]::ToBase64String($bytes)
-            
+    $wtInitialized = $null -ne (Get-Process WindowsTerminal -ErrorAction SilentlyContinue)
+
+    foreach ($svc in $selected) {
+        $svcPath = "$Root\services\$($svc.Dir)"
+        $encodedCmd = New-EncodedLaunchCommand `
+            -WorkDir $svcPath `
+            -Title "$($svc.Name) [:$($svc.Port)]" `
+            -Color $svc.Color `
+            -CommandText $mvnCmd `
+            -Jdk21Path $activeJdk21 `
+            -Silent $isSilent
+
+        if ($isSilent) {
+            Write-Host "  Launching $($svc.Name) silently (Port: $($svc.Port))..." -ForegroundColor Gray
+            Start-Process $psExe -WindowStyle Hidden -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encodedCmd
+        } elseif ($useTabs -and $hasWt) {
+            Write-Host "  Opening tab for $($svc.Name) (Port: $($svc.Port))..." -ForegroundColor Gray
+            Start-Process "wt.exe" -ArgumentList @("-w", "0", "new-tab", "--title", "$($svc.Name)", "-d", $svcPath, $psExe, "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encodedCmd)
+            if (-not $wtInitialized) {
+                Start-Sleep -Milliseconds 1200
+                $wtInitialized = $true
+            }
+        } else {
             Write-Host "  Launching $($svc.Name) (Port: $($svc.Port))..." -ForegroundColor Gray
-            Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encodedCmd
-            Start-Sleep -Milliseconds 600
+            Start-Process $psExe -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encodedCmd
         }
+        Start-Sleep -Milliseconds 500
+    }
 
-        if ($WithFrontend) {
-            $fePath = "$Root\frontend"
-            $feScriptBody = @"
-cd "$fePath"
-`$host.UI.RawUI.WindowTitle = 'Frontend [:5173]'
-Write-Host '===================================================' -ForegroundColor Green
-Write-Host ' Starting Nexus Frontend on port 5173...' -ForegroundColor Green
-Write-Host '===================================================' -ForegroundColor Green
-npm run dev
-"@
-            $feBytes = [System.Text.Encoding]::Unicode.GetBytes($feScriptBody)
-            $feEncoded = [System.Convert]::ToBase64String($feBytes)
+    if ($WithFrontend) {
+        $fePath = "$Root\frontend"
+        $feEncoded = New-EncodedLaunchCommand `
+            -WorkDir $fePath `
+            -Title "frontend [:5173]" `
+            -Color "Green" `
+            -CommandText "npm run dev" `
+            -Silent $isSilent
+
+        if ($isSilent) {
+            Write-Host "  Launching frontend silently (Port: 5173)..." -ForegroundColor Gray
+            Start-Process $psExe -WindowStyle Hidden -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $feEncoded
+        } elseif ($useTabs -and $hasWt) {
+            Write-Host "  Opening tab for frontend (Port: 5173)..." -ForegroundColor Gray
+            Start-Process "wt.exe" -ArgumentList @("-w", "0", "new-tab", "--title", "frontend", "-d", $fePath, $psExe, "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $feEncoded)
+        } else {
             Write-Host "  Launching frontend (Port: 5173)..." -ForegroundColor Gray
-            Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $feEncoded
+            Start-Process $psExe -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $feEncoded
         }
     }
 

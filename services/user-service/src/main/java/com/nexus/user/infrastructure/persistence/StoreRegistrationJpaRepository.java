@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,6 +19,8 @@ public interface StoreRegistrationJpaRepository extends JpaRepository<StoreRegis
 
     Optional<StoreRegistrationJpaEntity> findFirstByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    List<StoreRegistrationJpaEntity> findByUserIdInOrderByCreatedAtDesc(Collection<UUID> userIds);
+
     Optional<StoreRegistrationJpaEntity> findByUserIdAndStatus(UUID userId, String status);
 
     boolean existsByUserIdAndStatus(UUID userId, String status);
@@ -23,6 +28,13 @@ public interface StoreRegistrationJpaRepository extends JpaRepository<StoreRegis
     boolean existsByStoreNameIgnoreCaseAndStatus(String storeName, String status);
 
     long countByStatus(String status);
+
+    @Query("SELECT r FROM StoreRegistrationJpaEntity r WHERE r.pickupLatitude IS NOT NULL " +
+            "AND (r.addressVerifiedAt < :cutoff OR r.addressVerifiedAt IS NULL OR r.addressVerifiedAt > :futureCutoff)")
+    List<StoreRegistrationJpaEntity> findGoogleRetentionCandidates(
+            @Param("cutoff") Instant cutoff,
+            @Param("futureCutoff") Instant futureCutoff
+    );
 
     @Query("SELECT r FROM StoreRegistrationJpaEntity r WHERE " +
             "(:status IS NULL OR :status = '' OR r.status = :status) AND " +

@@ -27,7 +27,9 @@ public record WalletEscrowRequest(
 
         String description,
 
-        BigDecimal settleHoldAmount
+        BigDecimal settleHoldAmount,
+
+        String holdReferenceId
 ) {
     public WalletEscrowRequest(
             UUID userId,
@@ -37,6 +39,18 @@ public record WalletEscrowRequest(
             String referenceType,
             String description
     ) {
-        this(userId, operation, amount, referenceId, referenceType, description, null);
+        this(userId, operation, amount, referenceId, referenceType, description, null, null);
+    }
+
+    public WalletEscrowRequest(
+            UUID userId,
+            String operation,
+            BigDecimal amount,
+            String referenceId,
+            String referenceType,
+            String description,
+            BigDecimal settleHoldAmount
+    ) {
+        this(userId, operation, amount, referenceId, referenceType, description, settleHoldAmount, null);
     }
 }

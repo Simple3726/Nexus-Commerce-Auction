@@ -301,7 +301,8 @@ export function SellerCategoriesPage() {
       showToast(`Đã xóa danh mục "${nameToDelete}" thành công`)
       addNotification?.({
         type: 'CATEGORY_DELETED',
-        category: 'SYSTEM',
+        category: 'STORE',
+        scope: 'SELLER',
         title: 'Đã xóa danh mục gian hàng',
         content: `Danh mục "${nameToDelete}" đã được xóa khỏi gian hàng của bạn.`,
         targetUrl: '/seller/categories',

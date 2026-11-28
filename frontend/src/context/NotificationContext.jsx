@@ -4,8 +4,23 @@ import { notificationApi } from '../api/notification'
 import { getAccessToken } from '../api/client'
 import { normalizeNotification } from '../api/notification'
 import { getAuthUser, ROLES } from '../utils/auth'
+import { store } from '../store'
+import { patchOrderRealtime } from '../store/slices/ordersSlice'
+import { emitOrderRealtimeEvent } from '../utils/orderRealtimeBus'
 
 const NotificationContext = createContext(null)
+
+const SERVER_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function isServerNotificationId(id) {
+  if (!id) return false
+  const str = String(id).trim()
+  if (str.startsWith('notif-') || str.startsWith('local-') || str.startsWith('mock-')) {
+    return false
+  }
+  return SERVER_UUID_REGEX.test(str)
+}
 
 function getCurrentUserId() {
   const user = getAuthUser()
@@ -253,10 +268,12 @@ export function NotificationProvider({ children }) {
 
   // Mark single notification as read
   const markAsRead = useCallback(async (id) => {
-    try {
-      await notificationApi.markAsRead(id)
-    } catch {
-      // fallback locally
+    if (isServerNotificationId(id)) {
+      try {
+        await notificationApi.markAsRead(id)
+      } catch {
+        // fallback locally
+      }
     }
     const target = (notificationsRef.current || []).find((n) => n.id === id)
     const shouldDecrement = Boolean(target && !target.isRead)
@@ -281,7 +298,7 @@ export function NotificationProvider({ children }) {
     setServerUnreadCount(0)
   }, [])
 
-  // Delete a single notification (calls Backend API + persists deleted ID locally)
+  // Delete a single notification (calls Backend API only for real server UUIDs + persists deleted ID locally)
   const deleteNotification = useCallback(async (id) => {
     if (!id) return
     const currentUid = activeUserIdRef.current
@@ -292,10 +309,12 @@ export function NotificationProvider({ children }) {
     if (shouldDecrement) {
       setServerUnreadCount((prev) => (prev !== null ? Math.max(0, prev - 1) : prev))
     }
-    try {
-      await notificationApi.deleteNotification(id)
-    } catch (err) {
-      console.warn('Failed to delete notification on server:', err)
+    if (isServerNotificationId(id)) {
+      try {
+        await notificationApi.deleteNotification(id)
+      } catch (err) {
+        console.warn('Failed to delete notification on server:', err)
+      }
     }
   }, [])
 
@@ -431,6 +450,17 @@ export function NotificationProvider({ children }) {
           }
         })
 
+        // User private queue for live order status updates (no bell notification created)
+        client.subscribe('/user/queue/orders', (message) => {
+          try {
+            const body = JSON.parse(message.body)
+            store.dispatch(patchOrderRealtime(body))
+            emitOrderRealtimeEvent(body)
+          } catch (e) {
+            console.error('Failed to parse incoming order WS update:', e)
+          }
+        })
+
         // If user is ADMIN, also subscribe to admin broadcast topic
         const authUser = getAuthUser()
         if (authUser?.role === ROLES.ADMIN) {
@@ -448,6 +478,16 @@ export function NotificationProvider({ children }) {
               showToast(normalized)
             } catch (e) {
               console.error('Failed to parse incoming admin WS notification:', e)
+            }
+          })
+
+          client.subscribe('/topic/admin/orders', (message) => {
+            try {
+              const body = JSON.parse(message.body)
+              store.dispatch(patchOrderRealtime(body))
+              emitOrderRealtimeEvent(body)
+            } catch (e) {
+              console.error('Failed to parse incoming admin order WS update:', e)
             }
           })
         }

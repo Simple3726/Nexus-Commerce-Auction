@@ -1,10 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { memo, useState, useEffect, useRef } from 'react';
 import { formatVND } from '../../utils/currency';
-import { Card, CardContent, Button, Badge, Separator, Input } from '../ui';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Separator,
+} from '../ui';
 
 const CLOSED_STATUSES = ['ENDED', 'SETTLED', 'COMPLETED', 'UNPAID', 'FAILED', 'CANCELLED'];
 
-const resolveEndTimestampMs = (auction) => {
+const resolveEndTimestampMs = (auction, fallbackBaseMs = 0) => {
   if (typeof auction?.endsAtMs === 'number' && Number.isFinite(auction.endsAtMs)) {
     return auction.endsAtMs;
   }
@@ -13,7 +26,7 @@ const resolveEndTimestampMs = (auction) => {
     if (Number.isFinite(parsed)) return parsed;
   }
   if (typeof auction?.endsInSeconds === 'number' && Number.isFinite(auction.endsInSeconds)) {
-    return Date.now() + auction.endsInSeconds * 1000;
+    return fallbackBaseMs + auction.endsInSeconds * 1000;
   }
   return 0;
 };
@@ -40,7 +53,179 @@ const parseTimeRemaining = (endTimestampMs, nowMs) => {
   };
 };
 
-export const LiveBiddingCockpit = ({
+/**
+ * Isolated 1Hz Countdown Component:
+ * Keeps per-second state updates strictly inside the clock UI so the bidding form,
+ * wallet balance box, and confirmation dialogs do NOT re-render every second.
+ */
+const AuctionCountdownSection = memo(function AuctionCountdownSection({
+  endTimestampMs,
+  isClosedStatus,
+  isScheduled,
+  isExtended,
+  extensionCount = 0,
+  maxExtensions,
+  realtimeMode = 'polling',
+  onTimerExpired,
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiredNotifiedForEndRef = useRef(null);
+
+  useEffect(() => {
+    if (isClosedStatus || !endTimestampMs) return undefined;
+
+    const tick = () => {
+      const currentNow = Date.now();
+      setNowMs(currentNow);
+      if (endTimestampMs <= currentNow) {
+        if (expiredNotifiedForEndRef.current !== endTimestampMs) {
+          expiredNotifiedForEndRef.current = endTimestampMs;
+          onTimerExpired?.();
+        }
+        return true;
+      }
+      return false;
+    };
+
+    const immediateTimer = setTimeout(tick, 0);
+    const interval = setInterval(() => {
+      if (tick()) {
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    return () => {
+      clearTimeout(immediateTimer);
+      clearInterval(interval);
+    };
+  }, [endTimestampMs, isClosedStatus, onTimerExpired]);
+
+  const rawTimeLeft = parseTimeRemaining(endTimestampMs, nowMs);
+  const isEnded = isClosedStatus || (!isScheduled && rawTimeLeft.totalMs <= 0);
+  const timeLeft = isEnded
+    ? { totalMs: 0, hours: '00', minutes: '00', seconds: '00', isUrgent: false }
+    : rawTimeLeft;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
+            Thời gian còn lại
+          </span>
+          {!isEnded && (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                realtimeMode === 'ws'
+                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700'
+                  : realtimeMode === 'reconnecting'
+                    ? 'bg-amber-50/90 border-amber-200 text-amber-800'
+                    : 'bg-surface-container-low border-surface-container-high text-secondary'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`w-1.5 h-1.5 rounded-full ${
+                  realtimeMode === 'ws'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : realtimeMode === 'reconnecting'
+                      ? 'bg-amber-500 animate-ping'
+                      : 'bg-emerald-500'
+                }`}
+              />
+              <span>
+                {realtimeMode === 'ws'
+                  ? 'LIVE • Thời gian thực'
+                  : realtimeMode === 'reconnecting'
+                    ? 'Đang kết nối lại'
+                    : 'Trực tuyến'}
+              </span>
+            </span>
+          )}
+        </div>
+
+        {isEnded ? (
+          <Badge variant="outline" className="border-rose-200 bg-rose-50 text-rose-700 text-[11px]">
+            Đã kết thúc
+          </Badge>
+        ) : isScheduled ? (
+          <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700 text-[11px]">
+            Chờ bắt đầu
+          </Badge>
+        ) : timeLeft.isUrgent ? (
+          <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] animate-pulse">
+            Dưới 30 giây
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px]">
+            Đang nhận giá
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 sm:gap-3">
+        {[
+          { value: timeLeft.hours, label: 'Giờ' },
+          { value: timeLeft.minutes, label: 'Phút' },
+          { value: timeLeft.seconds, label: 'Giây' },
+        ].map((unit, idx) => (
+          <React.Fragment key={unit.label}>
+            <div
+              className={`rounded-xl border px-3 py-3 text-center transition-colors ${
+                timeLeft.isUrgent && !isEnded
+                  ? 'border-amber-400 bg-amber-50/70'
+                  : 'border-brand/30 bg-surface-container-low/60'
+              }`}
+            >
+              <div className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-on-surface leading-none">
+                {unit.value}
+              </div>
+              <div className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-secondary">
+                {unit.label}
+              </div>
+            </div>
+            {idx < 2 && (
+              <span className="text-xl font-bold text-secondary/70 select-none">:</span>
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+
+      {isExtended && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
+          <span className="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5">bolt</span>
+          <span>
+            <strong>⚡ Cảnh báo gia hạn chống giật thầu:</strong>{' '}
+            {extensionCount > 0 && (
+              <span>
+                Đã gia hạn (lần {extensionCount}
+                {maxExtensions ? `/${maxExtensions}` : ''}).{' '}
+              </span>
+            )}
+            Phiên vừa được tự động gia hạn thêm 5 phút.
+          </span>
+        </div>
+      )}
+
+      {!isExtended && timeLeft.isUrgent && !isEnded && (
+        <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+          <strong>30 giây quyết định:</strong> Mọi lượt đặt giá mới sẽ tự động gia hạn thêm 5 phút (tối đa 2 lần).
+        </div>
+      )}
+
+      {!isExtended && !timeLeft.isUrgent && !isEnded && (
+        <p className="text-[11px] text-secondary flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-[14px] text-brand">shield</span>
+          <span>
+            <strong>Bảo vệ chống giật thầu phút chót:</strong> Tự động cộng 5 phút khi có giá mới trong 30 giây cuối (tối đa 2 lần).
+          </span>
+        </p>
+      )}
+    </div>
+  );
+});
+
+const LiveBiddingCockpitInner = ({
   auction,
   onPlaceBid,
   onBuyNow,
@@ -51,18 +236,26 @@ export const LiveBiddingCockpit = ({
   bidSuccess: bidSuccessProp = null,
   successFeedback = null,
   walletBalance = null,
+  walletBalanceError = false,
+  onRetryWalletBalance = null,
   walletShortfall = null,
   onQuickTopUp = null,
   isToppingUp = false,
   onClearShortfall = null,
+  realtimeMode = 'polling',
+  outbidAlert = null,
+  onDismissOutbid = null,
   transparent = false,
 }) => {
   const [showBuyNowConfirm, setShowBuyNowConfirm] = useState(false);
   const [pendingFirstBid, setPendingFirstBid] = useState(null);
   const [localShortfall, setLocalShortfall] = useState(null);
-  const endTimestampMs = resolveEndTimestampMs(auction);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const timeLeft = parseTimeRemaining(endTimestampMs, nowMs);
+  const [mountNowMs] = useState(() => Date.now());
+  const endTimestampMs = resolveEndTimestampMs(auction, mountNowMs);
+  const [expiredForEndMs, setExpiredForEndMs] = useState(() =>
+    endTimestampMs > 0 && endTimestampMs <= mountNowMs ? endTimestampMs : null
+  );
+  const [isPriceFlashing, setIsPriceFlashing] = useState(false);
 
   const isSubmitting = isSubmittingProp || isPlacingBid;
   const bidError = bidErrorProp ?? error;
@@ -70,7 +263,30 @@ export const LiveBiddingCockpit = ({
 
   const currentBid = auction?.currentBid ?? auction?.currentHighestBid ?? 0;
   const startingBid = auction?.startingBid ?? auction?.startingPrice ?? 0;
-  const isScheduled = String(auction?.status || '').toUpperCase() === 'SCHEDULED';
+  const prevBidRef = useRef(currentBid);
+
+  useEffect(() => {
+    if (currentBid > prevBidRef.current && prevBidRef.current > 0) {
+      prevBidRef.current = currentBid;
+      const tStart = setTimeout(() => setIsPriceFlashing(true), 0);
+      const tEnd = setTimeout(() => setIsPriceFlashing(false), 1200);
+      return () => {
+        clearTimeout(tStart);
+        clearTimeout(tEnd);
+      };
+    }
+    prevBidRef.current = currentBid;
+    return undefined;
+  }, [currentBid]);
+
+  const statusUpper = String(auction?.status || '').toUpperCase();
+  const isScheduled = statusUpper === 'SCHEDULED';
+  const isClosedStatus = CLOSED_STATUSES.includes(statusUpper);
+  const isSettledOrCompleted =
+    statusUpper === 'SETTLED' ||
+    statusUpper === 'COMPLETED' ||
+    Boolean(auction?.endedByBuyNow);
+
   const isDepositRequired = Boolean(auction?.depositRequired);
   const hasDeposited = auction?.myDepositStatus === 'HELD';
   const depositAmount = auction?.depositAmount || Math.round(startingBid * 0.1);
@@ -83,44 +299,145 @@ export const LiveBiddingCockpit = ({
     auction?.bidStep ?? auction?.minimumBidIncrement ?? auction?.bidIncrement ?? 250000;
   const minValidBid = auction?.minimumNextBid ?? currentBid + bidStep;
   const isReserveMet =
-    auction?.reserveMet !== undefined
-      ? Boolean(auction.reserveMet)
-      : auction?.isReserveMet !== undefined
-        ? Boolean(auction.isReserveMet)
-        : auction?.reservePrice !== undefined
-          ? currentBid >= auction.reservePrice
-          : true;
+    isSettledOrCompleted || (hasBuyNow && buyNowPrice > 0 && currentBid >= buyNowPrice)
+      ? true
+      : auction?.reserveMet !== undefined
+        ? Boolean(auction.reserveMet)
+        : auction?.isReserveMet !== undefined
+          ? Boolean(auction.isReserveMet)
+          : auction?.reservePrice !== undefined
+            ? currentBid >= auction.reservePrice
+            : true;
 
-  const [userBid, setUserBid] = useState(null);
-  const bidAmount =
-    userBid === null
-      ? minValidBid
-      : userBid === 0
+  const [draftBidInput, setDraftBidInput] = useState(null);
+  const [draftSource, setDraftSource] = useState('auto'); // 'auto' | 'chip' | 'manual'
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [bidValidationError, setBidValidationError] = useState(null);
+  const bidInputRef = useRef(null);
+  const pendingCursorDigitsRef = useRef(null);
+
+  const parsedDraft =
+    draftBidInput === null
+      ? null
+      : draftBidInput === ''
         ? 0
-        : Math.max(userBid, minValidBid);
+        : (() => {
+            const parsed = parseInt(draftBidInput, 10);
+            return Number.isFinite(parsed) ? parsed : 0;
+          })();
 
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const isManualDraft = draftSource === 'manual' && draftBidInput !== null;
+  const bidAmount = isManualDraft
+    ? parsedDraft
+    : isInputFocused && parsedDraft !== null
+      ? parsedDraft
+      : parsedDraft !== null && parsedDraft >= minValidBid
+        ? parsedDraft
+        : minValidBid;
 
-  const isClosedStatus = CLOSED_STATUSES.includes(String(auction?.status || '').toUpperCase());
-  const isEnded = isClosedStatus || (!isScheduled && timeLeft.totalMs <= 0);
+  const isBidBelowMin = isManualDraft && bidAmount < minValidBid;
+
+  const displayedInputValue = isManualDraft
+    ? draftBidInput === ''
+      ? ''
+      : parsedDraft.toLocaleString('vi-VN')
+    : isInputFocused && draftBidInput !== null
+      ? draftBidInput === ''
+        ? ''
+        : parsedDraft.toLocaleString('vi-VN')
+      : bidAmount.toLocaleString('vi-VN');
+
+  React.useLayoutEffect(() => {
+    const targetDigits = pendingCursorDigitsRef.current;
+    if (targetDigits === null) return;
+    pendingCursorDigitsRef.current = null;
+
+    const inputEl = bidInputRef.current;
+    if (!inputEl || document.activeElement !== inputEl) return;
+
+    if (targetDigits <= 0 || displayedInputValue === '') {
+      inputEl.setSelectionRange(0, 0);
+      return;
+    }
+
+    let seenDigits = 0;
+    let nextPos = displayedInputValue.length;
+    for (let i = 0; i < displayedInputValue.length; i += 1) {
+      if (displayedInputValue[i] >= '0' && displayedInputValue[i] <= '9') {
+        seenDigits += 1;
+        if (seenDigits === targetDigits) {
+          nextPos = i + 1;
+          break;
+        }
+      }
+    }
+    inputEl.setSelectionRange(nextPos, nextPos);
+  }, [displayedInputValue, draftBidInput]);
+
+  const isTimerExpired =
+    !endTimestampMs ||
+    expiredForEndMs === endTimestampMs ||
+    (expiredForEndMs === null && endTimestampMs <= mountNowMs);
+  const isEnded = isClosedStatus || (!isScheduled && isTimerExpired);
   const isExtended = Boolean(auction?.antiSnipingExtended || (auction?.extensionCount ?? 0) > 0);
 
   const handleStep = (multiplier) => {
-    const base = Math.max(bidAmount || minValidBid, minValidBid);
-    const next = base + bidStep * multiplier;
-    setUserBid(next < minValidBid ? minValidBid : next);
+    const next =
+      multiplier > 0 && bidAmount < minValidBid
+        ? minValidBid
+        : Math.max(minValidBid, (bidAmount || minValidBid) + bidStep * multiplier);
+    setBidValidationError(null);
+    setDraftSource('chip');
+    setDraftBidInput(String(next));
   };
 
   const handleQuickChip = (steps) => {
-    setUserBid(currentBid + bidStep * steps);
+    const next = Math.max(minValidBid, currentBid + bidStep * steps);
+    setBidValidationError(null);
+    setDraftSource('chip');
+    setDraftBidInput(String(next));
+  };
+
+  const handleResetToMinBid = () => {
+    setBidValidationError(null);
+    setDraftSource('auto');
+    setDraftBidInput(null);
   };
 
   const handleInputChange = (e) => {
-    const raw = e.target.value.replace(/[^0-9]/g, '');
-    setUserBid(raw ? parseInt(raw, 10) : 0);
+    const rawVal = e.target.value;
+    const rawSelection = e.target.selectionStart ?? rawVal.length;
+    const rawDigits = rawVal.replace(/[^0-9]/g, '');
+    const digitsBeforeRaw = rawVal.slice(0, rawSelection).replace(/[^0-9]/g, '').length;
+    const normalizedDigits = rawDigits.replace(/^0+(?=\d)/, '').slice(0, 15);
+    const strippedLeadingZeros = rawDigits.replace(/^0+(?=\d)/, '').length < rawDigits.length
+      ? rawDigits.length - rawDigits.replace(/^0+(?=\d)/, '').length
+      : 0;
+    const targetDigits = Math.min(
+      normalizedDigits.length,
+      Math.max(0, digitsBeforeRaw - strippedLeadingZeros)
+    );
+
+    pendingCursorDigitsRef.current = targetDigits;
+    setBidValidationError(null);
+    setDraftSource('manual');
+    setDraftBidInput(normalizedDigits);
+  };
+
+  const handleInputFocus = () => {
+    setIsInputFocused(true);
+  };
+
+  const handleInputBlur = () => {
+    setIsInputFocused(false);
+    if (draftSource !== 'manual' || draftBidInput === null) return;
+    if (draftBidInput === '') {
+      setBidValidationError(`Vui lòng nhập mức giá đặt tối thiểu ${formatVND(minValidBid)}.`);
+      return;
+    }
+    if (parsedDraft === null || parsedDraft < minValidBid) {
+      setBidValidationError(`Giá đặt phải tối thiểu ${formatVND(minValidBid)}.`);
+    }
   };
 
   const attemptBidOrBuyNow = (targetAmount, actionType) => {
@@ -144,22 +461,30 @@ export const LiveBiddingCockpit = ({
       }
     }
 
+    if (actionType === 'BUY_NOW') {
+      setShowBuyNowConfirm(true);
+      return;
+    }
+
+    setDraftSource('chip');
+
     if (needsFirstBidDepositConfirm) {
       setPendingFirstBid({ amount: targetAmount, actionType });
       return;
     }
 
-    if (actionType === 'BUY_NOW') {
-      setShowBuyNowConfirm(true);
-    } else {
-      onPlaceBid?.(targetAmount);
-    }
+    onPlaceBid?.(targetAmount);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (isEnded || isScheduled || isSubmitting) return;
-    attemptBidOrBuyNow(bidAmount || minValidBid, 'BID');
+    if (!bidAmount || bidAmount < minValidBid) {
+      setBidValidationError(`Giá đặt phải tối thiểu ${formatVND(minValidBid)}.`);
+      return;
+    }
+    setBidValidationError(null);
+    attemptBidOrBuyNow(bidAmount, 'BID');
   };
 
   return (
@@ -178,90 +503,17 @@ export const LiveBiddingCockpit = ({
             : 'p-6 sm:p-7 flex flex-col justify-between h-full gap-6'
         }
       >
-        {/* PART 1: Thời gian đấu giá còn lại */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
-              Thời gian còn lại
-            </span>
-            {isEnded ? (
-              <Badge variant="outline" className="border-rose-200 bg-rose-50 text-rose-700 text-[11px]">
-                Đã kết thúc
-              </Badge>
-            ) : isScheduled ? (
-              <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700 text-[11px]">
-                Chờ bắt đầu
-              </Badge>
-            ) : timeLeft.isUrgent ? (
-              <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] animate-pulse">
-                Dưới 30 giây
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px]">
-                Đang nhận giá
-              </Badge>
-            )}
-          </div>
-
-          <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 sm:gap-3">
-            {[
-              { value: timeLeft.hours, label: 'Giờ' },
-              { value: timeLeft.minutes, label: 'Phút' },
-              { value: timeLeft.seconds, label: 'Giây' },
-            ].map((unit, idx) => (
-              <React.Fragment key={unit.label}>
-                <div
-                  className={`rounded-xl border px-3 py-3 text-center transition-colors ${
-                    timeLeft.isUrgent && !isEnded
-                      ? 'border-amber-400 bg-amber-50/70'
-                      : 'border-brand/30 bg-surface-container-low/60'
-                  }`}
-                >
-                  <div className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-on-surface leading-none">
-                    {unit.value}
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-secondary">
-                    {unit.label}
-                  </div>
-                </div>
-                {idx < 2 && (
-                  <span className="text-xl font-bold text-secondary/70 select-none">:</span>
-                )}
-              </React.Fragment>
-            ))}
-          </div>
-
-          {isExtended && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
-              <span className="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5">bolt</span>
-              <span>
-                <strong>⚡ Cảnh báo gia hạn chống giật thầu:</strong>{' '}
-                {(auction?.extensionCount ?? 0) > 0 && (
-                  <span>
-                    Đã gia hạn (lần {auction.extensionCount}
-                    {auction?.maxExtensions ? `/${auction.maxExtensions}` : ''}).{' '}
-                  </span>
-                )}
-                Phiên vừa được tự động gia hạn thêm 5 phút.
-              </span>
-            </div>
-          )}
-
-          {!isExtended && timeLeft.isUrgent && !isEnded && (
-            <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-xs text-amber-900">
-              <strong>30 giây quyết định:</strong> Mọi lượt đặt giá mới sẽ tự động gia hạn thêm 5 phút (tối đa 2 lần).
-            </div>
-          )}
-
-          {!isExtended && !timeLeft.isUrgent && !isEnded && (
-            <p className="text-[11px] text-secondary flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[14px] text-brand">shield</span>
-              <span>
-                <strong>Bảo vệ chống giật thầu phút chót:</strong> Tự động cộng 5 phút khi có giá mới trong 30 giây cuối (tối đa 2 lần).
-              </span>
-            </p>
-          )}
-        </div>
+        {/* PART 1: Thời gian đấu giá còn lại (Isolated 1Hz Countdown) */}
+        <AuctionCountdownSection
+          endTimestampMs={endTimestampMs}
+          isClosedStatus={isClosedStatus}
+          isScheduled={isScheduled}
+          isExtended={isExtended}
+          extensionCount={auction?.extensionCount ?? 0}
+          maxExtensions={auction?.maxExtensions}
+          realtimeMode={realtimeMode}
+          onTimerExpired={() => setExpiredForEndMs(endTimestampMs)}
+        />
 
         <Separator className="bg-surface-container-high" />
 
@@ -291,7 +543,13 @@ export const LiveBiddingCockpit = ({
                 </Badge>
               )}
             </div>
-            <span className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-brand">
+            <span
+              className={`text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-brand rounded-lg transition-all duration-300 ${
+                isPriceFlashing
+                  ? 'bg-amber-100/80 ring-2 ring-brand/40 px-2 py-0.5 scale-[1.03]'
+                  : ''
+              }`}
+            >
               {formatVND(currentBid)}
             </span>
           </div>
@@ -301,10 +559,35 @@ export const LiveBiddingCockpit = ({
 
         {/* PART 3: Giá muốn trả & Button đặt giá mới */}
         <form onSubmit={handleSubmit} className="space-y-3">
+          {outbidAlert && !isEnded && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start justify-between gap-2 animate-fadeIn"
+            >
+              <div className="flex items-start gap-2">
+                <span className="material-symbols-outlined text-[17px] text-[#E46E2E] shrink-0 mt-0.5" aria-hidden="true">
+                  trending_up
+                </span>
+                <span>
+                  <strong>Có người vừa đặt giá cao hơn bạn!</strong> {outbidAlert}
+                </span>
+              </div>
+              {onDismissOutbid && (
+                <button
+                  type="button"
+                  aria-label="Đóng thông báo vượt giá"
+                  onClick={onDismissOutbid}
+                  className="text-amber-700 hover:text-amber-950 shrink-0 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+                </button>
+              )}
+            </div>
+          )}
           {walletBalance && typeof walletBalance.availableBalance === 'number' && (
             <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high flex items-center justify-between gap-2 flex-wrap text-xs">
               <div className="flex items-center gap-1.5 text-secondary flex-wrap">
-                <span className="material-symbols-outlined text-[16px] text-brand">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-[#C2410C]">
                   account_balance_wallet
                 </span>
                 <span>Số dư khả dụng Ví NEXUS:</span>
@@ -317,8 +600,10 @@ export const LiveBiddingCockpit = ({
                   </span>
                 )}
               </div>
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 onClick={() => {
                   if (onQuickTopUp) {
                     onQuickTopUp(0);
@@ -328,10 +613,30 @@ export const LiveBiddingCockpit = ({
                     window.location.assign('/wallet?tab=topup');
                   }
                 }}
-                className="text-[11px] font-bold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer shrink-0"
+                className="text-[11px] font-bold text-[#C2410C] hover:text-[#9A3412] underline cursor-pointer shrink-0 h-auto p-0"
               >
                 Nạp tiền
-              </button>
+              </Button>
+            </div>
+          )}
+
+          {!walletBalance && walletBalanceError && (
+            <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high flex items-center justify-between gap-2 text-xs text-secondary">
+              <div className="flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[16px] text-amber-600" aria-hidden="true">
+                  account_balance_wallet
+                </span>
+                <span>Chưa tải được số dư ví</span>
+              </div>
+              {onRetryWalletBalance && (
+                <button
+                  type="button"
+                  onClick={onRetryWalletBalance}
+                  className="text-[11px] font-semibold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer shrink-0"
+                >
+                  Thử lại
+                </button>
+              )}
             </div>
           )}
 
@@ -393,17 +698,23 @@ export const LiveBiddingCockpit = ({
                   </p>
                 </div>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="brand"
                 disabled={isToppingUp}
                 onClick={() => onQuickTopUp?.(activeShortfall.shortfall || 0)}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#E46E2E] hover:bg-[#D05C1E] text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
               >
-                <span className="material-symbols-outlined text-[16px]">
+                <span
+                  aria-hidden="true"
+                  className={`material-symbols-outlined text-[16px] ${
+                    isToppingUp ? 'animate-spin motion-reduce:animate-none' : ''
+                  }`}
+                >
                   {isToppingUp ? 'progress_activity' : 'bolt'}
                 </span>
                 <span>{isToppingUp ? 'Đang chuyển tới VNPAY...' : 'Nạp nhanh qua VNPAY'}</span>
-              </button>
+              </Button>
             </div>
           )}
           <div className="flex items-center justify-between text-xs text-secondary">
@@ -457,13 +768,16 @@ export const LiveBiddingCockpit = ({
               </Button>
 
               <Input
+                ref={bidInputRef}
                 type="text"
                 inputMode="numeric"
                 aria-label="Số tiền đặt giá"
                 disabled={isEnded || isScheduled || isSubmitting}
-                value={bidAmount ? bidAmount.toLocaleString('vi-VN') : ''}
+                value={displayedInputValue}
                 onChange={handleInputChange}
-                className="border-0 bg-transparent text-center font-bold tabular-nums text-base text-on-surface shadow-none focus-visible:ring-0 h-9"
+                onFocus={handleInputFocus}
+                onBlur={handleInputBlur}
+                className="border-0 bg-transparent hover:bg-transparent focus:bg-transparent text-center font-bold tabular-nums text-base text-on-surface shadow-none focus:ring-0 focus-visible:ring-0 h-9"
               />
 
               <Button
@@ -482,7 +796,13 @@ export const LiveBiddingCockpit = ({
             <Button
               type="submit"
               disabled={isEnded || isScheduled || isSubmitting}
-              className="h-11 px-5 rounded-xl bg-brand hover:bg-brand-hover text-white font-semibold text-sm shadow-xs shrink-0 cursor-pointer disabled:opacity-50"
+              aria-disabled={isBidBelowMin || undefined}
+              title={isBidBelowMin ? `Giá đặt phải tối thiểu ${formatVND(minValidBid)}` : undefined}
+              className={
+                isBidBelowMin
+                  ? 'h-11 px-5 rounded-xl bg-surface-container-high text-secondary hover:bg-surface-container-high font-semibold text-sm shadow-none shrink-0 cursor-not-allowed'
+                  : 'h-11 px-5 rounded-xl bg-brand hover:bg-brand-hover text-white font-semibold text-sm shadow-xs shrink-0 cursor-pointer disabled:opacity-50'
+              }
             >
               {isEnded
                 ? 'Phiên đấu giá đã khép lại'
@@ -490,22 +810,41 @@ export const LiveBiddingCockpit = ({
                   ? 'Phiên chưa bắt đầu'
                   : isSubmitting
                     ? 'Đang đặt giá...'
-                    : `Đặt giá thầu • ${formatVND(bidAmount)}`}
+                    : isBidBelowMin
+                      ? 'Đặt giá thầu • Chưa hợp lệ'
+                      : `Đặt giá thầu • ${formatVND(bidAmount)}`}
             </Button>
           </div>
+          {bidValidationError && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="alert" className="text-xs font-medium text-rose-600">
+                {bidValidationError}
+              </p>
+              {isManualDraft && bidAmount < minValidBid && (
+                <button
+                  type="button"
+                  onClick={handleResetToMinBid}
+                  className="text-xs font-semibold text-brand hover:underline cursor-pointer"
+                >
+                  Đặt về mức tối thiểu ({formatVND(minValidBid)})
+                </button>
+              )}
+            </div>
+          )}
 
           {hasBuyNow && !isEnded && (
             <div className="pt-2 border-t border-surface-container-high/60">
-              <button
+              <Button
                 type="button"
+                variant="brand"
                 onClick={() => attemptBidOrBuyNow(buyNowPrice, 'BUY_NOW')}
                 disabled={isScheduled || isSubmitting}
-                className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-[#E46E2E] hover:from-amber-600 hover:to-[#D05C1E] text-white font-bold rounded-xl text-sm tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full h-11 bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold rounded-xl text-sm tracking-wide shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
-                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">shopping_bag</span>
                 <span>Mua ngay • {formatVND(buyNowPrice)}</span>
-              </button>
-              <p className="text-[10px] text-center text-secondary mt-1">
+              </Button>
+              <p className="text-[11px] text-center text-secondary mt-1.5">
                 Chốt phiên thắng cuộc ngay lập tức theo mức giá do Người bán niêm yết
               </p>
             </div>
@@ -532,116 +871,150 @@ export const LiveBiddingCockpit = ({
           )}
         </form>
 
-        {pendingFirstBid && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="first-bid-deposit-modal-title"
-              className="w-full max-w-md bg-white rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4 animate-in zoom-in-95"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-amber-100 text-[#E46E2E] flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[22px]">account_balance_wallet</span>
-                </div>
-                <div>
-                  <h3 id="first-bid-deposit-modal-title" className="text-base font-bold text-on-surface">
-                    Xác nhận giữ cọc 10% &amp; Đặt giá
-                  </h3>
-                  <p className="text-xs text-secondary">Kích hoạt tự động ở lượt trả giá đầu tiên</p>
-                </div>
+        <Dialog open={Boolean(pendingFirstBid)} onOpenChange={(open) => !open && setPendingFirstBid(null)}>
+          <DialogContent
+            size="sm"
+            onClose={() => setPendingFirstBid(null)}
+            aria-labelledby="first-bid-deposit-modal-title"
+            className="font-nimbus max-w-md rounded-2xl p-6 space-y-4"
+          >
+            <DialogHeader className="flex flex-row items-center gap-3 pb-3 border-b border-line/80 space-y-0">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-[#C2410C] flex items-center justify-center shrink-0">
+                <span aria-hidden="true" className="material-symbols-outlined text-[22px]">account_balance_wallet</span>
               </div>
-              <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3.5 space-y-2 text-xs text-neutral-700">
+              <div>
+                <DialogTitle id="first-bid-deposit-modal-title">
+                  Xác nhận giữ cọc 10% &amp; Đặt giá
+                </DialogTitle>
+                <DialogDescription>Kích hoạt tự động ở lượt trả giá đầu tiên</DialogDescription>
+              </div>
+            </DialogHeader>
+            {pendingFirstBid && (
+              <>
+                <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3.5 space-y-2 text-xs text-neutral-800">
+                  <div className="flex justify-between items-center">
+                    <span>{pendingFirstBid.actionType === 'BUY_NOW' ? 'Giá Mua ngay:' : 'Mức giá bạn đặt:'}</span>
+                    <strong className="text-on-surface tabular-nums text-sm">
+                      {formatVND(pendingFirstBid.amount)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span>Tiền cọc tự động tạm giữ (10%):</span>
+                    <strong className="text-[#C2410C] tabular-nums text-sm">
+                      {formatVND(depositAmount)}
+                    </strong>
+                  </div>
+                </div>
+                <p className="text-xs text-secondary leading-relaxed">
+                  Hệ thống sẽ tạm giữ <strong>{formatVND(depositAmount)}</strong> trong Ví NEXUS khi phiên đang mở. Khoản cọc không rút trong khi đang tham gia; nếu bạn không thắng phiên đấu giá, tiền cọc sẽ được hoàn lại tự động, hoặc sẽ được cấn trừ trực tiếp vào hóa đơn khi thắng phiên.
+                </p>
+                <DialogFooter className="pt-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setPendingFirstBid(null)}
+                  >
+                    Hủy bỏ
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="brand"
+                    size="sm"
+                    onClick={() => {
+                      const target = pendingFirstBid;
+                      setPendingFirstBid(null);
+                      if (target.actionType === 'BUY_NOW') {
+                        setShowBuyNowConfirm(true);
+                      } else {
+                        onPlaceBid?.(target.amount);
+                      }
+                    }}
+                    className="bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold"
+                  >
+                    Xác nhận giữ cọc &amp; Đặt giá
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showBuyNowConfirm} onOpenChange={setShowBuyNowConfirm}>
+          <DialogContent
+            size="sm"
+            role="dialog"
+            aria-modal="true"
+            onClose={() => setShowBuyNowConfirm(false)}
+            aria-labelledby="buy-now-confirm-modal-title"
+            className="font-nimbus max-w-sm rounded-2xl p-6 space-y-4"
+          >
+            <DialogHeader className="flex flex-row items-center gap-3 pb-3 border-b border-line/80 space-y-0">
+              <div className="w-10 h-10 rounded-full bg-orange-100 text-[#C2410C] flex items-center justify-center shrink-0">
+                <span aria-hidden="true" className="material-symbols-outlined text-[22px]">shopping_bag</span>
+              </div>
+              <div>
+                <DialogTitle id="buy-now-confirm-modal-title">Xác nhận Mua ngay</DialogTitle>
+                <DialogDescription>Chốt phiên lập tức</DialogDescription>
+              </div>
+            </DialogHeader>
+            {needsFirstBidDepositConfirm && (
+              <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3.5 space-y-2 text-xs text-neutral-800">
                 <div className="flex justify-between items-center">
-                  <span>{pendingFirstBid.actionType === 'BUY_NOW' ? 'Giá Mua ngay:' : 'Mức giá bạn đặt:'}</span>
+                  <span>Giá Mua ngay:</span>
                   <strong className="text-on-surface tabular-nums text-sm">
-                    {formatVND(pendingFirstBid.amount)}
+                    {formatVND(buyNowPrice)}
                   </strong>
                 </div>
                 <div className="flex justify-between items-center">
                   <span>Tiền cọc tự động tạm giữ (10%):</span>
-                  <strong className="text-[#E46E2E] tabular-nums text-sm">
+                  <strong className="text-[#C2410C] tabular-nums text-sm">
                     {formatVND(depositAmount)}
                   </strong>
                 </div>
+                <p className="text-[11px] text-secondary leading-relaxed pt-1 border-t border-amber-200/70">
+                  Khoản cọc 10% ({formatVND(depositAmount)}) sẽ được tự động tạm giữ từ Ví NEXUS và cấn trừ trực tiếp vào hóa đơn thắng phiên của bạn.
+                </p>
               </div>
-              <p className="text-xs text-secondary leading-relaxed">
-                Hệ thống sẽ tạm giữ <strong>{formatVND(depositAmount)}</strong> trong Ví NEXUS khi phiên đang mở. Khoản cọc không rút trong khi đang tham gia; nếu bạn không thắng phiên đấu giá, tiền cọc sẽ được hoàn lại tự động, hoặc sẽ được cấn trừ trực tiếp vào hóa đơn khi thắng phiên.
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setPendingFirstBid(null)}
-                  className="px-4 py-2 text-xs font-semibold text-secondary hover:bg-neutral-100 rounded-lg transition cursor-pointer"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = pendingFirstBid;
-                    setPendingFirstBid(null);
-                    if (target.actionType === 'BUY_NOW') {
-                      setShowBuyNowConfirm(true);
-                    } else {
-                      onPlaceBid?.(target.amount);
-                    }
-                  }}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition shadow-xs cursor-pointer"
-                >
-                  Xác nhận giữ cọc &amp; Đặt giá
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showBuyNowConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4 animate-in zoom-in-95">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-orange-100 text-[#E46E2E] flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[22px]">shopping_bag</span>
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-on-surface">Xác nhận Mua ngay</h3>
-                  <p className="text-xs text-secondary">Chốt phiên lập tức</p>
-                </div>
-              </div>
-              <p className="text-xs text-secondary leading-relaxed">
-                Bạn có chắc chắn muốn chốt mua ngay lô đấu giá này với mức giá{' '}
-                <strong className="text-[#E46E2E] font-bold font-sans text-sm">{formatVND(buyNowPrice)}</strong>?
-                Sau khi xác nhận, phiên sẽ dừng lại ngay và bạn sẽ là người thắng cuộc.
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowBuyNowConfirm(false)}
-                  className="px-4 py-2 text-xs font-semibold text-secondary hover:bg-neutral-100 rounded-lg transition cursor-pointer"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowBuyNowConfirm(false);
-                    if (onBuyNow) {
-                      onBuyNow(buyNowPrice);
-                    } else {
-                      onPlaceBid?.(buyNowPrice);
-                    }
-                  }}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#D05C1E] rounded-lg transition shadow-xs cursor-pointer"
-                >
-                  Xác nhận mua ngay
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+            )}
+            <p className="text-xs text-secondary leading-relaxed">
+              Bạn có chắc chắn muốn chốt mua ngay lô đấu giá này với mức giá{' '}
+              <strong className="text-[#C2410C] font-bold text-sm tabular-nums">{formatVND(buyNowPrice)}</strong>?
+              Sau khi xác nhận, phiên sẽ dừng lại ngay và bạn sẽ là người thắng cuộc.
+            </p>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowBuyNowConfirm(false)}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                onClick={() => {
+                  setShowBuyNowConfirm(false);
+                  if (onBuyNow) {
+                    onBuyNow(buyNowPrice);
+                  } else {
+                    onPlaceBid?.(buyNowPrice);
+                  }
+                }}
+                className="bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold"
+              >
+                Xác nhận mua ngay
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   );
 };
+
+export const LiveBiddingCockpit = memo(LiveBiddingCockpitInner);
 
 export default LiveBiddingCockpit;

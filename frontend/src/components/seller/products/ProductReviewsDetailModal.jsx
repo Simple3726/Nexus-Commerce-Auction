@@ -187,6 +187,8 @@ export function ProductReviewsDetailModal({
                 src={product.image}
                 alt={product.name}
                 className="w-12 h-12 rounded-xl object-cover border border-[#E5E2DA] shrink-0"
+                loading="lazy"
+                decoding="async"
               />
             ) : (
               <div className="w-12 h-12 rounded-xl bg-[#EFECE6] flex items-center justify-center shrink-0">
@@ -372,6 +374,8 @@ export function ProductReviewsDetailModal({
                           src={imgUrl}
                           alt={`Ảnh đánh giá ${imgIdx + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition"
+                          loading="lazy"
+                          decoding="async"
                         />
                       </button>
                     ))}
@@ -521,6 +525,8 @@ export function ProductReviewsDetailModal({
               src={previewImage}
               alt="Xem ảnh đánh giá"
               className="max-w-full max-h-[82vh] rounded-xl object-contain shadow-2xl"
+              loading="lazy"
+              decoding="async"
             />
             <button
               type="button"

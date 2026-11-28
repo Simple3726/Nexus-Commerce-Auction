@@ -116,9 +116,54 @@ export function normalizeConversation(conv) {
   };
 }
 
+function parseTimestampMicros(isoOrDate) {
+  if (!isoOrDate) return 0;
+  const ms = new Date(isoOrDate).getTime();
+  if (!Number.isFinite(ms)) return 0;
+  // Preserve sub-millisecond digits from ISO strings (e.g. .123456Z) when available
+  const match = typeof isoOrDate === 'string' ? isoOrDate.match(/\.(\d{1,9})/) : null;
+  if (!match) return ms * 1000;
+  const frac = match[1].padEnd(6, '0').slice(3, 6);
+  return ms * 1000 + Number(frac);
+}
+
+export function compareChatMessages(a, b) {
+  if (!a && !b) return 0;
+  if (!a) return -1;
+  if (!b) return 1;
+
+  const aPending = Boolean(a._optimisticStatus);
+  const bPending = Boolean(b._optimisticStatus);
+  if (aPending !== bPending) {
+    return aPending ? 1 : -1;
+  }
+
+  const aSeq = a.seq != null && Number.isFinite(Number(a.seq)) && Number(a.seq) > 0 ? Number(a.seq) : null;
+  const bSeq = b.seq != null && Number.isFinite(Number(b.seq)) && Number(b.seq) > 0 ? Number(b.seq) : null;
+  if (aSeq !== null && bSeq !== null && aSeq !== bSeq) {
+    return aSeq - bSeq;
+  }
+
+  const aTime = parseTimestampMicros(a.createdAt);
+  const bTime = parseTimestampMicros(b.createdAt);
+  if (aTime !== bTime) {
+    return aTime - bTime;
+  }
+
+  const aKey = String(a.id || a.messageId || a.clientMessageId || '');
+  const bKey = String(b.id || b.messageId || b.clientMessageId || '');
+  return aKey.localeCompare(bKey);
+}
+
 export function normalizeChatMessage(msg, participants = []) {
   if (!msg) return null;
   const id = msg.id || msg.messageId;
+  const seq =
+    msg.seq != null && Number.isFinite(Number(msg.seq))
+      ? Number(msg.seq)
+      : msg.sequenceNumber != null && Number.isFinite(Number(msg.sequenceNumber))
+        ? Number(msg.sequenceNumber)
+        : null;
   const participant = Array.isArray(participants)
     ? participants.find((p) => p.userId === msg.senderId)
     : null;
@@ -139,6 +184,7 @@ export function normalizeChatMessage(msg, participants = []) {
     ...msg,
     id,
     messageId: id,
+    seq,
     senderName,
     attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
     attachedItemSnapshot: msg.attachedItemSnapshot
@@ -216,7 +262,7 @@ export async function getConversationMessagesPage(conversationId, { before, size
   const items = rawItems
     .map((m) => normalizeChatMessage(m))
     .filter(Boolean)
-    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    .sort(compareChatMessages);
 
   return {
     items,

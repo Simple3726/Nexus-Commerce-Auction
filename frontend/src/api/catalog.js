@@ -1755,10 +1755,28 @@ export function normalizeProductCardItem(item) {
     total_stock:
       item.total_stock ??
       item.totalStock ??
+      item.availability?.total_stock ??
+      item.availability?.totalStock ??
       item.stock ??
       item.quantity ??
       (Array.isArray(item.variants) && item.variants.length > 0
-        ? item.variants.reduce((acc, v) => acc + Number(v.stock ?? v.quantity ?? 0), 0)
+        ? (() => {
+            const variantStocks = item.variants
+              .map(
+                (v) =>
+                  v.stock_quantity ??
+                  v.stockQuantity ??
+                  v.initialStock ??
+                  v.quantity_available ??
+                  v.quantityAvailable ??
+                  v.stock ??
+                  v.quantity
+              )
+              .filter((val) => val !== undefined && val !== null && !isNaN(Number(val)));
+            return variantStocks.length > 0
+              ? variantStocks.reduce((acc, val) => acc + Number(val), 0)
+              : null;
+          })()
         : null),
     sold: item.sold ?? item.sold_count ?? item.orderCount ?? 0,
     created_at: item.created_at || item.createdAt || null,
@@ -1810,6 +1828,9 @@ export const searchProducts = async (params = {}) => {
     if (params.brand) {
       queryParams.append('brand', params.brand.trim());
     }
+    if (params.domainType) {
+      queryParams.append('domainType', String(params.domainType).trim().toUpperCase());
+    }
     if (params.sort) {
       queryParams.append('sort', params.sort);
     }
@@ -1827,19 +1848,41 @@ export const searchProducts = async (params = {}) => {
 
     // Client.js unwraps response data; handle both wrapped & unwrapped shapes
     const items = res?.items || res?.data?.items;
-    const pagination = res?.pagination || res?.data?.pagination;
+    const rawPagination = res?.pagination || res?.data?.pagination;
 
     if (Array.isArray(items)) {
+      const resolvedLimit = Math.max(
+        1,
+        Number(rawPagination?.limit ?? rawPagination?.size ?? params.limit) || 20
+      );
+      const resolvedTotal = Math.max(
+        0,
+        Number(rawPagination?.total ?? rawPagination?.totalElements ?? items.length) || 0
+      );
+      const resolvedPage = Math.max(
+        1,
+        Number(rawPagination?.page ?? rawPagination?.currentPage ?? params.page) || 1
+      );
+      const fallbackTotalPages =
+        resolvedTotal === 0 ? 0 : Math.ceil(resolvedTotal / resolvedLimit);
+      const resolvedTotalPages = Math.max(
+        fallbackTotalPages,
+        Number(rawPagination?.total_pages ?? rawPagination?.totalPages ?? fallbackTotalPages) || 0
+      );
+
       return {
         success: true,
         message: 'Request processed successfully',
         data: {
           items: items.map(normalizeProductCardItem),
-          pagination: pagination || {
-            page: Number(params.page) || 1,
-            limit: Number(params.limit) || 20,
-            total: items.length,
-            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          pagination: {
+            page: resolvedPage,
+            limit: resolvedLimit,
+            total: resolvedTotal,
+            totalElements: resolvedTotal,
+            total_items: resolvedTotal,
+            total_pages: resolvedTotalPages,
+            totalPages: resolvedTotalPages,
           },
         },
       };
@@ -1866,7 +1909,10 @@ export const searchProducts = async (params = {}) => {
         page: Number(params.page) || 1,
         limit: Number(params.limit) || 20,
         total: 0,
+        totalElements: 0,
+        total_items: 0,
         total_pages: 0,
+        totalPages: 0,
       },
     },
   };
@@ -1884,7 +1930,8 @@ export const getProducts = async (params = {}) => {
     params.maxPrice != null ||
     params.condition ||
     params.isAuction !== undefined ||
-    params.categoryId
+    params.categoryId ||
+    params.domainType
   );
 
   if (hasSearchFilters) {
@@ -1905,16 +1952,25 @@ export const getProducts = async (params = {}) => {
     const pagination = res?.pagination || res?.data?.pagination;
 
     if (Array.isArray(items)) {
+      const normalizedTotal = Number(
+        pagination?.total ?? pagination?.totalElements ?? pagination?.total_items ?? items.length
+      ) || 0;
+      const resolvedLimit = Number(pagination?.limit ?? params.limit) || 20;
+      const totalPages = pagination?.total_pages ?? pagination?.totalPages ?? (normalizedTotal === 0 ? 0 : Math.ceil(normalizedTotal / resolvedLimit));
       return {
         success: true,
         message: 'Request processed successfully',
         data: {
           items: items.map(normalizeProductCardItem),
-          pagination: pagination || {
-            page: Number(params.page) || 1,
-            limit: Number(params.limit) || 20,
-            total: items.length,
-            total_pages: Math.ceil(items.length / (Number(params.limit) || 20)),
+          pagination: {
+            ...(pagination || {}),
+            page: Number(pagination?.page ?? params.page) || 1,
+            limit: resolvedLimit,
+            total: normalizedTotal,
+            totalElements: normalizedTotal,
+            total_items: normalizedTotal,
+            total_pages: totalPages,
+            totalPages: totalPages,
           },
         },
       };
@@ -1960,21 +2016,26 @@ export const getCategories = async (params = {}) => {
 
   // Instant response from memory or sessionStorage cache only if data is clean and refresh not forced
   if (isDefaultGlobal && !isTestEnv && !params.refresh) {
-    if (inMemoryGlobalCategories && inMemoryGlobalCategories.length > 0 && inMemoryGlobalCategories.every(isCleanCategoryItem)) {
+    if (
+      inMemoryGlobalCategories &&
+      inMemoryGlobalCategories.length > 0 &&
+      inMemoryGlobalCategories.every((c) => isCleanCategoryItem(c) && Boolean(c.slug))
+    ) {
       return { success: true, data: inMemoryGlobalCategories };
     }
     if (typeof window !== 'undefined' && window.sessionStorage) {
       try {
-        const cached = sessionStorage.getItem('nexus_global_categories');
+        sessionStorage.removeItem('nexus_global_categories');
+        const cached = sessionStorage.getItem('nexus_global_categories_v2');
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            if (parsed.every(isCleanCategoryItem)) {
+            if (parsed.every((c) => isCleanCategoryItem(c) && Boolean(c.slug))) {
               inMemoryGlobalCategories = parsed;
               return { success: true, data: parsed };
             } else {
-              // Automatically purge stale/corrupted legacy mock cache
-              sessionStorage.removeItem('nexus_global_categories');
+              // Automatically purge stale/corrupted legacy cache
+              sessionStorage.removeItem('nexus_global_categories_v2');
               inMemoryGlobalCategories = null;
             }
           }
@@ -2002,6 +2063,7 @@ export const getCategories = async (params = {}) => {
       const mapped = items.map((cat) => ({
         id: cat.id,
         name: cat.name,
+        slug: cat.slug || null,
         parentId: cat.parentId || null,
         level: cat.level || 1,
         count: cat.productCount ?? cat.count ?? null,
@@ -2011,7 +2073,7 @@ export const getCategories = async (params = {}) => {
         inMemoryGlobalCategories = mapped;
         if (typeof window !== 'undefined' && window.sessionStorage) {
           try {
-            sessionStorage.setItem('nexus_global_categories', JSON.stringify(mapped));
+            sessionStorage.setItem('nexus_global_categories_v2', JSON.stringify(mapped));
           } catch {
             // ignore storage errors
           }
@@ -2194,7 +2256,11 @@ export const getProductById = async (id) => {
         widthCm,
         height_cm: heightCm,
         heightCm,
-        stock: productData.stock ?? cachedPricing?.stock ?? undefined,
+        stock:
+          productData.stock ??
+          productData.stockQuantity ??
+          productData.stock_quantity ??
+          undefined,
         currency: productData.currency || 'VND',
         condition: productData.condition || 'NEW',
         status: productData.status || 'ACTIVE',
@@ -2419,10 +2485,91 @@ const normalizeNavigationCategory = (item) => ({
   id: item?.id,
   parentId: item?.parentId ?? item?.parent_id ?? null,
   name: item?.name || '',
+  slug: item?.slug || null,
   level: item?.level ?? null,
   scope: item?.scope || 'GLOBAL',
   sellerId: item?.sellerId ?? item?.seller_id ?? null,
 });
+
+const inMemoryCategoryDetailById = new Map();
+const inMemoryCategoryDetailBySlug = new Map();
+
+const normalizeCategoryDetail = (raw) => {
+  if (!raw || !raw.id) return null;
+  const breadcrumbs = Array.isArray(raw.breadcrumbs)
+    ? raw.breadcrumbs.map((b) => ({
+        id: b.id,
+        name: b.name,
+        level: b.level ?? null,
+        slug: b.slug || null,
+      }))
+    : [];
+  return {
+    id: raw.id,
+    parentId: raw.parentId ?? raw.parent_id ?? null,
+    name: raw.name || '',
+    slug: raw.slug || null,
+    level: raw.level ?? null,
+    scope: raw.scope || 'GLOBAL',
+    sellerId: raw.sellerId ?? raw.seller_id ?? null,
+    breadcrumbs,
+  };
+};
+
+const cacheCategoryDetail = (detail) => {
+  if (!detail?.id) return detail;
+  inMemoryCategoryDetailById.set(String(detail.id), detail);
+  if (detail.slug) {
+    inMemoryCategoryDetailBySlug.set(String(detail.slug).toLowerCase(), detail);
+  }
+  return detail;
+};
+
+/**
+ * Fetches one public GLOBAL category with hierarchical breadcrumbs by UUID.
+ */
+export const getCategoryDetail = async (id) => {
+  if (!id) return null;
+  const key = String(id).trim();
+  if (inMemoryCategoryDetailById.has(key)) {
+    return { success: true, data: inMemoryCategoryDetailById.get(key) };
+  }
+  try {
+    const res = await request(`/categories/${encodeURIComponent(key)}?scope=GLOBAL`, { method: 'GET' });
+    const raw = res?.data || res;
+    const normalized = normalizeCategoryDetail(raw);
+    if (normalized) {
+      cacheCategoryDetail(normalized);
+      return { success: true, data: normalized };
+    }
+  } catch (err) {
+    console.info(`Failed to fetch category detail ${key}:`, err?.message || err);
+  }
+  return { success: false, data: null };
+};
+
+/**
+ * Fetches one public GLOBAL category with hierarchical breadcrumbs by SEO slug.
+ */
+export const getCategoryBySlug = async (slug) => {
+  if (!slug) return null;
+  const key = String(slug).trim().toLowerCase();
+  if (inMemoryCategoryDetailBySlug.has(key)) {
+    return { success: true, data: inMemoryCategoryDetailBySlug.get(key) };
+  }
+  try {
+    const res = await request(`/categories/by-slug/${encodeURIComponent(key)}?scope=GLOBAL`, { method: 'GET' });
+    const raw = res?.data || res;
+    const normalized = normalizeCategoryDetail(raw);
+    if (normalized) {
+      cacheCategoryDetail(normalized);
+      return { success: true, data: normalized };
+    }
+  } catch (err) {
+    console.info(`Failed to fetch category by slug ${key}:`, err?.message || err);
+  }
+  return { success: false, data: null };
+};
 
 const extractNavigationCategoryItems = (res) => {
   const rawItems =
@@ -2504,4 +2651,466 @@ export const getProductSellerInfo = async (productId) => {
     return null;
   }
 };
+
+const DOMAIN_KEYWORDS_MAP = {
+  LAPTOP: /(laptop|máy tính xách tay|macbook|thinkpad|vivobook|zenbook|ideapad|legion|loq|rog|tuf|inspiron|xps|nitro|ultrabook|notebook)/i,
+  PHONE: /(điện thoại|smartphone|iphone|ip13|ip14|ip15|ip16|samsung|galaxy|xiaomi|redmi|oppo|vivo|pixel)/i,
+  AUDIO: /(tai nghe|headphone|earbud|airpods|planar|loa|speaker|amp|dac|audio|audeze|sennheiser|wh-1000xm)/i,
+  WATCH: /(đồng hồ|watch|chrono|seiko|rolex|omega|tissot|casio|horology|timepiece|orient|valjoux)/i,
+  KEYBOARD: /(bàn phím|keyboard|ergosplit|keycap|switch|keychron|nuphy|akko|leopold)/i,
+  CAMERA: /(máy ảnh|camera|lens|ống kính|leica|fujifilm|canon|nikon|mirrorless)/i,
+};
+
+const filterProductsStrictlyByDomain = (items = [], productType = null, keywords = '') => {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const regex = productType ? DOMAIN_KEYWORDS_MAP[productType] : null;
+  const kwLower = String(keywords || '').trim().toLowerCase();
+
+  return items.filter((item) => {
+    if (!item) return false;
+    const text = `${item.name || ''} ${item.description || ''} ${item.category?.name || ''}`.toLowerCase();
+    if (regex) {
+      return regex.test(text);
+    }
+    if (kwLower) {
+      const tokens = kwLower.split(/\s+/).filter((t) => t.length >= 2);
+      return tokens.some((tok) => text.includes(tok));
+    }
+    return true;
+  });
+};
+
+const buildCuratedDetailedModelsFront = ({ productType, useCases = [], minPrice = null, maxPrice = null, categoryId = null }) => {
+  const budgetM = maxPrice ? Math.round(Number(maxPrice) / 1_000_000) : 20;
+  const uSet = new Set(Array.isArray(useCases) ? useCases : []);
+
+  if (productType === 'LAPTOP') {
+    if (uSet.has('GAMING') || uSet.has('DESIGN')) {
+      if (budgetM <= 18) {
+        return [
+          {
+            modelName: 'ASUS TUF Gaming F15 FX506HF (Core i5-11400H / RTX 2050 4GB / RAM 16GB / 512GB SSD / 144Hz)',
+            searchKeyword: 'ASUS TUF Gaming F15',
+            keySpecs: 'Intel Core i5-11400H • GPU RTX 2050 4GB • RAM 16GB • Màn 15.6" FHD 144Hz • Tản nhiệt kép',
+            matchReason: 'Mẫu Laptop Gaming có card rời RTX đáng mua nhất tầm ~15 triệu, chiến mượt Valorant, LOL, CS2, FIFA và chỉnh sửa ảnh/video.',
+            estimatedPrice: '~15.490.000 ₫',
+            badge: 'Top 1 Gaming tầm 15tr',
+            categoryId,
+            minPrice,
+            maxPrice,
+          },
+          {
+            modelName: 'Acer Nitro 5 Tiger AN515 (Core i5-12450H / RTX 3050 4GB / RAM 16GB / 512GB SSD / 144Hz)',
+            searchKeyword: 'Acer Nitro 5',
+            keySpecs: 'Intel Core i5-12450H (8 nhân) • GPU RTX 3050 • RAM 16GB • Màn 15.6" 144Hz',
+            matchReason: 'Hiệu năng CPU Gen 12 kết hợp RTX 3050 cực khỏe cho cả chơi game lẫn dựng video Premiere, đồ họa.',
+            estimatedPrice: '~16.990.000 ₫',
+            badge: 'Cấu hình/Giá tốt nhất',
+            categoryId,
+            minPrice,
+            maxPrice,
+          },
+        ];
+      }
+      return [
+        {
+          modelName: 'Lenovo LOQ 15IRX9 (Core i5-13450HX / RTX 4050 6GB / RAM 16GB DDR5 / 512GB SSD / 100% sRGB)',
+          searchKeyword: 'Lenovo LOQ 15',
+          keySpecs: 'Core i5-13450HX (10 nhân) • RTX 4050 6GB (105W) • RAM 16GB DDR5 • Màn 15.6" 144Hz 100% sRGB',
+          matchReason: 'Vua phân khúc 20–25 triệu: màn 100% sRGB chuẩn màu đồ họa, RTX 4050 hỗ trợ DLSS 3 chiến mượt mọi game AAA.',
+          estimatedPrice: '~22.990.000 ₫',
+          badge: 'Đáng mua nhất 20-25tr',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+        {
+          modelName: 'ASUS ROG Strix G16 G614JU (Core i5-13450HX / RTX 4050 6GB / RAM 16GB / 512GB SSD / 16" 165Hz)',
+          searchKeyword: 'ASUS ROG Strix G16',
+          keySpecs: 'Core i5-13450HX • RTX 4050 6GB • Tản nhiệt 3 quạt Tri-Fan • Màn 16" FHD+ 165Hz 100% sRGB',
+          matchReason: 'Dòng ROG cao cấp với hệ thống tản nhiệt 3 quạt cực mát khi chiến game nặng hoặc render 3D liên tục.',
+          estimatedPrice: '~24.990.000 ₫',
+          badge: 'Tản nhiệt 3 quạt cao cấp',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+      ];
+    }
+    if (uSet.has('CODING')) {
+      return [
+        {
+          modelName: 'Lenovo ThinkPad T14 Gen 4 (Core i5-1340P / RAM 16GB / SSD 512GB / Màn 14" WUXGA IPS)',
+          searchKeyword: 'Laptop ThinkPad T14',
+          keySpecs: 'Intel Core i5-1340P (12 nhân) • RAM 16GB • SSD 512GB • Bàn phím ThinkPad huyền thoại • 1.36kg',
+          matchReason: 'Dòng máy chuẩn mực nhất cho Lập trình viên: bàn phím gõ code cả ngày không mỏi, chạy Docker/IDE mượt.',
+          estimatedPrice: budgetM <= 16 ? '~14.990.000 ₫ (Like New)' : '~21.500.000 ₫',
+          badge: 'Top 1 cho Lập trình viên',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+        {
+          modelName: 'MacBook Air M2 13.6" (Chip Apple M2 / RAM 16GB / SSD 256GB / Pin 15-18 tiếng)',
+          searchKeyword: 'MacBook Air M2',
+          keySpecs: 'Apple M2 8-Core • RAM 16GB Unified • Màn Liquid Retina • Pin 18 giờ • Nặng 1.24kg',
+          matchReason: 'Lựa chọn hàng đầu cho Web/Mobile Dev: máy hoàn toàn không ồn, pin dùng cả ngày không cần sạc.',
+          estimatedPrice: '~22.490.000 ₫',
+          badge: 'Pin cả ngày • Mượt & Êm',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+      ];
+    }
+    return [
+      {
+        modelName: 'ASUS Vivobook 15 X1504ZA (Intel Core i5-1235U / RAM 16GB / SSD 512GB / Màn 15.6" FHD)',
+        searchKeyword: 'ASUS Vivobook 15',
+        keySpecs: 'Intel Core i5-1235U (10 nhân) • RAM 16GB đa nhiệm • SSD 512GB NVMe • Bản lề mở 180° • Nặng 1.7kg',
+        matchReason: 'Cấu hình RAM 16GB tốt nhất dưới 15 triệu cho Văn phòng & Sinh viên: mở cùng lúc 30 tab Chrome, Word, Excel nặng hoàn toàn mượt mà.',
+        estimatedPrice: '~13.890.000 ₫',
+        badge: 'Top 1 Văn phòng dưới 15tr',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+      {
+        modelName: 'Lenovo IdeaPad Slim 5 14IAH8 (Core i5-12450H / RAM 16GB / SSD 512GB / Màn 14" 100% sRGB)',
+        searchKeyword: 'Lenovo IdeaPad Slim 5',
+        keySpecs: 'Core i5-12450H hiệu năng cao • RAM 16GB LPDDR5 • Vỏ kim loại mỏng nhẹ 1.46kg • Màn 14" FHD+ 16:10',
+        matchReason: 'Thiết kế vỏ kim loại sang trọng, nhẹ 1.46kg cực tiện bỏ balo đi học/đi làm mỗi ngày, bàn phím Lenovo gõ cực êm.',
+        estimatedPrice: '~14.490.000 ₫',
+        badge: 'Vỏ kim loại • Mỏng nhẹ 1.46kg',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+      {
+        modelName: 'MacBook Air M1 13.3" (Chip Apple M1 / 8GB / 256GB SSD / Màn Retina 2K)',
+        searchKeyword: 'MacBook Air M1',
+        keySpecs: 'Chip Apple M1 • Màn hình Retina 2560x1600 sắc nét • Pin thực tế 12–15 tiếng • Vỏ nhôm nguyên khối 1.29kg',
+        matchReason: 'Nếu bạn ưu tiên gọn nhẹ tuyệt đối (1.29kg), màn hình Retina siêu nét và pin dùng cả ngày không cần mang sạc.',
+        estimatedPrice: '~14.500.000 ₫',
+        badge: 'Pin 15 tiếng • Siêu gọn 1.29kg',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+    ];
+  }
+  return [];
+};
+
+/**
+ * Client-side fallback shopping intent interpreter used only when the backend
+ * /api/v1/search/ai/assistant endpoint is unreachable in local offline dev.
+ */
+const buildLocalAiAssistantFallback = async ({ message = '', history = [], requirementState = null }) => {
+  const clean = String(message || '').trim();
+  const lower = clean.toLowerCase();
+  const prior = requirementState || {};
+
+  let productType = prior.productType || null;
+  if (/(laptop|macbook|thinkpad|vivobook|ideapad|legion|máy tính xách tay)/i.test(lower)) productType = 'LAPTOP';
+  else if (/(điện thoại|iphone|ip13|ip14|ip15|samsung|smartphone)/i.test(lower)) productType = 'PHONE';
+  else if (/(tai nghe|headphone|earbud|planar|loa|audio)/i.test(lower)) productType = 'AUDIO';
+  else if (/(đồng hồ|watch|chrono|seiko|rolex)/i.test(lower)) productType = 'WATCH';
+  else if (/(bàn phím|keyboard|ergosplit|keycap)/i.test(lower)) productType = 'KEYBOARD';
+
+  const useCases = new Set(Array.isArray(prior.useCases) ? prior.useCases : []);
+  if (/(game|gaming|chơi game|valorant|gta|lol|card rời)/i.test(lower)) useCases.add('GAMING');
+  if (/(code|lập trình|dev|it|đa nhiệm)/i.test(lower)) useCases.add('CODING');
+  if (/(văn phòng|học tập|sinh viên|mỏng nhẹ|pin lâu|pin trâu)/i.test(lower)) useCases.add('OFFICE');
+  if (/(đồ họa|thiết kế|render|edit)/i.test(lower)) useCases.add('DESIGN');
+
+  let minPrice = prior.minPrice ?? null;
+  let maxPrice = prior.maxPrice ?? null;
+  const rangeMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:-|đến|tới)\s*(\d+(?:[.,]\d+)?)\s*(triệu|tr|củ|m)\b/i);
+  const singleMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(triệu|tr|củ|m)\b/i);
+  if (rangeMatch) {
+    minPrice = Math.round(parseFloat(rangeMatch[1].replace(',', '.')) * 1_000_000);
+    maxPrice = Math.round(parseFloat(rangeMatch[2].replace(',', '.')) * 1_000_000);
+  } else if (singleMatch) {
+    maxPrice = Math.round(parseFloat(singleMatch[1].replace(',', '.')) * 1_000_000);
+  }
+
+  const assistantTurns = Array.isArray(history)
+    ? history.filter((h) => h?.role === 'assistant').length
+    : 0;
+  const hasBudget = maxPrice != null || minPrice != null;
+  const hasUseCase = useCases.size > 0;
+
+  const baseNameMap = {
+    LAPTOP: 'Laptop',
+    PHONE: 'Điện thoại',
+    AUDIO: 'Tai nghe',
+    WATCH: 'Đồng hồ',
+    KEYBOARD: 'Bàn phím cơ',
+  };
+  const baseKeyword = productType ? baseNameMap[productType] || productType : clean;
+  const suffix =
+    productType === 'LAPTOP'
+      ? useCases.has('GAMING')
+        ? ' Gaming'
+        : useCases.has('CODING')
+          ? ' Lập trình'
+          : useCases.has('OFFICE')
+            ? ' Văn phòng'
+            : ''
+      : '';
+  const keywords = `${baseKeyword}${suffix}`.trim();
+
+  const nextState = {
+    productType,
+    categoryId: prior.categoryId || null,
+    categoryName: prior.categoryName || null,
+    keywords,
+    useCases: Array.from(useCases),
+    minPrice,
+    maxPrice,
+    condition: prior.condition || null,
+    brand: prior.brand || null,
+    isAuction: prior.isAuction ?? null,
+    performanceLevel: useCases.has('GAMING') || useCases.has('DESIGN') ? 'HIGH' : 'STANDARD',
+  };
+
+  // Multi-step consultative gate: require BOTH useCase AND budget on early turns
+  if (productType && ((!hasBudget && !hasUseCase) || (assistantTurns <= 1 && (!hasBudget || !hasUseCase)))) {
+    if (hasBudget && !hasUseCase) {
+      return {
+        action: 'ASK_CLARIFICATION',
+        reply: `Với ngân sách **dưới ${Math.round((maxPrice || 15000000) / 1_000_000)} triệu**, bạn dự định dùng ${baseKeyword} cho **nhu cầu chính** nào và có ưu tiên thương hiệu/đặc điểm nào dưới đây không để mình đề xuất 3–4 mẫu máy chi tiết nhất?`,
+        clarificationOptions: [
+          'Văn phòng / Học tập mỏng nhẹ, pin lâu',
+          'Lập trình / Đa nhiệm cần RAM 16GB',
+          'Chơi game / Đồ họa có card rời',
+          'Ưu tiên MacBook / Màn hình đẹp',
+        ],
+        requirementState: nextState,
+        searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+        suggestedQueries: [],
+        detailedRecommendations: [],
+        products: [],
+        relatedProducts: [],
+        aiProvider: 'FALLBACK_RULE_ENGINE',
+      };
+    }
+    if (hasUseCase && !hasBudget) {
+      return {
+        action: 'ASK_CLARIFICATION',
+        reply: `Mình đã ghi nhận mục đích sử dụng của bạn! Bạn dự định đầu tư **tầm ngân sách** khoảng bao nhiêu để mình chọn đúng mẫu ${baseKeyword} có cấu hình tốt nhất trong tầm giá?`,
+        clarificationOptions: [
+          'Ngân sách dưới 15 triệu',
+          'Ngân sách từ 15 - 25 triệu',
+          'Ngân sách từ 25 - 35 triệu',
+          'Cao cấp trên 35 triệu',
+        ],
+        requirementState: nextState,
+        searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+        suggestedQueries: [],
+        detailedRecommendations: [],
+        products: [],
+        relatedProducts: [],
+        aiProvider: 'FALLBACK_RULE_ENGINE',
+      };
+    }
+    const optionsByType = {
+      LAPTOP: [
+        'Văn phòng / Học tập dưới 15 triệu',
+        'Lập trình / Đa nhiệm từ 15 - 25 triệu',
+        'Laptop Gaming mạnh tầm 25 triệu',
+        'Đồ họa / Kỹ thuật cao cấp trên 25 triệu',
+      ],
+      PHONE: ['Điện thoại dưới 10 triệu', 'iPhone / Flagship 10 - 20 triệu', 'Chơi game tầm 15 triệu'],
+      AUDIO: ['Tai nghe chống ồn dưới 5 triệu', 'Tai nghe Studio Planar 5 - 10 triệu'],
+      WATCH: ['Đồng hồ cơ Chronograph dưới 5 triệu', 'Đồng hồ sưu tầm Vintage'],
+      KEYBOARD: ['Bàn phím cơ ErgoSplit lập trình dưới 4 triệu', 'Bàn phím cơ Custom switch silent'],
+    };
+    return {
+      action: 'ASK_CLARIFICATION',
+      reply:
+        productType === 'LAPTOP'
+          ? 'Mình rất sẵn lòng tư vấn mẫu **Laptop** chi tiết cho bạn! Bạn cho mình biết thêm 2 tiêu chí nhé:\n1. **Mục đích sử dụng chính** (Học tập/Văn phòng, Lập trình, Đồ họa hay Chơi game)?\n2. **Ngân sách dự kiến** (Dưới 15 triệu, 15 – 25 triệu hay trên 25 triệu)?'
+          : `Bạn đang tìm ${baseKeyword} phục vụ nhu cầu nào và ngân sách dự kiến khoảng bao nhiêu để mình đề xuất mẫu sản phẩm chi tiết phù hợp nhất nhé?`,
+      clarificationOptions: optionsByType[productType] || [
+        'Ngân sách dưới 10 triệu',
+        'Ngân sách 10 - 25 triệu',
+        'Hàng mới chính hãng',
+      ],
+      requirementState: nextState,
+      searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+      suggestedQueries: [],
+      detailedRecommendations: [],
+      products: [],
+      relatedProducts: [],
+      aiProvider: 'FALLBACK_RULE_ENGINE',
+    };
+  }
+
+  let matchedProducts;
+  try {
+    const searchRes = await searchProducts({
+      q: keywords,
+      minPrice,
+      maxPrice,
+      sort: 'relevance',
+      page: 1,
+      limit: 6,
+    });
+    matchedProducts = filterProductsStrictlyByDomain(
+      searchRes?.data?.items || [],
+      productType,
+      keywords
+    );
+  } catch {
+    matchedProducts = [];
+  }
+
+  const detailedRecommendations = buildCuratedDetailedModelsFront({
+    productType,
+    useCases: Array.from(useCases),
+    minPrice,
+    maxPrice,
+    categoryId: prior.categoryId || null,
+  });
+
+  const budgetBadge = maxPrice ? `Dưới ${Math.round(maxPrice / 1_000_000)} triệu` : 'Đề xuất';
+  const suggestedQueries = detailedRecommendations.map((rec) => ({
+    label: rec.modelName,
+    query: rec.searchKeyword,
+    minPrice,
+    maxPrice,
+    badge: rec.estimatedPrice || rec.badge,
+  }));
+  suggestedQueries.push({
+    label: `${keywords} (${budgetBadge})`,
+    query: keywords,
+    minPrice,
+    maxPrice,
+    badge: budgetBadge,
+  });
+
+  return {
+    action: 'SEARCH_WITH_RANKING',
+    reply: `Dựa trên các tiêu chí bạn đã chọn (**${keywords}** • **${budgetBadge}**), mình đề xuất **${detailedRecommendations.length} mẫu sản phẩm chi tiết** kèm cấu hình & đánh giá bên dưới. Bạn bấm vào mẫu ưng ý nhất để đưa thẳng lên **thanh Search** nhé!`,
+    clarificationOptions: [
+      'Ưu tiên máy mỏng nhẹ dưới 1.5kg, pin trâu',
+      'Ưu tiên hãng ASUS / Lenovo bền bỉ',
+      'Nâng ngân sách lên 20 - 25 triệu cấu hình cao hơn',
+    ],
+    requirementState: nextState,
+    searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+    suggestedQueries,
+    detailedRecommendations,
+    products: matchedProducts,
+    relatedProducts: [],
+    aiProvider: 'FALLBACK_RULE_ENGINE',
+  };
+};
+
+/**
+ * Conversational AI Shopping Assistant API
+ * POST /api/v1/search/ai/assistant
+ */
+export const askAiShoppingAssistant = async ({
+  message,
+  history = [],
+  requirementState = null,
+  policyAccepted = true,
+} = {}) => {
+  if (!policyAccepted) {
+    throw new Error(
+      'Vui lòng xác nhận đồng ý Chính sách hệ thống về việc chia sẻ thông tin với nền tảng và đối tác A.I bên thứ 3 trước khi sử dụng.'
+    );
+  }
+  try {
+    const res = await request('/search/ai/assistant', {
+      method: 'POST',
+      body: JSON.stringify({
+        message,
+        history: Array.isArray(history) ? history.slice(-10) : [],
+        requirementState,
+        policyAccepted: Boolean(policyAccepted),
+      }),
+    });
+    const data = res?.data !== undefined ? res.data : res;
+    if (data && data.action) {
+      return {
+        ...data,
+        products: Array.isArray(data.products) ? data.products.map(normalizeProductCardItem) : [],
+        relatedProducts: Array.isArray(data.relatedProducts)
+          ? data.relatedProducts.map(normalizeProductCardItem)
+          : [],
+        suggestedQueries: Array.isArray(data.suggestedQueries) ? data.suggestedQueries : [],
+        detailedRecommendations: Array.isArray(data.detailedRecommendations)
+          ? data.detailedRecommendations
+          : [],
+        clarificationOptions: Array.isArray(data.clarificationOptions) ? data.clarificationOptions : [],
+      };
+    }
+  } catch (err) {
+    console.info('Backend /api/v1/search/ai/assistant notice (using local engine):', err?.message || err);
+  }
+  return buildLocalAiAssistantFallback({ message, history, requirementState });
+};
+
+const hasActiveAuthToken = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(
+      window.sessionStorage?.getItem('nexus_access_token') ||
+        window.localStorage?.getItem('nexus_access_token')
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Fetch authenticated user's persisted AI chat sessions, policy consent,
+ * and shopping interest profile from PostgreSQL (GET /api/v1/search/ai/state).
+ */
+export const getAiUserStateFromDb = async () => {
+  if (isTestEnv || !hasActiveAuthToken()) return null;
+  try {
+    const res = await request('/search/ai/state', { method: 'GET' });
+    return res?.data !== undefined ? res.data : res;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Persist AI chat session, policy consent, or search interest signal to PostgreSQL
+ * (POST /api/v1/search/ai/state).
+ */
+export const syncAiUserStateToDb = async (payload = {}) => {
+  if (isTestEnv || !hasActiveAuthToken()) return null;
+  try {
+    const res = await request('/search/ai/state', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res?.data !== undefined ? res.data : res;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Delete a saved AI chat session from PostgreSQL (DELETE /api/v1/search/ai/sessions/{sessionId}).
+ */
+export const deleteAiSessionFromDb = async (sessionId) => {
+  if (isTestEnv || !sessionId || !hasActiveAuthToken()) return;
+  try {
+    await request(`/search/ai/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+  } catch {
+    // ignore network errors
+  }
+};
+
+
 

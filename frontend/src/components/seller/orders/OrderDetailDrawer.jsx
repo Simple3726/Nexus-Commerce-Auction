@@ -4,7 +4,6 @@ import { Badge, Button, Card, CardContent } from '../../ui';
 import {
   createSellerShipment,
   getSellerShipment,
-  syncSellerShipment,
   getSellerShipmentLabel,
   cancelSellerShipment,
   formatShipmentErrorMessage,
@@ -13,6 +12,7 @@ import {
   updateSellerOrderStatus,
   ORDER_STATUS_LABELS_VI,
   GHN_STATUS_LABELS_VI,
+  getPaymentMethodMeta,
 } from '../../../api/orders';
 
 function formatVND(amount) {
@@ -35,6 +35,9 @@ export function OrderDetailDrawer({
   const [actionSuccess, setActionSuccess] = useState('');
   const [actionError, setActionError] = useState('');
   const [copiedTracking, setCopiedTracking] = useState(false);
+  const [shipmentCancelled, setShipmentCancelled] = useState(false);
+  const [showCancelForm, setShowCancelForm] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -45,6 +48,9 @@ export function OrderDetailDrawer({
         setRemoteShipment(null);
         setActionError('');
         setActionSuccess('');
+        setShipmentCancelled(false);
+        setShowCancelForm(false);
+        setCancelReason('');
       });
       return () => {
         active = false;
@@ -57,6 +63,9 @@ export function OrderDetailDrawer({
       setRemoteShipment(null);
       setActionError('');
       setActionSuccess('');
+      setShipmentCancelled(false);
+      setShowCancelForm(false);
+      setCancelReason('');
       setLoadingShipment(true);
     });
 
@@ -64,10 +73,12 @@ export function OrderDetailDrawer({
       .then((res) => {
         if (!active) return;
         const data = res?.data || res;
-        if (data && (data.trackingNumber || data.shipmentId)) {
+        // Vận đơn đã hủy coi như chưa có vận đơn -> seller có thể tạo lại
+        if (data && (data.trackingNumber || data.shipmentId) && data.status !== 'CANCELLED') {
           setRemoteShipment(data);
         } else {
           setRemoteShipment(null);
+          if (data?.status === 'CANCELLED') setShipmentCancelled(true);
         }
       })
       .catch(() => {
@@ -98,14 +109,16 @@ export function OrderDetailDrawer({
 
   if (!isOpen || !order) return null;
 
-  const trackingNumber =
+  const trackingNumber = shipmentCancelled ? null : (
     remoteShipment?.trackingNumber ||
     (order.fulfillment?.trackingNumber && !order.fulfillment.trackingNumber.startsWith('GHN-8942') && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' ? order.fulfillment.trackingNumber : null) ||
-    (remoteShipment ? remoteShipment.trackingNumber : null);
+    (remoteShipment ? remoteShipment.trackingNumber : null)
+  );
 
   const rawShipmentStatus = remoteShipment?.status || order.status;
   const shipmentStatusVi = GHN_STATUS_LABELS_VI[rawShipmentStatus] || ORDER_STATUS_LABELS_VI[rawShipmentStatus] || rawShipmentStatus;
-  const isCancellable = rawShipmentStatus === 'CREATED' || rawShipmentStatus === 'PICKING' || rawShipmentStatus === 'ready_to_pick';
+  // GHN chỉ cho hủy khi chưa lấy hàng (khớp với backend: CREATED / PICKING)
+  const isCancellable = rawShipmentStatus === 'CREATED' || rawShipmentStatus === 'PICKING';
 
   const handleCreateShipment = async () => {
     setActionLoading(true);
@@ -121,29 +134,12 @@ export function OrderDetailDrawer({
         onStatusChanged?.();
       }
       setRemoteShipment(data);
+      setShipmentCancelled(false);
       setActionSuccess(`Đã tạo vận đơn GHN thành công! Mã: ${data?.trackingNumber || 'Đang cập nhật'}`);
     } catch (err) {
       setActionError(
         formatShipmentErrorMessage(err, 'Không thể tạo vận đơn GHN. Vui lòng kiểm tra lại đơn hàng.')
       );
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleSyncShipment = async () => {
-    setActionLoading(true);
-    setActionError('');
-    setActionSuccess('');
-    try {
-      const res = await syncSellerShipment(order.id);
-      const data = res?.data || res;
-      setRemoteShipment(data);
-      const ghnLabel = GHN_STATUS_LABELS_VI[data?.status] || data?.status || 'Mới nhất';
-      setActionSuccess(`Đồng bộ GHN thành công! Trạng thái: ${ghnLabel}`);
-      onStatusChanged?.();
-    } catch (err) {
-      setActionError(formatShipmentErrorMessage(err, 'Không thể đồng bộ từ GHN.'));
     } finally {
       setActionLoading(false);
     }
@@ -168,15 +164,22 @@ export function OrderDetailDrawer({
   };
 
   const handleCancelShipment = async () => {
-    if (!window.confirm('Bạn có chắc muốn hủy vận đơn GHN cho đơn hàng này?')) return;
+    const reason = cancelReason.trim();
+    if (!reason) {
+      setActionError('Vui lòng nhập lý do hủy vận đơn.');
+      return;
+    }
     setActionLoading(true);
     setActionError('');
     setActionSuccess('');
     try {
-      const res = await cancelSellerShipment(order.id);
-      const data = res?.data || res;
-      setRemoteShipment(data);
-      setActionSuccess('Vận đơn GHN đã được hủy.');
+      await cancelSellerShipment(order.id, reason);
+      // Đơn hàng quay về "Đã xác nhận – chờ tạo vận đơn"; seller có thể tạo lại vận đơn mới
+      setRemoteShipment(null);
+      setShipmentCancelled(true);
+      setShowCancelForm(false);
+      setCancelReason('');
+      setActionSuccess('Đã hủy vận đơn GHN. Bạn có thể tạo lại vận đơn mới cho đơn hàng này.');
       onStatusChanged?.();
     } catch (err) {
       setActionError(formatShipmentErrorMessage(err, 'Không thể hủy vận đơn GHN.'));
@@ -268,6 +271,17 @@ export function OrderDetailDrawer({
                 >
                   {order.typeLabel || (order.type === 'AUCTION_WIN' ? 'Đấu giá thắng' : 'Mua trực tiếp')}
                 </Badge>
+                {(() => {
+                  const pm = getPaymentMethodMeta(order.paymentMethod || order.payment?.method);
+                  return (
+                    <Badge
+                      variant="outline"
+                      className={`px-2 py-0.5 text-[10px] font-semibold rounded border ${pm.badgeClass}`}
+                    >
+                      {pm.shortLabel}
+                    </Badge>
+                  );
+                })()}
               </div>
               <p className="text-xs text-[#52525B] mt-0.5">
                 Đặt lúc: {order.displayTime}
@@ -348,6 +362,48 @@ export function OrderDetailDrawer({
                     Địa chỉ giao nhận: <span className="text-[#333333]">{order.buyer.address}</span>
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* Payment Method & Financial Summary */}
+            <Card className="bg-white border-[#E5E2DA] rounded-xl shadow-2xs">
+              <CardContent className="p-3.5 md:p-3.5 space-y-2">
+                <span className="text-[11px] font-semibold text-[#52525B] uppercase tracking-wider flex items-center gap-1.5">
+                  <Icon name="payments" aria-hidden="true" className="size-3.5 text-[#E46E2E]" />
+                  <span>Thanh toán &amp; Đối soát</span>
+                </span>
+                {(() => {
+                  const methodKey = String(order.paymentMethod || order.payment?.method || 'COD').toUpperCase();
+                  const pm = getPaymentMethodMeta(methodKey);
+                  const isCod = methodKey === 'COD';
+                  const totalAmt = order.financials?.escrowTotal || order.financials?.totalAmount || 0;
+                  const netAmt = order.financials?.sellerNet ?? order.financials?.netSellerPayout ?? order.financials?.subtotal ?? totalAmt;
+                  return (
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#52525B]">Phương thức:</span>
+                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${pm.badgeClass}`}>
+                          {pm.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#52525B]">Tổng thanh toán:</span>
+                        <span className="font-bold text-[#1A1A1A] tabular-nums">{formatVND(totalAmt)}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#52525B]">Thực nhận dự kiến:</span>
+                        <span className="font-bold text-emerald-700 tabular-nums">{formatVND(netAmt)}</span>
+                      </div>
+                      {order.status === 'PENDING_PAYMENT' && (
+                        <div className="mt-1.5 p-2 rounded-lg bg-[#FAF9F5] border border-[#E5E2DA] text-[11px] text-[#52525B]">
+                          {isCod
+                            ? 'Đơn COD: Khách thanh toán khi nhận hàng. Người bán có thể bấm "Xác nhận đơn" và tạo vận đơn GHN ngay.'
+                            : `Đơn ${pm.shortLabel}: Đang chờ người mua hoàn tất thanh toán trực tuyến trước khi giao hàng.`}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
 
@@ -532,24 +588,15 @@ export function OrderDetailDrawer({
                       <span>In phiếu gửi A5 (GHN)</span>
                     </Button>
 
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={handleSyncShipment}
-                      disabled={actionLoading}
-                      className="h-8 gap-1.5 px-3 bg-white hover:bg-[#FAF9F5] text-[#333333] border-[#DDD8CE] rounded-lg text-xs font-medium"
-                    >
-                      <Icon name="sync" aria-hidden="true" className={`size-4 text-[#52525B] ${actionLoading ? 'animate-spin' : ''}`} />
-                      <span>Đồng bộ GHN</span>
-                    </Button>
-
-                    {isCancellable && (
+                    {isCancellable && !showCancelForm && (
                       <Button
                         type="button"
                         variant="destructive"
                         size="xs"
-                        onClick={handleCancelShipment}
+                        onClick={() => {
+                          setShowCancelForm(true);
+                          setActionError('');
+                        }}
                         disabled={actionLoading}
                         className="h-8 gap-1 px-2.5 rounded-lg text-xs font-medium"
                       >
@@ -558,6 +605,51 @@ export function OrderDetailDrawer({
                       </Button>
                     )}
                   </div>
+
+                  {isCancellable && showCancelForm && (
+                    <div className="space-y-2 p-3 rounded-lg border border-red-200 bg-red-50/60">
+                      <label htmlFor="cancel-shipment-reason" className="text-[11px] font-semibold text-[#52525B] block">
+                        Lý do hủy vận đơn <span className="text-red-600">*</span>
+                      </label>
+                      <textarea
+                        id="cancel-shipment-reason"
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="VD: Nhập sai địa chỉ nhận hàng, cần đổi kích thước/cân nặng kiện hàng..."
+                        className="w-full rounded-md border border-[#DDD8CE] bg-white p-2 text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/40"
+                      />
+                      <p className="text-[10px] text-[#52525B]">
+                        Đơn hàng sẽ quay về &quot;Đã xác nhận – chờ tạo vận đơn&quot;, mã vận đơn cũ bị vô hiệu và bạn có thể tạo lại vận đơn mới.
+                      </p>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="xs"
+                          onClick={handleCancelShipment}
+                          disabled={actionLoading || !cancelReason.trim()}
+                          className="h-8 px-3 rounded-lg text-xs font-medium"
+                        >
+                          Xác nhận hủy vận đơn
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            setShowCancelForm(false);
+                            setCancelReason('');
+                          }}
+                          disabled={actionLoading}
+                          className="h-8 px-3 rounded-lg text-xs font-medium bg-white"
+                        >
+                          Không hủy
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Scanned Tracking Events (if any) */}
                   {Array.isArray(remoteShipment?.events) && remoteShipment.events.length > 0 && (
@@ -653,10 +745,6 @@ export function OrderDetailDrawer({
                     <span>Phí vận chuyển GHN:</span>
                     <span className="tabular-nums text-[#1A1A1A]">{formatVND(order.financials?.shippingFee || 0)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-700">
-                    <span>Phí nền tảng Nexus (5%):</span>
-                    <span className="tabular-nums">- {formatVND(order.financials?.platformFee || Math.round((order.financials?.escrowTotal || 0) * 0.05))}</span>
-                  </div>
                   {order.financials?.discount > 0 && (
                     <div className="flex justify-between text-emerald-700">
                       <span>Giảm giá voucher:</span>
@@ -666,7 +754,7 @@ export function OrderDetailDrawer({
                   <div className="border-t border-[#E5E2DA] pt-2 flex justify-between font-bold text-[#1A1A1A] text-sm">
                     <span>Thực nhận người bán:</span>
                     <span className="tabular-nums text-emerald-700">
-                      {formatVND(order.financials?.sellerNet || order.financials?.netSellerPayout || Math.round((order.financials?.escrowTotal || 0) * 0.95))}
+                      {formatVND(order.financials?.sellerNet ?? order.financials?.netSellerPayout ?? order.financials?.subtotal ?? order.financials?.escrowTotal ?? 0)}
                     </span>
                   </div>
                 </div>
@@ -675,48 +763,50 @@ export function OrderDetailDrawer({
           </div>
 
           {/* Drawer Actions Footer */}
-          <div className="bg-white px-5 py-3 border-t border-[#E5E2DA] flex items-center justify-between gap-2">
-            {trackingNumber ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={handlePrintA5}
-                className="h-8 gap-1.5 px-3 text-xs font-medium text-[#333333] bg-[#FAF9F5] hover:bg-white border-[#DDD8CE] rounded-lg"
-              >
-                <Icon name="print" aria-hidden="true" className="size-4 text-[#52525B]" />
-                <span>In tem A5</span>
-              </Button>
-            ) : (
-              <div></div>
-            )}
-
+          <div className="bg-white px-5 py-3 border-t border-[#E5E2DA] flex items-center justify-end gap-2">
             <div className="flex items-center gap-2">
-              {(order.status === 'PAID' || order.status === 'PENDING') && (
-                <Button
-                  type="button"
-                  variant="brand"
-                  size="xs"
-                  onClick={handleConfirmInsideDrawer}
-                  disabled={actionLoading}
-                  className="h-8 px-3.5 text-xs font-semibold rounded-lg shadow-2xs"
-                >
-                  {actionLoading ? 'Đang xác nhận...' : 'Xác nhận đơn'}
-                </Button>
-              )}
+              {(() => {
+                const isCod =
+                  String(order.paymentMethod || order.payment?.method || '')
+                    .toUpperCase()
+                    .includes('COD');
+                const canConfirm =
+                  order.status === 'PAID' ||
+                  order.status === 'PENDING' ||
+                  (isCod && order.status === 'PENDING_PAYMENT');
+                const canCancel =
+                  ['PAID', 'CONFIRMED', 'PENDING', 'READY_TO_SHIP'].includes(order.status) ||
+                  (isCod && order.status === 'PENDING_PAYMENT');
+                return (
+                  <>
+                    {canConfirm && (
+                      <Button
+                        type="button"
+                        variant="brand"
+                        size="xs"
+                        onClick={handleConfirmInsideDrawer}
+                        disabled={actionLoading}
+                        className="h-8 px-3.5 text-xs font-semibold rounded-lg shadow-2xs"
+                      >
+                        {actionLoading ? 'Đang xác nhận...' : 'Xác nhận đơn'}
+                      </Button>
+                    )}
 
-              {['PAID', 'CONFIRMED', 'PENDING', 'READY_TO_SHIP'].includes(order.status) && !trackingNumber && (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="xs"
-                  onClick={handleCancelOrder}
-                  disabled={actionLoading}
-                  className="h-8 px-3 text-xs font-medium rounded-lg"
-                >
-                  Hủy đơn
-                </Button>
-              )}
+                    {canCancel && !trackingNumber && (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="xs"
+                        onClick={handleCancelOrder}
+                        disabled={actionLoading}
+                        className="h-8 px-3 text-xs font-medium rounded-lg"
+                      >
+                        Hủy đơn
+                      </Button>
+                    )}
+                  </>
+                );
+              })()}
 
               <Button
                 type="button"

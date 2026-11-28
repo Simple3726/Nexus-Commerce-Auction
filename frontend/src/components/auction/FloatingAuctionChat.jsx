@@ -96,6 +96,8 @@ export const FloatingAuctionChat = ({ seller, auctionId }) => {
                 }
                 alt={seller?.name || 'Người bán'}
                 className="w-8 h-8 rounded-full object-cover border border-surface-container-high shrink-0"
+                loading="lazy"
+                decoding="async"
               />
               <div className="min-w-0">
                 <p className="text-xs font-bold text-on-surface truncate">

@@ -1,4 +1,4 @@
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as auctionApi from '../../api/auction';
 import * as clientApi from '../../api/client';
@@ -253,6 +253,100 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     const media = await screen.findByTestId('media');
     expect(media).toHaveAttribute('data-bidder-count', '2');
     expect(media).toHaveAttribute('data-viewer-count', '5');
+  });
+
+  it('applies Nimbus Sans + WCAG skip link and supports sorting room bid history via Select dropdown', async () => {
+    vi.useRealTimers();
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(detail());
+    const bidsSpy = vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      { id: 'b-1', bidderName: 'An***01', amount: 31250000, timestamp: '10:00:00', isWinning: true },
+    ]);
+
+    const { container } = render(<LiveAuctionRoomPage auctionId="auc-1" />);
+
+    expect(await screen.findByTestId('media')).toBeInTheDocument();
+    expect(container.firstChild).toHaveClass('font-nimbus');
+    expect(screen.getByRole('link', { name: /Chuyển đến nội dung chính/i })).toHaveAttribute(
+      'href',
+      '#main-content'
+    );
+
+    const sortTrigger = screen.getByRole('button', { name: /Mới nhất trước/i });
+    expect(sortTrigger).toHaveAttribute('aria-haspopup', 'listbox');
+    await act(async () => {
+      sortTrigger.click();
+    });
+
+    const listbox = await screen.findByRole('listbox', { name: 'Sắp xếp lịch sử đặt giá' });
+    const highestOption = within(listbox).getByRole('option', { name: 'Giá cao nhất trước' });
+    await act(async () => {
+      highestOption.click();
+    });
+
+    expect(bidsSpy).toHaveBeenCalledWith('auc-1', { sort: 'AMOUNT_DESC', size: 4 });
+  });
+
+  it('surfaces real-time outbid alert when buyer loses the lead on a live snapshot update', async () => {
+    vi.spyOn(auctionApi, 'getAuctionDetail')
+      .mockResolvedValueOnce(
+        detail({
+          isLeading: true,
+          currentHighestBid: 31250000,
+          minimumNextBid: 31750000,
+        })
+      )
+      .mockResolvedValue(
+        detail({
+          isLeading: false,
+          currentHighestBid: 32500000,
+          minimumNextBid: 33000000,
+        })
+      );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([
+      {
+        id: 'b-outbid',
+        bidderName: 'Tr***99',
+        amount: 32500000,
+        isMine: false,
+        isWinning: true,
+      },
+    ]);
+
+    render(<LiveAuctionRoomPage auctionId="auc-1" />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.queryByText(/Có người vừa đặt giá cao hơn bạn/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(screen.getByText(/Có người vừa đặt giá cao hơn bạn/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Mức đặt tối thiểu tiếp theo là 33\.000\.000\s*đ/i
+    );
+    expect(
+      screen.getByRole('button', { name: /Đặt giá thầu • 33\.000\.000\s*đ/i })
+    ).toBeInTheDocument();
+  });
+
+  it('does not call getAuctionSettlement when auction status is CANCELLED (SUB-BUG-02)', async () => {
+    vi.useRealTimers();
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({ status: 'CANCELLED', endsInSeconds: 3600, endsAtMs: NOW + 3600 * 1000 })
+    );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([]);
+    const settlementSpy = vi.spyOn(auctionApi, 'getAuctionSettlement').mockResolvedValue({
+      success: false,
+      data: null,
+    });
+
+    render(<LiveAuctionRoomPage auctionId="auc-cancelled" />);
+
+    expect(await screen.findByTestId('media')).toBeInTheDocument();
+    expect(settlementSpy).not.toHaveBeenCalled();
   });
 });
 

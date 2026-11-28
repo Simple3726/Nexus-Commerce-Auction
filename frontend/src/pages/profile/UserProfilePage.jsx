@@ -1,16 +1,20 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import SellerHeader from '../../components/layout/SellerHeader';
-import SellerFooter from '../../components/layout/SellerFooter';
 import { isSellerWorkspace, setWorkspaceMode, ROLES } from '../../utils/auth';
 import { ProfileHeroCard } from '../../components/profile/ProfileHeroCard';
 import { ProfilePersonalInfoTab } from '../../components/profile/ProfilePersonalInfoTab';
-import { ProfileSecurityTab } from '../../components/profile/ProfileSecurityTab';
-import { ProfileReputationTab } from '../../components/profile/ProfileReputationTab';
-import { ProfileAddressesTab } from '../../components/profile/ProfileAddressesTab';
 import { OrdersFilterToolbar } from '../../components/orders/history/OrdersFilterToolbar';
 import { TransactionCard } from '../../components/orders/history/TransactionCard';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
+const SellerHeader = lazy(() => import('../../components/layout/SellerHeader'));
+const SellerFooter = lazy(() => import('../../components/layout/SellerFooter'));
+const ProfileSecurityTab = lazyNamed(() => import('../../components/profile/ProfileSecurityTab'), 'ProfileSecurityTab');
+const ProfileReputationTab = lazyNamed(() => import('../../components/profile/ProfileReputationTab'), 'ProfileReputationTab');
+const ProfileAddressesTab = lazyNamed(() => import('../../components/profile/ProfileAddressesTab'), 'ProfileAddressesTab');
 import { fetchOrders, ORDER_STATUS_LABELS_VI } from '../../api/orders';
 import {
   Tabs,
@@ -18,6 +22,8 @@ import {
   TabsTrigger,
   TabsContent,
   Badge,
+  Button,
+  PaginationBar,
 } from '../../components/ui';
 import {
   getUserProfile,
@@ -131,6 +137,8 @@ export const UserProfilePage = () => {
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderTimeframeFilter, setOrderTimeframeFilter] = useState('all');
   const [orderSortFilter, setOrderSortFilter] = useState('recent');
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersPageSize, setOrdersPageSize] = useState(5);
   const [currentTimestamp] = useState(() => Date.now());
   const [currentYear] = useState(() => new Date().getFullYear());
 
@@ -194,6 +202,13 @@ export const UserProfilePage = () => {
         return timeB - timeA;
       });
   }, [buyerOrders, orderStatusFilter, orderSearchTerm, orderTimeframeFilter, orderSortFilter, currentTimestamp, currentYear]);
+
+  const totalOrdersPages = Math.max(1, Math.ceil(filteredBuyerOrders.length / ordersPageSize));
+  const safeOrdersPage = Math.min(ordersPage, totalOrdersPages);
+  const paginatedBuyerOrders = useMemo(() => {
+    const start = (safeOrdersPage - 1) * ordersPageSize;
+    return filteredBuyerOrders.slice(start, start + ordersPageSize);
+  }, [filteredBuyerOrders, safeOrdersPage, ordersPageSize]);
 
   useEffect(() => {
     let active = true;
@@ -504,7 +519,13 @@ export const UserProfilePage = () => {
   if (isLoading || !profile) {
     return (
       <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans">
-        {isSellerMode ? <SellerHeader activeTab="" /> : <CatalogHeader user={null} />}
+        {isSellerMode ? (
+          <Suspense fallback={<div className="h-16 bg-[#FAF9F5] border-b border-[#E5E2DA]" />}>
+            <SellerHeader activeTab="" />
+          </Suspense>
+        ) : (
+          <CatalogHeader user={null} />
+        )}
         <main className="flex-1 flex items-center justify-center p-12">
           {isLoading ? (
             <div className="flex flex-col items-center space-y-3">
@@ -521,16 +542,26 @@ export const UserProfilePage = () => {
             </div>
           )}
         </main>
-        <CatalogFooter />
+        <Suspense fallback={null}>
+          <CatalogFooter />
+        </Suspense>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background text-on-surface flex flex-col font-sans antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+    <div className="font-nimbus min-h-screen bg-background text-on-surface flex flex-col antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       {/* 1. Global Navigation Header */}
       {isSellerMode ? (
-        <SellerHeader activeTab="" />
+        <Suspense fallback={<div className="h-16 bg-[#FAF9F5] border-b border-[#E5E2DA]" />}>
+          <SellerHeader activeTab="" />
+        </Suspense>
       ) : (
         <CatalogHeader
           user={{
@@ -571,7 +602,7 @@ export const UserProfilePage = () => {
         </div>
 
         {/* 3. Main Content Canvas */}
-        <main className="relative z-10 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
+        <main id="main-content" className="relative z-10 max-w-[1360px] w-full mx-auto px-5 md:px-10 py-5">
           {/* User Identity & Consensus Trust Hero Card */}
           <ProfileHeroCard
             profile={profile}
@@ -698,48 +729,67 @@ export const UserProfilePage = () => {
             </TabsContent>
 
             <TabsContent value="security">
-              <ProfileSecurityTab
-                profile={profile}
-                onRevokeSession={handleRevokeSession}
-                onChangePassword={handleChangePassword}
-              />
+              <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProfileSecurityTab
+                  profile={profile}
+                  onRevokeSession={handleRevokeSession}
+                  onChangePassword={handleChangePassword}
+                />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="reputation">
-              <ProfileReputationTab profile={profile} />
+              <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProfileReputationTab profile={profile} />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="addresses">
-              <ProfileAddressesTab
-                profile={profile}
-                onAddAddress={handleAddAddress}
-                onUpdateAddress={handleUpdateAddress}
-                onDeleteAddress={handleDeleteAddress}
-                onSetDefaultAddress={handleSetDefaultAddress}
-              />
+              <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse" />}>
+                <ProfileAddressesTab
+                  profile={profile}
+                  onAddAddress={handleAddAddress}
+                  onUpdateAddress={handleUpdateAddress}
+                  onDeleteAddress={handleDeleteAddress}
+                  onSetDefaultAddress={handleSetDefaultAddress}
+                />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="orders">
               <div className="space-y-6 pt-2">
                 <OrdersFilterToolbar
                   searchTerm={orderSearchTerm}
-                  onSearchChange={setOrderSearchTerm}
+                  onSearchChange={(val) => {
+                    setOrderSearchTerm(val);
+                    setOrdersPage(1);
+                  }}
                   statusFilter={orderStatusFilter}
-                  onStatusChange={setOrderStatusFilter}
+                  onStatusChange={(val) => {
+                    setOrderStatusFilter(val);
+                    setOrdersPage(1);
+                  }}
                   timeframeFilter={orderTimeframeFilter}
-                  onTimeframeChange={setOrderTimeframeFilter}
+                  onTimeframeChange={(val) => {
+                    setOrderTimeframeFilter(val);
+                    setOrdersPage(1);
+                  }}
                   sortFilter={orderSortFilter}
-                  onSortChange={setOrderSortFilter}
+                  onSortChange={(val) => {
+                    setOrderSortFilter(val);
+                    setOrdersPage(1);
+                  }}
                   onResetFilters={() => {
                     setOrderSearchTerm('');
                     setOrderStatusFilter('all');
                     setOrderTimeframeFilter('all');
                     setOrderSortFilter('recent');
+                    setOrdersPage(1);
                   }}
                 />
 
                 <div className="space-y-5">
-                  {filteredBuyerOrders.map((tx) => (
+                  {paginatedBuyerOrders.map((tx) => (
                     <TransactionCard
                       key={tx.id}
                       transaction={tx}
@@ -755,9 +805,29 @@ export const UserProfilePage = () => {
                     />
                   ))}
 
+                  {filteredBuyerOrders.length > 0 && (
+                    <div className="rounded-xl border border-surface-container-high bg-surface-container-lowest overflow-hidden">
+                      <PaginationBar
+                        currentPage={safeOrdersPage}
+                        totalPages={totalOrdersPages}
+                        totalItems={filteredBuyerOrders.length}
+                        pageSize={ordersPageSize}
+                        pageSizeOptions={[5, 10, 20]}
+                        onPageChange={setOrdersPage}
+                        onPageSizeChange={(nextSize) => {
+                          setOrdersPageSize(nextSize);
+                          setOrdersPage(1);
+                        }}
+                        itemLabel="đơn hàng"
+                        ariaLabel="Phân trang danh sách đơn hàng"
+                        className="border-t-0"
+                      />
+                    </div>
+                  )}
+
                   {buyerOrders.length === 0 && (
                     <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
-                      <span className="material-symbols-outlined text-4xl text-secondary">
+                      <span aria-hidden="true" className="material-symbols-outlined text-4xl text-secondary">
                         inventory_2
                       </span>
                       <h3 className="text-base font-bold text-on-surface">Chưa có đơn hàng nào</h3>
@@ -769,7 +839,7 @@ export const UserProfilePage = () => {
 
                   {buyerOrders.length > 0 && filteredBuyerOrders.length === 0 && (
                       <div className="bg-surface-container-lowest border border-surface-container-high rounded-xl p-12 text-center space-y-3">
-                        <span className="material-symbols-outlined text-4xl text-secondary">
+                        <span aria-hidden="true" className="material-symbols-outlined text-4xl text-secondary">
                           search_off
                         </span>
                         <h3 className="text-base font-bold text-on-surface">Không tìm thấy đơn hàng nào</h3>
@@ -777,19 +847,22 @@ export const UserProfilePage = () => {
                           Không có đơn hàng nào khớp với bộ lọc hiện tại. Thử thay đổi từ khóa hoặc đặt lại bộ lọc.
                         </p>
                         <div>
-                          <button
+                          <Button
                             type="button"
+                            variant="brand"
+                            size="sm"
                             onClick={() => {
                               setOrderSearchTerm('');
                               setOrderStatusFilter('all');
                               setOrderTimeframeFilter('all');
                               setOrderSortFilter('recent');
+                              setOrdersPage(1);
                             }}
-                            className="px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-brand-dark transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                            className="gap-1.5"
                           >
-                            <span className="material-symbols-outlined text-sm">restart_alt</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-sm">restart_alt</span>
                             <span>Đặt lại bộ lọc</span>
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}
@@ -802,7 +875,9 @@ export const UserProfilePage = () => {
       </div>
 
       {/* 4. Global Footer */}
-      {isSellerMode ? <SellerFooter /> : <CatalogFooter />}
+      <Suspense fallback={null}>
+        {isSellerMode ? <SellerFooter /> : <CatalogFooter />}
+      </Suspense>
     </div>
   );
 };

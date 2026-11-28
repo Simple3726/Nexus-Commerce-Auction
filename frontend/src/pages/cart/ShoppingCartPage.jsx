@@ -3,6 +3,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { CartItemsList } from '../../components/cart/CartItemsList';
 import { VoucherDropdownSelector } from '../../components/cart/VoucherDropdownSelector';
+import { ShoppingCartSkeleton } from '../../components/ui';
 import { calculateVoucherDiscount, findVoucherByCode } from '../../utils/vouchers';
 import {
   getCartItems,
@@ -133,19 +134,23 @@ export const ShoppingCartPage = () => {
     let active = true;
     const targets = items
       .filter((item) => !item?.isAuction)
-      .map((item) => ({
-        itemKey: getCartItemKey(item) || item.cartItemId || String(item.id || ''),
-        lookupKey: item.variantId || item.skuId || item.sku || item.id,
-        productId: item.id,
-        variantId: item.variantId || item.skuId || null,
-        sku: item.sku || null,
-        fallbackStock:
-          item.stock_quantity ??
-          item.quantity_available ??
-          item.available_quantity ??
-          item.stock ??
-          null,
-      }))
+      .map((item) => {
+        const realSku =
+          item.sku && !/^NX-[0-9A-F]{8}$/i.test(String(item.sku).trim()) ? item.sku : null;
+        return {
+          itemKey: getCartItemKey(item) || item.cartItemId || String(item.id || ''),
+          lookupKey: item.variantId || item.skuId || realSku || item.id,
+          productId: item.id,
+          variantId: item.variantId || item.skuId || null,
+          sku: realSku,
+          fallbackStock:
+            item.stock_quantity ??
+            item.quantity_available ??
+            item.available_quantity ??
+            item.stock ??
+            null,
+        };
+      })
       .filter((entry) => entry.itemKey && entry.lookupKey && !stockByItemKey[entry.itemKey]);
 
     if (targets.length === 0) {
@@ -707,9 +712,9 @@ export const ShoppingCartPage = () => {
       <CatalogHeader disableCartAnimation />
 
       {/* Main Cart Workspace */}
-      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-8 py-8 lg:py-12">
-        {/* Breadcrumb Context */}
-        <div className="flex items-center gap-2 text-xs text-[#71717A] mb-6">
+      <main className={`flex-1 max-w-[1360px] w-full mx-auto px-3 sm:px-8 py-4 sm:py-8 lg:py-12 ${items.length > 0 ? 'pb-28 lg:pb-12' : ''}`}>
+        {/* Breadcrumb Context (hidden on mobile) */}
+        <div className="hidden sm:flex items-center gap-2 text-xs text-[#71717A] mb-6">
           <a href="/products" className="hover:text-[#E46E2E] transition-colors">
             Danh mục & Sản phẩm
           </a>
@@ -721,36 +726,46 @@ export const ShoppingCartPage = () => {
 
         {isLoadingCart && items.length === 0 ? (
           /* Loading state while the database cart is fetched */
-          <div
-            role="status"
-            aria-live="polite"
-            className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-4 my-8 animate-pulse"
-          >
-            <div className="w-16 h-16 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] mx-auto" />
-            <p className="text-sm font-semibold text-[#71717A]">Đang tải giỏ hàng của bạn...</p>
-          </div>
+          <ShoppingCartSkeleton withHeader={false} />
         ) : items.length === 0 ? (
-          /* Empty Cart State */
-          <div className="max-w-2xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl p-10 sm:p-14 shadow-xs text-center space-y-6 my-8 animate-fadeIn">
-            <div className="w-20 h-20 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center mx-auto text-[#71717A] shadow-2xs">
-              <span className="material-symbols-outlined text-4xl text-[#71717A]">
-                shopping_bag
+          /* Empty Cart State — Focused Editorial Card */
+          <section
+            aria-label="Giỏ hàng trống"
+            className="max-w-3xl mx-auto bg-white border border-[#E5E5E0] rounded-2xl px-6 py-12 sm:px-14 sm:py-16 my-6 text-center"
+          >
+            {/* Bag Visual with Subtle Count Badge */}
+            <div className="relative w-16 h-16 mx-auto mb-6">
+              <div className="w-16 h-16 rounded-2xl bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center text-[#18181B]">
+                <span className="material-symbols-outlined text-[28px] text-[#52525B]" aria-hidden="true">
+                  shopping_bag
+                </span>
+              </div>
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#18181B] text-white text-[11px] font-mono font-bold flex items-center justify-center ring-4 ring-white"
+              >
+                0
               </span>
             </div>
 
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-semibold text-[#71717A]">
+            {/* Status Pill & Typography */}
+            <div className="space-y-3 max-w-lg mx-auto">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-xs font-medium text-[#52525B]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#A1A1AA]" aria-hidden="true" />
                 <span>0 sản phẩm trong giỏ</span>
               </div>
-              <h2 className="text-2xl font-bold text-[#222222]">
+
+              <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#18181B] leading-snug">
                 Giỏ hàng của bạn đang trống.
               </h2>
-              <p className="text-sm text-[#71717A] max-w-md mx-auto leading-relaxed">
+
+              <p className="text-sm sm:text-[15px] text-[#71717A] leading-relaxed">
                 Bạn chưa thêm sản phẩm nào vào giỏ hàng. Khám phá ngay các sản phẩm chính hãng và phiên đấu giá trực tiếp được bảo vệ ký quỹ.
               </p>
             </div>
 
-            <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+            {/* Actions — Single-line non-wrapping buttons with hover step */}
+            <div className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5">
               <a
                 href="/products"
                 onClick={(e) => {
@@ -759,11 +774,20 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/products');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold transition-all shadow-md hover:shadow-lg cursor-pointer"
+                className="group inline-flex items-center justify-center gap-2.5 px-6 h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
-                <span>Khám phá sản phẩm mua ngay →</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  shopping_bag
+                </span>
+                <span>Khám phá sản phẩm mua ngay</span>
+                <span
+                  className="material-symbols-outlined text-[18px] transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                >
+                  arrow_forward
+                </span>
               </a>
+
               <a
                 href="/auctions"
                 onClick={(e) => {
@@ -772,18 +796,23 @@ export const ShoppingCartPage = () => {
                     window.nexusNavigate('/auctions');
                   }
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl border border-[#E5E5E0] hover:border-[#222222] text-[#222222] text-sm font-semibold transition-colors cursor-pointer bg-white"
+                className="group inline-flex items-center justify-center gap-2.5 px-6 h-12 rounded-xl border border-[#D4D4D0] hover:border-[#18181B] bg-white hover:bg-[#FAF9F5] text-[#18181B] text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">gavel</span>
+                <span
+                  className="material-symbols-outlined text-[18px] text-[#52525B] group-hover:text-[#18181B] transition-colors"
+                  aria-hidden="true"
+                >
+                  gavel
+                </span>
                 <span>Khám phá đấu giá trực tiếp</span>
               </a>
             </div>
-          </div>
+          </section>
         ) : (
           /* Separate Standalone Shopping Cart Page: Left 8 Cols (Items) + Right 4 Cols (Summary & Checkout CTA) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start">
             {/* Left 8 Columns: Items List Only */}
-            <div className="lg:col-span-8 space-y-6">
+            <div className="lg:col-span-8 space-y-4 sm:space-y-6">
               <CartItemsList
                 items={items}
                 stockByItemKey={stockByItemKey}
@@ -803,17 +832,17 @@ export const ShoppingCartPage = () => {
             </div>
 
             {/* Right 4 Columns: Sticky Summary, Voucher Code, and Confirm Order Button */}
-            <div className="lg:col-span-4 sticky top-28 space-y-6">
-              <div className="bg-white border border-[#E5E5E0] rounded-2xl p-6 sm:p-7 shadow-xs space-y-6 font-sans">
+            <div className="lg:col-span-4 lg:sticky lg:top-28 space-y-4 sm:space-y-6">
+              <div className="bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-7 shadow-xs space-y-4 sm:space-y-6 font-sans">
                 {/* Header */}
-                <div className="pb-4 border-b border-[#E5E5E0]">
+                <div className="pb-3 sm:pb-4 border-b border-[#E5E5E0]">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-base sm:text-lg font-bold text-[#222222]">Tóm tắt đơn hàng</h3>
-                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
+                    <h3 className="text-sm sm:text-lg font-bold text-[#222222]">Tóm tắt đơn hàng</h3>
+                    <span className="text-[11px] sm:text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E5E5E0] text-[#71717A]">
                       {selectedItems.length} sản phẩm
                     </span>
                   </div>
-                  <p className="text-xs text-[#71717A] mt-0.5">
+                  <p className="hidden sm:block text-xs text-[#71717A] mt-0.5">
                     Kiểm tra lại sản phẩm và tiến hành giao hàng & thanh toán.
                   </p>
                 </div>
@@ -867,37 +896,37 @@ export const ShoppingCartPage = () => {
                   />
                 </div>
 
-                {/* Total Payment Due */}
-                <div className="pt-4 border-t border-[#E5E5E0] flex items-baseline justify-between">
-                  <div>
-                    <span className="text-xs uppercase font-bold text-[#71717A] tracking-wider block">
-                      Tổng thanh toán
-                    </span>
-                    <span className="text-[11px] text-[#71717A]">Đã bao gồm thuế</span>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-extrabold text-[#E46E2E] tabular-nums">
+                {/* Total Payment Due + Checkout CTA (Fixed bottom bar on mobile, inline in summary card on desktop) */}
+                <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] px-4 py-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] lg:static lg:bg-transparent lg:backdrop-blur-none lg:px-0 lg:py-0 lg:pt-4 lg:shadow-none flex items-center justify-between gap-3 lg:block lg:space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-baseline lg:justify-between min-w-0 lg:w-full">
+                    <div>
+                      <span className="text-[10px] lg:text-xs uppercase font-bold text-[#71717A] tracking-wider block">
+                        Tổng thanh toán
+                      </span>
+                      <span className="hidden lg:inline text-[11px] text-[#71717A]">Đã bao gồm thuế</span>
+                    </div>
+                    <div className="text-base lg:text-2xl font-extrabold text-[#E46E2E] tabular-nums leading-tight truncate lg:text-right">
                       {formatVND(totalAmount)}
                     </div>
                   </div>
-                </div>
 
-                {/* Confirm Order / Proceed to Checkout CTA Button */}
-                <div className="space-y-2">
-                  {items.length > 0 && selectedItems.length === 0 && (
-                    <p className="text-xs text-rose-600 font-medium text-center">
-                      Vui lòng chọn ít nhất 1 sản phẩm để thanh toán
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    disabled={isProceedingToCheckout || selectedItems.length === 0}
-                    onClick={handleProceedToCheckout}
-                    className="w-full h-12 rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    <span>{isProceedingToCheckout ? 'Đang đồng bộ giỏ hàng...' : 'Tiến hành thanh toán'}</span>
-                    <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-                  </button>
+                  {/* Confirm Order / Proceed to Checkout CTA Button */}
+                  <div className="space-y-2 shrink-0 lg:w-full">
+                    {items.length > 0 && selectedItems.length === 0 && (
+                      <p className="hidden lg:block text-xs text-rose-600 font-medium text-center">
+                        Vui lòng chọn ít nhất 1 sản phẩm để thanh toán
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isProceedingToCheckout || selectedItems.length === 0}
+                      onClick={handleProceedToCheckout}
+                      className="h-11 lg:h-12 px-4 sm:px-5 lg:w-full rounded-xl bg-[#E46E2E] hover:bg-[#ce5e20] text-white font-bold text-xs sm:text-sm tracking-wide transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-1.5 lg:gap-2 cursor-pointer active:scale-[0.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#E46E2E] focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap"
+                    >
+                      <span>{isProceedingToCheckout ? 'Đang đồng bộ giỏ hàng...' : 'Tiến hành thanh toán'}</span>
+                      <span className="material-symbols-outlined text-[18px] lg:text-[20px]">arrow_forward</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

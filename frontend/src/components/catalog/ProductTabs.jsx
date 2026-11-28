@@ -60,16 +60,16 @@ export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => 
   const specs = product?.specs && product.specs.length > 0 ? product.specs : defaultSpecs;
 
   return (
-    <section className="mt-6 lg:mt-8 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm">
+    <section className="mt-6 lg:mt-8 bg-white border border-[#EAE5DC] rounded-2xl p-4 sm:p-6 lg:p-8 shadow-[0_1px_2px_rgba(0,0,0,0.03)] min-w-0">
       {/* Tab Headers */}
-      <div className="border-b border-line flex items-center gap-8 text-sm">
+      <div className="border-b border-line flex items-center justify-between sm:justify-start gap-0.5 sm:gap-2 text-[9.5px] min-[390px]:text-[10.5px] sm:text-sm min-w-0">
         <button
           type="button"
           onClick={() => setActiveTab('specs')}
-          className={`h-11 inline-flex items-center px-1 -mb-px border-b-2 font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+          className={`h-11 inline-flex items-center px-1 sm:px-4 -mb-px border-b-2 rounded-t-lg font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeTab === 'specs'
-              ? 'text-ink border-[#E46E2E]'
-              : 'text-secondary border-transparent hover:text-ink'
+              ? 'bg-[#E46E2E] text-white border-[#E46E2E]'
+              : 'text-secondary border-transparent hover:text-ink hover:bg-[#FAF7F2]'
           }`}
         >
           Thông số kỹ thuật
@@ -78,10 +78,10 @@ export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => 
         <button
           type="button"
           onClick={() => setActiveTab('desc')}
-          className={`h-11 inline-flex items-center px-1 -mb-px border-b-2 font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+          className={`h-11 inline-flex items-center px-1 sm:px-4 -mb-px border-b-2 rounded-t-lg font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeTab === 'desc'
-              ? 'text-ink border-[#E46E2E]'
-              : 'text-secondary border-transparent hover:text-ink'
+              ? 'bg-[#E46E2E] text-white border-[#E46E2E]'
+              : 'text-secondary border-transparent hover:text-ink hover:bg-[#FAF7F2]'
           }`}
         >
           Mô tả & Chi tiết
@@ -90,14 +90,20 @@ export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => 
         <button
           type="button"
           onClick={() => setActiveTab('reviews')}
-          className={`h-11 inline-flex items-center gap-1.5 px-1 -mb-px border-b-2 font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+          className={`h-11 inline-flex items-center gap-1 sm:gap-1.5 px-1 sm:px-4 -mb-px border-b-2 rounded-t-lg font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeTab === 'reviews'
-              ? 'text-ink border-[#E46E2E]'
-              : 'text-secondary border-transparent hover:text-ink'
+              ? 'bg-[#E46E2E] text-white border-[#E46E2E]'
+              : 'text-secondary border-transparent hover:text-ink hover:bg-[#FAF7F2]'
           }`}
         >
           <span>Đánh giá từ người mua</span>
-          <span className="bg-surface border border-line text-secondary text-[11px] leading-none px-2 py-0.5 rounded-full font-semibold">
+          <span
+            className={`text-[9px] sm:text-[11px] leading-none px-1 sm:px-2 py-0.5 rounded-full font-semibold shrink-0 border ${
+              activeTab === 'reviews'
+                ? 'bg-white/20 border-white/30 text-white'
+                : 'bg-surface border-line text-secondary'
+            }`}
+          >
             {reviewCount}
           </span>
         </button>
@@ -105,23 +111,23 @@ export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => 
 
       {/* Tab 1: Specifications */}
       {activeTab === 'specs' && (
-        <div className="pt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-          {/* Key-Value Specs Table (8 cols) */}
-          <div className="lg:col-span-8 space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-ink">
+        <div className="pt-4 sm:pt-8">
+          {/* Key-Value Specs Table */}
+          <div className="space-y-3 sm:space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm sm:text-base font-bold text-ink leading-snug">
                 {product?.name ? `Thông số kỹ thuật: ${product.name}` : 'Thông số kỹ thuật sản phẩm'}
               </h2>
-              <span className="text-xs text-secondary hidden sm:inline">
+              <span className="text-xs text-secondary hidden sm:inline shrink-0">
                 Đã kiểm định nguồn gốc độc lập NEXUS
               </span>
             </div>
 
-            <div className="border border-line rounded-lg overflow-hidden divide-y divide-line text-xs">
+            <div className="border border-line rounded-lg overflow-hidden divide-y divide-line text-xs sm:text-sm">
               {specs.map((item, idx) => (
                 <div
                   key={item.label}
-                  className={`grid grid-cols-1 md:grid-cols-3 p-3.5 ${
+                  className={`grid grid-cols-1 md:grid-cols-3 p-3 sm:p-3.5 ${
                     idx % 2 === 0 ? 'bg-surface/50' : 'bg-white'
                   }`}
                 >
@@ -133,89 +139,27 @@ export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => 
               ))}
             </div>
           </div>
-
-          {/* Verification & Protection Assurance (4 cols) */}
-          <div className="lg:col-span-4 flex flex-col justify-between gap-6 bg-surface border border-line rounded-xl p-6 shadow-2xs">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-line pb-3">
-                <span className="text-[11px] uppercase tracking-wider text-[#E46E2E] font-bold">
-                  Bảo Đảm Chất Lượng
-                </span>
-                <span className="text-[11px] text-secondary">Nexus Escrow Protection</span>
-              </div>
-
-              <div className="space-y-3.5">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-                    <span className="material-symbols-outlined text-[18px]">verified</span>
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-ink">100% Chính Hãng</h4>
-                    <p className="text-[11px] text-secondary mt-0.5 leading-relaxed">
-                      Sản phẩm được niêm phong, kiểm tra đối chiếu nguồn gốc và chất lượng trước khi bàn giao.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-amber-50 text-[#E46E2E] flex items-center justify-center shrink-0 border border-amber-100">
-                    <span className="material-symbols-outlined text-[18px]">shield</span>
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-ink">Bảo Vệ Thanh Toán Ký Quỹ</h4>
-                    <p className="text-[11px] text-secondary mt-0.5 leading-relaxed">
-                      Khoản thanh toán được bảo lưu an toàn, chỉ giải ngân cho Người bán khi bạn hài lòng với đơn hàng.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-                    <span className="material-symbols-outlined text-[18px]">local_shipping</span>
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-ink">Giao Vận Đảm Bảo</h4>
-                    <p className="text-[11px] text-secondary mt-0.5 leading-relaxed">
-                      Giao hàng nhanh có bảo hiểm toàn diện và đóng gói chống sốc tiêu chuẩn.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white border border-line rounded-lg p-3 text-center">
-              <p className="text-[11px] text-secondary">
-                Cần hỗ trợ thông tin hoặc kiểm tra quy cách?
-              </p>
-              <a
-                href="/support/create"
-                className="mt-1 text-xs font-bold text-[#E46E2E] hover:underline block"
-              >
-                Liên hệ Nexus Specialist
-              </a>
-            </div>
-          </div>
         </div>
       )}
 
       {/* Tab 2: Description & Details */}
       {activeTab === 'desc' && (
-        <div className="pt-8 space-y-6 text-sm text-muted leading-relaxed max-w-4xl">
-          <p className="text-base text-ink font-medium leading-relaxed whitespace-pre-line">
+        <div className="pt-4 sm:pt-8 space-y-4 sm:space-y-6 text-xs sm:text-sm text-muted leading-relaxed max-w-4xl">
+          <p className="text-sm sm:text-base text-ink font-medium leading-relaxed whitespace-pre-line">
             {product?.long_description ||
               product?.description ||
               'Chưa có thông tin mô tả chi tiết cho sản phẩm này.'}
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
-            <div className="p-4 bg-surface rounded-lg border border-line space-y-2">
-              <h3 className="font-bold text-ink text-sm">Cam kết nguồn gốc Ký quỹ</h3>
-              <p className="text-xs text-secondary">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 pt-2 sm:pt-4">
+            <div className="p-3.5 sm:p-4 bg-surface rounded-lg border border-line space-y-1.5 sm:space-y-2">
+              <h3 className="font-bold text-ink text-xs sm:text-sm">Cam kết nguồn gốc Ký quỹ</h3>
+              <p className="text-xs text-secondary leading-relaxed">
                 Mỗi sản phẩm đều trải qua quy trình kiểm thử nghiêm ngặt và đồng kiểm thực tế trước khi xuất kho giao tới người mua.
               </p>
             </div>
-            <div className="p-4 bg-surface rounded-lg border border-line space-y-2">
-              <h3 className="font-bold text-ink text-sm">Vận chuyển bảo đảm toàn phần</h3>
-              <p className="text-xs text-secondary">
+            <div className="p-3.5 sm:p-4 bg-surface rounded-lg border border-line space-y-1.5 sm:space-y-2">
+              <h3 className="font-bold text-ink text-xs sm:text-sm">Vận chuyển bảo đảm toàn phần</h3>
+              <p className="text-xs text-secondary leading-relaxed">
                 Đóng gói niêm phong an ninh chuyên biệt, theo dõi hành trình trực tiếp và có bảo hiểm 100% trong quá trình vận chuyển.
               </p>
             </div>

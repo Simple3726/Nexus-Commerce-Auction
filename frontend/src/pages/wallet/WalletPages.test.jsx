@@ -7,6 +7,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader'
 import SellerHeader from '../../components/layout/SellerHeader'
 import * as walletApi from '../../api/wallet'
 import { formatVND } from '../../utils/currency'
+import { store, setBuyerWalletCache, resetReduxStore } from '../../store'
 
 vi.mock('../../api/wallet', async () => {
   const actual = await vi.importActual('../../api/wallet')
@@ -18,10 +19,16 @@ vi.mock('../../api/wallet', async () => {
     initiateTopUp: vi.fn(),
     verifyVnPayReturnDirect: vi.fn(),
     requestWithdrawal: vi.fn(),
+    requestWithdrawalOtp: vi.fn(),
+    resendWithdrawalOtp: vi.fn(),
+    verifyWithdrawalOtp: vi.fn(),
     getMyPayouts: vi.fn(),
     getSellerWallet: vi.fn(),
     getSellerTransactions: vi.fn(),
     requestSellerWithdrawal: vi.fn(),
+    requestSellerWithdrawalOtp: vi.fn(),
+    resendSellerWithdrawalOtp: vi.fn(),
+    verifySellerWithdrawalOtp: vi.fn(),
   }
 })
 
@@ -134,6 +141,51 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       expect(screen.queryByText('9704198526191432198')).toBeNull()
     })
 
+    it('displays availableBalanceAfter and holdBalanceAfter for AUCTION_DEPOSIT_HOLD statements', async () => {
+      walletApi.getWalletByType.mockResolvedValue({
+        id: 'w-buyer-hold',
+        type: 'BUYER',
+        balance: 100000000,
+        availableBalance: 97200000,
+        holdBalance: 2800000,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+
+      walletApi.getWalletTransactions.mockResolvedValue({
+        content: [
+          {
+            id: 'tx-deposit-hold',
+            direction: 'DEBIT',
+            amount: 2800000,
+            balanceBefore: 100000000,
+            balanceAfter: 100000000,
+            holdBalanceBefore: 0,
+            holdBalanceAfter: 2800000,
+            availableBalanceAfter: 97200000,
+            referenceId: 'AUC-1:DEP-1',
+            referenceType: 'AUCTION_DEPOSIT_HOLD',
+            status: 'COMPLETED',
+            description: 'Đặt cọc tham gia đấu giá đồng hồ',
+            createdAt: '2026-11-23T08:00:00Z',
+          },
+        ],
+        totalElements: 1,
+      })
+
+      walletApi.getMyPayouts.mockResolvedValue({
+        content: [],
+        totalElements: 0,
+      })
+
+      render(<BuyerWalletPage />)
+
+      await waitFor(() => {
+        expect(screen.getAllByText(formatVND(97200000)).length).toBeGreaterThanOrEqual(2)
+        expect(screen.getAllByText(/Đang giữ:/i).length).toBeGreaterThanOrEqual(1)
+      })
+    })
+
     it('allows seller user to dismiss the seller wallet cross-link banner', async () => {
       localStorage.setItem(
         'nexus_user',
@@ -169,6 +221,121 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       // Banner is hidden and saved to localStorage
       expect(screen.queryByText(/Tài khoản của bạn đã được duyệt làm/i)).toBeNull()
       expect(localStorage.getItem('nexus_dismiss_seller_wallet_banner')).toBe('true')
+    })
+
+    it('opens OTP modal on withdraw submit and verifies 6-digit OTP for buyer wallet', async () => {
+      walletApi.getWalletByType.mockResolvedValue({
+        id: 'w-buyer-otp',
+        type: 'BUYER',
+        balance: 1000000,
+        availableBalance: 1000000,
+        holdBalance: 0,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+      walletApi.getWalletTransactions.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.requestWithdrawalOtp.mockResolvedValue({
+        walletType: 'BUYER',
+        maskedEmail: 'bu***@example.com',
+        amount: 200000,
+        bankCode: 'VCB',
+        bankAccountNumber: '0123456789',
+        bankAccountHolder: 'NGUYEN VAN A',
+        expiresInSeconds: 300,
+        resendCooldownSeconds: 60,
+      })
+      walletApi.verifyWithdrawalOtp.mockResolvedValue({
+        id: 'po-buyer-1',
+        status: 'COMPLETED',
+        amount: 200000,
+      })
+
+      render(<BuyerWalletPage />)
+      await waitFor(() => {
+        expect(screen.getAllByText(formatVND(1000000)).length).toBeGreaterThanOrEqual(1)
+      })
+
+      fireEvent.click(screen.getByRole('tab', { name: /Rút tiền về Ngân hàng/i }))
+      fireEvent.change(screen.getByPlaceholderText('Nhập số tài khoản ngân hàng...'), { target: { value: '0123456789' } })
+      fireEvent.change(screen.getByPlaceholderText('VÍ DỤ: NGUYEN VAN A'), { target: { value: 'NGUYEN VAN A' } })
+      fireEvent.change(screen.getByPlaceholderText('Tối thiểu 50.000 đ'), { target: { value: '200000' } })
+      fireEvent.click(screen.getByRole('button', { name: /Nhận mã OTP xác nhận rút tiền/i }))
+
+      await waitFor(() => {
+        expect(walletApi.requestWithdrawalOtp).toHaveBeenCalledWith({
+          walletType: 'BUYER',
+          amount: 200000,
+          bankCode: 'VCB',
+          bankAccountNumber: '0123456789',
+          bankAccountHolder: 'NGUYEN VAN A',
+        })
+        expect(screen.getByText('Xác thực OTP rút tiền')).toBeInTheDocument()
+      })
+
+      fireEvent.change(screen.getByLabelText(/Nhập mã OTP 6 chữ số/i), { target: { value: '654321' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Xác nhận rút tiền' }))
+
+      await waitFor(() => {
+        expect(walletApi.verifyWithdrawalOtp).toHaveBeenCalledWith({
+          walletType: 'BUYER',
+          otpCode: '654321',
+        })
+        expect(screen.queryByText('Xác thực OTP rút tiền')).toBeNull()
+      })
+    })
+
+    it('ignores previous user cached 0đ wallet and fetches live balance for switched account without F5', async () => {
+      window.__ENABLE_REDUX_CACHE_IN_TEST__ = true
+      try {
+        store.dispatch(
+          setBuyerWalletCache({
+            data: {
+              id: 'w-user-a',
+              userId: 'user-a',
+              type: 'BUYER',
+              balance: 0,
+              availableBalance: 0,
+              holdBalance: 0,
+              currency: 'VND',
+              status: 'ACTIVE',
+            },
+            userId: 'user-a',
+          })
+        )
+
+        const accountB = {
+          id: 'user-b',
+          name: 'Nguyễn Thắng',
+          email: 'thang@nexus.io',
+          role: 'BUYER',
+        }
+        sessionStorage.setItem('nexus_user', JSON.stringify(accountB))
+        localStorage.setItem('nexus_user', JSON.stringify(accountB))
+
+        walletApi.getWalletByType.mockResolvedValue({
+          id: 'w-user-b',
+          userId: 'user-b',
+          type: 'BUYER',
+          balance: 7264800,
+          availableBalance: 7264800,
+          holdBalance: 0,
+          currency: 'VND',
+          status: 'ACTIVE',
+        })
+        walletApi.getWalletTransactions.mockResolvedValue({ content: [], totalElements: 0 })
+        walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+
+        render(<BuyerWalletPage />)
+
+        await waitFor(() => {
+          expect(walletApi.getWalletByType).toHaveBeenCalledWith('BUYER')
+          expect(screen.getAllByText(formatVND(7264800)).length).toBeGreaterThanOrEqual(2)
+        })
+      } finally {
+        delete window.__ENABLE_REDUX_CACHE_IN_TEST__
+        resetReduxStore()
+      }
     })
   })
 
@@ -222,6 +389,115 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       expect(screen.getByText('Tạo yêu cầu rút doanh thu về Ngân hàng')).toBeInTheDocument()
       expect(screen.getByText(/Doanh thu có thể rút ngay:/i)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Tất cả \(100%\)/i })).toBeInTheDocument()
+    })
+
+    it('requests and verifies OTP when seller submits withdrawal form', async () => {
+      walletApi.getSellerWallet.mockResolvedValue({
+        id: 'w-seller-otp',
+        type: 'SELLER',
+        balance: 5000000,
+        availableBalance: 5000000,
+        holdBalance: 0,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+      walletApi.getSellerTransactions.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+      walletApi.requestSellerWithdrawalOtp.mockResolvedValue({
+        walletType: 'SELLER',
+        maskedEmail: 'se***@example.com',
+        amount: 500000,
+        bankCode: 'VCB',
+        bankAccountNumber: '9876543210',
+        bankAccountHolder: 'TRAN VAN B',
+        expiresInSeconds: 300,
+        resendCooldownSeconds: 60,
+      })
+      walletApi.verifySellerWithdrawalOtp.mockResolvedValue({
+        id: 'po-sel-otp',
+        status: 'COMPLETED',
+        amount: 500000,
+      })
+
+      render(<SellerWalletPage />)
+      await waitFor(() => {
+        expect(screen.getAllByText(formatVND(5000000)).length).toBeGreaterThanOrEqual(1)
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: /Rút doanh thu về Ngân hàng/i }))
+      fireEvent.change(screen.getByPlaceholderText('Ví dụ: 1,000,000'), { target: { value: '500000' } })
+      fireEvent.change(screen.getByPlaceholderText('Nhập số tài khoản ngân hàng của bạn'), { target: { value: '9876543210' } })
+      fireEvent.change(screen.getByPlaceholderText('Ví dụ: NGUYEN VAN A'), { target: { value: 'TRAN VAN B' } })
+      fireEvent.click(screen.getByRole('button', { name: /Nhận mã OTP rút doanh thu/i }))
+
+      await waitFor(() => {
+        expect(walletApi.requestSellerWithdrawalOtp).toHaveBeenCalledWith({
+          amount: 500000,
+          bankCode: 'VCB',
+          bankAccountNumber: '9876543210',
+          bankAccountHolder: 'TRAN VAN B',
+        })
+        expect(screen.getByText('Xác thực OTP rút tiền')).toBeInTheDocument()
+      })
+
+      fireEvent.change(screen.getByLabelText(/Nhập mã OTP 6 chữ số/i), { target: { value: '123456' } })
+      fireEvent.click(screen.getByRole('button', { name: /Xác nhận rút tiền/i }))
+
+      await waitFor(() => {
+        expect(walletApi.verifySellerWithdrawalOtp).toHaveBeenCalledWith({ otpCode: '123456' })
+      })
+    })
+
+    it('filters ESCROW_RELEASE under Doanh thu, WITHDRAWAL under Rút tiền, and omits Phí sàn and T+3', async () => {
+      walletApi.getSellerWallet.mockResolvedValue({
+        id: 'w-seller-filter',
+        type: 'SELLER',
+        balance: 5000000,
+        availableBalance: 5000000,
+        holdBalance: 0,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+      walletApi.getSellerTransactions.mockResolvedValue({
+        content: [
+          {
+            id: 'tx-escrow-1',
+            type: 'CREDIT',
+            amount: 6000000,
+            balanceAfter: 6000000,
+            referenceType: 'ESCROW_RELEASE',
+            description: 'Giải ngân ký quỹ đơn #ORD-100',
+            createdAt: '2026-11-20T08:00:00Z',
+          },
+          {
+            id: 'tx-withdraw-1',
+            type: 'DEBIT',
+            amount: -1000000,
+            balanceAfter: 5000000,
+            referenceType: 'WITHDRAWAL',
+            description: 'Rút tiền về VCB',
+            createdAt: '2026-11-21T08:00:00Z',
+          },
+        ],
+        totalElements: 2,
+      })
+      walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+
+      render(<SellerWalletPage />)
+
+      await waitFor(() => {
+        expect(screen.getByText('Giải ngân ký quỹ đơn #ORD-100')).toBeInTheDocument()
+      })
+      expect(screen.queryByRole('button', { name: 'Phí sàn' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/T\+3/i)).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Doanh thu' }))
+      expect(screen.getByText('Giải ngân ký quỹ đơn #ORD-100')).toBeInTheDocument()
+      expect(screen.queryByText('Rút tiền về VCB')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Rút tiền' }))
+      expect(screen.getByText('Rút tiền về VCB')).toBeInTheDocument()
+      expect(screen.queryByText('Giải ngân ký quỹ đơn #ORD-100')).not.toBeInTheDocument()
     })
   })
 

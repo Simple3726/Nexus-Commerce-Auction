@@ -1,5 +1,6 @@
 package com.nexus.auction.application.service;
 
+import com.nexus.auction.application.dto.AuctionRoomPublicSnapshot;
 import com.nexus.auction.application.dto.AuctionSettlementResponse;
 import com.nexus.auction.application.dto.BidHistoryItemResponse;
 import com.nexus.auction.application.dto.BuyerAuctionDetailResponse;
@@ -7,7 +8,9 @@ import com.nexus.auction.application.dto.BuyerAuctionSummaryResponse;
 import com.nexus.auction.application.dto.PageResponse;
 import com.nexus.auction.application.port.in.BuyerAuctionUseCase;
 import com.nexus.auction.application.port.out.AuctionRepository;
+import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.BidRepository;
+import com.nexus.auction.application.port.out.SellerProfilePort;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.Auction;
 import com.nexus.auction.domain.model.AuctionStatus;
@@ -21,9 +24,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -51,11 +57,25 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
             AuctionStatus.UNPAID
     );
 
+    private static final Logger log = LoggerFactory.getLogger(BuyerAuctionService.class);
+
     private final AuctionRepository auctions;
     private final BidRepository bids;
     private final Clock clock;
     private final com.nexus.auction.application.port.out.AuctionDepositRepository depositRepository;
     private final Map<UUID, Set<String>> auctionViewers = new ConcurrentHashMap<>();
+    private AuctionRoomCache roomCache;
+    private SellerProfilePort sellerProfilePort;
+
+    @Autowired(required = false)
+    public void setRoomCache(AuctionRoomCache roomCache) {
+        this.roomCache = roomCache;
+    }
+
+    @Autowired(required = false)
+    public void setSellerProfilePort(SellerProfilePort sellerProfilePort) {
+        this.sellerProfilePort = sellerProfilePort;
+    }
 
     @Autowired
     public BuyerAuctionService(
@@ -107,38 +127,119 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public BuyerAuctionDetailResponse getAuctionDetail(UUID auctionId, UUID viewerId, boolean isAdmin) {
         if (auctionId == null) {
             throw new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND);
         }
 
-        Auction auction = auctions.findById(auctionId)
-                .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
+        Optional<AuctionRoomPublicSnapshot> cachedOpt = readPublicSnapshotSafely(auctionId);
+        boolean cacheHit = cachedOpt.isPresent();
+        AuctionRoomPublicSnapshot snapshot;
 
-        if (!auction.canAccess(viewerId, isAdmin)) {
+        if (cacheHit) {
+            snapshot = cachedOpt.get();
+        } else {
+            Auction auction = auctions.findById(auctionId)
+                    .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
+
+            if (!auction.canAccess(viewerId, isAdmin)) {
+                throw new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND);
+            }
+
+            Page<Bid> recentBidsPage = bids.findByAuctionIdPaged(
+                    auctionId,
+                    PageRequest.of(0, 20, Sort.by(Sort.Order.desc("amount"), Sort.Order.asc("placedAt")))
+            );
+            List<Bid> recentBidDomain = recentBidsPage.getContent();
+
+            int uniqueBidderCount = (int) bids.countDistinctBiddersByAuctionId(auctionId);
+            if (uniqueBidderCount == 0) {
+                long fromRecent = recentBidDomain.stream()
+                        .map(Bid::bidderId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .count();
+                if (fromRecent > 0) {
+                    uniqueBidderCount = (int) fromRecent;
+                } else if (auction.getHighestBidderId() != null) {
+                    uniqueBidderCount = 1;
+                }
+            }
+
+            String sellerNameFallback = null;
+            if ((auction.getSellerNameSnapshot() == null || auction.getSellerNameSnapshot().isBlank())
+                    && sellerProfilePort != null
+                    && auction.getSellerId() != null) {
+                try {
+                    Map<UUID, String> names = sellerProfilePort.getSellerNamesByIds(List.of(auction.getSellerId()));
+                    if (names != null) {
+                        sellerNameFallback = names.get(auction.getSellerId());
+                    }
+                } catch (Exception ex) {
+                    log.warn("Best-effort seller lookup failed for auction={} sellerId={}: {}",
+                            auctionId, auction.getSellerId(), ex.getMessage());
+                }
+            }
+
+            snapshot = AuctionRoomPublicSnapshot.fromDomain(auction, recentBidDomain, uniqueBidderCount, sellerNameFallback);
+            writePublicSnapshotSafely(auctionId, snapshot);
+        }
+
+        if (!snapshot.canAccess(viewerId, isAdmin)) {
             throw new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND);
         }
 
-        Page<Bid> recentBidsPage = bids.findByAuctionIdPaged(
-                auctionId,
-                PageRequest.of(0, 20, Sort.by(Sort.Order.desc("amount"), Sort.Order.asc("placedAt")))
-        );
-
-        List<BidHistoryItemResponse> recentBids = recentBidsPage.getContent().stream()
-                .map(b -> BidHistoryItemResponse.fromDomain(b, viewerId))
-                .toList();
-
-        boolean isParticipating = viewerId != null && bids.existsByAuctionIdAndBidderId(auctionId, viewerId);
+        boolean isParticipating = resolveIsParticipating(auctionId, viewerId, snapshot, cacheHit);
+        String depositStatus = resolveDepositStatus(auctionId, viewerId, snapshot);
+        int viewCount = recordAndComputeViewCount(auctionId, viewerId, snapshot.uniqueBidderCount());
         Instant now = clock.instant();
 
-        String depositStatus = "NONE";
-        if (auction.isDepositRequired() && viewerId != null && depositRepository != null) {
-            depositStatus = depositRepository.findByAuctionIdAndBidderId(auctionId, viewerId)
-                    .map(d -> d.getStatus().name())
-                    .orElse("NONE");
-        }
+        return snapshot.toDetailResponse(
+                viewerId,
+                isParticipating,
+                depositStatus,
+                now,
+                viewCount
+        );
+    }
 
+    private boolean resolveIsParticipating(
+            UUID auctionId,
+            UUID viewerId,
+            AuctionRoomPublicSnapshot snapshot,
+            boolean cacheHit
+    ) {
+        if (viewerId == null) {
+            return false;
+        }
+        if (cacheHit) {
+            if (snapshot.containsBidderInRecentBids(viewerId)) {
+                return true;
+            }
+            int cachedCount = snapshot.recentBids() != null ? snapshot.recentBids().size() : 0;
+            if (snapshot.bidCount() <= cachedCount) {
+                return false;
+            }
+        }
+        return bids.existsByAuctionIdAndBidderId(auctionId, viewerId);
+    }
+
+    private String resolveDepositStatus(UUID auctionId, UUID viewerId, AuctionRoomPublicSnapshot snapshot) {
+        if (!snapshot.depositRequired() || viewerId == null || depositRepository == null) {
+            return "NONE";
+        }
+        Optional<String> cachedDeposit = readDepositStatusSafely(auctionId, viewerId);
+        if (cachedDeposit.isPresent()) {
+            return cachedDeposit.get();
+        }
+        String status = depositRepository.findByAuctionIdAndBidderId(auctionId, viewerId)
+                .map(d -> d.getStatus().name())
+                .orElse("NONE");
+        writeDepositStatusSafely(auctionId, viewerId, status);
+        return status;
+    }
+
+    private int recordAndComputeViewCount(UUID auctionId, UUID viewerId, int uniqueBidderCount) {
         Set<String> viewers = auctionViewers.computeIfAbsent(auctionId, k -> ConcurrentHashMap.newKeySet());
         if (viewerId != null) {
             viewers.add("user:" + viewerId);
@@ -146,32 +247,53 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
             viewers.add("guest");
         }
         int recordedViews = viewers.size();
+        return Math.max(recordedViews, Math.max(1, uniqueBidderCount));
+    }
 
-        int uniqueBidderCount = (int) bids.countDistinctBiddersByAuctionId(auctionId);
-        if (uniqueBidderCount == 0) {
-            long fromRecent = recentBidsPage.getContent().stream()
-                    .map(Bid::bidderId)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .count();
-            if (fromRecent > 0) {
-                uniqueBidderCount = (int) fromRecent;
-            } else if (auction.getHighestBidderId() != null) {
-                uniqueBidderCount = 1;
-            }
+    private Optional<AuctionRoomPublicSnapshot> readPublicSnapshotSafely(UUID auctionId) {
+        if (roomCache == null) {
+            return Optional.empty();
         }
-        int viewCount = Math.max(recordedViews, Math.max(1, uniqueBidderCount));
+        try {
+            return roomCache.getPublicSnapshot(auctionId);
+        } catch (Exception ex) {
+            log.warn("Failed reading auction room cache for {}, falling back to DB: {}", auctionId, ex.getMessage());
+            return Optional.empty();
+        }
+    }
 
-        return BuyerAuctionDetailResponse.fromDomain(
-                auction,
-                viewerId,
-                isParticipating,
-                recentBids,
-                depositStatus,
-                now,
-                uniqueBidderCount,
-                viewCount
-        );
+    private void writePublicSnapshotSafely(UUID auctionId, AuctionRoomPublicSnapshot snapshot) {
+        if (roomCache == null) {
+            return;
+        }
+        try {
+            roomCache.putPublicSnapshot(auctionId, snapshot);
+        } catch (Exception ex) {
+            log.warn("Failed writing auction room cache for {}: {}", auctionId, ex.getMessage());
+        }
+    }
+
+    private Optional<String> readDepositStatusSafely(UUID auctionId, UUID viewerId) {
+        if (roomCache == null) {
+            return Optional.empty();
+        }
+        try {
+            return roomCache.getDepositStatus(auctionId, viewerId);
+        } catch (Exception ex) {
+            log.warn("Failed reading deposit status cache for auction={} viewer={}: {}", auctionId, viewerId, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private void writeDepositStatusSafely(UUID auctionId, UUID viewerId, String status) {
+        if (roomCache == null) {
+            return;
+        }
+        try {
+            roomCache.putDepositStatus(auctionId, viewerId, status);
+        } catch (Exception ex) {
+            log.warn("Failed writing deposit status cache for auction={} viewer={}: {}", auctionId, viewerId, ex.getMessage());
+        }
     }
 
     @Override

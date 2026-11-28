@@ -22,8 +22,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String traceId = req.getHeader(HEADER);
-        if (traceId == null || traceId.isBlank()) traceId = UUID.randomUUID().toString();
+        String traceId = normalizeTraceId(req.getHeader(HEADER));
         MDC.put(MDC_KEY, traceId);
         res.setHeader(HEADER, traceId);
         try {
@@ -31,5 +30,17 @@ public class TraceIdFilter extends OncePerRequestFilter {
         } finally {
             MDC.remove(MDC_KEY);
         }
+    }
+
+    public static String normalizeTraceId(String rawHeader) {
+        if (rawHeader != null && !rawHeader.isBlank()) {
+            for (String part : rawHeader.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    return trimmed;
+                }
+            }
+        }
+        return UUID.randomUUID().toString();
     }
 }

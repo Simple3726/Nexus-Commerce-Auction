@@ -105,7 +105,7 @@ describe('orders API client', () => {
       changedAt: '2026-11-07T12:00:00Z',
       note: 'Hòa giải khiếu nại',
     })
-    expect(hist.actorRoleLabel).toBe('Trọng tài Admin')
+    expect(hist.actorRoleLabel).toBe('CSKH NEXUS')
     expect(hist.createdAt).toBe('2026-11-07T12:00:00Z')
   })
 

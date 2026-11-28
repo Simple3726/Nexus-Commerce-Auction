@@ -24,8 +24,19 @@ export default function DisputeDetailDrawer({
 
   if (!isOpen || !dispute) return null
 
+  const isResolvedOrClosed =
+    dispute.status === 'RESOLVED' ||
+    dispute.status === 'CLOSED' ||
+    dispute.item?.escrowState === 'released' ||
+    dispute.item?.escrowState === 'refunded'
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Chi tiết khiếu nại #${dispute.id}`}
+    >
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
@@ -120,6 +131,8 @@ export default function DisputeDetailDrawer({
                   src={dispute.item.image}
                   alt={dispute.item.title}
                   className="w-14 h-14 rounded-lg object-cover border border-[#E5E5E0] shrink-0"
+                  loading="lazy"
+                  decoding="async"
                 />
               ) : (
                 <div className="w-14 h-14 rounded-lg bg-[#FAF9F5] border border-[#E5E5E0] flex items-center justify-center text-[#434343] shrink-0">
@@ -134,7 +147,7 @@ export default function DisputeDetailDrawer({
                 </p>
                 <p className="text-xs text-[#434343]">{dispute.item.category}</p>
                 <div className="mt-1">
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[#222222] bg-[#F4F4F0] px-2.5 py-1 rounded">
+                  <span className="inline-flex items-center gap-1 text-xs font-bold tabular-nums text-[#222222] bg-[#F4F4F0] px-2.5 py-1 rounded">
                     <span className="material-symbols-outlined text-[14px]">
                       lock_clock
                     </span>
@@ -289,20 +302,32 @@ export default function DisputeDetailDrawer({
             </button>
             <button
               type="button"
+              disabled={isResolvedOrClosed}
+              title={
+                isResolvedOrClosed
+                  ? 'Quỹ ký quỹ Escrow của vụ việc này đã được giải quyết'
+                  : 'Mở hộp thoại xác nhận 2 bước để giải ngân hoặc hoàn tiền Escrow'
+              }
               onClick={() => onOverrideEscrow(dispute)}
-              className="px-3 py-2 border border-[#FEE2E2] hover:bg-[#FEE2E2] text-[#DC2626] rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-3 py-2 border border-[#FEE2E2] hover:bg-[#FEE2E2] text-[#DC2626] rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined text-[16px]">
                 currency_exchange
               </span>
-              Giải ngân Escrow
+              {isResolvedOrClosed ? 'Đã xử lý Escrow' : 'Giải ngân Escrow'}
             </button>
           </div>
 
           <button
             type="button"
+            disabled={isResolvedOrClosed}
+            title={
+              isResolvedOrClosed
+                ? 'Vụ việc này đã được phán quyết'
+                : 'Mở hộp thoại phán quyết trọng tài'
+            }
             onClick={() => onArbitrate(dispute)}
-            className="px-4 py-2 bg-[#E46E2E] hover:bg-[#D35F20] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-2 bg-[#E46E2E] hover:bg-[#D35F20] text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[16px]">gavel</span>
             Phán quyết trọng tài

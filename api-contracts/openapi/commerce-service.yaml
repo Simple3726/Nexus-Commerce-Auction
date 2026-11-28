@@ -67,6 +67,58 @@ paths:
         '409':
           description: Insufficient inventory or invalid voucher
 
+  /api/v1/checkout/{checkoutId}/shipping-options:
+    post:
+      summary: Quote carrier shipping options using authoritative saved shippingAddressId or SHADOW fallback
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: checkoutId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetShippingOptionsRequest'
+      responses:
+        '200':
+          description: Carrier shipping options list
+        '400':
+          description: Invalid, missing, or cross-user saved shipping address (COMMERCE_COM_INVALID_REQUEST, FUL_INVALID_SHIPPING_ADDRESS)
+        '503':
+          description: User Service or Fulfillment Service unavailable (COMMERCE_USER_SERVICE_UNAVAILABLE, COMMERCE_FULFILLMENT_SERVICE_UNAVAILABLE)
+
+  /api/v1/checkout/{checkoutId}/confirm-shipping:
+    post:
+      summary: Confirm carrier quote and lock canonical server-resolved shipping address snapshot onto checkout
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: checkoutId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmShippingRequest'
+      responses:
+        '200':
+          description: Confirmed checkout session with locked canonical shipping snapshot
+        '400':
+          description: Invalid shipping address or TOCTOU mismatch (COMMERCE_COM_INVALID_REQUEST, COMMERCE_SHIPPING_ADDRESS_CHANGED)
+        '503':
+          description: User Service unavailable during authoritative address lookup (COMMERCE_USER_SERVICE_UNAVAILABLE)
+
   /api/v1/orders:
     get:
       summary: List orders for the authenticated buyer
@@ -185,6 +237,10 @@ paths:
       responses:
         '200':
           description: Admin commerce analytics metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrderAnalyticsEnvelope'
 
   /api/v1/internal/events:
     post:
@@ -237,3 +293,125 @@ components:
               type: string
             provinceName:
               type: string
+
+    ShippingAddressDto:
+      type: object
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+        street:
+          type: string
+        ward:
+          type: string
+          nullable: true
+        district:
+          type: string
+          nullable: true
+        city:
+          type: string
+        country:
+          type: string
+        verificationStatus:
+          type: string
+          description: Server-verified status (VERIFIED or PIN_CONFIRMED accepted on saved addresses; client-supplied VERIFIED/PIN_CONFIRMED on unsaved addresses is rejected)
+
+    GetShippingOptionsRequest:
+      type: object
+      properties:
+        shippingAddressId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Authoritative saved address UUID resolved server-side from user-service
+        shippingAddress:
+          $ref: '#/components/schemas/ShippingAddressDto'
+        totalWeightGrams:
+          type: integer
+          nullable: true
+        lengthCm:
+          type: integer
+          nullable: true
+        widthCm:
+          type: integer
+          nullable: true
+        heightCm:
+          type: integer
+          nullable: true
+
+    ConfirmShippingRequest:
+      type: object
+      required:
+        - quoteId
+        - carrierCode
+        - serviceTypeCode
+      properties:
+        quoteId:
+          type: string
+        carrierCode:
+          type: string
+        serviceTypeCode:
+          type: string
+        shippingAddressId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Authoritative saved address UUID re-verified to detect TOCTOU changes before locking checkout
+        shippingAddress:
+          $ref: '#/components/schemas/ShippingAddressDto'
+        couponCode:
+          type: string
+          nullable: true
+
+    AdminOrderAnalyticsEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminOrderAnalyticsResponse'
+
+    AdminOrderAnalyticsResponse:
+      type: object
+      properties:
+        totalOrders:
+          type: integer
+          format: int64
+        completedOrders:
+          type: integer
+          format: int64
+        cancelledOrders:
+          type: integer
+          format: int64
+        gmv:
+          type: number
+        escrowLocked:
+          type: number
+          description: Active in-escrow GMV across PAID, CONFIRMED, PROCESSING, and SHIPPED orders
+        escrowLockedCount:
+          type: integer
+          format: int64
+          description: DB-wide count of orders currently held in escrow (PAID, CONFIRMED, PROCESSING, SHIPPED)
+        completionRate:
+          type: number
+        cancellationRate:
+          type: number
+        revenueByMonth:
+          type: array
+          items:
+            type: object
+        revenueByCategory:
+          type: array
+          items:
+            type: object
+        topSellers:
+          type: array
+          items:
+            type: object
+        recentOrders:
+          type: array
+          items:
+            type: object

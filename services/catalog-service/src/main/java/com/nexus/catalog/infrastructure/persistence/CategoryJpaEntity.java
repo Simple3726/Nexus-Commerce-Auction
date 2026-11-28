@@ -1,6 +1,7 @@
 package com.nexus.catalog.infrastructure.persistence;
 
 import com.nexus.catalog.domain.model.CategoryScope;
+import com.nexus.catalog.domain.model.ProductDomainType;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.Instant;
@@ -25,6 +26,9 @@ public class CategoryJpaEntity {
     @Column(nullable = false, length = 150)
     private String name;
 
+    @Column(name = "slug", length = 180)
+    private String slug;
+
     @Column(name = "description")
     private String description;
 
@@ -43,6 +47,11 @@ public class CategoryJpaEntity {
     /** Store owner when scope is STORE; no cross-service foreign key exists. */
     @Column(name = "seller_id")
     private UUID sellerId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "domain_type", nullable = false, length = 30)
+    @Builder.Default
+    private ProductDomainType domainType = ProductDomainType.STANDARD;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @Builder.Default

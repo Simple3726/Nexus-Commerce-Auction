@@ -2,7 +2,11 @@ import { useState, useEffect, useMemo } from 'react';
 import { resolveSellerInfo, cacheSellerProfile } from '../../utils/seller';
 import { getProductSellerInfo, searchProducts } from '../../api/catalog';
 import { getPublicUserProfile } from '../../api/user';
-import { computeStoreReviewSummary, formatRatingNoRound } from '../../api/reviews';
+import {
+  computeStoreReviewSummary,
+  getSellerReviewSummary,
+  formatRatingNoRound,
+} from '../../api/reviews';
 import { isUuid } from '../../utils/productSlug';
 import { useChat } from '../../context/ChatContext';
 import { CHAT_CHANNEL_TYPES } from '../../api/chat';
@@ -262,13 +266,7 @@ export const ProductStoreBanner = ({
   const canRunReviewEffect =
     !isTestEnv ||
     (typeof window !== 'undefined' && Boolean(window.__TEST_ENABLE_STORE_BANNER_EFFECT__));
-  const needsStoreStatsFetch =
-    canRunReviewEffect &&
-    Boolean(activeSellerId && isUuid(String(activeSellerId))) &&
-    !storeReviewStatsCache.has(activeSellerId);
-  const isStatsSettled =
-    !needsStoreStatsFetch ||
-    (storeStatsState.sellerId === activeSellerId && storeStatsState.settled);
+  const hasExplicitProductsCount = Boolean(resolvedLiveSeller?.hasExplicitProductsCount);
 
   useEffect(() => {
     if (!canRunReviewEffect) return;
@@ -279,8 +277,38 @@ export const ProductStoreBanner = ({
     }
 
     let cancelled = false;
-    searchProducts({ sellerId: activeSellerId, limit: 100 })
-      .then((res) => {
+    const loadStoreStats = async () => {
+      try {
+        // Fast path: 1 single aggregate request to GET /api/v1/reviews/sellers/{sellerId}/summary
+        const sellerSummary = await getSellerReviewSummary(activeSellerId);
+        if (cancelled) return;
+
+        if (sellerSummary) {
+          let totalProducts = 0;
+          if (!hasExplicitProductsCount) {
+            const countRes = await searchProducts({ sellerId: activeSellerId, limit: 1 }).catch(() => null);
+            const items = countRes?.data?.items || countRes?.items || [];
+            totalProducts = Number(
+              countRes?.data?.pagination?.total_items ??
+                countRes?.data?.pagination?.totalElements ??
+                countRes?.pagination?.total_items ??
+                countRes?.pagination?.totalElements ??
+                items.length
+            );
+          }
+          const stats = {
+            averageRating: sellerSummary.averageRating,
+            totalReviews: sellerSummary.totalReviews,
+            productsCount: totalProducts,
+          };
+          storeReviewStatsCache.set(activeSellerId, stats);
+          setStoreStatsState({ sellerId: activeSellerId, data: stats, settled: true });
+          return;
+        }
+
+        // Safe fallback when aggregate endpoint isn't deployed: sample at most 8 products (never 100)
+        const res = await searchProducts({ sellerId: activeSellerId, limit: 8 });
+        if (cancelled) return;
         const items = res?.data?.items || res?.items || [];
         const totalFromPagination = Number(
           res?.data?.pagination?.total_items ??
@@ -290,31 +318,32 @@ export const ProductStoreBanner = ({
             items.length
         );
         const productIds = items.map((p) => p?.id).filter(Boolean);
-        if (productIds.length === 0) {
-          return { averageRating: 0, totalReviews: 0, productsCount: totalFromPagination || 0 };
-        }
-        return computeStoreReviewSummary(productIds).then((summary) => ({
+        const summary =
+          productIds.length > 0
+            ? await computeStoreReviewSummary(productIds, { sellerId: activeSellerId })
+            : { averageRating: 0, totalReviews: 0 };
+        if (cancelled) return;
+        const stats = {
           ...summary,
           productsCount: totalFromPagination || productIds.length,
-        }));
-      })
-      .then((stats) => {
-        if (cancelled || !stats) return;
+        };
         storeReviewStatsCache.set(activeSellerId, stats);
         setStoreStatsState({ sellerId: activeSellerId, data: stats, settled: true });
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
           setStoreStatsState({ sellerId: activeSellerId, data: null, settled: true });
         }
-      });
+      }
+    };
+
+    loadStoreStats();
 
     return () => {
       cancelled = true;
     };
-  }, [activeSellerId, canRunReviewEffect]);
+  }, [activeSellerId, canRunReviewEffect, hasExplicitProductsCount]);
 
-  if (isBannerLoading || (!isBannerLoading && needsStoreStatsFetch && !isStatsSettled)) {
+  if (isBannerLoading) {
     return <ProductStoreBannerSkeleton />;
   }
 
@@ -416,7 +445,7 @@ export const ProductStoreBanner = ({
   return (
     <section
       aria-label="Thông tin gian hàng người bán"
-      className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs relative"
+      className="mt-8 lg:mt-10 mb-6 bg-white border border-[#EAE5DC] rounded-2xl p-4 sm:p-6 lg:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.03)] relative"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-8">
         {/* Left Section: Avatar + Seller Name */}
@@ -429,7 +458,9 @@ export const ProductStoreBanner = ({
           >
             {seller.avatar ? (
               <img
-                src={seller.avatar}
+                loading="lazy"
+decoding="async"
+src={seller.avatar}
                 alt={seller.name}
                 className="w-full h-full object-cover rounded-full"
                 onError={(e) => {
@@ -460,36 +491,36 @@ export const ProductStoreBanner = ({
         </div>
 
         {/* Middle Section: Clear, easy-to-read 2x2 Metrics Table/Grid */}
-        <div className="flex-1 border-t lg:border-t-0 lg:border-l border-line/70 pt-3 lg:pt-0 lg:pl-6 xl:pl-8">
-          <div className="grid grid-cols-2 gap-x-8 sm:gap-x-12 xl:gap-x-16 gap-y-2.5 text-xs sm:text-[13px]">
+        <div className="flex-1 min-w-0 border-t lg:border-t-0 lg:border-l border-line/70 pt-3 lg:pt-0 lg:pl-6 xl:pl-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 sm:gap-x-12 xl:gap-x-16 gap-y-2.5 text-xs sm:text-[13px]">
             {/* Metric 1 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Đánh giá</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Đánh giá</span>
+              <span className="font-bold text-[#d0011b] text-right tabular-nums break-words sm:whitespace-nowrap">
                 {formattedAverageRating} ({effectiveReviewCount} đánh giá)
               </span>
             </div>
 
             {/* Metric 2 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Tỉ lệ phản hồi</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Tỉ lệ phản hồi</span>
+              <span className="font-bold text-[#d0011b] text-right tabular-nums break-words sm:whitespace-nowrap">
                 {seller.responseRate}
               </span>
             </div>
 
             {/* Metric 3 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Sản phẩm</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Sản phẩm</span>
+              <span className="font-bold text-[#d0011b] text-right tabular-nums break-words sm:whitespace-nowrap">
                 {effectiveProductsCount}
               </span>
             </div>
 
             {/* Metric 4 */}
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-secondary whitespace-nowrap">Thời gian phản hồi</span>
-              <span className="font-bold text-[#d0011b] whitespace-nowrap">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <span className="text-secondary shrink-0">Thời gian phản hồi</span>
+              <span className="font-bold text-[#d0011b] text-right break-words sm:whitespace-nowrap">
                 {seller.responseTime}
               </span>
             </div>

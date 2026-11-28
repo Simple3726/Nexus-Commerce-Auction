@@ -100,8 +100,9 @@ public class WalletController {
             String vnpAmount = params.getOrDefault("vnp_Amount", "");
             String bankCode = params.getOrDefault("vnp_BankCode", "");
 
+            boolean isSuccessCode = "00".equals(responseCode);
             StringBuilder redirectUrl = new StringBuilder(frontendUrl)
-                    .append("?status=success")
+                    .append("?status=").append(isSuccessCode ? "success" : "failed")
                     .append("&txnRef=").append(txnRef)
                     .append("&responseCode=").append(responseCode);
 
@@ -127,8 +128,14 @@ public class WalletController {
 
     @PostMapping("/top-up/vnpay-verify")
     @Operation(summary = "Verify VNPay Return Params (Direct API)", description = "Allows frontend to verify return query params directly via REST API")
-    public ApiResponse<WalletResponse> verifyVnPayReturnDirect(@RequestBody Map<String, String> params) {
-        WalletResponse wallet = walletService.verifyVnpayReturn(params);
+    public ApiResponse<WalletResponse> verifyVnPayReturnDirect(
+            Authentication auth,
+            @RequestBody Map<String, String> params
+    ) {
+        UUID userId = auth != null ? CurrentUser.id(auth) : null;
+        WalletResponse wallet = userId != null
+                ? walletService.verifyVnpayReturn(userId, params)
+                : walletService.verifyVnpayReturn(params);
         return ApiResponse.ok("Wallet top-up verified and credited successfully", wallet, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
@@ -141,6 +148,40 @@ public class WalletController {
         UUID userId = CurrentUser.id(auth);
         PayoutResponse response = walletService.requestWithdrawal(userId, request);
         return ApiResponse.ok("Withdrawal request submitted successfully and is awaiting review", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/withdraw/request-otp")
+    @Operation(summary = "Request withdrawal Email OTP", description = "Step 1 of self-service withdrawal: validates balance and sends a 6-digit OTP to user's email")
+    public ApiResponse<WithdrawOtpInitiateResponse> requestWithdrawalOtp(
+            Authentication auth,
+            @Valid @RequestBody WithdrawRequest request
+    ) {
+        UUID userId = CurrentUser.id(auth);
+        WithdrawOtpInitiateResponse response = walletService.requestWithdrawalOtp(userId, request);
+        return ApiResponse.ok("Withdrawal verification OTP sent to your email", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/withdraw/resend-otp")
+    @Operation(summary = "Resend withdrawal Email OTP", description = "Resends a fresh 6-digit withdrawal OTP after 60s cooldown")
+    public ApiResponse<WithdrawOtpInitiateResponse> resendWithdrawalOtp(
+            Authentication auth,
+            @RequestBody(required = false) ResendWithdrawOtpRequest request
+    ) {
+        UUID userId = CurrentUser.id(auth);
+        String walletType = request != null ? request.walletType() : "BUYER";
+        WithdrawOtpInitiateResponse response = walletService.resendWithdrawalOtp(userId, walletType);
+        return ApiResponse.ok("Withdrawal verification OTP resent to your email", response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @PostMapping("/withdraw/verify-otp")
+    @Operation(summary = "Verify withdrawal Email OTP", description = "Step 2 of self-service withdrawal: verifies OTP and executes immediate payout without admin review")
+    public ApiResponse<PayoutResponse> verifyWithdrawalOtp(
+            Authentication auth,
+            @Valid @RequestBody VerifyWithdrawOtpRequest request
+    ) {
+        UUID userId = CurrentUser.id(auth);
+        PayoutResponse response = walletService.verifyWithdrawalOtp(userId, request);
+        return ApiResponse.ok("Withdrawal verified and completed successfully", response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
     @GetMapping("/payouts/me")

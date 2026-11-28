@@ -205,6 +205,12 @@ public enum CommerceErrorCode implements ErrorCode {
             "Payment session has expired. Please initiate a new payment."
     ),
 
+    COMMERCE_ORDER_PAYMENT_EXPIRED(
+            "COMMERCE_ORDER_PAYMENT_EXPIRED",
+            HttpStatus.BAD_REQUEST,
+            "Order payment deadline has expired. The order is no longer payable."
+    ),
+
     COMMERCE_PAYMENT_IDEMPOTENCY_CONFLICT(
             "COMMERCE_PAYMENT_IDEMPOTENCY_CONFLICT",
             HttpStatus.CONFLICT,

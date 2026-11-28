@@ -23,6 +23,7 @@ import com.nexus.catalog.application.security.CategoryManagementActor;
 import com.nexus.catalog.domain.model.CatalogActorRole;
 import com.nexus.catalog.domain.model.CategoryScope;
 import com.nexus.catalog.domain.model.MappingReviewDecision;
+import com.nexus.catalog.domain.model.ProductDomainType;
 import com.nexus.catalog.domain.model.StoreCategoryGlobalMappingStatus;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.catalog.infrastructure.persistence.CategoryMappingRequestJpaEntity;
@@ -1206,6 +1207,57 @@ class CategoryManagementServiceImplTest {
         verify(outboxPublisher).publish(eq("CATEGORY"), eq("catalog.category_deleted.v1"), eq(cat.getId()), any(CategoryDeletedEvent.class));
     }
 
+    @Test
+    void deleteSellerCategory_rejectsWhenHasMembershipProducts() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity cat = storeRoot(seller.userId(), "Cat With M2M Products");
+        when(productCategoryMembershipRepository.existsByCategoryIdAndProductDeletedAtIsNull(cat.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, cat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_DELETE_CONFLICT));
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsGlobalCategory() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity globalCat = globalRoot("Global Cat");
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, globalCat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsAnotherSellersStoreCategory() {
+        CategoryManagementActor owner = actor(CatalogActorRole.SELLER);
+        CategoryManagementActor otherSeller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity storeCat = storeRoot(owner.userId(), "Owner Store Cat");
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(otherSeller, storeCat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.UNAUTHORIZED_CATEGORY_ACCESS));
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteSellerCategory_rejectsAlreadySoftDeletedCategory() {
+        CategoryManagementActor seller = actor(CatalogActorRole.SELLER);
+        CategoryJpaEntity storeCat = storeRoot(seller.userId(), "Deleted Store Cat");
+        storeCat.setDeletedAt(Instant.now());
+
+        assertThatThrownBy(() -> service.deleteSellerCategory(seller, storeCat.getId()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
+        verify(categoryRepository, never()).save(any());
+    }
+
     // =========================================================================
     // Outbox Event Publishing Tests (F28 / F29 / F30)
     // =========================================================================
@@ -1978,6 +2030,28 @@ class CategoryManagementServiceImplTest {
 
         assertThat(response.status()).isEqualTo(StoreCategoryGlobalMappingStatus.REJECTED);
         assertThat(response.reviewReason()).isEqualTo("Rejecting because global category is inactive");
+    }
+
+    @Test
+    void adminCreatesChildGlobalCategory_inheritsParentDomainType() {
+        CategoryManagementActor admin = actor(CatalogActorRole.ADMIN);
+        CategoryJpaEntity jobsRoot = CategoryJpaEntity.builder()
+                .id(UUID.fromString("a0000000-0000-4000-8000-000000000001"))
+                .name("Tuyển dụng & Việc làm")
+                .level(1)
+                .scope(CategoryScope.GLOBAL)
+                .status("ACTIVE")
+                .domainType(ProductDomainType.JOBS)
+                .build();
+        categories.put(jobsRoot.getId(), jobsRoot);
+
+        service.createGlobalCategory(
+                admin, new CreateGlobalCategoryCommand("Software Engineering", jobsRoot.getId()));
+
+        ArgumentCaptor<CategoryJpaEntity> captor = ArgumentCaptor.forClass(CategoryJpaEntity.class);
+        verify(categoryRepository).save(captor.capture());
+        assertThat(captor.getValue().getDomainType()).isEqualTo(ProductDomainType.JOBS);
+        assertThat(captor.getValue().getLevel()).isEqualTo(2);
     }
 
     @Test

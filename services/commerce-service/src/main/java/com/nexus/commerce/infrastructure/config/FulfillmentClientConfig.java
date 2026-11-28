@@ -13,7 +13,7 @@ public class FulfillmentClientConfig {
     public RestClient fulfillmentRestClient(
             @Value("${nexus.services.fulfillment.url:http://localhost:8086}") String fulfillmentServiceBaseUrl,
             @Value("${nexus.services.fulfillment.connect-timeout-ms:3000}") int connectTimeoutMs,
-            @Value("${nexus.services.fulfillment.read-timeout-ms:5000}") int readTimeoutMs) {
+            @Value("${nexus.services.fulfillment.read-timeout-ms:12000}") int readTimeoutMs) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(connectTimeoutMs);
         requestFactory.setReadTimeout(readTimeoutMs);

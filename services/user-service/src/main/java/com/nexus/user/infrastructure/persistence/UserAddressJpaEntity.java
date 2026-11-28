@@ -66,6 +66,57 @@ public class UserAddressJpaEntity {
     @Column(name = "map_provider", length = 30)
     private String mapProvider;
 
+    @Column(name = "address_type", nullable = false, length = 20)
+    private String addressType;
+
+    @Column(name = "province_code", length = 32)
+    private String provinceCode;
+
+    @Column(name = "ward_code", length = 32)
+    private String wardCode;
+
+    @Column(name = "ghn_province_id")
+    private Long ghnProvinceId;
+
+    @Column(name = "ghn_ward_id")
+    private Long ghnWardId;
+
+    @Column(name = "ghn_mapping_status", nullable = false, length = 30)
+    private String ghnMappingStatus;
+
+    @Column(name = "admin_catalog_version", length = 40)
+    private String adminCatalogVersion;
+
+    @Column(name = "verified_street_address", length = 255)
+    private String verifiedStreetAddress;
+
+    @Column(name = "address_detail", length = 255)
+    private String addressDetail;
+
+    @Column(name = "formatted_address", length = 500)
+    private String formattedAddress;
+
+    @Column(name = "verification_status", nullable = false, length = 30)
+    private String verificationStatus;
+
+    @Column(name = "verification_provider", length = 40)
+    private String verificationProvider;
+
+    @Column(name = "location_precision", nullable = false, length = 40)
+    private String locationPrecision;
+
+    @Column(name = "spatial_verification_status", nullable = false, length = 40)
+    private String spatialVerificationStatus;
+
+    @Column(name = "verified_at")
+    private Instant verifiedAt;
+
+    @Column(name = "verification_failure_reason", length = 64)
+    private String verificationFailureReason;
+
+    @Column(name = "verification_metadata", columnDefinition = "TEXT")
+    private String verificationMetadata;
+
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault;
 
@@ -82,7 +133,12 @@ public class UserAddressJpaEntity {
         updatedAt = now;
         if (label == null || label.isBlank()) label = "Home";
         if (country == null || country.isBlank()) country = "Vietnam";
-        if (mapProvider == null || mapProvider.isBlank()) mapProvider = "GOONG";
+        if (mapProvider == null || mapProvider.isBlank()) mapProvider = "MANUAL";
+        if (addressType == null || addressType.isBlank()) addressType = "SHIPPING";
+        if (ghnMappingStatus == null || ghnMappingStatus.isBlank()) ghnMappingStatus = "UNMAPPED";
+        if (verificationStatus == null || verificationStatus.isBlank()) verificationStatus = "UNVERIFIED";
+        if (locationPrecision == null || locationPrecision.isBlank()) locationPrecision = "UNKNOWN";
+        if (spatialVerificationStatus == null || spatialVerificationStatus.isBlank()) spatialVerificationStatus = "NOT_AVAILABLE";
         if (isDefault == null) isDefault = false;
     }
 

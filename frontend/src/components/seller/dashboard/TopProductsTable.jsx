@@ -1,6 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
 import Icon from '../../common/Icon'
+import { PaginationBar } from '../../ui'
 import { getSellerProducts, getStoredSellerProducts } from '../../../api/seller/products'
+import { getProductSalesStatsBatch } from '../../../api/productSales'
+import { isUuid } from '../../../utils/productSlug'
 import { navigate } from '../../../utils/navigation'
 
 const ALL_CATEGORIES_VALUE = 'ALL_CATEGORIES'
@@ -8,14 +11,34 @@ const ALL_CATEGORIES_VALUE = 'ALL_CATEGORIES'
 function TopProductsTable({ onEditProduct, onAddProduct }) {
   const [products, setProducts] = useState(() => getStoredSellerProducts())
   const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES_VALUE)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(5)
 
   useEffect(() => {
     let isMounted = true
     getSellerProducts()
-      .then((live) => {
-        if (isMounted && Array.isArray(live)) {
-          setProducts(live)
-        }
+      .then(async (live) => {
+        if (!isMounted || !Array.isArray(live)) return
+        setProducts(live)
+        const ids = live
+          .map((p) => p?.id)
+          .filter((id) => id && isUuid(String(id)))
+          .map(String)
+        if (ids.length === 0) return
+        const salesMap = await getProductSalesStatsBatch(ids).catch(() => null)
+        if (!isMounted || !(salesMap instanceof Map) || salesMap.size === 0) return
+        setProducts((prev) =>
+          prev
+            .map((p) => {
+              const stats = salesMap.get(String(p.id))
+              if (!stats) return p
+              return {
+                ...p,
+                soldCount: Math.max(Number(stats.soldQuantity ?? 0), Number(p.soldCount ?? 0)),
+              }
+            })
+            .sort((a, b) => Number(b.soldCount ?? 0) - Number(a.soldCount ?? 0))
+        )
       })
       .catch(() => {})
     return () => {
@@ -36,6 +59,14 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
     return products.filter((p) => p.category === selectedCategory)
   }, [products, selectedCategory])
 
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
+  const paginatedProducts = useMemo(() => {
+    const startIndex = (safeCurrentPage - 1) * pageSize
+    return filteredProducts.slice(startIndex, startIndex + pageSize)
+  }, [filteredProducts, safeCurrentPage, pageSize])
+
   return (
     <div className="lg:col-span-7 bg-white border border-[#E5E2DA] rounded-xl p-6 shadow-xs flex flex-col justify-between">
       <div>
@@ -48,7 +79,10 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
           <div className="flex items-center gap-2">
             <select
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+              onChange={(e) => {
+                setSelectedCategory(e.target.value)
+                setCurrentPage(1)
+              }}
               className="text-xs bg-[#FAF9F5] hover:bg-[#F2EFE9] border border-[#DDD8CE] rounded-lg px-2.5 py-1.5 text-[#222222] font-medium focus:ring-1 focus:ring-[#E46E2E] focus:outline-none cursor-pointer shadow-2xs transition-colors"
             >
               {categories.map((cat) => (
@@ -108,7 +142,7 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map((product) => {
+                paginatedProducts.map((product) => {
                   const stock = product.stock ?? 0
                   const isLow = stock <= 5
                   const formattedRev = product.price
@@ -124,6 +158,8 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
                               src={product.image}
                               alt={product.name}
                               className="size-8 rounded-lg object-cover border border-[#E5E2DA] shadow-2xs"
+                              loading="lazy"
+                              decoding="async"
                             />
                           ) : (
                             <div className="size-8 rounded-lg bg-[#FAF9F5] border border-[#E5E2DA] flex items-center justify-center text-xs text-[#737373] font-mono shadow-2xs">
@@ -179,16 +215,23 @@ function TopProductsTable({ onEditProduct, onAddProduct }) {
         </div>
       </div>
 
-      <div className="pt-3.5 mt-3 border-t border-[#E5E2DA] flex items-center justify-between text-xs text-[#737373]">
-        <span>Hiển thị {filteredProducts.length} / {products.length} sản phẩm</span>
-        <button
-          type="button"
-          onClick={() => navigate('/seller/products')}
-          className="text-[#434343] font-medium hover:text-[#E46E2E] transition-colors cursor-pointer"
-        >
-          Quản lý danh mục &amp; định mức tồn kho →
-        </button>
-      </div>
+      {filteredProducts.length > 0 && (
+        <PaginationBar
+          currentPage={safeCurrentPage}
+          totalPages={totalPages}
+          totalItems={filteredProducts.length}
+          pageSize={pageSize}
+          pageSizeOptions={[5, 10, 20]}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize)
+            setCurrentPage(1)
+          }}
+          itemLabel="sản phẩm"
+          ariaLabel="Phân trang sản phẩm hàng đầu"
+          className="pt-3.5 mt-3 border-t border-[#E5E2DA] px-0 py-0 bg-transparent rounded-none border-x-0 border-b-0"
+        />
+      )}
     </div>
   )
 }

@@ -25,7 +25,18 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/api/v1/internal/catalog/**"
                         ).permitAll()
+                        // BE2-04: Explicit authenticated matchers placed BEFORE public GET /api/v1/products/**
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/*/apply").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/*/concierge-requests").authenticated()
+                        .requestMatchers("/api/v1/job-applications/**").authenticated()
+                        .requestMatchers("/api/v1/concierge-requests/**").authenticated()
+                        .requestMatchers("/api/v1/seller/products/*/job-applications").authenticated()
+                        .requestMatchers("/api/v1/seller/job-applications/**").authenticated()
+                        .requestMatchers("/api/v1/seller/products/*/concierge-requests").authenticated()
+                        .requestMatchers("/api/v1/seller/concierge-requests/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/**", "/api/v1/search", "/api/v1/search/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/search/ai/**").permitAll()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/search/ai/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/categories/**").permitAll()
                         .anyRequest().authenticated()
                 )

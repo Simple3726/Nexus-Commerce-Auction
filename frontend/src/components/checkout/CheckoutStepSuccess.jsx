@@ -23,20 +23,20 @@ export const CheckoutStepSuccess = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 font-sans">
+    <div className="max-w-5xl mx-auto px-3.5 sm:px-6 py-5 sm:py-12 font-sans">
       {/* 1. Hero Confirmation Header (Centered) */}
-      <div className="text-center max-w-2xl mx-auto mb-10">
-        <div className="w-16 h-16 rounded-full bg-emerald-50 border-2 border-emerald-500 text-emerald-600 flex items-center justify-center mx-auto mb-4 shadow-sm animate-in zoom-in duration-300">
-          <span className="material-symbols-outlined text-[36px] font-bold">check</span>
+      <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-10">
+        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-emerald-50 border-2 border-emerald-500 text-emerald-600 flex items-center justify-center mx-auto mb-3 sm:mb-4 shadow-sm animate-in zoom-in duration-300">
+          <span className="material-symbols-outlined text-[30px] sm:text-[36px] font-bold">check</span>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#222222]">
+        <h1 className="text-xl sm:text-3xl font-extrabold text-[#222222]">
           Đặt hàng thành công!
         </h1>
 
-        <div className="mt-3 flex justify-center">
-          <Badge variant="outline" className="px-3.5 py-1 text-xs font-semibold text-secondary gap-2 shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+        <div className="mt-2.5 sm:mt-3 flex justify-center">
+          <Badge variant="outline" className="px-3 sm:px-3.5 py-1.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-secondary gap-1.5 sm:gap-2 shadow-2xs max-w-full whitespace-normal text-left sm:text-center leading-snug">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
             <span>
               {isVnpay
                 ? `Thanh toán qua cổng VNPAY • Mã GD: ${transactionId}`
@@ -49,23 +49,23 @@ export const CheckoutStepSuccess = ({
       </div>
 
       {/* 2. Main Content Grid (12 Columns) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start">
         {/* Left Column (7 Cols - Order & Delivery Summary Card) */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E5E5E0] p-6 sm:p-7 shadow-xs space-y-6">
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E5E5E0] p-4 sm:p-7 shadow-xs space-y-4 sm:space-y-6">
           {/* Header Banner: Order ID & Estimated Delivery */}
-          <div className="bg-[#FAF9F5] rounded-xl p-4 border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-[#FAF9F5] rounded-xl p-3 sm:p-4 border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-3 sm:gap-4">
             <div>
-              <span className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider block">
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#71717A] uppercase tracking-wider block">
                 Mã đơn hàng chính thức
               </span>
-              <span className="text-base font-extrabold text-[#222222] font-mono">
+              <span className="text-sm sm:text-base font-extrabold text-[#222222] font-mono">
                 {orderId}
               </span>
             </div>
 
-            <div className="flex items-center gap-2.5 text-right">
-              <span className="w-9 h-9 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20">
-                <span className="material-symbols-outlined text-[20px]">local_shipping</span>
+            <div className="flex items-center gap-2 sm:gap-2.5 text-left sm:text-right">
+              <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#FFF8F5] text-[#E46E2E] flex items-center justify-center border border-[#E46E2E]/20 shrink-0">
+                <span className="material-symbols-outlined text-[18px] sm:text-[20px]">local_shipping</span>
               </span>
               <div>
                 <span className="text-[11px] font-semibold text-[#71717A] block">
@@ -112,7 +112,9 @@ export const CheckoutStepSuccess = ({
                 <div key={item.cartItemId || item.id} className="py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={item.image || item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                      loading="lazy"
+decoding="async"
+src={item.image || item.thumbnail || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                       alt={item.name}
                       className="w-12 h-12 rounded-xl object-cover bg-[#FAF9F5] border border-[#E5E5E0] shrink-0"
                       onError={(e) => {
@@ -213,6 +215,8 @@ export const CheckoutStepSuccess = ({
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=NEXUS-VERIFIED-RECEIPT-${orderId.replace('#', '')}-${totalAmount}`}
                     alt="Mã QR Biên lai điện tử"
                     className="w-full h-full object-contain"
+                    loading="lazy"
+                    decoding="async"
                   />
                   {/* Central N Badge */}
                   <div className="absolute inset-0 m-auto w-8 h-8 rounded-md bg-[#222222] text-white flex items-center justify-center font-bold text-xs border border-white shadow">

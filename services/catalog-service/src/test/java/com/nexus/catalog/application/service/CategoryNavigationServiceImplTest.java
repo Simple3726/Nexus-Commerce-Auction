@@ -531,6 +531,50 @@ class CategoryNavigationServiceImplTest {
                 any(), any(), any(), anyInt(), anyInt(), any());
     }
 
+    @Test
+    void getPublicCategoryDetailBySlug_resolvesActiveCategoryAndBreadcrumbs() {
+        UUID rootId = UUID.randomUUID();
+        UUID childId = UUID.randomUUID();
+        CategoryJpaEntity root = category(rootId, null, "Thời trang & Đồ hiệu xa xỉ", "ACTIVE");
+        root.setSlug("thoi-trang-do-hieu-xa-xi");
+        CategoryJpaEntity child = category(childId, rootId, "Áo sơ mi & Áo polo", "ACTIVE");
+        child.setLevel(2);
+        child.setSlug("ao-so-mi-ao-polo");
+
+        when(categoryRepository.findActiveBySlugInContext("ao-so-mi-ao-polo", CategoryScope.GLOBAL, null))
+                .thenReturn(java.util.Optional.of(child));
+        when(categoryRepository.findLineageInContext(
+                childId, CategoryScope.GLOBAL.name(), null, CategoryHierarchyPolicy.maxDepth()))
+                .thenReturn(List.of(root, child));
+
+        CategoryDetailResponse response = navigationService.getPublicCategoryDetailBySlug(
+                CategoryScope.GLOBAL, null, "ao-so-mi-ao-polo");
+
+        assertThat(response.id()).isEqualTo(childId);
+        assertThat(response.slug()).isEqualTo("ao-so-mi-ao-polo");
+        assertThat(response.breadcrumbs()).hasSize(2);
+        assertThat(response.breadcrumbs().get(0).slug()).isEqualTo("thoi-trang-do-hieu-xa-xi");
+        assertThat(response.breadcrumbs().get(1).slug()).isEqualTo("ao-so-mi-ao-polo");
+    }
+
+    @Test
+    void getPublicCategoryDetailBySlug_throwsNotFoundWhenMissingOrBlank() {
+        assertThatThrownBy(() -> navigationService.getPublicCategoryDetailBySlug(
+                CategoryScope.GLOBAL, null, "   "))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
+
+        when(categoryRepository.findActiveBySlugInContext("khong-ton-tai", CategoryScope.GLOBAL, null))
+                .thenReturn(java.util.Optional.empty());
+
+        assertThatThrownBy(() -> navigationService.getPublicCategoryDetailBySlug(
+                CategoryScope.GLOBAL, null, "khong-ton-tai"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(CatalogErrorCode.CATEGORY_NOT_FOUND));
+    }
+
     private CategoryJpaEntity category(UUID id, UUID parentId, String name, String status) {
         return CategoryJpaEntity.builder()
                 .id(id)

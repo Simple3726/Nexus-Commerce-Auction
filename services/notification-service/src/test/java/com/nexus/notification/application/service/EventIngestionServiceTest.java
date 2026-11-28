@@ -16,6 +16,7 @@ import com.nexus.notification.domain.repository.NotificationChannelRepository;
 import com.nexus.notification.domain.repository.NotificationPreferenceRepository;
 import com.nexus.notification.domain.repository.NotificationRepository;
 import com.nexus.notification.domain.repository.UserContactRepository;
+import com.nexus.notification.infrastructure.persistence.entity.EventLogJpaEntity;
 import com.nexus.notification.infrastructure.persistence.entity.NotificationChannelJpaEntity;
 import com.nexus.notification.infrastructure.persistence.repository.EventLogSpringDataRepository;
 import java.util.List;
@@ -189,6 +190,139 @@ class EventIngestionServiceTest {
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Mã xác thực đăng ký tài khoản Nexus"), eq("<p>OTP: 123456</p>"));
         verify(channelRepository).recordAttempt(any());
         verify(webSocketPushPort, never()).pushToUser(any(), any());
+
+        // Security P0: plaintext OTP must never be persisted in notification, inbox_event, or event_log
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getContent()).doesNotContain(otpCode);
+
+        ArgumentCaptor<InboxEvent> inboxCaptor = ArgumentCaptor.forClass(InboxEvent.class);
+        verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(inboxCaptor.capture());
+        assertThat(inboxCaptor.getAllValues()).allSatisfy(evt -> {
+            assertThat(evt.getPayload()).doesNotContain(otpCode);
+            assertThat(evt.getPayload()).contains("[REDACTED]");
+        });
+
+        ArgumentCaptor<EventLogJpaEntity> eventLogCaptor = ArgumentCaptor.forClass(EventLogJpaEntity.class);
+        verify(eventLogRepository).save(eventLogCaptor.capture());
+        assertThat(eventLogCaptor.getValue().getPayload()).doesNotContain(otpCode);
+
+        ArgumentCaptor<NotificationChannelJpaEntity> channelCaptor = ArgumentCaptor.forClass(NotificationChannelJpaEntity.class);
+        verify(channelRepository, org.mockito.Mockito.atLeastOnce()).save(channelCaptor.capture());
+        assertThat(channelCaptor.getValue().isRetryable()).isFalse();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("registration-otp"), varsCaptor.capture(), any());
+        assertThat(varsCaptor.getValue().get("otpCode")).isEqualTo(otpCode);
+    }
+
+    @Test
+    void ingest_withdrawOtpRequested_shouldCreateMandatoryNotificationAndSendEmail() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+        String otpCode = "654321";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.withdraw-otp-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email,
+                        "fullName", "Phu Thai Tan",
+                        "walletType", "BUYER",
+                        "amount", "500,000 VND",
+                        "bankCode", "VCB",
+                        "bankAccountNumber", "1029384756",
+                        "bankAccountHolder", "PHU THAI TAN",
+                        "otpCode", otpCode
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(userId)
+                        .email(email)
+                        .fullName("Phu Thai Tan")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("withdraw-otp"), any(), any())).thenReturn("<p>OTP: 654321</p>");
+        when(templateRendererPort.renderSubject(eq("withdraw-otp"), any(), any())).thenReturn("[Nexus] Mã xác thực OTP rút tiền Ví NEXUS");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(userContactRepository).save(any(UserContact.class));
+        verify(emailSenderPort).sendHtmlEmail(eq(email), eq("[Nexus] Mã xác thực OTP rút tiền Ví NEXUS"), eq("<p>OTP: 654321</p>"));
+        verify(channelRepository).recordAttempt(any());
+
+        // Security P0: notification content must omit plaintext OTP and mask full bank account number
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getContent())
+                .doesNotContain(otpCode)
+                .doesNotContain("1029384756")
+                .contains("****4756");
+
+        ArgumentCaptor<InboxEvent> inboxCaptor = ArgumentCaptor.forClass(InboxEvent.class);
+        verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(inboxCaptor.capture());
+        assertThat(inboxCaptor.getAllValues()).allSatisfy(evt -> assertThat(evt.getPayload()).doesNotContain(otpCode));
+
+        ArgumentCaptor<EventLogJpaEntity> eventLogCaptor = ArgumentCaptor.forClass(EventLogJpaEntity.class);
+        verify(eventLogRepository).save(eventLogCaptor.capture());
+        assertThat(eventLogCaptor.getValue().getPayload()).doesNotContain(otpCode);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("withdraw-otp"), varsCaptor.capture(), any());
+        assertThat(varsCaptor.getValue().get("otpCode")).isEqualTo(otpCode);
+    }
+
+    @Test
+    void ingest_withdrawOtpRequested_whenEmailSendFails_marksChannelFailedWithoutSchedulingRetry() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String email = "buyer@nexus.vn";
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.withdraw-otp-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", email,
+                        "fullName", "Buyer",
+                        "amount", "500,000 VND",
+                        "bankCode", "VCB",
+                        "bankAccountNumber", "1029384756",
+                        "otpCode", "470293"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(
+                UserContact.builder().userId(userId).email(email).emailStatus("VALID").locale("vi").build()
+        ));
+        when(templateRendererPort.renderHtml(eq("withdraw-otp"), any(), any())).thenReturn("<p>OTP</p>");
+        when(templateRendererPort.renderSubject(eq("withdraw-otp"), any(), any())).thenReturn("OTP");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new RuntimeException("SMTP timeout")).when(emailSenderPort).sendHtmlEmail(any(), any(), any());
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<NotificationChannelJpaEntity> channelCaptor = ArgumentCaptor.forClass(NotificationChannelJpaEntity.class);
+        verify(channelRepository, times(2)).save(channelCaptor.capture());
+        NotificationChannelJpaEntity finalChannel = channelCaptor.getAllValues().get(1);
+        assertThat(finalChannel.getStatus()).isEqualTo("FAILED");
+        assertThat(finalChannel.isRetryable()).isFalse();
+        assertThat(finalChannel.getNextRetryAt()).isNull();
     }
 
     @Test
@@ -303,6 +437,27 @@ class EventIngestionServiceTest {
 
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("Nexus Password Reset Code"), eq("<p>OTP: 654321</p>"));
         verify(channelRepository).recordAttempt(any());
+
+        // Security P0: plaintext reset OTP must never be persisted in notification, inbox_event, or event_log
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getContent()).doesNotContain(otpCode);
+
+        ArgumentCaptor<InboxEvent> inboxCaptor = ArgumentCaptor.forClass(InboxEvent.class);
+        verify(inboxEventRepository, org.mockito.Mockito.atLeastOnce()).save(inboxCaptor.capture());
+        assertThat(inboxCaptor.getAllValues()).allSatisfy(evt -> {
+            assertThat(evt.getPayload()).doesNotContain(otpCode);
+            assertThat(evt.getPayload()).contains("[REDACTED]");
+        });
+
+        ArgumentCaptor<EventLogJpaEntity> eventLogCaptor = ArgumentCaptor.forClass(EventLogJpaEntity.class);
+        verify(eventLogRepository).save(eventLogCaptor.capture());
+        assertThat(eventLogCaptor.getValue().getPayload()).doesNotContain(otpCode);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("password-reset"), varsCaptor.capture(), any());
+        assertThat(varsCaptor.getValue().get("otpCode")).isEqualTo(otpCode);
     }
 
     @Test
@@ -470,7 +625,7 @@ class EventIngestionServiceTest {
         Notification winnerNotif = savedNotifs.stream().filter(n -> n.getUserId().equals(winnerId)).findFirst().orElseThrow();
         assertThat(winnerNotif.getType()).isEqualTo(NotificationType.AUCTION_WON);
         assertThat(winnerNotif.getAudience()).isEqualTo(NotificationAudience.BUYER);
-        assertThat(winnerNotif.getContent()).contains("Rolex Submariner 41mm").contains("250000000");
+        assertThat(winnerNotif.getContent()).contains("Rolex Submariner 41mm").contains("250.000.000");
 
         Notification sellerNotif = savedNotifs.stream().filter(n -> n.getUserId().equals(sellerId)).findFirst().orElseThrow();
         assertThat(sellerNotif.getType()).isEqualTo(NotificationType.AUCTION_ENDED);
@@ -635,12 +790,82 @@ class EventIngestionServiceTest {
 
         when(inboxEventRepository.existsById(eventId)).thenReturn(false);
         when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(existingContact));
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         eventIngestionService.ingest(request);
 
         verify(userContactRepository).save(existingContact);
         org.junit.jupiter.api.Assertions.assertEquals("updated@nexus.vn", existingContact.getEmail());
         org.junit.jupiter.api.Assertions.assertEquals("Nguyen Van Updated", existingContact.getFullName());
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.PROFILE_UPDATED);
+        assertThat(notifCaptor.getValue().getAudience()).isEqualTo(NotificationAudience.SYSTEM);
+        assertThat(notifCaptor.getValue().getTitle()).isEqualTo("Cập nhật hồ sơ cá nhân");
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+    }
+
+    @Test
+    void ingest_userProfileUpdatedAlias_shouldCreateProfileUpdatedNotificationAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.profile_updated.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", "alias@nexus.vn",
+                        "fullName", "Alias User"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.PROFILE_UPDATED);
+        verify(webSocketPushPort).pushToUser(eq(userId), any());
+    }
+
+    @Test
+    void ingest_auctionFailed_shouldNotifySellerWithAuctionEndedAndPushWs() {
+        UUID eventId = UUID.randomUUID();
+        UUID auctionId = UUID.fromString("8ca06405-870a-4cb1-9bec-4dbc3f820ef4");
+        UUID sellerId = UUID.randomUUID();
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.failed.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", auctionId.toString(),
+                        "productId", UUID.randomUUID().toString(),
+                        "skuId", UUID.randomUUID().toString(),
+                        "sellerId", sellerId.toString(),
+                        "reservationId", "res-123",
+                        "failedAt", "2026-11-25T09:41:03Z"
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        Notification saved = notifCaptor.getValue();
+        assertThat(saved.getUserId()).isEqualTo(sellerId);
+        assertThat(saved.getType()).isEqualTo(NotificationType.AUCTION_ENDED);
+        assertThat(saved.getAudience()).isEqualTo(NotificationAudience.SELLER);
+        assertThat(saved.getTitle()).isEqualTo("Phiên đấu giá kết thúc không có người thắng");
+        assertThat(saved.getContent()).contains(auctionId.toString()).contains("không có lượt đặt giá hợp lệ");
+        verify(webSocketPushPort).pushToUser(eq(sellerId), any());
     }
 
     @Test
@@ -1011,5 +1236,353 @@ class EventIngestionServiceTest {
         eventIngestionService.ingest(request);
 
         verify(emailSenderPort).sendHtmlEmail(eq(email), eq("[Nexus] Nạp tiền Ví thành công"), eq("<p>Topup</p>"));
+    }
+
+    @Test
+    void ingest_walletTopupCompleted_withNullFields_shouldNotThrow500() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("userId", userId.toString());
+        payload.put("walletType", null);
+        payload.put("amount", 500000);
+        payload.put("txnRef", null);
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(payload)
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        verify(notificationRepository).save(any(Notification.class));
+    }
+
+    @Test
+    void ingest_bidOutbidEvent_shouldCreateOutbidNotification() {
+        UUID eventId = UUID.randomUUID();
+        UUID previousHighestBidderId = UUID.randomUUID();
+        UUID newHighestBidderId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("auction.bid.outbid.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "previousHighestBidderId", previousHighestBidderId.toString(),
+                        "newHighestBidderId", newHighestBidderId.toString(),
+                        "newAmount", 2500000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getType()).isEqualTo(NotificationType.OUTBID);
+        assertThat(notifCaptor.getValue().getUserId()).isEqualTo(previousHighestBidderId);
+    }
+
+    @Test
+    void ingest_orderPaid_whenEmailChannelSaveFails_shouldNotFailIngestion() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.paid.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "buyerId", buyerId.toString(),
+                        "orderId", UUID.randomUUID().toString(),
+                        "orderNumber", "ORD-500-GUARD",
+                        "totalAmount", 990000
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(buyerId)).thenReturn(Optional.of(
+                UserContact.builder().userId(buyerId).email("buyer@nexus.vn").emailStatus("VALID").locale("vi").build()
+        ));
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class)))
+                .thenThrow(new RuntimeException("Simulated DB constraint failure"));
+
+        eventIngestionService.ingest(request);
+
+        verify(webSocketPushPort).pushToUser(eq(buyerId), any());
+    }
+
+    @Test
+    void ingest_duplicateNotificationDedupKey_shouldSkipDuplicateInsert() {
+        UUID eventId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(Map.of("userId", userId.toString(), "amount", 100000))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.existsBySourceEventIdAndUserIdAndType(eventId, userId, "WALLET_TOPUP"))
+                .thenReturn(true);
+
+        eventIngestionService.ingest(request);
+
+        verify(notificationRepository, never()).save(any(Notification.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ingest_orderPaid_shouldPassUuidOrderIdSeparatelyFromOrderNumberAndFormatScientificVnd() {
+        UUID eventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+
+        InternalEventRequest request = InternalEventRequest.builder()
+                .eventId(eventId)
+                .eventType("order.paid.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", orderId.toString(),
+                        "orderNumber", "ORD-20260401-68796F",
+                        "buyerId", buyerId.toString(),
+                        "totalAmount", 1.42E7
+                ))
+                .build();
+
+        when(inboxEventRepository.existsById(eventId)).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(buyerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(buyerId)
+                        .email("buyer@nexus.vn")
+                        .fullName("Nguyen Van Buyer")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(eq("order-paid"), any(), any())).thenReturn("<p>Paid</p>");
+        when(templateRendererPort.renderSubject(eq("order-paid"), any(), any())).thenReturn("[Nexus] Order Payment Confirmation");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(request);
+
+        ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notifCaptor.capture());
+        assertThat(notifCaptor.getValue().getContent())
+                .contains("#ORD-20260401-68796F")
+                .contains("14.200.000 VND")
+                .doesNotContain("E7");
+
+        ArgumentCaptor<Map<String, Object>> varsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("order-paid"), varsCaptor.capture(), any());
+        assertThat(varsCaptor.getValue().get("orderId")).isEqualTo(orderId.toString());
+        assertThat(varsCaptor.getValue().get("orderNumber")).isEqualTo("ORD-20260401-68796F");
+        assertThat(varsCaptor.getValue().get("totalAmount")).isEqualTo("14.200.000");
+        assertThat(varsCaptor.getValue().get("fullName")).isEqualTo("Nguyen Van Buyer");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ingest_orderRefundedAndCancelled_shouldPassUuidOrderIdAndFormattedVnd() {
+        UUID cancelEventId = UUID.randomUUID();
+        UUID refundEventId = UUID.randomUUID();
+        UUID buyerId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+
+        when(inboxEventRepository.existsById(any())).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(buyerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(buyerId)
+                        .email("buyer@nexus.vn")
+                        .fullName("Tran Thi Buyer")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(any(), any(), any())).thenReturn("<p>OK</p>");
+        when(templateRendererPort.renderSubject(any(), any(), any())).thenReturn("[Nexus] Subject");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(InternalEventRequest.builder()
+                .eventId(cancelEventId)
+                .eventType("order.cancelled.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", orderId.toString(),
+                        "orderNumber", "ORD-20260401-CANCEL",
+                        "buyerId", buyerId.toString(),
+                        "reason", "Quá hạn thanh toán"
+                ))
+                .build());
+
+        eventIngestionService.ingest(InternalEventRequest.builder()
+                .eventId(refundEventId)
+                .eventType("order.refunded.v1")
+                .sourceService("commerce-service")
+                .payload(Map.of(
+                        "orderId", orderId.toString(),
+                        "orderNumber", "ORD-20260401-REFUND",
+                        "userId", buyerId.toString(),
+                        "amount", 1.775E7,
+                        "reason", "Hoàn tiền đơn hủy"
+                ))
+                .build());
+
+        ArgumentCaptor<Map<String, Object>> cancelVars = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("order-cancelled"), cancelVars.capture(), any());
+        assertThat(cancelVars.getValue().get("orderId")).isEqualTo(orderId.toString());
+        assertThat(cancelVars.getValue().get("orderNumber")).isEqualTo("ORD-20260401-CANCEL");
+
+        ArgumentCaptor<Map<String, Object>> refundVars = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("order-refund"), refundVars.capture(), any());
+        assertThat(refundVars.getValue().get("orderId")).isEqualTo(orderId.toString());
+        assertThat(refundVars.getValue().get("orderNumber")).isEqualTo("ORD-20260401-REFUND");
+        assertThat(refundVars.getValue().get("refundAmount")).isEqualTo("17.750.000");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ingest_auctionSettledAndWalletTopup_withScientificNotationNumbers_shouldFormatVndCleanly() {
+        UUID auctionEventId = UUID.randomUUID();
+        UUID topupEventId = UUID.randomUUID();
+        UUID winnerId = UUID.randomUUID();
+
+        when(inboxEventRepository.existsById(any())).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(winnerId)).thenReturn(Optional.of(
+                UserContact.builder()
+                        .userId(winnerId)
+                        .email("winner@nexus.vn")
+                        .fullName("Winner Pro")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        ));
+        when(templateRendererPort.renderHtml(any(), any(), any())).thenReturn("<p>OK</p>");
+        when(templateRendererPort.renderSubject(any(), any(), any())).thenReturn("[Nexus] Subject");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        eventIngestionService.ingest(InternalEventRequest.builder()
+                .eventId(auctionEventId)
+                .eventType("auction.settled.v1")
+                .sourceService("auction-service")
+                .payload(Map.of(
+                        "auctionId", UUID.randomUUID().toString(),
+                        "winnerId", winnerId.toString(),
+                        "productNameSnapshot", "Omega Seamaster",
+                        "finalPrice", 1.0758E8
+                ))
+                .build());
+
+        eventIngestionService.ingest(InternalEventRequest.builder()
+                .eventId(topupEventId)
+                .eventType("user.wallet_topup_completed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", winnerId.toString(),
+                        "walletType", "BUYER",
+                        "amount", 1.42E7,
+                        "txnRef", "TOPUP_SCI"
+                ))
+                .build());
+
+        ArgumentCaptor<Map<String, Object>> wonVars = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("auction-won"), wonVars.capture(), any());
+        assertThat(wonVars.getValue().get("winningAmount")).isEqualTo("107.580.000");
+
+        ArgumentCaptor<Map<String, Object>> topupVars = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("generic"), topupVars.capture(), any());
+        assertThat(topupVars.getValue().get("content").toString())
+                .contains("14.200.000 VND")
+                .doesNotContain("E7");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ingest_passwordResetAndChanged_whenExistingContactMissingFullName_shouldBackfillFromLookupPort() {
+        UUID userId = UUID.randomUUID();
+        UserContact existingWithoutName = UserContact.builder()
+                .userId(userId)
+                .email("buyer@nexus.vn")
+                .fullName(null)
+                .emailStatus("VALID")
+                .locale("vi")
+                .build();
+
+        UserContactLookupPort lookupPort = id -> Optional.of(
+                UserContact.builder()
+                        .userId(id)
+                        .email("buyer@nexus.vn")
+                        .fullName("Thai Tan Phu")
+                        .emailStatus("VALID")
+                        .locale("vi")
+                        .build()
+        );
+
+        EventIngestionServiceImpl serviceWithLookup = new EventIngestionServiceImpl(
+                inboxEventRepository,
+                notificationRepository,
+                preferenceRepository,
+                userContactRepository,
+                channelRepository,
+                eventLogRepository,
+                webSocketPushPort,
+                emailSenderPort,
+                templateRendererPort,
+                objectMapper,
+                lookupPort
+        );
+
+        when(inboxEventRepository.existsById(any())).thenReturn(false);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userContactRepository.findByUserId(userId)).thenReturn(Optional.of(existingWithoutName));
+        when(userContactRepository.save(any(UserContact.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(templateRendererPort.renderHtml(any(), any(), any())).thenReturn("<p>Security</p>");
+        when(templateRendererPort.renderSubject(any(), any(), any())).thenReturn("[Nexus] Security");
+        when(channelRepository.save(any(NotificationChannelJpaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        serviceWithLookup.ingest(InternalEventRequest.builder()
+                .eventId(UUID.randomUUID())
+                .eventType("user.password-reset-requested.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", "buyer@nexus.vn",
+                        "resetCode", "889900"
+                ))
+                .build());
+
+        ArgumentCaptor<Map<String, Object>> resetVars = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("password-reset"), resetVars.capture(), any());
+        assertThat(resetVars.getValue().get("fullName")).isEqualTo("Thai Tan Phu");
+        assertThat(existingWithoutName.getFullName()).isEqualTo("Thai Tan Phu");
+
+        serviceWithLookup.ingest(InternalEventRequest.builder()
+                .eventId(UUID.randomUUID())
+                .eventType("user.password-changed.v1")
+                .sourceService("user-service")
+                .payload(Map.of(
+                        "userId", userId.toString(),
+                        "email", "buyer@nexus.vn"
+                ))
+                .build());
+
+        ArgumentCaptor<Map<String, Object>> changedVars = ArgumentCaptor.forClass(Map.class);
+        verify(templateRendererPort).renderHtml(eq("password-changed"), changedVars.capture(), any());
+        assertThat(changedVars.getValue().get("fullName")).isEqualTo("Thai Tan Phu");
     }
 }

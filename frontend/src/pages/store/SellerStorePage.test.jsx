@@ -214,11 +214,11 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
     const kitTab = screen.getAllByRole('button', { name: /Kit Bàn Phím/i })[0];
     fireEvent.click(kitTab);
 
-    // Should switch to all view, display active category filter pill, and only show Kit products
+    // Should switch to all view and only show Kit products (without active filter pill banner)
     await waitFor(() => {
       expect(screen.getByText(/Bộ kit bàn phím cơ MonsGeek/i)).toBeInTheDocument();
       expect(screen.queryByText(/Switch MMD Princess/i)).not.toBeInTheDocument();
-      expect(screen.getByText(/Đang lọc theo:/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Đang lọc theo:/i)).not.toBeInTheDocument();
     });
 
     // 2. Click "TẤT CẢ SẢN PHẨM" tab to clear filter
@@ -286,5 +286,29 @@ describe('SellerStorePage Component (100% Real API Driven)', () => {
       expect(screen.getByText(/Switch MMD Princess/i)).toBeInTheDocument();
       expect(screen.queryByText(/Bộ kit bàn phím cơ MonsGeek/i)).not.toBeInTheDocument();
     });
+  });
+
+  it('matches header product count with pagination totalElements and avoids cross-seller leaks', async () => {
+    vi.spyOn(catalogApi, 'searchProducts').mockResolvedValue({
+      data: {
+        items: [
+          { ...mockProducts[0], seller_id: mockSellerId },
+          { id: 'other-p', name: 'Other Seller Item', seller_id: 'other-seller-999' },
+        ],
+        pagination: { page: 1, limit: 12, total: 1, totalElements: 1 },
+      },
+    });
+
+    render(<SellerStorePage sellerId={mockSellerId} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Switch MMD Princess/i).length).toBeGreaterThan(0);
+    });
+
+    expect(catalogApi.searchProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ sellerId: mockSellerId })
+    );
+    expect(screen.queryByText('Other Seller Item')).not.toBeInTheDocument();
+    expect(screen.getByText(/Sản Phẩm:/i).parentElement.parentElement).toHaveTextContent('1');
   });
 });

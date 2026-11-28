@@ -146,9 +146,9 @@ class ProductPublicVisibilityIntegrationTest {
         addMembership(ownStoreFallback, storeCategoryB);
 
         ProductListEnvelope firstPage = searchService.searchProducts(
-                new SearchProductQuery(null, null, null, null, null, null, null, "newest", 1, 1));
+                new SearchProductQuery(null, null, null, null, null, null, null, null, "newest", 1, 1));
         ProductListEnvelope secondPage = searchService.searchProducts(
-                new SearchProductQuery(null, null, null, null, null, null, null, "newest", 2, 1));
+                new SearchProductQuery(null, null, null, null, null, null, null, null, "newest", 2, 1));
 
         assertThat(firstPage.data().pagination().total()).isEqualTo(2);
         assertThat(firstPage.data().items()).extracting(item -> item.id())
@@ -175,9 +175,9 @@ class ProductPublicVisibilityIntegrationTest {
         addMembership(storeOnly, storeRoot);
 
         ProductListEnvelope globalResult = searchService.searchProducts(
-                new SearchProductQuery(null, globalRoot, null, null, null, null, null, "newest", 1, 20));
+                new SearchProductQuery(null, globalRoot, null, null, null, null, null, null, "newest", 1, 20));
         ProductListEnvelope storeResult = searchService.searchProducts(
-                new SearchProductQuery(null, storeRoot, null, null, null, null, null, "newest", 1, 20));
+                new SearchProductQuery(null, storeRoot, null, null, null, null, null, null, "newest", 1, 20));
 
         assertThat(globalResult.data().items()).extracting(item -> item.id())
                 .containsExactly(globalDirect, globalDescendant, storeOnly);
@@ -198,7 +198,7 @@ class ProductPublicVisibilityIntegrationTest {
         addMembership(hiddenOnly, hiddenChild);
 
         ProductListEnvelope result = searchService.searchProducts(
-                new SearchProductQuery(null, null, null, null, null, null, null, "newest", 1, 20));
+                new SearchProductQuery(null, null, null, null, null, null, null, null, "newest", 1, 20));
 
         assertThat(result.data().pagination().total()).isEqualTo(1);
         assertThat(result.data().items()).extracting(item -> item.id()).containsExactly(duplicateEligible);
@@ -218,7 +218,7 @@ class ProductPublicVisibilityIntegrationTest {
         addMembership(legacyUsd, category);
 
         ProductListEnvelope result = searchService.searchProducts(new SearchProductQuery(
-                null, null, new BigDecimal("100"), new BigDecimal("200"), null, null, null, "price_asc", 1, 20));
+                null, null, new BigDecimal("100"), new BigDecimal("200"), null, null, null, null, "price_asc", 1, 20));
 
         assertThat(result.data().pagination().total()).isEqualTo(2);
         assertThat(result.data().items()).extracting(item -> item.id())
@@ -771,7 +771,7 @@ class ProductPublicVisibilityIntegrationTest {
         assertThat(productService.getProductById(productId).id()).isEqualTo(productId);
         assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).contains(productId);
         assertThat(searchService.searchProducts(new SearchProductQuery(
-                null, null, null, null, null, null, null, "newest", 1, 20)).data().items())
+                null, null, null, null, null, null, null, null, "newest", 1, 20)).data().items())
                 .extracting(item -> item.id()).contains(productId);
 
         moderationService.hideProduct(admin(), new ProductHideCommand(productId, "public visibility moderation"));
@@ -784,7 +784,7 @@ class ProductPublicVisibilityIntegrationTest {
                         .isEqualTo(CatalogErrorCode.PRODUCT_NOT_FOUND));
         assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).doesNotContain(productId);
         assertThat(searchService.searchProducts(new SearchProductQuery(
-                null, null, null, null, null, null, null, "newest", 1, 20)).data().items())
+                null, null, null, null, null, null, null, null, "newest", 1, 20)).data().items())
                 .extracting(item -> item.id()).doesNotContain(productId);
 
         moderationService.unhideProduct(admin(), new ProductHideCommand(productId, "moderation cleared"));
@@ -815,7 +815,7 @@ class ProductPublicVisibilityIntegrationTest {
                 .isInstanceOf(BusinessException.class);
         assertThat(ids(listGlobalProducts(activeGlobal, null, 0, 20))).doesNotContain(productId);
         assertThat(searchService.searchProducts(new SearchProductQuery(
-                null, activeGlobal, null, null, null, null, null, "newest", 1, 20)).data().items())
+                null, activeGlobal, null, null, null, null, null, null, "newest", 1, 20)).data().items())
                 .extracting(item -> item.id()).doesNotContain(productId);
 
         jdbcTemplate.update("UPDATE catalog_svc.categories SET status = 'ACTIVE' WHERE id = ?", hiddenGlobal);
@@ -824,7 +824,7 @@ class ProductPublicVisibilityIntegrationTest {
                 .extracting(ProductJpaEntity::getId).contains(productId);
         assertThat(ids(listGlobalProducts(activeGlobal, null, 0, 20))).contains(productId);
         assertThat(searchService.searchProducts(new SearchProductQuery(
-                null, activeGlobal, null, null, null, null, null, "newest", 1, 20)).data().items())
+                null, activeGlobal, null, null, null, null, null, null, "newest", 1, 20)).data().items())
                 .extracting(item -> item.id()).contains(productId);
     }
 
@@ -883,7 +883,7 @@ class ProductPublicVisibilityIntegrationTest {
                 .isEmpty();
         assertThat(ids(listGlobalProducts(globalCategory, null, 0, 20))).isEmpty();
         assertThat(searchService.searchProducts(new SearchProductQuery(
-                null, globalCategory, null, null, null, null, null, "newest", 1, 20)).data().items()).isEmpty();
+                null, globalCategory, null, null, null, null, null, null, "newest", 1, 20)).data().items()).isEmpty();
         for (UUID productId : List.of(pendingProduct, rejectedProduct, foreignProduct, legacyGlobalProduct)) {
             assertThatThrownBy(() -> productService.getProductById(productId))
                     .isInstanceOf(BusinessException.class)

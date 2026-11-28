@@ -9,6 +9,7 @@ import {
   Input,
   Textarea,
   Label,
+  Select,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -22,12 +23,74 @@ import {
   adminApproveStoreRegistration,
   adminRejectStoreRegistration,
 } from '../../api/storeRegistration';
+import { isInvalidLocalMediaUrl } from '../../api/media';
 import { useNotifications } from '../../context/NotificationContext';
+
+const STORE_ROWS_PER_PAGE_OPTIONS = [
+  { value: '10', label: '10' },
+  { value: '25', label: '25' },
+  { value: '50', label: '50' },
+];
+
+function KycDocumentThumb({ docKey, url, label, spanFull = false }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (!url) return null;
+
+  if (isInvalidLocalMediaUrl(url) || imgFailed) {
+    return (
+      <div
+        data-testid={`invalid-kyc-doc-${docKey}`}
+        className={`rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-center space-y-1 ${
+          spanFull ? 'col-span-2' : ''
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className="material-symbols-outlined text-[20px] text-amber-600"
+        >
+          broken_image
+        </span>
+        <div className="text-[11px] font-bold text-amber-900">
+          {label} không hợp lệ
+        </div>
+        <div className="text-[10px] text-amber-800 leading-snug">
+          URL cục bộ/tạm thời không thể tải. Vui lòng từ chối để người bán tải lại ảnh.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className={`group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all ${
+        spanFull ? 'col-span-2' : ''
+      }`}
+    >
+      <img
+        src={url}
+        alt={label}
+        onError={() => setImgFailed(true)}
+        className={`w-full ${spanFull ? 'h-28' : 'h-24'} object-cover group-hover:scale-105 transition-transform`}
+        loading="lazy"
+        decoding="async"
+      />
+      <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
+        {label} ↗
+      </div>
+    </a>
+  );
+}
 
 export default function AdminStoreApprovalsPage() {
   const { addNotification } = useNotifications();
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
   const [activeTab, setActiveTab] = useState('ALL'); // ALL, PENDING_REVIEW, APPROVED, REJECTED
   const [searchTerm, setSearchTerm] = useState('');
   const [counts, setCounts] = useState({ pendingCount: 0, approvedCount: 0, rejectedCount: 0, totalItems: 0 });
@@ -203,18 +266,25 @@ export default function AdminStoreApprovalsPage() {
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Toast Feedback */}
         {feedbackToast && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between shadow-xs animate-fadeIn">
+          <div
+            role="status"
+            aria-live="polite"
+            className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between shadow-xs animate-fadeIn"
+          >
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[20px] text-emerald-600">check_circle</span>
+              <span className="material-symbols-outlined text-[20px] text-emerald-600" aria-hidden="true">check_circle</span>
               <span>{feedbackToast}</span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setFeedbackToast('')}
-              className="text-emerald-600 hover:text-emerald-900 cursor-pointer"
+              aria-label="Đóng thông báo"
+              className="h-6 w-6 text-emerald-600 hover:text-emerald-900"
             >
-              <span className="material-symbols-outlined text-[16px]">close</span>
-            </button>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+            </Button>
           </div>
         )}
 
@@ -228,16 +298,6 @@ export default function AdminStoreApprovalsPage() {
               Thẩm định hồ sơ định danh (KYC) từ Người mua muốn đăng ký kinh doanh trên sàn NEXUS.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={fetchList}
-            className="self-start sm:self-auto rounded-xl gap-1.5"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-            <span>Làm mới danh sách</span>
-          </Button>
         </div>
 
         {/* Metric Overview Cards */}
@@ -347,7 +407,7 @@ export default function AdminStoreApprovalsPage() {
         </Card>
 
         {/* Data Table */}
-        <Card className="bg-white border-neutral-200 shadow-2xs overflow-hidden">
+        <Card className="bg-white border-neutral-200 shadow-2xs">
           {loading ? (
             <div className="py-20 text-center text-neutral-400 text-xs">
               <div className="w-8 h-8 border-3 border-[#E46E2E]/20 border-t-[#E46E2E] rounded-full animate-spin mx-auto mb-2" />
@@ -364,43 +424,45 @@ export default function AdminStoreApprovalsPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF9F5] border-b border-neutral-200 text-neutral-500 font-bold uppercase tracking-wider text-[11px]">
                   <tr>
-                    <th className="px-5 py-3.5">Gian hàng</th>
-                    <th className="px-5 py-3.5">Người đại diện</th>
-                    <th className="px-5 py-3.5">Loại hình & CCCD</th>
-                    <th className="px-5 py-3.5">Khu vực kho</th>
-                    <th className="px-5 py-3.5">Trạng thái</th>
-                    <th className="px-5 py-3.5">Ngày gửi</th>
-                    <th className="px-5 py-3.5 text-right">Thao tác</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Gian hàng</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Người đại diện</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Loại hình &amp; CCCD</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Khu vực kho</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Trạng thái</th>
+                    <th scope="col" className="px-4 py-3.5 whitespace-nowrap">Ngày gửi</th>
+                    <th scope="col" className="px-4 py-3.5 text-right whitespace-nowrap">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {registrations.map((item) => (
+              {registrations
+                .slice((Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) - 1) * rowsPerPage, Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) * rowsPerPage)
+                .map((item) => (
                     <tr
                       key={item.id}
                       onClick={() => handleOpenDetail(item)}
                       className="hover:bg-neutral-50/70 transition-colors cursor-pointer group"
                     >
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5">
                         <div className="font-bold text-neutral-900 text-sm group-hover:text-[#E46E2E] transition-colors">
                           {item.storeName || item.store_name || 'Chưa đặt tên'}
                         </div>
                         <div className="text-neutral-500 text-[11px] truncate max-w-xs flex items-center gap-1 mt-0.5">
-                          <span className="material-symbols-outlined text-[13px] text-neutral-400">call</span>
+                          <span className="material-symbols-outlined text-[13px] text-neutral-400" aria-hidden="true">call</span>
                           <span>{item.phone || item.applicantPhone || item.applicant_phone || 'Chưa có SĐT'}</span>
                         </div>
                       </td>
 
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5">
                         <div className="font-semibold text-neutral-800">
                           {item.applicantName || item.applicant_name || 'Người dùng'}
                         </div>
                         <div className="text-neutral-500 text-[11px] flex items-center gap-1 mt-0.5">
-                          <span className="material-symbols-outlined text-[13px] text-neutral-400">mail</span>
+                          <span className="material-symbols-outlined text-[13px] text-neutral-400" aria-hidden="true">mail</span>
                           <span>{item.applicantEmail || item.applicant_email || item.email || 'Chưa cập nhật'}</span>
                         </div>
                       </td>
 
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <Badge
                           variant={
                             (item.businessType || item.business_type) === 'ENTERPRISE'
@@ -409,7 +471,7 @@ export default function AdminStoreApprovalsPage() {
                                 ? 'warm'
                                 : 'success'
                           }
-                          className="mb-1 text-[10px]"
+                          className="mb-1 text-[10px] whitespace-nowrap"
                         >
                           {(item.businessType || item.business_type) === 'ENTERPRISE'
                             ? 'Doanh nghiệp'
@@ -425,31 +487,31 @@ export default function AdminStoreApprovalsPage() {
                         </div>
                       </td>
 
-                      <td className="px-5 py-3.5">
-                        <div className="text-neutral-800 font-medium">{item.city || 'Chưa cập nhật'}</div>
+                      <td className="px-4 py-3.5">
+                        <div className="text-neutral-800 font-medium whitespace-nowrap">{item.city || 'Chưa cập nhật'}</div>
                         {item.ward && <div className="text-neutral-400 text-[11px]">{item.ward}</div>}
                       </td>
 
-                      <td className="px-5 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         {item.status === 'PENDING_REVIEW' ? (
-                          <Badge variant="warning" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                            Chờ duyệt
+                          <Badge variant="warning" className="gap-1.5 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" aria-hidden="true" />
+                            <span>Chờ duyệt</span>
                           </Badge>
                         ) : item.status === 'APPROVED' ? (
-                          <Badge variant="success" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Đã duyệt
+                          <Badge variant="success" className="gap-1.5 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                            <span>Đã duyệt</span>
                           </Badge>
                         ) : (
-                          <Badge variant="destructive" className="gap-1 px-2.5 py-1 text-[11px] font-bold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                            Từ chối
+                          <Badge variant="destructive" className="gap-1.5 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+                            <span>Từ chối</span>
                           </Badge>
                         )}
                       </td>
 
-                      <td className="px-5 py-3.5 text-neutral-500 text-[11px]">
+                      <td className="px-4 py-3.5 text-neutral-500 text-[11px] whitespace-nowrap tabular-nums">
                         {(item.createdAt || item.created_at)
                           ? new Date(item.createdAt || item.created_at).toLocaleDateString('vi-VN', {
                               day: '2-digit',
@@ -461,30 +523,31 @@ export default function AdminStoreApprovalsPage() {
                           : 'Chưa cập nhật'}
                       </td>
 
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             title="Xem chi tiết"
+                            aria-label={`Xem chi tiết ${item.storeName || item.store_name || 'gian hàng'}`}
                             onClick={() => handleOpenDetail(item)}
-                            className="h-7 w-7 text-neutral-500 hover:text-neutral-800"
+                            className="h-8 w-8 text-neutral-500 hover:text-neutral-800 shrink-0"
                           >
-                            <span className="material-symbols-outlined text-[18px]">visibility</span>
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                           </Button>
 
                           {item.status === 'PENDING_REVIEW' && (
-                            <>
+                            <div className="flex flex-col gap-1.5 min-w-[84px]">
                               <Button
                                 type="button"
                                 variant="success"
                                 size="xs"
                                 title="Phê duyệt mở shop"
                                 onClick={(e) => handlePromptApprove(item, e)}
-                                className="px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1"
+                                className="w-full justify-center px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1 whitespace-nowrap"
                               >
-                                <span className="material-symbols-outlined text-[14px]">check</span>
+                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
                                 <span>Duyệt</span>
                               </Button>
                               <Button
@@ -493,12 +556,12 @@ export default function AdminStoreApprovalsPage() {
                                 size="xs"
                                 title="Từ chối hồ sơ"
                                 onClick={(e) => handlePromptReject(item, e)}
-                                className="px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1"
+                                className="w-full justify-center px-2.5 py-1 font-bold text-[11px] shadow-2xs gap-1 whitespace-nowrap"
                               >
-                                <span className="material-symbols-outlined text-[14px]">close</span>
+                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
                                 <span>Từ chối</span>
                               </Button>
-                            </>
+                            </div>
                           )}
                         </div>
                       </td>
@@ -508,15 +571,94 @@ export default function AdminStoreApprovalsPage() {
               </table>
             </div>
           )}
+
+          {!loading && registrations.length > 0 && (
+              <div className="px-5 py-3.5 bg-[#FAF9F5] border-t border-neutral-100 rounded-b-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span>
+                    Hiển thị{' '}
+                    <strong className="text-neutral-900">
+                      {registrations.length === 0 ? 0 : (Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) - 1) * rowsPerPage + 1}
+                      {' '}đến{' '}
+                      {Math.min(Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage))) * rowsPerPage, registrations.length)}
+                    </strong>{' '}
+                    trong tổng số <strong className="text-neutral-900">{registrations.length}</strong> hồ sơ
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="store-rows-per-page">Số dòng:</label>
+                    <div className="w-20">
+                      <Select
+                        id="store-rows-per-page"
+                        ariaLabel="Số dòng mỗi trang"
+                        size="sm"
+                        searchable={false}
+                        contentClassName="bottom-full mb-1.5 mt-0"
+                        value={String(rowsPerPage)}
+                        onValueChange={(val) => {
+                          setRowsPerPage(Number(val));
+                          setCurrentPage(1);
+                        }}
+                        options={STORE_ROWS_PER_PAGE_OPTIONS}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <nav aria-label="Phân trang hồ sơ duyệt cửa hàng" className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    aria-label="Trang trước"
+                    className="h-7 px-2.5"
+                  >
+                    Trước
+                  </Button>
+                  {Array.from({ length: Math.max(1, Math.ceil(registrations.length / rowsPerPage)) }, (_, i) => i + 1).map((page) => {
+                    const safePage = Math.min(currentPage, Math.max(1, Math.ceil(registrations.length / rowsPerPage)));
+                    return (
+                      <Button
+                        key={page}
+                        variant={page === safePage ? 'brand' : 'outline'}
+                        size="xs"
+                        onClick={() => setCurrentPage(page)}
+                        aria-label={`Trang ${page}`}
+                        aria-current={page === safePage ? 'page' : undefined}
+                        className="w-7 h-7 p-0"
+                      >
+                        {page}
+                      </Button>
+                    );
+                  })}
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={currentPage >= Math.max(1, Math.ceil(registrations.length / rowsPerPage))}
+                    onClick={() => setCurrentPage((p) => Math.min(Math.max(1, Math.ceil(registrations.length / rowsPerPage)), p + 1))}
+                    aria-label="Trang sau"
+                    className="h-7 px-2.5"
+                  >
+                    Sau
+                  </Button>
+                </nav>
+              </div>
+          )}
         </Card>
       </main>
 
       {/* DETAIL DRAWER */}
       {isDetailOpen && selectedDetail && (
-        <div className="fixed inset-0 z-50 overflow-hidden flex justify-end animate-fadeIn">
+        <div
+          className="fixed inset-0 z-50 overflow-hidden flex justify-end animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết hồ sơ thẩm định gian hàng"
+        >
           <div
             className="fixed inset-0 bg-black/40 backdrop-blur-2xs transition-opacity cursor-pointer"
             onClick={() => setIsDetailOpen(false)}
+            aria-hidden="true"
           />
           <div className="relative w-full max-w-lg bg-white shadow-2xl z-10 flex flex-col h-full overflow-y-auto">
             {/* Drawer Header */}
@@ -531,10 +673,11 @@ export default function AdminStoreApprovalsPage() {
                 type="button"
                 variant="ghost"
                 size="icon"
+                aria-label="Đóng ngăn chi tiết"
                 onClick={() => setIsDetailOpen(false)}
                 className="w-8 h-8 rounded-full text-neutral-500 hover:bg-neutral-200"
               >
-                <span className="material-symbols-outlined text-[20px]">close</span>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
               </Button>
             </div>
 
@@ -623,74 +766,63 @@ export default function AdminStoreApprovalsPage() {
                       Ảnh chụp giấy tờ định danh &amp; pháp lý đã nộp:
                     </span>
                     <div className="grid grid-cols-2 gap-2">
-                      {(selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url) && (
-                        <a
-                          href={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all"
-                        >
-                          <img
-                            src={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
-                            alt="Mặt trước CCCD"
-                            className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
-                          />
-                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
-                            Mặt trước CCCD ↗
-                          </div>
-                        </a>
-                      )}
-                      {(selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url) && (
-                        <a
-                          href={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all"
-                        >
-                          <img
-                            src={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
-                            alt="Mặt sau CCCD"
-                            className="w-full h-24 object-cover group-hover:scale-105 transition-transform"
-                          />
-                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
-                            Mặt sau CCCD ↗
-                          </div>
-                        </a>
-                      )}
-                      {(selectedDetail.taxDocumentUrl ||
-                        selectedDetail.tax_document_url ||
-                        selectedDetail.businessLicenseUrl ||
-                        selectedDetail.business_license_url) && (
-                        <a
-                          href={
-                            selectedDetail.taxDocumentUrl ||
-                            selectedDetail.tax_document_url ||
-                            selectedDetail.businessLicenseUrl ||
-                            selectedDetail.business_license_url
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group relative block rounded-xl overflow-hidden border border-neutral-200 bg-white hover:border-[#E46E2E] shadow-2xs transition-all col-span-2"
-                        >
-                          <img
-                            src={
-                              selectedDetail.taxDocumentUrl ||
-                              selectedDetail.tax_document_url ||
-                              selectedDetail.businessLicenseUrl ||
-                              selectedDetail.business_license_url
-                            }
-                            alt="Giấy phép ĐKKD / Mã số thuế"
-                            className="w-full h-28 object-cover group-hover:scale-105 transition-transform"
-                          />
-                          <div className="p-1 bg-neutral-900/80 text-[10px] text-white text-center font-medium truncate">
-                            Giấy phép ĐKKD / Mã số thuế ↗
-                          </div>
-                        </a>
-                      )}
+                      <KycDocumentThumb
+                        docKey="cccdFront"
+                        url={selectedDetail.cccdFrontUrl || selectedDetail.cccd_front_url}
+                        label="Mặt trước CCCD"
+                      />
+                      <KycDocumentThumb
+                        docKey="cccdBack"
+                        url={selectedDetail.cccdBackUrl || selectedDetail.cccd_back_url}
+                        label="Mặt sau CCCD"
+                      />
+                      <KycDocumentThumb
+                        docKey="taxDoc"
+                        url={
+                          selectedDetail.taxDocumentUrl ||
+                          selectedDetail.tax_document_url ||
+                          selectedDetail.businessLicenseUrl ||
+                          selectedDetail.business_license_url
+                        }
+                        label="Giấy phép ĐKKD / Mã số thuế"
+                        spanFull
+                      />
                     </div>
                   </div>
                 )}
               </Card>
+
+              {/* Payout Bank Info */}
+              {(selectedDetail.bankName ||
+                selectedDetail.bank_name ||
+                selectedDetail.bankAccountNumber ||
+                selectedDetail.bank_account_number ||
+                selectedDetail.bankAccountHolder ||
+                selectedDetail.bank_account_holder) && (
+                <Card className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-2.5">
+                  <h4 className="font-bold text-neutral-700 uppercase tracking-wider text-[10px]">
+                    Tài khoản ngân hàng thụ hưởng (Giải ngân)
+                  </h4>
+                  <div className="flex justify-between py-1 border-b border-neutral-200/50">
+                    <span className="text-neutral-500">Ngân hàng:</span>
+                    <span className="font-semibold text-neutral-800">
+                      {selectedDetail.bankName || selectedDetail.bank_name || 'Chưa cung cấp'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-neutral-200/50">
+                    <span className="text-neutral-500">Số tài khoản:</span>
+                    <span className="font-mono font-bold tabular-nums text-neutral-900">
+                      {selectedDetail.bankAccountNumber || selectedDetail.bank_account_number || 'Chưa cung cấp'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1">
+                    <span className="text-neutral-500">Chủ tài khoản:</span>
+                    <span className="font-bold text-neutral-800 uppercase">
+                      {selectedDetail.bankAccountHolder || selectedDetail.bank_account_holder || 'Chưa cung cấp'}
+                    </span>
+                  </div>
+                </Card>
+              )}
 
               {/* Warehouse & Logistics */}
               <Card className="bg-neutral-50 p-4 rounded-xl border border-neutral-100 space-y-2.5">

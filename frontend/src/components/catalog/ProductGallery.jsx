@@ -1,14 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
 import { OutOfStockWatermark } from './OutOfStockWatermark';
 
-export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOfStock = false }) => {
-  const effectiveOutOfStock = Boolean(
-    isOutOfStock ||
-      product?.stock_quantity === 0 ||
-      product?.quantity_available === 0 ||
-      product?.stock === 0 ||
-      product?.status === 'OUT_OF_STOCK'
-  );
+export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOfStock }) => {
+  const effectiveOutOfStock =
+    typeof isOutOfStock === 'boolean'
+      ? isOutOfStock
+      : Boolean(
+          product?.stock_quantity === 0 ||
+            product?.quantity_available === 0 ||
+            product?.stock === 0 ||
+            product?.status === 'OUT_OF_STOCK' ||
+            product?.status === 'SOLD_OUT'
+        );
   const rawImages = (() => {
     if (!Array.isArray(product?.images) || product.images.length === 0) return [];
     const mainOnly = product.images.filter((img) => {
@@ -55,7 +58,6 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
         ];
 
   const [internalActiveIdx, setInternalActiveIdx] = useState(null);
-  const [isWishlisted, setIsWishlisted] = useState(false);
 
   // Zoom state
   const [isZoomed, setIsZoomed] = useState(false);
@@ -161,55 +163,12 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
       {/* Primary Showcase Viewport Card */}
       <div
         onClick={toggleZoom}
-        className={`bg-white border border-line rounded-xl overflow-hidden shadow-2xs relative group p-3 sm:p-4 flex flex-col items-center justify-center w-full aspect-square max-h-[410px] sm:max-h-[430px] bg-gradient-to-b from-white to-surface/50 select-none ${
+        className={`bg-white border border-[#EAE5DC] rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.04)] relative group p-4 sm:p-6 flex flex-col items-center justify-center w-full aspect-square max-h-[420px] sm:max-h-[460px] select-none transition-colors duration-150 ${
           isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
         }`}
       >
-        {/* Top Badges Overlay */}
-        <div className="absolute top-4 left-4 z-10 flex items-center gap-2 flex-wrap pointer-events-none">
-          <span className="inline-flex items-center gap-1 bg-surface/95 backdrop-blur-sm border border-line px-3 py-1 rounded-full text-xs font-medium text-muted">
-            <span className="material-symbols-outlined text-[14px] text-[#E46E2E]">verified_user</span>
-            Bảo hiểm vận chuyển 100%
-          </span>
-        </div>
-
         {/* Out-of-Stock Center Watermark */}
         {effectiveOutOfStock && <OutOfStockWatermark size="lg" />}
-
-        {/* Quick Action Buttons */}
-        <div
-          className="absolute top-4 right-4 z-20 flex flex-col gap-2"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            onClick={() => setIsWishlisted(!isWishlisted)}
-            className={`w-9 h-9 rounded-full bg-white border border-line hover:border-[#E46E2E]/50 flex items-center justify-center shadow-xs transition-colors cursor-pointer ${
-              isWishlisted ? 'text-[#E46E2E]' : 'text-ink hover:text-[#E46E2E]'
-            }`}
-            title="Lưu vào danh sách theo dõi"
-          >
-            <span className={`material-symbols-outlined text-[18px] ${isWishlisted ? 'fill' : ''}`}>
-              favorite
-            </span>
-          </button>
-
-          {/* Interactive Zoom In / Out Toggle Button */}
-          <button
-            type="button"
-            onClick={toggleZoom}
-            className={`w-9 h-9 rounded-full border flex items-center justify-center shadow-xs transition-all cursor-pointer ${
-              isZoomed
-                ? 'bg-[#E46E2E] border-[#E46E2E] text-white ring-2 ring-[#E46E2E]/20 scale-105'
-                : 'bg-white border-line hover:border-[#E46E2E]/50 text-ink hover:text-[#E46E2E]'
-            }`}
-            title={isZoomed ? 'Thu nhỏ / Chế độ thường' : 'Phóng to (+)'}
-          >
-            <span className="material-symbols-outlined text-[18px]">
-              {isZoomed ? 'zoom_out' : 'zoom_in'}
-            </span>
-          </button>
-        </div>
 
         {/* Floating Zoom Magnifier Controls (visible when zoomed in) */}
         {isZoomed && (
@@ -258,6 +217,9 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
           key={currentHeroUrl}
           src={currentHeroUrl}
           alt={currentHeroAlt}
+          loading="eager"
+          fetchPriority="high"
+          decoding="sync"
           onError={(e) => {
             const placeholder = '/placeholder-product.svg';
             if (!e.target.src.endsWith(placeholder)) {
@@ -281,7 +243,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
             type="button"
             onClick={handleScrollPrev}
             aria-label="Ảnh trước"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            className="w-11 h-11 rounded-full bg-white border border-[#EAE5DC] shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 mr-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
             title="Ảnh trước"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_left</span>
@@ -310,6 +272,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
                   <img
                     src={img.url}
                     alt={img.alt}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       const placeholder = '/placeholder-product.svg';
                       if (!e.target.src.endsWith(placeholder)) {
@@ -328,7 +292,7 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
             type="button"
             onClick={handleScrollNext}
             aria-label="Ảnh tiếp theo"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-line shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
+            className="w-11 h-11 rounded-full bg-white border border-[#EAE5DC] shadow-2xs hover:border-[#E46E2E] hover:text-[#E46E2E] flex items-center justify-center text-ink transition-all cursor-pointer shrink-0 ml-2 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E46E2E]/20"
             title="Ảnh tiếp theo"
           >
             <span className="material-symbols-outlined text-[22px] select-none">chevron_right</span>

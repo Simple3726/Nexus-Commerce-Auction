@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import Icon from '../common/Icon'
 import SocialLoginButtons from './SocialLoginButtons'
 import NexusLoader from '../loading/NexusLoader'
+import { Button } from '../ui'
 import { authApi, setAuthCookies } from '../../api/auth'
 import { navigate } from '../../utils/navigation'
 
@@ -41,6 +42,7 @@ function SignUpForm() {
   const [isResending, setIsResending] = useState(false)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const submitLockRef = useRef(false)
   const [errorMessage, setErrorMessage] = useState(null)
   const [successMessage, setSuccessMessage] = useState(null)
   const [showPassword, setShowPassword] = useState(false)
@@ -68,6 +70,7 @@ function SignUpForm() {
   // ── Step 1: Submit Registration Form & Request OTP ─────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (isSubmitting || submitLockRef.current) return
     setErrorMessage(null)
     setSuccessMessage(null)
 
@@ -97,6 +100,7 @@ function SignUpForm() {
       return
     }
 
+    submitLockRef.current = true
     setIsSubmitting(true)
 
     try {
@@ -131,6 +135,7 @@ function SignUpForm() {
         setErrorMessage(err.message || 'Đăng ký không thành công. Vui lòng thử lại.')
       }
     } finally {
+      submitLockRef.current = false
       setIsSubmitting(false)
     }
   }
@@ -138,6 +143,7 @@ function SignUpForm() {
   // ── Step 2: Verify Registration OTP & Complete Account Creation ───────────
   const handleVerifyOtp = async (e) => {
     e.preventDefault()
+    if (isSubmitting || submitLockRef.current) return
     setErrorMessage(null)
     setSuccessMessage(null)
 
@@ -147,6 +153,7 @@ function SignUpForm() {
       return
     }
 
+    submitLockRef.current = true
     setIsSubmitting(true)
 
     try {
@@ -181,6 +188,7 @@ function SignUpForm() {
         setErrorMessage(err.message || 'Xác thực không thành công. Vui lòng thử lại.')
       }
     } finally {
+      submitLockRef.current = false
       setIsSubmitting(false)
     }
   }
@@ -287,14 +295,15 @@ function SignUpForm() {
             </div>
 
             {/* Verify CTA Button */}
-            <button
+            <Button
               type="submit"
+              variant="brand"
               disabled={isSubmitting || otp.length !== 6}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-auto w-full gap-2 rounded-lg px-4 py-3 text-sm font-semibold shadow-md shadow-[#E46E2E]/20 transition-all duration-150"
             >
               <span>Xác thực &amp; Tạo tài khoản</span>
-              <Icon name="arrow_forward" className="size-[18px]" />
-            </button>
+              <Icon name="arrow_forward" className="size-[18px]" aria-hidden="true" />
+            </Button>
           </form>
 
           {/* Resend OTP Section */}
@@ -512,44 +521,6 @@ function SignUpForm() {
               </div>
             </div>
 
-            {/* Row 5: Role Selection */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label className="block text-xs font-semibold text-[#222222]">
-                  Vai trò tài khoản chính
-                </label>
-                {formData.role !== 'buyer' ? (
-                  <span className="text-[11px] font-medium text-[#E46E2E]">
-                    * Bắt buộc đồng ý điều khoản
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-[#434343]/60">
-                    Không bắt buộc
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { id: 'buyer', label: 'Người mua' },
-                  { id: 'seller', label: 'Người bán' },
-                ].map((role) => (
-                  <label key={role.id} className="cursor-pointer">
-                    <input
-                      type="radio"
-                      name="role"
-                      value={role.id}
-                      checked={formData.role === role.id}
-                      onChange={handleChange}
-                      className="peer sr-only"
-                    />
-                    <div className="rounded-lg border border-[#E5E2DA] px-3 py-2 text-center text-xs font-semibold text-[#434343] transition-all peer-checked:border-[#E46E2E] peer-checked:bg-[#E46E2E]/5 peer-checked:text-[#E46E2E]">
-                      {role.label}
-                    </div>
-                  </label>
-                ))}
-              </div>
-            </div>
-
             {/* Terms Checkbox */}
             <div className="flex items-start gap-2.5 pt-1">
               <input
@@ -580,14 +551,15 @@ function SignUpForm() {
             </div>
 
             {/* Primary CTA Button */}
-            <button
+            <Button
               type="submit"
+              variant="brand"
               disabled={isSubmitting}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E46E2E] py-3 px-4 font-semibold text-white shadow-md shadow-[#E46E2E]/20 transition-all duration-150 hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-auto w-full gap-2 rounded-lg px-4 py-3 text-sm font-semibold shadow-md shadow-[#E46E2E]/20 transition-all duration-150"
             >
               <span>Tạo tài khoản</span>
-              <Icon name="arrow_forward" className="size-[18px]" />
-            </button>
+              <Icon name="arrow_forward" className="size-[18px]" aria-hidden="true" />
+            </Button>
           </form>
 
           {/* Login Link */}

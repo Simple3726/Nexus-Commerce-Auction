@@ -67,6 +67,85 @@ public record UpdateSellerRegistrationRequest(
         String bankAccountHolder,
 
         @NotNull(message = "Terms must be accepted")
-        Boolean termsAccepted
-) {}
+        Boolean termsAccepted,
+
+        String pickupProvinceCode,
+        String pickupWardCode,
+        String pickupAddressDetail,
+        String pickupProviderPlaceId,
+        java.math.BigDecimal pickupLatitude,
+        java.math.BigDecimal pickupLongitude,
+        String verificationStatus,
+        Boolean verified,
+        @com.fasterxml.jackson.annotation.JsonProperty("verification_token")
+        @com.fasterxml.jackson.annotation.JsonAlias({"verificationToken", "verification_token"})
+        @jakarta.validation.constraints.Size(max = 2048, message = "Verification token must not exceed 2048 characters")
+        String verificationToken,
+
+        @com.fasterxml.jackson.annotation.JsonProperty("pin_confirmation_token")
+        @com.fasterxml.jackson.annotation.JsonAlias({"pinConfirmationToken", "pin_confirmation_token"})
+        @jakarta.validation.constraints.Size(max = 2048, message = "Pin confirmation token must not exceed 2048 characters")
+        String pinConfirmationToken
+) {
+    @com.fasterxml.jackson.annotation.JsonCreator
+    public UpdateSellerRegistrationRequest {
+    }
+
+    public UpdateSellerRegistrationRequest(
+            String storeName, String storeSlug, String storeBio, String storeLogoUrl, String storeBannerUrl,
+            String contactEmail, String contactPhone, String pickupAddress, String pickupCity, String pickupDistrict,
+            String pickupWard, String identityFullName, String identityNumber, LocalDate identityIssueDate,
+            String identityIssuePlace, String cccdFrontUrl, String cccdBackUrl, String portraitUrl,
+            String businessType, String taxCode, String taxRegisteredName, String taxRegisteredAddress,
+            String businessLicenseUrl, String bankCode, String bankAccountNumber, String bankAccountHolder,
+            Boolean termsAccepted
+    ) {
+        this(storeName, storeSlug, storeBio, storeLogoUrl, storeBannerUrl, contactEmail, contactPhone,
+                pickupAddress, pickupCity, pickupDistrict, pickupWard, identityFullName, identityNumber,
+                identityIssueDate, identityIssuePlace, cccdFrontUrl, cccdBackUrl, portraitUrl,
+                businessType, taxCode, taxRegisteredName, taxRegisteredAddress, businessLicenseUrl,
+                bankCode, bankAccountNumber, bankAccountHolder, termsAccepted,
+                null, null, null, null, null, null, null, null, null, null);
+    }
+
+    public UpdateSellerRegistrationRequest(
+            String storeName, String storeSlug, String storeBio, String storeLogoUrl, String storeBannerUrl,
+            String contactEmail, String contactPhone, String pickupAddress, String pickupCity, String pickupDistrict,
+            String pickupWard, String identityFullName, String identityNumber, LocalDate identityIssueDate,
+            String identityIssuePlace, String cccdFrontUrl, String cccdBackUrl, String portraitUrl,
+            String businessType, String taxCode, String taxRegisteredName, String taxRegisteredAddress,
+            String businessLicenseUrl, String bankCode, String bankAccountNumber, String bankAccountHolder,
+            Boolean termsAccepted, String pickupProvinceCode, String pickupWardCode, String pickupAddressDetail,
+            String pickupProviderPlaceId, java.math.BigDecimal pickupLatitude, java.math.BigDecimal pickupLongitude,
+            String verificationStatus, Boolean verified
+    ) {
+        this(storeName, storeSlug, storeBio, storeLogoUrl, storeBannerUrl, contactEmail, contactPhone,
+                pickupAddress, pickupCity, pickupDistrict, pickupWard, identityFullName, identityNumber,
+                identityIssueDate, identityIssuePlace, cccdFrontUrl, cccdBackUrl, portraitUrl,
+                businessType, taxCode, taxRegisteredName, taxRegisteredAddress, businessLicenseUrl,
+                bankCode, bankAccountNumber, bankAccountHolder, termsAccepted,
+                pickupProvinceCode, pickupWardCode, pickupAddressDetail, pickupProviderPlaceId,
+                pickupLatitude, pickupLongitude, verificationStatus, verified, null, null);
+    }
+
+    public UpdateSellerRegistrationRequest(
+            String storeName, String storeSlug, String storeBio, String storeLogoUrl, String storeBannerUrl,
+            String contactEmail, String contactPhone, String pickupAddress, String pickupCity, String pickupDistrict,
+            String pickupWard, String identityFullName, String identityNumber, LocalDate identityIssueDate,
+            String identityIssuePlace, String cccdFrontUrl, String cccdBackUrl, String portraitUrl,
+            String businessType, String taxCode, String taxRegisteredName, String taxRegisteredAddress,
+            String businessLicenseUrl, String bankCode, String bankAccountNumber, String bankAccountHolder,
+            Boolean termsAccepted, String pickupProvinceCode, String pickupWardCode, String pickupAddressDetail,
+            String pickupProviderPlaceId, java.math.BigDecimal pickupLatitude, java.math.BigDecimal pickupLongitude,
+            String verificationStatus, Boolean verified, String verificationToken
+    ) {
+        this(storeName, storeSlug, storeBio, storeLogoUrl, storeBannerUrl, contactEmail, contactPhone,
+                pickupAddress, pickupCity, pickupDistrict, pickupWard, identityFullName, identityNumber,
+                identityIssueDate, identityIssuePlace, cccdFrontUrl, cccdBackUrl, portraitUrl,
+                businessType, taxCode, taxRegisteredName, taxRegisteredAddress, businessLicenseUrl,
+                bankCode, bankAccountNumber, bankAccountHolder, termsAccepted,
+                pickupProvinceCode, pickupWardCode, pickupAddressDetail, pickupProviderPlaceId,
+                pickupLatitude, pickupLongitude, verificationStatus, verified, verificationToken, null);
+    }
+}
 

@@ -63,6 +63,14 @@ class GeocodingControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/v1/users/geocoding/autocomplete rejects invalid short queries with 400")
+    void autocomplete_ShortQuery_Returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/users/geocoding/autocomplete").param("q", "a"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
     @DisplayName("GET /api/v1/users/geocoding/reverse returns structured address for coordinates")
     void reverseGeocode_Success() throws Exception {
         GeocodeLocationResponse loc = GeocodeLocationResponse.builder()

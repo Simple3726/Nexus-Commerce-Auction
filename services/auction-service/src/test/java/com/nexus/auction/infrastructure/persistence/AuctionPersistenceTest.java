@@ -284,6 +284,24 @@ class AuctionPersistenceTest {
     }
 
     @Test
+    void flywayMigrations_defineRequiredPerformanceIndexesForAuctionsBidsAndDeposits() throws IOException {
+        String v1Sql = readResource("/db/migration/V1__init.sql");
+        String v4Sql = readResource("/db/migration/V4__convert_enums_to_varchar.sql");
+        String v5Sql = readResource("/db/migration/V5__auction_optional_settings.sql");
+
+        // 1. auctions(status, end_time)
+        assertTrue(v1Sql.contains("ix_auctions_status_end") && v1Sql.contains("on auctions (status, end_time)"));
+        assertTrue(v4Sql.contains("ix_auctions_status_end") && v4Sql.contains("ON auctions (status, end_time)"));
+
+        // 2. bids(auction_id, bid_time) — BidEntity.placedAt maps to bid_time
+        assertTrue(v1Sql.contains("ix_bids_auction_time") && v1Sql.contains("on bids (auction_id, bid_time desc)"));
+        assertTrue(v1Sql.contains("ix_bids_history") && v1Sql.contains("on bids (auction_id, bid_amount desc, bid_time)"));
+
+        // 3. auction_deposits(auction_id, bidder_id) — backed by unique B-tree index uq_auction_deposits_bidder
+        assertTrue(v5Sql.contains("uq_auction_deposits_bidder") && v5Sql.contains("UNIQUE (auction_id, bidder_id)"));
+    }
+
+    @Test
     void auctionRepositoryAdapter_findDiscoveryAuctions_delegatesToJpaRepository() {
         Pageable pageable = PageRequest.of(0, 10);
         AuctionEntity entity = new AuctionEntity(
@@ -375,6 +393,21 @@ class AuctionPersistenceTest {
 
         boolean exists = bidRepositoryAdapter.existsByAuctionIdAndBidderId(auctionId, bidderId);
         assertTrue(exists);
+    }
+
+    @Test
+    void auctionRepositoryAdapter_getAdminStatsGroupedByStatus_delegatesToJpaRepository() {
+        UUID sellerId = UUID.randomUUID();
+        List<Object[]> expected = List.of(
+                new Object[]{AuctionStatus.ACTIVE, 3L, 12L, new BigDecimal("45000000")},
+                new Object[]{AuctionStatus.SCHEDULED, 2L, 0L, new BigDecimal("20000000")}
+        );
+        when(auctionJpaRepository.getAdminStatsGroupedByStatus(sellerId, VisibilityType.PUBLIC, "Rolex"))
+                .thenReturn(expected);
+
+        List<Object[]> actual = auctionRepositoryAdapter.getAdminStatsGroupedByStatus(sellerId, VisibilityType.PUBLIC, "  Rolex  ");
+        assertEquals(2, actual.size());
+        verify(auctionJpaRepository).getAdminStatsGroupedByStatus(sellerId, VisibilityType.PUBLIC, "Rolex");
     }
 
     private String readResource(String path) throws IOException {

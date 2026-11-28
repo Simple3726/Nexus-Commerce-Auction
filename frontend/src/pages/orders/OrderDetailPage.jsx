@@ -8,6 +8,7 @@ import { OrderFinancialSummary } from '../../components/orders/OrderFinancialSum
 import { OrderInvoiceCard } from '../../components/orders/OrderInvoiceCard';
 import { ProductReviewModal } from '../../components/orders/ProductReviewModal';
 import { OrderRefundReturnModal } from '../../components/orders/OrderRefundReturnModal';
+import { PaymentCountdownBadge } from '../../components/orders/PaymentCountdownBadge';
 import {
   fetchOrderDetail,
   cancelOrder,
@@ -15,7 +16,9 @@ import {
   canBuyerCancelOrder,
   canBuyerRequestRefund,
   canBuyerReviewOrder,
+  ORDER_STATUS_META,
 } from '../../api/orders';
+import { useOrderRealtimeSync } from '../../hooks/useOrderRealtimeSync';
 import { initiatePayment } from '../../api/payments';
 import { getWalletByType } from '../../api/wallet';
 import { addToCart } from '../../utils/cart';
@@ -37,6 +40,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
+  Select,
 } from '../../components/ui';
 
 export const OrderDetailPage = ({ orderId }) => {
@@ -59,7 +63,9 @@ export const OrderDetailPage = ({ orderId }) => {
   const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
   const [isPayingWithWallet, setIsPayingWithWallet] = useState(false);
   const [buyerWallet, setBuyerWallet] = useState(null);
+  const [walletLoadError, setWalletLoadError] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [isPaymentExpired, setIsPaymentExpired] = useState(false);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -125,6 +131,41 @@ export const OrderDetailPage = ({ orderId }) => {
     };
   }, [orderId, dispatch, reduxStore]);
 
+  const handleRealtimeOrderEvent = useCallback(
+    (event) => {
+      const nextStatus = String(event?.newStatus || '').toUpperCase();
+      if (!nextStatus) return;
+      const meta = ORDER_STATUS_META[nextStatus];
+      setOrderState((prev) => {
+        if (!prev.order) return prev;
+        return {
+          ...prev,
+          order: {
+            ...prev.order,
+            status: nextStatus,
+            statusLabel: event.statusLabel || meta?.label || prev.order.statusLabel,
+            statusTone: meta?.tone || prev.order.statusTone,
+            trackingNumber: event.trackingNumber ?? prev.order.trackingNumber,
+            statusLockedByAdmin:
+              typeof event.statusLockedByAdmin === 'boolean'
+                ? event.statusLockedByAdmin
+                : prev.order.statusLockedByAdmin,
+            updatedAt: event.changedAt || prev.order.updatedAt,
+          },
+        };
+      });
+      reloadDetail();
+    },
+    [reloadDetail]
+  );
+
+  useOrderRealtimeSync({
+    orderId: orderState.order?.id || orderId,
+    enabled: Boolean(orderId),
+    onOrderEvent: handleRealtimeOrderEvent,
+    onSyncFallback: reloadDetail,
+  });
+
   const { order, loading, error } = orderState;
 
   const handleReorder = () => {
@@ -170,6 +211,10 @@ export const OrderDetailPage = ({ orderId }) => {
     }
   };
 
+  const handlePaymentExpired = useCallback(() => {
+    setIsPaymentExpired(true);
+  }, []);
+
   const canCancel =
     order?.canCancel ?? canBuyerCancelOrder(order?.status, order?.statusLockedByAdmin);
 
@@ -192,17 +237,41 @@ export const OrderDetailPage = ({ orderId }) => {
       : null;
   const hasEnoughWallet = walletAvailable === null ? true : walletAvailable >= remainingToPay;
 
+  const loadBuyerWallet = useCallback(async () => {
+    try {
+      const w = await getWalletByType('BUYER', { allowFallback: false });
+      if (w && typeof w.availableBalance === 'number') {
+        setBuyerWallet(w);
+        setWalletLoadError(false);
+      } else {
+        setBuyerWallet(null);
+        setWalletLoadError(true);
+      }
+    } catch {
+      setBuyerWallet(null);
+      setWalletLoadError(true);
+    }
+  }, []);
+
   useEffect(() => {
     if (!canPayNow) return undefined;
     let active = true;
-    getWalletByType('BUYER')
+    getWalletByType('BUYER', { allowFallback: false })
       .then((w) => {
-        if (active && w && typeof w.availableBalance === 'number') {
+        if (!active) return;
+        if (w && typeof w.availableBalance === 'number') {
           setBuyerWallet(w);
+          setWalletLoadError(false);
+        } else {
+          setBuyerWallet(null);
+          setWalletLoadError(true);
         }
       })
       .catch(() => {
-        // Ignore wallet lookup failures in offline/unit-test environments
+        if (active) {
+          setBuyerWallet(null);
+          setWalletLoadError(true);
+        }
       });
     return () => {
       active = false;
@@ -217,13 +286,7 @@ export const OrderDetailPage = ({ orderId }) => {
       dispatch(invalidateOrdersCache());
       showToast('Thanh toán bằng Ví NEXUS thành công!');
       await reloadDetail();
-      getWalletByType('BUYER')
-        .then((w) => {
-          if (w && typeof w.availableBalance === 'number') {
-            setBuyerWallet(w);
-          }
-        })
-        .catch(() => {});
+      await loadBuyerWallet();
     } catch (err) {
       showToast(err?.message || 'Thanh toán bằng Ví NEXUS thất bại. Vui lòng kiểm tra số dư ví.');
     } finally {
@@ -261,12 +324,18 @@ export const OrderDetailPage = ({ orderId }) => {
     : null;
 
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col font-sans selection:bg-primary-fixed selection:text-on-primary-fixed">
+    <div className="font-nimbus bg-surface text-on-surface min-h-screen flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       {/* Top Application Bar */}
       <CatalogHeader />
 
       {/* Main Order Workspace Canvas */}
-      <main className="flex-grow w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-8 space-y-8">
+      <main id="main-content" className="flex-grow w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10 py-8 space-y-8">
         {loading ? (
           <div className="space-y-6 animate-pulse">
             <div className="h-10 bg-neutral-200 rounded-xl w-1/3" />
@@ -320,14 +389,25 @@ export const OrderDetailPage = ({ orderId }) => {
                     </span>
                     <span>Chi tiết cấn trừ tiền cọc 10% đơn thắng đấu giá</span>
                   </div>
-                  {walletAvailable !== null && (
+                  {walletAvailable !== null ? (
                     <span className="text-[11px] font-semibold text-neutral-700">
                       Số dư khả dụng Ví NEXUS:{' '}
                       <strong className={hasEnoughWallet ? 'text-emerald-700' : 'text-rose-700'}>
                         {formatVND(walletAvailable)}
                       </strong>
                     </span>
-                  )}
+                  ) : walletLoadError ? (
+                    <span className="text-[11px] text-neutral-600 flex items-center gap-1.5">
+                      <span>Chưa tải được số dư ví</span>
+                      <button
+                        type="button"
+                        onClick={loadBuyerWallet}
+                        className="font-semibold text-[#E46E2E] hover:text-[#CE5E20] underline cursor-pointer"
+                      >
+                        Thử lại
+                      </button>
+                    </span>
+                  ) : null}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white/80 rounded-xl p-3 border border-amber-100">
                   <div>
@@ -372,6 +452,15 @@ export const OrderDetailPage = ({ orderId }) => {
             )}
 
             {/* 1. Top-Left Quick Fulfillment Actions (Borderless) */}
+            {order?.status === 'PENDING_PAYMENT' && order?.paymentDeadlineAt && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <PaymentCountdownBadge
+                  deadlineAt={order.paymentDeadlineAt}
+                  onExpired={handlePaymentExpired}
+                />
+              </div>
+            )}
+
             <div className="flex items-center justify-start gap-2.5 flex-wrap">
               {/* Thanh toán ngay khi chờ thanh toán */}
               {canPayNow && (
@@ -381,6 +470,7 @@ export const OrderDetailPage = ({ orderId }) => {
                     variant="brand"
                     size="sm"
                     disabled={
+                      isPaymentExpired ||
                       isPayingWithWallet ||
                       isInitiatingPayment ||
                       (walletAvailable !== null && !hasEnoughWallet)
@@ -399,19 +489,21 @@ export const OrderDetailPage = ({ orderId }) => {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={isInitiatingPayment || isPayingWithWallet}
+                    disabled={isPaymentExpired || isInitiatingPayment || isPayingWithWallet}
                     onClick={handlePayNow}
                     className="gap-1.5 font-bold border-[#E46E2E]/40 text-[#E46E2E] hover:bg-amber-50 cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px]">
-                      {isInitiatingPayment ? 'progress_activity' : 'credit_card'}
+                      {isInitiatingPayment ? 'progress_activity' : isPaymentExpired ? 'timer_off' : 'credit_card'}
                     </span>
                     <span>
                       {isInitiatingPayment
                         ? 'Đang kết nối VNPAY...'
-                        : isAuctionOrder || auctionDepositAmount > 0
-                          ? 'Thanh toán qua VNPAY'
-                          : 'Thanh toán ngay'}
+                        : isPaymentExpired
+                          ? 'Hết hạn thanh toán'
+                          : isAuctionOrder || auctionDepositAmount > 0
+                            ? 'Thanh toán qua VNPAY'
+                            : 'Thanh toán ngay'}
                     </span>
                   </Button>
                 </>
@@ -528,21 +620,21 @@ export const OrderDetailPage = ({ orderId }) => {
             {order.statusLockedByAdmin && (
               <Card className="p-4 sm:p-5 border-amber-300 bg-amber-50/80 rounded-2xl flex items-start gap-3.5 shadow-2xs">
                 <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 border border-amber-200">
-                  <span className="material-symbols-outlined text-[22px]">gavel</span>
+                  <span className="material-symbols-outlined text-[22px]">support_agent</span>
                 </div>
                 <div className="space-y-1 text-xs">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm font-bold text-amber-950">
-                      Đơn hàng đang được bảo chứng bởi Trọng tài Admin NEXUS
+                      Đơn hàng đang được hỗ trợ bởi Bộ phận CSKH NEXUS
                     </h3>
                     <Badge variant="warning" className="text-[10px] font-bold">
-                      Khóa đồng bộ tự động
+                      Cập nhật thủ công
                     </Badge>
                   </div>
                   <p className="text-amber-900/90 leading-relaxed">
                     {latestAdminNote
-                      ? `Phán quyết / Ghi chú từ Trọng tài Admin: "${latestAdminNote}"`
-                      : 'Trạng thái đơn hàng này đã được bộ phận Trọng tài NEXUS xác minh và khóa bảo vệ để đảm bảo quyền lợi ký quỹ của người mua.'}
+                      ? `Ghi chú từ Bộ phận Hỗ trợ: "${latestAdminNote}"`
+                      : 'Trạng thái đơn hàng này đã được Bộ phận Hỗ trợ NEXUS kiểm tra và xác nhận để đảm bảo quyền lợi cho bạn.'}
                   </p>
                 </div>
               </Card>
@@ -566,9 +658,9 @@ export const OrderDetailPage = ({ orderId }) => {
             </div>
 
             {/* 5. Bottom Fulfillment & Buyer Protection Assurance */}
-            <Card className="bg-surface-container-low border-line p-6 text-xs text-secondary space-y-2 font-sans">
+            <Card className="bg-surface-container-low border-line p-6 text-xs text-secondary space-y-2 font-nimbus">
               <div className="flex items-center gap-2 text-sm font-bold text-on-surface">
-                <span className="material-symbols-outlined text-primary">security</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-primary">security</span>
                 <span>Chính sách Thực hiện Giao nhận &amp; Bảo chứng NEXUS</span>
               </div>
               <p className="leading-relaxed">
@@ -578,10 +670,10 @@ export const OrderDetailPage = ({ orderId }) => {
 
             {/* Cancel Order Confirmation Dialog */}
             <Dialog open={isCancelOpen} onOpenChange={setIsCancelOpen}>
-              <DialogContent onClose={() => setIsCancelOpen(false)} size="sm" className="space-y-4 font-sans">
+              <DialogContent onClose={() => setIsCancelOpen(false)} size="sm" className="space-y-4 font-nimbus">
                 <DialogHeader className="pb-3 border-b border-[#E5E5E0]">
                   <DialogTitle className="text-sm font-bold text-[#222222] flex items-center gap-2">
-                    <span className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-rose-600 text-lg">cancel</span>
                     <span>Hủy đơn hàng #{order.orderNumber || order.id}</span>
                   </DialogTitle>
                   <DialogDescription className="text-xs text-[#71717A] leading-relaxed pt-1">
@@ -590,20 +682,23 @@ export const OrderDetailPage = ({ orderId }) => {
                 </DialogHeader>
 
                 <div className="space-y-1.5 py-1">
-                  <label className="text-xs font-semibold text-[#222222] block">
+                  <label htmlFor="order-detail-cancel-reason" className="text-xs font-semibold text-[#222222] block">
                     Lý do hủy đơn:
                   </label>
-                  <select
+                  <Select
+                    id="order-detail-cancel-reason"
                     value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                    className="w-full p-2.5 bg-white border border-[#E5E5E0] rounded-xl text-xs text-[#222222] focus:outline-hidden focus:border-[#E46E2E]"
-                  >
-                    <option value="Tôi muốn thay đổi thông tin nhận hàng">Tôi muốn thay đổi thông tin nhận hàng</option>
-                    <option value="Tôi muốn đổi phương thức thanh toán">Tôi muốn đổi phương thức thanh toán</option>
-                    <option value="Tôi tìm thấy sản phẩm giá tốt hơn">Tôi tìm thấy sản phẩm giá tốt hơn</option>
-                    <option value="Tôi không có nhu cầu mua nữa">Tôi không có nhu cầu mua nữa</option>
-                    <option value="Khác">Khác</option>
-                  </select>
+                    onValueChange={setCancelReason}
+                    ariaLabel="Lý do hủy đơn"
+                    searchable={false}
+                    options={[
+                      { value: 'Tôi muốn thay đổi thông tin nhận hàng', label: 'Tôi muốn thay đổi thông tin nhận hàng' },
+                      { value: 'Tôi muốn đổi phương thức thanh toán', label: 'Tôi muốn đổi phương thức thanh toán' },
+                      { value: 'Tôi tìm thấy sản phẩm giá tốt hơn', label: 'Tôi tìm thấy sản phẩm giá tốt hơn' },
+                      { value: 'Tôi không có nhu cầu mua nữa', label: 'Tôi không có nhu cầu mua nữa' },
+                      { value: 'Khác', label: 'Khác' },
+                    ]}
+                  />
                 </div>
 
                 <DialogFooter className="pt-3 border-t border-[#E5E5E0] flex items-center justify-end gap-2.5">

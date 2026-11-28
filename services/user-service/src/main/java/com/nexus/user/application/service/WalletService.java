@@ -22,7 +22,17 @@ public interface WalletService {
 
     WalletResponse verifyVnpayReturn(Map<String, String> queryParams);
 
+    default WalletResponse verifyVnpayReturn(UUID authenticatedUserId, Map<String, String> queryParams) {
+        return verifyVnpayReturn(queryParams);
+    }
+
     PayoutResponse requestWithdrawal(UUID userId, WithdrawRequest request);
+
+    WithdrawOtpInitiateResponse requestWithdrawalOtp(UUID userId, WithdrawRequest request);
+
+    WithdrawOtpInitiateResponse resendWithdrawalOtp(UUID userId, String walletType);
+
+    PayoutResponse verifyWithdrawalOtp(UUID userId, VerifyWithdrawOtpRequest request);
 
     Page<PayoutResponse> getMyPayoutRequests(UUID userId, Pageable pageable);
 

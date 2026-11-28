@@ -479,4 +479,75 @@ class UserServiceTest {
         BusinessException ex = assertThrows(BusinessException.class, () -> userService.getSellerStore(sellerId));
         assertEquals(UserErrorCode.USR_STORE_NOT_FOUND, ex.getErrorCode());
     }
+
+    @Test
+    @DisplayName("getUserById reconciles paid auction wins and live auction-service win/participation stats")
+    void getUserById_reconcilesAuctionStatsAndWalletWins() {
+        UUID syntheticUserId = UUID.randomUUID();
+        User buyer = User.builder()
+                .id(syntheticUserId)
+                .fullName("Test Buyer")
+                .email("buyer@example.test")
+                .role("BUYER")
+                .status("ACTIVE")
+                .reputationScore(100)
+                .auctionsWon(0)
+                .totalTx(0)
+                .active(true)
+                .build();
+
+        var walletTxRepo = mock(com.nexus.user.infrastructure.persistence.WalletTransactionJpaRepository.class);
+        var statsClient = mock(com.nexus.user.application.port.AuctionStatsClientPort.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(userService, "walletTransactionRepository", walletTxRepo);
+        org.springframework.test.util.ReflectionTestUtils.setField(userService, "auctionStatsClient", statsClient);
+
+        when(userRepository.findByIdNotDeleted(syntheticUserId)).thenReturn(Optional.of(buyer));
+        when(walletTxRepo.countDistinctPaidAuctionOrdersByUserId(syntheticUserId)).thenReturn(1L);
+        when(walletTxRepo.countDistinctPaidOrdersByUserId(syntheticUserId)).thenReturn(3L);
+        when(statsClient.getUserAuctionStats(syntheticUserId)).thenReturn(Optional.of(
+                new com.nexus.user.application.port.AuctionStatsClientPort.UserAuctionStatsSnapshot(
+                        syntheticUserId, 2, 5, true
+                )
+        ));
+
+        AdminUserDetailResponse detail = userService.getUserById(syntheticUserId);
+
+        assertEquals(2, detail.auctionsWon());
+        assertEquals(3, detail.totalTx());
+        assertEquals(5, detail.totalAuctionsJoined());
+        assertEquals(Boolean.TRUE, detail.auctionStatsAvailable());
+    }
+
+    @Test
+    @DisplayName("getUserById distinguishes unreachable auction-service from legitimate zero wins")
+    void getUserById_marksAuctionStatsUnavailableWhenDependencyFails() {
+        UUID syntheticUserId = UUID.randomUUID();
+        User buyer = User.builder()
+                .id(syntheticUserId)
+                .fullName("Test Buyer")
+                .email("buyer@example.test")
+                .role("BUYER")
+                .status("ACTIVE")
+                .reputationScore(100)
+                .auctionsWon(0)
+                .totalTx(0)
+                .active(true)
+                .build();
+
+        var walletTxRepo = mock(com.nexus.user.infrastructure.persistence.WalletTransactionJpaRepository.class);
+        var statsClient = mock(com.nexus.user.application.port.AuctionStatsClientPort.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(userService, "walletTransactionRepository", walletTxRepo);
+        org.springframework.test.util.ReflectionTestUtils.setField(userService, "auctionStatsClient", statsClient);
+
+        when(userRepository.findByIdNotDeleted(syntheticUserId)).thenReturn(Optional.of(buyer));
+        when(walletTxRepo.countDistinctPaidAuctionOrdersByUserId(syntheticUserId)).thenReturn(0L);
+        when(walletTxRepo.countDistinctPaidOrdersByUserId(syntheticUserId)).thenReturn(0L);
+        when(statsClient.getUserAuctionStats(syntheticUserId)).thenReturn(Optional.empty());
+
+        AdminUserDetailResponse detail = userService.getUserById(syntheticUserId);
+
+        assertEquals(0, detail.auctionsWon());
+        assertNull(detail.totalAuctionsJoined());
+        assertEquals(Boolean.FALSE, detail.auctionStatsAvailable());
+    }
 }

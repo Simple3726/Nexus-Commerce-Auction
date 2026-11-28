@@ -5,6 +5,8 @@ import {
   Button,
   Card,
   CardContent,
+  Input,
+  PaginationBar,
   Select,
 } from '../../components/ui'
 import {
@@ -12,17 +14,18 @@ import {
   getWalletTransactions,
   initiateTopUp,
   verifyVnPayReturnDirect,
-  requestWithdrawal,
+  requestWithdrawalOtp,
+  resendWithdrawalOtp,
+  verifyWithdrawalOtp,
   getMyPayouts,
 } from '../../api/wallet'
+import WithdrawOtpModal from '../../components/wallet/WithdrawOtpModal'
 import { VIETNAM_BANKS } from '../../api/user'
 import { formatVND, parseVNDAmount } from '../../utils/currency'
 import { getAuthUser, ROLES } from '../../utils/auth'
 import {
   useDispatch,
   useStore,
-  isCacheFresh,
-  WALLET_TTL_MS,
   selectCachedBuyerWallet,
   selectCachedWalletTransactions,
   selectCachedWalletPayouts,
@@ -37,10 +40,11 @@ const TOPUP_PRESETS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000]
 export default function BuyerWalletPage() {
   const dispatch = useDispatch()
   const reduxStore = useStore()
-  const [currentUser] = useState(() => getAuthUser())
-  const initialWalletCache = selectCachedBuyerWallet(reduxStore?.getState())
-  const initialTxCache = selectCachedWalletTransactions(reduxStore?.getState())
-  const initialPayoutsCache = selectCachedWalletPayouts(reduxStore?.getState())
+  const [currentUser, setCurrentUser] = useState(() => getAuthUser())
+  const currentUserId = currentUser?.id ? String(currentUser.id) : null
+  const initialWalletCache = selectCachedBuyerWallet(reduxStore?.getState(), currentUserId)
+  const initialTxCache = selectCachedWalletTransactions(reduxStore?.getState(), currentUserId)
+  const initialPayoutsCache = selectCachedWalletPayouts(reduxStore?.getState(), currentUserId)
 
   const [wallet, setWallet] = useState(() => initialWalletCache?.data || null)
   const [transactions, setTransactions] = useState(() => initialTxCache?.items || [])
@@ -55,6 +59,16 @@ export default function BuyerWalletPage() {
     return 'transactions'
   }) // 'transactions' | 'topup' | 'withdraw' | 'payouts'
   const [txFilter, setTxFilter] = useState('ALL')
+  const [txPage, setTxPage] = useState(1)
+  const [txPageSize, setTxPageSize] = useState(10)
+  const [txTotalElements, setTxTotalElements] = useState(() => initialTxCache?.items?.length || 0)
+  const [txTotalPages, setTxTotalPages] = useState(1)
+
+  const [payoutPage, setPayoutPage] = useState(1)
+  const [payoutPageSize, setPayoutPageSize] = useState(10)
+  const [payoutTotalElements, setPayoutTotalElements] = useState(() => initialPayoutsCache?.items?.length || 0)
+  const [payoutTotalPages, setPayoutTotalPages] = useState(1)
+
   const [isLoading, setIsLoading] = useState(() => !initialWalletCache?.data)
   const [toast, setToast] = useState(null)
   const tabSectionRef = useRef(null)
@@ -84,58 +98,117 @@ export default function BuyerWalletPage() {
   }, [])
 
   // 1. Load Wallet Data
+  const fetchTransactionsPage = useCallback(async (nextPage = 1, nextSize = 10) => {
+    try {
+      const txData = await getWalletTransactions('BUYER', {
+        page: Math.max(0, nextPage - 1),
+        size: nextSize,
+      })
+      const txList = txData?.content || []
+      setTransactions(txList)
+      setTxTotalElements(txData?.totalElements ?? txList.length)
+      setTxTotalPages(
+        txData?.totalPages ?? Math.max(1, Math.ceil((txData?.totalElements ?? txList.length) / nextSize))
+      )
+      dispatch(setBuyerWalletTransactionsCache({ items: txList, userId: currentUserId }))
+    } catch (err) {
+      console.warn('Lỗi tải lịch sử giao dịch ví:', err)
+    }
+  }, [dispatch, currentUserId])
+
+  const fetchPayoutsPage = useCallback(async (nextPage = 1, nextSize = 10) => {
+    try {
+      const poData = await getMyPayouts({
+        page: Math.max(0, nextPage - 1),
+        size: nextSize,
+      })
+      const poList = poData?.content || []
+      setPayouts(poList)
+      setPayoutTotalElements(poData?.totalElements ?? poList.length)
+      setPayoutTotalPages(
+        poData?.totalPages ?? Math.max(1, Math.ceil((poData?.totalElements ?? poList.length) / nextSize))
+      )
+      dispatch(setBuyerPayoutsCache({ items: poList, userId: currentUserId }))
+    } catch (err) {
+      console.warn('Lỗi tải danh sách yêu cầu rút tiền:', err)
+    }
+  }, [dispatch, currentUserId])
+
   const loadWalletData = useCallback(async () => {
     try {
       dispatch(invalidateBuyerWalletCache())
       const w = await getWalletByType('BUYER')
       setWallet(w)
-      dispatch(setBuyerWalletCache(w))
-      const txData = await getWalletTransactions('BUYER', { page: 0, size: 50 })
-      const txList = txData.content || []
-      setTransactions(txList)
-      dispatch(setBuyerWalletTransactionsCache(txList))
-      const poData = await getMyPayouts({ page: 0, size: 20 })
-      const poList = poData.content || []
-      setPayouts(poList)
-      dispatch(setBuyerPayoutsCache(poList))
+      dispatch(setBuyerWalletCache({ data: w, userId: currentUserId || w?.userId || null }))
+      await Promise.allSettled([
+        fetchTransactionsPage(txPage, txPageSize),
+        fetchPayoutsPage(payoutPage, payoutPageSize),
+      ])
     } catch (err) {
       console.warn('Lỗi tải thông tin ví:', err)
     } finally {
       setIsLoading(false)
     }
-  }, [dispatch])
+  }, [dispatch, currentUserId, fetchTransactionsPage, fetchPayoutsPage, txPage, txPageSize, payoutPage, payoutPageSize])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const handleAuthSync = () => {
+      const nextUser = getAuthUser()
+      const nextUserId = nextUser?.id ? String(nextUser.id) : null
+      setCurrentUser(nextUser)
+      if (nextUserId !== currentUserId) {
+        const nextCachedWallet = selectCachedBuyerWallet(reduxStore?.getState(), nextUserId)
+        const nextCachedTx = selectCachedWalletTransactions(reduxStore?.getState(), nextUserId)
+        const nextCachedPayouts = selectCachedWalletPayouts(reduxStore?.getState(), nextUserId)
+        setWallet(nextCachedWallet?.data || null)
+        setTransactions(nextCachedTx?.items || [])
+        setPayouts(nextCachedPayouts?.items || [])
+        setIsLoading(!nextCachedWallet?.data)
+      }
+    }
+    window.addEventListener('nexus_auth_changed', handleAuthSync)
+    window.addEventListener('nexus_user_updated', handleAuthSync)
+    return () => {
+      window.removeEventListener('nexus_auth_changed', handleAuthSync)
+      window.removeEventListener('nexus_user_updated', handleAuthSync)
+    }
+  }, [reduxStore, currentUserId])
 
   useEffect(() => {
     let isMounted = true
-    const cachedWallet = selectCachedBuyerWallet(reduxStore?.getState())
-
-    if (cachedWallet?.data && isCacheFresh(cachedWallet.loadedAt, WALLET_TTL_MS)) {
-      return () => {
-        isMounted = false
-      }
-    }
 
     getWalletByType('BUYER')
       .then((w) => {
         if (!isMounted) return
         setWallet(w)
-        dispatch(setBuyerWalletCache(w))
+        dispatch(setBuyerWalletCache({ data: w, userId: currentUserId || w?.userId || null }))
         return Promise.allSettled([
-          getWalletTransactions('BUYER', { page: 0, size: 50 }),
-          getMyPayouts({ page: 0, size: 20 }),
+          getWalletTransactions('BUYER', { page: 0, size: 10 }),
+          getMyPayouts({ page: 0, size: 10 }),
         ])
       })
       .then((results) => {
         if (!isMounted || !results) return
         if (results[0].status === 'fulfilled') {
-          const txList = results[0].value?.content || []
+          const txRes = results[0].value
+          const txList = txRes?.content || []
           setTransactions(txList)
-          dispatch(setBuyerWalletTransactionsCache(txList))
+          setTxTotalElements(txRes?.totalElements ?? txList.length)
+          setTxTotalPages(
+            txRes?.totalPages ?? Math.max(1, Math.ceil((txRes?.totalElements ?? txList.length) / 10))
+          )
+          dispatch(setBuyerWalletTransactionsCache({ items: txList, userId: currentUserId }))
         }
         if (results[1].status === 'fulfilled') {
-          const poList = results[1].value?.content || []
+          const poRes = results[1].value
+          const poList = poRes?.content || []
           setPayouts(poList)
-          dispatch(setBuyerPayoutsCache(poList))
+          setPayoutTotalElements(poRes?.totalElements ?? poList.length)
+          setPayoutTotalPages(
+            poRes?.totalPages ?? Math.max(1, Math.ceil((poRes?.totalElements ?? poList.length) / 10))
+          )
+          dispatch(setBuyerPayoutsCache({ items: poList, userId: currentUserId }))
         }
       })
       .catch((err) => {
@@ -148,7 +221,7 @@ export default function BuyerWalletPage() {
     return () => {
       isMounted = false
     }
-  }, [dispatch, reduxStore])
+  }, [dispatch, reduxStore, currentUserId])
 
   // 2. Handle VNPay Return URL params verification if redirected back from payment gateway
   useEffect(() => {
@@ -202,6 +275,35 @@ export default function BuyerWalletPage() {
       return true
     })
   }, [transactions, txFilter])
+
+  const effectiveTxTotal =
+    txFilter !== 'ALL' ? filteredTransactions.length : Math.max(txTotalElements, filteredTransactions.length)
+  const effectiveTxTotalPages =
+    txFilter !== 'ALL'
+      ? Math.max(1, Math.ceil(filteredTransactions.length / txPageSize))
+      : Math.max(txTotalPages, Math.ceil(effectiveTxTotal / txPageSize))
+  const safeTxPage = Math.min(txPage, effectiveTxTotalPages)
+  const displayedTransactions = useMemo(() => {
+    if (txFilter !== 'ALL' || filteredTransactions.length > txPageSize) {
+      const start = (safeTxPage - 1) * txPageSize
+      return filteredTransactions.slice(start, start + txPageSize)
+    }
+    return filteredTransactions
+  }, [filteredTransactions, txFilter, safeTxPage, txPageSize])
+
+  const effectivePayoutTotal = Math.max(payoutTotalElements, payouts.length)
+  const effectivePayoutTotalPages = Math.max(
+    payoutTotalPages,
+    Math.ceil(effectivePayoutTotal / payoutPageSize)
+  )
+  const safePayoutPage = Math.min(payoutPage, effectivePayoutTotalPages)
+  const displayedPayouts = useMemo(() => {
+    if (payouts.length > payoutPageSize) {
+      const start = (safePayoutPage - 1) * payoutPageSize
+      return payouts.slice(start, start + payoutPageSize)
+    }
+    return payouts
+  }, [payouts, safePayoutPage, payoutPageSize])
 
   // 3. Handle Top-up Submission
   const handleTopUpSubmit = async (e) => {
@@ -264,23 +366,38 @@ export default function BuyerWalletPage() {
 
     setIsSubmittingWithdraw(true)
     try {
-      await requestWithdrawal({
+      const challenge = await requestWithdrawalOtp({
         walletType: 'BUYER',
         amount: amountNum,
         bankCode: selectedBankCode,
         bankAccountNumber: accountNumber.trim(),
         bankAccountHolder: accountHolder.trim().toUpperCase(),
       })
-      showToast('Yêu cầu rút tiền đã được tạo thành công và đang chờ kế toán xét duyệt.', 'success')
-      setWithdrawAmount('')
-      setAccountNumber('')
-      setActiveTab('payouts')
-      loadWalletData()
+      setOtpChallenge(challenge)
+      showToast(`Mã OTP 6 số đã được gửi tới ${challenge.maskedEmail || 'email của bạn'}.`, 'success')
     } catch (err) {
-      showToast(err?.message || 'Không thể tạo yêu cầu rút tiền. Vui lòng thử lại!', 'error')
+      showToast(err?.message || 'Không thể gửi mã OTP rút tiền. Vui lòng thử lại!', 'error')
     } finally {
       setIsSubmittingWithdraw(false)
     }
+  }
+
+  const [otpChallenge, setOtpChallenge] = useState(null)
+
+  const handleVerifyWithdrawOtp = async (otpCode) => {
+    await verifyWithdrawalOtp({ walletType: 'BUYER', otpCode })
+    setOtpChallenge(null)
+    setWithdrawAmount('')
+    setAccountNumber('')
+    setActiveTab('payouts')
+    showToast('Rút tiền thành công! Giao dịch đã được xử lý tức thì qua xác thực OTP Email.', 'success')
+    await loadWalletData()
+  }
+
+  const handleResendWithdrawOtp = async () => {
+    const updated = await resendWithdrawalOtp('BUYER')
+    setOtpChallenge(updated)
+    return updated
   }
 
   const isSeller = currentUser?.role === ROLES.SELLER || currentUser?.role === 'SELLER'
@@ -302,10 +419,13 @@ export default function BuyerWalletPage() {
   }
 
   return (
-    <div
-      className="min-h-screen bg-[#FDFBF7] flex flex-col text-neutral-900"
-      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
-    >
+    <div className="font-nimbus min-h-screen bg-[#FDFBF7] flex flex-col text-neutral-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
       <CatalogHeader />
 
       {/* Centered Circular Loading Overlay */}
@@ -342,7 +462,7 @@ export default function BuyerWalletPage() {
         </div>
       )}
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main id="main-content" className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-24 sm:pb-12">
         {/* Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-neutral-600 mb-6">
           <a
@@ -481,7 +601,7 @@ export default function BuyerWalletPage() {
             </div>
 
             {/* 3. Tổng số dư ví */}
-            <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200/90 relative overflow-hidden">
+            <div className="p-5 pr-12 sm:pr-5 rounded-2xl bg-neutral-50 border border-neutral-200/90 relative overflow-hidden">
               <div className="flex items-center justify-between text-neutral-500 mb-2">
                 <span className="text-xs font-medium uppercase tracking-wider">Tổng tài sản ví</span>
                 <span className="material-symbols-outlined text-neutral-400 text-[20px]">account_balance</span>
@@ -501,7 +621,7 @@ export default function BuyerWalletPage() {
           ref={tabSectionRef}
           role="tablist"
           aria-label="Chức năng ví"
-          className="flex border-b border-neutral-200 mb-6 gap-2 sm:gap-6 overflow-x-auto scroll-mt-24"
+          className="grid grid-cols-2 sm:flex border-b border-neutral-200 mb-6 gap-2 sm:gap-6 scroll-mt-24"
         >
           <button
             id="tab-transactions"
@@ -517,7 +637,7 @@ export default function BuyerWalletPage() {
             }`}
           >
             <span aria-hidden="true" className="material-symbols-outlined text-[18px]">receipt_long</span>
-            <span>Biến động số dư ({transactions.length})</span>
+            <span>Biến động số dư ({effectiveTxTotal})</span>
           </button>
 
           <button
@@ -568,14 +688,19 @@ export default function BuyerWalletPage() {
             }`}
           >
             <span aria-hidden="true" className="material-symbols-outlined text-[18px]">history</span>
-            <span>Yêu cầu rút tiền ({payouts.length})</span>
+            <span>Yêu cầu rút tiền ({effectivePayoutTotal})</span>
           </button>
         </div>
 
         {/* Section 3: Tab Content */}
         {/* TAB 1: Transactions Table */}
         {activeTab === 'transactions' && (
-          <div className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
+          <div
+            id="panel-transactions"
+            role="tabpanel"
+            aria-labelledby="tab-transactions"
+            className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden"
+          >
             {/* Filter Toolbar */}
             <div className="p-4 sm:p-5 border-b border-neutral-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-2 flex-wrap">
@@ -587,61 +712,131 @@ export default function BuyerWalletPage() {
                   { id: 'AUCTION', label: 'Đấu giá / Cọc' },
                   { id: 'PAYOUT', label: 'Rút tiền' },
                 ].map((f) => (
-                  <button
+                  <Button
                     key={f.id}
                     type="button"
-                    onClick={() => setTxFilter(f.id)}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-                      txFilter === f.id
-                        ? 'bg-neutral-900 text-white'
-                        : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+                    size="sm"
+                    variant={txFilter === f.id ? 'default' : 'secondary'}
+                    aria-pressed={txFilter === f.id}
+                    onClick={() => {
+                      setTxFilter(f.id)
+                      setTxPage(1)
+                    }}
+                    className={`h-auto px-3 py-1 rounded-full text-xs font-semibold ${
+                      txFilter === f.id ? '' : 'text-neutral-600 hover:bg-neutral-200'
                     }`}
                   >
                     {f.label}
-                  </button>
+                  </Button>
                 ))}
               </div>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={loadWalletData}
-                className="text-xs font-semibold text-[#E46E2E] hover:text-[#C55317] inline-flex items-center gap-1 self-start sm:self-auto cursor-pointer"
+                className="h-auto px-2.5 py-1.5 text-xs font-semibold text-[#E46E2E] hover:text-[#C55317] gap-1 self-start sm:self-auto"
               >
-                <span className="material-symbols-outlined text-[16px]">refresh</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">refresh</span>
                 <span>Làm mới</span>
-              </button>
+              </Button>
             </div>
 
-            {/* Table */}
-            <div className="w-full">
+            {/* Mobile Card View (< md) - Tier 1 Consumer Card-Table Hybrid */}
+            <div className="md:hidden divide-y divide-neutral-100">
+              {displayedTransactions.length === 0 ? (
+                <div className="py-10 px-4 text-center text-neutral-400">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[36px] text-neutral-300">receipt_long</span>
+                  <p className="text-neutral-600 font-medium text-xs mt-1">Chưa có giao dịch biến động số dư nào</p>
+                </div>
+              ) : (
+                displayedTransactions.map((tx) => {
+                  const isCredit = tx.direction === 'CREDIT'
+                  return (
+                    <div key={`m-${tx.id}`} className="p-4 space-y-2 bg-white">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
+                            {tx.referenceType}
+                          </span>
+                          {tx.status && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {tx.status}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`text-sm font-bold tabular-nums shrink-0 ${
+                            isCredit ? 'text-emerald-600' : 'text-rose-600'
+                          }`}
+                        >
+                          {isCredit ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
+                        </span>
+                      </div>
+                      {tx.referenceId && (
+                        <p className="text-[11px] font-mono text-neutral-500 break-all">
+                          Mã tham chiếu: <span className="font-medium text-neutral-700">{tx.referenceId}</span>
+                        </p>
+                      )}
+                      <p className="text-xs text-neutral-800 font-medium break-words">{tx.description}</p>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 pt-1">
+                        <span className="tabular-nums">
+                          {new Date(tx.createdAt).toLocaleString('vi-VN', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </span>
+                        <div className="text-right">
+                          <span className="tabular-nums font-medium text-neutral-600 block">
+                            Số dư khả dụng: {formatVND(tx.availableBalanceAfter ?? tx.balanceAfter)}
+                          </span>
+                          {tx.holdBalanceAfter > 0 && (
+                            <span className="tabular-nums text-[10px] text-amber-700 block">
+                              Đang giữ: {formatVND(tx.holdBalanceAfter)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Table (>= md) */}
+            <div className="hidden md:block w-full overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF8F5] text-neutral-500 uppercase tracking-wider font-semibold border-b border-neutral-100">
                   <tr>
-                    <th className="py-3.5 px-3 whitespace-nowrap">Thời gian</th>
-                    <th className="py-3.5 px-3">Mã giao dịch / Tham chiếu</th>
-                    <th className="py-3.5 px-3 whitespace-nowrap">Phân loại</th>
-                    <th className="py-3.5 px-3">Diễn giải</th>
-                    <th className="py-3.5 px-3 text-right whitespace-nowrap">Số tiền</th>
-                    <th className="py-3.5 px-3 text-right whitespace-nowrap">Số dư sau GD</th>
-                    <th className="py-3.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
+                    <th scope="col" className="py-3.5 px-3 whitespace-nowrap">Thời gian</th>
+                    <th scope="col" className="py-3.5 px-3">Mã giao dịch / Tham chiếu</th>
+                    <th scope="col" className="py-3.5 px-3 whitespace-nowrap">Phân loại</th>
+                    <th scope="col" className="py-3.5 px-3">Diễn giải</th>
+                    <th scope="col" className="py-3.5 px-3 text-right whitespace-nowrap">Số tiền</th>
+                    <th scope="col" className="py-3.5 px-3 text-right whitespace-nowrap">Số dư khả dụng sau GD</th>
+                    <th scope="col" className="py-3.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {filteredTransactions.length === 0 ? (
+                  {displayedTransactions.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-neutral-400">
                         <div className="flex flex-col items-center justify-center gap-2">
-                          <span className="material-symbols-outlined text-[36px] text-neutral-300">receipt_long</span>
+                          <span aria-hidden="true" className="material-symbols-outlined text-[36px] text-neutral-300">receipt_long</span>
                           <p className="text-neutral-600 font-medium">Chưa có giao dịch biến động số dư nào</p>
                           <p className="text-[11px] text-neutral-400">Các giao dịch nạp tiền, đặt cọc và thanh toán sẽ hiển thị tại đây.</p>
                         </div>
                       </td>
                     </tr>
                   ) : (
-                    filteredTransactions.map((tx) => {
+                    displayedTransactions.map((tx) => {
                       const isCredit = tx.direction === 'CREDIT'
                       return (
-                        <tr key={tx.id} className="hover:bg-neutral-50/80 transition-colors">
-                          <td className="py-3.5 px-3 text-neutral-500 whitespace-nowrap align-top">
+                        <tr
+                          key={tx.id}
+                          className="hover:bg-neutral-50/80 transition-colors"
+                        >
+                          <td className="py-3.5 px-3 text-neutral-500 whitespace-nowrap align-top tabular-nums">
                             {new Date(tx.createdAt).toLocaleString('vi-VN', {
                               dateStyle: 'short',
                               timeStyle: 'short',
@@ -664,7 +859,12 @@ export default function BuyerWalletPage() {
                             {isCredit ? `+${formatVND(tx.amount)}` : `-${formatVND(tx.amount)}`}
                           </td>
                           <td className="py-3.5 px-3 text-right font-medium text-neutral-600 tabular-nums whitespace-nowrap align-top">
-                            {formatVND(tx.balanceAfter)}
+                            <div>{formatVND(tx.availableBalanceAfter ?? tx.balanceAfter)}</div>
+                            {tx.holdBalanceAfter > 0 && (
+                              <div className="text-[10px] text-amber-700 font-normal mt-0.5">
+                                Đang giữ: {formatVND(tx.holdBalanceAfter)}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3.5 px-3 text-center whitespace-nowrap align-top">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -678,6 +878,31 @@ export default function BuyerWalletPage() {
                 </tbody>
               </table>
             </div>
+
+            {effectiveTxTotal > 0 && (
+              <PaginationBar
+                currentPage={safeTxPage}
+                totalPages={effectiveTxTotalPages}
+                totalItems={effectiveTxTotal}
+                pageSize={txPageSize}
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={(nextPage) => {
+                  setTxPage(nextPage)
+                  if (txFilter === 'ALL') {
+                    fetchTransactionsPage(nextPage, txPageSize)
+                  }
+                }}
+                onPageSizeChange={(nextSize) => {
+                  setTxPageSize(nextSize)
+                  setTxPage(1)
+                  if (txFilter === 'ALL') {
+                    fetchTransactionsPage(1, nextSize)
+                  }
+                }}
+                itemLabel="giao dịch"
+                ariaLabel="Phân trang giao dịch ví"
+              />
+            )}
           </div>
         )}
 
@@ -708,21 +933,23 @@ export default function BuyerWalletPage() {
                     {TOPUP_PRESETS.map((preset) => {
                       const isSelected = !customTopUpInput && topUpAmount === preset
                       return (
-                        <button
+                        <Button
                           key={preset}
                           type="button"
+                          variant={isSelected ? 'outline' : 'ghost'}
+                          aria-pressed={isSelected}
                           onClick={() => {
                             setTopUpAmount(preset)
                             setCustomTopUpInput('')
                           }}
-                          className={`py-3 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                          className={`h-auto py-3 px-3 rounded-xl border text-xs font-bold ${
                             isSelected
-                              ? 'border-[#E46E2E] bg-[#FFF8F5] text-[#E46E2E] shadow-2xs'
-                              : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300'
+                              ? 'border-[#E46E2E] bg-[#FFF8F5] text-[#E46E2E] hover:bg-[#FFF8F5] shadow-2xs'
+                              : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 hover:bg-neutral-50'
                           }`}
                         >
                           {formatVND(preset)}
-                        </button>
+                        </Button>
                       )
                     })}
                   </div>
@@ -734,7 +961,7 @@ export default function BuyerWalletPage() {
                     Hoặc nhập số tiền tùy chọn (VNĐ)
                   </label>
                   <div className="relative">
-                    <input
+                    <Input
                       id="customAmount"
                       type="text"
                       placeholder="Ví dụ: 300.000"
@@ -747,7 +974,7 @@ export default function BuyerWalletPage() {
                           setCustomTopUpInput('')
                         }
                       }}
-                      className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-bold text-neutral-900"
+                      className="px-4 py-3 h-auto rounded-xl border-neutral-300 text-sm font-bold text-neutral-900 pr-14"
                     />
                     <span className="absolute right-4 top-3 text-xs font-bold text-neutral-400">VNĐ</span>
                   </div>
@@ -831,13 +1058,13 @@ export default function BuyerWalletPage() {
                 <label htmlFor="accountNumber" className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1.5">
                   Số tài khoản ngân hàng
                 </label>
-                <input
+                <Input
                   id="accountNumber"
                   type="text"
                   placeholder="Nhập số tài khoản ngân hàng..."
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value.replace(/[^0-9]/g, ''))}
-                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm text-neutral-900"
+                  className="px-4 py-3 h-auto rounded-xl border-neutral-300 text-sm text-neutral-900"
                 />
               </div>
 
@@ -846,13 +1073,13 @@ export default function BuyerWalletPage() {
                 <label htmlFor="accountHolder" className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-1.5">
                   Tên chủ tài khoản (Viết hoa không dấu)
                 </label>
-                <input
+                <Input
                   id="accountHolder"
                   type="text"
                   placeholder="VÍ DỤ: NGUYEN VAN A"
                   value={accountHolder}
                   onChange={(e) => setAccountHolder(e.target.value.toUpperCase())}
-                  className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-bold uppercase text-neutral-900"
+                  className="px-4 py-3 h-auto rounded-xl border-neutral-300 text-sm font-bold uppercase text-neutral-900"
                 />
               </div>
 
@@ -862,16 +1089,18 @@ export default function BuyerWalletPage() {
                   <label htmlFor="withdrawAmount" className="text-xs font-bold uppercase tracking-wider text-neutral-600">
                     Số tiền cần rút (VNĐ)
                   </label>
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="sm"
                     onClick={() => setWithdrawAmount(Number(wallet?.availableBalance ?? 0).toLocaleString('vi-VN'))}
-                    className="text-[11px] font-bold text-[#E46E2E] hover:underline cursor-pointer"
+                    className="h-auto p-0 text-[11px] font-bold text-[#E46E2E]"
                   >
                     Rút tối đa
-                  </button>
+                  </Button>
                 </div>
                 <div className="relative">
-                  <input
+                  <Input
                     id="withdrawAmount"
                     type="text"
                     placeholder="Tối thiểu 50.000 đ"
@@ -880,7 +1109,7 @@ export default function BuyerWalletPage() {
                       const raw = e.target.value.replace(/\D/g, '')
                       setWithdrawAmount(raw ? Number(raw).toLocaleString('vi-VN') : '')
                     }}
-                    className="w-full px-4 py-3 rounded-xl border border-neutral-300 focus:outline-none focus:ring-2 focus:ring-[#E46E2E] focus:border-transparent text-sm font-bold text-neutral-900"
+                    className="px-4 py-3 h-auto rounded-xl border-neutral-300 text-sm font-bold text-neutral-900 pr-14"
                   />
                   <span className="absolute right-4 top-3 text-xs font-bold text-neutral-400">VNĐ</span>
                 </div>
@@ -888,23 +1117,23 @@ export default function BuyerWalletPage() {
               </div>
 
               <div className="pt-2">
-                <button
+                <Button
                   type="submit"
                   disabled={isSubmittingWithdraw}
-                  className="w-full py-3.5 px-6 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 text-white font-bold text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full h-auto py-3.5 px-6 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2"
                 >
                   {isSubmittingWithdraw ? (
                     <>
-                      <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"></div>
+                      <div aria-hidden="true" className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"></div>
                       <span>Đang gửi yêu cầu...</span>
                     </>
                   ) : (
                     <>
-                      <span className="material-symbols-outlined text-[18px]">send</span>
-                      <span>Gửi yêu cầu rút tiền</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">mark_email_read</span>
+                      <span>Nhận mã OTP xác nhận rút tiền</span>
                     </>
                   )}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
@@ -912,47 +1141,54 @@ export default function BuyerWalletPage() {
 
         {/* TAB 4: Payout Requests History */}
         {activeTab === 'payouts' && (
-          <div className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
+          <div
+            id="panel-payouts"
+            role="tabpanel"
+            aria-labelledby="tab-payouts"
+            className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden"
+          >
             <div className="p-4 sm:p-5 border-b border-neutral-100 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-neutral-900">Danh sách phiếu yêu cầu rút tiền</h3>
-                <p className="text-[11px] text-neutral-500">Các yêu cầu sẽ được kế toán sàn đối soát và chuyển khoản trong vòng 24 giờ làm việc.</p>
+                <h2 className="text-sm font-bold text-neutral-900">Lịch sử rút tiền về ngân hàng</h2>
+                <p className="text-[11px] text-neutral-500">Giao dịch rút tiền tự động qua xác thực OTP Email được xử lý tức thì không cần chờ duyệt.</p>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={loadWalletData}
-                className="text-xs font-semibold text-[#E46E2E] hover:text-[#C55317] inline-flex items-center gap-1 cursor-pointer"
+                className="h-auto px-2.5 py-1.5 text-xs font-semibold text-[#E46E2E] hover:text-[#C55317] gap-1"
               >
-                <span className="material-symbols-outlined text-[16px]">refresh</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">refresh</span>
                 <span>Làm mới</span>
-              </button>
+              </Button>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FAF8F5] text-neutral-500 uppercase tracking-wider font-semibold border-b border-neutral-100">
                   <tr>
-                    <th className="py-3 px-4">Ngày yêu cầu</th>
-                    <th className="py-3 px-4">Mã phiếu</th>
-                    <th className="py-3 px-4">Ngân hàng</th>
-                    <th className="py-3 px-4">Tài khoản thụ hưởng</th>
-                    <th className="py-3 px-4 text-right">Số tiền rút</th>
-                    <th className="py-3 px-4 text-center">Trạng thái</th>
+                    <th scope="col" className="py-3 px-4">Ngày yêu cầu</th>
+                    <th scope="col" className="py-3 px-4">Mã phiếu</th>
+                    <th scope="col" className="py-3 px-4">Ngân hàng</th>
+                    <th scope="col" className="py-3 px-4">Tài khoản thụ hưởng</th>
+                    <th scope="col" className="py-3 px-4 text-right">Số tiền rút</th>
+                    <th scope="col" className="py-3 px-4 text-center">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
-                  {payouts.length === 0 ? (
+                  {displayedPayouts.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-12 text-center text-neutral-400">
                         <div className="flex flex-col items-center justify-center gap-2">
-                          <span className="material-symbols-outlined text-[36px] text-neutral-300">payments</span>
+                          <span aria-hidden="true" className="material-symbols-outlined text-[36px] text-neutral-300">payments</span>
                           <p className="text-neutral-600 font-medium">Chưa có yêu cầu rút tiền nào</p>
                           <p className="text-[11px] text-neutral-400">Khi bạn tạo lệnh rút tiền về ngân hàng, thông tin theo dõi sẽ xuất hiện ở đây.</p>
                         </div>
                       </td>
                     </tr>
                   ) : (
-                    payouts.map((p) => {
+                    displayedPayouts.map((p) => {
                       const isApproved = p.status === 'APPROVED' || p.status === 'COMPLETED'
                       const isRejected = p.status === 'REJECTED'
                       return (
@@ -992,9 +1228,38 @@ export default function BuyerWalletPage() {
                 </tbody>
               </table>
             </div>
+
+            {effectivePayoutTotal > 0 && (
+              <PaginationBar
+                currentPage={safePayoutPage}
+                totalPages={effectivePayoutTotalPages}
+                totalItems={effectivePayoutTotal}
+                pageSize={payoutPageSize}
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={(nextPage) => {
+                  setPayoutPage(nextPage)
+                  fetchPayoutsPage(nextPage, payoutPageSize)
+                }}
+                onPageSizeChange={(nextSize) => {
+                  setPayoutPageSize(nextSize)
+                  setPayoutPage(1)
+                  fetchPayoutsPage(1, nextSize)
+                }}
+                itemLabel="phiếu rút tiền"
+                ariaLabel="Phân trang danh sách phiếu rút tiền"
+              />
+            )}
           </div>
         )}
       </main>
+
+      <WithdrawOtpModal
+        isOpen={Boolean(otpChallenge)}
+        otpChallenge={otpChallenge}
+        onVerify={handleVerifyWithdrawOtp}
+        onResend={handleResendWithdrawOtp}
+        onClose={() => setOtpChallenge(null)}
+      />
 
       <CatalogFooter />
     </div>

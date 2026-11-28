@@ -3,6 +3,7 @@ package com.nexus.catalog.interfaces.rest;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.logging.TraceIdFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -21,11 +22,19 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 public class MediaExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ApiResponse<Void>> uploadTooLarge(MaxUploadSizeExceededException ex) {
-        var code = CatalogErrorCode.MEDIA_FILE_TOO_LARGE;
+    public ResponseEntity<ApiResponse<Void>> uploadTooLarge(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request
+    ) {
+        String uri = request != null ? request.getRequestURI() : "";
+        boolean isCvUpload = uri != null && uri.startsWith("/api/v1/job-applications");
+        var code = isCvUpload ? CatalogErrorCode.CV_FILE_TOO_LARGE : CatalogErrorCode.MEDIA_FILE_TOO_LARGE;
+        String message = isCvUpload
+                ? "CV file exceeds the maximum allowed size of 10MB"
+                : "Upload exceeds the size limit (5 MB per image, 50 MB per request)";
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(ApiResponse.fail(
                 code.code(),
-                "Upload exceeds the size limit (10 MB per image, 50 MB per request)",
+                message,
                 null,
                 MDC.get(TraceIdFilter.MDC_KEY)));
     }

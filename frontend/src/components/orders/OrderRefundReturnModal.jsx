@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { canBuyerRequestRefund, requestOrderRefund } from '../../api/orders';
 import { formatVND } from '../../utils/currency';
-import { Button, Badge, Input } from '../ui';
+import { Button, Badge, Input, Select } from '../ui';
 
 const REFUND_REASONS = [
   'Hàng bị hư hỏng / bể vỡ trong quá trình vận chuyển',
@@ -125,7 +125,8 @@ export const OrderRefundReturnModal = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+      aria-labelledby="refund-modal-title"
+      className="font-nimbus fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -136,9 +137,10 @@ export const OrderRefundReturnModal = ({
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 text-[#71717A] flex items-center justify-center transition-colors cursor-pointer"
+          aria-label="Đóng hộp thoại hoàn tiền"
+          className="absolute top-5 right-5 w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 text-[#71717A] flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E]"
         >
-          <span className="material-symbols-outlined text-[18px]">close</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
         </button>
 
         {successTicket ? (
@@ -156,7 +158,7 @@ export const OrderRefundReturnModal = ({
             </div>
             <p className="text-xs text-[#71717A] max-w-md mx-auto leading-relaxed">
               {successTicket.message ||
-                'Hồ sơ của bạn đã được chuyển tới Ban Trọng tài NEXUS Escrow. Chúng tôi sẽ thẩm định và hoàn tất hoàn tiền trong vòng 24 giờ.'}
+                'Hồ sơ của bạn đã được chuyển tới Bộ phận Hỗ trợ NEXUS. Chúng tôi sẽ kiểm tra và hoàn tất hoàn tiền trong vòng 24 giờ.'}
             </p>
             <div className="p-4 bg-[#FAF9F5] rounded-2xl border border-[#E5E5E0] text-left text-xs space-y-1.5 max-w-md mx-auto">
               <div className="flex justify-between">
@@ -192,7 +194,7 @@ export const OrderRefundReturnModal = ({
                   Chính sách đổi trả trong 7 ngày (Còn <strong>{daysRemaining} ngày</strong>)
                 </span>
               </Badge>
-              <h2 className="text-lg font-bold text-[#222222]">Yêu cầu hoàn tiền / Đổi trả sản phẩm</h2>
+              <h2 id="refund-modal-title" className="text-lg font-bold text-[#222222]">Yêu cầu hoàn tiền / Đổi trả sản phẩm</h2>
               <p className="text-xs text-[#71717A] mt-0.5">
                 Bảo vệ 100% giá trị giao dịch qua cổng ký quỹ NEXUS Escrow.
               </p>
@@ -226,6 +228,8 @@ export const OrderRefundReturnModal = ({
                       <img
                         src={item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=150&q=80'}
                         alt={item.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-12 h-12 rounded-xl object-cover border border-[#E5E5E0] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -248,18 +252,14 @@ export const OrderRefundReturnModal = ({
               <label htmlFor="refund-reason" className="text-xs font-bold text-[#222222]">
                 Lý do yêu cầu đổi trả / hoàn tiền:
               </label>
-              <select
+              <Select
                 id="refund-reason"
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="w-full p-3 text-xs bg-white border border-[#E5E5E0] rounded-xl focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] text-[#222222]"
-              >
-                {REFUND_REASONS.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setReason}
+                ariaLabel="Lý do yêu cầu đổi trả / hoàn tiền"
+                searchable={false}
+                options={REFUND_REASONS.map((r) => ({ value: r, label: r }))}
+              />
             </div>
 
             {/* Detailed Description */}
@@ -324,18 +324,19 @@ export const OrderRefundReturnModal = ({
               {refundMethod === 'BANK_TRANSFER' && (
                 <div className="pt-3 border-t border-[#E5E5E0] space-y-3">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-[#71717A]">Chọn Ngân hàng:</label>
-                    <select
+                    <label htmlFor="refund-bank" className="text-[11px] font-semibold text-[#71717A]">Chọn Ngân hàng:</label>
+                    <Select
+                      id="refund-bank"
                       value={bankCode}
-                      onChange={(e) => setBankCode(e.target.value)}
-                      className="w-full p-2.5 text-xs bg-white border border-[#E5E5E0] rounded-xl text-[#222222]"
-                    >
-                      {VIETNAM_BANKS.map((b) => (
-                        <option key={b.code} value={b.code}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={setBankCode}
+                      ariaLabel="Chọn Ngân hàng"
+                      searchable
+                      options={VIETNAM_BANKS.map((b) => ({
+                        value: b.code,
+                        label: b.name,
+                        badge: b.code,
+                      }))}
+                    />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
@@ -372,13 +373,14 @@ export const OrderRefundReturnModal = ({
               <div className="flex items-center gap-2 flex-wrap">
                 {proofPhotos.map((url, idx) => (
                   <div key={idx} className="relative w-16 h-16 rounded-xl border border-[#E5E5E0] overflow-hidden group">
-                    <img src={url} alt={`proof-${idx}`} className="w-full h-full object-cover" />
+                    <img src={url} alt={`Ảnh bằng chứng ${idx + 1}`} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     <button
                       type="button"
                       onClick={() => handleRemovePhoto(idx)}
-                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      aria-label={`Xóa ảnh bằng chứng ${idx + 1}`}
+                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                     >
-                      <span className="material-symbols-outlined text-[14px]">close</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                     </button>
                   </div>
                 ))}
@@ -400,7 +402,7 @@ export const OrderRefundReturnModal = ({
 
             {/* Error Message */}
             {errorMessage && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+              <div role="alert" aria-live="assertive" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
                 {errorMessage}
               </div>
             )}

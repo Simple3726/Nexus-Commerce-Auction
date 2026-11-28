@@ -10,6 +10,7 @@ import {
 import { Client } from '@stomp/stompjs';
 import {
   CHAT_CHANNEL_TYPES,
+  compareChatMessages,
   getChatUnreadCount,
   getConversationMessagesPage,
   getConversations,
@@ -36,7 +37,7 @@ function upsertChatMessage(existing, incoming) {
       (incoming.clientMessageId && m.clientMessageId === incoming.clientMessageId)
   );
   if (idx === -1) {
-    return [...list, incoming];
+    return [...list, incoming].sort(compareChatMessages);
   }
   const previous = list[idx];
   const next = [...list];
@@ -48,7 +49,7 @@ function upsertChatMessage(existing, incoming) {
       }
     });
   }
-  return next;
+  return next.sort(compareChatMessages);
 }
 
 function mergeChatMessages(existing, incomingList) {
@@ -56,7 +57,7 @@ function mergeChatMessages(existing, incomingList) {
   (Array.isArray(incomingList) ? incomingList : []).forEach((msg) => {
     merged = upsertChatMessage(merged, msg);
   });
-  return merged.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  return merged.sort(compareChatMessages);
 }
 
 const checkIsAuthenticated = () => Boolean(getAccessToken());
@@ -137,6 +138,9 @@ export function ChatProvider({ children }) {
   const messagePaginationRef = useRef(messagePaginationByConvId);
   const resolvingConvPromisesRef = useRef({});
   const stompClientRef = useRef(null);
+  const selectSeqRef = useRef(0);
+  const sendQueueRef = useRef({});
+  const pendingSendCountRef = useRef(0);
 
   useEffect(() => {
     messagePaginationRef.current = messagePaginationByConvId;
@@ -522,6 +526,7 @@ export function ChatProvider({ children }) {
   const selectConversation = useCallback(
     async (conversationId) => {
       if (!conversationId) return [];
+      const requestSeq = ++selectSeqRef.current;
       setActiveConversationId(conversationId);
       markConversationAsChatted(conversationId);
       setIsLoadingMessages(true);
@@ -534,7 +539,7 @@ export function ChatProvider({ children }) {
         const normalizedMsgs = Array.isArray(msgPage?.items) ? msgPage.items : [];
         setMessagesByConvId((prev) => ({
           ...prev,
-          [conversationId]: normalizedMsgs,
+          [conversationId]: mergeChatMessages(prev[conversationId] || [], normalizedMsgs),
         }));
         setMessagePaginationByConvId((prev) => ({
           ...prev,
@@ -548,6 +553,9 @@ export function ChatProvider({ children }) {
           ...prev,
           [conversationId]: Array.isArray(items) ? items : [],
         }));
+        if (requestSeq !== selectSeqRef.current) {
+          return normalizedMsgs;
+        }
         await markConversationRead(conversationId);
         setConversations((prev) =>
           prev.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c))
@@ -555,10 +563,14 @@ export function ChatProvider({ children }) {
         refreshUnreadCount(roleFilter);
         return normalizedMsgs;
       } catch (err) {
-        setError(err?.message || 'Không thể tải nội dung đoạn chat.');
+        if (requestSeq === selectSeqRef.current) {
+          setError(err?.message || 'Không thể tải nội dung đoạn chat.');
+        }
         return [];
       } finally {
-        setIsLoadingMessages(false);
+        if (requestSeq === selectSeqRef.current) {
+          setIsLoadingMessages(false);
+        }
       }
     },
     [markConversationAsChatted, refreshUnreadCount, roleFilter]
@@ -728,71 +740,84 @@ export function ChatProvider({ children }) {
           .sort((a, b) => new Date(b.lastMessageAt) - new Date(a.lastMessageAt))
       );
 
+      pendingSendCountRef.current += 1;
       setIsSending(true);
       setError(null);
-      let resolvedConvId = targetConvId;
-      try {
-        if (resolvingConvPromisesRef.current[targetConvId]) {
-          const resolved = await resolvingConvPromisesRef.current[targetConvId];
-          if (resolved?.convId) {
-            resolvedConvId = resolved.convId;
-          } else {
-            throw new Error('Không thể khởi tạo cuộc trò chuyện.');
+
+      const prevQueue = sendQueueRef.current[targetConvId] || Promise.resolve();
+      const sendTask = prevQueue
+        .catch(() => {})
+        .then(async () => {
+          let resolvedConvId = targetConvId;
+          try {
+            if (resolvingConvPromisesRef.current[targetConvId]) {
+              const resolved = await resolvingConvPromisesRef.current[targetConvId];
+              if (resolved?.convId) {
+                resolvedConvId = resolved.convId;
+              } else {
+                throw new Error('Không thể khởi tạo cuộc trò chuyện.');
+              }
+            }
+
+            let uploadedAttachments = [];
+            if (fileList.length > 0) {
+              uploadedAttachments = await uploadChatAttachments(resolvedConvId, fileList);
+            }
+            const combinedAttachments = [...attachments, ...uploadedAttachments];
+
+            const created = await sendChatMessage(resolvedConvId, {
+              messageType: resolvedType,
+              content: trimmedContent,
+              attachments: combinedAttachments,
+              attachedItem,
+              clientMessageId,
+            });
+
+            setMessagesByConvId((prev) => ({
+              ...prev,
+              [resolvedConvId]: upsertChatMessage(prev[resolvedConvId] || [], {
+                ...created,
+                clientMessageId: created?.clientMessageId || clientMessageId,
+              }),
+            }));
+
+            const updatedItems = await getConversationSharedItems(resolvedConvId);
+            setSharedItemsByConvId((prev) => ({
+              ...prev,
+              [resolvedConvId]: Array.isArray(updatedItems) ? updatedItems : [],
+            }));
+
+            await refreshConversations({
+              channelType: channelFilter,
+              role: roleFilter,
+              keyword: searchKeyword,
+            });
+            return created;
+          } catch (err) {
+            setMessagesByConvId((prev) => ({
+              ...prev,
+              [resolvedConvId]: (prev[resolvedConvId] || []).map((m) =>
+                m.clientMessageId === clientMessageId
+                  ? {
+                      ...m,
+                      _optimisticStatus: 'error',
+                      _errorText: err?.message || 'Không thể gửi tin nhắn.',
+                    }
+                  : m
+              ),
+            }));
+            setError(err?.message || 'Không thể gửi tin nhắn.');
+            return null;
+          } finally {
+            pendingSendCountRef.current = Math.max(0, pendingSendCountRef.current - 1);
+            if (pendingSendCountRef.current === 0) {
+              setIsSending(false);
+            }
           }
-        }
-
-        let uploadedAttachments = [];
-        if (fileList.length > 0) {
-          uploadedAttachments = await uploadChatAttachments(resolvedConvId, fileList);
-        }
-        const combinedAttachments = [...attachments, ...uploadedAttachments];
-
-        const created = await sendChatMessage(resolvedConvId, {
-          messageType: resolvedType,
-          content: trimmedContent,
-          attachments: combinedAttachments,
-          attachedItem,
-          clientMessageId,
         });
 
-        setMessagesByConvId((prev) => ({
-          ...prev,
-          [resolvedConvId]: upsertChatMessage(prev[resolvedConvId] || [], {
-            ...created,
-            clientMessageId: created?.clientMessageId || clientMessageId,
-          }),
-        }));
-
-        const updatedItems = await getConversationSharedItems(resolvedConvId);
-        setSharedItemsByConvId((prev) => ({
-          ...prev,
-          [resolvedConvId]: Array.isArray(updatedItems) ? updatedItems : [],
-        }));
-
-        await refreshConversations({
-          channelType: channelFilter,
-          role: roleFilter,
-          keyword: searchKeyword,
-        });
-        return created;
-      } catch (err) {
-        setMessagesByConvId((prev) => ({
-          ...prev,
-          [resolvedConvId]: (prev[resolvedConvId] || []).map((m) =>
-            m.clientMessageId === clientMessageId
-              ? {
-                  ...m,
-                  _optimisticStatus: 'error',
-                  _errorText: err?.message || 'Không thể gửi tin nhắn.',
-                }
-              : m
-          ),
-        }));
-        setError(err?.message || 'Không thể gửi tin nhắn.');
-        return null;
-      } finally {
-        setIsSending(false);
-      }
+      sendQueueRef.current[targetConvId] = sendTask;
+      return sendTask;
     },
     [channelFilter, refreshConversations, roleFilter, searchKeyword]
   );

@@ -8,6 +8,7 @@ import com.nexus.catalog.application.dto.command.UpdateCategoryCommand;
 import com.nexus.catalog.application.dto.response.ManagedCategoryResponse;
 import com.nexus.catalog.application.dto.response.StoreCategoryMappingResponse;
 import com.nexus.catalog.application.policy.CategoryHierarchyPolicy;
+import com.nexus.catalog.application.policy.CategorySlugGenerator;
 import com.nexus.catalog.application.port.CategoryHierarchyLockManager;
 import com.nexus.catalog.application.port.SellerVerificationService;
 import com.nexus.catalog.application.security.CategoryManagementActor;
@@ -85,12 +86,23 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         hierarchyLockManager.acquireHierarchyMutationLock();
 
         ParentContext parent = resolveParent(command.parentId(), CategoryScope.GLOBAL, null);
+        com.nexus.catalog.domain.model.ProductDomainType domainType = com.nexus.catalog.domain.model.ProductDomainType.STANDARD;
+        if (command.parentId() != null) {
+            CategoryJpaEntity parentEntity = categoryRepository.findById(command.parentId()).orElse(null);
+            if (parentEntity != null && parentEntity.getDomainType() != null) {
+                domainType = parentEntity.getDomainType();
+            }
+        }
+        String cleanName = requireName(command.name());
+        String slug = resolveUniqueCategorySlug(cleanName, CategoryScope.GLOBAL, null, null);
         CategoryJpaEntity category = categoryRepository.save(CategoryJpaEntity.builder()
-                .name(requireName(command.name()))
+                .name(cleanName)
+                .slug(slug)
                 .parentId(command.parentId())
                 .level(parent.nextLevel())
                 .scope(CategoryScope.GLOBAL)
                 .status(ACTIVE_STATUS)
+                .domainType(domainType)
                 .createdBy(actor.userId())
                 .updatedBy(actor.userId())
                 .build());
@@ -132,8 +144,11 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         ParentContext parent = resolveParent(command.parentId(), CategoryScope.STORE, sellerId);
         validateStoreParentTargetCompatibility(parent.parentId(), globalCategoryId, targetGlobalLineage);
 
+        String cleanName = requireName(command.name());
+        String slug = resolveUniqueCategorySlug(cleanName, CategoryScope.STORE, sellerId, null);
         CategoryJpaEntity category = categoryRepository.save(CategoryJpaEntity.builder()
-                .name(requireName(command.name()))
+                .name(cleanName)
+                .slug(slug)
                 .parentId(command.parentId())
                 .level(parent.nextLevel())
                 .scope(CategoryScope.STORE)
@@ -493,6 +508,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             String newName = requireName(command.name());
             if (!newName.equals(category.getName())) {
                 category.setName(newName);
+                category.setSlug(resolveUniqueCategorySlug(newName, CategoryScope.GLOBAL, null, category.getId()));
                 mutated = true;
             }
         }
@@ -1013,6 +1029,7 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
             String newName = requireName(name);
             if (!newName.equals(category.getName())) {
                 category.setName(newName);
+                category.setSlug(resolveUniqueCategorySlug(newName, CategoryScope.STORE, actor.userId(), category.getId()));
                 metadataChanged = true;
             }
         }
@@ -1337,6 +1354,19 @@ public class CategoryManagementServiceImpl implements CategoryManagementService 
         }
         Collections.reverse(names);
         return names.isEmpty() ? null : String.join(" > ", names);
+    }
+
+    private String resolveUniqueCategorySlug(
+            String name,
+            CategoryScope scope,
+            UUID sellerId,
+            UUID excludeId
+    ) {
+        return CategorySlugGenerator.generateUniqueSlug(
+                name,
+                excludeId,
+                candidate -> categoryRepository.existsActiveSlugInContext(candidate, scope, sellerId, excludeId)
+        );
     }
 
     private record ParentContext(UUID parentId, int nextLevel) {

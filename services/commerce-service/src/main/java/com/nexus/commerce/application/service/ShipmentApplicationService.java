@@ -53,6 +53,9 @@ public class ShipmentApplicationService {
     private PaymentRepository paymentRepository;
 
     @Autowired(required = false)
+    private OrderStatusEventPublisher orderStatusEventPublisher;
+
+    @Autowired(required = false)
     private OrderApplicationService orderApplicationService;
 
     public void setOrderApplicationService(OrderApplicationService orderApplicationService) {
@@ -153,14 +156,15 @@ public class ShipmentApplicationService {
 
         Map<String, Object> shipment = fulfillmentClientPort.createShipment(payload);
         String trackingNumber = shipment.get("trackingNumber") != null ? shipment.get("trackingNumber").toString() : null;
-        if (trackingNumber != null && !trackingNumber.isBlank()) {
-            Order fresh = orderRepository.findById(order.getOrderId()).orElse(order);
-            fresh.setTrackingNumber(trackingNumber);
-            fresh.setCarrierCode("GHN");
-            orderRepository.save(fresh);
-        }
-        // fulfillment also notifies via callback; re-apply on a fresh entity so the UI is correct immediately (idempotent, forward-only)
-        applyShipmentCallback(order.getOrderId(), OrderStatus.PROCESSING.name(), "GHN waybill " + shipment.get("trackingNumber"));
+        String carrierCode = shipment.get("carrierCode") != null ? shipment.get("carrierCode").toString() : "GHN";
+        // fulfillment also notifies via callback; re-apply on a fresh entity with trackingNumber so DB + WS event always have it
+        applyShipmentCallback(
+                order.getOrderId(),
+                OrderStatus.PROCESSING.name(),
+                trackingNumber,
+                carrierCode,
+                "GHN waybill " + trackingNumber
+        );
         return shipment;
     }
 
@@ -176,16 +180,51 @@ public class ShipmentApplicationService {
         return fulfillmentClientPort.getShipmentLabel(order.getOrderId(), size);
     }
 
+    /**
+     * Seller cancels the carrier waybill (only possible before pickup, enforced by fulfillment/GHN).
+     * Like major marketplaces, the order itself is NOT cancelled: it goes back to CONFIRMED
+     * ("confirmed - waiting for a waybill"), the waybill code is cleared and the seller can arrange shipment again.
+     */
     @Transactional
-    public Map<String, Object> syncSellerShipment(UUID sellerId, String orderId) {
+    public Map<String, Object> cancelShipment(UUID sellerId, String orderId, String reason) {
+        String cleanReason = reason == null ? "" : reason.trim();
+        if (cleanReason.isEmpty()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Cancel reason is required");
+        }
+        if (cleanReason.length() > 500) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Cancel reason must be at most 500 characters");
+        }
         Order order = requireOwnedBySeller(sellerId, orderId);
-        return fulfillmentClientPort.syncShipment(order.getOrderId());
-    }
+        String oldTracking = order.getTrackingNumber();
+        Map<String, Object> result = fulfillmentClientPort.cancelShipment(order.getOrderId(), cleanReason);
 
-    @Transactional
-    public Map<String, Object> cancelShipment(UUID sellerId, String orderId) {
-        Order order = requireOwnedBySeller(sellerId, orderId);
-        return fulfillmentClientPort.cancelShipment(order.getOrderId());
+        Order fresh = orderRepository.findById(order.getOrderId()).orElse(order);
+        OrderStatus old = fresh.getStatus();
+        String note = "Seller cancelled GHN waybill" + (oldTracking == null ? "" : " " + oldTracking) + ": " + cleanReason;
+        fresh.setTrackingNumber(null);
+        fresh.setCarrierCode(null);
+        boolean revertStatus = !fresh.isStatusLockedByAdmin() && old == OrderStatus.PROCESSING;
+        if (revertStatus) {
+            fresh.setStatus(OrderStatus.CONFIRMED);
+        }
+        fresh.setUpdatedAt(Instant.now());
+        Order saved = orderRepository.save(fresh);
+        if (revertStatus) {
+            orderStatusHistoryRepository.save(OrderStatusHistory.builder()
+                    .historyId(UUID.randomUUID())
+                    .orderId(saved.getOrderId())
+                    .oldStatus(old.name())
+                    .newStatus(OrderStatus.CONFIRMED.name())
+                    .changedBy(sellerId)
+                    .actorRole("SELLER")
+                    .changedAt(Instant.now())
+                    .note(note)
+                    .build());
+        }
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(saved, old, saved.getStatus(), "SELLER", note);
+        }
+        return result;
     }
 
     // ------------------------------------------------------------ buyer tracking
@@ -204,6 +243,11 @@ public class ShipmentApplicationService {
 
     @Transactional
     public void applyShipmentCallback(UUID orderId, String orderStatus, String note) {
+        applyShipmentCallback(orderId, orderStatus, null, null, note);
+    }
+
+    @Transactional
+    public void applyShipmentCallback(UUID orderId, String orderStatus, String trackingNumber, String carrierCode, String note) {
         if (orderStatus == null || orderStatus.isBlank()) {
             return; // shipment-only event (failed delivery, returning, ...) -> no order status change
         }
@@ -215,15 +259,35 @@ public class ShipmentApplicationService {
         }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(CommerceErrorCode.COMMERCE_ORDER_NOT_FOUND, "Order not found: " + orderId));
-        applyProgress(order, target, note, SYSTEM_USER);
+        boolean trackingUpdated = false;
+        if (trackingNumber != null && !trackingNumber.isBlank()) {
+            String trimmedTracking = trackingNumber.trim();
+            if (!trimmedTracking.equals(order.getTrackingNumber())) {
+                order.setTrackingNumber(trimmedTracking);
+                trackingUpdated = true;
+            }
+            if (carrierCode != null && !carrierCode.isBlank()) {
+                order.setCarrierCode(carrierCode.trim());
+            } else if (order.getCarrierCode() == null || order.getCarrierCode().isBlank()) {
+                order.setCarrierCode("GHN");
+            }
+        }
+        boolean transitioned = applyProgress(order, target, note, SYSTEM_USER);
+        if (!transitioned && trackingUpdated) {
+            order.setUpdatedAt(Instant.now());
+            Order saved = orderRepository.save(order);
+            if (orderStatusEventPublisher != null) {
+                orderStatusEventPublisher.publish(saved, saved.getStatus(), saved.getStatus(), "CARRIER", note, true);
+            }
+        }
     }
 
     /** Moves the order forward only; never touches cancelled / refunded / pending-payment orders. */
-    private void applyProgress(Order order, OrderStatus target, String note, UUID changedBy) {
+    private boolean applyProgress(Order order, OrderStatus target, String note, UUID changedBy) {
         if (order.isStatusLockedByAdmin()) {
             log.info("Order {} status is locked by admin (currently {}). Skipping automatic status change to {}.",
                     order.getOrderId(), order.getStatus(), target);
-            return;
+            return false;
         }
         Integer cur = RANK.get(order.getStatus());
         Integer next = RANK.get(target);
@@ -234,7 +298,7 @@ public class ShipmentApplicationService {
                         && isCodOrder(order);
         if (!allowCodPendingToProcessing && (cur == null || next == null || next <= cur)) {
             log.debug("Ignoring shipment progress {} -> {} for order {}", order.getStatus(), target, order.getOrderId());
-            return;
+            return false;
         }
         OrderStatus old = order.getStatus();
         order.setStatus(target);
@@ -254,6 +318,10 @@ public class ShipmentApplicationService {
                 .note(note)
                 .build());
 
+        if (orderStatusEventPublisher != null) {
+            orderStatusEventPublisher.publish(saved, old, target, "CARRIER", note);
+        }
+
         if (target == OrderStatus.DELIVERED && old != OrderStatus.DELIVERED && orderApplicationService != null) {
             try {
                 orderApplicationService.disburseOrderToSeller(saved);
@@ -261,6 +329,7 @@ public class ShipmentApplicationService {
                 log.warn("Failed to automatically disburse funds to seller for delivered order {}: {}", saved.getOrderId(), ex.getMessage());
             }
         }
+        return true;
     }
 
     // ------------------------------------------------------------ helpers
@@ -304,15 +373,48 @@ public class ShipmentApplicationService {
     }
 
     private ShippingAddressDto parseAddress(String json) {
+        if (json == null || json.isBlank()) {
+            throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                    "Order requires a complete shipping address before creating a shipment");
+        }
         try {
             JsonNode n = objectMapper.readTree(json);
-            return new ShippingAddressDto(
-                    n.path("fullName").asText(null), n.path("phone").asText(null), n.path("street").asText(null),
-                    n.path("ward").asText(null), n.path("district").asText(null), n.path("city").asText(null),
-                    n.path("country").asText(null));
+            ShippingAddressDto dto = new ShippingAddressDto(
+                    textOrNull(n, "fullName", "recipientName"),
+                    textOrNull(n, "phone", "phoneNumber"),
+                    textOrNull(n, "street", "address", "streetAddress"),
+                    textOrNull(n, "ward"),
+                    textOrNull(n, "district"),
+                    textOrNull(n, "city", "province"),
+                    textOrNull(n, "country"));
+            if (isBlank(dto.fullName()) || isBlank(dto.phone())
+                    || isBlank(dto.street()) || isBlank(dto.city())) {
+                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                        "Order requires a complete shipping address before creating a shipment");
+            }
+            return dto;
+        } catch (BusinessException ex) {
+            throw ex;
         } catch (Exception e) {
             throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST, "Order has no valid structured shipping address");
         }
+    }
+
+    private static String textOrNull(JsonNode node, String... keys) {
+        for (String key : keys) {
+            JsonNode child = node.path(key);
+            if (!child.isMissingNode() && !child.isNull()) {
+                String text = child.asText(null);
+                if (text != null && !text.isBlank()) {
+                    return text.trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     private boolean isPlaceholderTitle(String name) {

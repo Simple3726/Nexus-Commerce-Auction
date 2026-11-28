@@ -3,6 +3,9 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { SellerAuctionsPage } from './SellerAuctionsPage'
 import * as sellerAuctionsApi from '../../api/seller/auctions'
 import * as sellerProductsApi from '../../api/seller/products'
+import * as sellerInventoryApi from '../../api/seller/inventory'
+import * as sellerCategoriesApi from '../../api/seller/categories'
+import * as mediaApi from '../../api/media'
 import * as navUtils from '../../utils/navigation'
 
 const SAMPLE_SELLER_AUCTIONS = [
@@ -329,5 +332,199 @@ describe('SellerAuctionsPage', () => {
     fireEvent.click(enterButtons[0])
 
     expect(navSpy).toHaveBeenCalledWith('/auctions/auc-02')
+  })
+
+  it('renders inventory picker immediately while loading and lazy-loads subsequent pages on demand', async () => {
+    const page1Items = Array.from({ length: 15 }, (_, idx) => ({
+      id: `prod-p1-${idx + 1}`,
+      sku: `SKU-P1-${idx + 1}`,
+      name: `Sản phẩm kho trang 1 #${idx + 1}`,
+      category: 'Watches',
+      displayPrice: 10000000,
+    }))
+    Object.defineProperty(page1Items, 'pagination', {
+      value: { page: 1, limit: 15, total: 20, totalPages: 2, hasNext: true },
+      enumerable: false,
+    })
+
+    const page2Items = Array.from({ length: 5 }, (_, idx) => ({
+      id: `prod-p2-${idx + 1}`,
+      sku: `SKU-P2-${idx + 1}`,
+      name: `Sản phẩm kho trang 2 #${idx + 1}`,
+      category: 'Watches',
+      displayPrice: 15000000,
+    }))
+    Object.defineProperty(page2Items, 'pagination', {
+      value: { page: 2, limit: 15, total: 20, totalPages: 2, hasNext: false },
+      enumerable: false,
+    })
+
+    let resolvePage1
+    const page1Promise = new Promise((resolve) => {
+      resolvePage1 = resolve
+    })
+
+    const getProductsSpy = vi
+      .spyOn(sellerProductsApi, 'getSellerProducts')
+      .mockReturnValueOnce(page1Promise)
+      .mockResolvedValueOnce(page2Items)
+
+    render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
+    fireEvent.click(screen.getByRole('button', { name: /\+ Tạo phiên đấu giá/i }))
+
+    const dialog = await screen.findByRole('dialog', { name: /Tạo phiên đấu giá mới/i })
+
+    // Renders immediately while page 1 is still loading (no waiting for all items)
+    expect(within(dialog).getByText(/Chọn sản phẩm có sẵn từ kho \(Đang tải\.\.\.\)/i)).toBeInTheDocument()
+    expect(getProductsSpy).toHaveBeenCalledWith({
+      page: 1,
+      limit: 15,
+      lightweight: true,
+      skipInventorySync: true,
+    })
+
+    resolvePage1(page1Items)
+
+    expect(
+      await within(dialog).findByText(/Chọn sản phẩm có sẵn từ kho \(15\/20\)/i)
+    ).toBeInTheDocument()
+
+    // Open custom combobox
+    const trigger = within(dialog).getByRole('button', {
+      name: /Chọn sản phẩm còn hàng từ kho của bạn/i,
+    })
+    fireEvent.click(trigger)
+
+    expect(await within(dialog).findByText('Sản phẩm kho trang 1 #1')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Sản phẩm kho trang 2 #1')).not.toBeInTheDocument()
+
+    // Lazy-load page 2
+    fireEvent.click(within(dialog).getByRole('button', { name: /Tải thêm sản phẩm từ kho/i }))
+
+    await waitFor(() => {
+      expect(getProductsSpy).toHaveBeenCalledWith({
+        page: 2,
+        limit: 15,
+        lightweight: true,
+        skipInventorySync: true,
+      })
+      expect(within(dialog).getByText('Sản phẩm kho trang 2 #1')).toBeInTheDocument()
+    })
+  })
+
+  it('blocks fake UUID submission without real SKU, marks stock=0 items out of stock, and allows quick create + stock=1', async () => {
+    const createAuctionSpy = vi.spyOn(sellerAuctionsApi, 'createSellerAuction').mockResolvedValue({
+      ...SAMPLE_SELLER_AUCTIONS[2],
+      id: 'auc-real-1',
+    })
+    vi.spyOn(sellerProductsApi, 'getSellerProducts').mockResolvedValue([
+      {
+        id: 'prod-zero-stock',
+        skuId: 'sku-zero-stock',
+        sku: 'SKU-ZERO',
+        name: 'Đồng hồ Hết Hàng',
+        category: 'Watches',
+        displayPrice: 50000000,
+        quantityAvailable: 0,
+        stock: 0,
+      },
+    ])
+    vi.spyOn(sellerInventoryApi, 'getSellerInventory').mockResolvedValue({
+      items: [
+        {
+          id: 'sku-zero-stock',
+          skuId: 'sku-zero-stock',
+          productId: 'prod-zero-stock',
+          sku: 'SKU-ZERO',
+          quantityAvailable: 0,
+          stock: 0,
+        },
+      ],
+    })
+    vi.spyOn(sellerCategoriesApi, 'getSellerStoreCategories').mockResolvedValue([
+      { id: 'store-cat-1', name: 'Đồng hồ Luxury' },
+    ])
+    const createProdSpy = vi.spyOn(sellerProductsApi, 'createSellerProduct').mockResolvedValue({
+      id: 'prod-created-real-1',
+      name: 'Omega Speedmaster Mới Nhập',
+      displayPrice: 75000000,
+      variants: [{ id: 'sku-created-real-1', sku: 'NX-OMG-01', stock: 1 }],
+    })
+    vi.spyOn(sellerProductsApi, 'getProductVariants').mockResolvedValue([
+      { id: 'sku-created-real-1', sku: 'NX-OMG-01', variantName: 'Mặc định', stock: 1, quantityAvailable: 1 },
+    ])
+    const adjustStockSpy = vi.spyOn(sellerInventoryApi, 'adjustInventoryStock').mockResolvedValue({
+      newStock: 1,
+    })
+    const uploadImagesSpy = vi.spyOn(mediaApi, 'uploadProductImages').mockResolvedValue([
+      { url: 'https://cdn.nexus.vn/quick-omega.jpg', originalFilename: 'omega.jpg' },
+    ])
+
+    render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
+    fireEvent.click(screen.getByRole('button', { name: /\+ Tạo phiên đấu giá/i }))
+    const dialog = await screen.findByRole('dialog', { name: /Tạo phiên đấu giá mới/i })
+
+    // Wait for inventory list to load
+    await waitFor(() => {
+      expect(within(dialog).getByText(/Chọn sản phẩm có sẵn từ kho \(1\)/i)).toBeInTheDocument()
+    })
+
+    // Cannot submit with empty title or without selecting a real SKU
+    fireEvent.change(within(dialog).getByLabelText(/Tiêu đề lô đấu giá/i), {
+      target: { value: 'Lô tự nhập chưa có SKU' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: /Mở phiên đấu giá/i }))
+    expect(await within(dialog).findByText(/Sản phẩm chưa có SKU thật trong kho/i)).toBeInTheDocument()
+    expect(createAuctionSpy).not.toHaveBeenCalled()
+
+    // Open dropdown -> verifies stock === 0 shows "Hết hàng trong kho" disabled option
+    fireEvent.click(within(dialog).getByRole('button', { name: /Chọn sản phẩm còn hàng từ kho/i }))
+    expect(await within(dialog).findByText('Hết hàng trong kho')).toBeInTheDocument()
+    const outOfStockOpt = within(dialog).getByRole('option', { name: /Đồng hồ Hết Hàng/i })
+    expect(outOfStockOpt).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(outOfStockOpt)
+    expect(within(dialog).queryByDisplayValue('sku-zero-stock')).not.toBeInTheDocument()
+
+    // Quick create product & stock = 1 when missing from inventory, including product image upload
+    fireEvent.click(within(dialog).getByRole('button', { name: /\+ Tạo sản phẩm & Nhập kho ngay/i }))
+    fireEvent.change(within(dialog).getByLabelText(/Tên sản phẩm/i), {
+      target: { value: 'Omega Speedmaster Mới Nhập' },
+    })
+    fireEvent.change(within(dialog).getByLabelText(/Giá niêm yết/i), {
+      target: { value: '75000000' },
+    })
+    const quickImgInput = within(dialog).getByLabelText(/Thêm ảnh sản phẩm tạo nhanh/i)
+    const testFile = new File(['img-bytes'], 'omega.jpg', { type: 'image/jpeg' })
+    fireEvent.change(quickImgInput, { target: { files: [testFile] } })
+
+    await waitFor(() => {
+      expect(uploadImagesSpy).toHaveBeenCalledWith([testFile])
+      expect(within(dialog).getByAltText('omega.jpg')).toBeInTheDocument()
+    })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Lưu & Gắn vào đấu giá/i }))
+
+    await waitFor(() => {
+      expect(createProdSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Omega Speedmaster Mới Nhập',
+          categoryId: 'store-cat-1',
+          status: 'ACTIVE',
+          stock: 1,
+          images: [{ url: 'https://cdn.nexus.vn/quick-omega.jpg', isPrimary: true }],
+        })
+      )
+      expect(adjustStockSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skuId: 'sku-created-real-1',
+          newStock: 1,
+        })
+      )
+      expect(within(dialog).getByDisplayValue('sku-created-real-1')).toBeInTheDocument()
+      expect(within(dialog).getByAltText('Xem trước ảnh đấu giá')).toHaveAttribute(
+        'src',
+        'https://cdn.nexus.vn/quick-omega.jpg'
+      )
+    })
   })
 })

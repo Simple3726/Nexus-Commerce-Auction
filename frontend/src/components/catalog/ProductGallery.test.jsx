@@ -67,11 +67,13 @@ describe('ProductGallery Component', () => {
   it('handles zoom toggle correctly', () => {
     render(<ProductGallery product={mockProduct} />);
 
-    const zoomBtn = screen.getByTitle('Phóng to (+)');
-    expect(zoomBtn).toBeInTheDocument();
+    expect(screen.queryByTitle('Lưu vào danh sách theo dõi')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bảo hiểm vận chuyển 100%')).not.toBeInTheDocument();
 
-    fireEvent.click(zoomBtn);
-    expect(screen.getByTitle('Thu nhỏ / Chế độ thường')).toBeInTheDocument();
+    const heroImg = screen.getAllByAltText('Candle 1')[0];
+    fireEvent.click(heroImg.closest('div'));
+    expect(screen.getByText('200%')).toBeInTheDocument();
+    expect(screen.getByTitle('Đặt lại mức thu phóng')).toBeInTheDocument();
   });
 
   it('does not render "Còn hàng" badge when in stock and shows circular gray "Hết hàng" watermark when out of stock', () => {
@@ -84,5 +86,9 @@ describe('ProductGallery Component', () => {
     expect(watermark).toBeInTheDocument();
     expect(screen.getByText('Hết hàng')).toBeInTheDocument();
     expect(screen.queryByText('Còn hàng')).not.toBeInTheDocument();
+
+    // Explicit isOutOfStock={false} from live inventory must not be overridden by stale product.stock === 0
+    rerender(<ProductGallery product={{ ...mockProduct, stock: 0 }} isOutOfStock={false} />);
+    expect(screen.queryByTestId('out-of-stock-watermark')).not.toBeInTheDocument();
   });
 });

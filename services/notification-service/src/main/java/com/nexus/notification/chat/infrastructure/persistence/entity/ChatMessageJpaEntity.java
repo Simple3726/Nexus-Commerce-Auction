@@ -61,6 +61,9 @@ public class ChatMessageJpaEntity {
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted;
 
+    @Column(name = "seq", nullable = false)
+    private long seq;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 }

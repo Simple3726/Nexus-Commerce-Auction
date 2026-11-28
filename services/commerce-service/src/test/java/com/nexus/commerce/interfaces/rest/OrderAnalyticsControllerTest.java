@@ -87,7 +87,7 @@ class OrderAnalyticsControllerTest {
         when(orderAnalyticsApplicationService.getAdminAnalytics())
                 .thenReturn(new AdminOrderAnalyticsResponse(
                         BigDecimal.valueOf(500000), BigDecimal.valueOf(500000), BigDecimal.ZERO,
-                        BigDecimal.ZERO, 2, 1, 50.0, BigDecimal.valueOf(250000),
+                        BigDecimal.valueOf(200000), 1L, 2L, 1L, 50.0, BigDecimal.valueOf(250000),
                         List.of(), List.of(), List.of()
                 ));
 
@@ -98,6 +98,8 @@ class OrderAnalyticsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.totalGmv").value(500000))
+                .andExpect(jsonPath("$.data.escrowLocked").value(200000))
+                .andExpect(jsonPath("$.data.escrowLockedCount").value(1))
                 .andExpect(jsonPath("$.data.totalOrders").value(2));
     }
 }

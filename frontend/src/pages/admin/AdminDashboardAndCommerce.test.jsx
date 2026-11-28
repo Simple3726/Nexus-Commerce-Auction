@@ -76,5 +76,122 @@ describe('AdminDashboard and Commerce analytics integration', () => {
       expect(screen.getByText('80%')).toBeInTheDocument()
     })
   })
+
+  it('AdminDashboard counts ACTIVE normalized auctions consistently and renders timeStatus in Đấu Giá Đang Mở', async () => {
+    const mockNormalizedAuctions = [
+      auctionsApi.normalizeAdminAuction({
+        id: 'auc-1',
+        product_name: 'Rolex Submariner 41mm',
+        image_url: 'https://cdn.nexus.com/rolex.jpg',
+        seller_name: 'Luxury Watch Store',
+        sku_code: 'ROLEX-SUB-01',
+        current_price: 250000000,
+        bid_count: 5,
+        status: 'ACTIVE',
+        end_time: new Date(Date.now() + 2 * 3600000).toISOString(),
+      }),
+      auctionsApi.normalizeAdminAuction({
+        id: 'auc-2',
+        product_name: 'HiFiMan Susvara',
+        current_price: 90000000,
+        bid_count: 2,
+        status: 'ACTIVE',
+        end_time: new Date(Date.now() - 60000).toISOString(), // still persisted ACTIVE
+      }),
+      auctionsApi.normalizeAdminAuction({
+        id: 'auc-3',
+        product_name: 'Scheduled Lot',
+        current_price: 10000000,
+        bid_count: 0,
+        status: 'SCHEDULED',
+      }),
+    ]
+    Object.defineProperty(mockNormalizedAuctions, 'meta', {
+      value: {
+        summary: {
+          total_auctions: 12,
+          active_count: 3,
+          scheduled_count: 4,
+          ended_count: 4,
+          cancelled_count: 1,
+        },
+      },
+      enumerable: false,
+    })
+
+    vi.spyOn(auctionsApi, 'fetchAdminAuctions').mockResolvedValue(mockNormalizedAuctions)
+
+    render(<AdminDashboard />)
+
+    await waitFor(() => {
+      expect(screen.getByText('3 phiên')).toBeInTheDocument()
+      expect(screen.getByText('12 tổng phiên')).toBeInTheDocument()
+      expect(screen.getByText('3 phiên đang đấu giá trực tiếp')).toBeInTheDocument()
+      expect(screen.getByText('Rolex Submariner 41mm')).toBeInTheDocument()
+      expect(screen.getByText('HiFiMan Susvara')).toBeInTheDocument()
+      expect(screen.getByText('Sắp đóng phiên')).toBeInTheDocument()
+    })
+  })
+
+  it('AdminDashboard uses DB-wide escrowLockedCount from analytics instead of page-1 list length', async () => {
+    vi.spyOn(ordersApi, 'fetchAdminOrderAnalytics').mockResolvedValueOnce({
+      ...sampleAnalytics,
+      escrowLocked: 45000000,
+      escrowLockedCount: 17,
+    })
+    vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValueOnce([
+      { id: 'ord-a', status: 'PAID', amount: 1000000 },
+      { id: 'ord-b', status: 'DELIVERED', amount: 5000000 },
+    ])
+
+    render(<AdminDashboard />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/17 giao dịch đang ký quỹ/)).toBeInTheDocument()
+      expect(screen.getByText(/45\.000\.000 đ/)).toBeInTheDocument()
+    })
+  })
+
+  it('AdminDashboard preserves authoritative zero escrowLocked and escrowLockedCount without falling back to page-1 orders', async () => {
+    vi.spyOn(ordersApi, 'fetchAdminOrderAnalytics').mockResolvedValueOnce({
+      ...sampleAnalytics,
+      escrowLocked: 0,
+      escrowLockedCount: 0,
+    })
+    vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValueOnce([
+      { id: 'ord-paid', status: 'PAID', amount: 3000000 },
+      { id: 'ord-delivered', status: 'DELIVERED', amount: 15000000 },
+    ])
+
+    render(<AdminDashboard />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/0 giao dịch đang ký quỹ/)).toBeInTheDocument()
+      expect(screen.getByText('An toàn 100%')).toBeInTheDocument()
+      expect(screen.queryByText(/3\.000\.000 đ/)).not.toBeInTheDocument()
+    })
+  })
+
+  it('AdminDashboard degraded fallback counts PAID/CONFIRMED/PROCESSING/SHIPPED and excludes DELIVERED/CANCELLED/REFUNDED/PENDING_PAYMENT', async () => {
+    vi.spyOn(ordersApi, 'fetchAdminOrderAnalytics').mockRejectedValueOnce(new Error('Analytics unavailable'))
+    vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValueOnce([
+      { id: 'ord-paid', status: 'PAID', totalAmount: 2000000 },
+      { id: 'ord-confirmed', status: 'CONFIRMED', totalAmount: 3000000 },
+      { id: 'ord-processing', status: 'PROCESSING', totalAmount: 4000000 },
+      { id: 'ord-shipped', status: 'SHIPPED', totalAmount: 5000000 },
+      { id: 'ord-delivered', status: 'DELIVERED', totalAmount: 50000000 },
+      { id: 'ord-cancelled', status: 'CANCELLED', totalAmount: 10000000 },
+      { id: 'ord-refunded', status: 'REFUNDED', totalAmount: 8000000 },
+      { id: 'ord-pending', status: 'PENDING_PAYMENT', totalAmount: 6000000 },
+    ])
+
+    render(<AdminDashboard />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/14\.000\.000 đ/)).toBeInTheDocument()
+      expect(screen.getByText(/4 giao dịch ký quỹ \(dữ liệu tạm tính\)/)).toBeInTheDocument()
+      expect(screen.getByText('Tạm tính (trang 1)')).toBeInTheDocument()
+    })
+  })
 })
 
