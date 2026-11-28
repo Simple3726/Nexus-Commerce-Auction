@@ -341,6 +341,31 @@ public class ProductSearchCustomRepositoryImpl implements ProductSearchCustomRep
             parameters.put("categoryId", query.categoryId());
         }
 
+        if (query.domainType() != null) {
+            filterBuilder.append("""
+              AND EXISTS (
+                  SELECT 1
+                  FROM visible_own_store_memberships membership
+                  JOIN catalog_svc.categories mapped_global
+                    ON mapped_global.id = membership.global_category_id
+                  LEFT JOIN catalog_svc.categories mapped_parent
+                    ON mapped_parent.id = mapped_global.parent_id
+                  LEFT JOIN catalog_svc.categories mapped_grandparent
+                    ON mapped_grandparent.id = mapped_parent.parent_id
+                  JOIN catalog_svc.categories store_cat
+                    ON store_cat.id = membership.store_category_id
+                  WHERE membership.product_id = p.id
+                    AND (
+                        mapped_global.domain_type = :domainType
+                        OR mapped_parent.domain_type = :domainType
+                        OR mapped_grandparent.domain_type = :domainType
+                        OR store_cat.domain_type = :domainType
+                    )
+              )
+            """);
+            parameters.put("domainType", query.domainType().name());
+        }
+
         Map<String, Object> dataParameters = new HashMap<>(parameters);
         StringBuilder orderBuilder = new StringBuilder(" ORDER BY ");
         String sortOption = query.sort() != null ? query.sort().toUpperCase(java.util.Locale.ROOT) : "NEWEST";

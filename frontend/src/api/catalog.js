@@ -1828,6 +1828,9 @@ export const searchProducts = async (params = {}) => {
     if (params.brand) {
       queryParams.append('brand', params.brand.trim());
     }
+    if (params.domainType) {
+      queryParams.append('domainType', String(params.domainType).trim().toUpperCase());
+    }
     if (params.sort) {
       queryParams.append('sort', params.sort);
     }
@@ -1927,7 +1930,8 @@ export const getProducts = async (params = {}) => {
     params.maxPrice != null ||
     params.condition ||
     params.isAuction !== undefined ||
-    params.categoryId
+    params.categoryId ||
+    params.domainType
   );
 
   if (hasSearchFilters) {

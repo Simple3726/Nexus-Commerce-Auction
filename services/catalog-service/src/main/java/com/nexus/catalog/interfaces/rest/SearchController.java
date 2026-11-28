@@ -9,17 +9,21 @@ import com.nexus.catalog.application.dto.response.ProductCardResponse;
 import com.nexus.catalog.application.dto.response.ProductListEnvelope;
 import com.nexus.catalog.application.service.AiShoppingAssistantService;
 import com.nexus.catalog.application.service.SearchService;
+import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductDomainType;
+import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.api.ApiResponse;
+import com.nexus.common.exception.BusinessException;
 import com.nexus.common.logging.TraceIdFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.MDC;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -58,7 +62,52 @@ public class SearchController {
             summary = "Unified search products",
             description = "Public endpoint to search across buy-now and auction products with facet filters, sorting, and pagination"
     )
-    public ProductListEnvelope searchProducts(@Valid @ParameterObject SearchProductQuery query) {
+    public ProductListEnvelope searchProducts(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) ProductCondition condition,
+            @RequestParam(required = false) Boolean isAuction,
+            @RequestParam(required = false) String brand,
+            @RequestParam(required = false) UUID sellerId,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) ProductDomainType domainType
+    ) {
+        if (page != null && page < 1) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Page must be greater than or equal to 1");
+        }
+        if (limit != null && (limit < 1 || limit > 100)) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "Limit must be between 1 and 100");
+        }
+        if (minPrice != null && minPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "minPrice must be non-negative");
+        }
+        if (maxPrice != null && maxPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "maxPrice must be non-negative");
+        }
+        if (q != null && q.trim().length() > 200) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "q must not exceed 200 characters");
+        }
+        if (brand != null && brand.trim().length() > 100) {
+            throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "brand must not exceed 100 characters");
+        }
+        SearchProductQuery query = new SearchProductQuery(
+                q,
+                categoryId,
+                minPrice,
+                maxPrice,
+                condition,
+                isAuction,
+                brand,
+                sellerId,
+                sort,
+                page,
+                limit,
+                domainType
+        );
         return searchService.searchProducts(query);
     }
 

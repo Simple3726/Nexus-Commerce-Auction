@@ -127,4 +127,50 @@ describe('PrivateSalesPage Integration Tests', () => {
 
     expect(screen.getByText(/PRV-INQ-/)).toBeInTheDocument();
   });
+
+  it('requests PRIVATE_SALES domain filter (never unfiltered limit=6) and falls back only to Real Estate assets', async () => {
+    const getProductsSpy = vi
+      .spyOn(catalogApi, 'getProducts')
+      .mockResolvedValueOnce({ success: true, data: { items: [] } })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          items: [
+            {
+              id: 're-1',
+              name: 'Penthouse Thủ Thiêm River View',
+              display_price: 42000000000,
+              currency: 'VND',
+              category: { name: 'Penthouse & Duplex' },
+              description: 'Sổ hồng riêng',
+            },
+            {
+              id: 're-2',
+              name: 'Biệt thự ven sông Thảo Điền',
+              display_price: 85000000000,
+              currency: 'VND',
+              category: { name: 'Biệt thự ven sông' },
+              description: 'Pháp lý hoàn chỉnh',
+            },
+          ],
+        },
+      });
+
+    render(<PrivateSalesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Penthouse Thủ Thiêm River View')).toBeInTheDocument();
+      expect(screen.getByText('Biệt thự ven sông Thảo Điền')).toBeInTheDocument();
+    });
+
+    expect(getProductsSpy).toHaveBeenNthCalledWith(1, {
+      domainType: 'PRIVATE_SALES',
+      limit: 3,
+    });
+    expect(getProductsSpy).toHaveBeenNthCalledWith(2, {
+      categoryId: '70000000-0000-0000-0000-000000000001',
+      limit: 3,
+    });
+    expect(getProductsSpy).not.toHaveBeenCalledWith({ limit: 6 });
+  });
 });

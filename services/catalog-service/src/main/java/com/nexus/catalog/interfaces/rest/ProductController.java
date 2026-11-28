@@ -10,6 +10,7 @@ import com.nexus.catalog.application.dto.response.PublicProductDetailResponse;
 import com.nexus.catalog.application.port.SellerVerificationService;
 import com.nexus.catalog.application.service.ProductService;
 import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductDomainType;
 import com.nexus.catalog.infrastructure.exception.CatalogErrorCode;
 import com.nexus.common.api.ApiResponse;
 import com.nexus.common.exception.BusinessException;
@@ -70,6 +71,8 @@ public class ProductController {
             @RequestParam(required = false) Boolean isAuction,
             @Parameter(description = "Brand filter", example = "Sony")
             @RequestParam(required = false) String brand,
+            @Parameter(description = "Optional domain type filter (STANDARD, JOBS, REAL_ESTATE, PRIVATE_SALES)", example = "PRIVATE_SALES")
+            @RequestParam(required = false) ProductDomainType domainType,
             Authentication auth) {
         if (page != null && page < 1) {
             throw new BusinessException(CatalogErrorCode.INVALID_REQUEST, "page must be greater than or equal to 1");
@@ -107,7 +110,8 @@ public class ProductController {
                 || maxPrice != null
                 || condition != null
                 || isAuction != null
-                || (brand != null && !brand.isBlank());
+                || (brand != null && !brand.isBlank())
+                || domainType != null;
         String normalizedSort = (sort == null || sort.isBlank()) ? "newest" : sort.trim().toLowerCase(Locale.ROOT);
         boolean requiresSearchSort = "price_asc".equals(normalizedSort)
                 || "price_desc".equals(normalizedSort)
@@ -125,7 +129,8 @@ public class ProductController {
                     null,
                     normalizedSort,
                     page,
-                    limit
+                    limit,
+                    domainType
             );
             return searchService.searchProducts(searchQuery);
         }
