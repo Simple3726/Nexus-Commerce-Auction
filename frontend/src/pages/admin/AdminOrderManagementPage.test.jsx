@@ -121,5 +121,86 @@ describe('AdminOrderManagementPage Escrow & Status Settlement integration', () =
       expect(th).toHaveAttribute('scope', 'col')
     })
   })
+
+  it('localizes statusHistory actor roles and English note templates to Vietnamese', async () => {
+    const orderWithHistory = {
+      ...sampleOrder,
+      statusHistory: [
+        {
+          fromStatus: null,
+          toStatus: 'PENDING_PAYMENT',
+          actorRole: 'SYSTEM',
+          note: 'Order created from checkout 43bd8867-7558-44ba-9a33-abe4ec18cf1d',
+          createdAt: '2026-11-28T07:15:51Z',
+        },
+        {
+          fromStatus: 'PENDING_PAYMENT',
+          toStatus: 'PAID',
+          actorRole: 'BUYER',
+          note: 'Thanh toán thành công qua Ví NEXUS',
+          createdAt: '2026-11-28T07:15:53Z',
+        },
+        {
+          fromStatus: 'PAID',
+          toStatus: 'CONFIRMED',
+          actorRole: 'SELLER',
+          note: 'Người bán đã xác nhận đơn hàng',
+          createdAt: '2026-11-28T08:02:38Z',
+        },
+        {
+          fromStatus: 'CONFIRMED',
+          toStatus: 'PROCESSING',
+          actorRole: 'CARRIER',
+          note: 'GHN waybill LYVBMU created',
+          createdAt: '2026-11-28T08:05:44Z',
+        },
+        {
+          fromStatus: 'PROCESSING',
+          toStatus: 'CONFIRMED',
+          actorRole: 'SELLER',
+          note: 'Seller cancelled GHN waybill LYVBMG: sai',
+          createdAt: '2026-11-28T08:06:14Z',
+        },
+        {
+          fromStatus: 'PENDING_PAYMENT',
+          toStatus: 'CANCELLED',
+          actorRole: 'SYSTEM',
+          note: 'Order auto-cancelled: Payment timeout window expired',
+          createdAt: '2026-11-28T08:30:00Z',
+        },
+        {
+          fromStatus: 'CONFIRMED',
+          toStatus: 'DELIVERED',
+          actorRole: 'ADMIN',
+          note: 'Đối soát thủ công',
+          createdAt: '2026-11-28T09:00:00Z',
+        },
+      ],
+    }
+    vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValue([orderWithHistory])
+    vi.spyOn(ordersApi, 'fetchAllAdminOrders').mockResolvedValue([orderWithHistory])
+
+    render(<AdminOrderManagementPage />)
+
+    expect(await screen.findByText('ORD-2026-100')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Xử lý/i }))
+
+    expect(await screen.findByText('Lịch sử chuyển trạng thái')).toBeInTheDocument()
+    expect(screen.getAllByText('Hệ thống').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Người mua')).toBeInTheDocument()
+    expect(screen.getByText('Đơn vị vận chuyển')).toBeInTheDocument()
+    expect(screen.getByText('Quản trị viên')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Ghi chú: Đơn hàng được khởi tạo từ phiên thanh toán 43bd8867-7558-44ba-9a33-abe4ec18cf1d/i)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Ghi chú: Đã tạo vận đơn GHN LYVBMU/i)).toBeInTheDocument()
+    expect(screen.getByText(/Ghi chú: Người bán đã hủy vận đơn GHN LYVBMG: sai/i)).toBeInTheDocument()
+    expect(screen.getByText(/Ghi chú: Đơn hàng tự động hủy: Hết thời hạn thanh toán/i)).toBeInTheDocument()
+    expect(screen.queryByText('SYSTEM')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Order created from checkout/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Seller cancelled GHN waybill/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/GHN waybill LYVBMU created/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Order auto-cancelled/i)).not.toBeInTheDocument()
+  })
 })
 

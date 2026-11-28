@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import Icon from '../../common/Icon'
 import { Button } from '../../ui'
 import { formatVND } from '../../../utils/currency'
+import { getPublicUserProfile, getAdminUserDetail } from '../../../api/user'
 
 export default function TransactionDetailDrawer({
   transaction,
@@ -12,6 +13,8 @@ export default function TransactionDetailDrawer({
   onRefund,
   onReleaseEscrow,
 }) {
+  const [resolvedProfiles, setResolvedProfiles] = useState({ txnId: null, seller: null, buyer: null })
+
   useEffect(() => {
     if (!transaction) return
     const handleKeyDown = (e) => {
@@ -23,11 +26,111 @@ export default function TransactionDetailDrawer({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [transaction, onClose])
 
+  useEffect(() => {
+    if (!transaction?.id) return
+    let active = true
+    const sellerId = transaction.seller?.id || transaction.seller?.storeId || null
+    const buyerId = transaction.buyer?.id || null
+
+    if (!sellerId && !buyerId) return
+
+    Promise.all([
+      sellerId
+        ? Promise.allSettled([getPublicUserProfile(sellerId), getAdminUserDetail(sellerId)])
+        : Promise.resolve([]),
+      buyerId
+        ? Promise.allSettled([getPublicUserProfile(buyerId), getAdminUserDetail(buyerId)])
+        : Promise.resolve([]),
+    ]).then(([sellerRes, buyerRes]) => {
+      if (!active) return
+
+      const spPub = sellerRes[0]?.status === 'fulfilled' ? sellerRes[0].value : null
+      const spAdmRaw = sellerRes[1]?.status === 'fulfilled' ? sellerRes[1].value : null
+      const spAdm = spAdmRaw?.data || spAdmRaw || null
+
+      const bpPub = buyerRes[0]?.status === 'fulfilled' ? buyerRes[0].value : null
+      const bpAdmRaw = buyerRes[1]?.status === 'fulfilled' ? buyerRes[1].value : null
+      const bpAdm = bpAdmRaw?.data || bpAdmRaw || null
+
+      setResolvedProfiles({
+        txnId: transaction.id,
+        seller:
+          spPub || spAdm
+            ? {
+                storeName:
+                  spPub?.store_name ||
+                  spPub?.storeName ||
+                  spAdm?.store_name ||
+                  spAdm?.storeName ||
+                  null,
+                ownerName:
+                  spPub?.full_name ||
+                  spPub?.fullName ||
+                  spAdm?.full_name ||
+                  spAdm?.fullName ||
+                  null,
+                email: spAdm?.email || spPub?.email || null,
+                phone: spAdm?.phone || spPub?.phone || null,
+              }
+            : null,
+        buyer:
+          bpPub || bpAdm
+            ? {
+                name:
+                  bpPub?.full_name ||
+                  bpPub?.fullName ||
+                  bpAdm?.full_name ||
+                  bpAdm?.fullName ||
+                  null,
+                email: bpAdm?.email || bpPub?.email || null,
+                phone: bpAdm?.phone || bpPub?.phone || null,
+              }
+            : null,
+      })
+    })
+
+    return () => {
+      active = false
+    }
+  }, [transaction?.id, transaction?.seller?.id, transaction?.seller?.storeId, transaction?.buyer?.id])
+
   if (!transaction) return null
+
+  const activeProfiles =
+    resolvedProfiles.txnId === transaction.id ? resolvedProfiles : { seller: null, buyer: null }
+
+  const buyerName =
+    transaction.buyer?.name && transaction.buyer.name !== 'Khách hàng NEXUS'
+      ? transaction.buyer.name
+      : activeProfiles.buyer?.name || transaction.buyer?.name || 'Khách hàng NEXUS'
+  const buyerPhone = String(transaction.buyer?.phone || activeProfiles.buyer?.phone || '').trim()
+  const rawBuyerEmail = String(transaction.buyer?.email || activeProfiles.buyer?.email || '').trim()
+  const buyerEmail = rawBuyerEmail && rawBuyerEmail !== buyerPhone ? rawBuyerEmail : ''
+
+  const sellerId = transaction.seller?.id || transaction.seller?.storeId || ''
+  const storeName = String(
+    activeProfiles.seller?.storeName ||
+      transaction.seller?.storeName ||
+      activeProfiles.seller?.ownerName ||
+      'Gian hàng trên sàn'
+  ).trim()
+  const rawOwnerName = String(
+    activeProfiles.seller?.ownerName || transaction.seller?.name || ''
+  ).trim()
+  const sellerOwnerName = rawOwnerName && rawOwnerName !== storeName ? rawOwnerName : ''
+  const sellerContact = String(
+    activeProfiles.seller?.phone ||
+      transaction.seller?.phone ||
+      activeProfiles.seller?.email ||
+      transaction.seller?.email ||
+      ''
+  ).trim()
+  const shortSellerCode = sellerId ? `#${String(sellerId).slice(0, 8)}` : ''
 
   return (
     <div
       className="fixed inset-0 z-50 overflow-hidden font-nimbus"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="txn-detail-drawer-title"
@@ -49,10 +152,10 @@ export default function TransactionDetailDrawer({
                 <Icon name="receipt" className="size-5" />
               </div>
               <div>
-                <h2 id="txn-detail-drawer-title" className="text-sm font-bold text-[#222222]">
+                <h2 id="txn-detail-drawer-title" className="text-sm font-bold text-[#1B1C1A]">
                   Chi Tiết Giao Dịch &amp; Đối Soát
                 </h2>
-                <p className="text-[11px] text-[#574239] font-mono">{transaction.id}</p>
+                <p className="text-xs text-[#574239] tabular-nums">{transaction.id}</p>
               </div>
             </div>
             <Button
@@ -74,12 +177,16 @@ export default function TransactionDetailDrawer({
               <span className="text-[11px] uppercase tracking-wider text-emerald-100 font-semibold">
                 Tổng Giá Trị Giao Dịch
               </span>
-              <div className="text-3xl font-black mt-1 font-mono tabular-nums">
+              <div className="text-3xl font-bold mt-1 tabular-nums tracking-tight">
                 {formatVND(transaction.amount)}
               </div>
-              <div className="mt-3 pt-3 border-t border-emerald-400/40 flex items-center justify-between text-xs text-emerald-100">
-                <span>Mã đơn: <strong>{transaction.orderCode}</strong></span>
-                <span>Cổng: <strong>{transaction.paymentMethod}</strong></span>
+              <div className="mt-3 pt-3 border-t border-emerald-400/40 flex items-center justify-between gap-2 text-xs text-emerald-100">
+                <span className="truncate">
+                  Mã đơn: <strong className="tabular-nums">{transaction.orderCode}</strong>
+                </span>
+                <span className="shrink-0">
+                  Cổng: <strong>{transaction.paymentMethodLabel || transaction.paymentMethod}</strong>
+                </span>
               </div>
             </div>
 
@@ -91,15 +198,15 @@ export default function TransactionDetailDrawer({
               <div className="p-4 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl space-y-2.5 text-xs">
                 <div className="flex justify-between py-1 border-b border-gray-200">
                   <span className="text-[#574239]">Khách hàng thanh toán:</span>
-                  <span className="font-bold text-[#222222] tabular-nums">{formatVND(transaction.amount)}</span>
+                  <span className="font-bold text-[#1B1C1A] tabular-nums">{formatVND(transaction.amount)}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-gray-200">
                   <span className="text-[#574239]">Cước vận chuyển:</span>
-                  <span className="font-medium text-[#222222] tabular-nums">{formatVND(transaction.shippingFee)}</span>
+                  <span className="font-medium text-[#1B1C1A] tabular-nums">{formatVND(transaction.shippingFee)}</span>
                 </div>
                 <div className="flex justify-between py-1 pt-1.5 font-bold">
                   <span className="text-emerald-800">Thực nhận chuyển cho Người bán:</span>
-                  <span className="font-mono text-emerald-700 text-sm tabular-nums">{formatVND(transaction.netPayout)}</span>
+                  <span className="text-emerald-700 text-sm tabular-nums">{formatVND(transaction.netPayout)}</span>
                 </div>
               </div>
             </div>
@@ -123,30 +230,63 @@ export default function TransactionDetailDrawer({
                     <span>{copiedCode ? 'Đã sao chép' : 'Sao chép'}</span>
                   </Button>
                 </div>
-                <div className="font-mono text-xs p-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-800 break-all">
+                <div className="text-xs font-medium tabular-nums p-2.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-lg text-[#1B1C1A] break-all">
                   {transaction.gatewayRef}
                 </div>
 
-                <div className="mt-2 text-[11px] text-[#574239] leading-relaxed">
+                <div className="mt-2 text-xs text-[#574239] leading-relaxed">
                   {transaction.note}
                 </div>
               </div>
             </div>
 
             {/* Parties details */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs">
-                <span className="text-[10px] text-[#574239] uppercase font-bold">Người Mua</span>
-                <p className="font-bold text-[#222222] mt-1">{transaction.buyer.name}</p>
-                <p className="text-[11px] text-[#574239] truncate">{transaction.buyer.email}</p>
-                <p className="text-[11px] text-[#574239]">{transaction.buyer.phone}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs space-y-1 min-w-0">
+                <span className="text-[10px] text-[#574239] uppercase font-bold tracking-wider block">
+                  Người Mua
+                </span>
+                <p className="font-bold text-sm text-[#1B1C1A] truncate" title={buyerName}>
+                  {buyerName}
+                </p>
+                {buyerEmail && (
+                  <p className="text-xs text-[#574239] truncate" title={buyerEmail}>
+                    {buyerEmail}
+                  </p>
+                )}
+                {buyerPhone && (
+                  <p className="text-xs text-[#574239] tabular-nums">{buyerPhone}</p>
+                )}
+                {!buyerEmail && !buyerPhone && (
+                  <p className="text-xs text-[#757575] italic">Chưa cập nhật liên hệ</p>
+                )}
               </div>
 
-              <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs">
-                <span className="text-[10px] text-[#574239] uppercase font-bold">Người Bán</span>
-                <p className="font-bold text-orange-700 mt-1">{transaction.seller.storeName}</p>
-                <p className="text-[11px] text-[#574239]">{transaction.seller.name}</p>
-                <p className="text-[10px] font-mono text-gray-600">{transaction.seller.storeId}</p>
+              <div className="p-3.5 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl text-xs space-y-1 min-w-0">
+                <span className="text-[10px] text-[#574239] uppercase font-bold tracking-wider block">
+                  Người Bán
+                </span>
+                <p className="font-bold text-sm text-[#c25419] truncate" title={storeName}>
+                  {storeName}
+                </p>
+                {sellerOwnerName && (
+                  <p className="text-xs text-[#1B1C1A] font-medium truncate" title={sellerOwnerName}>
+                    {sellerOwnerName}
+                  </p>
+                )}
+                {sellerContact && (
+                  <p className="text-xs text-[#574239] truncate tabular-nums" title={sellerContact}>
+                    {sellerContact}
+                  </p>
+                )}
+                {shortSellerCode && (
+                  <p
+                    className="text-[11px] text-[#574239] tabular-nums truncate"
+                    title={sellerId}
+                  >
+                    Mã shop: {shortSellerCode}
+                  </p>
+                )}
               </div>
             </div>
           </div>

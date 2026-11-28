@@ -118,8 +118,18 @@ export default function SellerPromotionDetailDrawer({
 
               <div className="p-3 bg-[#FAF9F5] border border-[#E5E2DA] rounded-xl">
                 <span className="text-sm text-[#737373] uppercase font-bold">Phạm Vi Áp Dụng</span>
-                <div className="mt-1 text-base font-bold text-[#222222]">
-                  {promotion.scopeType === 'SHOP_PRODUCT' ? '📦 Sản phẩm cụ thể' : '🏪 Toàn bộ Shop'}
+                <div className="mt-1 text-base font-bold text-[#222222] flex items-center gap-1.5">
+                  {promotion.scopeType === 'SHOP_PRODUCT' ? (
+                    <>
+                      <Icon name="inventory_2" className="size-4 text-purple-600 shrink-0" />
+                      <span>Sản phẩm cụ thể</span>
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="storefront" className="size-4 text-[#E46E2E] shrink-0" />
+                      <span>Toàn bộ Shop</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

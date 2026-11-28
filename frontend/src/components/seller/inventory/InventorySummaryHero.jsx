@@ -3,7 +3,6 @@ import { formatVND } from '../../../utils/currency'
 
 export function InventorySummaryHero({
   stats,
-  onRefresh,
   onOpenAuditLogs,
   onOpenBatchRestock,
   onExportCsv,
@@ -29,16 +28,6 @@ export function InventorySummaryHero({
 
         {/* Global Action CTAs */}
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#444444] bg-[#FAF9F5] hover:bg-white border border-[#E5E2DA] rounded-lg shadow-2xs transition-all active:scale-[0.99] cursor-pointer"
-            title="Làm mới số liệu tồn kho"
-          >
-            <Icon name="refresh" className="size-4 text-[#666666]" />
-            <span>Làm mới</span>
-          </button>
-
           <button
             type="button"
             onClick={onOpenAuditLogs}

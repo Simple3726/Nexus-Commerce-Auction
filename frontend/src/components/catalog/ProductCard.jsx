@@ -52,7 +52,7 @@ function formatSoldValue(rawSold) {
   return String(count);
 }
 
-export const ProductCard = ({ product }) => {
+export const ProductCard = ({ product, priority = false }) => {
   const dispatch = useDispatch();
   const reduxStore = useStore();
   const hoverTimerRef = useRef(null);
@@ -278,8 +278,11 @@ export const ProductCard = ({ product }) => {
             <img
               src={cardThumbnail}
               alt={name}
-              loading="lazy"
-              decoding="async"
+              width={400}
+              height={400}
+              loading={priority ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : 'auto'}
+              decoding={priority ? 'sync' : 'async'}
               onError={(e) => {
                 const placeholder = '/placeholder-product.svg';
                 if (!e.target.src.endsWith(placeholder)) {

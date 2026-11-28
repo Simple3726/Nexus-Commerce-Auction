@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
+import { LazySection } from '../../components/common/LazySection';
 import { getAuctionDiscoveryList, getMyBids } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
 import {
@@ -903,7 +904,8 @@ export function AuctionDiscoveryPage() {
                 ) : (
                   <>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
-                      {paginatedAuctions.map((item) => {
+                      {paginatedAuctions.map((item, idx) => {
+                        const isAboveFold = idx < 3;
                         const status = getNormalizedStatus(item);
                         const isLive = status === 'LIVE';
                         const isUpcoming = status === 'UPCOMING';
@@ -923,8 +925,11 @@ export function AuctionDiscoveryPage() {
                                 <img
                                   src={getPrimaryImage(item)}
                                   alt={title}
-                                  loading="lazy"
-                                  decoding="async"
+                                  width={480}
+                                  height={360}
+                                  loading={isAboveFold ? 'eager' : 'lazy'}
+                                  fetchPriority={isAboveFold ? 'high' : 'auto'}
+                                  decoding={isAboveFold ? 'sync' : 'async'}
                                   onError={(e) => {
                                     e.currentTarget.onerror = null;
                                     e.currentTarget.src = FALLBACK_AUCTION_IMAGE;
@@ -1057,9 +1062,11 @@ export function AuctionDiscoveryPage() {
         </section>
       </main>
 
-      <Suspense fallback={null}>
-        <CatalogFooter />
-      </Suspense>
+      <LazySection minHeightClass="min-h-[160px]">
+        <Suspense fallback={null}>
+          <CatalogFooter />
+        </Suspense>
+      </LazySection>
     </div>
   );
 }

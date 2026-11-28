@@ -609,6 +609,16 @@ export const CheckoutPage = () => {
               errCode === 'COMMERCE_CHECKOUT_NOT_FOUND' ||
               errMsg.includes('expired') ||
               errMsg.includes('closed'));
+          const isTransientFulfillmentError =
+            !isAddressError &&
+            !isSessionError &&
+            (errCode === 'FULFILLMENT_SERVICE_UNAVAILABLE' ||
+              errCode === 'COMMERCE_FULFILLMENT_SERVICE_UNAVAILABLE' ||
+              errCode === 'NETWORK_ERROR' ||
+              firstErr?.status === 502 ||
+              firstErr?.status === 503 ||
+              firstErr?.status === 504 ||
+              firstErr?.status === 0);
 
           if (isSessionError) {
             const recovered = await reinitializeActiveCheckout();
@@ -618,6 +628,13 @@ export const CheckoutPage = () => {
             } else {
               throw firstErr;
             }
+          } else if (isTransientFulfillmentError) {
+            const retryDelayMs = isTestEnvironment() ? 0 : 800;
+            if (retryDelayMs > 0) {
+              await new Promise((r) => setTimeout(r, retryDelayMs));
+            }
+            if (currentReqId !== shippingRequestIdRef.current) return;
+            options = await getShippingOptions(currentCheckoutId, addressInput, parcelMetricsRef.current);
           } else {
             throw firstErr;
           }
@@ -640,12 +657,14 @@ export const CheckoutPage = () => {
             );
           }
         } else if (!hasFreshCache) {
+          lastQuoteAttemptKeyRef.current = '';
           setShippingOptions([]);
           setShippingQuoteStatus('fulfillment_pending');
           setShippingQuoteError('Chưa thể lấy cước vận chuyển từ đơn vị vận chuyển (GHN). Vui lòng thử lại.');
         }
       } catch (err) {
         if (currentReqId === shippingRequestIdRef.current && !hasFreshCache) {
+          lastQuoteAttemptKeyRef.current = '';
           setShippingOptions([]);
           setShippingQuoteStatus('fulfillment_pending');
           setShippingQuoteError(

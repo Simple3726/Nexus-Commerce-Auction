@@ -1,5 +1,6 @@
 package com.nexus.catalog.application.dto.ai;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -27,6 +28,10 @@ public record AiShoppingAssistantRequest(
         )
         Boolean policyAccepted
 ) {
+    @JsonCreator
+    public AiShoppingAssistantRequest {
+    }
+
     public AiShoppingAssistantRequest(
             String message,
             List<ConversationTurnDto> history,
@@ -65,7 +70,42 @@ public record AiShoppingAssistantRequest(
             @Schema(description = "Whether user specifically wants auction listings")
             Boolean isAuction,
             @Schema(description = "Qualitative performance preference: STANDARD, HIGH, PREMIUM")
-            String performanceLevel
+            String performanceLevel,
+            @Schema(description = "Specific attribute/feature refinements", example = "[\"DISPLAY_QUALITY\", \"PORTABLE\"]")
+            List<String> featurePreferences
     ) {
+        @JsonCreator
+        public RequirementStateDto {
+            featurePreferences = featurePreferences != null ? List.copyOf(featurePreferences) : List.of();
+        }
+
+        public RequirementStateDto(
+                String productType,
+                UUID categoryId,
+                String categoryName,
+                String keywords,
+                List<String> useCases,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                String condition,
+                String brand,
+                Boolean isAuction,
+                String performanceLevel
+        ) {
+            this(
+                    productType,
+                    categoryId,
+                    categoryName,
+                    keywords,
+                    useCases,
+                    minPrice,
+                    maxPrice,
+                    condition,
+                    brand,
+                    isAuction,
+                    performanceLevel,
+                    List.of()
+            );
+        }
     }
 }

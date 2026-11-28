@@ -2,9 +2,7 @@ import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
 import { shouldShowAiAssistant } from './utils/aiAssistantVisibility'
 import { extractProductId } from './utils/productSlug'
-import { ChatProvider } from './context/ChatContext'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
-import AdminPortalShell from './components/layout/AdminPortalShell'
 import { resetReduxStore } from './store'
 import { clearApiCache } from './api/client'
 import {
@@ -19,6 +17,8 @@ import {
 const lazyNamed = (factory, name) =>
   lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
 
+const ChatProvider = lazyNamed(() => import('./context/ChatContext'), 'ChatProvider')
+const AdminPortalShell = lazy(() => import('./components/layout/AdminPortalShell'))
 const ChatWidget = lazyNamed(() => import('./components/chat/ChatWidget'), 'ChatWidget')
 const AiShoppingAssistantWidget = lazyNamed(
   () => import('./components/catalog/AiShoppingAssistantWidget'),
@@ -348,7 +348,11 @@ function App() {
       return { activeNav: 'products', element: <AdminProductManagementPage /> }
     }
     if (currentPath === '/admin/transactions' || currentPath === '/admin/transaction' || currentPath === '/admin/escrow') {
-      return { activeNav: 'transactions', element: <AdminTransactionPage /> }
+      const statusParam = new URLSearchParams(routeSearch || '').get('status')?.toUpperCase()
+      return {
+        activeNav: statusParam === 'ESCROW_HELD' ? 'settlements' : 'transactions',
+        element: <AdminTransactionPage />,
+      }
     }
     if (currentPath === '/admin/commerce' || currentPath === '/admin/commerce-hub') {
       return { activeNav: 'commerce', element: <AdminCommercePage /> }
@@ -761,8 +765,8 @@ function App() {
   return <HomePage />
 }
 
-  return (
-    <ChatProvider>
+  const appShell = (
+    <>
       <ErrorBoundary
         variant="page"
         resetKey={`${routePath}:${isOffline ? 'offline' : 'online'}:${routeSearch}`}
@@ -775,22 +779,34 @@ function App() {
           {renderCurrentRoute()}
         </Suspense>
       </ErrorBoundary>
-      {currentUser ? (
+      {currentUser &&
+      !['/login', '/signin', '/signup', '/register', '/forgot-password', '/reset-password', '/verify-email'].includes(
+        routePath.replace(/\/+$/, '') || '/'
+      ) ? (
         <ErrorBoundary variant="widget" resetKey={routePath}>
           <Suspense fallback={null}>
             <ChatWidget />
           </Suspense>
         </ErrorBoundary>
-      ) : null}
-      {shouldShowAiAssistant(routePath, currentUser, isOffline) ? (
+      ) : shouldShowAiAssistant(routePath, currentUser, isOffline) ? (
         <ErrorBoundary variant="widget" resetKey="ai-assistant-widget">
           <Suspense fallback={null}>
             <AiShoppingAssistantWidget />
           </Suspense>
         </ErrorBoundary>
       ) : null}
-    </ChatProvider>
+    </>
   )
+
+  if (currentUser) {
+    return (
+      <Suspense fallback={<PageFallback routePath={routePath} />}>
+        <ChatProvider>{appShell}</ChatProvider>
+      </Suspense>
+    )
+  }
+
+  return appShell
 }
 
 export default App

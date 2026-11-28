@@ -20,8 +20,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -592,14 +594,90 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
         }
         userRepository.save(user);
 
+        // Tính trạng thái xác minh địa chỉ dùng chung cho cả Store và địa chỉ kho hàng
+        String verifStatus = approvedVerification != null
+                ? approvedVerification.status().name()
+                : (reg.getAddressVerificationStatus() != null ? reg.getAddressVerificationStatus() : AddressVerificationStatus.UNVERIFIED.name());
+        Instant verifiedAt = (AddressVerificationStatus.VERIFIED.name().equals(verifStatus)
+                || AddressVerificationStatus.PIN_CONFIRMED.name().equals(verifStatus))
+                ? (approvedVerification != null ? approvedVerification.verifiedAt() : reg.getAddressVerifiedAt())
+                : null;
+        String resolvedProvinceCode = approvedVerification != null ? approvedVerification.provinceCode() : reg.getPickupProvinceCode();
+        String resolvedWardCode = approvedVerification != null ? approvedVerification.wardCode() : reg.getPickupWardCode();
+        Long resolvedGhnProvinceId = approvedVerification != null ? approvedVerification.ghnProvinceId() : reg.getGhnProvinceId();
+        Long resolvedGhnWardId = approvedVerification != null ? approvedVerification.ghnWardId() : reg.getGhnWardId();
+        String resolvedGhnMappingStatus = reg.getGhnMappingStatus() != null ? reg.getGhnMappingStatus() : GhnMappingStatus.UNMAPPED.name();
+        BigDecimal resolvedLatitude = approvedVerification != null ? approvedVerification.latitude() : reg.getPickupLatitude();
+        BigDecimal resolvedLongitude = approvedVerification != null ? approvedVerification.longitude() : reg.getPickupLongitude();
+        String resolvedPlaceId = approvedVerification != null ? approvedVerification.providerPlaceId() : reg.getPickupProviderPlaceId();
+        String resolvedVerifProvider = approvedVerification != null ? approvedVerification.provider() : reg.getAddressVerificationProvider();
+        String resolvedPrecision = reg.getPickupLocationPrecision() != null ? reg.getPickupLocationPrecision() : AddressPrecision.UNKNOWN.name();
+        String resolvedSpatialStatus = reg.getSpatialVerificationStatus() != null ? reg.getSpatialVerificationStatus() : SpatialVerificationState.NOT_AVAILABLE.name();
+
+        // Tự động tạo hoặc kích hoạt gian hàng (stores) ngay khi Admin duyệt đơn mở shop
+        UUID resolvedStoreId = null;
+        if (storeRepository != null) {
+            Optional<StoreJpaEntity> existingStoreOpt = storeRepository.findBySellerId(user.getId());
+            if (existingStoreOpt.isPresent()) {
+                StoreJpaEntity existingStore = existingStoreOpt.get();
+                existingStore.setStatus("ACTIVE");
+                if (existingStore.getName() == null || existingStore.getName().isBlank()) {
+                    existingStore.setName(reg.getStoreName());
+                }
+                StoreJpaEntity savedExisting = storeRepository.save(existingStore);
+                resolvedStoreId = savedExisting != null ? savedExisting.getId() : existingStore.getId();
+            } else {
+                String safePickupAddr = (reg.getPickupAddress() != null && !reg.getPickupAddress().isBlank())
+                        ? reg.getPickupAddress().trim()
+                        : "TP. Hồ Chí Minh";
+                String safePickupCity = (reg.getCity() != null && !reg.getCity().isBlank())
+                        ? reg.getCity().trim()
+                        : "Thành phố Hồ Chí Minh";
+                StoreJpaEntity newStore = StoreJpaEntity.builder()
+                        .sellerId(user.getId())
+                        .name(reg.getStoreName())
+                        .slug(generateUniqueStoreSlug(reg.getStoreName(), user.getId()))
+                        .bio(reg.getDescription())
+                        .logoUrl(user.getAvatarUrl())
+                        .contactEmail(reg.getEmail())
+                        .contactPhone(reg.getPhone())
+                        .pickupAddress(safePickupAddr)
+                        .pickupWard(reg.getWard())
+                        .pickupCity(safePickupCity)
+                        .pickupProvinceCode(resolvedProvinceCode)
+                        .pickupWardCode(resolvedWardCode)
+                        .ghnProvinceId(resolvedGhnProvinceId)
+                        .ghnWardId(resolvedGhnWardId)
+                        .ghnMappingStatus(resolvedGhnMappingStatus)
+                        .adminCatalogVersion(reg.getAdminCatalogVersion())
+                        .verifiedPickupAddress(reg.getVerifiedPickupAddress())
+                        .pickupAddressDetail(reg.getPickupAddressDetail())
+                        .pickupFormattedAddress(reg.getPickupFormattedAddress())
+                        .pickupLatitude(resolvedLatitude)
+                        .pickupLongitude(resolvedLongitude)
+                        .pickupProviderPlaceId(resolvedPlaceId)
+                        .addressVerificationStatus(verifStatus)
+                        .addressVerificationProvider(resolvedVerifProvider)
+                        .pickupLocationPrecision(resolvedPrecision)
+                        .spatialVerificationStatus(resolvedSpatialStatus)
+                        .addressVerifiedAt(verifiedAt)
+                        .addressVerificationFailureReason(reg.getAddressVerificationFailureReason())
+                        .status("ACTIVE")
+                        .rating(BigDecimal.valueOf(5.00))
+                        .totalSales(0)
+                        .build();
+                StoreJpaEntity savedStore = storeRepository.save(newStore);
+                resolvedStoreId = savedStore != null ? savedStore.getId() : newStore.getId();
+                log.info("Auto-created ACTIVE store {} for user {} on store registration approval {}",
+                        resolvedStoreId, user.getId(), reg.getId());
+            }
+        }
+
         // Tự động khởi tạo Ví SELLER (0 VND) ngay khi Admin duyệt KYC gian hàng
         if (walletRepository != null && walletRepository.findByUserIdAndType(user.getId(), "SELLER").isEmpty()) {
-            UUID storeId = storeRepository != null
-                    ? storeRepository.findBySellerId(user.getId()).map(StoreJpaEntity::getId).orElse(null)
-                    : null;
             WalletJpaEntity sellerWallet = WalletJpaEntity.builder()
                     .userId(user.getId())
-                    .storeId(storeId)
+                    .storeId(resolvedStoreId)
                     .type("SELLER")
                     .currency("VND")
                     .balance(BigDecimal.ZERO)
@@ -611,9 +689,6 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
         }
 
         // Tạo địa chỉ kho hàng mặc định với đầy đủ verification metadata (không tự nâng cấp legacy thành VERIFIED)
-        String verifStatus = approvedVerification != null
-                ? approvedVerification.status().name()
-                : (reg.getAddressVerificationStatus() != null ? reg.getAddressVerificationStatus() : AddressVerificationStatus.UNVERIFIED.name());
         String fullAddr = (reg.getPickupAddressDetail() != null && !reg.getPickupAddressDetail().isBlank() ? reg.getPickupAddressDetail() + ", " : "") +
                 reg.getPickupAddress() + ", " +
                 (reg.getWard() != null && !reg.getWard().isBlank() ? reg.getWard() + ", " : "") +
@@ -627,11 +702,11 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .phoneNumber(reg.getPhone())
                 .province(reg.getCity())
                 .ward(reg.getWard() != null ? reg.getWard() : "")
-                .provinceCode(approvedVerification != null ? approvedVerification.provinceCode() : reg.getPickupProvinceCode())
-                .wardCode(approvedVerification != null ? approvedVerification.wardCode() : reg.getPickupWardCode())
-                .ghnProvinceId(approvedVerification != null ? approvedVerification.ghnProvinceId() : reg.getGhnProvinceId())
-                .ghnWardId(approvedVerification != null ? approvedVerification.ghnWardId() : reg.getGhnWardId())
-                .ghnMappingStatus(reg.getGhnMappingStatus() != null ? reg.getGhnMappingStatus() : GhnMappingStatus.UNMAPPED.name())
+                .provinceCode(resolvedProvinceCode)
+                .wardCode(resolvedWardCode)
+                .ghnProvinceId(resolvedGhnProvinceId)
+                .ghnWardId(resolvedGhnWardId)
+                .ghnMappingStatus(resolvedGhnMappingStatus)
                 .adminCatalogVersion(reg.getAdminCatalogVersion())
                 .streetAddress(reg.getPickupAddress())
                 .verifiedStreetAddress(reg.getVerifiedPickupAddress())
@@ -639,17 +714,14 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 .formattedAddress(reg.getPickupFormattedAddress())
                 .fullAddress(fullAddr)
                 .country("Vietnam")
-                .latitude(approvedVerification != null ? approvedVerification.latitude() : reg.getPickupLatitude())
-                .longitude(approvedVerification != null ? approvedVerification.longitude() : reg.getPickupLongitude())
-                .providerPlaceId(approvedVerification != null ? approvedVerification.providerPlaceId() : reg.getPickupProviderPlaceId())
+                .latitude(resolvedLatitude)
+                .longitude(resolvedLongitude)
+                .providerPlaceId(resolvedPlaceId)
                 .verificationStatus(verifStatus)
-                .verificationProvider(approvedVerification != null ? approvedVerification.provider() : reg.getAddressVerificationProvider())
-                .locationPrecision(reg.getPickupLocationPrecision() != null ? reg.getPickupLocationPrecision() : AddressPrecision.UNKNOWN.name())
-                .spatialVerificationStatus(reg.getSpatialVerificationStatus() != null ? reg.getSpatialVerificationStatus() : SpatialVerificationState.NOT_AVAILABLE.name())
-                .verifiedAt((AddressVerificationStatus.VERIFIED.name().equals(verifStatus)
-                        || AddressVerificationStatus.PIN_CONFIRMED.name().equals(verifStatus))
-                        ? (approvedVerification != null ? approvedVerification.verifiedAt() : reg.getAddressVerifiedAt())
-                        : null)
+                .verificationProvider(resolvedVerifProvider)
+                .locationPrecision(resolvedPrecision)
+                .spatialVerificationStatus(resolvedSpatialStatus)
+                .verifiedAt(verifiedAt)
                 .verificationFailureReason(reg.getAddressVerificationFailureReason())
                 .build();
         try {
@@ -672,7 +744,7 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                     MDC.get(TraceIdFilter.MDC_KEY),
                     reg.getId(),
                     reg.getUserId(),
-                    null,
+                    resolvedStoreId,
                     reg.getStoreName(),
                     true,
                     null,
@@ -735,6 +807,32 @@ public class StoreRegistrationServiceImpl implements StoreRegistrationService {
                 "REJECTED",
                 "Hồ sơ mở gian hàng đã bị từ chối."
         );
+    }
+
+    private String generateUniqueStoreSlug(String storeName, UUID userId) {
+        String raw = storeName != null ? storeName : "store";
+        String normalized = Normalizer.normalize(raw, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'd')
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-+|-+$", "");
+        String base = normalized.isEmpty() ? "store" : normalized;
+        if (base.length() > 120) {
+            base = base.substring(0, 120).replaceAll("-+$", "");
+        }
+        if (storeRepository == null || !storeRepository.existsBySlug(base)) {
+            return base;
+        }
+        String suffix = userId != null
+                ? userId.toString().replace("-", "").substring(0, 8)
+                : UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String candidate = base + "-" + suffix;
+        if (!storeRepository.existsBySlug(candidate)) {
+            return candidate;
+        }
+        return base + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 6);
     }
 
     private static String trimOrNull(String val) {

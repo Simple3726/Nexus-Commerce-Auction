@@ -1,4 +1,13 @@
 import Icon from '../../common/Icon'
+import { Select } from '../../ui'
+
+const SORT_OPTIONS = [
+  { value: 'LOWEST_STOCK', label: 'Tồn kho thấp nhất (Ưu tiên)' },
+  { value: 'HIGHEST_STOCK', label: 'Tồn kho cao nhất' },
+  { value: 'HIGHEST_VALUE', label: 'Giá trị tồn kho (Cao đến thấp)' },
+  { value: 'NAME_ASC', label: 'Tên sản phẩm (A-Z)' },
+  { value: 'SKU_ASC', label: 'Mã SKU' },
+]
 
 export function InventoryFilterToolbar({
   activeTab,
@@ -23,10 +32,15 @@ export function InventoryFilterToolbar({
     { id: 'OUT_OF_STOCK', label: 'Hết hàng', count: stats.outOfStock, color: 'text-rose-700' },
   ]
 
+  const categoryOptions = [
+    { value: 'ALL_CATEGORIES', label: 'Tất cả danh mục' },
+    ...categories.map((cat) => ({ value: cat, label: cat })),
+  ]
+
   return (
     <div className="space-y-3">
       {/* Primary Toolbar Card */}
-      <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-hidden">
+      <div className="bg-white border border-[#E5E2DA] rounded-2xl shadow-sm overflow-visible">
         {/* Primary Status Tabs */}
         <div className="flex items-center overflow-x-auto scrollbar-none border-b border-[#E5E2DA] px-4 pt-2">
           <div className="flex gap-1 sm:gap-2">
@@ -90,35 +104,35 @@ export function InventoryFilterToolbar({
           <div className="flex items-center gap-2.5 flex-wrap">
             {/* Category Dropdown */}
             <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-              <span className="font-medium hidden sm:inline">Danh mục:</span>
-              <select
+              <span className="font-medium hidden sm:inline shrink-0">Danh mục:</span>
+              <Select
                 value={selectedCategory}
-                onChange={(e) => onCategoryChange(e.target.value)}
-                className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
-              >
-                <option value="ALL_CATEGORIES">Tất cả danh mục</option>
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(val) => onCategoryChange(val)}
+                options={categoryOptions}
+                ariaLabel="Lọc theo danh mục"
+                size="sm"
+                searchable={categories.length >= 8}
+                searchPlaceholder="Tìm danh mục..."
+                className="min-w-[190px] sm:min-w-[210px]"
+                triggerClassName="rounded-xl border-[#E5E2DA] text-xs sm:text-sm text-[#333333]"
+                contentClassName="min-w-[260px]"
+              />
             </div>
 
             {/* Sort Dropdown */}
             <div className="flex items-center gap-1.5 text-xs text-[#555555]">
-              <span className="font-medium hidden sm:inline">Sắp xếp:</span>
-              <select
+              <span className="font-medium hidden sm:inline shrink-0">Sắp xếp:</span>
+              <Select
                 value={sortBy}
-                onChange={(e) => onSortChange(e.target.value)}
-                className="px-2.5 py-2 text-xs sm:text-sm bg-white border border-[#E5E2DA] rounded-xl text-[#333333] focus:outline-none focus:border-[#E46E2E] focus:ring-1 focus:ring-[#E46E2E] cursor-pointer"
-              >
-                <option value="LOWEST_STOCK">Tồn kho thấp nhất (Ưu tiên)</option>
-                <option value="HIGHEST_STOCK">Tồn kho cao nhất</option>
-                <option value="HIGHEST_VALUE">Giá trị tồn kho (Cao đến thấp)</option>
-                <option value="NAME_ASC">Tên sản phẩm (A-Z)</option>
-                <option value="SKU_ASC">Mã SKU</option>
-              </select>
+                onValueChange={(val) => onSortChange(val)}
+                options={SORT_OPTIONS}
+                ariaLabel="Sắp xếp tồn kho"
+                size="sm"
+                searchable={false}
+                className="min-w-[215px] sm:min-w-[235px]"
+                triggerClassName="rounded-xl border-[#E5E2DA] text-xs sm:text-sm text-[#333333]"
+                contentClassName="min-w-[250px]"
+              />
             </div>
           </div>
         </div>

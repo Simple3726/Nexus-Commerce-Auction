@@ -10,7 +10,6 @@ export function InventoryTable({
   selectedIds = [],
   onToggleSelect,
   onSelectAll,
-  onInlineStockChange,
   onOpenAdjustModal,
   onClearFilters,
   isLoading = false,
@@ -60,7 +59,7 @@ export function InventoryTable({
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 whitespace-nowrap">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-        Ổn định ({available})
+        Ổn định
       </span>
     )
   }
@@ -220,44 +219,14 @@ export function InventoryTable({
                     {/* Stock Status Badge */}
                     <td className="py-4 px-3 whitespace-nowrap">{renderStockBadge(available, threshold)}</td>
 
-                    {/* Quantity On Hand Inline Stepper */}
+                    {/* Quantity On Hand (Read-only) */}
                     <td className="py-3 px-3 text-center">
-                      <div className="inline-flex items-center border border-[#DDD8CE] rounded-lg bg-[#FAF9F5] overflow-hidden shadow-2xs">
-                        <button
-                          type="button"
-                          onClick={() => onInlineStockChange(rowId, Math.max(0, onHand - 1))}
-                          disabled={onHand <= 0}
-                          aria-label={`Giảm tồn kho cho ${product.name}`}
-                          className="px-2 py-1 text-[#666666] hover:bg-white hover:text-[#1A1A1A] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                          title="Giảm 1 đơn vị"
-                        >
-                          <Icon name="remove" className="size-3.5" />
-                        </button>
-
-                        <input
-                          type="number"
-                          min="0"
-                          value={onHand}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10)
-                            if (!isNaN(val) && val >= 0) {
-                              onInlineStockChange(rowId, val)
-                            }
-                          }}
-                          aria-label={`Tồn kho hiện tại của ${product.name}`}
-                          className="w-12 text-center text-xs font-bold text-[#1A1A1A] bg-transparent py-1 border-x border-[#DDD8CE] focus:bg-white focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-
-                        <button
-                          type="button"
-                          onClick={() => onInlineStockChange(rowId, onHand + 1)}
-                          aria-label={`Tăng tồn kho cho ${product.name}`}
-                          className="px-2 py-1 text-[#666666] hover:bg-white hover:text-[#1A1A1A] transition-colors cursor-pointer"
-                          title="Tăng 1 đơn vị"
-                        >
-                          <Icon name="add" className="size-3.5" />
-                        </button>
-                      </div>
+                      <span
+                        className="inline-flex items-center justify-center min-w-[2.5rem] px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums bg-[#FAF9F5] text-[#1A1A1A] border border-[#E5E2DA]"
+                        aria-label={`Tồn kho thực tế của ${product.name}: ${onHand}`}
+                      >
+                        {onHand}
+                      </span>
                     </td>
 
                     {/* Quantity Reserved */}
@@ -298,15 +267,6 @@ export function InventoryTable({
                         >
                           <Icon name="tune" className="size-3.5" />
                           <span>Điều chỉnh</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => navigate(toSellerEditProductPath(product.name, editTargetId))}
-                          className="p-1 text-[#737373] hover:text-[#1A1A1A] hover:bg-[#FAF9F5] rounded-lg transition-colors cursor-pointer"
-                          title="Chỉnh sửa thông tin sản phẩm"
-                        >
-                          <Icon name="edit" className="size-4" />
                         </button>
                       </div>
                     </td>

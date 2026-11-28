@@ -39,8 +39,8 @@ const NAV_GROUPS = [
         subSection: {
           title: 'Dòng Tiền Ký Quỹ',
           links: [
-            { label: 'Ký Quỹ Đảm Bảo Escrow', path: '/admin/commerce', id: 'commerce', icon: 'lock' },
-            { label: 'Thanh Toán & Quyết Toán', path: '/admin/transactions', id: 'settlements', icon: 'account_balance' },
+            { label: 'Doanh Số & Ký Quỹ Escrow', path: '/admin/commerce', id: 'commerce', icon: 'lock' },
+            { label: 'Thanh Toán & Quyết Toán', path: '/admin/transactions?status=ESCROW_HELD', id: 'settlements', icon: 'account_balance' },
           ],
         },
       },
@@ -519,7 +519,7 @@ function AdminHeaderInner({ activeNav = 'users', currentUrl = '' }) {
 
           {!isCollapsed && (
             <div className="flex items-center gap-1 shrink-0">
-              <NotificationBell />
+              <NotificationBell align="left" />
               <Button
                 type="button"
                 variant="ghost"
@@ -555,7 +555,7 @@ function AdminHeaderInner({ activeNav = 'users', currentUrl = '' }) {
                 left_panel_open
               </span>
             </Button>
-            <NotificationBell />
+            <NotificationBell align="left" />
           </div>
         )}
 

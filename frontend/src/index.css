@@ -491,3 +491,32 @@ code, kbd, samp, pre, .font-mono {
   width: 0 !important;
   height: 0 !important;
 }
+
+@keyframes aiSearchTextReveal {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.4;
+  }
+  20% {
+    opacity: 1;
+  }
+  55% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+  85% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.4;
+  }
+}
+
+.animate-ai-search-text {
+  display: inline-block;
+  white-space: nowrap;
+  overflow: hidden;
+  animation: aiSearchTextReveal 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}

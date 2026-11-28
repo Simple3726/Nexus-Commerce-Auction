@@ -182,68 +182,77 @@ public class FulfillmentRestClientAdapter implements FulfillmentClientPort {
     ) {
         log.info("Requesting shipping quotes from fulfillment-service for warehouse {}, province {}, ward {}, weight={}g",
                 warehouseId, destination != null ? destination.city() : null, destination != null ? destination.ward() : null, totalWeightGrams);
-        try {
-            List<Map<String, Object>> itemPayloads = items != null
-                    ? items.stream()
-                    .map(item -> {
-                        Map<String, Object> m = new java.util.LinkedHashMap<>();
-                        m.put("productId", item.getProductId());
-                        m.put("skuId", item.getSkuId());
-                        m.put("name", item.getProductName());
-                        m.put("code", item.getSkuCode());
-                        m.put("quantity", item.getQuantity() > 0 ? item.getQuantity() : 1);
-                        m.put("price", item.getUnitPrice());
-                        return m;
-                    })
-                    .toList()
-                    : List.of();
+        List<Map<String, Object>> itemPayloads = items != null
+                ? items.stream()
+                .map(item -> {
+                    Map<String, Object> m = new java.util.LinkedHashMap<>();
+                    m.put("productId", item.getProductId());
+                    m.put("skuId", item.getSkuId());
+                    m.put("name", item.getProductName());
+                    m.put("code", item.getSkuCode());
+                    m.put("quantity", item.getQuantity() > 0 ? item.getQuantity() : 1);
+                    m.put("price", item.getUnitPrice());
+                    return m;
+                })
+                .toList()
+                : List.of();
 
-            BigDecimal orderValue = items == null ? BigDecimal.ZERO : items.stream()
-                    .map(i -> i.getSubtotal() != null ? i.getSubtotal() : BigDecimal.ZERO)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal orderValue = items == null ? BigDecimal.ZERO : items.stream()
+                .map(i -> i.getSubtotal() != null ? i.getSubtotal() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-            Map<String, Object> requestBody = new java.util.LinkedHashMap<>();
-            requestBody.put("warehouseId", warehouseId != null && !warehouseId.isBlank() ? warehouseId : "WH_001");
-            requestBody.put("destination", destinationPayload(destination));
-            requestBody.put("items", itemPayloads);
-            requestBody.put("orderValue", orderValue);
-            if (totalWeightGrams != null && totalWeightGrams > 0) requestBody.put("totalWeightGrams", totalWeightGrams);
-            if (lengthCm != null && lengthCm > 0) requestBody.put("lengthCm", lengthCm);
-            if (widthCm != null && widthCm > 0) requestBody.put("widthCm", widthCm);
-            if (heightCm != null && heightCm > 0) requestBody.put("heightCm", heightCm);
+        Map<String, Object> requestBody = new java.util.LinkedHashMap<>();
+        requestBody.put("warehouseId", warehouseId != null && !warehouseId.isBlank() ? warehouseId : "WH_001");
+        requestBody.put("destination", destinationPayload(destination));
+        requestBody.put("items", itemPayloads);
+        requestBody.put("orderValue", orderValue);
+        if (totalWeightGrams != null && totalWeightGrams > 0) requestBody.put("totalWeightGrams", totalWeightGrams);
+        if (lengthCm != null && lengthCm > 0) requestBody.put("lengthCm", lengthCm);
+        if (widthCm != null && widthCm > 0) requestBody.put("widthCm", widthCm);
+        if (heightCm != null && heightCm > 0) requestBody.put("heightCm", heightCm);
 
-            List<Map<String, Object>> response = fulfillmentRestClient.post()
-                    .uri("/api/v1/internal/shipping/quotes")
-                    .header("X-Internal-Token", internalToken)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<List<Map<String, Object>>>() {});
+        int maxAttempts = 2;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                List<Map<String, Object>> response = fulfillmentRestClient.post()
+                        .uri("/api/v1/internal/shipping/quotes")
+                        .header("X-Internal-Token", internalToken)
+                        .body(requestBody)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<List<Map<String, Object>>>() {});
 
-            if (response == null || response.isEmpty()) {
-                log.warn("Fulfillment returned empty carrier quotes list; refusing to fabricate fallback quote.");
-                return List.of();
+                if (response == null || response.isEmpty()) {
+                    log.warn("Fulfillment returned empty carrier quotes list; refusing to fabricate fallback quote.");
+                    return List.of();
+                }
+
+                Instant now = Instant.now();
+                return response.stream().map(map -> mapToCarrierShippingQuote(map, now)).toList();
+
+            } catch (BusinessException ex) {
+                throw ex;
+            } catch (RestClientResponseException ex) {
+                log.warn("Fulfillment shipping quotes rejected: status={}, body={}", ex.getStatusCode(), ex.getResponseBodyAsString());
+                if (ex.getStatusCode().is4xxClientError()) {
+                    throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
+                            "Shipping address is invalid or not serviceable (province and ward are required)");
+                }
+                throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                        "Fulfillment shipping quotes API unavailable");
+            } catch (RestClientException ex) {
+                if (attempt < maxAttempts) {
+                    log.warn("Transient error obtaining shipping quotes from fulfillment-service (attempt {}/{}), retrying: {}",
+                            attempt, maxAttempts, ex.getMessage());
+                    continue;
+                }
+                Throwable root = ex.getMostSpecificCause();
+                log.warn("Failed to obtain shipping quotes from fulfillment-service ({}: {}): {}",
+                        root.getClass().getSimpleName(), root.getMessage(), ex.getMessage());
+                throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
+                        "Dịch vụ vận chuyển hiện không khả dụng. Vui lòng thử lại sau.");
             }
-
-            Instant now = Instant.now();
-            return response.stream().map(map -> mapToCarrierShippingQuote(map, now)).toList();
-
-        } catch (BusinessException ex) {
-            throw ex;
-        } catch (RestClientResponseException ex) {
-            log.warn("Fulfillment shipping quotes rejected: status={}, body={}", ex.getStatusCode(), ex.getResponseBodyAsString());
-            if (ex.getStatusCode().is4xxClientError()) {
-                throw new BusinessException(CommerceErrorCode.COM_INVALID_REQUEST,
-                        "Shipping address is invalid or not serviceable (province and ward are required)");
-            }
-            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
-                    "Fulfillment shipping quotes API unavailable");
-        } catch (RestClientException ex) {
-            Throwable root = ex.getMostSpecificCause();
-            log.warn("Failed to obtain shipping quotes from fulfillment-service ({}: {}): {}",
-                    root.getClass().getSimpleName(), root.getMessage(), ex.getMessage());
-            throw new BusinessException(CommerceErrorCode.FULFILLMENT_SERVICE_UNAVAILABLE,
-                    "Dịch vụ vận chuyển hiện không khả dụng. Vui lòng thử lại sau.");
         }
+        return List.of();
     }
 
     private Map<String, Object> destinationPayload(ShippingAddressDto d) {

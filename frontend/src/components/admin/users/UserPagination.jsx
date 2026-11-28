@@ -23,20 +23,23 @@ export default function UserPagination({
   const endItem = numericTotal === 0 ? 0 : Math.min(startItem + displayedCount - 1, numericTotal)
 
   return (
-    <div className="bg-white border-t border-[#E5E5E0] px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 rounded-b-xl shadow-2xs">
+    <div
+      className="bg-white border-t border-[#E5E5E0] px-4 sm:px-6 py-3.5 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 rounded-b-2xl shadow-2xs font-nimbus"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
       {/* Left: Status & Selection Counter */}
       <div className="flex items-center gap-2 sm:gap-3 text-xs text-[#434343] flex-wrap justify-center md:justify-start w-full md:w-auto">
-        <span className="text-center sm:text-left">
-          Showing <strong className="text-[#222222] font-semibold">{startItem} to {endItem}</strong> of{' '}
-          <strong className="text-[#222222] font-semibold">{numericTotal.toLocaleString('vi-VN')}</strong> users
+        <span className="text-center sm:text-left tabular-nums">
+          Hiển thị <strong className="text-[#222222] font-semibold">{startItem}–{endItem}</strong> /{' '}
+          <strong className="text-[#222222] font-semibold">{numericTotal.toLocaleString('vi-VN')}</strong> người dùng
         </span>
         <span className="text-[#cfc4c5] hidden sm:inline" aria-hidden="true">•</span>
-        <span className="bg-[#FAF9F5] border border-[#E5E5E0] px-2 py-0.5 rounded text-[11px] font-medium text-[#222222]">
-          Selected: {selectedCount} {selectedCount === 1 ? 'user' : 'users'}
+        <span className="bg-[#FAF9F5] border border-[#E5E5E0] px-2 py-0.5 rounded text-[11px] font-medium text-[#222222] tabular-nums">
+          Đã chọn: {selectedCount}
         </span>
         <span className="text-[#cfc4c5] hidden sm:inline" aria-hidden="true">•</span>
         <div className="flex items-center gap-1.5">
-          <label htmlFor="user-rows-per-page">Rows:</label>
+          <label htmlFor="user-rows-per-page">Số dòng:</label>
           <div className="w-20">
             <Select
               id="user-rows-per-page"
@@ -62,11 +65,11 @@ export default function UserPagination({
           className="h-8 px-3 gap-0.5"
         >
           <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_left</span>
-          Prev
+          Trước
         </Button>
 
-        <span className="text-xs font-semibold text-[#222222]">
-          Page {currentPage} of {totalPages.toLocaleString()}
+        <span className="text-xs font-semibold text-[#222222] tabular-nums">
+          Trang {currentPage} / {totalPages.toLocaleString('vi-VN')}
         </span>
 
         <Button
@@ -77,7 +80,7 @@ export default function UserPagination({
           aria-label="Trang sau"
           className="h-8 px-3 gap-0.5"
         >
-          Next
+          Sau
           <span className="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span>
         </Button>
       </div>
@@ -95,7 +98,7 @@ export default function UserPagination({
           <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             chevron_left
           </span>
-          Previous
+          Trước
         </Button>
 
         {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((p) => (
@@ -136,7 +139,7 @@ export default function UserPagination({
           aria-label="Trang sau"
           className="h-8 px-2.5 gap-1"
         >
-          Next
+          Sau
           <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             chevron_right
           </span>

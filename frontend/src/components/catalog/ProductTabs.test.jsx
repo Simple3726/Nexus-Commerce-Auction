@@ -57,5 +57,25 @@ describe('ProductTabs Component', () => {
     expect(descTab.className).toContain('h-11');
     expect(descTab.className).toContain('font-semibold');
   });
+
+  it('renders rich HTML product description cleanly without raw tags or unsafe scripts', () => {
+    render(
+      <ProductTabs
+        product={{
+          ...sampleProduct,
+          description:
+            'AULA HERO75HE<div><br></div><div><b>84 phím</b> Rapid Trigger</div><script>alert(1)</script>',
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mô tả & Chi tiết' }));
+
+    const htmlContainer = screen.getByTestId('product-description-html');
+    expect(htmlContainer).toHaveTextContent('AULA HERO75HE');
+    expect(htmlContainer).toHaveTextContent('84 phím Rapid Trigger');
+    expect(htmlContainer.innerHTML).not.toContain('&lt;div&gt;');
+    expect(htmlContainer.innerHTML).not.toContain('<script');
+  });
 });
 

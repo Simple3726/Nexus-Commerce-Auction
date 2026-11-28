@@ -68,38 +68,14 @@ export const KNOWN_ATTRIBUTE_MAP = {
   'b9999999-4444-5555-6666-777777777777': { code: 'custom', name: 'Custom Attribute' },
 }
 
-export function getVariantImagesCache(productId) {
-  if (!productId || typeof window === 'undefined') return {}
-  try {
-    const raw = window.localStorage?.getItem(`nexus_variant_images_${productId}`)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
+export function getVariantImagesCache() {
+  return {}
 }
 
-export function saveVariantImagesCache(productId, variants) {
-  if (!productId || !Array.isArray(variants) || typeof window === 'undefined') return
+export function saveVariantImagesCache(productId) {
+  if (!productId || typeof window === 'undefined') return
   try {
-    const existing = getVariantImagesCache(productId)
-    const updated = { ...existing }
-    for (const v of variants) {
-      if (!v) continue
-      const imgs = (
-        Array.isArray(v.images) && v.images.length > 0
-          ? v.images
-          : v.image_url
-          ? [v.image_url]
-          : []
-      )
-        .filter((u) => typeof u === 'string' && !u.startsWith('blob:'))
-        .map((u) => u.split('#')[0])
-      if (imgs.length > 0) {
-        if (v.id) updated[String(v.id)] = imgs
-        if (v.sku) updated[String(v.sku).trim().toUpperCase()] = imgs
-      }
-    }
-    window.localStorage?.setItem(`nexus_variant_images_${productId}`, JSON.stringify(updated))
+    window.localStorage?.removeItem(`nexus_variant_images_${productId}`)
   } catch {
     // ignore
   }
@@ -339,11 +315,11 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
   const rawProdAttrs = pricingMeta?.attributes ?? existingMeta?.attributes
   const cleanedProdAttrs = Array.isArray(rawProdAttrs)
     ? rawProdAttrs
-        .filter((a) => a && (a.attribute_id || a.attributeId) && a.value && String(a.value).trim() !== '')
-        .map((a) => ({
-          attribute_id: a.attribute_id || a.attributeId,
-          value: String(a.value).trim(),
-        }))
+      .filter((a) => a && (a.attribute_id || a.attributeId) && a.value && String(a.value).trim() !== '')
+      .map((a) => ({
+        attribute_id: a.attribute_id || a.attributeId,
+        value: String(a.value).trim(),
+      }))
     : []
   const stockEntries = Object.entries(mergedStocks)
   const vattrsEntries = Object.entries(mergedVariantAttrs)
@@ -396,10 +372,14 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
       Array.isArray(v.images) && v.images.length > 0
         ? v.images
         : v.image_url
-        ? [v.image_url]
-        : []
+          ? [v.image_url]
+          : []
     for (const vUrl of vImgs) {
-      if (typeof vUrl === 'string' && /^https?:\/\//i.test(vUrl)) {
+      if (
+        typeof vUrl === 'string' &&
+        !vUrl.startsWith('blob:') &&
+        (/^https?:\/\//i.test(vUrl) || vUrl.startsWith('/'))
+      ) {
         const cleanUrl = vUrl.split('#')[0]
         variantTaggedImages.push({
           imageUrl: `${cleanUrl}#variant=${encodeURIComponent(skuKey)}${stSuffix}`,
@@ -409,7 +389,7 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
     }
   }
 
-  const combined = [...baseImages, ...variantTaggedImages].slice(0, 8)
+  const combined = [...baseImages.slice(0, 12), ...variantTaggedImages].slice(0, 62)
   const hasAnyPrimary = combined.some((item) => Boolean(item.isPrimary))
   return combined.map((item, idx) => ({
     imageUrl: item.imageUrl,
@@ -606,9 +586,9 @@ export async function getSellerProducts(params = {}) {
   )
   const totalCount = Number(
     rawPagination?.total ??
-      rawPagination?.totalElements ??
-      rawPagination?.total_elements ??
-      items.length
+    rawPagination?.totalElements ??
+    rawPagination?.total_elements ??
+    items.length
   )
   if (params.page === undefined && totalPages > 1) {
     const pageLimit = params.limit || 50
@@ -840,11 +820,11 @@ export async function getSellerProducts(params = {}) {
         p.primaryImageUrl ||
         (Array.isArray(p.images) && p.images.length > 0
           ? p.images.find((i) => i.isPrimary || i.is_primary)?.imageUrl ||
-            p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
-            p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
-            p.images[0]?.imageUrl ||
-            p.images[0]?.image_url ||
-            p.images[0]?.url
+          p.images.find((i) => i.isPrimary || i.is_primary)?.image_url ||
+          p.images.find((i) => i.isPrimary || i.is_primary)?.url ||
+          p.images[0]?.imageUrl ||
+          p.images[0]?.image_url ||
+          p.images[0]?.url
           : null) ||
         'https://placehold.co/400x400?text=Nexus+Product',
       images: p.images || [],
@@ -859,8 +839,8 @@ export async function getSellerProducts(params = {}) {
       attributes: Array.isArray(cached?.attributes)
         ? cached.attributes
         : Array.isArray(p.attributes)
-        ? p.attributes
-        : [],
+          ? p.attributes
+          : [],
     }
   })
 
@@ -1048,10 +1028,10 @@ export function formatVariantPayload(v) {
     v.initialStock !== undefined && v.initialStock !== ''
       ? Number(v.initialStock)
       : v.quantity !== undefined && v.quantity !== ''
-      ? Number(v.quantity)
-      : v.stock !== undefined && v.stock !== ''
-      ? Number(v.stock)
-      : 0;
+        ? Number(v.quantity)
+        : v.stock !== undefined && v.stock !== ''
+          ? Number(v.stock)
+          : 0;
 
   const payload = {
     sku: (v.sku || '').trim(),
@@ -1101,7 +1081,7 @@ export async function createSellerProduct(product) {
   const activeSellerId = getActiveSellerId(product.sellerId)
   const categoryId = resolveCategoryId(product.categoryId || product.category_id, activeSellerId)
 
-    const rawVariants = Array.isArray(product.variants) ? product.variants : [];
+  const rawVariants = Array.isArray(product.variants) ? product.variants : [];
   const formattedVariants = rawVariants
     .map(formatVariantPayload)
     .filter((v) => v && (v.sku || v.variantName || v.price > 0));
@@ -1255,8 +1235,7 @@ export async function createSellerProduct(product) {
     } catch (patchErr) {
       console.error('Failed to activate newly created product:', patchErr)
       const err = new Error(
-        `Đã lưu bản nháp vào hệ thống nhưng chưa thể kích hoạt đăng bán: ${
-          patchErr?.message || 'Lỗi publish'
+        `Đã lưu bản nháp vào hệ thống nhưng chưa thể kích hoạt đăng bán: ${patchErr?.message || 'Lỗi publish'
         }`
       )
       err.status = patchErr.status || 500
@@ -1534,30 +1513,18 @@ export async function getProductVariants(productId, params = {}) {
     });
     const items = res?.data?.items || res?.items || res?.data || res || [];
     const list = Array.isArray(items) ? items : [];
-    const imageCache = getVariantImagesCache(productId);
     const attrsCache = getVariantAttributesCache(productId);
 
     let productImages = Array.isArray(params?.productImages) ? params.productImages : null;
     if (!productImages && isUuid(productId) && list.length > 0) {
-      const anyMissingCache = list.some((it) => {
-        const s = (it.sku || '').trim().toUpperCase();
-        const missingImg = !imageCache[it.id] && !(s && imageCache[s]);
-        const missingAttrs =
-          (!Array.isArray(it.attributes) || it.attributes.length === 0) &&
-          !attrsCache[it.id] &&
-          !(s && attrsCache[s]);
-        return missingImg || missingAttrs;
-      });
-      if (anyMissingCache) {
-        try {
-          const prodRes = await request(`/products/${productId}`, { method: 'GET' });
-          const prodData = prodRes?.data || prodRes;
-          if (Array.isArray(prodData?.images)) {
-            productImages = prodData.images;
-          }
-        } catch {
-          // ignore
+      try {
+        const prodRes = await request(`/products/${productId}`, { method: 'GET' });
+        const prodData = prodRes?.data || prodRes;
+        if (Array.isArray(prodData?.images)) {
+          productImages = prodData.images;
         }
+      } catch {
+        // ignore
       }
     }
 
@@ -1568,49 +1535,34 @@ export async function getProductVariants(productId, params = {}) {
       variantAttrsMap: dbVariantAttrsMap,
     } = extractVariantImagesFromProductImages(productImages || []);
 
-    return list.map((item, idx) => {
+    // Build ordered distinct color values so all sizes of Color #k map to dbMainImages[k]
+    const distinctColorValues = [];
+    if (dbMainImages.length > 1) {
+      for (const it of list) {
+        const skuUp = (it.sku || '').trim().toUpperCase();
+        const rawItAttrs =
+          Array.isArray(it.attributes) && it.attributes.length > 0
+            ? it.attributes
+            : attrsCache[it.id] ||
+            (skuUp && attrsCache[skuUp]) ||
+            (skuUp && dbVariantAttrsMap?.[skuUp]) ||
+            [];
+        const colorAttr = (rawItAttrs || []).find((a) => {
+          const aid = a.attributeId || a.attribute_id;
+          const known = aid ? KNOWN_ATTRIBUTE_MAP[aid] : null;
+          const code = String(a.code || known?.code || '').toLowerCase();
+          return code === 'color';
+        });
+        const colorVal = colorAttr?.value != null ? String(colorAttr.value).trim() : '';
+        if (colorVal && !distinctColorValues.includes(colorVal)) {
+          distinctColorValues.push(colorVal);
+        }
+      }
+    }
+
+    return list.map((item) => {
       const skuUpper = (item.sku || '').trim().toUpperCase();
       const dbImgs = (skuUpper && dbVariantImagesMap[skuUpper]) || [];
-      const cachedImgs = (
-        imageCache[item.id] ||
-        (skuUpper && imageCache[skuUpper]) ||
-        []
-      ).filter((u) => typeof u === 'string' && !u.startsWith('blob:'));
-
-      let resolvedImages =
-        Array.isArray(item.images) && item.images.length > 0
-          ? item.images
-          : dbImgs.length > 0
-          ? dbImgs
-          : cachedImgs.length > 0
-          ? cachedImgs
-          : item.image_url
-          ? [item.image_url]
-          : [];
-
-      // Fallback: if multiple main images exist, pair by index
-      if (resolvedImages.length === 0 && dbMainImages.length > 1 && dbMainImages[idx]) {
-        const cand = dbMainImages[idx];
-        const candUrl = typeof cand === 'string' ? cand : (cand?.imageUrl || cand?.image_url || cand?.url);
-        if (candUrl) resolvedImages = [candUrl.split('#')[0]];
-      }
-
-      const liveMappedStock =
-        (item.id ? liveVariantStockMap.get(String(item.id)) : undefined) ??
-        (skuUpper ? liveVariantStockMap.get(skuUpper) : undefined);
-
-      // Ưu tiên số liệu từ backend (available/live inventory, hoặc catalog stock_quantity được fulfillment đồng bộ).
-      // Số "seller đã khai báo" nhúng trong metadata ảnh chỉ là phương án cuối cùng,
-      // vì nó là snapshot lúc tạo sản phẩm và không phản ánh hàng đã bán / đang giữ.
-      const resolvedStock =
-        liveMappedStock ??
-        item.quantityAvailable ??
-        item.quantity_available ??
-        item.initialStock ??
-        item.stock_quantity ??
-        item.stock ??
-        (skuUpper ? dbStockMap?.[skuUpper] : undefined) ??
-        0;
 
       const fallbackAttrs =
         attrsCache[item.id] ||
@@ -1637,6 +1589,32 @@ export async function getProductVariants(productId, params = {}) {
           value: a.value,
         };
       });
+
+      let resolvedImages =
+        Array.isArray(item.images) && item.images.length > 0
+          ? item.images
+          : dbImgs.length > 0
+            ? dbImgs
+            : item.image_url
+              ? [item.image_url]
+              : [];
+
+      const liveMappedStock =
+        (item.id ? liveVariantStockMap.get(String(item.id)) : undefined) ??
+        (skuUpper ? liveVariantStockMap.get(skuUpper) : undefined);
+
+      // Ưu tiên số liệu từ backend (available/live inventory, hoặc catalog stock_quantity được fulfillment đồng bộ).
+      // Số "seller đã khai báo" nhúng trong metadata ảnh chỉ là phương án cuối cùng,
+      // vì nó là snapshot lúc tạo sản phẩm và không phản ánh hàng đã bán / đang giữ.
+      const resolvedStock =
+        liveMappedStock ??
+        item.quantityAvailable ??
+        item.quantity_available ??
+        item.initialStock ??
+        item.stock_quantity ??
+        item.stock ??
+        (skuUpper ? dbStockMap?.[skuUpper] : undefined) ??
+        0;
 
       return {
         ...item,

@@ -1,6 +1,75 @@
 import { useState, useMemo } from 'react';
 import { ProductBuyerReviews } from './ProductBuyerReviews';
 
+const ALLOWED_DESC_TAGS = new Set([
+  'P',
+  'DIV',
+  'BR',
+  'B',
+  'STRONG',
+  'I',
+  'EM',
+  'U',
+  'S',
+  'STRIKE',
+  'UL',
+  'OL',
+  'LI',
+  'BLOCKQUOTE',
+  'PRE',
+  'CODE',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'SPAN',
+]);
+
+const BLOCKED_DESC_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG']);
+
+function sanitizeDescriptionHtml(rawHtml) {
+  if (!rawHtml || typeof rawHtml !== 'string') return '';
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return rawHtml.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, 'text/html');
+
+  const sanitizeNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return document.createTextNode(node.textContent || '');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return null;
+    }
+    const tag = node.tagName.toUpperCase();
+    if (BLOCKED_DESC_TAGS.has(tag)) {
+      return null;
+    }
+    if (!ALLOWED_DESC_TAGS.has(tag)) {
+      const fragment = document.createDocumentFragment();
+      node.childNodes.forEach((child) => {
+        const cleanChild = sanitizeNode(child);
+        if (cleanChild) fragment.appendChild(cleanChild);
+      });
+      return fragment;
+    }
+    const cleanEl = document.createElement(tag.toLowerCase());
+    node.childNodes.forEach((child) => {
+      const cleanChild = sanitizeNode(child);
+      if (cleanChild) cleanEl.appendChild(cleanChild);
+    });
+    return cleanEl;
+  };
+
+  const container = document.createElement('div');
+  doc.body.childNodes.forEach((child) => {
+    const cleanChild = sanitizeNode(child);
+    if (cleanChild) container.appendChild(cleanChild);
+  });
+  return container.innerHTML;
+}
+
 export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => {
   const [activeTab, setActiveTab] = useState('specs'); // 'specs' | 'desc' | 'reviews'
 
@@ -145,11 +214,28 @@ export const ProductTabs = ({ product, preloadedReviews, preloadedSummary }) => 
       {/* Tab 2: Description & Details */}
       {activeTab === 'desc' && (
         <div className="pt-4 sm:pt-8 space-y-4 sm:space-y-6 text-xs sm:text-sm text-muted leading-relaxed max-w-4xl">
-          <p className="text-sm sm:text-base text-ink font-medium leading-relaxed whitespace-pre-line">
-            {product?.long_description ||
+          {(() => {
+            const rawDesc =
+              product?.long_description ||
               product?.description ||
-              'Chưa có thông tin mô tả chi tiết cho sản phẩm này.'}
-          </p>
+              'Chưa có thông tin mô tả chi tiết cho sản phẩm này.';
+            const hasHtmlTags = /<[a-z][\s\S]*>/i.test(rawDesc);
+            if (!hasHtmlTags) {
+              return (
+                <p className="text-sm sm:text-base text-ink font-medium leading-relaxed whitespace-pre-line">
+                  {rawDesc}
+                </p>
+              );
+            }
+            const cleanHtml = sanitizeDescriptionHtml(rawDesc);
+            return (
+              <div
+                data-testid="product-description-html"
+                className="text-sm sm:text-base text-ink font-normal leading-relaxed space-y-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-[#E46E2E] [&_blockquote]:pl-3 [&_blockquote]:italic [&_b]:font-bold [&_strong]:font-bold"
+                dangerouslySetInnerHTML={{ __html: cleanHtml }}
+              />
+            );
+          })()}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 pt-2 sm:pt-4">
             <div className="p-3.5 sm:p-4 bg-surface rounded-lg border border-line space-y-1.5 sm:space-y-2">
               <h3 className="font-bold text-ink text-xs sm:text-sm">Cam kết nguồn gốc Ký quỹ</h3>
