@@ -231,6 +231,8 @@ e2e:full-system:
 deploy:production:
   stage: deploy
   needs: []
+  variables:
+    GIT_DEPTH: "0"
   tags:
     - backend
   image: alpine:3.20
@@ -247,6 +249,7 @@ deploy:production:
     - chmod 600 ~/.ssh/id_rsa
     - ssh-keyscan -H "${VPS_HOST:-48.198.116.85}" >> ~/.ssh/known_hosts 2>/dev/null
   script:
+    - if [ -f .git/shallow ]; then git fetch --unshallow; fi
     - git push --force ssh://azureuser@${VPS_HOST:-48.198.116.85}/home/azureuser/nexus-gitops.git HEAD:refs/heads/production
     - ssh azureuser@${VPS_HOST:-48.198.116.85} "/home/azureuser/deploy-production.sh"
   rules:
