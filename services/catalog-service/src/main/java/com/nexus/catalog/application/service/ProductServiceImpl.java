@@ -1100,9 +1100,12 @@ public class ProductServiceImpl implements ProductService {
             return Collections.emptyList();
         }
 
-        if (imageRequests.size() > 8) {
+        long galleryImageCount = imageRequests.stream()
+                .filter(img -> img != null && img.imageUrl() != null && !img.imageUrl().contains("#variant="))
+                .count();
+        if (galleryImageCount > 8 || imageRequests.size() > 58) {
             throw new BusinessException(CatalogErrorCode.MEDIA_TOO_MANY_FILES,
-                    "A product may have at most 8 images");
+                    "A product may have at most 8 gallery images and 50 variant images");
         }
 
         boolean hasPrimary = imageRequests.stream().anyMatch(img -> Boolean.TRUE.equals(img.isPrimary()));

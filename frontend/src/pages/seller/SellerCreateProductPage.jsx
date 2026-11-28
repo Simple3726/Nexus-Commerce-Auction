@@ -23,7 +23,6 @@ import {
   isUuid,
   getProductPricingCache,
   saveProductPricingCache,
-  saveVariantImagesCache,
   getVariantAttributesCache,
   saveVariantAttributesCache,
   extractVariantImagesFromProductImages,
@@ -1106,7 +1105,6 @@ function SellerCreateProductPage() {
         }
         saveProductPricingCache(targetEditId, updates)
         if (Array.isArray(formData.variants)) {
-          saveVariantImagesCache(targetEditId, formData.variants)
           saveVariantAttributesCache(targetEditId, formData.variants)
         }
         if (typeof window !== 'undefined') {
@@ -1273,7 +1271,6 @@ function SellerCreateProductPage() {
         }
         saveProductPricingCache(targetEditId, updates)
         if (Array.isArray(formData.variants)) {
-          saveVariantImagesCache(targetEditId, formData.variants)
           saveVariantAttributesCache(targetEditId, formData.variants)
         }
         if (typeof window !== 'undefined') {

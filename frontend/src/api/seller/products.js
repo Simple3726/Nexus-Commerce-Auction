@@ -68,38 +68,14 @@ export const KNOWN_ATTRIBUTE_MAP = {
   'b9999999-4444-5555-6666-777777777777': { code: 'custom', name: 'Custom Attribute' },
 }
 
-export function getVariantImagesCache(productId) {
-  if (!productId || typeof window === 'undefined') return {}
-  try {
-    const raw = window.localStorage?.getItem(`nexus_variant_images_${productId}`)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
+export function getVariantImagesCache() {
+  return {}
 }
 
-export function saveVariantImagesCache(productId, variants) {
-  if (!productId || !Array.isArray(variants) || typeof window === 'undefined') return
+export function saveVariantImagesCache(productId) {
+  if (!productId || typeof window === 'undefined') return
   try {
-    const existing = getVariantImagesCache(productId)
-    const updated = { ...existing }
-    for (const v of variants) {
-      if (!v) continue
-      const imgs = (
-        Array.isArray(v.images) && v.images.length > 0
-          ? v.images
-          : v.image_url
-            ? [v.image_url]
-            : []
-      )
-        .filter((u) => typeof u === 'string' && !u.startsWith('blob:'))
-        .map((u) => u.split('#')[0])
-      if (imgs.length > 0) {
-        if (v.id) updated[String(v.id)] = imgs
-        if (v.sku) updated[String(v.sku).trim().toUpperCase()] = imgs
-      }
-    }
-    window.localStorage?.setItem(`nexus_variant_images_${productId}`, JSON.stringify(updated))
+    window.localStorage?.removeItem(`nexus_variant_images_${productId}`)
   } catch {
     // ignore
   }
@@ -399,7 +375,11 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
           ? [v.image_url]
           : []
     for (const vUrl of vImgs) {
-      if (typeof vUrl === 'string' && /^https?:\/\//i.test(vUrl)) {
+      if (
+        typeof vUrl === 'string' &&
+        !vUrl.startsWith('blob:') &&
+        (/^https?:\/\//i.test(vUrl) || vUrl.startsWith('/'))
+      ) {
         const cleanUrl = vUrl.split('#')[0]
         variantTaggedImages.push({
           imageUrl: `${cleanUrl}#variant=${encodeURIComponent(skuKey)}${stSuffix}`,
@@ -409,7 +389,7 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
     }
   }
 
-  const combined = [...baseImages, ...variantTaggedImages].slice(0, 8)
+  const combined = [...baseImages.slice(0, 8), ...variantTaggedImages].slice(0, 58)
   const hasAnyPrimary = combined.some((item) => Boolean(item.isPrimary))
   return combined.map((item, idx) => ({
     imageUrl: item.imageUrl,
@@ -1533,30 +1513,18 @@ export async function getProductVariants(productId, params = {}) {
     });
     const items = res?.data?.items || res?.items || res?.data || res || [];
     const list = Array.isArray(items) ? items : [];
-    const imageCache = getVariantImagesCache(productId);
     const attrsCache = getVariantAttributesCache(productId);
 
     let productImages = Array.isArray(params?.productImages) ? params.productImages : null;
     if (!productImages && isUuid(productId) && list.length > 0) {
-      const anyMissingCache = list.some((it) => {
-        const s = (it.sku || '').trim().toUpperCase();
-        const missingImg = !imageCache[it.id] && !(s && imageCache[s]);
-        const missingAttrs =
-          (!Array.isArray(it.attributes) || it.attributes.length === 0) &&
-          !attrsCache[it.id] &&
-          !(s && attrsCache[s]);
-        return missingImg || missingAttrs;
-      });
-      if (anyMissingCache) {
-        try {
-          const prodRes = await request(`/products/${productId}`, { method: 'GET' });
-          const prodData = prodRes?.data || prodRes;
-          if (Array.isArray(prodData?.images)) {
-            productImages = prodData.images;
-          }
-        } catch {
-          // ignore
+      try {
+        const prodRes = await request(`/products/${productId}`, { method: 'GET' });
+        const prodData = prodRes?.data || prodRes;
+        if (Array.isArray(prodData?.images)) {
+          productImages = prodData.images;
         }
+      } catch {
+        // ignore
       }
     }
 
@@ -1592,14 +1560,9 @@ export async function getProductVariants(productId, params = {}) {
       }
     }
 
-    return list.map((item, idx) => {
+    return list.map((item) => {
       const skuUpper = (item.sku || '').trim().toUpperCase();
       const dbImgs = (skuUpper && dbVariantImagesMap[skuUpper]) || [];
-      const cachedImgs = (
-        imageCache[item.id] ||
-        (skuUpper && imageCache[skuUpper]) ||
-        []
-      ).filter((u) => typeof u === 'string' && !u.startsWith('blob:'));
 
       const fallbackAttrs =
         attrsCache[item.id] ||
@@ -1632,11 +1595,9 @@ export async function getProductVariants(productId, params = {}) {
           ? item.images
           : dbImgs.length > 0
             ? dbImgs
-            : cachedImgs.length > 0
-              ? cachedImgs
-              : item.image_url
-                ? [item.image_url]
-                : [];
+            : item.image_url
+              ? [item.image_url]
+              : [];
 
       const liveMappedStock =
         (item.id ? liveVariantStockMap.get(String(item.id)) : undefined) ??
