@@ -784,8 +784,7 @@ function App() {
             <ChatWidget />
           </Suspense>
         </ErrorBoundary>
-      ) : null}
-      {shouldShowAiAssistant(routePath, currentUser, isOffline) ? (
+      ) : shouldShowAiAssistant(routePath, currentUser, isOffline) ? (
         <ErrorBoundary variant="widget" resetKey="ai-assistant-widget">
           <Suspense fallback={null}>
             <AiShoppingAssistantWidget />

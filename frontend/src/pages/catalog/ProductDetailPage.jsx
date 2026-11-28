@@ -205,31 +205,18 @@ export const ProductDetailContent = ({
 
   const handleSelectVariant = useCallback((variant) => {
     setSelectedVariant(variant || null);
-    let variantImg =
+    const variantImg =
       (Array.isArray(variant?.images) && variant.images[0]) ||
       variant?.image_url ||
-      variant?.thumbnail;
-
-    // Smart fallback: If variant has no direct image, but product has multiple gallery images,
-    // match image by variant index!
-    if (!variantImg && Array.isArray(product?.images) && product.images.length > 1) {
-      const variantsList = Array.isArray(product.variants) ? product.variants : [];
-      const vIdx = variantsList.findIndex(
-        (v) => (v.id && v.id === variant?.id) || (v.sku && v.sku === variant?.sku)
-      );
-      if (vIdx >= 0 && product.images[vIdx]) {
-        const candidate = product.images[vIdx];
-        variantImg =
-          typeof candidate === 'string'
-            ? candidate
-            : candidate?.url || candidate?.imageUrl || candidate?.image_url;
-      }
-    }
+      variant?.thumbnail ||
+      null;
 
     if (variantImg) {
       setSelectedImage(variantImg);
+    } else {
+      setSelectedImage(null);
     }
-  }, [product]);
+  }, []);
 
   if (isSeller) {
     return (

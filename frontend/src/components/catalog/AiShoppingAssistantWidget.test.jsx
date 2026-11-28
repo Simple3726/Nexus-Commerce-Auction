@@ -34,6 +34,8 @@ describe('AiShoppingAssistantWidget & CatalogHeader Integration (Happy & Unhappy
     expect(floatingTrigger).toHaveAttribute('title', 'A.I Assistant');
     expect(screen.getByTestId('ai-assistant-hover-tooltip')).toHaveTextContent('A.I Assistant');
     fireEvent.click(headerAiBtn);
+    expect(screen.getByText('Bạn muốn tìm kiếm gì...')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hỏi Trợ lý AI' }));
 
     await waitFor(() => {
       expect(screen.getByTestId('ai-shopping-assistant-dialog')).toBeInTheDocument();

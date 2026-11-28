@@ -6,6 +6,7 @@ import {
 } from '../../api/chat';
 import { useChat } from '../../context/ChatContext';
 import { getAuthUser } from '../../utils/auth';
+import { AiShoppingAssistantWidget } from '../catalog/AiShoppingAssistantWidget';
 import {
   Badge,
   Button,
@@ -261,6 +262,8 @@ export function ChatWidget() {
   const [draftText, setDraftText] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
   const [isClosing, setIsClosing] = useState(false);
+  const [activeHubTab, setActiveHubTab] = useState('messages');
+  const [pendingAiRequest, setPendingAiRequest] = useState(null);
   const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
   const [showSharedItemsPanel, setShowSharedItemsPanel] = useState(false);
   const [mobileView, setMobileView] = useState('list');
@@ -309,6 +312,25 @@ export function ChatWidget() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    const handleOpenAiHub = (e) => {
+      if (closingTimeoutRef.current) {
+        clearTimeout(closingTimeoutRef.current);
+      }
+      setIsClosing(false);
+      setActiveHubTab('ai');
+      setIsOpen(true);
+      setIsMinimized(false);
+      setPendingAiRequest({
+        initialQuery: e?.detail?.initialQuery ? String(e.detail.initialQuery).trim() : '',
+        autoSend: Boolean(e?.detail?.autoSend),
+        nonce: Date.now(),
+      });
+    };
+    window.addEventListener('nexus_open_ai_assistant', handleOpenAiHub);
+    return () => window.removeEventListener('nexus_open_ai_assistant', handleOpenAiHub);
+  }, [setIsOpen, setIsMinimized]);
 
   useEffect(() => {
     if (!isOpen || !containerRef.current) return undefined;
@@ -528,25 +550,77 @@ export function ChatWidget() {
         aria-label="Hộp thoại tin nhắn NEXUS"
         data-testid="nexus-chatbox-dialog"
         className={cn(
-          'fixed bottom-4 right-4 z-50 w-[820px] max-w-[calc(100vw-2rem)] h-[600px] max-h-[calc(100vh-2rem)] bg-surface-container-lowest border border-surface-container-high rounded-2xl shadow-2xl flex flex-col overflow-hidden origin-bottom-right transition-all',
+          'fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] h-[520px] max-h-[calc(100vh-2rem)] bg-surface-container-lowest border border-surface-container-high rounded-2xl shadow-2xl flex flex-col overflow-hidden origin-bottom-right transition-all duration-200',
+          activeHubTab === 'ai' ? 'w-[420px]' : 'w-[660px]',
           isClosing ? 'animate-chatbox-close' : 'animate-chatbox-open'
         )}
       >
       {/* Top Bar */}
-      <div className="px-5 py-3.5 bg-[#E46E2E] text-white flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[18px] text-white">forum</span>
+      <div className="px-3.5 py-2.5 bg-[#E46E2E] text-white flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[16px] text-white">
+              {activeHubTab === 'ai' ? 'auto_awesome' : 'forum'}
+            </span>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold tracking-tight leading-tight">
-              Tin nhắn &amp; Trao đổi NEXUS
-            </h2>
-            <p className="text-[11px] text-white/85 truncate">
-              Sản phẩm · Đấu giá · Khiếu nại đơn hàng
-            </p>
-          </div>
+          {activeHubTab === 'messages' && (
+            <div className="min-w-0 hidden sm:block">
+              <h2 className="text-xs font-bold tracking-tight leading-tight truncate">
+                Tin nhắn NEXUS
+              </h2>
+              <p className="text-[10px] text-white/85 truncate">
+                Sản phẩm · Đấu giá · Khiếu nại
+              </p>
+            </div>
+          )}
         </div>
+
+        {/* Unified Hub Switcher: Tin nhắn | Trợ lý AI */}
+        <div
+          role="tablist"
+          aria-label="Chuyển đổi khung chat"
+          data-testid="chat-hub-mode-tabs"
+          className="inline-flex items-center p-0.5 rounded-full bg-black/15 border border-white/20 shrink-0"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeHubTab === 'messages'}
+            data-testid="chat-hub-tab-messages"
+            onClick={() => setActiveHubTab('messages')}
+            className={cn(
+              'px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer',
+              activeHubTab === 'messages'
+                ? 'bg-white text-[#E46E2E] shadow-xs'
+                : 'text-white/90 hover:text-white'
+            )}
+          >
+            <span className="material-symbols-outlined text-[14px]">forum</span>
+            <span>Tin nhắn</span>
+            {Number(totalUnread || 0) > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[9px] font-bold leading-tight">
+                {Number(totalUnread) > 99 ? '99+' : totalUnread}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeHubTab === 'ai'}
+            data-testid="chat-hub-tab-ai"
+            onClick={() => setActiveHubTab('ai')}
+            className={cn(
+              'px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer',
+              activeHubTab === 'ai'
+                ? 'bg-white text-[#E46E2E] shadow-xs'
+                : 'text-white/90 hover:text-white'
+            )}
+          >
+            <span className="material-symbols-outlined text-[14px]">auto_awesome</span>
+            <span>Trợ lý AI</span>
+          </button>
+        </div>
+
         <div className="flex items-center gap-1 shrink-0">
           <Button
             type="button"
@@ -562,17 +636,28 @@ export function ChatWidget() {
         </div>
       </div>
 
-      {/* Main 2-Column Body */}
-      <div className="flex-1 min-h-0 flex">
+      {/* Embedded AI Shopping Assistant View */}
+      <div className={activeHubTab === 'ai' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
+        <AiShoppingAssistantWidget
+          embedded
+          isActive={activeHubTab === 'ai' && isOpen && !isMinimized}
+          externalOpenRequest={pendingAiRequest}
+          onExternalOpenHandled={() => setPendingAiRequest(null)}
+          onClose={handleClose}
+        />
+      </div>
+
+      {/* Main 2-Column Body (Regular Chat) */}
+      <div className={activeHubTab === 'messages' ? 'flex-1 min-h-0 flex' : 'hidden'}>
         {/* Left Sidebar: Conversations List */}
         <aside
           className={cn(
             mobileView === 'thread' ? 'hidden md:flex' : 'flex',
-            'w-full md:w-[310px] border-r border-line flex-col bg-surface-container-low/70 shrink-0'
+            'w-full md:w-[262px] border-r border-line flex-col bg-surface-container-low/70 shrink-0'
           )}
         >
           {/* Search & Channel Filter Tabs */}
-          <div className="p-3 border-b border-line space-y-2.5 bg-surface-container-lowest">
+          <div className="p-2.5 border-b border-line space-y-2 bg-surface-container-lowest">
             <div className="relative">
               <span className="material-symbols-outlined text-[16px] text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
                 search
@@ -587,12 +672,12 @@ export function ChatWidget() {
             </div>
 
             <Tabs value={channelFilter} onValueChange={setChannelFilter}>
-              <TabsList className="!flex w-full items-center justify-between p-1 rounded-xl gap-1 bg-surface-container-low !overflow-visible">
+              <TabsList className="!flex w-full items-center justify-between p-0.5 rounded-xl gap-0.5 bg-surface-container-low !overflow-visible">
                 {FILTER_TABS.map((tab) => (
                   <TabsTrigger
                     key={tab.id}
                     value={tab.id}
-                    className="flex-1 !px-2 !py-1.5 !text-[11px] rounded-lg justify-center text-center data-[state=active]:text-[#E46E2E] data-[state=active]:border-orange-200"
+                    className="flex-1 min-w-0 !px-1.5 !py-1 !text-[10.5px] whitespace-nowrap rounded-lg justify-center text-center data-[state=active]:text-[#E46E2E] data-[state=active]:border-orange-200"
                   >
                     {tab.label}
                   </TabsTrigger>
@@ -707,40 +792,40 @@ export function ChatWidget() {
           ) : (
             <>
               {/* Thread Header */}
-              <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2 bg-surface-container-low/50 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="px-3.5 py-2.5 border-b border-line flex items-center justify-between gap-2 bg-surface-container-low/50 shrink-0">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     onClick={() => setMobileView('list')}
-                    className="md:hidden w-8 h-8 rounded-lg"
+                    className="md:hidden w-8 h-8 rounded-lg shrink-0"
                     aria-label="Quay lại danh sách"
                   >
                     <span className="material-symbols-outlined text-[18px]">arrow_back</span>
                   </Button>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-xs sm:text-sm font-bold text-on-surface truncate">
-                        {activePartner?.name}
-                      </h3>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-xs sm:text-sm font-bold text-on-surface truncate">
+                      {activePartner?.name}
+                    </h3>
+                    <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                       <Badge
                         variant="outline"
                         className={cn(
-                          'inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold shrink-0',
+                          'inline-flex items-center gap-1 px-1.5 py-0 text-[10px] font-semibold shrink-0',
                           activeChannelMeta.badgeClass
                         )}
                       >
-                        <span className="material-symbols-outlined text-[12px]">
+                        <span className="material-symbols-outlined text-[11px]">
                           {activeChannelMeta.icon}
                         </span>
                         {activeChannelMeta.label}
                       </Badge>
+                      <p className="text-[10.5px] text-secondary truncate">
+                        {formatDateTime(activeConversation.createdAt)} ·{' '}
+                        {(activeConversation.participants || []).length} người
+                      </p>
                     </div>
-                    <p className="text-[11px] text-secondary truncate mt-0.5">
-                      Bắt đầu: {formatDateTime(activeConversation.createdAt)} ·{' '}
-                      {(activeConversation.participants || []).length} người tham gia
-                    </p>
                   </div>
                 </div>
 
@@ -750,34 +835,37 @@ export function ChatWidget() {
                     type="button"
                     variant={showParticipantsPanel ? 'default' : 'outline'}
                     size="sm"
+                    aria-label="Thành viên"
+                    title="Thành viên"
                     onClick={() => {
                       setShowParticipantsPanel((v) => !v);
                       setShowSharedItemsPanel(false);
                     }}
                     className={cn(
-                      'h-7 px-2.5 rounded-lg text-[11px] font-semibold active:scale-[0.98] transition-all cursor-pointer',
+                      'h-7 px-2 rounded-lg text-[11px] font-semibold active:scale-[0.98] transition-all cursor-pointer',
                       showParticipantsPanel && 'bg-[#E46E2E] text-white border-[#E46E2E] hover:bg-[#C2571D]'
                     )}
                   >
                     <span className="material-symbols-outlined text-[14px]">group</span>
-                    <span className="hidden sm:inline">Thành viên</span>
                   </Button>
 
                   <Button
                     type="button"
                     variant={showSharedItemsPanel ? 'default' : 'outline'}
                     size="sm"
+                    aria-label={`SP đã gửi (${sharedItems.length})`}
+                    title={`SP đã gửi (${sharedItems.length})`}
                     onClick={() => {
                       setShowSharedItemsPanel((v) => !v);
                       setShowParticipantsPanel(false);
                     }}
                     className={cn(
-                      'h-7 px-2.5 rounded-lg text-[11px] font-semibold active:scale-[0.98] transition-all cursor-pointer',
+                      'h-7 px-2 rounded-lg text-[11px] font-semibold active:scale-[0.98] transition-all cursor-pointer',
                       showSharedItemsPanel && 'bg-[#E46E2E] text-white border-[#E46E2E] hover:bg-[#C2571D]'
                     )}
                   >
                     <span className="material-symbols-outlined text-[14px]">inventory_2</span>
-                    <span>SP đã gửi ({sharedItems.length})</span>
+                    <span>SP ({sharedItems.length})</span>
                   </Button>
                 </div>
               </div>
@@ -1087,7 +1175,7 @@ export function ChatWidget() {
 
                         <div
                           className={cn(
-                            'flex items-start max-w-[85%]',
+                            'flex items-start max-w-[88%] min-w-0',
                             isMine ? 'justify-end' : 'justify-start'
                           )}
                         >
@@ -1098,7 +1186,7 @@ export function ChatWidget() {
                             blurIntensity="xl"
                             borderRadius="16px"
                             className={cn(
-                              'px-3.5 py-2.5 text-xs transition-opacity duration-150',
+                              'max-w-full min-w-0 overflow-hidden px-3.5 py-2.5 text-xs transition-opacity duration-150',
                               isMine
                                 ? 'bg-[#E46E2E]/85 text-white'
                                 : 'bg-white/60 text-on-surface',
@@ -1106,7 +1194,7 @@ export function ChatWidget() {
                               msg._optimisticStatus === 'error' && 'ring-1 ring-red-400/70'
                             )}
                           >
-                            <div className="space-y-1.5">
+                            <div className="space-y-1.5 min-w-0">
                           {msg.attachedItemSnapshot && (
                             <div
                               onClick={() => navigateToItem(msg.attachedItemSnapshot.url)}

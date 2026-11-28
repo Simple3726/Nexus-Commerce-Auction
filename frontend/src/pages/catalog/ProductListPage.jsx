@@ -723,14 +723,26 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
     }
   };
 
-  const handleSelectCategory = (cat) => {
+  const handleSelectCategory = (cat, catObj = null) => {
     setSelectedCategory(cat);
     setPage(1);
+    const match = cat && cat !== 'all'
+      ? catObj || categories.find((c) => String(c.id) === String(cat))
+      : null;
+    if (match) {
+      setActiveCategoryDetail({
+        id: match.id,
+        name: match.name,
+        slug: match.slug || toCategorySlug(match.name),
+      });
+    } else if (!cat || cat === 'all') {
+      setActiveCategoryDetail(null);
+    }
+
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       if (submittedSearch?.trim()) {
         if (cat && cat !== 'all') {
-          const match = categories.find((c) => String(c.id) === String(cat));
           const slug = match ? (match.slug || toCategorySlug(match.name)) : toSlug(String(cat));
           url.searchParams.set('category', slug);
           url.searchParams.delete('categoryId');
@@ -756,7 +768,6 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
         return;
       }
 
-      const match = categories.find((c) => String(c.id) === String(cat));
       const targetPath = match ? toCategoryPath(match) : `/danh-muc/${encodeURIComponent(toSlug(String(cat)))}`;
       if (window.nexusNavigate) {
         window.nexusNavigate(targetPath);
@@ -1270,6 +1281,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
                   products={products}
                   onCategoriesLoaded={setCategories}
                   selectedCategory={selectedCategory}
+                  activeCategoryDetail={activeCategoryDetail}
                   onSelectCategory={handleSelectCategory}
                   minPrice={minPrice}
                 maxPrice={maxPrice}
@@ -1338,6 +1350,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
                     products={products}
                     onCategoriesLoaded={setCategories}
                     selectedCategory={selectedCategory}
+                    activeCategoryDetail={activeCategoryDetail}
                     onSelectCategory={handleSelectCategory}
                     minPrice={minPrice}
                     maxPrice={maxPrice}

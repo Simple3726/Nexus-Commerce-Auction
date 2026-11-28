@@ -173,7 +173,13 @@ const persistChatState = ({ activeSessionId, messages, requirementState, savedSe
   }
 };
 
-export const AiShoppingAssistantWidget = () => {
+export const AiShoppingAssistantWidget = ({
+  embedded = false,
+  isActive = true,
+  externalOpenRequest = null,
+  onExternalOpenHandled = null,
+  onClose = null,
+} = {}) => {
   const initialChatState = loadStoredChatState();
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -285,13 +291,17 @@ export const AiShoppingAssistantWidget = () => {
   }, [syncFromServerDatabase]);
 
   const handleClose = useCallback(() => {
+    if (embedded) {
+      onClose?.();
+      return;
+    }
     if (isClosing) return;
     setIsClosing(true);
     closingTimeoutRef.current = setTimeout(() => {
       setIsOpen(false);
       setIsClosing(false);
     }, 280);
-  }, [isClosing]);
+  }, [embedded, isClosing, onClose]);
 
   useEffect(() => {
     return () => {
@@ -307,13 +317,18 @@ export const AiShoppingAssistantWidget = () => {
     }
   }, []);
 
+  const isAssistantVisible = embedded ? Boolean(isActive) : isOpen;
+
   useEffect(() => {
-    if (isOpen && hasPolicyConsent && !showHistoryPanel) {
-      scrollToBottom();
-      const timer = setTimeout(() => inputRef.current?.focus(), 120);
-      return () => clearTimeout(timer);
+    if (isAssistantVisible && hasPolicyConsent && !showHistoryPanel) {
+      const scrollTimer = setTimeout(() => scrollToBottom(), 60);
+      const focusTimer = setTimeout(() => inputRef.current?.focus(), 120);
+      return () => {
+        clearTimeout(scrollTimer);
+        clearTimeout(focusTimer);
+      };
     }
-  }, [isOpen, hasPolicyConsent, showHistoryPanel, messages.length, scrollToBottom]);
+  }, [isAssistantVisible, hasPolicyConsent, showHistoryPanel, messages.length, isLoading, scrollToBottom]);
 
   const handleSendMessage = useCallback(
     async (rawText, overrideState = undefined, consentOverride = undefined) => {
@@ -440,8 +455,8 @@ export const AiShoppingAssistantWidget = () => {
   };
 
   // Listen to global open triggers from CatalogHeader ("✨ A.I Assistant" button) or other pages
-  useEffect(() => {
-    const handleOpenAssistant = (e) => {
+  const applyOpenDetail = useCallback(
+    (detail) => {
       if (closingTimeoutRef.current) {
         clearTimeout(closingTimeoutRef.current);
       }
@@ -449,23 +464,39 @@ export const AiShoppingAssistantWidget = () => {
       const latestConsent = readStoredPolicyConsent();
       setHasPolicyConsent(latestConsent);
       setIsPolicyChecked(latestConsent);
-      setIsOpen(true);
+      if (!embedded) {
+        setIsOpen(true);
+      }
 
-      const initialQuery = e?.detail?.initialQuery ? String(e.detail.initialQuery).trim() : '';
-      if (initialQuery && e?.detail?.autoSend) {
+      const initialQuery = detail?.initialQuery ? String(detail.initialQuery).trim() : '';
+      if (initialQuery && detail?.autoSend) {
         if (latestConsent) {
           handleSendMessage(initialQuery, undefined, true);
         } else {
           setPendingQueryAfterConsent(initialQuery);
           setInputValue(initialQuery);
         }
-      } else if (initialQuery && !inputValue) {
+      } else if (initialQuery) {
         setInputValue(initialQuery);
       }
+    },
+    [embedded, handleSendMessage]
+  );
+
+  useEffect(() => {
+    if (embedded) return undefined;
+    const handleOpenAssistant = (e) => {
+      applyOpenDetail(e?.detail);
     };
     window.addEventListener('nexus_open_ai_assistant', handleOpenAssistant);
     return () => window.removeEventListener('nexus_open_ai_assistant', handleOpenAssistant);
-  }, [handleSendMessage, inputValue]);
+  }, [embedded, applyOpenDetail]);
+
+  useEffect(() => {
+    if (!embedded || !externalOpenRequest) return;
+    applyOpenDetail(externalOpenRequest);
+    onExternalOpenHandled?.();
+  }, [embedded, externalOpenRequest, applyOpenDetail, onExternalOpenHandled]);
 
   /**
    * Pushes the clicked suggestion or product onto the top CatalogHeader search bar
@@ -639,9 +670,9 @@ export const AiShoppingAssistantWidget = () => {
 
   return (
     <>
-      {/* Floating Quick Trigger Button (Placed right next to the ChatWidget button on Bottom Right; icon-only with "A.I Assistant" on hover) */}
-      {!isOpen && (
-        <div className="fixed bottom-4 right-[72px] z-30 origin-bottom-right animate-chatbox-dock">
+      {/* Floating Quick Trigger Button (Standalone mode for guests when ChatWidget is not mounted) */}
+      {!embedded && !isOpen && (
+        <div className="fixed bottom-4 right-4 z-30 origin-bottom-right animate-chatbox-dock">
           <button
             type="button"
             onClick={() => {
@@ -672,52 +703,49 @@ export const AiShoppingAssistantWidget = () => {
         </div>
       )}
 
-      {/* AI Shopping Assistant Drawer / Chatbox */}
-      {isOpen && (
+      {/* AI Shopping Assistant Drawer / Embedded Panel */}
+      {(embedded || isOpen) && (
         <div
-          role="dialog"
-          aria-label="Trợ lý Mua sắm AI NEXUS"
+          role={embedded ? undefined : 'dialog'}
+          aria-label={embedded ? undefined : 'Trợ lý Mua sắm AI NEXUS'}
           data-testid="ai-shopping-assistant-dialog"
-          className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] max-h-[84vh] bg-[#FAF9F5] border border-[#E5E5E0] rounded-2xl shadow-2xl flex flex-col overflow-hidden origin-bottom-right transition-all ${
-            isClosing ? 'animate-chatbox-close' : 'animate-chatbox-open'
-          }`}
+          className={
+            embedded
+              ? 'flex-1 min-h-0 flex flex-col bg-[#FAF9F5] overflow-hidden'
+              : `fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] max-h-[84vh] bg-[#FAF9F5] border border-[#E5E5E0] rounded-2xl shadow-2xl flex flex-col overflow-hidden origin-bottom-right transition-all ${
+                  isClosing ? 'animate-chatbox-close' : 'animate-chatbox-open'
+                }`
+          }
         >
-          {/* Header */}
-          <div className="px-4 py-3 bg-[#E46E2E] text-white flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[18px] text-white">
+          {/* Header (Standalone uses full orange header; Embedded uses compact action sub-bar) */}
+          {embedded ? (
+            <div className="px-4 py-2 bg-white border-b border-[#E5E5E0] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-[16px] text-[#E46E2E] shrink-0">
                   auto_awesome
                 </span>
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold leading-tight truncate">
-                  Trợ lý Mua sắm AI NEXUS
-                </h3>
-                <p className="text-[11px] text-white/80 truncate">
-                  Tư vấn nhu cầu • Bấm chọn đẩy thẳng lên thanh Search
+                <p className="text-[11px] font-medium text-[#52525B] truncate">
+                  Trợ lý Mua sắm AI · Tư vấn nhu cầu &amp; gợi ý sản phẩm
                 </p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
               {hasPolicyConsent && (
-                <>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     data-testid="ai-assistant-history-btn"
                     onClick={() => setShowHistoryPanel((prev) => !prev)}
                     title="Lịch sử hội thoại"
                     aria-label="Lịch sử hội thoại"
-                    className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+                    className={`relative px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                       showHistoryPanel
-                        ? 'bg-white text-[#E46E2E]'
-                        : 'text-white/90 hover:text-white hover:bg-white/15'
+                        ? 'bg-[#E46E2E] text-white'
+                        : 'bg-[#FAF9F5] text-[#52525B] hover:text-[#E46E2E] border border-[#E5E5E0]'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-[18px]">history</span>
+                    <span className="material-symbols-outlined text-[15px]">history</span>
+                    <span>Lịch sử</span>
                     {savedSessions.length > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#1b1c1a] text-white text-[9px] font-bold flex items-center justify-center">
+                      <span className="px-1 rounded-full bg-[#1b1c1a]/80 text-white text-[9px] font-bold">
                         {savedSessions.length}
                       </span>
                     )}
@@ -728,23 +756,78 @@ export const AiShoppingAssistantWidget = () => {
                     onClick={handleStartNewConversation}
                     title="Tạo cuộc trò chuyện mới"
                     aria-label="Làm mới hội thoại"
-                    className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                    className="px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 bg-[#FAF9F5] text-[#52525B] hover:text-[#E46E2E] border border-[#E5E5E0] transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-[18px]">add_comment</span>
+                    <span className="material-symbols-outlined text-[15px]">add_comment</span>
+                    <span>Mới</span>
                   </button>
-                </>
+                </div>
               )}
-              <button
-                type="button"
-                onClick={handleClose}
-                title="Đóng Trợ lý AI"
-                aria-label="Đóng Trợ lý AI"
-                className="w-8 h-8 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/15 active:scale-[0.96] transition-all cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[18px]">close</span>
-              </button>
             </div>
-          </div>
+          ) : (
+            <div className="px-4 py-3 bg-[#E46E2E] text-white flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[18px] text-white">
+                    auto_awesome
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold leading-tight truncate">
+                    Trợ lý Mua sắm AI NEXUS
+                  </h3>
+                  <p className="text-[11px] text-white/80 truncate">
+                    Tư vấn nhu cầu • Bấm chọn đẩy thẳng lên thanh Search
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {hasPolicyConsent && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="ai-assistant-history-btn"
+                      onClick={() => setShowHistoryPanel((prev) => !prev)}
+                      title="Lịch sử hội thoại"
+                      aria-label="Lịch sử hội thoại"
+                      className={`relative p-1.5 rounded-lg transition-colors cursor-pointer ${
+                        showHistoryPanel
+                          ? 'bg-white text-[#E46E2E]'
+                          : 'text-white/90 hover:text-white hover:bg-white/15'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[18px]">history</span>
+                      {savedSessions.length > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#1b1c1a] text-white text-[9px] font-bold flex items-center justify-center">
+                          {savedSessions.length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="ai-assistant-new-chat-btn"
+                      onClick={handleStartNewConversation}
+                      title="Tạo cuộc trò chuyện mới"
+                      aria-label="Làm mới hội thoại"
+                      className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">add_comment</span>
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  title="Đóng Trợ lý AI"
+                  aria-label="Đóng Trợ lý AI"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/15 active:scale-[0.96] transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[18px]">close</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {!hasPolicyConsent ? (
             /* System Policy Verification & Data Sharing Consent Gate */

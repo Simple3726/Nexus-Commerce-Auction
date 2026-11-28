@@ -278,13 +278,13 @@ describe('ProductListPage', () => {
     fireEvent.click(lvl3Btn);
 
     await waitFor(() => {
-      expect(window.location.search).toContain('category=lvl3-75');
+      expect(window.location.search).toContain('category=layout-75');
     });
 
     // Clicking the selected category again deselects it
     fireEvent.click(lvl3Btn);
     await waitFor(() => {
-      expect(window.location.search).not.toContain('category=lvl3-75');
+      expect(window.location.search).not.toContain('category=layout-75');
     });
 
     // Clicking Condition & Rating radio options selects then second click deselects back to default
@@ -305,7 +305,7 @@ describe('ProductListPage', () => {
     // "Xóa tất cả" resets price, condition, and rating without clearing current search or category
     fireEvent.click(lvl3Btn);
     await waitFor(() => {
-      expect(window.location.search).toContain('category=lvl3-75');
+      expect(window.location.search).toContain('category=layout-75');
     });
     fireEvent.click(newCondRadio);
     fireEvent.click(rating4Radio);
@@ -316,7 +316,7 @@ describe('ProductListPage', () => {
     expect(allCondRadio).toBeChecked();
     expect(allRatingRadio).toBeChecked();
     expect(window.location.search).toContain('q=Keychron');
-    expect(window.location.search).toContain('category=lvl3-75');
+    expect(window.location.search).toContain('category=layout-75');
 
     // Mobile filter toggle button opens and closes mobile filter drawer
     const mobileFilterBtn = screen.getByRole('button', { name: /Mở bộ lọc sản phẩm/i });

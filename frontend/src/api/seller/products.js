@@ -1576,9 +1576,9 @@ export async function getProductVariants(productId, params = {}) {
           Array.isArray(it.attributes) && it.attributes.length > 0
             ? it.attributes
             : attrsCache[it.id] ||
-              (skuUp && attrsCache[skuUp]) ||
-              (skuUp && dbVariantAttrsMap?.[skuUp]) ||
-              [];
+            (skuUp && attrsCache[skuUp]) ||
+            (skuUp && dbVariantAttrsMap?.[skuUp]) ||
+            [];
         const colorAttr = (rawItAttrs || []).find((a) => {
           const aid = a.attributeId || a.attribute_id;
           const known = aid ? KNOWN_ATTRIBUTE_MAP[aid] : null;
@@ -1637,18 +1637,6 @@ export async function getProductVariants(productId, params = {}) {
               : item.image_url
                 ? [item.image_url]
                 : [];
-
-      // Fallback: if multiple main images exist, pair by color index first, then variant index
-      if (resolvedImages.length === 0 && dbMainImages.length > 1) {
-        const colorAttr = resolvedAttrs.find((a) => String(a.code || '').toLowerCase() === 'color');
-        const colorIdx = colorAttr?.value
-          ? distinctColorValues.indexOf(String(colorAttr.value).trim())
-          : -1;
-        const targetIdx = colorIdx >= 0 ? colorIdx : idx;
-        const cand = dbMainImages[targetIdx];
-        const candUrl = typeof cand === 'string' ? cand : (cand?.imageUrl || cand?.image_url || cand?.url);
-        if (candUrl) resolvedImages = [candUrl.split('#')[0]];
-      }
 
       const liveMappedStock =
         (item.id ? liveVariantStockMap.get(String(item.id)) : undefined) ??

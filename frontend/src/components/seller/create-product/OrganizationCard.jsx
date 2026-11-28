@@ -81,6 +81,7 @@ function OrganizationCard({ formData, onChange }) {
             icon: 'store',
             isStoreCategory: true,
             isOwner: true,
+            globalCategoryId: sc.globalCategoryId || sc.targetCategoryId || sc.mappedGlobalCategoryId || null,
             globalCategoryName: globalPath,
             mappingStatus: sc.status || sc.mappingStatus || 'APPROVED',
             suggestedTypes: sc.suggestedTypes || [],
@@ -136,18 +137,43 @@ function OrganizationCard({ formData, onChange }) {
     }
   }, [])
 
-  // Auto-select initial 3-level category if not set
+  const findMatchingCategory = (options, catId, catName) => {
+    if (!Array.isArray(options) || options.length === 0) return null
+    if (catId) {
+      const byId = options.find((o) => String(o.id) === String(catId))
+      if (byId) return byId
+      const byGlobalId = options.find(
+        (o) => o.globalCategoryId && String(o.globalCategoryId) === String(catId)
+      )
+      if (byGlobalId) return byGlobalId
+    }
+    const cleanName = String(catName || '').trim().toLowerCase()
+    if (cleanName && cleanName !== 'store category') {
+      const byName = options.find(
+        (o) =>
+          String(o.name || '').trim().toLowerCase() === cleanName ||
+          String(o.label || '').trim().toLowerCase() === cleanName ||
+          String(o.globalCategoryName || '').trim().toLowerCase() === cleanName
+      )
+      if (byName) return byName
+    }
+    return null
+  }
+
+  // Auto-select initial 3-level category if not set, or reconcile global/legacy category to store category
   useEffect(() => {
     if (categoryOptions.length > 0) {
-      const isCurrentValid = categoryOptions.some((o) => o.id === formData.category_id)
-      if (!isCurrentValid && !formData.category_id) {
+      const matched = findMatchingCategory(categoryOptions, formData.category_id, formData.category_name)
+      if (matched) {
+        if (String(matched.id) !== String(formData.category_id)) {
+          onChange('category_id', matched.id)
+        }
+        if (matched.label !== formData.category_name) {
+          onChange('category_name', matched.label)
+        }
+      } else if (!formData.category_id && !formData.category_name) {
         onChange('category_id', categoryOptions[0].id)
         onChange('category_name', categoryOptions[0].label)
-      } else if (isCurrentValid) {
-        const current = categoryOptions.find((o) => o.id === formData.category_id)
-        if (current && current.label !== formData.category_name) {
-          onChange('category_name', current.label)
-        }
       }
     }
   }, [categoryOptions, formData.category_id, formData.category_name, onChange])
@@ -179,19 +205,21 @@ function OrganizationCard({ formData, onChange }) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Find selected category
+  // Find selected category (never silently fall back to categoryOptions[0] when product already has a category_id/name)
   const selectedCategory =
-    (Array.isArray(categoryOptions) && categoryOptions.find((c) => c.id === formData.category_id)) || (Array.isArray(categoryOptions) && categoryOptions[0]) || null
+    findMatchingCategory(categoryOptions, formData.category_id, formData.category_name) ||
+    (!formData.category_id && !formData.category_name && Array.isArray(categoryOptions) ? categoryOptions[0] : null) ||
+    null
 
-  const selectedHierarchy = parseCategoryHierarchy(selectedCategory?.label)
+  const selectedHierarchy = parseCategoryHierarchy(selectedCategory?.label || formData.category_name)
   const lowestLevelName =
     selectedHierarchy.length > 0
       ? selectedHierarchy[selectedHierarchy.length - 1]
-      : selectedCategory?.name || selectedCategory?.label || ''
+      : selectedCategory?.name || selectedCategory?.label || formData.category_name || ''
   const fullBranchPath =
     selectedHierarchy.length > 0
       ? selectedHierarchy.join(' > ')
-      : selectedCategory?.label || ''
+      : selectedCategory?.label || formData.category_name || ''
 
   // Read current Brand value
   const brandEntry = attributes.find((a) => a.attribute_id === BRAND_ATTR_ID)
