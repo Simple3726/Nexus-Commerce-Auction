@@ -481,7 +481,7 @@ export function ProductDetailSkeleton() {
         {/* Top 2-column Gallery + Config Panel Skeleton */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start animate-pulse">
           <div className="lg:col-span-6 space-y-4">
-            <div className="aspect-square bg-surface-container-high rounded-2xl w-full" />
+            <div className="aspect-square max-h-[420px] sm:max-h-[460px] bg-surface-container-high rounded-2xl w-full" />
             <div className="flex gap-3">
               {[0, 1, 2, 3].map((idx) => (
                 <div key={idx} className="w-20 h-20 bg-surface-container-high rounded-xl shrink-0" />
