@@ -467,6 +467,179 @@ class AiShoppingAssistantServiceImplTest {
         assertTrue(savedSession.getMessagesJson().contains("Tôi muốn mua laptop dưới 15 triệu"));
     }
 
+    @Test
+    void followUpRefinement_whenUserRequestsBeautifulDisplayOnCodingLaptopUnder25M_updatesFeaturePreferencesAndRecommendsOledRetinaModels() {
+        when(searchService.searchProducts(any(SearchProductQuery.class)))
+                .thenReturn(ProductListEnvelope.of(
+                        new ProductListData(List.of(), new PaginationResponse(1, 8, 0L, 0))
+                ));
+
+        RequirementStateDto priorCodingLaptopState = new RequirementStateDto(
+                "LAPTOP",
+                UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                "Laptop & Máy tính xách tay",
+                "Laptop Lập trình",
+                List.of("CODING"),
+                null,
+                new BigDecimal("25000000"),
+                null,
+                null,
+                null,
+                "STANDARD",
+                List.of()
+        );
+
+        AiShoppingAssistantRequest followUpReq = new AiShoppingAssistantRequest(
+                "tôi muốn màn hình đẹp",
+                List.of(
+                        new AiShoppingAssistantRequest.ConversationTurnDto("user", "Laptop lập trình dưới 25 triệu"),
+                        new AiShoppingAssistantRequest.ConversationTurnDto("assistant", "Đề xuất Lenovo ThinkPad T14 Gen 4")
+                ),
+                priorCodingLaptopState,
+                true
+        );
+
+        AiShoppingAssistantResponse res = assistantService.chat(followUpReq, "client-refine-display");
+
+        assertNotNull(res);
+        assertEquals(AiShoppingAssistantServiceImpl.ACTION_SEARCH_WITH_RANKING, res.action());
+        assertTrue(res.requirementState().featurePreferences().contains("DISPLAY_QUALITY"));
+        assertTrue(res.reply().contains("Màn hình đẹp"));
+        assertFalse(res.detailedRecommendations().isEmpty());
+        assertTrue(res.detailedRecommendations().get(0).modelName().contains("OLED"));
+        assertTrue(res.detailedRecommendations().stream().anyMatch(r -> r.modelName().contains("Liquid Retina")));
+        assertFalse(res.detailedRecommendations().stream().anyMatch(r -> r.modelName().contains("ThinkPad T14 Gen 4")));
+        assertTrue(res.clarificationOptions().stream().anyMatch(opt -> opt.contains("OLED") || opt.contains("Retina")));
+    }
+
+    @Test
+    void followUpAmbiguous_whenUserSendsUnrecognizedMessageAfterRecommendations_asksTargetedClarificationInsteadOfRepeatingOldOutput() {
+        RequirementStateDto priorState = new RequirementStateDto(
+                "LAPTOP",
+                UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                "Laptop & Máy tính xách tay",
+                "Laptop Lập trình",
+                List.of("CODING"),
+                null,
+                new BigDecimal("25000000"),
+                null,
+                null,
+                null,
+                "STANDARD",
+                List.of()
+        );
+
+        AiShoppingAssistantRequest ambiguousFollowUp = new AiShoppingAssistantRequest(
+                "dòng nào bảo hành hậu mãi ổn hơn vậy shop?",
+                List.of(
+                        new AiShoppingAssistantRequest.ConversationTurnDto("user", "Laptop lập trình dưới 25 triệu"),
+                        new AiShoppingAssistantRequest.ConversationTurnDto("assistant", "Đề xuất mẫu máy")
+                ),
+                priorState,
+                true
+        );
+
+        AiShoppingAssistantResponse res = assistantService.chat(ambiguousFollowUp, "client-ambiguous-followup");
+
+        assertNotNull(res);
+        assertEquals(AiShoppingAssistantServiceImpl.ACTION_ASK_CLARIFICATION, res.action());
+        assertTrue(res.reply().contains("dòng nào bảo hành hậu mãi ổn hơn vậy shop?"));
+        assertTrue(res.detailedRecommendations().isEmpty());
+        assertEquals(4, res.clarificationOptions().size());
+    }
+
+    @Test
+    void vietnameseLinguistics_diacriticTrapsNegationsOverrideAndShorthandPrices_extractsCleanlyWithoutFalsePositives() {
+        when(searchService.searchProducts(any(SearchProductQuery.class)))
+                .thenReturn(ProductListEnvelope.of(
+                        new ProductListData(List.of(), new PaginationResponse(1, 8, 0L, 0))
+                ));
+
+        // 1. Test diacritic traps ("có", "ít"), negations ("ít chơi game", "không thích Dell"), override ("chỉ làm văn phòng"), and shorthand ("15tr5")
+        RequirementStateDto priorGamingDell = new RequirementStateDto(
+                "LAPTOP",
+                null,
+                null,
+                "Laptop Dell Gaming",
+                List.of("GAMING"),
+                new BigDecimal("20000000"),
+                new BigDecimal("30000000"),
+                null,
+                "Dell",
+                null,
+                "HIGH",
+                List.of()
+        );
+
+        AiShoppingAssistantRequest req = new AiShoppingAssistantRequest(
+                "Tôi muốn mua laptop có đèn phím, ít chơi game, không thích Dell, chỉ làm văn phòng tầm 15tr5",
+                List.of(),
+                priorGamingDell,
+                true
+        );
+
+        AiShoppingAssistantResponse res = assistantService.chat(req, "client-vn-nlu-1");
+        RequirementStateDto state = res.requirementState();
+
+        assertEquals("LAPTOP", state.productType());
+        assertFalse(state.useCases().contains("COLLECTION"), "'có' must NOT trigger COLLECTION");
+        assertFalse(state.useCases().contains("CODING"), "'ít' must NOT trigger CODING");
+        assertFalse(state.useCases().contains("GAMING"), "negated/override gaming must be removed");
+        assertTrue(state.useCases().contains("OFFICE"));
+        assertTrue(state.featurePreferences().contains("TYPING_FEEL"));
+        assertNull(state.brand(), "'không thích Dell' must clear Dell brand");
+        assertNull(state.minPrice(), "'tầm 15tr5' must clear stale minPrice=20M");
+        assertEquals(0, new BigDecimal("15500000").compareTo(state.maxPrice()));
+
+        // 2. Test "Cao cấp trên 35 triệu" sets minPrice=35M, maxPrice=null, and "2.8k" resolution does NOT overwrite price
+        AiShoppingAssistantResponse over35Res = assistantService.chat(
+                new AiShoppingAssistantRequest("Cao cấp trên 35 triệu màn hình 2.8k", List.of(), state, true),
+                "client-vn-nlu-2"
+        );
+        assertEquals(0, new BigDecimal("35000000").compareTo(over35Res.requirementState().minPrice()));
+        assertNull(over35Res.requirementState().maxPrice());
+        assertTrue(over35Res.requirementState().featurePreferences().contains("DISPLAY_QUALITY"));
+
+        // 3. Test "dưới 800k" parses thousands unit properly
+        AiShoppingAssistantResponse under800kRes = assistantService.chat(
+                new AiShoppingAssistantRequest("Tìm bàn phím cơ văn phòng dưới 800k", List.of(), null, true),
+                "client-vn-nlu-3"
+        );
+        assertEquals("KEYBOARD", under800kRes.requirementState().productType());
+        assertEquals(0, new BigDecimal("800000").compareTo(under800kRes.requirementState().maxPrice()));
+    }
+
+    @Test
+    void domainSwitch_whenUserSwitchesFromLaptopToAudio_resetsStaleBrandUseCasesFeaturesAndBudget() {
+        RequirementStateDto laptopState = new RequirementStateDto(
+                "LAPTOP",
+                UUID.fromString("11111111-1111-1111-1111-111111111111"),
+                "Laptop & Máy tính xách tay",
+                "Laptop Lenovo Lập trình",
+                List.of("CODING"),
+                null,
+                new BigDecimal("25000000"),
+                "NEW",
+                "Lenovo",
+                false,
+                "STANDARD",
+                List.of("DISPLAY_QUALITY")
+        );
+
+        AiShoppingAssistantResponse switchedRes = assistantService.chat(
+                new AiShoppingAssistantRequest("thôi chuyển sang tìm tai nghe", List.of(), laptopState, true),
+                "client-domain-switch"
+        );
+
+        assertEquals(AiShoppingAssistantServiceImpl.ACTION_ASK_CLARIFICATION, switchedRes.action());
+        assertEquals("AUDIO", switchedRes.requirementState().productType());
+        assertNull(switchedRes.requirementState().brand());
+        assertNull(switchedRes.requirementState().maxPrice());
+        assertNull(switchedRes.requirementState().condition());
+        assertTrue(switchedRes.requirementState().useCases().isEmpty());
+        assertTrue(switchedRes.requirementState().featurePreferences().isEmpty());
+    }
+
     private static ProductCardResponse createSampleProduct(UUID id, String name, BigDecimal price) {
         return new ProductCardResponse(
                 id,

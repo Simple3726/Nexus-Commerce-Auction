@@ -303,4 +303,135 @@ describe('AiShoppingAssistantWidget & CatalogHeader Integration (Happy & Unhappy
     expect(ranked[0].name).toContain('Laptop ASUS Vivobook 15');
     expect(ranked[1].name).toContain('MacBook Air M2');
   });
+
+  it('multi-turn refinement: updates active filter badge and swaps to OLED/2.8K/Retina models when user sends "tôi muốn màn hình đẹp", and preserves maxPrice on card click', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Offline local engine mode'));
+
+    try {
+      render(
+        <>
+          <CatalogHeader />
+          <AiShoppingAssistantWidget />
+        </>,
+      );
+
+      fireEvent.click(screen.getByTestId('ai-assistant-floating-trigger'));
+      fireEvent.click(screen.getByTestId('ai-policy-consent-checkbox'));
+      fireEvent.click(screen.getByTestId('ai-policy-accept-btn'));
+
+      const chatInput = await screen.findByPlaceholderText(/Nhập món hàng hoặc nhu cầu/i);
+
+      // Turn 1: Laptop Lập trình dưới 25 triệu -> returns Lenovo ThinkPad T14 Gen 4 initially
+      fireEvent.change(chatInput, { target: { value: 'Laptop lập trình dưới 25 triệu' } });
+      fireEvent.click(screen.getByRole('button', { name: /Gửi tin nhắn cho Trợ lý AI/i }));
+
+      await waitFor(() => {
+        expect(screen.getAllByText(/Lenovo ThinkPad T14 Gen 4/i).length).toBeGreaterThan(0);
+      });
+
+      // Turn 2: User refines with "tôi muốn màn hình đẹp" -> must update filter badge AND recommend OLED 2.8K / Liquid Retina
+      fireEvent.change(chatInput, { target: { value: 'tôi muốn màn hình đẹp' } });
+      fireEvent.click(screen.getByRole('button', { name: /Gửi tin nhắn cho Trợ lý AI/i }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('ai-feature-badge-DISPLAY_QUALITY')).toHaveTextContent(
+          'Màn hình đẹp',
+        );
+        expect(
+          screen.getAllByText(/ASUS Zenbook 14 OLED UX3405 \/ Vivobook S 14 OLED/i).length,
+        ).toBeGreaterThan(0);
+        expect(screen.getAllByText(/Top 1 Màn 2.8K OLED 120Hz/i).length).toBeGreaterThan(0);
+      });
+
+      // Click the latest detailed recommendation card (index 0 of Turn 2's message) and verify maxPrice=25000000 is preserved in URL
+      const detailedCards = screen.getAllByTestId('ai-detailed-recommendation-0');
+      fireEvent.click(detailedCards[detailedCards.length - 1]);
+
+      await waitFor(() => {
+        expect(window.location.pathname).toBe('/products');
+        expect(window.location.search).toContain('maxPrice=25000000');
+        expect(window.location.search).toContain('ASUS+Zenbook+14+OLED');
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('multi-turn ambiguous follow-up & 401 token resilience: asks targeted clarification on unrecognized follow-up and retries guest mode on stale 401 token', async () => {
+    const originalFetch = globalThis.fetch;
+
+    try {
+      // Part A: Verify 401 stale token retry in askAiShoppingAssistant
+      window.sessionStorage.setItem('nexus_access_token', 'expired-stale-jwt-token');
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { message: '401 Unauthorized: JWT expired' } }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              action: 'SEARCH_WITH_RANKING',
+              reply: 'Kết quả từ Backend sau khi tự động bỏ token cũ',
+              clarificationOptions: [],
+              requirementState: {
+                productType: 'LAPTOP',
+                keywords: 'Laptop Lập trình',
+                useCases: ['CODING'],
+                featurePreferences: ['DISPLAY_QUALITY'],
+                maxPrice: 25000000,
+              },
+              detailedRecommendations: [],
+              suggestedQueries: [],
+              products: [],
+              relatedProducts: [],
+              aiProvider: 'GEMINI',
+            },
+          }),
+        });
+
+      const retryResult = await catalogApi.askAiShoppingAssistant({
+        message: 'tôi muốn màn hình đẹp',
+        history: [],
+        requirementState: null,
+        policyAccepted: true,
+      });
+      expect(retryResult.aiProvider).toBe('GEMINI');
+      expect(retryResult.reply).toContain('Kết quả từ Backend sau khi tự động bỏ token cũ');
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+
+      // Part B: Verify unrecognized follow-up asks clarification instead of repeating stale output
+      window.sessionStorage.clear();
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error('Offline mode'));
+
+      const turn1 = await catalogApi.askAiShoppingAssistant({
+        message: 'Laptop lập trình dưới 25 triệu',
+        history: [],
+        requirementState: null,
+        policyAccepted: true,
+      });
+      expect(turn1.action).toBe('SEARCH_WITH_RANKING');
+
+      const turn2Ambiguous = await catalogApi.askAiShoppingAssistant({
+        message: 'shop tư vấn thêm hậu mãi bảo hành sao nhỉ?',
+        history: [
+          { role: 'user', content: 'Laptop lập trình dưới 25 triệu' },
+          { role: 'assistant', content: turn1.reply },
+        ],
+        requirementState: turn1.requirementState,
+        policyAccepted: true,
+      });
+      expect(turn2Ambiguous.action).toBe('ASK_CLARIFICATION');
+      expect(turn2Ambiguous.reply).toContain('shop tư vấn thêm hậu mãi bảo hành sao nhỉ?');
+      expect(turn2Ambiguous.detailedRecommendations).toHaveLength(0);
+      expect(turn2Ambiguous.clarificationOptions.length).toBeGreaterThanOrEqual(4);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

@@ -591,6 +591,38 @@ export const AiShoppingAssistantWidget = () => {
     }
   };
 
+  const featureBadgeLabels = {
+    DISPLAY_QUALITY: 'Màn hình đẹp',
+    PORTABLE: 'Mỏng nhẹ',
+    LONG_BATTERY: 'Pin trâu',
+    HIGH_RAM_STORAGE: 'RAM/SSD lớn',
+    TYPING_FEEL: 'Phím êm / Đèn nền',
+    BUILD_METAL: 'Vỏ kim loại',
+    CAMERA_FOCUS: 'Camera đẹp',
+    COOL_QUIET: 'Tản nhiệt êm',
+  };
+
+  const formatShortPricePill = (val) => {
+    const num = Number(val);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    if (num >= 1_000_000_000) {
+      const b = num / 1_000_000_000;
+      return `${Number.isInteger(b) ? b : b.toFixed(1).replace(/\.0$/, '')} tỷ`;
+    }
+    if (num >= 1_000_000) {
+      const m = num / 1_000_000;
+      return `${Math.abs(m - Math.round(m)) < 0.05 ? Math.round(m) : m.toFixed(1)} triệu`;
+    }
+    return `${Math.round(num / 1_000)}k`;
+  };
+
+  const formatPriceRangeBadge = (minP, maxP) => {
+    if (minP && maxP) return `${formatShortPricePill(minP)} – ${formatShortPricePill(maxP)}`;
+    if (maxP) return `≤ ${formatShortPricePill(maxP)}`;
+    if (minP) return `≥ ${formatShortPricePill(minP)}`;
+    return null;
+  };
+
   const formatSimpleMarkdown = (text = '') => {
     const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
     return parts.map((part, idx) => {
@@ -912,8 +944,14 @@ export const AiShoppingAssistantWidget = () => {
                   {requirementState &&
                     (requirementState.productType ||
                       requirementState.maxPrice ||
-                      (requirementState.useCases && requirementState.useCases.length > 0)) && (
-                      <div className="px-3.5 py-2 bg-[#FFF5EE] border-b border-[#F3DFD1] flex items-center justify-between gap-2 flex-wrap shrink-0">
+                      requirementState.minPrice ||
+                      (requirementState.useCases && requirementState.useCases.length > 0) ||
+                      (requirementState.featurePreferences &&
+                        requirementState.featurePreferences.length > 0)) && (
+                      <div
+                        data-testid="ai-active-filter-bar"
+                        className="px-3.5 py-2 bg-[#FFF5EE] border-b border-[#F3DFD1] flex items-center justify-between gap-2 flex-wrap shrink-0"
+                      >
                         <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
                           <span className="font-bold text-[#9A3412]">Tiêu chí đang lọc:</span>
                           {requirementState.keywords && (
@@ -921,11 +959,24 @@ export const AiShoppingAssistantWidget = () => {
                               {requirementState.keywords}
                             </span>
                           )}
-                          {requirementState.maxPrice && (
+                          {(requirementState.minPrice || requirementState.maxPrice) && (
                             <span className="px-2 py-0.5 rounded-full bg-white border border-[#E46E2E]/30 text-[#C2410C] font-semibold">
-                              ≤ {Math.round(Number(requirementState.maxPrice) / 1_000_000)} triệu
+                              {formatPriceRangeBadge(
+                                requirementState.minPrice,
+                                requirementState.maxPrice,
+                              )}
                             </span>
                           )}
+                          {Array.isArray(requirementState.featurePreferences) &&
+                            requirementState.featurePreferences.map((featCode) => (
+                              <span
+                                key={featCode}
+                                data-testid={`ai-feature-badge-${featCode}`}
+                                className="px-2 py-0.5 rounded-full bg-[#FFE4D1] border border-[#E46E2E]/40 text-[#9A3412] font-semibold"
+                              >
+                                ✨ {featureBadgeLabels[featCode] || featCode}
+                              </span>
+                            ))}
                           {requirementState.condition && (
                             <span className="px-2 py-0.5 rounded-full bg-white border border-[#E46E2E]/30 text-[#C2410C] font-semibold">
                               {requirementState.condition}
@@ -983,6 +1034,13 @@ export const AiShoppingAssistantWidget = () => {
                                       onClick={() =>
                                         applySelectionToSearchBar({
                                           query: rec.searchKeyword || rec.modelName,
+                                          minPrice:
+                                            rec.minPrice ?? requirementState?.minPrice ?? null,
+                                          maxPrice:
+                                            rec.maxPrice ?? requirementState?.maxPrice ?? null,
+                                          condition: requirementState?.condition ?? null,
+                                          categoryId:
+                                            rec.categoryId ?? requirementState?.categoryId ?? null,
                                           focusProductId: rec.matchedProductId || null,
                                         })
                                       }

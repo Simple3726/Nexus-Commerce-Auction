@@ -2659,6 +2659,139 @@ const DOMAIN_KEYWORDS_MAP = {
   WATCH: /(đồng hồ|watch|chrono|seiko|rolex|omega|tissot|casio|horology|timepiece|orient|valjoux)/i,
   KEYBOARD: /(bàn phím|keyboard|ergosplit|keycap|switch|keychron|nuphy|akko|leopold)/i,
   CAMERA: /(máy ảnh|camera|lens|ống kính|leica|fujifilm|canon|nikon|mirrorless)/i,
+  FURNITURE: /(ghế công thái học|ergonomic chair|bàn nâng hạ|nội thất|herman miller|sihoo|manson)/i,
+  APPLIANCE: /(nồi cơm|máy lọc không khí|robot hút bụi|máy hút bụi|đồ gia dụng|cuckoo|roborock|dyson)/i,
+  REAL_ESTATE: /(bất động sản|căn hộ|biệt thự|penthouse|shophouse|nhà phố|chung cư)/i,
+};
+
+const toAsciiLowerFront = (input = '') =>
+  String(input || '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .trim();
+
+const isNegatedFront = (rawText = '', asciiText = '', matchIndex = 0) => {
+  const prefix = asciiText.slice(Math.max(0, matchIndex - 32), matchIndex);
+  if (/(?:^|\b)(khong|chang|tru|ngoai tru|loai bo|bo qua)(?:\s+[a-z0-9]+){0,2}\s*$/i.test(prefix)) {
+    return true;
+  }
+  const rawLower = String(rawText || '').toLowerCase();
+  if (
+    /(?:^|[\s,.;:!?])(đừng|chưa)\s+(\p{L}+\s+){0,2}/u.test(rawLower) &&
+    /(?:^|\b)(dung|chua)(?:\s+[a-z0-9]+){0,2}\s*$/i.test(prefix)
+  ) {
+    return true;
+  }
+  if (
+    /(?:^|[\s,.;:!?])ít\s+(chơi|dùng|làm|xài|khi)(?=$|[\s,.;:!?])/u.test(rawLower) &&
+    /(?:^|\b)it(?:\s+(?:choi|dung|lam|xai|khi))?\s*$/i.test(prefix)
+  ) {
+    return true;
+  }
+  return false;
+};
+
+const parseVietnamesePriceFront = (rawText = '') => {
+  const s = String(rawText || '')
+    .toLowerCase()
+    .replace(/\b(\d+)\s*(?:triệu|trieu|tr|củ|cu)\s*(?:rưỡi|ruoi)\b/gi, '$1.5 triệu')
+    .replace(/\b(\d+)\s*(?:triệu|trieu|tr|củ|cu)\s*([1-9])\b/gi, '$1.$2 triệu')
+    .replace(/\b(\d+)\s*(?:tỷ|ty|tỉ|ti)\s*(?:rưỡi|ruoi)\b/gi, '$1.5 tỷ')
+    .replace(/\b(\d+)\s*(?:tỷ|ty|tỉ|ti)\s*([1-9])\b/gi, '$1.$2 tỷ');
+
+  const toVnd = (numStr, unitStr) => {
+    if (!numStr || !unitStr) return null;
+    const val = parseFloat(String(numStr).replace(',', '.'));
+    if (!Number.isFinite(val) || val <= 0) return null;
+    const u = toAsciiLowerFront(unitStr);
+    if (u === 'ty' || u === 'ti') {
+      return val <= 500 ? Math.round(val * 1_000_000_000) : null;
+    }
+    if (u === 'k') {
+      return val >= 50 && val <= 99_999 ? Math.round(val * 1_000) : null;
+    }
+    if (u === 'nghin' || u === 'ngan') {
+      return val >= 10 && val <= 99_999 ? Math.round(val * 1_000) : null;
+    }
+    return val <= 10_000 ? Math.round(val * 1_000_000) : null;
+  };
+
+  const rangeMatch = s.match(
+    /(?:từ|tu|khoảng|khoang|tầm|tam)?\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)?\s*(?:-|–|~|đến|den|tới|toi)\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\b/i
+  );
+  if (rangeMatch) {
+    const unit2 = rangeMatch[4];
+    const unit1 = rangeMatch[2] || unit2;
+    const min = toVnd(rangeMatch[1], unit1);
+    const max = toVnd(rangeMatch[3], unit2);
+    if (min != null && max != null) {
+      return min > max
+        ? { minPrice: max, maxPrice: min, matched: true }
+        : { minPrice: min, maxPrice: max, matched: true };
+    }
+  }
+
+  const underMatch = s.match(
+    /(?:dưới|duoi|tối đa|toi da|đổ lại|do lai|không quá|khong qua|<|<=|tầm|tam|khoảng|khoang)\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\b/i
+  );
+  if (underMatch) {
+    const max = toVnd(underMatch[1], underMatch[2]);
+    if (max != null) return { minPrice: null, maxPrice: max, matched: true };
+  }
+
+  const overMatch = s.match(
+    /(?:trên|tren|từ|tu|ít nhất|it nhat|tối thiểu|toi thieu|>|>=)\s*(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\b/i
+  );
+  if (overMatch) {
+    const min = toVnd(overMatch[1], overMatch[2]);
+    if (min != null) return { minPrice: min, maxPrice: null, matched: true };
+  }
+
+  const singleRegex = /\b(\d+(?:[.,]\d+)?)\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\b/gi;
+  let singleMatch;
+  while ((singleMatch = singleRegex.exec(s)) !== null) {
+    const target = toVnd(singleMatch[1], singleMatch[2]);
+    if (target != null) return { minPrice: null, maxPrice: target, matched: true };
+  }
+
+  return { minPrice: null, maxPrice: null, matched: false };
+};
+
+const formatShortVndFront = (amount) => {
+  const val = Number(amount);
+  if (!Number.isFinite(val) || val <= 0) return null;
+  if (val >= 1_000_000_000) {
+    const billions = val / 1_000_000_000;
+    return `${Number.isInteger(billions) ? billions : billions.toFixed(1).replace(/\.0$/, '')} tỷ`;
+  }
+  if (val >= 1_000_000) {
+    const millions = val / 1_000_000;
+    return `${Math.abs(millions - Math.round(millions)) < 0.05 ? Math.round(millions) : millions.toFixed(1)} triệu`;
+  }
+  return `${Math.round(val / 1_000)}k`;
+};
+
+const formatBudgetBadgeFront = (minPrice, maxPrice) => {
+  if (minPrice != null && maxPrice != null) {
+    return `${formatShortVndFront(minPrice)} - ${formatShortVndFront(maxPrice)}`;
+  }
+  if (maxPrice != null) return `Dưới ${formatShortVndFront(maxPrice)}`;
+  if (minPrice != null) return `Trên ${formatShortVndFront(minPrice)}`;
+  return null;
+};
+
+const FEATURE_LABELS_VI_FRONT = {
+  DISPLAY_QUALITY: 'Màn hình đẹp (OLED / 2K+ / Chuẩn màu)',
+  PORTABLE: 'Mỏng nhẹ dễ di chuyển',
+  LONG_BATTERY: 'Pin trâu dùng cả ngày',
+  HIGH_RAM_STORAGE: 'RAM / SSD dung lượng lớn',
+  TYPING_FEEL: 'Bàn phím gõ êm / Có đèn nền',
+  BUILD_METAL: 'Vỏ kim loại bền bỉ',
+  CAMERA_FOCUS: 'Camera chụp ảnh / Quay video đẹp',
+  COOL_QUIET: 'Tản nhiệt mát & Êm ái',
 };
 
 const filterProductsStrictlyByDomain = (items = [], productType = null, keywords = '') => {
@@ -2680,11 +2813,155 @@ const filterProductsStrictlyByDomain = (items = [], productType = null, keywords
   });
 };
 
-const buildCuratedDetailedModelsFront = ({ productType, useCases = [], minPrice = null, maxPrice = null, categoryId = null }) => {
-  const budgetM = maxPrice ? Math.round(Number(maxPrice) / 1_000_000) : 20;
+const buildCuratedDetailedModelsFront = ({
+  productType,
+  useCases = [],
+  featurePreferences = [],
+  brand = null,
+  minPrice = null,
+  maxPrice = null,
+  categoryId = null,
+}) => {
+  const budgetM = maxPrice
+    ? Math.round(Number(maxPrice) / 1_000_000)
+    : minPrice
+      ? Math.max(25, Math.round(Number(minPrice) / 1_000_000) + 5)
+      : 20;
   const uSet = new Set(Array.isArray(useCases) ? useCases : []);
+  const fSet = new Set(Array.isArray(featurePreferences) ? featurePreferences : []);
 
   if (productType === 'LAPTOP') {
+    if (brand && brand.toLowerCase() === 'apple') {
+      const appleModels = [];
+      if (budgetM <= 17) {
+        appleModels.push({
+          modelName: 'MacBook Air M1 13.3" (Chip Apple M1 / RAM 8GB / SSD 256GB / Màn Retina 2K)',
+          searchKeyword: 'MacBook Air M1',
+          keySpecs: 'Chip Apple M1 • Màn Retina 2560x1600 chuẩn màu P3 • Pin 15 tiếng • Vỏ nhôm nguyên khối 1.29kg',
+          matchReason: 'Đúng ưu tiên dòng MacBook màn hình Retina cực nét, pin bền bỉ cả ngày trong tầm giá ~14–15 triệu.',
+          estimatedPrice: '~14.500.000 ₫',
+          badge: 'Top 1 MacBook tầm 15tr',
+          categoryId,
+          minPrice,
+          maxPrice,
+        });
+      }
+      appleModels.push({
+        modelName: 'MacBook Air M2 13.6" (Chip Apple M2 / RAM 16GB / SSD 256GB / Màn Liquid Retina P3)',
+        searchKeyword: 'MacBook Air M2',
+        keySpecs: 'Apple M2 8-Core • RAM 16GB Unified • Màn 13.6" Liquid Retina 500 nits dải màu P3 • Pin 18 giờ • 1.24kg',
+        matchReason: 'Màn hình Liquid Retina sáng 500 nits chuẩn màu, RAM 16GB chạy đa nhiệm & lập trình cực mượt không tiếng quạt.',
+        estimatedPrice: '~22.490.000 ₫',
+        badge: 'MacBook Màn Liquid Retina',
+        categoryId,
+        minPrice,
+        maxPrice,
+      });
+      return appleModels;
+    }
+
+    if (fSet.has('DISPLAY_QUALITY') && !uSet.has('GAMING')) {
+      if (budgetM <= 16) {
+        return [
+          {
+            modelName: 'ASUS Vivobook 15 OLED A1505VA (Core i5-13500H / RAM 16GB / SSD 512GB / Màn 15.6" OLED 100% DCI-P3)',
+            searchKeyword: 'ASUS Vivobook 15 OLED',
+            keySpecs: 'Intel Core i5-13500H • RAM 16GB • SSD 512GB • Màn 15.6" OLED 100% DCI-P3 Pantone Validated',
+            matchReason: 'Đã lọc theo yêu cầu Màn hình đẹp: tấm nền OLED 100% DCI-P3 tương phản tuyệt đối, rực rỡ vượt xa màn IPS thường dưới 16 triệu.',
+            estimatedPrice: '~15.290.000 ₫',
+            badge: 'Top 1 Màn OLED tầm 15tr',
+            categoryId,
+            minPrice,
+            maxPrice,
+          },
+          {
+            modelName: 'MacBook Air M1 13.3" (Chip Apple M1 / RAM 8GB / SSD 256GB / Màn Retina 2K P3)',
+            searchKeyword: 'MacBook Air M1',
+            keySpecs: 'Chip Apple M1 • Màn Retina 2560x1600 chuẩn màu P3 • Pin 15 tiếng • Nặng 1.29kg',
+            matchReason: 'Màn hình Retina độ phân giải 2K hiển thị chữ siêu mịn, chuẩn màu thiết kế & đọc tài liệu lâu không mỏi mắt.',
+            estimatedPrice: '~14.500.000 ₫',
+            badge: 'Màn Retina 2K sắc nét',
+            categoryId,
+            minPrice,
+            maxPrice,
+          },
+          {
+            modelName: 'Lenovo IdeaPad Slim 5 14IAH8 (Core i5-12450H / RAM 16GB / SSD 512GB / Màn 14" 100% sRGB)',
+            searchKeyword: 'Lenovo IdeaPad Slim 5',
+            keySpecs: 'Core i5-12450H • RAM 16GB LPDDR5 • Màn 14" FHD+ 16:10 100% sRGB 300 nits • Vỏ kim loại 1.46kg',
+            matchReason: 'Màn 100% sRGB chống chói chuẩn màu kèm tỷ lệ vàng 16:10 rộng rãi cho học tập & làm việc.',
+            estimatedPrice: '~14.490.000 ₫',
+            badge: 'Màn 100% sRGB 16:10',
+            categoryId,
+            minPrice,
+            maxPrice,
+          },
+        ];
+      }
+      return [
+        {
+          modelName: 'ASUS Zenbook 14 OLED UX3405 / Vivobook S 14 OLED (Core Ultra 5 125H / RAM 16GB / SSD 512GB / Màn 14" 2.8K OLED 120Hz)',
+          searchKeyword: 'ASUS Zenbook 14 OLED',
+          keySpecs: 'Intel Core Ultra 5 125H • RAM 16GB LPDDR5X • SSD 512GB • Màn 14" 2.8K OLED 120Hz 100% DCI-P3 • 1.28kg',
+          matchReason: 'Cập nhật đúng tiêu chí Màn hình đẹp cho bạn: tấm nền Lumina OLED 2.8K 120Hz siêu nét, chuẩn màu 100% DCI-P3, tỷ lệ 16:10 hiển thị cực nhiều dòng code.',
+          estimatedPrice: '~22.990.000 ₫',
+          badge: 'Top 1 Màn 2.8K OLED 120Hz',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+        {
+          modelName: 'MacBook Air M2 13.6" (Chip Apple M2 / RAM 16GB / SSD 256GB / Màn Liquid Retina 500 nits)',
+          searchKeyword: 'MacBook Air M2',
+          keySpecs: 'Apple M2 8-Core • RAM 16GB Unified • Màn 13.6" Liquid Retina 500 nits dải màu P3 • Pin 18 giờ • 1.24kg',
+          matchReason: 'Màn hình Liquid Retina độ sáng cao 500 nits render font chữ mịn như in ấn, màu sắc chuẩn xác tuyệt đối cho Dev & UI/UX.',
+          estimatedPrice: '~22.490.000 ₫',
+          badge: 'Màn Liquid Retina P3',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+        {
+          modelName: 'Dell Inspiron 14 Plus 7430 (Core i7-13620H / RAM 16GB / SSD 1TB / Màn 14" 2.5K 100% sRGB Chống chói)',
+          searchKeyword: 'Dell Inspiron 14 Plus',
+          keySpecs: 'Intel Core i7-13620H • RAM 16GB LPDDR5 • SSD 1TB • Màn 14" 2.5K (2560x1600) 16:10 100% sRGB ComfortView Plus',
+          matchReason: 'Màn IPS 2.5K chống chói tích hợp lọc ánh sáng xanh phần cứng bảo vệ mắt khi code đêm, đi kèm CPU dòng H và SSD 1TB.',
+          estimatedPrice: '~19.990.000 ₫',
+          badge: 'Màn 2.5K Chống mỏi mắt',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+      ];
+    }
+
+    if (fSet.has('HIGH_RAM_STORAGE') && uSet.has('CODING')) {
+      return [
+        {
+          modelName: 'Lenovo ThinkBook 14 G6+ / ThinkPad T14 (Core i5-13500H / RAM 32GB / SSD 1TB / Màn 14.5" 2.5K)',
+          searchKeyword: 'Lenovo ThinkBook 14 32GB',
+          keySpecs: 'Intel Core i5-13500H • RAM 32GB LPDDR5 • SSD 1TB NVMe • Màn 14.5" 2.5K 90Hz 100% sRGB',
+          matchReason: 'Tối ưu riêng cho nhu cầu RAM 32GB & SSD 1TB: chạy cùng lúc nhiều container Docker, máy ảo, microservices không bao giờ tràn RAM.',
+          estimatedPrice: '~22.990.000 ₫',
+          badge: 'RAM 32GB • SSD 1TB',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+        {
+          modelName: 'Dell Inspiron 14 Plus 7430 (Core i7-13620H / RAM 16GB LPDDR5 / SSD 1TB / Màn 2.5K)',
+          searchKeyword: 'Dell Inspiron 14 Plus',
+          keySpecs: 'Core i7-13620H dòng H • RAM 16GB • SSD 1TB rộng rãi • Màn 14" 2.5K 16:10 hiển thị nhiều dòng code',
+          matchReason: 'Ổ cứng SSD 1TB sẵn theo máy cùng chip dòng H build dự án lớn cực nhanh.',
+          estimatedPrice: '~19.990.000 ₫',
+          badge: 'SSD 1TB • Màn 2.5K',
+          categoryId,
+          minPrice,
+          maxPrice,
+        },
+      ];
+    }
+
     if (uSet.has('GAMING') || uSet.has('DESIGN')) {
       if (budgetM <= 18) {
         return [
@@ -2799,6 +3076,103 @@ const buildCuratedDetailedModelsFront = ({ productType, useCases = [], minPrice 
       },
     ];
   }
+  if (productType === 'PHONE') {
+    return [
+      {
+        modelName: 'iPhone 13 128GB Chính hãng VN/A (Chip A15 Bionic / Màn Super Retina XDR OLED 6.1")',
+        searchKeyword: 'iPhone 13',
+        keySpecs: 'Apple A15 Bionic • Camera kép 12MP chống rung Sensor-shift • OLED 6.1" • Kháng nước IP68',
+        matchReason: 'Quay video và chụp ảnh ổn định nhất tầm giá, hiệu năng mượt mà lâu dài 4-5 năm.',
+        estimatedPrice: '~13.490.000 ₫',
+        badge: 'Bán chạy nhất • Quay chụp đẹp',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+      {
+        modelName: 'Samsung Galaxy S23 FE 5G (8GB / 128GB / Màn Dynamic AMOLED 2X 120Hz / Galaxy AI)',
+        searchKeyword: 'Samsung Galaxy S23',
+        keySpecs: 'Dynamic AMOLED 2X 120Hz • Bộ 3 Camera 50MP Zoom quang 3x • Tích hợp Galaxy AI • Pin 4500mAh',
+        matchReason: 'Màn hình 120Hz rực rỡ, hỗ trợ đầy đủ tính năng Galaxy AI dịch thuật và chỉnh ảnh thông minh.',
+        estimatedPrice: '~11.990.000 ₫',
+        badge: 'Màn 120Hz • Galaxy AI',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+    ];
+  }
+  if (productType === 'AUDIO') {
+    return [
+      {
+        modelName: 'Sony WH-1000XM5 Wireless Noise Cancelling (8 Micro chống ồn ANC / Pin 30 giờ / Hi-Res LDAC)',
+        searchKeyword: 'Sony WH-1000XM5',
+        keySpecs: 'Chống ồn chủ động ANC đa micro • Driver 30mm Carbon • LDAC Hi-Res • Pin 30 giờ',
+        matchReason: 'Đỉnh cao chống ồn chủ động cho dân văn phòng & hay di chuyển, đeo êm cả ngày.',
+        estimatedPrice: '~6.490.000 ₫',
+        badge: 'Vua chống ồn ANC',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+      {
+        modelName: 'Audeze MM-500 / Studio Planar Magnetic Headphones (Màng loa từ phẳng Planar 90mm)',
+        searchKeyword: 'Planar Headphones',
+        keySpecs: 'Driver Planar Magnetic 90mm • Nam châm Fluxor Neodymium • Chuẩn Mastering Studio',
+        matchReason: 'Âm trường rộng mở và độ chi tiết chuẩn phòng thu chuyên nghiệp cho Audiophile.',
+        estimatedPrice: '~8.500.000 ₫',
+        badge: 'Chuẩn Studio Planar',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+    ];
+  }
+  if (productType === 'WATCH') {
+    return [
+      {
+        modelName: 'Seiko 5 Sports Automatic SRPD51K1 (Máy cơ 4R36 24 chân kính / Chống nước 100M)',
+        searchKeyword: 'Seiko 5 Automatic',
+        keySpecs: 'Bộ máy Automatic In-house 4R36 • Lên cót tay & Hacking Stop • Lộ đáy xuyên thấu',
+        matchReason: 'Mẫu đồng hồ cơ Nhật Bản bền bỉ, nam tính, dễ phối đồ cả đi làm lẫn đi chơi.',
+        estimatedPrice: '~4.890.000 ₫',
+        badge: 'Đồng hồ cơ quốc dân',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+    ];
+  }
+  if (productType === 'KEYBOARD') {
+    return [
+      {
+        modelName: 'Keychron Q1 Pro QMK/VIA Wireless Custom (Khung nhôm CNC nguyên khối / Gasket Mount)',
+        searchKeyword: 'Keychron Q1 Pro',
+        keySpecs: 'Full CNC Aluminum • Gasket Mount êm ái • Hot-swap 5 pin • Bluetooth 5.1 & Type-C',
+        matchReason: 'Trải nghiệm gõ đầm tay và khả năng keymap tự do qua VIA cho lập trình viên.',
+        estimatedPrice: '~4.290.000 ₫',
+        badge: 'Custom Nhôm CNC đỉnh nhất',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+    ];
+  }
+  if (productType === 'FURNITURE') {
+    return [
+      {
+        modelName: 'Ghế Công Thái Học Sihoo M57 Full Lưới (Đỡ thắt lưng 2D / Kê tay 3D / Chân nhôm)',
+        searchKeyword: 'Ghế công thái học Sihoo M57',
+        keySpecs: 'Full lưới thoáng khí • Tựa lưng Lumbar 2 chiều • Kê tay 3D • Chịu tải 150kg',
+        matchReason: 'Bảo vệ cột sống tối ưu khi ngồi làm việc và lập trình liên tục 8–10 giờ mỗi ngày.',
+        estimatedPrice: '~4.190.000 ₫',
+        badge: 'Top 1 Công thái học',
+        categoryId,
+        minPrice,
+        maxPrice,
+      },
+    ];
+  }
   return [];
 };
 
@@ -2808,31 +3182,177 @@ const buildCuratedDetailedModelsFront = ({ productType, useCases = [], minPrice 
  */
 const buildLocalAiAssistantFallback = async ({ message = '', history = [], requirementState = null }) => {
   const clean = String(message || '').trim();
-  const lower = clean.toLowerCase();
-  const prior = requirementState || {};
+  const ascii = toAsciiLowerFront(clean);
+  const rawLower = clean.toLowerCase();
+  const prior = requirementState || null;
 
-  let productType = prior.productType || null;
-  if (/(laptop|macbook|thinkpad|vivobook|ideapad|legion|máy tính xách tay)/i.test(lower)) productType = 'LAPTOP';
-  else if (/(điện thoại|iphone|ip13|ip14|ip15|samsung|smartphone)/i.test(lower)) productType = 'PHONE';
-  else if (/(tai nghe|headphone|earbud|planar|loa|audio)/i.test(lower)) productType = 'AUDIO';
-  else if (/(đồng hồ|watch|chrono|seiko|rolex)/i.test(lower)) productType = 'WATCH';
-  else if (/(bàn phím|keyboard|ergosplit|keycap)/i.test(lower)) productType = 'KEYBOARD';
+  const domainRules = [
+    ['LAPTOP', /\b(laptop|may tinh xach tay|macbook|thinkpad|ultrabook|notebook|vivobook|zenbook|ideapad|legion|loq|rog|tuf|inspiron|xps|nitro|victus)\b/g],
+    ['PHONE', /\b(dien thoai|smartphone|iphone|ip13|ip14|ip15|ip16|samsung|galaxy|xiaomi|redmi|oppo|vivo|pixel)\b/g],
+    ['AUDIO', /\b(tai nghe|headphone|headphones|earbud|earbuds|airpods|planar|loa|speaker|amp|dac|audio|audeze|sennheiser|wh-1000xm)\b/g],
+    ['WATCH', /\b(dong ho|watch|chronograph|chrono|seiko|rolex|omega|tissot|casio|horology|timepiece|orient|valjoux)\b/g],
+    ['KEYBOARD', /\b(ban phim|keyboard|keycap|switch|ergosplit|custom board|keychron|nuphy|akko|leopold)\b/g],
+    ['CAMERA', /\b(may anh|camera|lens|ong kinh|leica|fujifilm|canon|nikon|mirrorless)\b/g],
+    ['FURNITURE', /\b(ghe cong thai hoc|ergonomic chair|ban nang ha|noi that|herman miller|sihoo|manson)\b/g],
+    ['APPLIANCE', /\b(noi com|may loc khong khi|robot hut bui|may hut bui|do gia dung|cuckoo|roborock|dyson)\b/g],
+    ['REAL_ESTATE', /\b(bat dong san|can ho|biet thu|penthouse|shophouse|nha pho|chung cu)\b/g],
+  ];
 
-  const useCases = new Set(Array.isArray(prior.useCases) ? prior.useCases : []);
-  if (/(game|gaming|chơi game|valorant|gta|lol|card rời)/i.test(lower)) useCases.add('GAMING');
-  if (/(code|lập trình|dev|it|đa nhiệm)/i.test(lower)) useCases.add('CODING');
-  if (/(văn phòng|học tập|sinh viên|mỏng nhẹ|pin lâu|pin trâu)/i.test(lower)) useCases.add('OFFICE');
-  if (/(đồ họa|thiết kế|render|edit)/i.test(lower)) useCases.add('DESIGN');
+  let detectedType = null;
+  for (const [typeKey, regex] of domainRules) {
+    let m;
+    while ((m = regex.exec(ascii)) !== null) {
+      if (!isNegatedFront(clean, ascii, m.index)) {
+        detectedType = typeKey;
+        break;
+      }
+    }
+    if (detectedType) break;
+  }
 
-  let minPrice = prior.minPrice ?? null;
-  let maxPrice = prior.maxPrice ?? null;
-  const rangeMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:-|đến|tới)\s*(\d+(?:[.,]\d+)?)\s*(triệu|tr|củ|m)\b/i);
-  const singleMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(triệu|tr|củ|m)\b/i);
-  if (rangeMatch) {
-    minPrice = Math.round(parseFloat(rangeMatch[1].replace(',', '.')) * 1_000_000);
-    maxPrice = Math.round(parseFloat(rangeMatch[2].replace(',', '.')) * 1_000_000);
-  } else if (singleMatch) {
-    maxPrice = Math.round(parseFloat(singleMatch[1].replace(',', '.')) * 1_000_000);
+  let productType = prior?.productType || null;
+  let categoryId = prior?.categoryId || null;
+  let categoryName = prior?.categoryName || null;
+  let useCases = new Set(Array.isArray(prior?.useCases) ? prior.useCases : []);
+  let featurePreferences = new Set(Array.isArray(prior?.featurePreferences) ? prior.featurePreferences : []);
+  let minPrice = prior?.minPrice ?? null;
+  let maxPrice = prior?.maxPrice ?? null;
+  let condition = prior?.condition || null;
+  let brand = prior?.brand || null;
+  let isAuction = prior?.isAuction ?? null;
+  let priorKeywords = prior?.keywords || null;
+
+  if (detectedType && detectedType !== productType) {
+    const switchingDomain = Boolean(productType);
+    productType = detectedType;
+    categoryId = null;
+    categoryName = null;
+    if (switchingDomain) {
+      useCases = new Set();
+      featurePreferences = new Set();
+      minPrice = null;
+      maxPrice = null;
+      condition = null;
+      brand = null;
+      isAuction = null;
+      priorKeywords = null;
+    }
+  }
+
+  const useCaseRules = [
+    ['GAMING', /\b(game|gaming|choi game|valorant|lol|gta|cs2|pubg|esport|aaa|card roi|rtx)\b/g],
+    ['CODING', /\b(code|coding|lap trinh|lap trinh vien|dev|developer|nganh it|dan it|cong nghe thong tin|ky thuat|docker|may ao)\b/g],
+    ['OFFICE', /\b(van phong|hoc tap|sinh vien|office|word|excel|ke toan)\b/g],
+    ['DESIGN', /\b(do hoa|thiet ke|render|edit|dung phim|photoshop|premiere|3d|cad|auto cad)\b/g],
+    ['MUSIC_STUDIO', /\b(studio|mastering|audiophile|chong on|anc|nghe nhac|hi res|mixing)\b/g],
+    ['COLLECTION', /\b(suu tam|co dien|vintage|automatic|dong ho co|may co|lo co|luxury|cong so)\b/g],
+  ];
+  const addedUseCases = [];
+  const negatedUseCases = [];
+  for (const [ucKey, regex] of useCaseRules) {
+    let m;
+    let pos = false;
+    let neg = false;
+    while ((m = regex.exec(ascii)) !== null) {
+      if (isNegatedFront(clean, ascii, m.index)) neg = true;
+      else pos = true;
+    }
+    if (pos && !neg) addedUseCases.push(ucKey);
+    else if (neg && !pos) negatedUseCases.push(ucKey);
+  }
+
+  const hasOverride =
+    /\b(đổi sang|chuyển sang|chuyển qua|thay vì|chỉ làm|chỉ dùng|chỉ cần|chỉ học)\b/u.test(rawLower) ||
+    /\b(doi sang|chuyen sang|chuyen qua|thay vi|chi lam|chi can|chi hoc)\b/.test(ascii);
+  if (hasOverride && addedUseCases.length > 0) {
+    useCases.clear();
+  }
+  negatedUseCases.forEach((u) => useCases.delete(u));
+  addedUseCases.forEach((u) => useCases.add(u));
+
+  const featureRules = [
+    ['DISPLAY_QUALITY', /\b(man hinh dep|man dep|man net|sac net|oled|amoled|liquid retina|retina|mini led|2k|2\.5k|2\.8k|3k|4k|wqxga|chuan mau|100%\s*srgb|srgb|dci[- ]?p3|120hz|144hz|165hz|240hz|chong choi|do phan giai cao|vien mong)\b/g],
+    ['PORTABLE', /\b(mong nhe|gon nhe|sieu nhe|nho gon|duoi 1[.,]?[2345]kg|1[.,][1234]kg|hay di chuyen|di chuyen nhieu|mang di|di ca phe|bo balo)\b/g],
+    ['LONG_BATTERY', /\b(pin trau|pin lau|pin khoe|pin khung|dung ca ngay|khong can sac|khong can mang sac|pin 1\d tieng)\b/g],
+    ['HIGH_RAM_STORAGE', /\b(ram 32gb|32gb ram|ram 24gb|ram 64gb|ram lon|nang cap ram|ssd 1tb|1tb ssd|o cung 1tb|ssd 2tb|da nhiem nang)\b/g],
+    ['TYPING_FEEL', /\b(ban phim ngon|ban phim suong|go suong|go em|phim em|hanh trinh sau|silent|den phim|den nen|led phim|backlit)\b/g],
+    ['BUILD_METAL', /\b(vo nhom|vo kim loai|nguyen khoi|cnc|ben bi|quan doi|chong soc|chac chan)\b/g],
+    ['CAMERA_FOCUS', /\b(chup anh|chup hinh|quay phim|quay video|camera dep|chong rung|zoom xa|tele|chan dung)\b/g],
+    ['COOL_QUIET', /\b(tan nhiet mat|may mat|khong nong|quat em|chay em|khong on)\b/g],
+  ];
+  for (const [fKey, regex] of featureRules) {
+    let m;
+    let pos = false;
+    let neg = false;
+    while ((m = regex.exec(ascii)) !== null) {
+      if (m[1].startsWith('khong ')) pos = true;
+      else if (isNegatedFront(clean, ascii, m.index)) neg = true;
+      else pos = true;
+    }
+    if (pos) featurePreferences.add(fKey);
+    else if (neg) featurePreferences.delete(fKey);
+  }
+
+  const priceParsed = parseVietnamesePriceFront(clean);
+  if (priceParsed.matched) {
+    minPrice = priceParsed.minPrice;
+    maxPrice = priceParsed.maxPrice;
+  }
+
+  if (/\b(like new|nhu moi|99%|luot)\b/.test(ascii)) condition = 'LIKE_NEW';
+  else if (/\b(cu|used|2hand|secondhand|da qua su dung)\b/.test(ascii)) condition = 'USED';
+  else if (/\b(moi 100%|hang moi|fullbox|new|dap hop)\b/.test(ascii)) condition = 'NEW';
+
+  const brandMap = [
+    ['apple', 'Apple'],
+    ['macbook', 'Apple'],
+    ['iphone', 'Apple'],
+    ['asus', 'ASUS'],
+    ['rog', 'ASUS'],
+    ['tuf', 'ASUS'],
+    ['vivobook', 'ASUS'],
+    ['zenbook', 'ASUS'],
+    ['dell', 'Dell'],
+    ['inspiron', 'Dell'],
+    ['xps', 'Dell'],
+    ['lenovo', 'Lenovo'],
+    ['thinkpad', 'Lenovo'],
+    ['ideapad', 'Lenovo'],
+    ['legion', 'Lenovo'],
+    ['loq', 'Lenovo'],
+    ['acer', 'Acer'],
+    ['nitro', 'Acer'],
+    ['msi', 'MSI'],
+    ['hp', 'HP'],
+    ['sony', 'Sony'],
+    ['samsung', 'Samsung'],
+    ['xiaomi', 'Xiaomi'],
+    ['seiko', 'Seiko'],
+    ['rolex', 'Rolex'],
+    ['keychron', 'Keychron'],
+    ['leica', 'Leica'],
+  ];
+  let positiveBrand = null;
+  const negatedBrands = new Set();
+  for (const [token, canonical] of brandMap) {
+    const bRegex = new RegExp(`\\b${token}\\b`, 'g');
+    let m;
+    while ((m = bRegex.exec(ascii)) !== null) {
+      if (isNegatedFront(clean, ascii, m.index)) negatedBrands.add(canonical);
+      else if (!positiveBrand) positiveBrand = canonical;
+    }
+  }
+  if (positiveBrand) brand = positiveBrand;
+  else if (brand && negatedBrands.has(brand)) brand = null;
+  else if (/\b(khong ken hang|hang nao cung duoc|bo loc hang)\b/.test(ascii)) brand = null;
+
+  if (
+    productType === 'LAPTOP' &&
+    useCases.size === 0 &&
+    (minPrice != null || maxPrice != null) &&
+    (brand != null || featurePreferences.size > 0)
+  ) {
+    useCases.add('OFFICE');
   }
 
   const assistantTurns = Array.isArray(history)
@@ -2840,6 +3360,7 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
     : 0;
   const hasBudget = maxPrice != null || minPrice != null;
   const hasUseCase = useCases.size > 0;
+  const hasBrand = Boolean(brand);
 
   const baseNameMap = {
     LAPTOP: 'Laptop',
@@ -2847,40 +3368,115 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
     AUDIO: 'Tai nghe',
     WATCH: 'Đồng hồ',
     KEYBOARD: 'Bàn phím cơ',
+    CAMERA: 'Máy ảnh',
+    FURNITURE: 'Ghế công thái học',
+    APPLIANCE: 'Đồ gia dụng',
+    REAL_ESTATE: 'Bất động sản',
   };
-  const baseKeyword = productType ? baseNameMap[productType] || productType : clean;
-  const suffix =
-    productType === 'LAPTOP'
-      ? useCases.has('GAMING')
-        ? ' Gaming'
-        : useCases.has('CODING')
-          ? ' Lập trình'
-          : useCases.has('OFFICE')
-            ? ' Văn phòng'
-            : ''
-      : '';
-  const keywords = `${baseKeyword}${suffix}`.trim();
+  let keywords;
+  if (productType) {
+    const parts = [baseNameMap[productType] || productType];
+    if (brand && !parts[0].toLowerCase().includes(brand.toLowerCase())) {
+      parts.push(brand);
+    }
+    if (productType === 'LAPTOP') {
+      if (useCases.has('GAMING')) parts.push('Gaming');
+      else if (useCases.has('CODING') && !brand) parts.push('Lập trình');
+      else if (useCases.has('DESIGN') && !brand) parts.push('Đồ họa');
+      else if (useCases.has('OFFICE') && !brand) parts.push('Văn phòng');
+      if (featurePreferences.has('DISPLAY_QUALITY') && /\b(oled|2\.8k|2\.5k|retina)\b/.test(ascii)) {
+        parts.push('OLED');
+      }
+    }
+    keywords = parts.join(' ');
+  } else if (priorKeywords) {
+    keywords = priorKeywords;
+  } else {
+    const stripped = clean
+      .replace(/\b(tôi|mình|muốn|cần|mua|tìm|tư vấn|cho|hỏi|về|tầm|khoảng|dưới|trên)\b/gi, ' ')
+      .replace(/\b\d+(?:[.,]\d+)?\s*(triệu|tr|củ|m|tỷ|nghìn|ngàn|k)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    keywords = stripped || clean;
+  }
 
   const nextState = {
     productType,
-    categoryId: prior.categoryId || null,
-    categoryName: prior.categoryName || null,
+    categoryId,
+    categoryName,
     keywords,
     useCases: Array.from(useCases),
+    featurePreferences: Array.from(featurePreferences),
     minPrice,
     maxPrice,
-    condition: prior.condition || null,
-    brand: prior.brand || null,
-    isAuction: prior.isAuction ?? null,
+    condition,
+    brand,
+    isAuction,
     performanceLevel: useCases.has('GAMING') || useCases.has('DESIGN') ? 'HIGH' : 'STANDARD',
   };
 
+  const isImmediateBypass = /\b(goi y ngay|xem luon|khong ken|bat ky|tu van luon|chot|tat ca)\b/.test(ascii);
+  const priorHadRecommendations =
+    prior &&
+    (prior.maxPrice != null || prior.minPrice != null) &&
+    ((Array.isArray(prior.useCases) && prior.useCases.length > 0) || Boolean(prior.brand) || !prior.productType);
+
+  const sameArr = (a = [], b = []) =>
+    a.length === b.length && a.every((v, idx) => v === b[idx]);
+  const hasStateChanged =
+    !prior ||
+    prior.productType !== nextState.productType ||
+    prior.keywords !== nextState.keywords ||
+    !sameArr(prior.useCases || [], nextState.useCases) ||
+    !sameArr(prior.featurePreferences || [], nextState.featurePreferences) ||
+    Number(prior.minPrice ?? -1) !== Number(nextState.minPrice ?? -1) ||
+    Number(prior.maxPrice ?? -1) !== Number(nextState.maxPrice ?? -1) ||
+    (prior.condition || null) !== (nextState.condition || null) ||
+    (prior.brand || null) !== (nextState.brand || null);
+
+  if (priorHadRecommendations && !hasStateChanged && !isImmediateBypass) {
+    const followUpOptions =
+      productType === 'LAPTOP'
+        ? [
+            'Ưu tiên màn hình đẹp OLED / 2.8K chuẩn màu',
+            'Ưu tiên mỏng nhẹ dưới 1.4kg, pin trâu',
+            'Nâng cấu hình RAM 32GB / SSD 1TB',
+            'Chỉ xem máy Mới 100% (NEW)',
+          ]
+        : [
+            'Ưu tiên tình trạng Mới 100% (NEW)',
+            'Giảm ngân sách xuống dưới 10 triệu',
+            'Nâng ngân sách lên 15 - 25 triệu',
+            'Xem luôn tất cả mẫu phù hợp',
+          ];
+    return {
+      action: 'ASK_CLARIFICATION',
+      reply: `Mình thấy bạn vừa đề cập thêm **"${clean}"** cho dòng **${keywords}**. Để mình cập nhật lại bộ lọc và chọn đúng mẫu sản phẩm sát ý bạn nhất (thay vì giữ danh sách cũ), bạn muốn ưu tiên cụ thể theo hướng nào dưới đây?`,
+      clarificationOptions: followUpOptions,
+      requirementState: nextState,
+      searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+      suggestedQueries: [],
+      detailedRecommendations: [],
+      products: [],
+      relatedProducts: [],
+      aiProvider: 'FALLBACK_RULE_ENGINE',
+    };
+  }
+
+  const baseLabel = productType ? baseNameMap[productType] || productType : keywords;
+  const budgetBadge = formatBudgetBadgeFront(minPrice, maxPrice);
+
   // Multi-step consultative gate: require BOTH useCase AND budget on early turns
-  if (productType && ((!hasBudget && !hasUseCase) || (assistantTurns <= 1 && (!hasBudget || !hasUseCase)))) {
+  if (
+    !isImmediateBypass &&
+    productType &&
+    ((!hasBudget && !hasUseCase && !hasBrand) ||
+      (assistantTurns <= 1 && ((!hasBudget && !hasBrand) || (!hasUseCase && !hasBrand))))
+  ) {
     if (hasBudget && !hasUseCase) {
       return {
         action: 'ASK_CLARIFICATION',
-        reply: `Với ngân sách **dưới ${Math.round((maxPrice || 15000000) / 1_000_000)} triệu**, bạn dự định dùng ${baseKeyword} cho **nhu cầu chính** nào và có ưu tiên thương hiệu/đặc điểm nào dưới đây không để mình đề xuất 3–4 mẫu máy chi tiết nhất?`,
+        reply: `Với ngân sách **${budgetBadge}**, bạn dự định dùng ${baseLabel} cho **nhu cầu chính** nào và có ưu tiên thương hiệu/đặc điểm nào dưới đây không để mình đề xuất 3–4 mẫu máy chi tiết nhất?`,
         clarificationOptions: [
           'Văn phòng / Học tập mỏng nhẹ, pin lâu',
           'Lập trình / Đa nhiệm cần RAM 16GB',
@@ -2899,7 +3495,7 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
     if (hasUseCase && !hasBudget) {
       return {
         action: 'ASK_CLARIFICATION',
-        reply: `Mình đã ghi nhận mục đích sử dụng của bạn! Bạn dự định đầu tư **tầm ngân sách** khoảng bao nhiêu để mình chọn đúng mẫu ${baseKeyword} có cấu hình tốt nhất trong tầm giá?`,
+        reply: `Mình đã ghi nhận mục đích sử dụng của bạn! Bạn dự định đầu tư **tầm ngân sách** khoảng bao nhiêu để mình chọn đúng mẫu ${baseLabel} có cấu hình tốt nhất trong tầm giá?`,
         clarificationOptions: [
           'Ngân sách dưới 15 triệu',
           'Ngân sách từ 15 - 25 triệu',
@@ -2932,11 +3528,11 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
       reply:
         productType === 'LAPTOP'
           ? 'Mình rất sẵn lòng tư vấn mẫu **Laptop** chi tiết cho bạn! Bạn cho mình biết thêm 2 tiêu chí nhé:\n1. **Mục đích sử dụng chính** (Học tập/Văn phòng, Lập trình, Đồ họa hay Chơi game)?\n2. **Ngân sách dự kiến** (Dưới 15 triệu, 15 – 25 triệu hay trên 25 triệu)?'
-          : `Bạn đang tìm ${baseKeyword} phục vụ nhu cầu nào và ngân sách dự kiến khoảng bao nhiêu để mình đề xuất mẫu sản phẩm chi tiết phù hợp nhất nhé?`,
+          : `Bạn đang tìm ${baseLabel} phục vụ nhu cầu nào và ngân sách dự kiến khoảng bao nhiêu để mình đề xuất mẫu sản phẩm chi tiết phù hợp nhất nhé?`,
       clarificationOptions: optionsByType[productType] || [
         'Ngân sách dưới 10 triệu',
         'Ngân sách 10 - 25 triệu',
-        'Hàng mới chính hãng',
+        'Hàng mới 100% (NEW)',
       ],
       requirementState: nextState,
       searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
@@ -2954,6 +3550,7 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
       q: keywords,
       minPrice,
       maxPrice,
+      condition,
       sort: 'relevance',
       page: 1,
       limit: 6,
@@ -2969,38 +3566,72 @@ const buildLocalAiAssistantFallback = async ({ message = '', history = [], requi
 
   const detailedRecommendations = buildCuratedDetailedModelsFront({
     productType,
-    useCases: Array.from(useCases),
+    useCases: nextState.useCases,
+    featurePreferences: nextState.featurePreferences,
+    brand,
     minPrice,
     maxPrice,
-    categoryId: prior.categoryId || null,
+    categoryId,
   });
 
-  const budgetBadge = maxPrice ? `Dưới ${Math.round(maxPrice / 1_000_000)} triệu` : 'Đề xuất';
+  const effectiveBadge = budgetBadge || 'Đề xuất';
   const suggestedQueries = detailedRecommendations.map((rec) => ({
     label: rec.modelName,
     query: rec.searchKeyword,
+    categoryId,
     minPrice,
     maxPrice,
+    condition,
     badge: rec.estimatedPrice || rec.badge,
   }));
   suggestedQueries.push({
-    label: `${keywords} (${budgetBadge})`,
+    label: `${keywords} (${effectiveBadge})`,
     query: keywords,
+    categoryId,
     minPrice,
     maxPrice,
-    badge: budgetBadge,
+    condition,
+    badge: effectiveBadge,
   });
+
+  const featureSummary = nextState.featurePreferences
+    .map((f) => FEATURE_LABELS_VI_FRONT[f] || f)
+    .join(', ');
+  const criteriaParts = [`**${keywords}**`];
+  if (budgetBadge) criteriaParts.push(`**${budgetBadge}**`);
+  if (condition) criteriaParts.push(`**${condition}**`);
+
+  const replyText = featureSummary
+    ? `Mình đã cập nhật thêm ưu tiên **${featureSummary}** vào bộ tiêu chí (${criteriaParts.join(' • ')}) và lọc lại **${detailedRecommendations.length} mẫu sản phẩm chi tiết** chuẩn xác nhất bên dưới. Bạn bấm vào mẫu ưng ý nhất để đưa thẳng lên **thanh Search** nhé!`
+    : `Dựa trên các tiêu chí bạn đã chọn (${criteriaParts.join(' • ')}), mình đề xuất **${detailedRecommendations.length} mẫu sản phẩm chi tiết** kèm cấu hình & đánh giá bên dưới. Bạn bấm vào mẫu ưng ý nhất để đưa thẳng lên **thanh Search** nhé!`;
+
+  const refinementChips =
+    productType === 'LAPTOP' && featurePreferences.has('DISPLAY_QUALITY')
+      ? [
+          'Ưu tiên ASUS Zenbook / Vivobook màn OLED 2.8K 120Hz',
+          'Ưu tiên MacBook Air M2 màn Liquid Retina pin 18 tiếng',
+          'Ưu tiên Dell Inspiron Plus màn 2.5K chống chói bảo vệ mắt',
+          'Nâng ngân sách lên 25 - 35 triệu cấu hình cao hơn',
+        ]
+      : productType === 'LAPTOP'
+        ? [
+            'Tôi muốn màn hình đẹp OLED / 2.8K chuẩn màu',
+            'Ưu tiên máy mỏng nhẹ dưới 1.4kg, pin trâu',
+            'Nâng cấu hình RAM 32GB / SSD 1TB',
+            'Chỉ xem máy Mới 100% (NEW)',
+          ]
+        : [
+            'Ưu tiên tình trạng Mới 100% (NEW)',
+            'Nâng ngân sách lên 15 - 25 triệu',
+            'Tư vấn thêm tiêu chí khác',
+          ];
 
   return {
     action: 'SEARCH_WITH_RANKING',
-    reply: `Dựa trên các tiêu chí bạn đã chọn (**${keywords}** • **${budgetBadge}**), mình đề xuất **${detailedRecommendations.length} mẫu sản phẩm chi tiết** kèm cấu hình & đánh giá bên dưới. Bạn bấm vào mẫu ưng ý nhất để đưa thẳng lên **thanh Search** nhé!`,
-    clarificationOptions: [
-      'Ưu tiên máy mỏng nhẹ dưới 1.5kg, pin trâu',
-      'Ưu tiên hãng ASUS / Lenovo bền bỉ',
-      'Nâng ngân sách lên 20 - 25 triệu cấu hình cao hơn',
-    ],
+    reply: replyText,
+    clarificationOptions: refinementChips,
     requirementState: nextState,
-    searchQuery: { q: keywords, minPrice, maxPrice, sort: 'relevance' },
+    searchQuery: { q: keywords, minPrice, maxPrice, condition, brand, sort: 'relevance' },
     suggestedQueries,
     detailedRecommendations,
     products: matchedProducts,
@@ -3024,16 +3655,14 @@ export const askAiShoppingAssistant = async ({
       'Vui lòng xác nhận đồng ý Chính sách hệ thống về việc chia sẻ thông tin với nền tảng và đối tác A.I bên thứ 3 trước khi sử dụng.'
     );
   }
-  try {
-    const res = await request('/search/ai/assistant', {
-      method: 'POST',
-      body: JSON.stringify({
-        message,
-        history: Array.isArray(history) ? history.slice(-10) : [],
-        requirementState,
-        policyAccepted: Boolean(policyAccepted),
-      }),
-    });
+  const requestBody = JSON.stringify({
+    message,
+    history: Array.isArray(history) ? history.slice(-10) : [],
+    requirementState,
+    policyAccepted: Boolean(policyAccepted),
+  });
+
+  const normalizeAssistantPayload = (res) => {
     const data = res?.data !== undefined ? res.data : res;
     if (data && data.action) {
       return {
@@ -3049,8 +3678,36 @@ export const askAiShoppingAssistant = async ({
         clarificationOptions: Array.isArray(data.clarificationOptions) ? data.clarificationOptions : [],
       };
     }
+    return null;
+  };
+
+  try {
+    const res = await request('/search/ai/assistant', {
+      method: 'POST',
+      skipAuthRedirect: true,
+      body: requestBody,
+    });
+    const normalized = normalizeAssistantPayload(res);
+    if (normalized) return normalized;
   } catch (err) {
-    console.info('Backend /api/v1/search/ai/assistant notice (using local engine):', err?.message || err);
+    const isAuthError =
+      err?.status === 401 || /401|unauthorized|expired|jwt/i.test(String(err?.message || ''));
+    if (isAuthError) {
+      try {
+        const retryRes = await request('/search/ai/assistant', {
+          method: 'POST',
+          headers: { Authorization: '' },
+          skipAuthRedirect: true,
+          body: requestBody,
+        });
+        const retryNormalized = normalizeAssistantPayload(retryRes);
+        if (retryNormalized) return retryNormalized;
+      } catch (retryErr) {
+        console.info('Backend /api/v1/search/ai/assistant guest retry notice:', retryErr?.message || retryErr);
+      }
+    } else {
+      console.info('Backend /api/v1/search/ai/assistant notice (using local engine):', err?.message || err);
+    }
   }
   return buildLocalAiAssistantFallback({ message, history, requirementState });
 };

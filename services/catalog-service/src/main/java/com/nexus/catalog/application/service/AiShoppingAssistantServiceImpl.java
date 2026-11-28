@@ -67,16 +67,28 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             "(?i)(ignore\\s+(all\\s+)?previous\\s+instructions|system\\s*prompt|drop\\s+table|union\\s+select|<script)"
     );
     private static final Pattern RANGE_PRICE_PATTERN = Pattern.compile(
-            "(?i)(?:tu|từ|khoang|khoảng)?\\s*(\\d+(?:[.,]\\d+)?)\\s*(?:-|–|đến|den|tới|toi)\\s*(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m)\\b"
+            "(?i)(?:tu|từ|khoang|khoảng|tam|tầm)?\\s*(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)?\\s*(?:-|–|~|đến|den|tới|toi)\\s*(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\\b"
     );
     private static final Pattern UNDER_PRICE_PATTERN = Pattern.compile(
-            "(?i)(?:dưới|duoi|tối đa|toi da|đổ lại|do lai|<|<=|tầm|tam|khoảng|khoang)\\s*(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m)\\b"
+            "(?i)(?:dưới|duoi|tối đa|toi da|đổ lại|do lai|không quá|khong qua|<|<=|tầm|tam|khoảng|khoang)\\s*(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\\b"
     );
     private static final Pattern OVER_PRICE_PATTERN = Pattern.compile(
-            "(?i)(?:trên|tren|từ|tu|>|>=)\\s*(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m)\\b"
+            "(?i)(?:trên|tren|từ|tu|ít nhất|it nhat|tối thiểu|toi thieu|>|>=)\\s*(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\\b"
     );
     private static final Pattern SINGLE_PRICE_PATTERN = Pattern.compile(
-            "(?i)\\b(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m)\\b"
+            "(?i)\\b(\\d+(?:[.,]\\d+)?)\\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\\b"
+    );
+    private static final Pattern SHORTHAND_MILLION_HALF_PATTERN = Pattern.compile(
+            "(?i)\\b(\\d+)\\s*(?:triệu|trieu|tr|củ|cu)\\s*(?:rưỡi|ruoi)\\b"
+    );
+    private static final Pattern SHORTHAND_MILLION_DIGIT_PATTERN = Pattern.compile(
+            "(?i)\\b(\\d+)\\s*(?:triệu|trieu|tr|củ|cu)\\s*([1-9])\\b"
+    );
+    private static final Pattern SHORTHAND_BILLION_HALF_PATTERN = Pattern.compile(
+            "(?i)\\b(\\d+)\\s*(?:tỷ|ty|tỉ|ti)\\s*(?:rưỡi|ruoi)\\b"
+    );
+    private static final Pattern SHORTHAND_BILLION_DIGIT_PATTERN = Pattern.compile(
+            "(?i)\\b(\\d+)\\s*(?:tỷ|ty|tỉ|ti)\\s*([1-9])\\b"
     );
 
     private static final Map<String, String> PRODUCT_TYPE_KEYWORDS = new LinkedHashMap<>();
@@ -105,16 +117,67 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                 "CAMERA",
                 "may anh|camera|lens|ong kinh|leica|fujifilm|canon|nikon|sony alpha|mirrorless"
         );
+        PRODUCT_TYPE_KEYWORDS.put(
+                "FURNITURE",
+                "ghe cong thai hoc|ergonomic chair|ban nang ha|noi that|herman miller|sihoo|manson"
+        );
+        PRODUCT_TYPE_KEYWORDS.put(
+                "APPLIANCE",
+                "noi com|may loc khong khi|robot hut bui|may hut bui|do gia dung|cuckoo|roborock|dyson"
+        );
+        PRODUCT_TYPE_KEYWORDS.put(
+                "REAL_ESTATE",
+                "bat dong san|can ho|biet thu|penthouse|shophouse|nha pho|chung cu"
+        );
     }
 
-    private static final Map<String, String> PRODUCT_TYPE_DEFAULT_QUERY = Map.of(
-            "LAPTOP", "Laptop",
-            "PHONE", "Điện thoại",
-            "AUDIO", "Tai nghe",
-            "WATCH", "Đồng hồ",
-            "KEYBOARD", "Bàn phím cơ",
-            "CAMERA", "Máy ảnh"
+    private static final Map<String, String> PRODUCT_TYPE_DEFAULT_QUERY = Map.ofEntries(
+            Map.entry("LAPTOP", "Laptop"),
+            Map.entry("PHONE", "Điện thoại"),
+            Map.entry("AUDIO", "Tai nghe"),
+            Map.entry("WATCH", "Đồng hồ"),
+            Map.entry("KEYBOARD", "Bàn phím cơ"),
+            Map.entry("CAMERA", "Máy ảnh"),
+            Map.entry("FURNITURE", "Ghế công thái học"),
+            Map.entry("APPLIANCE", "Đồ gia dụng"),
+            Map.entry("REAL_ESTATE", "Bất động sản")
     );
+
+    private static final Map<String, String> FEATURE_KEYWORDS = new LinkedHashMap<>();
+    static {
+        FEATURE_KEYWORDS.put(
+                "DISPLAY_QUALITY",
+                "man hinh dep|man dep|man net|sac net|oled|amoled|liquid retina|retina|mini led|2k|2\\.5k|2\\.8k|3k|4k|wqxga|chuan mau|100%\\s*srgb|srgb|dci[- ]?p3|120hz|144hz|165hz|240hz|chong choi|do phan giai cao|vien mong"
+        );
+        FEATURE_KEYWORDS.put(
+                "PORTABLE",
+                "mong nhe|gon nhe|sieu nhe|nho gon|duoi 1[.,]?[2345]kg|1[.,][1234]kg|hay di chuyen|di chuyen nhieu|mang di|di ca phe|bo balo"
+        );
+        FEATURE_KEYWORDS.put(
+                "LONG_BATTERY",
+                "pin trau|pin lau|pin khoe|pin khung|dung ca ngay|khong can sac|khong can mang sac|pin 1\\d tieng"
+        );
+        FEATURE_KEYWORDS.put(
+                "HIGH_RAM_STORAGE",
+                "ram 32gb|32gb ram|ram 24gb|ram 64gb|ram lon|nang cap ram|ssd 1tb|1tb ssd|o cung 1tb|ssd 2tb|da nhiem nang"
+        );
+        FEATURE_KEYWORDS.put(
+                "TYPING_FEEL",
+                "ban phim ngon|ban phim suong|go suong|go em|phim em|hanh trinh sau|silent|den phim|den nen|led phim|backlit"
+        );
+        FEATURE_KEYWORDS.put(
+                "BUILD_METAL",
+                "vo nhom|vo kim loai|nguyen khoi|cnc|ben bi|quan doi|chong soc|chac chan"
+        );
+        FEATURE_KEYWORDS.put(
+                "CAMERA_FOCUS",
+                "chup anh|chup hinh|quay phim|quay video|camera dep|chong rung|zoom xa|tele|chan dung"
+        );
+        FEATURE_KEYWORDS.put(
+                "COOL_QUIET",
+                "tan nhiet mat|may mat|khong nong|quat em|chay em|khong on"
+        );
+    }
 
     private static final Map<String, String> KNOWN_BRANDS = new LinkedHashMap<>();
     static {
@@ -220,8 +283,9 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
         }
 
         // 1. Parse and merge requirement state deterministically first (baseline & safety net)
+        RequirementStateDto priorState = request.requirementState();
         RequirementStateDto baseState = mergeRequirementState(
-                request.requirementState(),
+                priorState,
                 request.history(),
                 cleanMessage
         );
@@ -236,15 +300,25 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             geminiDecision = tryInvokeGemini(cleanMessage, request.history(), resolvedState);
             if (geminiDecision != null) {
                 provider = PROVIDER_GEMINI;
-                resolvedState = resolveGlobalCategory(mergeWithValidatedGeminiState(resolvedState, geminiDecision));
+                resolvedState = resolveGlobalCategory(
+                        mergeWithValidatedGeminiState(priorState, resolvedState, geminiDecision, cleanMessage)
+                );
             }
         }
 
+        boolean unrecognizedFollowUp = isUnrecognizedFollowUpTurn(
+                cleanMessage,
+                priorState,
+                resolvedState,
+                geminiDecision
+        );
+
         // 4. Multi-step consultative check:
         //    Ask clarifying questions if critical criteria (useCases OR budget) are still missing
-        boolean shouldAskClarification = shouldRequestClarification(
+        //    OR if a follow-up turn did not match any recognizable refinement criterion
+        boolean shouldAskClarification = unrecognizedFollowUp || shouldRequestClarification(
                 cleanMessage,
-                request.requirementState(),
+                priorState,
                 request.history(),
                 resolvedState,
                 geminiDecision
@@ -254,11 +328,11 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             String reply = (geminiDecision != null && geminiDecision.reply() != null && !geminiDecision.reply().isBlank()
                     && ACTION_ASK_CLARIFICATION.equalsIgnoreCase(geminiDecision.action()))
                     ? geminiDecision.reply()
-                    : buildClarificationPrompt(resolvedState);
+                    : buildClarificationPrompt(resolvedState, cleanMessage, unrecognizedFollowUp);
             List<String> options = (geminiDecision != null && geminiDecision.clarificationOptions() != null
                     && !geminiDecision.clarificationOptions().isEmpty())
                     ? geminiDecision.clarificationOptions()
-                    : buildClarificationOptions(resolvedState);
+                    : buildClarificationOptions(resolvedState, unrecognizedFollowUp);
             return new AiShoppingAssistantResponse(
                     ACTION_ASK_CLARIFICATION,
                     reply,
@@ -367,6 +441,9 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
         String categoryName = prior != null ? prior.categoryName() : null;
         String keywords = prior != null ? prior.keywords() : null;
         Set<String> useCases = new LinkedHashSet<>(prior != null && prior.useCases() != null ? prior.useCases() : List.of());
+        Set<String> featurePreferences = new LinkedHashSet<>(
+                prior != null && prior.featurePreferences() != null ? prior.featurePreferences() : List.of()
+        );
         BigDecimal minPrice = prior != null ? prior.minPrice() : null;
         BigDecimal maxPrice = prior != null ? prior.maxPrice() : null;
         String condition = prior != null ? prior.condition() : null;
@@ -387,16 +464,37 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
 
         String detectedType = detectProductType(message);
         if (detectedType != null && !detectedType.equals(productType)) {
+            boolean switchingFromExistingDomain = productType != null;
             productType = detectedType;
             categoryId = null;
             categoryName = null;
+            if (switchingFromExistingDomain) {
+                // Full state reset when switching product domains (e.g. LAPTOP -> AUDIO) to prevent cross-domain pollution
+                useCases.clear();
+                featurePreferences.clear();
+                minPrice = null;
+                maxPrice = null;
+                condition = null;
+                brand = null;
+                isAuction = null;
+                performanceLevel = null;
+                keywords = null;
+            }
         }
 
-        List<String> detectedUseCases = detectUseCases(message);
-        useCases.addAll(detectedUseCases);
+        UseCaseExtraction useCaseDelta = extractUseCases(message);
+        if (hasOverrideIntent(message) && !useCaseDelta.added().isEmpty()) {
+            useCases.clear();
+        }
+        useCases.removeAll(useCaseDelta.negated());
+        useCases.addAll(useCaseDelta.added());
+
+        FeatureExtraction featureDelta = extractFeaturePreferences(message);
+        featurePreferences.removeAll(featureDelta.negated());
+        featurePreferences.addAll(featureDelta.added());
 
         PriceBounds priceBounds = detectPriceBounds(message);
-        if (priceBounds.minPrice() != null || priceBounds.maxPrice() != null) {
+        if (priceBounds.matched()) {
             minPrice = priceBounds.minPrice();
             maxPrice = priceBounds.maxPrice();
         }
@@ -406,9 +504,20 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             condition = detectedCondition;
         }
 
-        String detectedBrand = detectBrand(message);
-        if (detectedBrand != null) {
-            brand = detectedBrand;
+        BrandExtraction brandDelta = extractBrand(message);
+        if (brandDelta.brand() != null) {
+            brand = brandDelta.brand();
+        } else if (brand != null && brandDelta.negatedBrands().contains(brand)) {
+            brand = null;
+        } else if (brandDelta.clearBrand()) {
+            brand = null;
+        }
+
+        // Handle quick-reply chips such as "Ưu tiên MacBook / Màn hình đẹp" when budget was already chosen
+        if ("LAPTOP".equals(productType) && useCases.isEmpty()
+                && (minPrice != null || maxPrice != null)
+                && (brand != null || !featurePreferences.isEmpty())) {
+            useCases.add("OFFICE");
         }
 
         Boolean detectedAuction = detectAuctionPreference(message);
@@ -421,7 +530,14 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             performanceLevel = detectedPerf;
         }
 
-        String extractedKeyword = buildEffectiveKeyword(message, productType, brand, useCases, keywords);
+        String extractedKeyword = buildEffectiveKeyword(
+                message,
+                productType,
+                brand,
+                useCases,
+                featurePreferences,
+                keywords
+        );
 
         return new RequirementStateDto(
                 productType,
@@ -434,91 +550,217 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                 condition,
                 brand,
                 isAuction,
-                performanceLevel
+                performanceLevel,
+                List.copyOf(featurePreferences)
         );
     }
 
     static String detectProductType(String text) {
         String ascii = toAsciiLower(text);
         for (Map.Entry<String, String> entry : PRODUCT_TYPE_KEYWORDS.entrySet()) {
-            if (Pattern.compile("\\b(" + entry.getValue() + ")\\b").matcher(ascii).find()) {
-                return entry.getKey();
+            Matcher matcher = Pattern.compile("\\b(" + entry.getValue() + ")\\b").matcher(ascii);
+            while (matcher.find()) {
+                if (!isNegatedAt(text, ascii, matcher.start())) {
+                    return entry.getKey();
+                }
             }
         }
         return null;
     }
 
     static List<String> detectUseCases(String text) {
+        return extractUseCases(text).added();
+    }
+
+    private static UseCaseExtraction extractUseCases(String text) {
+        if (text == null || text.isBlank()) {
+            return new UseCaseExtraction(List.of(), Set.of());
+        }
         String ascii = toAsciiLower(text);
-        List<String> found = new ArrayList<>();
-        if (ascii.matches(".*\\b(game|gaming|choi game|valorant|lol|gta|cs2|pubg|esport|aaa)\\b.*")) {
-            found.add("GAMING");
+        Map<String, String> rules = new LinkedHashMap<>();
+        rules.put("GAMING", "game|gaming|choi game|valorant|lol|gta|cs2|pubg|esport|aaa|card roi|rtx");
+        rules.put("CODING", "code|coding|lap trinh|lap trinh vien|dev|developer|nganh it|dan it|cong nghe thong tin|ky thuat|docker|may ao");
+        rules.put("OFFICE", "van phong|hoc tap|sinh vien|office|word|excel|ke toan");
+        rules.put("DESIGN", "do hoa|thiet ke|render|edit|dung phim|photoshop|premiere|3d|cad|auto cad");
+        rules.put("MUSIC_STUDIO", "studio|mastering|audiophile|chong on|anc|nghe nhac|hi res|mixing");
+        rules.put("COLLECTION", "suu tam|co dien|vintage|automatic|dong ho co|may co|lo co|luxury|cong so");
+
+        List<String> added = new ArrayList<>();
+        Set<String> negated = new LinkedHashSet<>();
+
+        for (Map.Entry<String, String> entry : rules.entrySet()) {
+            Matcher m = Pattern.compile("\\b(" + entry.getValue() + ")\\b").matcher(ascii);
+            boolean posFound = false;
+            boolean negFound = false;
+            while (m.find()) {
+                if (isNegatedAt(text, ascii, m.start())) {
+                    negFound = true;
+                } else {
+                    posFound = true;
+                }
+            }
+            if (posFound && !negFound) {
+                added.add(entry.getKey());
+            } else if (negFound && !posFound) {
+                negated.add(entry.getKey());
+            }
         }
-        if (ascii.matches(".*\\b(code|coding|lap trinh|dev|developer|it|ky thuat|docker|may ao)\\b.*")) {
-            found.add("CODING");
+        // Fallback: if user mentions "mong nhe" or "pin lau / pin trau" WITHOUT any other useCase and WITHOUT negating,
+        // treat as OFFICE/daily portable use-case when phrase also pairs with study/work context or standalone chip
+        if (added.isEmpty() && negated.isEmpty()
+                && ascii.matches(".*\\b(mong nhe|di chuyen|pin trau|pin lau)\\b.*")
+                && ascii.matches(".*\\b(hoc|lam|van phong|di hoc|di lam|hang ngay)\\b.*")) {
+            added.add("OFFICE");
         }
-        if (ascii.matches(".*\\b(van phong|hoc tap|sinh vien|office|word|excel|mong nhe|di chuyen|pin trau|pin lau)\\b.*")) {
-            found.add("OFFICE");
+        return new UseCaseExtraction(added, negated);
+    }
+
+    static List<String> detectFeaturePreferences(String text) {
+        return extractFeaturePreferences(text).added();
+    }
+
+    private static FeatureExtraction extractFeaturePreferences(String text) {
+        if (text == null || text.isBlank()) {
+            return new FeatureExtraction(List.of(), Set.of());
         }
-        if (ascii.matches(".*\\b(do hoa|thiet ke|render|edit|video|photoshop|premiere|3d|cad|auto cad)\\b.*")) {
-            found.add("DESIGN");
+        String ascii = toAsciiLower(text);
+        List<String> added = new ArrayList<>();
+        Set<String> negated = new LinkedHashSet<>();
+
+        for (Map.Entry<String, String> entry : FEATURE_KEYWORDS.entrySet()) {
+            Matcher m = Pattern.compile("\\b(" + entry.getValue() + ")\\b").matcher(ascii);
+            boolean posFound = false;
+            boolean negFound = false;
+            while (m.find()) {
+                String matchedPhrase = m.group(1);
+                // Positive battery/quiet idioms containing "khong" ("khong can sac", "khong nong", "khong on") must NOT be treated as negated!
+                if (matchedPhrase.startsWith("khong ")) {
+                    posFound = true;
+                } else if (isNegatedAt(text, ascii, m.start())) {
+                    negFound = true;
+                } else {
+                    posFound = true;
+                }
+            }
+            if (posFound) {
+                added.add(entry.getKey());
+            } else if (negFound) {
+                negated.add(entry.getKey());
+            }
         }
-        if (ascii.matches(".*\\b(studio|mastering|audiophile|chong on|anc|nghe nhac|hi res|mixing)\\b.*")) {
-            found.add("MUSIC_STUDIO");
+        return new FeatureExtraction(added, negated);
+    }
+
+    private static boolean isNegatedAt(String rawText, String asciiText, int matchStartInAscii) {
+        int windowStart = Math.max(0, matchStartInAscii - 32);
+        String asciiPrefix = asciiText.substring(windowStart, matchStartInAscii);
+        if (asciiPrefix.matches("(?i).*(?:^|\\b)(khong|chang|tru|ngoai tru|loai bo|bo qua)(?:\\s+[a-z0-9]+){0,2}\\s*$")) {
+            return true;
         }
-        if (ascii.matches(".*\\b(suu tam|co dien|vintage|automatic|co|luxury|cao cap|cong so)\\b.*")) {
-            found.add("COLLECTION");
+        if (rawText != null) {
+            String rawLower = rawText.toLowerCase(Locale.ROOT);
+            if (rawLower.matches("(?U).*\\b(đừng|chưa)\\s+(\\p{L}+\\s+){0,2}.*")
+                    && asciiPrefix.matches("(?i).*(?:^|\\b)(dung|chua)(?:\\s+[a-z0-9]+){0,2}\\s*$")) {
+                return true;
+            }
+            if (rawLower.matches("(?U).*\\bít\\s+(chơi|dùng|làm|xài|khi)\\b.*")
+                    && asciiPrefix.matches("(?i).*(?:^|\\b)it(?:\\s+(?:choi|dung|lam|xai|khi))?\\s*$")) {
+                return true;
+            }
         }
-        return found;
+        return false;
+    }
+
+    private static boolean hasOverrideIntent(String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return false;
+        }
+        String rawLower = rawText.toLowerCase(Locale.ROOT);
+        String ascii = toAsciiLower(rawText);
+        return rawLower.matches("(?U).*\\b(đổi sang|chuyển sang|chuyển qua|thay vì|chỉ làm|chỉ dùng|chỉ cần|chỉ học)\\b.*")
+                || ascii.matches(".*\\b(doi sang|chuyen sang|chuyen qua|thay vi|chi lam|chi can|chi hoc)\\b.*");
     }
 
     static PriceBounds detectPriceBounds(String text) {
         if (text == null || text.isBlank()) {
-            return new PriceBounds(null, null);
+            return new PriceBounds(null, null, false);
         }
-        String normalized = text.toLowerCase(Locale.ROOT);
+        String normalized = normalizeVietnamesePriceShorthand(text.toLowerCase(Locale.ROOT));
 
         Matcher rangeMatcher = RANGE_PRICE_PATTERN.matcher(normalized);
         if (rangeMatcher.find()) {
-            BigDecimal min = parseMillionVnd(rangeMatcher.group(1));
-            BigDecimal max = parseMillionVnd(rangeMatcher.group(2));
-            if (min != null && max != null && min.compareTo(max) > 0) {
-                return new PriceBounds(max, min);
+            String unit2 = rangeMatcher.group(4);
+            String unit1 = rangeMatcher.group(2) != null ? rangeMatcher.group(2) : unit2;
+            BigDecimal min = parseVndWithUnit(rangeMatcher.group(1), unit1);
+            BigDecimal max = parseVndWithUnit(rangeMatcher.group(3), unit2);
+            if (min != null && max != null) {
+                if (min.compareTo(max) > 0) {
+                    return new PriceBounds(max, min, true);
+                }
+                return new PriceBounds(min, max, true);
             }
-            return new PriceBounds(min, max);
         }
 
         Matcher underMatcher = UNDER_PRICE_PATTERN.matcher(normalized);
         if (underMatcher.find()) {
-            return new PriceBounds(null, parseMillionVnd(underMatcher.group(1)));
+            BigDecimal max = parseVndWithUnit(underMatcher.group(1), underMatcher.group(2));
+            if (max != null) {
+                return new PriceBounds(null, max, true);
+            }
         }
 
         Matcher overMatcher = OVER_PRICE_PATTERN.matcher(normalized);
         if (overMatcher.find()) {
-            return new PriceBounds(parseMillionVnd(overMatcher.group(1)), null);
+            BigDecimal min = parseVndWithUnit(overMatcher.group(1), overMatcher.group(2));
+            if (min != null) {
+                return new PriceBounds(min, null, true);
+            }
         }
 
         Matcher singleMatcher = SINGLE_PRICE_PATTERN.matcher(normalized);
-        if (singleMatcher.find()) {
-            BigDecimal target = parseMillionVnd(singleMatcher.group(1));
+        while (singleMatcher.find()) {
+            BigDecimal target = parseVndWithUnit(singleMatcher.group(1), singleMatcher.group(2));
             if (target != null) {
-                return new PriceBounds(null, target);
+                return new PriceBounds(null, target, true);
             }
         }
-        return new PriceBounds(null, null);
+        return new PriceBounds(null, null, false);
     }
 
-    private static BigDecimal parseMillionVnd(String numberPart) {
-        if (numberPart == null || numberPart.isBlank()) {
+    private static String normalizeVietnamesePriceShorthand(String lower) {
+        String s = SHORTHAND_MILLION_HALF_PATTERN.matcher(lower).replaceAll("$1.5 triệu");
+        s = SHORTHAND_MILLION_DIGIT_PATTERN.matcher(s).replaceAll("$1.$2 triệu");
+        s = SHORTHAND_BILLION_HALF_PATTERN.matcher(s).replaceAll("$1.5 tỷ");
+        s = SHORTHAND_BILLION_DIGIT_PATTERN.matcher(s).replaceAll("$1.$2 tỷ");
+        return s;
+    }
+
+    private static BigDecimal parseVndWithUnit(String numberPart, String unitPart) {
+        if (numberPart == null || numberPart.isBlank() || unitPart == null || unitPart.isBlank()) {
             return null;
         }
         try {
             double val = Double.parseDouble(numberPart.replace(',', '.'));
-            if (val <= 0 || val > 10_000) {
+            if (val <= 0) {
                 return null;
             }
-            long vnd = Math.round(val * 1_000_000L);
-            return BigDecimal.valueOf(vnd);
+            String u = toAsciiLower(unitPart);
+            long multiplier;
+            if (u.equals("ty") || u.equals("ti")) {
+                if (val > 500) return null;
+                multiplier = 1_000_000_000L;
+            } else if (u.equals("k")) {
+                // Guard against screen resolution tokens like "2k", "2.8k", "4k", "8k"
+                if (val < 50 || val > 99_999) return null;
+                multiplier = 1_000L;
+            } else if (u.equals("nghin") || u.equals("ngan")) {
+                if (val < 10 || val > 99_999) return null;
+                multiplier = 1_000L;
+            } else {
+                if (val > 10_000) return null;
+                multiplier = 1_000_000L;
+            }
+            return BigDecimal.valueOf(Math.round(val * multiplier));
         } catch (NumberFormatException ex) {
             return null;
         }
@@ -539,13 +781,28 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
     }
 
     static String detectBrand(String text) {
+        return extractBrand(text).brand();
+    }
+
+    private static BrandExtraction extractBrand(String text) {
+        if (text == null || text.isBlank()) {
+            return new BrandExtraction(null, Set.of(), false);
+        }
         String ascii = toAsciiLower(text);
+        boolean clearBrand = ascii.matches(".*\\b(khong ken hang|hang nao cung duoc|bo loc hang)\\b.*");
+        Set<String> negated = new LinkedHashSet<>();
+        String positive = null;
         for (Map.Entry<String, String> entry : KNOWN_BRANDS.entrySet()) {
-            if (Pattern.compile("\\b" + Pattern.quote(entry.getKey()) + "\\b").matcher(ascii).find()) {
-                return entry.getValue();
+            Matcher m = Pattern.compile("\\b" + Pattern.quote(entry.getKey()) + "\\b").matcher(ascii);
+            while (m.find()) {
+                if (isNegatedAt(text, ascii, m.start())) {
+                    negated.add(entry.getValue());
+                } else if (positive == null) {
+                    positive = entry.getValue();
+                }
             }
         }
-        return null;
+        return new BrandExtraction(positive, negated, clearBrand);
     }
 
     static Boolean detectAuctionPreference(String text) {
@@ -577,18 +834,19 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             String productType,
             String brand,
             Set<String> useCases,
+            Set<String> featurePreferences,
             String previousKeyword
     ) {
         String ascii = toAsciiLower(message);
         if (ascii.matches(".*\\bip\\s*13\\b.*")) return "iPhone 13";
         if (ascii.matches(".*\\bip\\s*14\\b.*")) return "iPhone 14";
         if (ascii.matches(".*\\bip\\s*15\\b.*")) return "iPhone 15";
-        if (ascii.contains("thinkpad")) return "Laptop ThinkPad";
-        if (ascii.contains("vivobook")) return "ASUS Vivobook";
-        if (ascii.contains("zenbook")) return "ASUS Zenbook";
-        if (ascii.contains("ideapad")) return "Lenovo IdeaPad";
-        if (ascii.contains("legion")) return "Lenovo Legion";
-        if (ascii.contains("macbook")) return "MacBook";
+        if (ascii.contains("thinkpad") && !isNegatedAt(message, ascii, ascii.indexOf("thinkpad"))) return "Laptop ThinkPad";
+        if (ascii.contains("vivobook") && !isNegatedAt(message, ascii, ascii.indexOf("vivobook"))) return "ASUS Vivobook";
+        if (ascii.contains("zenbook") && !isNegatedAt(message, ascii, ascii.indexOf("zenbook"))) return "ASUS Zenbook";
+        if (ascii.contains("ideapad") && !isNegatedAt(message, ascii, ascii.indexOf("ideapad"))) return "Lenovo IdeaPad";
+        if (ascii.contains("legion") && !isNegatedAt(message, ascii, ascii.indexOf("legion"))) return "Lenovo Legion";
+        if (ascii.contains("macbook") && !isNegatedAt(message, ascii, ascii.indexOf("macbook"))) return "MacBook";
         if (ascii.contains("planar")) return "Planar Headphones";
         if (ascii.contains("ergosplit")) return "ErgoSplit Mechanical Keyboard";
         if (ascii.contains("chrono") || ascii.contains("valjoux")) return "Chrono Mechanical Watch";
@@ -605,6 +863,10 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                 else if (useCases.contains("CODING") && brand == null) parts.add("Lập trình");
                 else if (useCases.contains("DESIGN") && brand == null) parts.add("Đồ họa");
                 else if (useCases.contains("OFFICE") && brand == null) parts.add("Văn phòng");
+                if (featurePreferences != null && featurePreferences.contains("DISPLAY_QUALITY")
+                        && ascii.matches(".*\\b(oled|2\\.8k|2\\.5k|retina)\\b.*")) {
+                    parts.add("OLED");
+                }
             }
             return String.join(" ", parts);
         }
@@ -613,9 +875,9 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             return previousKeyword;
         }
 
-        String cleaned = message
+        String cleaned = normalizeVietnamesePriceShorthand(message)
                 .replaceAll("(?i)\\b(tôi|toi|mình|minh|muốn|muon|cần|can|mua|tìm|tim|tư vấn|tu van|cho|hỏi|hoi|về|ve|tầm|tam|khoảng|khoang|dưới|duoi|trên|tren)\\b", " ")
-                .replaceAll("(?i)\\b\\d+(?:[.,]\\d+)?\\s*(triệu|trieu|tr|củ|cu|m)\\b", " ")
+                .replaceAll("(?i)\\b\\d+(?:[.,]\\d+)?\\s*(triệu|trieu|tr|củ|cu|m|tỷ|ty|tỉ|ti|nghìn|nghin|ngàn|ngan|k)\\b", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
         return cleaned.isEmpty() ? message.trim() : cleaned;
@@ -656,7 +918,8 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                             state.condition(),
                             state.brand(),
                             state.isAuction(),
-                            state.performanceLevel()
+                            state.performanceLevel(),
+                            state.featurePreferences()
                     );
                 }
             }
@@ -675,8 +938,62 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             case "WATCH" -> catAscii.contains("horology") || catAscii.contains("timepieces") || catAscii.contains("dong ho") || catAscii.contains("watch");
             case "KEYBOARD" -> catAscii.contains("keyboard") || catAscii.contains("peripherals") || catAscii.contains("ban phim");
             case "CAMERA" -> catAscii.contains("optics") || catAscii.contains("visual") || catAscii.contains("camera") || catAscii.contains("may anh");
+            case "FURNITURE" -> catAscii.contains("noi that") || catAscii.contains("furniture") || catAscii.contains("chair") || catAscii.contains("ghe");
+            case "APPLIANCE" -> catAscii.contains("gia dung") || catAscii.contains("appliance") || catAscii.contains("home");
+            case "REAL_ESTATE" -> catAscii.contains("bat dong san") || catAscii.contains("real estate");
             default -> false;
         };
+    }
+
+    static boolean isUnrecognizedFollowUpTurn(
+            String currentMessage,
+            RequirementStateDto priorState,
+            RequirementStateDto mergedState,
+            GeminiDecision geminiDecision
+    ) {
+        if (priorState == null || mergedState == null) {
+            return false;
+        }
+        String ascii = toAsciiLower(currentMessage);
+        if (ascii.matches(".*\\b(goi y ngay|xem luon|khong ken|bat ky|tu van luon|chot|tat ca)\\b.*")) {
+            return false;
+        }
+        if (geminiDecision != null && geminiDecision.detailedRecommendations() != null
+                && !geminiDecision.detailedRecommendations().isEmpty()
+                && !ACTION_ASK_CLARIFICATION.equalsIgnoreCase(geminiDecision.action())) {
+            return false;
+        }
+
+        boolean priorAlreadyHadRecommendations =
+                (priorState.maxPrice() != null || priorState.minPrice() != null)
+                        && ((priorState.useCases() != null && !priorState.useCases().isEmpty())
+                                || priorState.brand() != null
+                                || priorState.productType() == null);
+
+        if (!priorAlreadyHadRecommendations) {
+            return false;
+        }
+
+        return !hasMeaningfulStateChange(priorState, mergedState);
+    }
+
+    private static boolean hasMeaningfulStateChange(RequirementStateDto prior, RequirementStateDto current) {
+        if (!java.util.Objects.equals(prior.productType(), current.productType())) return true;
+        if (!java.util.Objects.equals(prior.keywords(), current.keywords())) return true;
+        if (!java.util.Objects.equals(prior.useCases(), current.useCases())) return true;
+        if (!java.util.Objects.equals(prior.featurePreferences(), current.featurePreferences())) return true;
+        if (!sameDecimal(prior.minPrice(), current.minPrice())) return true;
+        if (!sameDecimal(prior.maxPrice(), current.maxPrice())) return true;
+        if (!java.util.Objects.equals(prior.condition(), current.condition())) return true;
+        if (!java.util.Objects.equals(prior.brand(), current.brand())) return true;
+        if (!java.util.Objects.equals(prior.isAuction(), current.isAuction())) return true;
+        return false;
+    }
+
+    private static boolean sameDecimal(BigDecimal a, BigDecimal b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.compareTo(b) == 0;
     }
 
     /**
@@ -728,6 +1045,25 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
         return false;
     }
 
+    static String buildClarificationPrompt(
+            RequirementStateDto state,
+            String currentMessage,
+            boolean isUnrecognizedFollowUp
+    ) {
+        if (isUnrecognizedFollowUp) {
+            String target = (state != null && state.keywords() != null && !state.keywords().isBlank())
+                    ? state.keywords()
+                    : "sản phẩm bạn đang xem";
+            String quoted = currentMessage != null && currentMessage.length() > 80
+                    ? currentMessage.substring(0, 80).trim() + "..."
+                    : (currentMessage != null ? currentMessage.trim() : "");
+            return "Mình thấy bạn vừa đề cập thêm **\"" + quoted + "\"** cho dòng **" + target + "**. "
+                    + "Để mình cập nhật lại bộ lọc và chọn đúng mẫu máy sát ý bạn nhất (thay vì giữ danh sách cũ), "
+                    + "bạn muốn ưu tiên cụ thể theo hướng nào dưới đây?";
+        }
+        return buildClarificationPrompt(state);
+    }
+
     static String buildClarificationPrompt(RequirementStateDto state) {
         String type = state != null ? state.productType() : null;
         boolean hasBudget = state != null && (state.maxPrice() != null || state.minPrice() != null);
@@ -772,6 +1108,35 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                     + "2. **Ngân sách**: Dưới 2 triệu, 2 – 4 triệu hay Custom cao cấp?";
         }
         return "Chào bạn! Mình là **Trợ lý Tư vấn Mua sắm AI của NEXUS**. Bạn đang muốn tìm mua sản phẩm gì (VD: *Laptop, Điện thoại, Tai nghe, Đồng hồ cơ, Bàn phím cơ...*)? Hãy chia sẻ nhu cầu sử dụng và ngân sách để mình đề xuất các mẫu sản phẩm chi tiết nhất nhé!";
+    }
+
+    static List<String> buildClarificationOptions(RequirementStateDto state, boolean isUnrecognizedFollowUp) {
+        if (isUnrecognizedFollowUp) {
+            String type = state != null ? state.productType() : null;
+            if ("LAPTOP".equals(type)) {
+                return List.of(
+                        "Ưu tiên màn hình đẹp OLED / 2.8K chuẩn màu",
+                        "Ưu tiên mỏng nhẹ dưới 1.4kg, pin trâu",
+                        "Nâng cấu hình RAM 32GB / SSD 1TB",
+                        "Chỉ xem máy Mới 100% (NEW)"
+                );
+            }
+            if ("PHONE".equals(type)) {
+                return List.of(
+                        "Ưu tiên chụp ảnh đẹp & quay video chống rung",
+                        "Ưu tiên màn hình AMOLED 120Hz & pin trâu",
+                        "Chỉ xem máy Mới 100% (NEW)",
+                        "Đổi tầm ngân sách 10 - 20 triệu"
+                );
+            }
+            return List.of(
+                    "Ưu tiên tình trạng Mới 100% (NEW)",
+                    "Giảm ngân sách xuống dưới 10 triệu",
+                    "Nâng ngân sách lên 15 - 25 triệu",
+                    "Xem luôn tất cả mẫu phù hợp"
+            );
+        }
+        return buildClarificationOptions(state);
     }
 
     static List<String> buildClarificationOptions(RequirementStateDto state) {
@@ -841,19 +1206,30 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
 
     static List<String> buildRefinementOptions(RequirementStateDto state) {
         String type = state != null ? state.productType() : null;
+        List<String> features = state != null && state.featurePreferences() != null
+                ? state.featurePreferences()
+                : List.of();
         if ("LAPTOP".equals(type)) {
+            if (features.contains("DISPLAY_QUALITY")) {
+                return List.of(
+                        "Ưu tiên ASUS Zenbook / Vivobook màn OLED 2.8K 120Hz",
+                        "Ưu tiên MacBook Air M2 màn Liquid Retina pin 18 tiếng",
+                        "Ưu tiên Dell Inspiron Plus màn 2.5K chống chói bảo vệ mắt",
+                        "Nâng ngân sách lên 25 - 35 triệu cấu hình cao hơn"
+                );
+            }
             return List.of(
-                    "Ưu tiên máy mỏng nhẹ dưới 1.5kg, pin trâu",
-                    "Ưu tiên hãng ASUS / Lenovo ThinkPad bền bỉ",
-                    "Nâng ngân sách lên 20 - 25 triệu cấu hình cao hơn",
+                    "Tôi muốn màn hình đẹp OLED / 2.8K chuẩn màu",
+                    "Ưu tiên máy mỏng nhẹ dưới 1.4kg, pin trâu",
+                    "Nâng cấu hình RAM 32GB / SSD 1TB",
                     "Chỉ xem máy Mới 100% (NEW)"
             );
         }
         String base = type != null ? PRODUCT_TYPE_DEFAULT_QUERY.getOrDefault(type, "Sản phẩm") : "Sản phẩm";
         return List.of(
                 base + " giá dưới 15 triệu",
-                base + " tình trạng Mới (NEW)",
-                base + " thương hiệu cao cấp",
+                base + " tình trạng Mới 100% (NEW)",
+                base + " cao cấp trên 20 triệu",
                 "Tư vấn thêm tiêu chí khác"
         );
     }
@@ -1147,14 +1523,126 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
         if (state == null) return List.of();
         String type = state.productType();
         List<String> useCases = state.useCases() != null ? state.useCases() : List.of();
+        List<String> features = state.featurePreferences() != null ? state.featurePreferences() : List.of();
+        String brand = state.brand();
         UUID categoryId = state.categoryId();
         BigDecimal minPrice = state.minPrice();
         BigDecimal maxPrice = state.maxPrice();
-        long budgetMillions = maxPrice != null ? maxPrice.longValue() / 1_000_000L : 20L;
+        long budgetMillions = maxPrice != null
+                ? maxPrice.longValue() / 1_000_000L
+                : (minPrice != null ? Math.max(25L, minPrice.longValue() / 1_000_000L + 5L) : 20L);
 
         List<DetailedRecommendationDto> list = new ArrayList<>();
 
         if ("LAPTOP".equals(type)) {
+            if ("Apple".equalsIgnoreCase(brand)) {
+                if (budgetMillions <= 17) {
+                    list.add(new DetailedRecommendationDto(
+                            "MacBook Air M1 13.3\" (Chip Apple M1 / RAM 8GB / SSD 256GB / Màn Retina 2K)",
+                            "MacBook Air M1",
+                            "Chip Apple M1 • Màn Retina 2560x1600 chuẩn màu P3 • Pin 15 tiếng • Vỏ nhôm nguyên khối 1.29kg",
+                            "Đúng ưu tiên dòng MacBook màn hình Retina cực nét, pin bền bỉ cả ngày trong tầm giá ~14–15 triệu.",
+                            "~14.500.000 ₫",
+                            "Top 1 MacBook tầm 15tr",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                }
+                list.add(new DetailedRecommendationDto(
+                        "MacBook Air M2 13.6\" (Chip Apple M2 / RAM 16GB / SSD 256GB / Màn Liquid Retina P3)",
+                        "MacBook Air M2",
+                        "Apple M2 8-Core • RAM 16GB Unified • Màn 13.6\" Liquid Retina 500 nits dải màu P3 • Pin 18 giờ • 1.24kg",
+                        "Màn hình Liquid Retina sáng 500 nits chuẩn màu, RAM 16GB chạy đa nhiệm & lập trình cực mượt không tiếng quạt.",
+                        "~22.490.000 ₫",
+                        "MacBook Màn Liquid Retina",
+                        categoryId, minPrice, maxPrice, null
+                ));
+                if (budgetMillions >= 28) {
+                    list.add(new DetailedRecommendationDto(
+                            "MacBook Pro 14\" M3 (Chip Apple M3 / RAM 16GB / SSD 512GB / Màn Liquid Retina XDR 120Hz)",
+                            "MacBook Pro 14 M3",
+                            "Apple M3 • RAM 16GB • SSD 512GB • Màn 14.2\" Mini-LED XDR 120Hz ProMotion 1000 nits",
+                            "Đỉnh cao màn hình Mini-LED XDR 120Hz trên laptop hiện nay cho công việc Lập trình chuyên nghiệp & Đồ họa.",
+                            "~36.990.000 ₫",
+                            "Màn Mini-LED XDR 120Hz",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                }
+                return list;
+            }
+
+            if (features.contains("DISPLAY_QUALITY") && !useCases.contains("GAMING")) {
+                if (budgetMillions <= 16) {
+                    list.add(new DetailedRecommendationDto(
+                            "ASUS Vivobook 15 OLED A1505VA (Core i5-13500H / RAM 16GB / SSD 512GB / Màn 15.6\" OLED 100% DCI-P3)",
+                            "ASUS Vivobook 15 OLED",
+                            "Intel Core i5-13500H • RAM 16GB • SSD 512GB • Màn 15.6\" OLED 100% DCI-P3 Pantone Validated",
+                            "Đã lọc theo yêu cầu Màn hình đẹp: tấm nền OLED 100% DCI-P3 tương phản tuyệt đối, rực rỡ vượt xa màn IPS thường dưới 16 triệu.",
+                            "~15.290.000 ₫",
+                            "Top 1 Màn OLED tầm 15tr",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                    list.add(new DetailedRecommendationDto(
+                            "MacBook Air M1 13.3\" (Chip Apple M1 / RAM 8GB / SSD 256GB / Màn Retina 2K P3)",
+                            "MacBook Air M1",
+                            "Chip Apple M1 • Màn Retina 2560x1600 chuẩn màu P3 • Pin 15 tiếng • Nặng 1.29kg",
+                            "Màn hình Retina độ phân giải 2K hiển thị chữ siêu mịn, chuẩn màu thiết kế & đọc tài liệu lâu không mỏi mắt.",
+                            "~14.500.000 ₫",
+                            "Màn Retina 2K sắc nét",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                    list.add(new DetailedRecommendationDto(
+                            "Lenovo IdeaPad Slim 5 14IAH8 (Core i5-12450H / RAM 16GB / SSD 512GB / Màn 14\" 100% sRGB)",
+                            "Lenovo IdeaPad Slim 5",
+                            "Core i5-12450H • RAM 16GB LPDDR5 • Màn 14\" FHD+ 16:10 100% sRGB 300 nits • Vỏ kim loại 1.46kg",
+                            "Màn 100% sRGB chống chói chuẩn màu kèm tỷ lệ vàng 16:10 rộng rãi cho học tập & làm việc.",
+                            "~14.490.000 ₫",
+                            "Màn 100% sRGB 16:10",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                } else {
+                    list.add(new DetailedRecommendationDto(
+                            "ASUS Zenbook 14 OLED UX3405 / Vivobook S 14 OLED (Core Ultra 5 125H / RAM 16GB / SSD 512GB / Màn 14\" 2.8K OLED 120Hz)",
+                            "ASUS Zenbook 14 OLED",
+                            "Intel Core Ultra 5 125H • RAM 16GB LPDDR5X • SSD 512GB • Màn 14\" 2.8K OLED 120Hz 100% DCI-P3 • 1.28kg",
+                            "Cập nhật đúng tiêu chí Màn hình đẹp cho bạn: tấm nền Lumina OLED 2.8K 120Hz siêu nét, chuẩn màu 100% DCI-P3, tỷ lệ 16:10 hiển thị cực nhiều dòng code.",
+                            "~22.990.000 ₫",
+                            "Top 1 Màn 2.8K OLED 120Hz",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                    list.add(new DetailedRecommendationDto(
+                            "MacBook Air M2 13.6\" (Chip Apple M2 / RAM 16GB / SSD 256GB / Màn Liquid Retina 500 nits)",
+                            "MacBook Air M2",
+                            "Apple M2 8-Core • RAM 16GB Unified • Màn 13.6\" Liquid Retina 500 nits dải màu P3 • Pin 18 giờ • 1.24kg",
+                            "Màn hình Liquid Retina độ sáng cao 500 nits render font chữ mịn như in ấn, màu sắc chuẩn xác tuyệt đối cho Dev & UI/UX.",
+                            "~22.490.000 ₫",
+                            "Màn Liquid Retina P3",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                    list.add(new DetailedRecommendationDto(
+                            "Dell Inspiron 14 Plus 7430 (Core i7-13620H / RAM 16GB / SSD 1TB / Màn 14\" 2.5K 100% sRGB Chống chói)",
+                            "Dell Inspiron 14 Plus",
+                            "Intel Core i7-13620H • RAM 16GB LPDDR5 • SSD 1TB • Màn 14\" 2.5K (2560x1600) 16:10 100% sRGB ComfortView Plus",
+                            "Màn IPS 2.5K chống chói tích hợp lọc ánh sáng xanh phần cứng bảo vệ mắt khi code đêm, đi kèm CPU dòng H và SSD 1TB.",
+                            "~19.990.000 ₫",
+                            "Màn 2.5K Chống mỏi mắt",
+                            categoryId, minPrice, maxPrice, null
+                    ));
+                }
+                return list;
+            }
+
+            if (features.contains("HIGH_RAM_STORAGE") && useCases.contains("CODING")) {
+                list.add(new DetailedRecommendationDto(
+                        "Lenovo ThinkBook 14 G6+ / ThinkPad T14 (Core i5-13500H / RAM 32GB / SSD 1TB / Màn 14.5\" 2.5K)",
+                        "Lenovo ThinkBook 14 32GB",
+                        "Intel Core i5-13500H • RAM 32GB LPDDR5 • SSD 1TB NVMe • Màn 14.5\" 2.5K 90Hz 100% sRGB",
+                        "Tối ưu riêng cho nhu cầu RAM 32GB & SSD 1TB: chạy cùng lúc nhiều container Docker, máy ảo, microservices không bao giờ tràn RAM.",
+                        "~22.990.000 ₫",
+                        "RAM 32GB • SSD 1TB",
+                        categoryId, minPrice, maxPrice, null
+                ));
+            }
+
             if (useCases.contains("GAMING") || useCases.contains("DESIGN")) {
                 if (budgetMillions <= 18) {
                     list.add(new DetailedRecommendationDto(
@@ -1384,6 +1872,36 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                     "Công thái học cho Dev",
                     categoryId, minPrice, maxPrice, null
             ));
+        } else if ("FURNITURE".equals(type)) {
+            list.add(new DetailedRecommendationDto(
+                    "Ghế Công Thái Học Sihoo M57 Full Lưới (Tựa lưng chữ S điều chỉnh 2D / Kê tay 3D / Piston Class-3)",
+                    "Ghế công thái học Sihoo M57",
+                    "Full lưới thoáng khí • Đỡ thắt lưng Lumbar 2 chiều • Kê tay 3D • Chân hợp kim nhôm chịu tải 150kg",
+                    "Mẫu ghế công thái học quốc dân giúp bảo vệ cột sống khi ngồi làm việc liên tục 8–10 giờ mỗi ngày.",
+                    "~4.190.000 ₫",
+                    "Top 1 Công thái học",
+                    categoryId, minPrice, maxPrice, null
+            ));
+        } else if ("APPLIANCE".equals(type)) {
+            list.add(new DetailedRecommendationDto(
+                    "Nồi Cơm Điện Cao Tần Áp Suất Kép Cuckoo CRP-HTR1060FD 1.8L (IH Twin Pressure)",
+                    "Nồi cơm cao tần Cuckoo",
+                    "Công nghệ IH Áp suất kép 2atm • Lòng nồi Xwall Black Shine • 1.8 Lít • Tự động khử trùng bằng hơi nước",
+                    "Nấu cơm dẻo thơm chuẩn Hàn Quốc và hầm xương siêu tốc nhờ công nghệ áp suất kép độc quyền.",
+                    "~8.490.000 ₫",
+                    "Cao tần Áp suất kép",
+                    categoryId, minPrice, maxPrice, null
+            ));
+        } else if ("CAMERA".equals(type)) {
+            list.add(new DetailedRecommendationDto(
+                    "Fujifilm X-S20 Mirrorless (Cảm biến 26.1MP X-Trans CMOS 4 / Chống rung IBIS 7.0 stops / Quay 6.2K)",
+                    "Fujifilm X-S20",
+                    "26.1MP X-Trans 4 • X-Processor 5 • Chống rung thân máy IBIS 7 stops • 19 giả lập màu Film",
+                    "Chụp ảnh ăn ngay với màu Film đặc trưng của Fujifilm, thân máy gọn nhẹ kèm chống rung IBIS quay chụp cực mượt.",
+                    "~29.990.000 ₫",
+                    "Giả lập màu Film đỉnh cao",
+                    categoryId, minPrice, maxPrice, null
+            ));
         }
 
         return list;
@@ -1471,13 +1989,19 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                 ? state.keywords()
                 : "sản phẩm";
         String useCaseVi = state != null ? formatUseCasesVi(state.useCases()) : null;
+        String featureVi = state != null ? formatFeaturesVi(state.featurePreferences()) : null;
         String budgetNote = formatBudgetBadge(
                 state != null ? state.minPrice() : null,
                 state != null ? state.maxPrice() : null
         );
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Dựa trên các tiêu chí bạn đã chọn (**").append(target).append("**");
+        if (featureVi != null && !featureVi.isBlank()) {
+            sb.append("Mình đã cập nhật thêm ưu tiên **").append(featureVi)
+                    .append("** vào bộ tiêu chí (**").append(target).append("**");
+        } else {
+            sb.append("Dựa trên các tiêu chí bạn đã chọn (**").append(target).append("**");
+        }
         if (useCaseVi != null && !useCaseVi.isBlank()) {
             sb.append(" • Nhu cầu: **").append(useCaseVi).append("**");
         }
@@ -1486,6 +2010,9 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
         }
         if (state != null && state.brand() != null) {
             sb.append(" • Hãng: **").append(state.brand()).append("**");
+        }
+        if (state != null && state.condition() != null) {
+            sb.append(" • Tình trạng: **").append(state.condition()).append("**");
         }
         sb.append("), mình đề xuất **").append(detailedRecommendations.size())
                 .append(" mẫu máy chi tiết** phù hợp nhất bên dưới:\n\n");
@@ -1518,6 +2045,25 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                 case "MUSIC_STUDIO" -> vi.add("Âm thanh Studio / Chống ồn");
                 case "COLLECTION" -> vi.add("Sưu tầm / Cao cấp");
                 default -> vi.add(uc);
+            }
+        }
+        return String.join(", ", vi);
+    }
+
+    private static String formatFeaturesVi(List<String> features) {
+        if (features == null || features.isEmpty()) return "";
+        List<String> vi = new ArrayList<>();
+        for (String f : features) {
+            switch (f) {
+                case "DISPLAY_QUALITY" -> vi.add("Màn hình đẹp (OLED / 2K+ / Chuẩn màu)");
+                case "PORTABLE" -> vi.add("Mỏng nhẹ dễ di chuyển");
+                case "LONG_BATTERY" -> vi.add("Pin trâu dùng cả ngày");
+                case "HIGH_RAM_STORAGE" -> vi.add("RAM / SSD dung lượng lớn");
+                case "TYPING_FEEL" -> vi.add("Bàn phím gõ êm / Có đèn nền");
+                case "BUILD_METAL" -> vi.add("Vỏ kim loại bền bỉ");
+                case "CAMERA_FOCUS" -> vi.add("Camera chụp ảnh / Quay video đẹp");
+                case "COOL_QUIET" -> vi.add("Tản nhiệt mát & Êm ái");
+                default -> vi.add(f);
             }
         }
         return String.join(", ", vi);
@@ -1562,16 +2108,19 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                     YOUR ROLE:
                     1. Act as an expert product consultant, NOT a dumb filter box.
                     2. When the user wants to buy a product (e.g. "Tôi muốn mua laptop") and has NOT specified both their primary use-case AND budget/preferences, set action="ASK_CLARIFICATION", ask 2-3 specific criteria questions (use-case, budget range, preferred brand/screen/portability), and provide 4 specific clickable clarificationOptions in Vietnamese.
-                    3. Once the user has provided their criteria (use-case + budget, or specific preferences), set action="SEARCH_WITH_RANKING" and recommend 3 to 4 SPECIFIC, REAL-WORLD PRODUCT MODELS in `detailedRecommendations` with exact model names, CPU/RAM/SSD/Screen specs (`keySpecs`), realistic price in VND (`estimatedPrice`), and why it fits their criteria (`matchReason`).
-                    4. NEVER recommend products from a different category (e.g., never mention clothes when user asks for a laptop).
+                    3. On follow-up turns:
+                       - If the user adds a specific refinement (e.g., "tôi muốn màn hình đẹp", "mỏng nhẹ", "pin trâu", "RAM 32GB", "đổi ngân sách"), MUST update `featurePreferences`, `minPrice`/`maxPrice`, `brand`, `useCases`, acknowledge the new criterion in `reply`, and update `detailedRecommendations` to models that genuinely excel at that attribute (e.g. OLED 2.8K / Liquid Retina / 2.5K 100% sRGB for DISPLAY_QUALITY).
+                       - NEVER repeat the exact previous reply or recommendations when the user asks a new question. If the user's follow-up message is ambiguous or asks for general advice without specifying how to narrow down, set action="ASK_CLARIFICATION", address their message directly, and provide 4 targeted clarificationOptions.
+                    4. NEVER recommend products from a different category (e.g., never mention clothes when user asks for a laptop). If user switches product category (e.g. Laptop -> Tai nghe), reset old brand/useCases/budget.
                     5. Respond strictly in JSON with schema:
                        {
                          "action": "ASK_CLARIFICATION" | "SEARCH_WITH_RANKING",
                          "reply": "Detailed consultative Vietnamese response",
                          "clarificationOptions": ["Option 1", "Option 2", "Option 3", "Option 4"],
-                         "productType": "LAPTOP" | "PHONE" | "AUDIO" | "WATCH" | "KEYBOARD" | "CAMERA" | null,
+                         "productType": "LAPTOP" | "PHONE" | "AUDIO" | "WATCH" | "KEYBOARD" | "CAMERA" | "FURNITURE" | "APPLIANCE" | "REAL_ESTATE" | null,
                          "keywords": "normalized search keyword",
                          "useCases": ["GAMING", "CODING", "OFFICE", "DESIGN", "MUSIC_STUDIO", "COLLECTION"],
+                         "featurePreferences": ["DISPLAY_QUALITY", "PORTABLE", "LONG_BATTERY", "HIGH_RAM_STORAGE", "TYPING_FEEL", "BUILD_METAL", "CAMERA_FOCUS", "COOL_QUIET"],
                          "minPrice": number or null,
                          "maxPrice": number or null,
                          "condition": "NEW" | "LIKE_NEW" | "USED" | null,
@@ -1579,12 +2128,12 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                          "performanceLevel": "STANDARD" | "HIGH" | null,
                          "detailedRecommendations": [
                            {
-                             "modelName": "ASUS Vivobook 15 X1504ZA (Core i5-1235U / 16GB / 512GB)",
-                             "searchKeyword": "ASUS Vivobook 15",
-                             "keySpecs": "Core i5-1235U • RAM 16GB • SSD 512GB • Màn 15.6 inch FHD",
-                             "matchReason": "Đáp ứng hoàn hảo nhu cầu văn phòng học tập dưới 15 triệu với RAM 16GB đa nhiệm",
-                             "estimatedPrice": "~13.990.000 ₫",
-                             "badge": "Top 1 Đáng mua nhất"
+                             "modelName": "ASUS Zenbook 14 OLED UX3405 (Core Ultra 5 / 16GB / 512GB / 2.8K OLED)",
+                             "searchKeyword": "ASUS Zenbook 14 OLED",
+                             "keySpecs": "Core Ultra 5 125H • RAM 16GB • SSD 512GB • Màn 14 inch 2.8K OLED 120Hz",
+                             "matchReason": "Đáp ứng hoàn hảo tiêu chí màn hình đẹp OLED 2.8K 100% DCI-P3",
+                             "estimatedPrice": "~22.990.000 ₫",
+                             "badge": "Top 1 Màn 2.8K OLED"
                            }
                          ]
                        }
@@ -1655,12 +2204,36 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
                 }
             }
 
+            List<String> gemUseCases = new ArrayList<>();
+            JsonNode ucNode = parsed.get("useCases");
+            if (ucNode != null && ucNode.isArray()) {
+                for (JsonNode n : ucNode) {
+                    String val = n != null ? n.asText("").trim().toUpperCase(Locale.ROOT) : "";
+                    if (!val.isEmpty() && gemUseCases.size() < 6) {
+                        gemUseCases.add(val);
+                    }
+                }
+            }
+
+            List<String> gemFeatures = new ArrayList<>();
+            JsonNode featNode = parsed.get("featurePreferences");
+            if (featNode != null && featNode.isArray()) {
+                for (JsonNode n : featNode) {
+                    String val = n != null ? n.asText("").trim().toUpperCase(Locale.ROOT) : "";
+                    if (!val.isEmpty() && FEATURE_KEYWORDS.containsKey(val) && gemFeatures.size() < 8) {
+                        gemFeatures.add(val);
+                    }
+                }
+            }
+
             return new GeminiDecision(
                     textOrNull(parsed, "action"),
                     textOrNull(parsed, "reply"),
                     options,
                     textOrNull(parsed, "productType"),
                     textOrNull(parsed, "keywords"),
+                    gemUseCases,
+                    gemFeatures,
                     decimalOrNull(parsed, "minPrice"),
                     decimalOrNull(parsed, "maxPrice"),
                     textOrNull(parsed, "condition"),
@@ -1675,34 +2248,66 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
     }
 
     private static RequirementStateDto mergeWithValidatedGeminiState(
+            RequirementStateDto prior,
             RequirementStateDto base,
-            GeminiDecision gemini
+            GeminiDecision gemini,
+            String currentMessage
     ) {
-        String productType = base.productType() != null ? base.productType()
-                : (gemini.productType() != null && PRODUCT_TYPE_KEYWORDS.containsKey(gemini.productType().toUpperCase(Locale.ROOT))
-                        ? gemini.productType().toUpperCase(Locale.ROOT)
-                        : null);
+        String gemType = (gemini.productType() != null
+                && PRODUCT_TYPE_KEYWORDS.containsKey(gemini.productType().toUpperCase(Locale.ROOT)))
+                ? gemini.productType().toUpperCase(Locale.ROOT)
+                : null;
+        String productType = detectProductType(currentMessage) != null
+                ? base.productType()
+                : (gemType != null ? gemType : base.productType());
+
         String keywords = (gemini.keywords() != null && !gemini.keywords().isBlank() && gemini.keywords().length() <= 120)
                 ? gemini.keywords().trim()
                 : base.keywords();
-        BigDecimal minPrice = base.minPrice() != null ? base.minPrice() : gemini.minPrice();
-        BigDecimal maxPrice = base.maxPrice() != null ? base.maxPrice() : gemini.maxPrice();
-        String condition = base.condition() != null ? base.condition() : gemini.condition();
-        String brand = base.brand() != null ? base.brand() : gemini.brand();
-        String perf = base.performanceLevel() != null ? base.performanceLevel() : gemini.performanceLevel();
+
+        PriceBounds explicitPriceInTurn = detectPriceBounds(currentMessage);
+        BigDecimal minPrice = explicitPriceInTurn.matched()
+                ? base.minPrice()
+                : (gemini.minPrice() != null ? gemini.minPrice() : base.minPrice());
+        BigDecimal maxPrice = explicitPriceInTurn.matched()
+                ? base.maxPrice()
+                : (gemini.maxPrice() != null ? gemini.maxPrice() : base.maxPrice());
+
+        String condition = detectCondition(currentMessage) != null
+                ? base.condition()
+                : (gemini.condition() != null ? gemini.condition() : base.condition());
+
+        BrandExtraction explicitBrandInTurn = extractBrand(currentMessage);
+        String brand = (explicitBrandInTurn.brand() != null || !explicitBrandInTurn.negatedBrands().isEmpty() || explicitBrandInTurn.clearBrand())
+                ? base.brand()
+                : (gemini.brand() != null ? gemini.brand() : base.brand());
+
+        String perf = gemini.performanceLevel() != null ? gemini.performanceLevel() : base.performanceLevel();
+
+        Set<String> mergedUseCases = new LinkedHashSet<>(base.useCases() != null ? base.useCases() : List.of());
+        if (gemini.useCases() != null && !gemini.useCases().isEmpty()
+                && (prior == null || mergedUseCases.equals(new LinkedHashSet<>(prior.useCases() != null ? prior.useCases() : List.of())))) {
+            mergedUseCases.addAll(gemini.useCases());
+        }
+
+        Set<String> mergedFeatures = new LinkedHashSet<>(base.featurePreferences() != null ? base.featurePreferences() : List.of());
+        if (gemini.featurePreferences() != null && !gemini.featurePreferences().isEmpty()) {
+            mergedFeatures.addAll(gemini.featurePreferences());
+        }
 
         return new RequirementStateDto(
                 productType,
                 base.categoryId(),
                 base.categoryName(),
                 keywords,
-                base.useCases(),
+                List.copyOf(mergedUseCases),
                 minPrice,
                 maxPrice,
                 condition,
                 brand,
                 base.isAuction(),
-                perf
+                perf,
+                List.copyOf(mergedFeatures)
         );
     }
 
@@ -1719,7 +2324,7 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
         JsonNode child = node.get(field);
         if (child == null || child.isNull() || !child.isNumber()) return null;
         BigDecimal val = child.decimalValue();
-        return (val.compareTo(BigDecimal.ZERO) > 0 && val.compareTo(BigDecimal.valueOf(10_000_000_000L)) <= 0) ? val : null;
+        return (val.compareTo(BigDecimal.ZERO) > 0 && val.compareTo(BigDecimal.valueOf(500_000_000_000L)) <= 0) ? val : null;
     }
 
     private static String toAsciiLower(String input) {
@@ -1729,7 +2334,16 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
         return COMBINING_DIACRITICS.matcher(nfd).replaceAll("").toLowerCase(Locale.ROOT).trim();
     }
 
-    private record PriceBounds(BigDecimal minPrice, BigDecimal maxPrice) {
+    private record PriceBounds(BigDecimal minPrice, BigDecimal maxPrice, boolean matched) {
+    }
+
+    private record UseCaseExtraction(List<String> added, Set<String> negated) {
+    }
+
+    private record FeatureExtraction(List<String> added, Set<String> negated) {
+    }
+
+    private record BrandExtraction(String brand, Set<String> negatedBrands, boolean clearBrand) {
     }
 
     private record GeminiDecision(
@@ -1738,6 +2352,8 @@ public class AiShoppingAssistantServiceImpl implements AiShoppingAssistantServic
             List<String> clarificationOptions,
             String productType,
             String keywords,
+            List<String> useCases,
+            List<String> featurePreferences,
             BigDecimal minPrice,
             BigDecimal maxPrice,
             String condition,
