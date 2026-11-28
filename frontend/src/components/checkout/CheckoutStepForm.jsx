@@ -931,20 +931,20 @@ export const CheckoutStepForm = ({
                     return (
                       <label
                         key={opt.quoteId || opt.id}
-                        className={`flex items-start justify-between gap-2.5 p-3 sm:p-4 rounded-xl border transition-all cursor-pointer ${
+                        className={`flex items-center justify-between gap-2.5 p-3 sm:p-4 rounded-xl border transition-all cursor-pointer ${
                           isSelected
                             ? 'border-[#E46E2E] bg-[#FFF8F5] ring-1 ring-[#E46E2E]/30'
                             : 'border-[#E5E5E0] hover:border-neutral-300 bg-white'
                         }`}
                       >
-                        <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                           <input
                             type="radio"
                             name="deliveryMethod"
                             value={opt.id || opt.quoteId}
                             checked={isSelected}
                             onChange={() => handleDeliveryOptionChange(opt)}
-                            className="mt-0.5 sm:mt-1 h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] shrink-0"
+                            className="h-4 w-4 text-[#E46E2E] focus:ring-[#E46E2E] accent-[#E46E2E] shrink-0"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -955,12 +955,6 @@ export const CheckoutStepForm = ({
                                 </span>
                               )}
                             </div>
-                            {opt.description && (
-                              <p className="text-[11px] sm:text-xs text-[#71717A] mt-0.5 sm:mt-1 leading-relaxed">{opt.description}</p>
-                            )}
-                            <p className="text-[11px] text-[#71717A] mt-0.5 sm:mt-1 font-medium">
-                              Đơn vị vận chuyển: {opt.carrier || opt.carrierName || 'GHN'}
-                            </p>
                           </div>
                         </div>
                         <span className="text-xs sm:text-sm font-extrabold sm:font-bold text-[#E46E2E] sm:text-[#222222] whitespace-nowrap shrink-0 tabular-nums">

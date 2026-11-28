@@ -42,7 +42,7 @@ public class ShippingQuoteService {
     private record CachedQuote(BigDecimal fee, Instant eta, int days, Instant cachedAt) {}
     private final Map<String, CachedQuote> quoteCache = new ConcurrentHashMap<>();
     private static final Duration CACHE_TTL = Duration.ofMinutes(30);
-    private static final String REDIS_KEY_PREFIX = "fulfillment:shipping-quote:v1:";
+    private static final String REDIS_KEY_PREFIX = "fulfillment:shipping-quote:v2:";
 
     @Autowired
     public ShippingQuoteService(GhnClient ghnClient, GhnPayloadFactory payloadFactory,
@@ -87,7 +87,10 @@ public class ShippingQuoteService {
         int serviceType = payloadFactory.serviceTypeFor(request.items(), request.totalWeightGrams());
         int weight = request.totalWeightGrams() != null && request.totalWeightGrams() > 0 ? request.totalWeightGrams() : 500;
         int weightTier = (weight / 500) * 500;
-        long orderValueTier = request.orderValue() != null ? (request.orderValue().longValue() / 500_000L) * 500_000L : 0L;
+        long cappedOrderValue = request.orderValue() != null
+                ? Math.min(Math.max(0L, request.orderValue().longValue()), 5_000_000L)
+                : 0L;
+        long orderValueTier = (cappedOrderValue / 500_000L) * 500_000L;
 
         String cityKey = destination != null && destination.city() != null ? destination.city().trim().toLowerCase() : "unknown";
         String wardKey = destination != null && destination.ward() != null ? destination.ward().trim().toLowerCase() : "unknown";
@@ -102,7 +105,7 @@ public class ShippingQuoteService {
             Exception outageCause = canonicalized.cause() != null
                     ? canonicalized.cause()
                     : new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE, "GHN master-data unavailable");
-            return buildShadowFallbackQuote(destination, cacheKey, serviceType, request.totalWeightGrams(), outageCause);
+            return buildShadowFallbackQuote(destination, serviceType, request.totalWeightGrams(), request.orderValue(), outageCause);
         }
 
         try {
@@ -122,8 +125,10 @@ public class ShippingQuoteService {
                         .path("data");
             }
             BigDecimal fee = BigDecimal.valueOf(data.path("total_fee").asLong(0));
+            boolean usedFallbackFee = false;
             if (fee.compareTo(BigDecimal.ZERO) <= 0) {
-                fee = calculateResilientFee(destination, request.totalWeightGrams(), serviceType);
+                fee = calculateResilientFee(destination, request.totalWeightGrams(), serviceType, request.orderValue());
+                usedFallbackFee = true;
             }
             Instant eta = parseInstant(data.path("expected_delivery_time").asText(null));
             int days = eta == null ? estimateDeliveryDays(destination) : (int) Math.max(1, Math.ceil(Duration.between(Instant.now(), eta).toHours() / 24.0));
@@ -132,7 +137,9 @@ public class ShippingQuoteService {
             }
 
             CachedQuote freshQuote = new CachedQuote(fee, eta, days, Instant.now());
-            storeCachedQuote(cacheKey, freshQuote);
+            if (!usedFallbackFee) {
+                storeCachedQuote(cacheKey, freshQuote);
+            }
             return carrierQuote(freshQuote, serviceType);
         } catch (BusinessException ex) {
             if (isDestinationAddressRejection(ex)) {
@@ -141,13 +148,13 @@ public class ShippingQuoteService {
             if (MODE_ENFORCE.equals(addressVerificationMode)) {
                 throw ex;
             }
-            return buildShadowFallbackQuote(destination, cacheKey, serviceType, request.totalWeightGrams(), ex);
+            return buildShadowFallbackQuote(destination, serviceType, request.totalWeightGrams(), request.orderValue(), ex);
         } catch (Exception ex) {
             if (MODE_ENFORCE.equals(addressVerificationMode)) {
                 throw new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE,
                         "GHN shipping quote service unavailable");
             }
-            return buildShadowFallbackQuote(destination, cacheKey, serviceType, request.totalWeightGrams(), ex);
+            return buildShadowFallbackQuote(destination, serviceType, request.totalWeightGrams(), request.orderValue(), ex);
         }
     }
 
@@ -189,19 +196,18 @@ public class ShippingQuoteService {
 
     private List<CarrierQuote> buildShadowFallbackQuote(
             Address destination,
-            String cacheKey,
             int serviceType,
             @Nullable Integer totalWeightGrams,
+            @Nullable BigDecimal orderValue,
             Exception cause
     ) {
-        log.warn("GHN quote preview unavailable under SHADOW mode ({}: {}). Returning estimated shipping quote.",
+        log.warn("GHN quote preview unavailable under SHADOW mode ({}: {}). Returning estimated shipping quote (uncached).",
                 cause.getClass().getSimpleName(), cause.getMessage());
-        BigDecimal fee = calculateResilientFee(destination, totalWeightGrams, serviceType);
+        BigDecimal fee = calculateResilientFee(destination, totalWeightGrams, serviceType, orderValue);
         int days = estimateDeliveryDays(destination);
         Instant eta = Instant.now().plus(Duration.ofDays(days));
 
         CachedQuote fallbackQuote = new CachedQuote(fee, eta, days, Instant.now());
-        storeCachedQuote(cacheKey, fallbackQuote);
         return carrierQuote(fallbackQuote, serviceType);
     }
 
@@ -209,7 +215,12 @@ public class ShippingQuoteService {
         return value == null || value.isBlank();
     }
 
-    private static BigDecimal calculateResilientFee(@Nullable Address destination, @Nullable Integer totalWeightGrams, int serviceType) {
+    private static BigDecimal calculateResilientFee(
+            @Nullable Address destination,
+            @Nullable Integer totalWeightGrams,
+            int serviceType,
+            @Nullable BigDecimal orderValue
+    ) {
         String city = destination != null && destination.city() != null ? destination.city().toLowerCase() : "";
         BigDecimal fee;
         if (city.contains("hồ chí minh") || city.contains("ho chi minh") || city.contains("hcm") || city.contains("sài gòn") || city.contains("sai gon")) {
@@ -229,6 +240,13 @@ public class ShippingQuoteService {
 
         if (serviceType == 1) {
             fee = fee.add(BigDecimal.valueOf(10000));
+        }
+
+        long cappedInsuranceValue = orderValue != null
+                ? Math.min(Math.max(0L, orderValue.longValue()), 5_000_000L)
+                : 0L;
+        if (cappedInsuranceValue > 1_000_000L) {
+            fee = fee.add(BigDecimal.valueOf(Math.round(cappedInsuranceValue * 0.005)));
         }
 
         return fee;
