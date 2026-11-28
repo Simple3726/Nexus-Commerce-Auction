@@ -110,6 +110,7 @@ function normalizeAdminProduct(p) {
 export default function AdminProductManagementPage() {
   const [products, setProducts] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [selectedProductForDetail, setSelectedProductForDetail] = useState(null)
 
   const metrics = useMemo(() => {
     const totalCount = products.length
@@ -296,7 +297,6 @@ export default function AdminProductManagementPage() {
     ]
   }, [products])
 
-  const [selectedProductForDetail, setSelectedProductForDetail] = useState(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [productToEdit, setProductToEdit] = useState(null)
