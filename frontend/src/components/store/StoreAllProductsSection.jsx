@@ -408,8 +408,8 @@ export const StoreAllProductsSection = ({
         {/* 4-column Product Grid using standard ProductCard */}
         {paginatedProducts.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-            {paginatedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {paginatedProducts.map((product, idx) => (
+              <ProductCard key={product.id} product={product} priority={idx < 4} />
             ))}
           </div>
         ) : (
