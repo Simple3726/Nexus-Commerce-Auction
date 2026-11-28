@@ -56,6 +56,16 @@ const ROLE_META = {
   },
 };
 
+const AUTH_ROUTES = new Set([
+  '/login',
+  '/signin',
+  '/signup',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+]);
+
 const FILTER_TABS = [
   { id: 'ALL', label: 'Tất cả' },
   { id: CHAT_CHANNEL_TYPES.COMMERCE, label: 'Sản phẩm' },
@@ -410,12 +420,15 @@ export function ChatWidget() {
     };
   }, []);
 
-  if (!isAuthenticated) return null;
-
   const activePathname =
     typeof window !== 'undefined' && window.location.pathname
       ? window.location.pathname
       : pathname;
+  const normalizedPathname = activePathname.replace(/\/+$/, '') || '/';
+  const isAuthRoute = AUTH_ROUTES.has(normalizedPathname);
+
+  if (!isAuthenticated || isAuthRoute) return null;
+
   const isPortalRoute =
     activePathname.startsWith('/admin') || activePathname.startsWith('/seller');
 

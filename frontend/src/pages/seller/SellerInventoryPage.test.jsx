@@ -155,28 +155,21 @@ describe('SellerInventoryPage', () => {
     expect(screen.queryByText('Đồng hồ cơ cổ điển thập niên 1970')).not.toBeInTheDocument()
   })
 
-  it('adjusts stock via POST /seller/inventory/adjust when clicking inline stepper', async () => {
+  it('displays actual stock read-only without inline stepper and hides count in status badge', async () => {
     render(<SellerInventoryPage />)
     await waitFor(() => expect(screen.getByText('NX-WATCH-70S')).toBeInTheDocument())
 
-    const increaseBtn = screen.getByRole('button', {
-      name: 'Tăng tồn kho cho Đồng hồ cơ cổ điển thập niên 1970',
-    })
-    fireEvent.click(increaseBtn)
-
-    await waitFor(() => {
-      expect(inventoryApi.adjustInventoryStock).toHaveBeenCalledWith({
-        skuId: 'sku-001',
-        newStock: 8,
-        reason: 'Điều chỉnh nhanh trực tiếp trên bảng',
-        notes: 'Cập nhật tồn kho cho mã NX-WATCH-70S',
+    expect(
+      screen.getByLabelText('Tồn kho thực tế của Đồng hồ cơ cổ điển thập niên 1970: 7')
+    ).toHaveTextContent('7')
+    expect(
+      screen.queryByRole('button', {
+        name: 'Tăng tồn kho cho Đồng hồ cơ cổ điển thập niên 1970',
       })
-    })
-
-    const stockInput = screen.getByLabelText(
-      'Tồn kho hiện tại của Đồng hồ cơ cổ điển thập niên 1970'
-    )
-    expect(stockInput.value).toBe('8')
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByLabelText('Tồn kho hiện tại của Đồng hồ cơ cổ điển thập niên 1970')
+    ).not.toBeInTheDocument()
   })
 
   it('opens AdjustStockModal and submits { skuId, newStock, reason, notes } without localStorage', async () => {
