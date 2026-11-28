@@ -21,6 +21,8 @@ import java.util.Map;
 public class GhnPayloadFactory {
 
     public static final int HEAVY_THRESHOLD_GRAMS = 20_000;
+    public static final int PAYMENT_TYPE_SELLER = 1;
+    public static final int PAYMENT_TYPE_BUYER = 2;
     private static final String FALLBACK_NAME = "Nexus Customer";
 
     private final GhnProperties props;
@@ -125,7 +127,7 @@ public class GhnPayloadFactory {
         GhnProperties.Parcel parcel = props.parcel();
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("payment_type_id", 2); // buyer pays shipping fee (already collected at checkout in carrier cost)
+        body.put("payment_type_id", PAYMENT_TYPE_SELLER); // platform/seller settles shipping fee with GHN; recipient pays only cod_amount
         body.put("required_note", props.requiredNote());
         if (!isBlank(clientOrderCode)) body.put("client_order_code", clientOrderCode);
 

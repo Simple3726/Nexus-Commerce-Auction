@@ -37,6 +37,19 @@ class GhnPayloadAndStatusTest {
         assertEquals(true, body.get("is_new_from_address"));
         assertEquals(1000, body.get("weight")); // 2 x 500g default
         assertEquals("ORD-1", body.get("client_order_code"));
+        assertEquals(GhnPayloadFactory.PAYMENT_TYPE_SELLER, body.get("payment_type_id"));
+        assertEquals(0L, body.get("cod_amount"));
+    }
+
+    @Test
+    void setsSellerPaysShippingAndPassesCodAmountForCodOrders() {
+        Map<String, Object> prepaid = factory.build(addr(), List.of(item(1)), 2, true, "ORD-PREPAID", BigDecimal.ZERO, BigDecimal.valueOf(200000), null);
+        assertEquals(GhnPayloadFactory.PAYMENT_TYPE_SELLER, prepaid.get("payment_type_id"));
+        assertEquals(0L, prepaid.get("cod_amount"));
+
+        Map<String, Object> cod = factory.build(addr(), List.of(item(1)), 2, true, "ORD-COD", BigDecimal.valueOf(238600), BigDecimal.valueOf(200000), null);
+        assertEquals(GhnPayloadFactory.PAYMENT_TYPE_SELLER, cod.get("payment_type_id"));
+        assertEquals(238600L, cod.get("cod_amount"));
     }
 
     @Test

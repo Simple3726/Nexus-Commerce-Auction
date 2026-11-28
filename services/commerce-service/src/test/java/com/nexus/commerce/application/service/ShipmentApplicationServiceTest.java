@@ -7,8 +7,10 @@ import com.nexus.commerce.application.port.out.FulfillmentClientPort;
 import com.nexus.commerce.domain.model.Order;
 import com.nexus.commerce.domain.model.OrderItem;
 import com.nexus.commerce.domain.model.OrderStatus;
+import com.nexus.commerce.domain.model.Payment;
 import com.nexus.commerce.domain.repository.OrderRepository;
 import com.nexus.commerce.domain.repository.OrderStatusHistoryRepository;
+import com.nexus.commerce.domain.repository.PaymentRepository;
 import com.nexus.common.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -159,6 +162,68 @@ class ShipmentApplicationServiceTest {
             @SuppressWarnings("unchecked") List<Map<String, Object>> items = (List<Map<String, Object>>) p.get("items");
             return items != null && items.size() == 1 && "Keychron Mechanical Keyboard".equals(items.get(0).get("name"));
         }));
+    }
+
+    @Test
+    void createShipmentOmitsCodAmountForConfirmedWalletOrder() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        service.setPaymentRepository(paymentRepository);
+
+        Order o = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-WALLET")
+                .userId(UUID.randomUUID())
+                .status(OrderStatus.CONFIRMED)
+                .paidAt(Instant.now())
+                .subtotal(BigDecimal.valueOf(200000))
+                .shippingFee(BigDecimal.valueOf(38600))
+                .totalAmount(BigDecimal.valueOf(238600))
+                .shippingAddress("{\"fullName\":\"A\",\"phone\":\"0987654321\",\"street\":\"12 Nguyen Hue\",\"ward\":\"Phường Sài Gòn\",\"city\":\"Hồ Chí Minh\"}")
+                .items(List.of(OrderItem.builder().sellerId(sellerId).productName("P").skuCode("S").quantity(1).build()))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(o));
+        when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(paymentRepository.findLatestByOrderId(orderId)).thenReturn(Optional.of(
+                Payment.builder().orderId(orderId).method("WALLET").provider("WALLET").build()
+        ));
+        when(fulfillmentClientPort.createShipment(any())).thenReturn(Map.of("trackingNumber", "LYVBM9"));
+
+        service.createShipment(sellerId, orderId.toString());
+
+        verify(fulfillmentClientPort).createShipment(argThat(p -> !p.containsKey("codAmount")));
+    }
+
+    @Test
+    void createShipmentSendsFullCheckoutTotalAsCodAmountForConfirmedCodOrder() {
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        service.setPaymentRepository(paymentRepository);
+
+        Order o = Order.builder()
+                .orderId(orderId)
+                .orderNumber("ORD-COD")
+                .userId(UUID.randomUUID())
+                .status(OrderStatus.CONFIRMED)
+                .paidAt(null)
+                .subtotal(BigDecimal.valueOf(200000))
+                .shippingFee(BigDecimal.valueOf(38600))
+                .totalAmount(BigDecimal.valueOf(238600))
+                .shippingAddress("{\"fullName\":\"A\",\"phone\":\"0987654321\",\"street\":\"12 Nguyen Hue\",\"ward\":\"Phường Sài Gòn\",\"city\":\"Hồ Chí Minh\"}")
+                .items(List.of(OrderItem.builder().sellerId(sellerId).productName("P").skuCode("S").quantity(1).build()))
+                .build();
+
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(o));
+        when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(paymentRepository.findLatestByOrderId(orderId)).thenReturn(Optional.of(
+                Payment.builder().orderId(orderId).method("COD").provider("COD").build()
+        ));
+        when(fulfillmentClientPort.createShipment(any())).thenReturn(Map.of("trackingNumber", "LYCOD1"));
+
+        service.createShipment(sellerId, orderId.toString());
+
+        verify(fulfillmentClientPort).createShipment(argThat(p ->
+                p.get("codAmount") instanceof BigDecimal cod && cod.compareTo(BigDecimal.valueOf(238600)) == 0
+        ));
     }
 }
 
