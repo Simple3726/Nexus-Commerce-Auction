@@ -2,10 +2,11 @@ import { useState, useMemo, useEffect, useCallback } from 'react'
 import AdminHeader from '../../components/layout/AdminHeader'
 import AdminFooter from '../../components/layout/AdminFooter'
 import Icon from '../../components/common/Icon'
-import { Button, Card, Badge, Select } from '../../components/ui'
+import { Button, Card, Badge, Select, Skeleton } from '../../components/ui'
 import { formatVND } from '../../utils/currency'
 import { navigate } from '../../utils/navigation'
 import { fetchAdminOrderAnalytics } from '../../api/orders'
+import { getPublicUserProfile } from '../../api/user'
 
 const TIME_RANGE_OPTIONS = [
   { value: '7d', label: '7 Ngày Qua' },
@@ -18,15 +19,43 @@ export default function Commerce() {
   const [timeRange, setTimeRange] = useState('30d')
   const [toastMessage, setToastMessage] = useState(null)
   const [analytics, setAnalytics] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [sellerProfiles, setSellerProfiles] = useState({})
 
   const loadAnalytics = useCallback(async () => {
+    setIsLoading(true)
     try {
       const res = await fetchAdminOrderAnalytics()
       setAnalytics(res)
+      setIsLoading(false)
+
+      const sellerIds = Array.isArray(res?.topSellers)
+        ? Array.from(new Set(res.topSellers.map((s) => s?.sellerId).filter(Boolean).map(String)))
+        : []
+      if (sellerIds.length > 0) {
+        const entries = await Promise.allSettled(
+          sellerIds.map(async (uid) => {
+            const profile = await getPublicUserProfile(uid)
+            return [uid, profile]
+          })
+        )
+        const nextProfiles = {}
+        for (const item of entries) {
+          if (item.status === 'fulfilled' && item.value?.[1] && typeof item.value[1] === 'object') {
+            nextProfiles[item.value[0]] = item.value[1]
+          }
+        }
+        if (Object.keys(nextProfiles).length > 0) {
+          setSellerProfiles((prev) => ({ ...prev, ...nextProfiles }))
+        }
+      }
     } catch (err) {
       console.warn('Failed to load admin order analytics:', err)
+      setIsLoading(false)
     }
   }, [])
+
+  const isInitialLoading = isLoading && !analytics
 
   useEffect(() => {
     let active = true
@@ -76,14 +105,32 @@ export default function Commerce() {
   // Top Sellers on Platform
   const topSellers = useMemo(() => {
     if (!Array.isArray(analytics?.topSellers)) return []
-    return analytics.topSellers.map((s) => ({
-      id: s.sellerId,
-      name: `Gian hàng #${String(s.sellerId || '').slice(0, 8)}`,
-      orders: s.orders,
-      rating: '5.0',
-      gmv: s.revenue,
-    }))
-  }, [analytics])
+    return analytics.topSellers.map((s) => {
+      const uid = s.sellerId ? String(s.sellerId) : ''
+      const profile = uid ? sellerProfiles[uid] : null
+      const storeName = String(
+        profile?.store_name || profile?.storeName || profile?.full_name || profile?.fullName || ''
+      ).trim()
+      const ownerName = String(profile?.full_name || profile?.fullName || profile?.alias || '').trim()
+      const trustScore = profile?.trust_score ?? profile?.trustScore ?? null
+      return {
+        id: uid,
+        name: storeName || (uid ? `Gian hàng #${uid.slice(0, 8)}` : 'Gian hàng trên sàn'),
+        subtitle:
+          storeName && ownerName && ownerName !== storeName
+            ? ownerName
+            : uid
+            ? `Mã shop: #${uid.slice(0, 8)}`
+            : '',
+        orders: s.orders,
+        trustLabel:
+          trustScore !== null && trustScore !== undefined
+            ? `${trustScore}/100 điểm`
+            : '5.0 / 5.0',
+        gmv: s.revenue,
+      }
+    })
+  }, [analytics, sellerProfiles])
 
   // Top Categories
   const topCategories = useMemo(() => {
@@ -120,7 +167,7 @@ export default function Commerce() {
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#1B1C1A] tracking-tight flex items-center gap-2.5 flex-wrap">
               <span>Điều Hành Thương Mại &amp; Dòng Doanh Số</span>
               <Badge
                 variant="neutral"
@@ -130,7 +177,7 @@ export default function Commerce() {
                 Hệ Thống Thương Mại
               </Badge>
             </h1>
-            <p className="text-xs text-[#52525B] mt-0.5">
+            <p className="text-xs text-[#574239] mt-0.5">
               Bức tranh toàn cảnh về doanh số bán lẻ, đấu giá trực tiếp và sức khỏe giao dịch
             </p>
           </div>
@@ -144,7 +191,7 @@ export default function Commerce() {
                 options={TIME_RANGE_OPTIONS}
                 size="sm"
                 searchable={false}
-                triggerClassName="h-9 bg-white border-[#E5E2DA] rounded-xl text-xs font-semibold text-[#222222] shadow-2xs"
+                triggerClassName="h-9 bg-white border-[#E5E2DA] rounded-xl text-xs font-semibold text-[#1B1C1A] shadow-2xs"
               />
             </div>
 
@@ -155,7 +202,7 @@ export default function Commerce() {
               onClick={() =>
                 showToast('Đang kết xuất báo cáo tài chính thương mại định dạng PDF...')
               }
-              className="inline-flex items-center gap-1.5 px-3.5 h-9 text-xs font-bold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 h-9 text-xs font-semibold text-white bg-[#E46E2E] hover:bg-[#CE5E20] rounded-xl shadow-xs cursor-pointer"
             >
               <Icon name="analytics" className="size-4" />
               <span>Báo Cáo Doanh Thu</span>
@@ -165,84 +212,103 @@ export default function Commerce() {
 
         {/* Top Highlights KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          {isInitialLoading ? (
+            [...Array(4)].map((_, idx) => (
+              <Card
+                key={idx}
+                className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs space-y-3"
+                aria-busy="true"
+              >
+                <div className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-32" />
+                  <Skeleton className="w-8 h-8 rounded-lg" />
+                </div>
+                <Skeleton className="h-7 w-36" />
+                <Skeleton className="h-3 w-40" />
+              </Card>
+            ))
+          ) : (
+            <>
           {/* 1. Total GMV */}
           <Card className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#52525B] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Tổng Doanh Số Sàn (GMV)
               </span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <Icon name="payments" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-[#222222] tabular-nums">
+            <div className="text-2xl font-bold text-[#1B1C1A] tabular-nums tracking-tight">
               {formatVND(commerceData.totalGmv)}
             </div>
-            <div className="mt-2 flex items-center gap-1 text-[11px] text-emerald-700 font-medium">
-              <Icon name="trending_up" className="size-3.5" />
-              <span>{commerceData.growthGmv} so với kỳ trước</span>
+            <div className="mt-2 flex items-center gap-1 text-xs text-emerald-700 font-medium">
+              <Icon name="trending_up" className="size-3.5 shrink-0" />
+              <span className="truncate">{commerceData.growthGmv} so với kỳ trước</span>
             </div>
           </Card>
 
           {/* 2. Escrow Locked */}
           <Card className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#52525B] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Ký Quỹ Escrow Đang Giữ
               </span>
-              <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
                 <Icon name="account_balance" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-purple-700 tabular-nums">
+            <div className="text-2xl font-bold text-purple-700 tabular-nums tracking-tight">
               {formatVND(commerceData.escrowLocked)}
             </div>
-            <div className="mt-2 flex items-center gap-1 text-[11px] text-purple-700 font-medium">
-              <Icon name="auto_graph" className="size-3.5" />
-              <span>Tiền ký quỹ các đơn hàng đang xử lý</span>
+            <div className="mt-2 flex items-center gap-1 text-xs text-purple-700 font-medium">
+              <Icon name="auto_graph" className="size-3.5 shrink-0" />
+              <span className="truncate">Tiền ký quỹ các đơn hàng đang xử lý</span>
             </div>
           </Card>
 
           {/* 3. Total Orders */}
           <Card className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#52525B] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Tổng Đơn Hàng Hoàn Tất
               </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                 <Icon name="shopping_cart" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-[#222222] tabular-nums">
+            <div className="text-2xl font-bold text-[#1B1C1A] tabular-nums tracking-tight">
               {commerceData.totalOrders.toLocaleString('vi-VN')}
             </div>
-            <div className="mt-2 text-[11px] text-[#52525B] tabular-nums">
-              Đơn trung bình (AOV): <strong>{formatVND(commerceData.avgOrderValue)}</strong>
+            <div className="mt-2 text-xs text-[#574239] tabular-nums truncate">
+              Đơn trung bình (AOV): <strong className="text-[#1B1C1A]">{formatVND(Math.round(commerceData.avgOrderValue))}</strong>
             </div>
           </Card>
 
           {/* 4. Conversion Rate */}
           <Card className="bg-white border border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#52525B] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Tỷ Lệ Hoàn Tất Đơn Hàng
               </span>
-              <div className="w-8 h-8 rounded-lg bg-orange-50 text-[#E46E2E] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-orange-50 text-[#E46E2E] flex items-center justify-center shrink-0">
                 <Icon name="checklist" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-[#E46E2E] tabular-nums">
+            <div className="text-2xl font-bold text-[#E46E2E] tabular-nums tracking-tight">
               {commerceData.checkoutConversionRate}%
             </div>
-            <div className="mt-2 text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-              <Icon name="check_circle" className="size-3.5" />
-              <span>
+            <div className="mt-2 text-xs text-emerald-700 font-medium flex items-center gap-1">
+              <Icon name="check_circle" className="size-3.5 shrink-0" />
+              <span className="truncate">
                 {commerceData.totalOrders > 0
                   ? `${commerceData.completedOrders}/${commerceData.totalOrders} đơn hàng đã hoàn tất`
                   : 'Chưa phát sinh dữ liệu chuyển đổi'}
               </span>
             </div>
           </Card>
+            </>
+          )}
         </div>
 
         {/* Quick Operational Shortcuts */}
@@ -328,6 +394,19 @@ export default function Commerce() {
 
               {/* Channel 1: Direct Commerce */}
               <div className="space-y-4">
+                {isInitialLoading ? (
+                  <>
+                    <div className="p-3.5 bg-blue-50/40 border border-blue-100 rounded-xl space-y-2" aria-busy="true">
+                      <Skeleton className="h-3.5 w-44" />
+                      <Skeleton className="h-5 w-28" />
+                    </div>
+                    <div className="p-3.5 bg-purple-50/40 border border-purple-100 rounded-xl space-y-2" aria-busy="true">
+                      <Skeleton className="h-3.5 w-40" />
+                      <Skeleton className="h-5 w-28" />
+                    </div>
+                  </>
+                ) : (
+                  <>
                 <div className="p-3.5 bg-blue-50/50 border border-blue-200 rounded-xl">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-[#222222] flex items-center gap-1.5">
@@ -338,7 +417,7 @@ export default function Commerce() {
                       {commerceData.directSharePercent}%
                     </span>
                   </div>
-                  <div className="mt-1 text-sm font-black text-[#222222] tabular-nums">
+                  <div className="mt-1 text-sm font-bold text-[#1B1C1A] tabular-nums">
                     {formatVND(commerceData.directSalesGmv)}
                   </div>
                 </div>
@@ -346,7 +425,7 @@ export default function Commerce() {
                 {/* Channel 2: Live Auction */}
                 <div className="p-3.5 bg-purple-50/50 border border-purple-200 rounded-xl">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#222222] flex items-center gap-1.5">
+                    <span className="font-semibold text-[#1B1C1A] flex items-center gap-1.5">
                       <Icon name="gavel" className="size-4 text-purple-600" />
                       <span>Sàn Đấu Giá Trực Tuyến</span>
                     </span>
@@ -354,39 +433,57 @@ export default function Commerce() {
                       {commerceData.auctionSharePercent}%
                     </span>
                   </div>
-                  <div className="mt-1 text-sm font-black text-[#222222] tabular-nums">
+                  <div className="mt-1 text-sm font-bold text-[#1B1C1A] tabular-nums">
                     {formatVND(commerceData.auctionGmv)}
                   </div>
                 </div>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Escrow note */}
-            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-[#52525B]">
+            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-[#574239]">
               <span>Ký quỹ Escrow đang giữ:</span>
-              <strong className="text-blue-700 font-mono tabular-nums">
-                {formatVND(commerceData.escrowLocked)}
-              </strong>
+              {isInitialLoading ? (
+                <Skeleton className="h-4 w-24" />
+              ) : (
+                <strong className="text-blue-700 font-bold tabular-nums">
+                  {formatVND(commerceData.escrowLocked)}
+                </strong>
+              )}
             </div>
           </Card>
 
           {/* 2. Top Performing Categories */}
           <Card className="lg:col-span-2 bg-white border border-[#E5E2DA] rounded-2xl p-5 shadow-xs">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xs font-bold text-[#52525B] uppercase tracking-wider">
+              <h3 className="text-xs font-bold text-[#574239] uppercase tracking-wider">
                 Doanh Số Theo Danh Mục Hàng Hóa
               </h3>
-              <span className="text-xs text-[#52525B]">Xếp hạng theo doanh thu</span>
+              <span className="text-xs text-[#574239]">Xếp hạng theo doanh thu</span>
             </div>
 
             <div className="space-y-3.5">
-              {topCategories.length === 0 ? (
-                <div className="py-8 text-center text-[#52525B]">
+              {isInitialLoading ? (
+                <div className="py-10 text-center text-[#574239]" role="status" aria-live="polite">
+                  <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] mx-auto mb-2.5">
+                    <Icon name="sync" className="size-5 animate-spin" aria-hidden="true" />
+                  </div>
+                  <p className="font-semibold text-sm text-[#1B1C1A]">
+                    Đang tổng hợp doanh số theo danh mục...
+                  </p>
+                  <p className="text-xs text-[#574239] mt-0.5">
+                    Hệ thống đang đồng bộ dữ liệu bán hàng, vui lòng chờ giây lát.
+                  </p>
+                </div>
+              ) : topCategories.length === 0 ? (
+                <div className="py-8 text-center text-[#574239]">
                   <Icon name="category" className="size-8 mx-auto text-gray-300 mb-2" />
-                  <p className="font-semibold text-sm text-[#222222]">
+                  <p className="font-semibold text-sm text-[#1B1C1A]">
                     Chưa có dữ liệu danh mục
                   </p>
-                  <p className="text-xs text-[#52525B] mt-0.5">
+                  <p className="text-xs text-[#574239] mt-0.5">
                     Dữ liệu doanh thu các ngành hàng sẽ hiển thị khi phát sinh đơn hàng mới.
                   </p>
                 </div>
@@ -394,10 +491,10 @@ export default function Commerce() {
                 topCategories.map((cat, idx) => (
                   <div key={idx} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#222222]">{cat.name}</span>
-                      <span className="font-bold text-[#222222] font-mono tabular-nums">
+                      <span className="font-semibold text-[#1B1C1A]">{cat.name}</span>
+                      <span className="font-semibold text-[#1B1C1A] tabular-nums">
                         {formatVND(cat.revenue)}{' '}
-                        <span className="text-[10px] text-emerald-700 font-normal">
+                        <span className="text-[11px] text-emerald-700 font-medium">
                           ({cat.growth})
                         </span>
                       </span>
@@ -419,10 +516,10 @@ export default function Commerce() {
         <Card className="bg-white border border-[#E5E2DA] rounded-2xl shadow-xs overflow-hidden">
           <div className="p-4 border-b border-[#E5E2DA] bg-[#FAF9F5] flex items-center justify-between">
             <div>
-              <h3 className="text-xs font-bold text-[#52525B] uppercase tracking-wider">
+              <h3 className="text-xs font-bold text-[#574239] uppercase tracking-wider">
                 Top 5 Gian Hàng Có Doanh Số Cao Nhất
               </h3>
-              <p className="text-[11px] text-[#52525B] mt-0.5">
+              <p className="text-[11px] text-[#574239] mt-0.5">
                 Xếp hạng theo tổng giá trị hàng bán trên sàn
               </p>
             </div>
@@ -438,33 +535,47 @@ export default function Commerce() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#E5E2DA] bg-[#F4F1EA]/60 text-[11px] font-bold text-[#52525B] uppercase tracking-wider">
-                  <th scope="col" className="py-3 px-4">
+                <tr className="border-b border-[#E5E2DA] bg-[#F4F1EA]/60 text-[11px] font-bold text-[#434343] uppercase tracking-wider">
+                  <th scope="col" className="py-3 px-4 whitespace-nowrap">
                     Xếp Hạng &amp; Tên Gian Hàng
                   </th>
-                  <th scope="col" className="py-3 px-4">
+                  <th scope="col" className="py-3 px-4 whitespace-nowrap">
                     Số Đơn Hàng
                   </th>
-                  <th scope="col" className="py-3 px-4">
+                  <th scope="col" className="py-3 px-4 whitespace-nowrap">
                     Đánh Giá Uy Tín
                   </th>
-                  <th scope="col" className="py-3 px-4 text-right">
+                  <th scope="col" className="py-3 px-4 text-right whitespace-nowrap">
                     Tổng Doanh Số (GMV)
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E2DA]">
-                {topSellers.length === 0 ? (
+              <tbody className="divide-y divide-[#E5E2DA] text-[13px] leading-5">
+                {isInitialLoading ? (
                   <tr>
-                    <td colSpan={4} className="py-12 text-center text-[#52525B]">
+                    <td colSpan={4} className="py-12 text-center text-[#574239]" role="status" aria-live="polite">
+                      <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-[#E46E2E] mx-auto mb-2.5">
+                        <Icon name="sync" className="size-5 animate-spin" aria-hidden="true" />
+                      </div>
+                      <p className="font-semibold text-sm text-[#1B1C1A]">
+                        Đang tải bảng xếp hạng gian hàng...
+                      </p>
+                      <p className="text-xs text-[#574239] mt-0.5">
+                        Hệ thống đang tính toán doanh số các gian hàng trên sàn, vui lòng chờ giây lát.
+                      </p>
+                    </td>
+                  </tr>
+                ) : topSellers.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-12 text-center text-[#574239]">
                       <Icon
                         name="storefront"
                         className="size-8 mx-auto text-gray-300 mb-2"
                       />
-                      <p className="font-semibold text-sm text-[#222222]">
+                      <p className="font-semibold text-sm text-[#1B1C1A]">
                         Chưa có dữ liệu gian hàng
                       </p>
-                      <p className="text-xs text-[#52525B] mt-0.5">
+                      <p className="text-xs text-[#574239] mt-0.5">
                         Bảng xếp hạng các shop có doanh số cao nhất sẽ được cập nhật tự động.
                       </p>
                     </td>
@@ -472,13 +583,13 @@ export default function Commerce() {
                 ) : (
                   topSellers.map((seller, idx) => (
                     <tr
-                      key={seller.id}
+                      key={seller.id || idx}
                       className="hover:bg-[#FAF9F5] transition-colors"
                     >
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-3">
                           <span
-                            className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs tabular-nums ${
+                            className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs tabular-nums shrink-0 ${
                               idx === 0
                                 ? 'bg-amber-100 text-amber-800 border border-amber-300'
                                 : idx === 1
@@ -490,27 +601,34 @@ export default function Commerce() {
                           >
                             #{idx + 1}
                           </span>
-                          <div>
-                            <p className="font-bold text-[#222222]">{seller.name}</p>
-                            <p className="text-[10px] text-[#52525B] font-mono">
-                              {seller.id}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#1B1C1A] truncate" title={seller.name}>
+                              {seller.name}
                             </p>
+                            {seller.subtitle && (
+                              <p
+                                className="text-[11px] text-[#574239] tabular-nums truncate"
+                                title={seller.id}
+                              >
+                                {seller.subtitle}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 font-semibold text-[#222222] tabular-nums">
+                      <td className="py-3.5 px-4 font-semibold text-[#1B1C1A] tabular-nums whitespace-nowrap">
                         {seller.orders} đơn
                       </td>
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1 font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 tabular-nums">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-md border border-amber-200 tabular-nums">
                           <Icon
                             name="star"
-                            className="size-3 text-amber-500 fill-amber-500"
+                            className="size-3.5 text-amber-500 fill-amber-500"
                           />
-                          {seller.rating} / 5.0
+                          {seller.trustLabel}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-black text-[#222222] tabular-nums">
+                      <td className="py-3.5 px-4 text-right font-bold text-[#1B1C1A] tabular-nums whitespace-nowrap">
                         {formatVND(seller.gmv)}
                       </td>
                     </tr>
