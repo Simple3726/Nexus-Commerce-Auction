@@ -10,7 +10,7 @@ function ProductMediaCard({ formData, onChange }) {
   const images = formData.images || []
 
   const cardTitle = 'Hình ảnh sản phẩm'
-  const cardSubtitle = 'Tải lên tối đa 8 ảnh · Ảnh chính sẽ hiển thị làm ảnh bìa'
+  const cardSubtitle = 'Tải lên tối đa 12 ảnh · Ảnh chính sẽ hiển thị làm ảnh bìa'
   const uploadPrompt = 'Nhấn để tải ảnh lên '
   const uploadIcon = 'cloud_upload'
   const primaryBadgeLabel = 'Ảnh bìa'
@@ -18,7 +18,7 @@ function ProductMediaCard({ formData, onChange }) {
 
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return
-    const remainingSlots = Math.max(0, 8 - images.length)
+    const remainingSlots = Math.max(0, 12 - images.length)
     if (remainingSlots === 0) return
 
     const filesToUpload = Array.from(files).slice(0, remainingSlots)
@@ -115,7 +115,7 @@ function ProductMediaCard({ formData, onChange }) {
               : 'bg-[#FAF9F5] text-[#737373] border-[#DDD8CE]'
           }`}
         >
-          Đã tải {images.length} / 8 ảnh
+          Đã tải {images.length} / 12 ảnh
         </span>
       </div>
 

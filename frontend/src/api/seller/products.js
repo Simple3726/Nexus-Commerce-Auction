@@ -389,7 +389,7 @@ export function buildProductImagesWithVariants(rawImages = [], rawVariants = [],
     }
   }
 
-  const combined = [...baseImages.slice(0, 8), ...variantTaggedImages].slice(0, 58)
+  const combined = [...baseImages.slice(0, 12), ...variantTaggedImages].slice(0, 62)
   const hasAnyPrimary = combined.some((item) => Boolean(item.isPrimary))
   return combined.map((item, idx) => ({
     imageUrl: item.imageUrl,
