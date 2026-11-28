@@ -9,12 +9,46 @@ function formatCountdownHMS(totalSeconds) {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+function buildUnsplashSrcSet(url) {
+  if (!url || typeof url !== 'string' || !url.includes('images.unsplash.com')) return undefined;
+  const withWidth = (w) => {
+    try {
+      const parsed = new URL(url);
+      parsed.searchParams.set('w', String(w));
+      parsed.searchParams.set('auto', 'format');
+      parsed.searchParams.set('fm', 'webp');
+      parsed.searchParams.set('q', '75');
+      return parsed.toString();
+    } catch {
+      return url;
+    }
+  };
+  return `${withWidth(600)} 600w, ${withWidth(900)} 900w, ${withWidth(1200)} 1200w`;
+}
+
+function HeroCountdown({ initialSeconds }) {
+  const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
+
+  useEffect(() => {
+    const tick = setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(tick);
+  }, []);
+
+  return (
+    <div className="absolute bottom-2 right-2 sm:bottom-2.5 sm:right-2.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#222222]/90 backdrop-blur-md text-white text-[10px] sm:text-xs font-mono font-bold tabular-nums flex items-center gap-1 sm:gap-1.5">
+      <span className="material-symbols-outlined text-[12px] sm:text-[14px] text-[#E46E2E]">timer</span>
+      <span>{formatCountdownHMS(secondsLeft)}</span>
+    </div>
+  );
+}
+
 export const HomeHeroBanner = () => {
   const [spotlight, setSpotlight] = useState(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [slideTransition, setSlideTransition] = useState(null);
-  const [secondsLeft, setSecondsLeft] = useState(2 * 3600 + 14 * 60 + 59); // 02:14:59
   const trackRef = useRef(null);
 
   useEffect(() => {
@@ -45,7 +79,6 @@ export const HomeHeroBanner = () => {
               'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
             link: `/auctions/${topLot.id}`,
           });
-          setSecondsLeft(Math.max(60, endsSec));
         }
       } catch (err) {
         console.info('Spotlight fetch empty:', err?.message || err);
@@ -56,13 +89,6 @@ export const HomeHeroBanner = () => {
     return () => {
       isCancelled = true;
     };
-  }, []);
-
-  useEffect(() => {
-    const tick = setInterval(() => {
-      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(tick);
   }, []);
 
   const slides = useMemo(
@@ -370,10 +396,13 @@ export const HomeHeroBanner = () => {
           <div className="relative h-28 sm:h-auto sm:aspect-[16/9] sm:max-h-[210px] w-full rounded-lg sm:rounded-xl overflow-hidden bg-white border border-[#EAEAEA]">
             <img
               src={slide.image}
+              srcSet={buildUnsplashSrcSet(slide.image)}
+              sizes="(max-width: 1024px) 100vw, 520px"
               alt={slide.cardTitle}
               className="w-full h-full object-cover"
-              loading="lazy"
-              decoding="async"
+              loading={slide.id === 'mega-voucher' ? 'eager' : 'lazy'}
+              fetchPriority={slide.id === 'mega-voucher' ? 'high' : 'auto'}
+              decoding={slide.id === 'mega-voucher' ? 'sync' : 'async'}
             />
             <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full bg-[#222222]/85 backdrop-blur-md text-white text-[9px] sm:text-[10px] font-bold">
@@ -385,10 +414,10 @@ export const HomeHeroBanner = () => {
             </div>
 
             {slide.isAuctionSlide && (
-              <div className="absolute bottom-2 right-2 sm:bottom-2.5 sm:right-2.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#222222]/90 backdrop-blur-md text-white text-[10px] sm:text-xs font-mono font-bold tabular-nums flex items-center gap-1 sm:gap-1.5">
-                <span className="material-symbols-outlined text-[12px] sm:text-[14px] text-[#E46E2E]">timer</span>
-                <span>{formatCountdownHMS(secondsLeft)}</span>
-              </div>
+              <HeroCountdown
+                key={spotlight?.endsInSeconds ?? 8099}
+                initialSeconds={spotlight?.endsInSeconds ?? 2 * 3600 + 14 * 60 + 59}
+              />
             )}
           </div>
 
