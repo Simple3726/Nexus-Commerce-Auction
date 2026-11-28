@@ -493,9 +493,16 @@ export const AiShoppingAssistantWidget = ({
   }, [embedded, applyOpenDetail]);
 
   useEffect(() => {
-    if (!embedded || !externalOpenRequest) return;
-    applyOpenDetail(externalOpenRequest);
-    onExternalOpenHandled?.();
+    if (!embedded || !externalOpenRequest) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      applyOpenDetail(externalOpenRequest);
+      onExternalOpenHandled?.();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [embedded, externalOpenRequest, applyOpenDetail, onExternalOpenHandled]);
 
   /**
