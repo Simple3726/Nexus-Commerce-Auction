@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import AdminProductManagementPage from './AdminProductManagementPage'
 import * as clientModule from '../../api/client'
+import * as userApi from '../../api/user'
 
 vi.mock('../../components/layout/AdminHeader', () => ({
   default: ({ activeNav }) => (
@@ -207,6 +208,35 @@ describe('AdminProductManagementPage moderation API & UI standardization', () =>
     await waitFor(() => {
       expect(screen.getByText('Không tìm thấy sản phẩm phù hợp với bộ lọc.')).toBeInTheDocument()
     })
+  })
+
+  it('enriches seller_id with real store and seller names via getPublicUserProfile', async () => {
+    const productWithSellerId = {
+      id: 'prod-uuid-seller',
+      name: 'Áo Phông Ba Lỗ Nam',
+      sku: 'NX-03A05F35',
+      displayPrice: 250000,
+      currency: 'VND',
+      status: 'ACTIVE',
+      isAuctionEnabled: false,
+      seller_id: 'e0965cb3-0e3f-49b9-acd7-b4ecf79b0c2d',
+      category: { name: 'Áo Thun' },
+    }
+
+    vi.spyOn(clientModule, 'request').mockResolvedValue({
+      data: { items: [productWithSellerId], pagination: { total_pages: 1 } },
+    })
+    vi.spyOn(userApi, 'getPublicUserProfile').mockResolvedValue({
+      id: 'e0965cb3-0e3f-49b9-acd7-b4ecf79b0c2d',
+      store_name: 'Thời Trang Đẹp',
+      full_name: 'Nguyễn Đức Thắng',
+    })
+
+    render(<AdminProductManagementPage />)
+
+    expect(await screen.findByText('Thời Trang Đẹp')).toBeInTheDocument()
+    expect(screen.getByText('Nguyễn Đức Thắng')).toBeInTheDocument()
+    expect(screen.queryByText('Người bán #e0965cb3')).not.toBeInTheDocument()
   })
 })
 
