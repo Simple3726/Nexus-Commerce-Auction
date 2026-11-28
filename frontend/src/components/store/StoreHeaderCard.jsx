@@ -91,8 +91,11 @@ export const StoreHeaderCard = ({
               <div className="w-13 h-13 sm:w-20 sm:h-20 rounded-full border-2 border-white/90 bg-neutral-800 flex items-center justify-center overflow-hidden shadow-sm">
                 {avatarUrl ? (
                   <img
-                    loading="lazy"
-                    decoding="async"
+                    loading="eager"
+                    fetchPriority="high"
+                    decoding="sync"
+                    width={80}
+                    height={80}
                     src={avatarUrl}
                     alt={storeName}
                     className="w-full h-full object-cover"

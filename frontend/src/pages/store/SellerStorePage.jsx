@@ -1,13 +1,24 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
+import { LazySection } from '../../components/common/LazySection';
 import { StoreHeaderCard } from '../../components/store/StoreHeaderCard';
 import { StoreCategoryTabs } from '../../components/store/StoreCategoryTabs';
 import { StoreVouchersSection } from '../../components/store/StoreVouchersSection';
 import { StoreBestSellersSection } from '../../components/store/StoreBestSellersSection';
-import { StoreNewArrivalsSection } from '../../components/store/StoreNewArrivalsSection';
-import { StoreOutOfStockSection } from '../../components/store/StoreOutOfStockSection';
 import { StoreAllProductsSection } from '../../components/store/StoreAllProductsSection';
+
+const lazyNamed = (factory, name) =>
+  lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
+
+const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
+const StoreNewArrivalsSection = lazyNamed(
+  () => import('../../components/store/StoreNewArrivalsSection'),
+  'StoreNewArrivalsSection'
+);
+const StoreOutOfStockSection = lazyNamed(
+  () => import('../../components/store/StoreOutOfStockSection'),
+  'StoreOutOfStockSection'
+);
 import { checkIsOutOfStock } from '../../utils/productUtils';
 import { getPublicUserProfile, getUserReputation, getStoredAuthUser } from '../../api/user';
 import { searchProducts, getCategories, getProductSellerInfo } from '../../api/catalog';
@@ -509,10 +520,18 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
                   />
 
                   {/* Image 3: HÀNG MỚI VỀ (New Arrivals) */}
-                  <StoreNewArrivalsSection products={newArrivals} />
+                  <LazySection minHeightClass="min-h-[260px]">
+                    <Suspense fallback={null}>
+                      <StoreNewArrivalsSection products={newArrivals} />
+                    </Suspense>
+                  </LazySection>
 
                   {/* Image 5: HẾT HÀNG (Products with stock === 0 / variants quantity === 0) */}
-                  <StoreOutOfStockSection products={outOfStock} />
+                  <LazySection minHeightClass="min-h-[200px]">
+                    <Suspense fallback={null}>
+                      <StoreOutOfStockSection products={outOfStock} />
+                    </Suspense>
+                  </LazySection>
 
                   {bestSellers.length === 0 && newArrivals.length === 0 && outOfStock.length === 0 && (
                     <div className="p-10 bg-white rounded-xl border border-neutral-200 text-center">
@@ -559,7 +578,11 @@ export const SellerStorePage = ({ sellerId: propSellerId }) => {
         </div>
       </div>
 
-      <CatalogFooter />
+      <LazySection minHeightClass="min-h-[160px]">
+        <Suspense fallback={null}>
+          <CatalogFooter />
+        </Suspense>
+      </LazySection>
     </div>
   );
 };
