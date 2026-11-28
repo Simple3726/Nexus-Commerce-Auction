@@ -51,6 +51,12 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
     order.sellerAddress ||
     'Trung tâm Hoàn tất Đơn hàng NEXUS, 72 Lê Thánh Tôn, Phường Bến Nghé, TP. Hồ Chí Minh';
 
+  const paymentMethod = String(order.paymentMethod || order.payment?.method || '').toUpperCase();
+  const isCodOrder = paymentMethod === 'COD' && order.status !== 'PAID';
+  const codDisplayAmount = isCodOrder
+    ? Number(order.financials?.escrowTotal ?? order.totalAmount ?? 0)
+    : 0;
+
   const handlePrint = () => {
     window.print();
   };
@@ -156,8 +162,10 @@ export function PrintShippingLabelModal({ order, isOpen, onClose }) {
             <div className="flex items-center justify-between pt-0.5">
               <div>
                 <span className="text-[10px] text-[#52525B] block">Tiền thu hộ (COD):</span>
-                <span className="font-bold text-base font-mono">{formatVND(0)}</span>
-                <span className="text-[10px] text-emerald-700 block">(Đã thanh toán ký quỹ trực tuyến)</span>
+                <span className="font-bold text-base font-mono">{formatVND(codDisplayAmount)}</span>
+                <span className={`text-[10px] block ${isCodOrder ? 'text-amber-700' : 'text-emerald-700'}`}>
+                  {isCodOrder ? '(Thanh toán khi nhận hàng - COD)' : '(Đã thanh toán ký quỹ trực tuyến)'}
+                </span>
               </div>
 
               <div className="text-right">

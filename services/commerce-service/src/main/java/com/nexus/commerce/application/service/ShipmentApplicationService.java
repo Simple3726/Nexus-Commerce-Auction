@@ -62,6 +62,10 @@ public class ShipmentApplicationService {
         this.orderApplicationService = orderApplicationService;
     }
 
+    public void setPaymentRepository(PaymentRepository paymentRepository) {
+        this.paymentRepository = paymentRepository;
+    }
+
     public ShipmentApplicationService(OrderRepository orderRepository,
                                       OrderStatusHistoryRepository orderStatusHistoryRepository,
                                       FulfillmentClientPort fulfillmentClientPort,
@@ -145,12 +149,18 @@ public class ShipmentApplicationService {
         payload.put("items", items);
         payload.put("serviceTypeCode", order.getCarrierServiceCode());
         payload.put("insuranceValue", order.getSubtotal());
-        if (isCod && order.getStatus() != OrderStatus.PAID) {
-            BigDecimal subtotal = order.getSubtotal() != null ? order.getSubtotal() : BigDecimal.ZERO;
-            BigDecimal tax = order.getTaxAmount() != null ? order.getTaxAmount() : BigDecimal.ZERO;
-            BigDecimal discount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
-            BigDecimal codGoodsAmount = subtotal.add(tax).subtract(discount).max(BigDecimal.ZERO);
-            payload.put("codAmount", codGoodsAmount);
+        if (isCod && order.getStatus() != OrderStatus.PAID && order.getPaidAt() == null) {
+            BigDecimal codTotalAmount;
+            if (order.getTotalAmount() != null) {
+                codTotalAmount = order.getTotalAmount().max(BigDecimal.ZERO);
+            } else {
+                BigDecimal subtotal = order.getSubtotal() != null ? order.getSubtotal() : BigDecimal.ZERO;
+                BigDecimal tax = order.getTaxAmount() != null ? order.getTaxAmount() : BigDecimal.ZERO;
+                BigDecimal shippingFee = order.getShippingFee() != null ? order.getShippingFee() : BigDecimal.ZERO;
+                BigDecimal discount = order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO;
+                codTotalAmount = subtotal.add(tax).add(shippingFee).subtract(discount).max(BigDecimal.ZERO);
+            }
+            payload.put("codAmount", codTotalAmount);
         }
         payload.put("note", "Nexus order " + order.getOrderNumber());
 
