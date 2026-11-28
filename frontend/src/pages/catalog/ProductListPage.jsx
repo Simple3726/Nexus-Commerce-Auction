@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   searchProducts,
   getCategories,
@@ -11,9 +11,19 @@ import { getProductReviewSummariesBatch } from '../../api/reviews';
 import { getProductSalesStatsBatch } from '../../api/productSales';
 import { ProductCard } from '../../components/catalog/ProductCard';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
-import { CatalogFooter } from '../../components/layout/CatalogFooter';
-import { FilterSidebar } from '../../components/catalog/FilterSidebar';
+import { LazySection } from '../../components/common/LazySection';
 import { PaginationBar, ProductCardSkeleton, EmptyState } from '../../components/ui';
+
+const CatalogFooter = lazy(() =>
+  import('../../components/layout/CatalogFooter').then((mod) => ({
+    default: mod.CatalogFooter || mod.default,
+  }))
+);
+const FilterSidebar = lazy(() =>
+  import('../../components/catalog/FilterSidebar').then((mod) => ({
+    default: mod.FilterSidebar || mod.default,
+  }))
+);
 import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/filterConstants';
 import {
   saveRecentSearch,
@@ -1157,7 +1167,7 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
                 <button
                   type="button"
                   onClick={() => setIsSortOpen((prev) => !prev)}
-                  className={`w-full sm:w-auto flex items-center justify-between gap-2 bg-white border rounded-xl py-2 px-3 sm:px-3.5 min-h-[38px] text-xs font-semibold text-[#222222] transition-all duration-150 cursor-pointer shadow-2xs sm:min-w-[210px] ${
+                  className={`w-full sm:w-auto flex items-center justify-between gap-2 bg-white border rounded-xl py-2 px-3 sm:px-3.5 min-h-[44px] sm:min-h-[38px] text-xs font-semibold text-[#222222] transition-all duration-150 cursor-pointer shadow-2xs sm:min-w-[210px] ${
                     isSortOpen
                       ? 'border-[#E46E2E] ring-2 ring-[#E46E2E]/20'
                       : 'border-[#E5E5E0] hover:border-[#222222]'
@@ -1254,13 +1264,14 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
           {/* Left Column: Filter Sidebar (Desktop >= lg) */}
           {Boolean(submittedSearch.trim()) && (
             <div className="hidden lg:block lg:col-span-3">
-              <FilterSidebar
-                categories={categories}
-                products={products}
-                onCategoriesLoaded={setCategories}
-                selectedCategory={selectedCategory}
-                onSelectCategory={handleSelectCategory}
-                minPrice={minPrice}
+              <Suspense fallback={null}>
+                <FilterSidebar
+                  categories={categories}
+                  products={products}
+                  onCategoriesLoaded={setCategories}
+                  selectedCategory={selectedCategory}
+                  onSelectCategory={handleSelectCategory}
+                  minPrice={minPrice}
                 maxPrice={maxPrice}
                 onPriceChange={handlePriceChange}
                 onApplyPrice={handleApplyPrice}
@@ -1283,7 +1294,8 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
                   setPage(1);
                 }}
                 onResetFilters={handleResetFilters}
-              />
+                />
+              </Suspense>
             </div>
           )}
 
@@ -1320,8 +1332,9 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4">
-                  <FilterSidebar
-                    categories={categories}
+                  <Suspense fallback={null}>
+                    <FilterSidebar
+                      categories={categories}
                     products={products}
                     onCategoriesLoaded={setCategories}
                     selectedCategory={selectedCategory}
@@ -1352,7 +1365,8 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
                       setPage(1);
                     }}
                     onResetFilters={handleResetFilters}
-                  />
+                    />
+                  </Suspense>
                 </div>
 
                 <div className="p-4 bg-white border-t border-surface-container-high shrink-0">
@@ -1391,13 +1405,13 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
             {/* Product Card Grid */}
             {!loading && !error && displayedProducts.length > 0 && (
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
-                {displayedProducts.map((item) => {
+                {displayedProducts.map((item, idx) => {
                   const stats = salesStats[String(item.id)];
                   const enrichedItem =
                     stats && Number(stats.soldQuantity) > Number(item.sold ?? item.sold_count ?? 0)
                       ? { ...item, sold: stats.soldQuantity, sold_count: stats.soldQuantity }
                       : item;
-                  return <ProductCard key={item.id} product={enrichedItem} />;
+                  return <ProductCard key={item.id} product={enrichedItem} priority={idx < 4} />;
                 })}
               </div>
             )}
@@ -1486,7 +1500,11 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
       </main>
 
       {/* Shared Footer Execution */}
-      <CatalogFooter />
+      <LazySection minHeightClass="min-h-[160px]">
+        <Suspense fallback={null}>
+          <CatalogFooter />
+        </Suspense>
+      </LazySection>
     </div>
   );
 };
