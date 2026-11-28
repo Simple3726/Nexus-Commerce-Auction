@@ -249,14 +249,22 @@ public class OrderApplicationService {
                     "One or more items in the order are out of stock");
         }
 
-        // 7b. Prefetch distinct product categories from Catalog (OUTSIDE DB Lock to avoid holding row locks during HTTP calls)
+        // 7b. Prefetch distinct product categories and primary images from Catalog (OUTSIDE DB Lock to avoid holding row locks during HTTP calls)
         Map<UUID, CatalogCategorySnapshot> prefetchedCategories = new HashMap<>();
+        Map<UUID, String> prefetchedImageUrls = new HashMap<>();
         if (catalogClientPort != null && checkoutSnapshot.getItems() != null) {
             for (CheckoutItem ci : checkoutSnapshot.getItems()) {
                 UUID productId = ci.getProductId();
-                if (productId != null && !prefetchedCategories.containsKey(productId)) {
+                if (productId == null) {
+                    continue;
+                }
+                if (!prefetchedCategories.containsKey(productId)) {
                     catalogClientPort.getProductCategory(productId)
                             .ifPresent(cat -> prefetchedCategories.put(productId, cat));
+                }
+                if (!prefetchedImageUrls.containsKey(productId)) {
+                    catalogClientPort.getProductPrimaryImageUrl(productId)
+                            .ifPresent(url -> prefetchedImageUrls.put(productId, url));
                 }
             }
         }
@@ -341,6 +349,7 @@ public class OrderApplicationService {
                         .build();
 
                 for (CheckoutItem ci : checkout.getItems()) {
+                    String itemImageUrl = ci.getProductId() != null ? prefetchedImageUrls.get(ci.getProductId()) : null;
                     OrderItem oi = OrderItem.create(
                             orderId,
                             ci.getProductId(),
@@ -349,7 +358,7 @@ public class OrderApplicationService {
                             ci.getProductName(),
                             ci.getSkuCode(),
                             ci.getVariantName(),
-                            null,
+                            itemImageUrl,
                             ci.getQuantity(),
                             ci.getUnitPrice(),
                             BigDecimal.ZERO

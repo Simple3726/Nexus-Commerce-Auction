@@ -20,9 +20,46 @@ function formatVND(amount) {
   return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
 }
 
+function DrawerItemThumbnail({ src, alt, isEnriching }) {
+  const [failedSrc, setFailedSrc] = useState(null);
+  const resolvedSrc = src && failedSrc !== src ? src : null;
+
+  if (resolvedSrc) {
+    return (
+      <img
+        src={resolvedSrc}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        className="w-14 h-14 rounded-lg object-cover border border-[#DDD8CE] bg-white shrink-0"
+        onError={() => setFailedSrc(src)}
+      />
+    );
+  }
+
+  if (!src && isEnriching) {
+    return (
+      <div
+        className="w-14 h-14 rounded-lg border border-[#E5E2DA] bg-[#F4F2EC] animate-pulse shrink-0"
+        aria-hidden="true"
+      />
+    );
+  }
+
+  return (
+    <div
+      className="w-14 h-14 rounded-lg border border-[#E5E2DA] bg-[#FAF9F5] text-[#A1A1AA] flex items-center justify-center shrink-0"
+      aria-hidden="true"
+    >
+      <Icon name="image" className="size-4" />
+    </div>
+  );
+}
+
 export function OrderDetailDrawer({
   order,
   isOpen,
+  isEnrichingImages = false,
   onClose,
   onConfirmOrder,
   onCreateShipment,
@@ -417,18 +454,10 @@ export function OrderDetailDrawer({
                 <div className="divide-y divide-[#EBE8DF]">
                   {order.items.map((item, idx) => (
                     <div key={idx} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-3">
-                      <img
-                        src={item.thumbnail || item.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
+                      <DrawerItemThumbnail
+                        src={item.thumbnail || item.image}
                         alt={item.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-14 h-14 rounded-lg object-cover border border-[#DDD8CE] bg-white shrink-0"
-                        onError={(e) => {
-                          const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
-                          if (e.target.src !== placeholder) {
-                            e.target.src = placeholder;
-                          }
-                        }}
+                        isEnriching={isEnrichingImages}
                       />
                       <div className="flex-1 space-y-0.5">
                         <p className="font-medium text-xs text-[#1A1A1A]">{item.title}</p>

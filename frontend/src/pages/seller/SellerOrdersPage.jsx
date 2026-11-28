@@ -104,7 +104,7 @@ function normalizeSellerOrder(raw) {
         sku: it.skuCode || it.sku || `SKU-${idx}`,
         quantity: it.quantity || 1,
         unitPrice: Number(it.unitPrice || it.price || 0),
-        image: it.productImageUrl || it.imageUrl || it.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+        image: it.productImageUrl || it.imageUrl || it.image || null,
         condition: it.condition || 'Chính hãng',
       }))
     : [
@@ -114,7 +114,7 @@ function normalizeSellerOrder(raw) {
           sku: 'SKU-NEXUS',
           quantity: 1,
           unitPrice: Number(raw.totalAmount || 0),
-          image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=120&auto=format&fit=crop&q=80',
+          image: null,
           condition: 'Chính hãng',
         },
       ];
@@ -196,6 +196,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   const [labelOrder, setLabelOrder] = useState(null);
   const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
   const [creatingShipmentId, setCreatingShipmentId] = useState(null);
+  const [isEnrichingCatalog, setIsEnrichingCatalog] = useState(false);
   const loadSeqRef = useRef(0);
 
   const loadOrders = useCallback(async () => {
@@ -208,18 +209,56 @@ export function SellerOrdersPage({ initialOrders } = {}) {
       if (seq !== loadSeqRef.current) return;
       const list = Array.isArray(data) ? data : [];
       const normalized = list.map(normalizeSellerOrder).filter(Boolean);
-      setOrders(normalized);
+      setOrders((prevOrders) => {
+        if (!Array.isArray(prevOrders) || prevOrders.length === 0) {
+          return normalized;
+        }
+        const prevImageByKey = new Map();
+        for (const prevOrder of prevOrders) {
+          for (const prevItem of prevOrder.items || []) {
+            if (prevItem?.image) {
+              prevImageByKey.set(`${prevOrder.id}:${prevItem.id}`, prevItem.image);
+            }
+          }
+        }
+        if (prevImageByKey.size === 0) {
+          return normalized;
+        }
+        return normalized.map((ord) => ({
+          ...ord,
+          items: (ord.items || []).map((it) => ({
+            ...it,
+            image: it.image || prevImageByKey.get(`${ord.id}:${it.id}`) || null,
+          })),
+        }));
+      });
       setStats(calculateSellerOrderStats(normalized));
       setIsLoading(false);
 
       // Cập nhật lại drawerOrder nếu đang mở drawer để tránh hiển thị thông tin cũ
       setDrawerOrder((prev) => {
         if (!prev) return null;
-        return normalized.find((o) => o.id === prev.id) || prev;
+        const fresh = normalized.find((o) => o.id === prev.id);
+        if (!fresh) return prev;
+        const prevItemImg = new Map((prev.items || []).filter((it) => it?.image).map((it) => [it.id, it.image]));
+        return {
+          ...fresh,
+          items: (fresh.items || []).map((it) => ({
+            ...it,
+            image: it.image || prevItemImg.get(it.id) || null,
+          })),
+        };
       });
 
+      const needsCatalogEnrichment = normalized.some((ord) =>
+        (ord.items || []).some((it) => !it?.image)
+      );
+      if (needsCatalogEnrichment) {
+        setIsEnrichingCatalog(true);
+      }
+
       // Bổ sung tên/ảnh sản phẩm bị thiếu ở background (chỉ merge items, không ghi đè status mới nhất)
-      enrichOrderListWithCatalog(list)
+      Promise.resolve(enrichOrderListWithCatalog(list))
         .then((enrichedList) => {
           if (seq !== loadSeqRef.current) return;
           if (!Array.isArray(enrichedList) || enrichedList === list) return;
@@ -239,11 +278,17 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         })
         .catch(() => {
           // Keep already-rendered orders
+        })
+        .finally(() => {
+          if (seq === loadSeqRef.current) {
+            setIsEnrichingCatalog(false);
+          }
         });
     } catch (err) {
       console.warn('Cannot fetch seller orders:', err?.message);
       if (seq === loadSeqRef.current) {
         setIsLoading(false);
+        setIsEnrichingCatalog(false);
       }
     }
   }, []);
@@ -580,6 +625,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         <OrdersTable
           orders={filteredOrders}
           isLoading={isLoading}
+          isEnrichingImages={isEnrichingCatalog}
           selectedOrderIds={selectedOrderIds}
           onSelectOrder={handleSelectOrder}
           onSelectAll={handleSelectAll}
@@ -599,6 +645,7 @@ export function SellerOrdersPage({ initialOrders } = {}) {
           <OrderDetailDrawer
             order={drawerOrder}
             isOpen={isDrawerOpen}
+            isEnrichingImages={isEnrichingCatalog}
             onClose={() => setIsDrawerOpen(false)}
             onConfirmOrder={handleConfirmOrder}
             onCreateShipment={handleCreateShipment}

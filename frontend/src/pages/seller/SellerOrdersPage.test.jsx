@@ -368,4 +368,62 @@ describe('SellerOrdersPage', () => {
     expect(screen.getByText('#NX-PENDING-1')).toBeInTheDocument();
     expect(screen.queryByText('#NX-10466')).not.toBeInTheDocument();
   });
+
+  it('never flashes Unsplash mock thumbnails before catalog image enrichment completes', async () => {
+    const rawOrderWithoutImage = {
+      id: 'ord-cart-1',
+      orderNumber: 'ORD-20261128-8924C1C4',
+      status: 'PROCESSING',
+      source: 'CART',
+      paymentMethod: 'WALLET',
+      subtotal: 270000,
+      totalAmount: 308600,
+      items: [
+        {
+          orderItemId: 'item-shirt-1',
+          productId: 'prod-shirt-1',
+          productName: 'Áo Thun Lạnh Big Size Nam Họa Tiết Thời Trang',
+          skuCode: 'SKU-SHIRT-1',
+          quantity: 1,
+          unitPrice: 270000,
+          productImageUrl: null,
+        },
+      ],
+    };
+
+    let resolveEnrich;
+    const enrichPromise = new Promise((resolve) => {
+      resolveEnrich = resolve;
+    });
+
+    vi.spyOn(ordersApi, 'fetchAllSellerOrders').mockResolvedValueOnce([rawOrderWithoutImage]);
+    vi.spyOn(ordersApi, 'enrichOrderListWithCatalog').mockReturnValueOnce(enrichPromise);
+
+    render(<SellerOrdersPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('ORD-20261128-8924C1C4')).toBeInTheDocument();
+    });
+
+    // While catalog enrichment is in flight, no Unsplash mock thumbnail should be rendered
+    const imgsBefore = screen.queryAllByRole('img');
+    expect(imgsBefore.some((img) => (img.getAttribute('src') || '').includes('images.unsplash.com'))).toBe(false);
+
+    resolveEnrich([
+      {
+        ...rawOrderWithoutImage,
+        items: [
+          {
+            ...rawOrderWithoutImage.items[0],
+            productImageUrl: 'https://cdn.example.com/shirt-cover.jpg',
+          },
+        ],
+      },
+    ]);
+
+    await waitFor(() => {
+      const coverImg = screen.getByAltText('Áo Thun Lạnh Big Size Nam Họa Tiết Thời Trang');
+      expect(coverImg).toHaveAttribute('src', 'https://cdn.example.com/shirt-cover.jpg');
+    });
+  });
 });

@@ -386,6 +386,25 @@ public class CatalogRestClientAdapter implements CatalogClientPort {
     }
 
     @Override
+    public Optional<String> getProductPrimaryImageUrl(UUID productId) {
+        if (productId == null) {
+            return Optional.empty();
+        }
+        try {
+            CatalogProductDto product = fetchProductWithCache(productId);
+            if (product != null) {
+                String primaryUrl = product.resolvedPrimaryImageUrl();
+                if (primaryUrl != null && !primaryUrl.isBlank()) {
+                    return Optional.of(primaryUrl);
+                }
+            }
+        } catch (Exception ex) {
+            log.debug("Could not resolve primary image URL for product {}: {}", productId, ex.getMessage());
+        }
+        return Optional.empty();
+    }
+
+    @Override
     public Map<UUID, CatalogCategorySnapshot> getProductCategories(java.util.Collection<UUID> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return Map.of();
