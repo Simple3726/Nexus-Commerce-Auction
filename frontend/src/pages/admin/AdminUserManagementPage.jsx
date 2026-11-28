@@ -11,12 +11,69 @@ import { updateAdminUser } from '../../api/user'
 const CreateUserModal = lazy(() => import('../../components/admin/users/CreateUserModal'))
 const UserDetailDrawer = lazy(() => import('../../components/admin/users/UserDetailDrawer'))
 
+const ROLE_LABELS_VI = {
+  admin: 'Quản trị viên',
+  seller: 'Người bán',
+  buyer: 'Người mua',
+  support: 'Hỗ trợ viên',
+  staff: 'Nhân sự',
+}
+
+const STATUS_LABELS_VI = {
+  active: 'Đang hoạt động',
+  suspended: 'Đã khóa',
+  pending: 'Chờ duyệt KYC',
+  pending_kyc: 'Chờ duyệt KYC',
+}
+
+const TIER_LABELS_VI = {
+  admin: 'Quản trị hệ thống',
+  seller: 'Gian hàng đối tác',
+  support: 'Đội ngũ hỗ trợ',
+  buyer: 'Thành viên mua sắm',
+}
+
+const STORAGE_KEY = 'nexus_admin_users_v2'
+
 function normalizeAdminUser(u) {
   const roleLower = (u.role || 'buyer').toLowerCase()
-  const statusLower = (u.status || 'active').toLowerCase()
-  const fullName = u.full_name || u.fullName || u.name || 'User'
-  const words = fullName.trim().split(/\s+/)
-  const initials = u.initials || (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
+  const rawStatusLower = (u.status || 'active').toLowerCase()
+  const statusLower = rawStatusLower === 'pending_kyc' ? 'pending' : rawStatusLower
+  const fullName = u.full_name || u.fullName || u.name || 'Người dùng'
+  const words = fullName.trim().split(/\s+/).filter(Boolean)
+  const initials =
+    u.initials ||
+    (words.length > 0
+      ? (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase()
+      : 'ND')
+
+  const rawScore =
+    u.trust_score ?? u.trustScore ?? u.reputation_score ?? u.reputationScore ?? u.score
+  const score =
+    rawScore !== null && rawScore !== undefined && Number.isFinite(Number(rawScore))
+      ? Math.max(0, Math.min(100, Number(rawScore)))
+      : null
+
+  const rawRating = u.rating ?? u.seller_rating ?? u.sellerRating
+  const rating =
+    rawRating !== null && rawRating !== undefined && Number.isFinite(Number(rawRating))
+      ? Number(rawRating)
+      : null
+
+  const idNum = String(u.identification_number || u.identificationNumber || '').trim()
+  const hasIdVerified = Boolean(idNum)
+  const maskedId = idNum
+    ? idNum.length > 4
+      ? `CCCD: ••••${idNum.slice(-4)}`
+      : `CCCD: ${idNum}`
+    : 'Chưa định danh'
+
+  const createdAtRaw = u.created_at || u.createdAt || null
+  const registeredDate = createdAtRaw
+    ? new Date(createdAtRaw).toLocaleDateString('vi-VN')
+    : u.registeredDate && u.registeredDate !== 'Recently'
+    ? u.registeredDate
+    : '—'
 
   return {
     id: u.id,
@@ -24,23 +81,25 @@ function normalizeAdminUser(u) {
     fullName: fullName,
     email: u.email || '',
     phone: u.phone || u.phoneNumber || '',
+    gender: u.gender || '',
     role: roleLower,
-    roleLabel: roleLower.toUpperCase(),
+    roleLabel: ROLE_LABELS_VI[roleLower] || roleLower.toUpperCase(),
     status: statusLower,
-    statusLabel: statusLower.toUpperCase(),
-    score: u.reputation_score ?? u.reputationScore ?? u.score ?? 100,
-    tier: u.tier || (roleLower === 'admin' ? 'SYSTEM ADMINISTRATOR' : roleLower === 'seller' ? 'VERIFIED MERCHANT' : 'VERIFIED BUYER'),
-    tierSub: u.tierSub || (roleLower === 'admin' ? 'Level 4 Clearance' : roleLower === 'seller' ? 'High Volume Seller' : 'Verified KYC'),
-    rating: u.rating || (roleLower === 'seller' ? 4.9 : roleLower === 'admin' ? 5.0 : 4.8),
-    registeredDate: u.created_at || u.createdAt
-      ? new Date(u.created_at || u.createdAt).toLocaleDateString('vi-VN')
-      : u.registeredDate || 'Recently',
+    statusLabel: STATUS_LABELS_VI[statusLower] || statusLower.toUpperCase(),
+    score,
+    tier: u.tier || TIER_LABELS_VI[roleLower] || 'Thành viên sàn',
+    tierSub: u.tierSub || '',
+    rating,
+    registeredDate,
+    lastActive: u.lastActive || '',
+    isOnline: Boolean(u.isOnline),
     avatar: u.avatar_url || u.avatarUrl || u.avatar || null,
-    initials: initials,
+    initials,
     initialsBg: u.initialsBg || 'bg-blue-100 text-blue-700 border-blue-200',
-    idType: u.id_type || u.idType || 'National ID',
-    securityIcon: u.securityIcon || 'verified',
-    securityColor: u.securityColor || 'text-emerald-700',
+    hasIdVerified,
+    idType: maskedId,
+    securityIcon: hasIdVerified ? 'verified' : 'badge',
+    securityColor: hasIdVerified ? 'text-emerald-700' : 'text-[#757575]',
     auctionsWon: u.auctions_won ?? u.auctionsWon ?? 0,
     totalTx: u.total_tx ?? u.totalTx ?? 0,
     pulse: Boolean(u.pulse),
@@ -61,7 +120,7 @@ function getInitialFiltersFromUrl() {
 export default function AdminUserManagementPage() {
   const [users, setUsers] = useState(() => {
     try {
-      const saved = localStorage.getItem('nexus_admin_users')
+      const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -104,9 +163,9 @@ export default function AdminUserManagementPage() {
         percentage: total > 0 ? `${Math.round((buyerList.length / total) * 100)}%` : '0%',
       },
       staff: {
-        total: staffList.length.toLocaleString(),
-        badge: `${staffList.length} Accounts`,
-        activeSessions: `${staffList.filter((s) => s.status === 'active').length} active staff`,
+        total: staffList.length.toLocaleString('vi-VN'),
+        badge: `${staffList.length} tài khoản`,
+        activeSessions: `${staffList.filter((s) => s.status === 'active').length} nhân sự đang hoạt động`,
       },
       activeNow: {
         total: active.toLocaleString(),
@@ -145,7 +204,7 @@ export default function AdminUserManagementPage() {
           const normalized = items.map(normalizeAdminUser)
           setUsers(normalized)
           try {
-            localStorage.setItem('nexus_admin_users', JSON.stringify(normalized))
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
           } catch {
             // ignore
           }
@@ -284,15 +343,15 @@ export default function AdminUserManagementPage() {
   }
 
   const handleExportCsv = () => {
-    const headers = ['ID', 'Name', 'Email', 'Phone', 'Role', 'Status', 'Score', 'Registered']
+    const headers = ['ID', 'Họ tên', 'Email', 'Số điện thoại', 'Vai trò', 'Trạng thái', 'Điểm uy tín', 'Ngày đăng ký']
     const rows = filteredUsers.map((u) => [
       u.id,
       `"${u.name}"`,
       u.email,
       `"${u.phone}"`,
-      u.role,
-      u.status,
-      u.score,
+      u.roleLabel,
+      u.statusLabel,
+      u.score ?? '',
       `"${u.registeredDate}"`,
     ])
 
@@ -307,12 +366,13 @@ export default function AdminUserManagementPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('Exported users to CSV successfully')
+    showToast('Đã xuất danh sách người dùng ra file CSV')
   }
 
   const handleSaveUser = (newUser) => {
-    setUsers((prev) => [newUser, ...prev])
-    showToast(`User account created: ${newUser.name}`)
+    const normalized = normalizeAdminUser(newUser)
+    setUsers((prev) => [normalized, ...prev])
+    showToast(`Đã tạo tài khoản người dùng: ${normalized.name}`)
   }
 
   const handleViewUserDetail = (user) => {
@@ -325,16 +385,17 @@ export default function AdminUserManagementPage() {
   }
 
   const handleResetPassword = (user) => {
-    showToast(`Password reset link dispatched for ${user.email}`)
+    showToast(`Đã gửi liên kết đặt lại mật khẩu tới ${user.email}`)
   }
 
   const handleToggleSuspend = async (user) => {
     const isNowSuspended = user.status === 'suspended'
     const newStatus = isNowSuspended ? 'active' : 'suspended'
-    const newStatusLabel = isNowSuspended ? 'ACTIVE' : 'SUSPENDED'
+    const apiStatus = isNowSuspended ? 'ACTIVE' : 'SUSPENDED'
+    const newStatusLabel = STATUS_LABELS_VI[newStatus] || apiStatus
 
     try {
-      await updateAdminUser(user.id, { status: newStatusLabel })
+      await updateAdminUser(user.id, { status: apiStatus })
 
       setUsers((prev) => {
         const updated = prev.map((u) =>
@@ -343,7 +404,7 @@ export default function AdminUserManagementPage() {
             : u
         )
         try {
-          localStorage.setItem('nexus_admin_users', JSON.stringify(updated))
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
         } catch {
           // ignore
         }
@@ -360,11 +421,11 @@ export default function AdminUserManagementPage() {
 
       showToast(
         isNowSuspended
-          ? `Account reinstated for ${user.name}`
-          : `Account suspended for ${user.name}`
+          ? `Đã mở khóa tài khoản cho ${user.name}`
+          : `Đã khóa tài khoản của ${user.name}`
       )
     } catch (err) {
-      showToast(`Failed to update status: ${err?.message || 'Server error'}`)
+      showToast(`Không thể cập nhật trạng thái: ${err?.message || 'Lỗi máy chủ'}`)
     }
   }
 
@@ -375,11 +436,11 @@ export default function AdminUserManagementPage() {
           ? {
               ...u,
               status: 'active',
-              statusLabel: 'ACTIVE',
-              idType: 'Passport (KYC Verified)',
+              statusLabel: STATUS_LABELS_VI.active,
+              hasIdVerified: true,
+              idType: 'CCCD (Đã xác thực KYC)',
               securityIcon: 'verified',
               securityColor: 'text-emerald-700',
-              score: 85,
             }
           : u
       )
@@ -389,15 +450,15 @@ export default function AdminUserManagementPage() {
       setSelectedUserForDetail((prev) => ({
         ...prev,
         status: 'active',
-        statusLabel: 'ACTIVE',
-        idType: 'Passport (KYC Verified)',
+        statusLabel: STATUS_LABELS_VI.active,
+        hasIdVerified: true,
+        idType: 'CCCD (Đã xác thực KYC)',
         securityIcon: 'verified',
         securityColor: 'text-emerald-700',
-        score: 85,
       }))
     }
 
-    showToast(`KYC documentation approved for ${user.name}`)
+    showToast(`Đã duyệt hồ sơ KYC cho ${user.name}`)
   }
 
   return (
