@@ -171,6 +171,56 @@ class ShippingQuoteAndShipmentConsistencyB4Test {
     }
 
     @Test
+    @DisplayName("ShippingQuoteService caps orderValueTier at 5M insurance ceiling so high-value quotes reuse cache")
+    void quote_highOrderValuesAboveInsuranceCap_shareCacheEntry() {
+        when(ghnClient.getProvinces()).thenReturn(ghnUnits(75, "Tỉnh Đồng Nai"));
+        when(ghnClient.getWardsByProvince(75)).thenReturn(ghnUnits(26000, "Phường Bình Long"));
+
+        ObjectNode previewResp = json.createObjectNode();
+        previewResp.putObject("data").put("total_fee", 60500).put("expected_delivery_time", "2026-11-30T10:00:00Z");
+        when(ghnClient.preview(any())).thenReturn(previewResp);
+
+        Address dest = new Address("Nguyễn Thắng", "0967567061", "Chùa Lam Sơn", "Phường Bình Long", "Thành phố Đồng Nai", "Vietnam");
+        List<Item> items = List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Seiko", "SKU", 1, BigDecimal.valueOf(16_800_000)));
+
+        List<CarrierQuote> first = quoteService.quote(new QuoteRequest("WH_001", dest, items, BigDecimal.valueOf(16_800_000), 500, 20, 15, 10));
+        List<CarrierQuote> second = quoteService.quote(new QuoteRequest("WH_001", dest, items, BigDecimal.valueOf(18_500_000), 500, 20, 15, 10));
+
+        assertThat(first).hasSize(1);
+        assertThat(second).hasSize(1);
+        assertThat(first.get(0).carrierCost()).isEqualByComparingTo("60500");
+        assertThat(second.get(0).carrierCost()).isEqualByComparingTo("60500");
+        verify(ghnClient, org.mockito.Mockito.times(1)).preview(any());
+    }
+
+    @Test
+    @DisplayName("ShippingQuoteService does not cache SHADOW fallback quote so subsequent call fetches real GHN fee")
+    void quote_shadowFallbackIsNotCached_subsequentCallFetchesRealGhnFee() {
+        when(ghnClient.getProvinces()).thenReturn(ghnUnits(1000006, "Đồng Nai"));
+        when(ghnClient.getWardsByProvince(1000006)).thenReturn(ghnUnits(26000, "Phường Bình Long"));
+
+        ObjectNode previewResp = json.createObjectNode();
+        previewResp.putObject("data").put("total_fee", 85500).put("expected_delivery_time", "2026-11-30T10:00:00Z");
+        when(ghnClient.preview(any()))
+                .thenThrow(new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE, "GHN timeout"))
+                .thenReturn(previewResp);
+
+        Address dest = new Address("Nguyễn Thắng", "0967567061", "Chùa Lam Sơn", "Phường Bình Long", "Thành phố Đồng Nai", "Vietnam");
+        List<Item> items = List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Seiko", "SKU", 1, BigDecimal.valueOf(16_800_000)));
+        QuoteRequest req = new QuoteRequest("WH_001", dest, items, BigDecimal.valueOf(16_800_000), 500, 20, 15, 10);
+
+        List<CarrierQuote> first = quoteService.quote(req);
+        assertThat(first).hasSize(1);
+        assertThat(first.get(0).carrierCost()).isEqualByComparingTo("53000");
+
+        List<CarrierQuote> second = quoteService.quote(req);
+        assertThat(second).hasSize(1);
+        assertThat(second.get(0).carrierCost()).isEqualByComparingTo("85500");
+
+        verify(ghnClient, org.mockito.Mockito.times(2)).preview(any());
+    }
+
+    @Test
     @DisplayName("SHADOW fast-fail: when GHN master-data times out, ShippingQuoteService skips redundant preview() call and returns fallback quote immediately")
     void quote_whenGhnMasterDataUnavailableUnderShadow_skipsRedundantPreviewAndReturnsFallback() {
         when(ghnClient.getProvinces()).thenThrow(new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE, "GHN read timed out"));
@@ -185,7 +235,7 @@ class ShippingQuoteAndShipmentConsistencyB4Test {
         List<CarrierQuote> quotes = quoteService.quote(req);
         assertThat(quotes).hasSize(1);
         assertThat(quotes.get(0).carrierCode()).isEqualTo("GHN");
-        assertThat(quotes.get(0).carrierCost()).isEqualByComparingTo(BigDecimal.valueOf(22000));
+        assertThat(quotes.get(0).carrierCost()).isEqualByComparingTo(BigDecimal.valueOf(47000));
         org.mockito.Mockito.verify(ghnClient, org.mockito.Mockito.never()).preview(any());
 
         ShippingQuoteService enforceQuoteService = new ShippingQuoteService(ghnClient, payloadFactory, validator, null, "ENFORCE");

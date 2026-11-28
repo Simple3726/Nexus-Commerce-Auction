@@ -869,4 +869,35 @@ describe('CheckoutPage Integration Tests', () => {
       expect(screen.queryByText(/Đặt hàng thành công!/i)).not.toBeInTheDocument();
     });
   });
+
+  it('automatically retries once when getShippingOptions transiently fails with FULFILLMENT_SERVICE_UNAVAILABLE and recovers quote', async () => {
+    vi.spyOn(commerceApi, 'getShippingOptions')
+      .mockRejectedValueOnce({
+        code: 'FULFILLMENT_SERVICE_UNAVAILABLE',
+        message: 'Dịch vụ vận chuyển hiện không khả dụng. Vui lòng thử lại sau.',
+      })
+      .mockResolvedValueOnce([
+        {
+          id: 'ghn_2',
+          quoteId: 'QUOTE-GHN-RETRY-OK',
+          carrierCode: 'GHN',
+          carrierName: 'Giao Hàng Nhanh',
+          serviceTypeCode: '2',
+          serviceTypeName: 'Giao hàng nhẹ',
+          name: 'Giao Hàng Nhanh - Giao hàng nhẹ',
+          price: 60500,
+          isDefault: true,
+        },
+      ]);
+
+    render(<CheckoutPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Giao Hàng Nhanh - Giao hàng nhẹ')).toBeInTheDocument();
+      expect(screen.queryByText('Chưa có bảng giá vận chuyển')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Thanh toán qua VNPAY/i })).not.toBeDisabled();
+    });
+
+    expect(commerceApi.getShippingOptions).toHaveBeenCalledTimes(2);
+  });
 });
