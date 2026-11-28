@@ -348,7 +348,11 @@ function App() {
       return { activeNav: 'products', element: <AdminProductManagementPage /> }
     }
     if (currentPath === '/admin/transactions' || currentPath === '/admin/transaction' || currentPath === '/admin/escrow') {
-      return { activeNav: 'transactions', element: <AdminTransactionPage /> }
+      const statusParam = new URLSearchParams(routeSearch || '').get('status')?.toUpperCase()
+      return {
+        activeNav: statusParam === 'ESCROW_HELD' ? 'settlements' : 'transactions',
+        element: <AdminTransactionPage />,
+      }
     }
     if (currentPath === '/admin/commerce' || currentPath === '/admin/commerce-hub') {
       return { activeNav: 'commerce', element: <AdminCommercePage /> }

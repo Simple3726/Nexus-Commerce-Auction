@@ -5,6 +5,16 @@ import Icon from '../../components/common/Icon'
 import { Badge, Button, Card, Input, PaginationBar, Select, Skeleton } from '../../components/ui'
 import { formatVND } from '../../utils/currency'
 import { fetchAdminOrders, updateAdminOrderStatus } from '../../api/orders'
+import { getPublicUserProfile } from '../../api/user'
+
+const PAYMENT_METHOD_LABELS_VI = {
+  WALLET_ESCROW: 'Ví NEXUS',
+  WALLET: 'Ví NEXUS',
+  COD: 'COD (Thu hộ)',
+  VNPAY: 'VNPAY',
+  QR_PAY: 'VietQR',
+  STRIPE: 'Stripe',
+}
 
 const TransactionDetailDrawer = lazy(() =>
   import('../../components/admin/transactions/TransactionDetailDrawer')
@@ -77,15 +87,31 @@ function mapOrderToTransaction(order) {
 
   const rawMethod = String(order.paymentMethod || 'COD').toUpperCase()
   const paymentMethod = rawMethod === 'WALLET' ? 'WALLET_ESCROW' : rawMethod
+  const paymentMethodLabel = PAYMENT_METHOD_LABELS_VI[paymentMethod] || paymentMethod
+
+  const buyerId = order.userId || order.buyer?.id || null
+  const sellerId = order.seller?.id || order.items?.[0]?.sellerId || null
 
   const buyerName =
     order.receiver?.fullName ||
     order.destination?.recipientName ||
+    order.buyer?.name ||
     'Khách hàng NEXUS'
   const buyerPhone =
-    order.receiver?.phone || order.destination?.phone || ''
-  const sellerName =
-    order.sellerReview?.sellerName || 'Đối tác NEXUS'
+    order.receiver?.phone || order.destination?.phone || order.buyer?.phone || ''
+  const buyerEmail =
+    order.buyer?.email && order.buyer.email !== buyerPhone ? order.buyer.email : ''
+
+  const rawReviewSellerName =
+    order.sellerReview?.sellerName &&
+    !['Đối tác NEXUS', 'NEXUS Official Store', 'Gian hàng đối tác'].includes(order.sellerReview.sellerName)
+      ? order.sellerReview.sellerName
+      : ''
+
+  const initialSellerName =
+    (order.seller?.name && order.seller.name !== 'Gian hàng đối tác' ? order.seller.name : '') ||
+    rawReviewSellerName ||
+    (sellerId ? `Gian hàng #${String(sellerId).slice(0, 8)}` : 'Gian hàng trên sàn')
 
   const latestHistory = Array.isArray(order.statusHistory) && order.statusHistory.length > 0
     ? order.statusHistory[order.statusHistory.length - 1]
@@ -99,6 +125,7 @@ function mapOrderToTransaction(order) {
     type,
     typeLabel,
     paymentMethod,
+    paymentMethodLabel,
     gatewayRef: order.trackingNumber || orderCode,
     amount,
     shippingFee,
@@ -109,19 +136,32 @@ function mapOrderToTransaction(order) {
     createdAt: order.createdAt || new Date().toISOString(),
     releasedAt: order.completedAt || null,
     buyer: {
+      id: buyerId,
       name: buyerName,
-      email: buyerPhone || 'Đã xác thực',
+      email: buyerEmail,
       phone: buyerPhone,
     },
     seller: {
-      name: sellerName,
-      storeName: sellerName,
-      storeId: order.items?.[0]?.sellerId || 'SLR-NEXUS',
+      id: sellerId,
+      name: '',
+      storeName: initialSellerName,
+      email: '',
+      phone: '',
+      storeId: sellerId || '',
     },
     note:
       latestHistory?.note ||
       `Trạng thái đơn hàng: ${order.statusLabel || upperStatus}`,
   }
+}
+
+const ALLOWED_STATUS_FILTERS = ['ESCROW_HELD', 'COMPLETED', 'PENDING', 'REFUNDED']
+
+function readStatusFilterFromUrl() {
+  if (typeof window === 'undefined') return 'ALL'
+  const raw = new URLSearchParams(window.location.search).get('status')
+  const upper = raw ? raw.trim().toUpperCase() : ''
+  return ALLOWED_STATUS_FILTERS.includes(upper) ? upper : 'ALL'
 }
 
 export default function Transaction() {
@@ -130,10 +170,19 @@ export default function Transaction() {
   const [submittingTxnId, setSubmittingTxnId] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('ALL')
-  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState(() => readStatusFilterFromUrl())
   const [paymentFilter, setPaymentFilter] = useState('ALL')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      setStatusFilter(readStatusFilterFromUrl())
+      setCurrentPage(1)
+    }
+    window.addEventListener('popstate', syncFromUrl)
+    return () => window.removeEventListener('popstate', syncFromUrl)
+  }, [])
 
   // Modals & Drawers
   const [selectedTxn, setSelectedTxn] = useState(null)
@@ -175,9 +224,76 @@ export default function Transaction() {
       setSelectedTxn((prev) =>
         prev ? mapped.find((t) => t.id === prev.id) || prev : null
       )
+      setIsLoading(false)
+
+      // Enrich real seller store names & buyer names in background without blocking ledger render
+      const userIdsToFetch = Array.from(
+        new Set(
+          mapped
+            .flatMap((t) => [t.seller?.id, t.buyer?.id])
+            .filter(Boolean)
+            .map(String)
+        )
+      )
+      if (userIdsToFetch.length > 0) {
+        const profileMap = new Map()
+        await Promise.allSettled(
+          userIdsToFetch.map(async (uid) => {
+            const profile = await getPublicUserProfile(uid)
+            if (profile && typeof profile === 'object') {
+              profileMap.set(uid, profile)
+            }
+          })
+        )
+        if (profileMap.size > 0) {
+          const applyProfiles = (items) =>
+            items.map((t) => {
+              const sp = t.seller?.id ? profileMap.get(String(t.seller.id)) : null
+              const bp = t.buyer?.id ? profileMap.get(String(t.buyer.id)) : null
+              if (!sp && !bp) return t
+
+              const nextSeller = sp
+                ? (() => {
+                    const storeName = String(
+                      sp.store_name || sp.storeName || sp.full_name || sp.fullName || t.seller.storeName
+                    ).trim()
+                    const ownerName = String(sp.full_name || sp.fullName || sp.alias || '').trim()
+                    return {
+                      ...t.seller,
+                      storeName: storeName || t.seller.storeName,
+                      name: ownerName && ownerName !== storeName ? ownerName : '',
+                      phone: sp.phone || t.seller.phone || '',
+                    }
+                  })()
+                : t.seller
+
+              const nextBuyer = bp
+                ? {
+                    ...t.buyer,
+                    name:
+                      t.buyer.name && t.buyer.name !== 'Khách hàng NEXUS'
+                        ? t.buyer.name
+                        : bp.full_name || bp.fullName || t.buyer.name,
+                    phone: t.buyer.phone || bp.phone || '',
+                  }
+                : t.buyer
+
+              return {
+                ...t,
+                seller: nextSeller,
+                buyer: nextBuyer,
+              }
+            })
+
+          setTransactions((prev) => applyProfiles(prev))
+          setSelectedTxn((prev) => {
+            if (!prev) return null
+            return applyProfiles([prev])[0] || prev
+          })
+        }
+      }
     } catch (err) {
       console.warn('Cannot load admin transactions:', err?.message)
-    } finally {
       setIsLoading(false)
     }
   }, [])
@@ -221,8 +337,13 @@ export default function Transaction() {
         const q = searchQuery.toLowerCase()
         const matchId = item.id.toLowerCase().includes(q)
         const matchOrder = item.orderCode.toLowerCase().includes(q)
-        const matchBuyer = item.buyer.name.toLowerCase().includes(q) || item.buyer.email.toLowerCase().includes(q)
-        const matchSeller = item.seller.name.toLowerCase().includes(q) || item.seller.storeName.toLowerCase().includes(q)
+        const matchBuyer =
+          item.buyer.name.toLowerCase().includes(q) ||
+          (item.buyer.email || '').toLowerCase().includes(q) ||
+          (item.buyer.phone || '').toLowerCase().includes(q)
+        const matchSeller =
+          (item.seller.name || '').toLowerCase().includes(q) ||
+          (item.seller.storeName || '').toLowerCase().includes(q)
         const matchRef = item.gatewayRef.toLowerCase().includes(q)
         if (!matchId && !matchOrder && !matchBuyer && !matchSeller && !matchRef) return false
       }
@@ -330,11 +451,14 @@ export default function Transaction() {
   }, [filteredTransactions, safeCurrentPage, pageSize])
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] flex flex-col font-nimbus">
-      <AdminHeader activeNav="transactions" />
+    <div
+      className="min-h-screen bg-[#FAF9F5] flex flex-col font-nimbus"
+      style={{ fontFamily: "'Nimbus Sans', sans-serif" }}
+    >
+      <AdminHeader activeNav={statusFilter === 'ESCROW_HELD' ? 'settlements' : 'transactions'} />
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
+      <main className="flex-1 max-w-[1536px] w-full mx-auto px-4 sm:px-6 pt-6 pb-12">
         {/* Toast Alert */}
         {toastMessage && (
           <div
@@ -350,9 +474,9 @@ export default function Transaction() {
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-[#222222] tracking-tight flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#1B1C1A] tracking-tight flex items-center gap-2.5 flex-wrap">
               <span>Sổ Cái Giao Dịch &amp; Quản Lý Ký Quỹ</span>
-              <Badge className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+              <Badge className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
                 Quyết Toán Thời Gian Thực
               </Badge>
             </h1>
@@ -367,7 +491,7 @@ export default function Transaction() {
               variant="outline"
               size="sm"
               onClick={handleExportCsv}
-              className="gap-1.5 text-xs font-bold text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] rounded-xl shadow-2xs hover:bg-[#F4F1EA]"
+              className="gap-1.5 text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] rounded-xl shadow-2xs hover:bg-[#F4F1EA] whitespace-nowrap"
             >
               <Icon name="file_download" className="size-4" aria-hidden="true" />
               <span>Xuất Báo Cáo CSV</span>
@@ -393,15 +517,15 @@ export default function Transaction() {
           {/* 1. Total Volume */}
           <Card className="bg-white border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Tổng Khối Lượng Giao Dịch
               </span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center" aria-hidden="true">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0" aria-hidden="true">
                 <Icon name="payments" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-[#222222] tabular-nums">{formatVND(metrics.totalGmv)}</div>
-            <div className="mt-2 text-[11px] text-[#574239]">
+            <div className="text-2xl font-bold text-[#1B1C1A] tabular-nums tracking-tight">{formatVND(metrics.totalGmv)}</div>
+            <div className="mt-2 text-xs text-[#574239] truncate">
               Gồm đơn hàng TMĐT và chốt đấu giá
             </div>
           </Card>
@@ -409,47 +533,47 @@ export default function Transaction() {
           {/* 2. Escrow in Custody */}
           <Card className="bg-white border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Ký Quỹ Đang Giữ
               </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center" aria-hidden="true">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0" aria-hidden="true">
                 <Icon name="lock" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-blue-700 tabular-nums">{formatVND(metrics.escrowLocked)}</div>
-            <div className="mt-2 text-[11px] text-blue-700 font-medium">
-              Bảo chứng an toàn trong tài khoản trung gian
+            <div className="text-2xl font-bold text-blue-700 tabular-nums tracking-tight">{formatVND(metrics.escrowLocked)}</div>
+            <div className="mt-2 text-xs text-blue-700 font-medium truncate">
+              Bảo chứng trong tài khoản trung gian
             </div>
           </Card>
 
           {/* 3. Total Disbursed to Sellers */}
           <Card className="bg-white border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Đã Giải Ngân Người Bán
               </span>
-              <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center" aria-hidden="true">
+              <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0" aria-hidden="true">
                 <Icon name="account_balance" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-purple-700 tabular-nums">{formatVND(metrics.totalDisbursed)}</div>
-            <div className="mt-2 text-[11px] text-purple-700 font-medium">
-              Tổng tiền hàng đã chuyển về ví Seller (0% phí sàn)
+            <div className="text-2xl font-bold text-purple-700 tabular-nums tracking-tight">{formatVND(metrics.totalDisbursed)}</div>
+            <div className="mt-2 text-xs text-purple-700 font-medium truncate">
+              Đã chuyển ví người bán (0% phí sàn)
             </div>
           </Card>
 
           {/* 4. Pending Verification */}
           <Card className="bg-white border-[#E5E2DA] rounded-2xl p-4 shadow-xs">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider">
+              <span className="text-xs font-semibold text-[#574239] uppercase tracking-wider truncate">
                 Chờ Ngân Hàng Xác Nhận
               </span>
-              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center" aria-hidden="true">
+              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0" aria-hidden="true">
                 <Icon name="pending" className="size-4" />
               </div>
             </div>
-            <div className="text-2xl font-black text-amber-700 tabular-nums">{metrics.pendingCount} giao dịch</div>
-            <div className="mt-2 text-[11px] text-amber-700 font-medium">
+            <div className="text-2xl font-bold text-amber-700 tabular-nums tracking-tight">{metrics.pendingCount} giao dịch</div>
+            <div className="mt-2 text-xs text-amber-700 font-medium truncate">
               {metrics.pendingCount > 0 ? 'Đang chờ webhook IPN' : 'Tất cả đã đối soát khớp'}
             </div>
           </Card>
@@ -526,16 +650,18 @@ export default function Transaction() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E5E2DA] bg-[#F4F1EA]/60 text-[11px] font-bold text-[#574239] uppercase tracking-wider">
-                  <th scope="col" className="py-3 px-4">Mã Giao Dịch &amp; Đơn Hàng</th>
-                  <th scope="col" className="py-3 px-4">Người Mua ➔ Người Bán</th>
-                  <th scope="col" className="py-3 px-4">Phương Thức</th>
-                  <th scope="col" className="py-3 px-4">Số Tiền (VNĐ)</th>
-                  <th scope="col" className="py-3 px-4">Trạng Thái</th>
-                  <th scope="col" className="py-3 px-4 text-right">Thao Tác</th>
+                <tr className="border-b border-[#E5E2DA] bg-[#F4F1EA]/60 text-[11px] font-bold text-[#434343] uppercase tracking-wider">
+                  <th scope="col" className="py-3 px-2.5 whitespace-nowrap">Mã Giao Dịch &amp; Đơn Hàng</th>
+                  <th scope="col" className="py-3 px-2.5 whitespace-nowrap">Người Mua ➔ Người Bán</th>
+                  <th scope="col" className="py-3 px-2.5 whitespace-nowrap">Phương Thức</th>
+                  <th scope="col" className="py-3 px-2.5 whitespace-nowrap">Số Tiền (VNĐ)</th>
+                  <th scope="col" className="py-3 px-2.5 whitespace-nowrap">Trạng Thái</th>
+                  <th scope="col" className="py-3 px-2.5 text-right whitespace-nowrap">
+                    Thao Tác
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E2DA] text-xs">
+              <tbody className="divide-y divide-[#E5E2DA] text-xs leading-5">
                 {isLoading && transactions.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-[#574239]" aria-live="polite">
@@ -553,13 +679,18 @@ export default function Transaction() {
                   </tr>
                 ) : (
                   paginatedTransactions.map((t) => (
-                    <tr key={t.id} className="hover:bg-[#FAF9F5] transition-colors">
+                    <tr key={t.id} className="group hover:bg-[#FAF9F5] transition-colors">
                       {/* TXN & Order ID */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-[#222222]">{t.id}</span>
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="text-xs font-semibold text-[#1B1C1A] tabular-nums truncate max-w-[185px]"
+                            title={t.id}
+                          >
+                            {t.id}
+                          </span>
                           <Badge
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border-0 ${
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border-0 whitespace-nowrap shrink-0 ${
                               t.type === 'AUCTION_SETTLEMENT' || t.type === 'AUCTION_DEPOSIT'
                                 ? 'bg-purple-100 text-purple-800'
                                 : t.type === 'REFUND'
@@ -570,58 +701,66 @@ export default function Transaction() {
                             {t.typeLabel}
                           </Badge>
                         </div>
-                        <p className="text-[11px] text-[#574239] font-mono mt-0.5">
-                          Đơn: <span className="font-semibold text-[#222222]">{t.orderCode}</span> • {new Date(t.createdAt).toLocaleDateString('vi-VN')}
+                        <p
+                          className="text-[11px] text-[#574239] tabular-nums mt-0.5 truncate max-w-[260px]"
+                          title={`Đơn: ${t.orderCode} • ${new Date(t.createdAt).toLocaleDateString('vi-VN')}`}
+                        >
+                          Đơn: <span className="font-medium text-[#1B1C1A]">{t.orderCode}</span> • {new Date(t.createdAt).toLocaleDateString('vi-VN')}
                         </p>
                       </td>
 
                       {/* Parties */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-[#222222] truncate max-w-[180px]">{t.buyer.name}</div>
-                        <div className="text-[11px] text-[#574239] flex items-center gap-1 mt-0.5 truncate max-w-[180px]">
-                          <Icon name="storefront" className="size-3 text-orange-600" aria-hidden="true" />
-                          <span>{t.seller.storeName}</span>
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        <div className="font-semibold text-[#1B1C1A] truncate max-w-[160px]" title={t.buyer.name}>
+                          {t.buyer.name}
+                        </div>
+                        <div
+                          className="text-[11px] text-[#574239] flex items-center gap-1 mt-0.5 truncate max-w-[160px]"
+                          title={t.seller.storeName}
+                        >
+                          <Icon name="storefront" className="size-3.5 text-[#E46E2E] shrink-0" aria-hidden="true" />
+                          <span className="truncate">{t.seller.storeName}</span>
                         </div>
                       </td>
 
                       {/* Payment Method */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <Badge className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gray-100 text-gray-800 border border-gray-200">
-                          <Icon name="credit_card" className="size-3.5 text-gray-600" aria-hidden="true" />
-                          {t.paymentMethod}
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F1EA] text-[#1B1C1A] border border-[#E5E2DA] whitespace-nowrap">
+                          <Icon name="credit_card" className="size-3 text-[#574239]" aria-hidden="true" />
+                          {t.paymentMethodLabel || t.paymentMethod}
                         </Badge>
-                        <p className="text-[10px] text-[#574239] font-mono mt-0.5 truncate max-w-[130px]" title={t.gatewayRef}>
+                        <p className="text-[11px] text-[#574239] tabular-nums mt-0.5 truncate max-w-[110px]" title={t.gatewayRef}>
                           Ref: {t.gatewayRef}
                         </p>
                       </td>
 
                       {/* Total Amount */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="font-black text-sm text-[#222222] tabular-nums">{formatVND(t.amount)}</div>
-                        <div className="text-[10px] text-[#574239] tabular-nums">
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        <div className="font-bold text-[13px] text-[#1B1C1A] tabular-nums">{formatVND(t.amount)}</div>
+                        <div className="text-[11px] text-[#574239] tabular-nums">
                           Thực nhận: {formatVND(t.netPayout)}
                         </div>
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td className="py-3 px-2.5 whitespace-nowrap">
                         {t.status === 'ESCROW_HELD' ? (
-                          <Badge className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                          <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
                             <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" aria-hidden="true" />
                             Đang giữ Escrow
                           </Badge>
                         ) : t.status === 'COMPLETED' ? (
-                          <Badge className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
                             Đã giải ngân
                           </Badge>
                         ) : t.status === 'REFUNDED' ? (
-                          <Badge className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
                             <span className="w-1.5 h-1.5 rounded-full bg-rose-600" aria-hidden="true" />
                             Đã hoàn tiền
                           </Badge>
                         ) : (
-                          <Badge className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          <Badge className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-600" aria-hidden="true" />
                             Chờ xác nhận
                           </Badge>
@@ -629,14 +768,14 @@ export default function Transaction() {
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                      <td className="py-3 px-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
                           <Button
                             type="button"
                             variant="outline"
                             size="xs"
                             onClick={() => setSelectedTxn(t)}
-                            className="text-xs font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] rounded-lg hover:bg-[#F4F1EA]"
+                            className="px-2 py-1 text-[11px] font-semibold text-[#5A5A5A] hover:text-[#222222] bg-white border-[#E5E2DA] rounded-lg hover:bg-[#F4F1EA]"
                             title="Xem chi tiết dòng tiền"
                           >
                             Chi tiết
@@ -650,7 +789,7 @@ export default function Transaction() {
                                 size="xs"
                                 disabled={submittingTxnId === t.id}
                                 onClick={() => handleReleaseEscrow(t.id)}
-                                className="text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg shadow-2xs"
+                                className="px-2 py-1 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg shadow-2xs"
                                 title="Giải ngân tiền cho người bán"
                               >
                                 Giải ngân
@@ -661,7 +800,7 @@ export default function Transaction() {
                                 size="xs"
                                 disabled={submittingTxnId === t.id}
                                 onClick={() => handleRefund(t.id)}
-                                className="text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200 rounded-lg"
+                                className="px-2 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border-rose-200 rounded-lg"
                                 title="Hoàn tiền 100% cho người mua"
                               >
                                 Hoàn tiền
