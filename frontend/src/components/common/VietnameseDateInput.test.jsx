@@ -33,12 +33,15 @@ describe('VietnameseDateInput Component & Utilities', () => {
     expect(handleChange).toHaveBeenCalledWith('2026-11-15')
   })
 
-  it('handles native datepicker change and updates formatted text display', () => {
+  it('opens custom calendar popover and updates formatted text display on date click', () => {
     const handleChange = vi.fn()
     render(<VietnameseDateInput value="2026-11-06" onChange={handleChange} />)
-    const hiddenDate = screen.getByTitle('Chọn ngày (Ngày/Tháng/Năm)')
+    const calendarBtn = screen.getByTitle('Chọn ngày (Ngày/Tháng/Năm)')
 
-    fireEvent.change(hiddenDate, { target: { value: '2026-12-25' } })
+    fireEvent.click(calendarBtn)
+    fireEvent.click(screen.getByRole('button', { name: 'Tháng sau' }))
+    fireEvent.click(screen.getByRole('button', { name: '25' }))
+
     expect(handleChange).toHaveBeenCalledWith('2026-12-25')
     const input = screen.getByPlaceholderText('dd/mm/yyyy')
     expect(input.value).toBe('25/12/2026')

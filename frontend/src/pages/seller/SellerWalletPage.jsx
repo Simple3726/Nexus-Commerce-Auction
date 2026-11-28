@@ -603,12 +603,18 @@ export default function SellerWalletPage() {
                               {tx.type === 'CREDIT' || isPositive ? '+ Thu về' : '- Chi / Rút'}
                             </span>
                           </td>
-                          <td className="py-4 px-4 max-w-xs">
-                            <div className="font-semibold text-sm text-[#1A1A1A] truncate" title={tx.description}>
+                          <td className="py-4 px-4 max-w-[320px] min-w-[220px]">
+                            <div
+                              className="font-semibold text-sm text-[#1A1A1A] truncate"
+                              title={tx.description || tx.referenceType || 'Giao dịch ví'}
+                            >
                               {tx.description || tx.referenceType || 'Giao dịch ví'}
                             </div>
                             {tx.referenceId && (
-                              <div className="text-xs text-[#666666] tabular-nums mt-0.5 whitespace-nowrap">
+                              <div
+                                className="text-xs text-[#666666] tabular-nums mt-0.5 truncate"
+                                title={`Tham chiếu: ${tx.referenceId}`}
+                              >
                                 Tham chiếu: {tx.referenceId}
                               </div>
                             )}

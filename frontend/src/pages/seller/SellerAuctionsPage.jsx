@@ -5,7 +5,9 @@ import { AuctionsSummaryHero } from '../../components/seller/auctions/AuctionsSu
 import { AuctionsFilterToolbar } from '../../components/seller/auctions/AuctionsFilterToolbar'
 import { AuctionsTable } from '../../components/seller/auctions/AuctionsTable'
 import {
+  formatVND,
   getAuctionKPIs,
+  getSellerAuctionDashboard,
   getSellerAuctions,
   cancelSellerAuction,
 } from '../../api/seller/auctions'
@@ -47,6 +49,7 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
   })
   const [isLoading, setIsLoading] = useState(!isFixtureMode)
   const [loadError, setLoadError] = useState(null)
+  const [dashboardStats, setDashboardStats] = useState(null)
 
   const [activeTab, setActiveTab] = useState('ALL')
   const [searchTerm, setSearchTerm] = useState('')
@@ -75,15 +78,21 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
       setIsLoading(true)
       setLoadError(null)
       try {
-        const list = await getSellerAuctions({
-          page,
-          size: PAGE_SIZE,
-          status: status === 'ALL' ? undefined : status,
-          keyword: keyword.trim() || undefined,
-        })
+        const [list, stats] = await Promise.all([
+          getSellerAuctions({
+            page,
+            size: PAGE_SIZE,
+            status: status === 'ALL' ? undefined : status,
+            keyword: keyword.trim() || undefined,
+          }),
+          getSellerAuctionDashboard().catch(() => null),
+        ])
         setAuctions(Array.isArray(list) ? list : [])
         if (list?.pagination) {
           setPagination(list.pagination)
+        }
+        if (stats && typeof stats === 'object') {
+          setDashboardStats(stats)
         }
       } catch (err) {
         setLoadError(err?.message || 'Không thể tải danh sách phiên đấu giá.')
@@ -102,17 +111,23 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
       if (isMounted) setIsLoading(true)
     })
 
-    getSellerAuctions({
-      page: currentPage,
-      size: PAGE_SIZE,
-      status: activeTab === 'ALL' ? undefined : activeTab,
-      keyword: searchTerm.trim() || undefined,
-    })
-      .then((live) => {
+    Promise.all([
+      getSellerAuctions({
+        page: currentPage,
+        size: PAGE_SIZE,
+        status: activeTab === 'ALL' ? undefined : activeTab,
+        keyword: searchTerm.trim() || undefined,
+      }),
+      getSellerAuctionDashboard().catch(() => null),
+    ])
+      .then(([live, stats]) => {
         if (!isMounted) return
         setAuctions(Array.isArray(live) ? live : [])
         if (live?.pagination) {
           setPagination(live.pagination)
+        }
+        if (stats && typeof stats === 'object') {
+          setDashboardStats(stats)
         }
         setLoadError(null)
       })
@@ -131,18 +146,47 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
 
   // Calculate live KPI statistics
   const kpis = useMemo(() => {
+    if (!isFixtureMode && dashboardStats) {
+      const ended = Math.max(
+        0,
+        dashboardStats.totalAuctions - dashboardStats.activeCount - dashboardStats.scheduledCount
+      )
+      return {
+        total: dashboardStats.totalAuctions,
+        live: dashboardStats.activeCount,
+        upcoming: dashboardStats.scheduledCount,
+        ended,
+        totalGMV: formatVND(dashboardStats.completedRevenue + dashboardStats.activeProjectedValue),
+        activeBids: dashboardStats.totalBids,
+        avgBidsPerAuction:
+          dashboardStats.activeCount > 0
+            ? (dashboardStats.totalBids / dashboardStats.activeCount).toFixed(1)
+            : '0.0',
+      }
+    }
     return getAuctionKPIs(auctions)
-  }, [auctions])
+  }, [auctions, dashboardStats, isFixtureMode])
 
   // Status counts for tabs
   const tabCounts = useMemo(() => {
+    if (!isFixtureMode && dashboardStats) {
+      return {
+        total: dashboardStats.totalAuctions,
+        live: dashboardStats.activeCount,
+        upcoming: dashboardStats.scheduledCount,
+        ended: Math.max(
+          0,
+          dashboardStats.totalAuctions - dashboardStats.activeCount - dashboardStats.scheduledCount
+        ),
+      }
+    }
     return {
       total: auctions.length,
       live: auctions.filter((a) => a.status === 'LIVE').length,
       upcoming: auctions.filter((a) => a.status === 'UPCOMING').length,
       ended: auctions.filter((a) => a.status === 'ENDED').length,
     }
-  }, [auctions])
+  }, [auctions, dashboardStats, isFixtureMode])
 
   // Filter & sort auctions
   const filteredAuctions = useMemo(() => {
