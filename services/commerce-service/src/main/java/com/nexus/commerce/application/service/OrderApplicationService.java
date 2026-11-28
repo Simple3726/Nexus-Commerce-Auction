@@ -1535,11 +1535,13 @@ public class OrderApplicationService {
         order.setUpdatedAt(now);
         Order paidOrder = orderRepository.save(order);
 
+        UUID walletTxId = escrowResult != null ? escrowResult.transactionId() : null;
+        String txIdLabel = walletTxId != null ? walletTxId.toString() : paidOrder.getOrderNumber();
         String noteText = heldDeposit.compareTo(BigDecimal.ZERO) > 0
                 ? "Thanh toán thành công qua Ví NEXUS (cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString()
                         + " đ + trả thêm " + order.getTotalAmount().subtract(heldDeposit).stripTrailingZeros().toPlainString()
-                        + " đ; Mã giao dịch ví: " + escrowResult.transactionId() + ")"
-                : "Thanh toán thành công qua Ví NEXUS (Mã giao dịch ví: " + escrowResult.transactionId() + ")";
+                        + " đ; Mã giao dịch ví: " + txIdLabel + ")"
+                : "Thanh toán thành công qua Ví NEXUS (Mã giao dịch ví: " + txIdLabel + ")";
 
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
@@ -1554,8 +1556,8 @@ public class OrderApplicationService {
         orderStatusHistoryRepository.save(history);
 
         if (paymentRepository != null) {
-            String walletProviderRef = escrowResult.transactionId() != null
-                    ? escrowResult.transactionId().toString()
+            String walletProviderRef = walletTxId != null
+                    ? walletTxId.toString()
                     : paidOrder.getOrderNumber();
             String walletCurrency = paidOrder.getCurrency() != null ? paidOrder.getCurrency() : "VND";
 
