@@ -4,6 +4,7 @@ import AdminFooter from '../../components/layout/AdminFooter'
 import AdminProductTable from '../../components/admin/products/AdminProductTable'
 import DeleteProductModal from '../../components/admin/products/DeleteProductModal'
 import { request } from '../../api/client'
+import { getPublicUserProfile } from '../../api/user'
 import { Badge, Button, Input, Select } from '../../components/ui'
 
 const ProductDetailModal = lazy(() => import('../../components/admin/products/ProductDetailModal'))
@@ -71,9 +72,11 @@ function normalizeAdminProduct(p) {
     ? p.category.name
     : (typeof p.category === 'string' ? p.category : 'Danh mục gian hàng')
   const statusLower = (p.status || 'draft').toLowerCase()
+  const sellerId = p.seller_id || p.sellerId || p.seller?.id || null
 
   return {
     id: p.id,
+    sellerId,
     title: p.title || p.name || 'Sản phẩm chưa đặt tên',
     sku: p.sku || `NX-${(p.id || '').slice(0, 8).toUpperCase()}`,
     image:
@@ -81,8 +84,9 @@ function normalizeAdminProduct(p) {
       p.thumbnail ||
       'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=400&q=80',
     seller: p.seller || {
-      name: p.seller_id ? `Người bán #${p.seller_id.slice(0, 8)}` : 'Gian hàng trên sàn',
-      handle: p.seller_id ? `@${p.seller_id.slice(0, 8)}` : '@gian_hang',
+      id: sellerId,
+      name: sellerId ? `Người bán #${String(sellerId).slice(0, 8)}` : 'Gian hàng trên sàn',
+      handle: sellerId ? `@${String(sellerId).slice(0, 8)}` : '@gian_hang',
       tier: 'Tiêu chuẩn',
       verified: true,
     },
@@ -177,8 +181,55 @@ export default function AdminProductManagementPage() {
           }
         }
 
+        const normalized = allItems.map(normalizeAdminProduct)
         if (isMounted) {
-          setProducts(allItems.map(normalizeAdminProduct))
+          setProducts(normalized)
+          setIsLoading(false)
+        }
+
+        // Enrich real store/seller display names in background without blocking initial render
+        const sellerIds = Array.from(
+          new Set(normalized.map((item) => item.sellerId).filter(Boolean).map(String))
+        )
+        if (sellerIds.length > 0 && isMounted) {
+          const profileMap = new Map()
+          await Promise.allSettled(
+            sellerIds.map(async (uid) => {
+              const profile = await getPublicUserProfile(uid)
+              if (profile && typeof profile === 'object') {
+                profileMap.set(uid, profile)
+              }
+            })
+          )
+          if (isMounted && profileMap.size > 0) {
+            const applySellerProfiles = (items) =>
+              items.map((item) => {
+                const sp = item.sellerId ? profileMap.get(String(item.sellerId)) : null
+                if (!sp) return item
+                const storeName = String(sp.store_name || sp.storeName || '').trim()
+                const ownerName = String(sp.full_name || sp.fullName || sp.alias || '').trim()
+                const resolvedName = storeName || ownerName || item.seller?.name
+                const resolvedHandle =
+                  storeName && ownerName && ownerName !== storeName
+                    ? ownerName
+                    : sp.alias
+                    ? `@${sp.alias}`
+                    : `ID: ${String(item.sellerId).slice(0, 8)}`
+                return {
+                  ...item,
+                  seller: {
+                    ...item.seller,
+                    name: resolvedName,
+                    handle: resolvedHandle,
+                  },
+                }
+              })
+            setProducts((prev) => applySellerProfiles(prev))
+            setSelectedProductForDetail((prev) => {
+              if (!prev) return null
+              return applySellerProfiles([prev])[0] || prev
+            })
+          }
         }
       } catch (err) {
         console.warn('Could not load products from backend:', err?.message || err)
