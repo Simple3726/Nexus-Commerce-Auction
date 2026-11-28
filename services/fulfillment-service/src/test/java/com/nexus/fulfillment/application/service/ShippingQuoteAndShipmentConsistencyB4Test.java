@@ -169,4 +169,77 @@ class ShippingQuoteAndShipmentConsistencyB4Test {
                 prodEnv, FulfillmentInternalAuth.DEFAULT_LOCAL_TOKEN))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    @DisplayName("SHADOW fast-fail: when GHN master-data times out, ShippingQuoteService skips redundant preview() call and returns fallback quote immediately")
+    void quote_whenGhnMasterDataUnavailableUnderShadow_skipsRedundantPreviewAndReturnsFallback() {
+        when(ghnClient.getProvinces()).thenThrow(new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE, "GHN read timed out"));
+
+        QuoteRequest req = new QuoteRequest(
+                "WH_001",
+                new Address("Rosie My", "0901234567", "12 Nguyen Hue", "Phường Sài Gòn", "Hồ Chí Minh", "Vietnam"),
+                List.of(new Item(UUID.randomUUID(), UUID.randomUUID(), "Apple iPhone 16 Pro Max", "SKU-IP16", 1, BigDecimal.valueOf(34990000))),
+                BigDecimal.valueOf(34990000)
+        );
+
+        List<CarrierQuote> quotes = quoteService.quote(req);
+        assertThat(quotes).hasSize(1);
+        assertThat(quotes.get(0).carrierCode()).isEqualTo("GHN");
+        assertThat(quotes.get(0).carrierCost()).isEqualByComparingTo(BigDecimal.valueOf(22000));
+        org.mockito.Mockito.verify(ghnClient, org.mockito.Mockito.never()).preview(any());
+
+        ShippingQuoteService enforceQuoteService = new ShippingQuoteService(ghnClient, payloadFactory, validator, null, "ENFORCE");
+        assertThatThrownBy(() -> enforceQuoteService.quote(req))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.GHN_UNAVAILABLE);
+    }
+
+    @Test
+    @DisplayName("GhnClient fast-fail: preview() and getProvinces() do not multiply latency via retry loop even when retryLimit=1")
+    void ghnClient_quoteEndpointsFailFastWithSingleAttempt() {
+        java.util.concurrent.atomic.AtomicInteger fastCalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger stdCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        org.springframework.http.client.ClientHttpRequestFactory fastFactory = (uri, method) -> {
+            fastCalls.incrementAndGet();
+            throw new java.net.SocketTimeoutException("Read timed out");
+        };
+        org.springframework.http.client.ClientHttpRequestFactory stdFactory = (uri, method) -> {
+            stdCalls.incrementAndGet();
+            throw new java.net.SocketTimeoutException("Read timed out");
+        };
+
+        org.springframework.web.client.RestClient fastClient = org.springframework.web.client.RestClient.builder()
+                .baseUrl("https://dev-online-gateway.ghn.vn/shiip/public-api")
+                .requestFactory(fastFactory)
+                .build();
+        org.springframework.web.client.RestClient stdClient = org.springframework.web.client.RestClient.builder()
+                .baseUrl("https://dev-online-gateway.ghn.vn/shiip/public-api")
+                .requestFactory(stdFactory)
+                .build();
+
+        GhnProperties propsWithRetry = new GhnProperties(null, "t", 1L, 3000, 8000, 1, null, null, null, null);
+        GhnClient realClient = new GhnClient(stdClient, fastClient, propsWithRetry, json);
+
+        assertThatThrownBy(realClient::getProvinces)
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.GHN_UNAVAILABLE);
+        assertThat(fastCalls.get()).isEqualTo(1);
+
+        assertThatThrownBy(() -> realClient.preview(Map.of("weight", 500)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.GHN_UNAVAILABLE);
+        assertThat(fastCalls.get()).isEqualTo(2);
+        assertThat(stdCalls.get()).isEqualTo(0);
+
+        // Order creation still honors retryLimit=1 (2 attempts) on the standard client
+        assertThatThrownBy(() -> realClient.createOrder(Map.of("weight", 500)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(FulfillmentErrorCode.GHN_UNAVAILABLE);
+        assertThat(stdCalls.get()).isEqualTo(2);
+    }
 }

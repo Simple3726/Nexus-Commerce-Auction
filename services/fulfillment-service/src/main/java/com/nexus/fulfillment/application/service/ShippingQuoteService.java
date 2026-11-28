@@ -75,11 +75,14 @@ public class ShippingQuoteService {
         return (mode != null && MODE_ENFORCE.equalsIgnoreCase(mode.trim())) ? MODE_ENFORCE : MODE_SHADOW;
     }
 
+    private record CanonicalizedDestination(Address address, boolean ghnMasterUnavailable, @Nullable Exception cause) {}
+
     public List<CarrierQuote> quote(QuoteRequest request) {
         if (request == null) {
             throw new BusinessException(FulfillmentErrorCode.INVALID_SHIPPING_ADDRESS);
         }
-        Address destination = canonicalizeForQuote(request.destination());
+        CanonicalizedDestination canonicalized = canonicalizeForQuote(request.destination());
+        Address destination = canonicalized.address();
 
         int serviceType = payloadFactory.serviceTypeFor(request.items(), request.totalWeightGrams());
         int weight = request.totalWeightGrams() != null && request.totalWeightGrams() > 0 ? request.totalWeightGrams() : 500;
@@ -92,6 +95,15 @@ public class ShippingQuoteService {
 
         CachedQuote cached = loadCachedQuote(cacheKey);
         if (cached != null) return carrierQuote(cached, serviceType);
+
+        if (canonicalized.ghnMasterUnavailable()) {
+            // GHN already timed out / was unreachable during master-data lookup under SHADOW mode;
+            // return estimated quote immediately instead of burning another remote timeout on preview().
+            Exception outageCause = canonicalized.cause() != null
+                    ? canonicalized.cause()
+                    : new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE, "GHN master-data unavailable");
+            return buildShadowFallbackQuote(destination, cacheKey, serviceType, request.totalWeightGrams(), outageCause);
+        }
 
         try {
             Map<String, Object> body = payloadFactory.build(
@@ -139,9 +151,9 @@ public class ShippingQuoteService {
         }
     }
 
-    private Address canonicalizeForQuote(@Nullable Address rawDestination) {
+    private CanonicalizedDestination canonicalizeForQuote(@Nullable Address rawDestination) {
         try {
-            return addressValidator.canonicalize(rawDestination);
+            return new CanonicalizedDestination(addressValidator.canonicalize(rawDestination), false, null);
         } catch (BusinessException ex) {
             if (isDestinationAddressRejection(ex)) {
                 throw ex;
@@ -151,7 +163,7 @@ public class ShippingQuoteService {
             }
             log.warn("GHN master-data lookup unavailable during quote ({}); proceeding with basic 2-level validation under SHADOW mode",
                     ex.getMessage());
-            return validateBasicDestinationStructure(rawDestination);
+            return new CanonicalizedDestination(validateBasicDestinationStructure(rawDestination), true, ex);
         } catch (Exception ex) {
             if (MODE_ENFORCE.equals(addressVerificationMode)) {
                 throw new BusinessException(FulfillmentErrorCode.GHN_UNAVAILABLE,
@@ -159,7 +171,7 @@ public class ShippingQuoteService {
             }
             log.warn("GHN master-data lookup failed during quote ({}); proceeding with basic 2-level validation under SHADOW mode",
                     ex.getMessage());
-            return validateBasicDestinationStructure(rawDestination);
+            return new CanonicalizedDestination(validateBasicDestinationStructure(rawDestination), true, ex);
         }
     }
 

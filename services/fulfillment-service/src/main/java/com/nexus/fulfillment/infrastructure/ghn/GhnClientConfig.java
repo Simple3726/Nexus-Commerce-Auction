@@ -13,9 +13,27 @@ public class GhnClientConfig {
 
     @Bean
     public RestClient ghnRestClient(GhnProperties props) {
+        return buildGhnClient(props, props.connectTimeoutMs(), props.readTimeoutMs());
+    }
+
+    /**
+     * Fast-fail RestClient dedicated to checkout shipping quotes & master-data lookups.
+     * Ensures GHN latency degrades to the SHADOW fallback well within commerce-service's read timeout.
+     */
+    @Bean
+    public RestClient quoteGhnRestClient(
+            GhnProperties props,
+            @Value("${ghn.quote-connect-timeout-ms:2000}") int quoteConnectTimeoutMs,
+            @Value("${ghn.quote-read-timeout-ms:3500}") int quoteReadTimeoutMs) {
+        int connectMs = quoteConnectTimeoutMs > 0 ? Math.min(quoteConnectTimeoutMs, props.connectTimeoutMs()) : 2000;
+        int readMs = quoteReadTimeoutMs > 0 ? Math.min(quoteReadTimeoutMs, props.readTimeoutMs()) : 3500;
+        return buildGhnClient(props, connectMs, readMs);
+    }
+
+    private RestClient buildGhnClient(GhnProperties props, int connectTimeoutMs, int readTimeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(props.connectTimeoutMs());
-        factory.setReadTimeout(props.readTimeoutMs());
+        factory.setConnectTimeout(connectTimeoutMs);
+        factory.setReadTimeout(readTimeoutMs);
         return RestClient.builder()
                 .baseUrl(props.baseUrl())
                 .requestFactory(factory)

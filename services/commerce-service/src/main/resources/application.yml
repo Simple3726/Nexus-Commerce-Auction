@@ -94,6 +94,8 @@ nexus:
       url: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
     fulfillment:
       url: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
+      connect-timeout-ms: ${FULFILLMENT_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${FULFILLMENT_READ_TIMEOUT_MS:12000}
     auction:
       url: ${AUCTION_SERVICE_URL:http://localhost:8084}
   outbox:
