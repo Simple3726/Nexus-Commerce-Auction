@@ -194,12 +194,18 @@ services:
       FULFILLMENT_DB_URL: jdbc:postgresql://nexus-postgres:5432/postgres?sslmode=disable&currentSchema=fulfillment_svc
       FULFILLMENT_DB_USER: fulfillment_app
       FULFILLMENT_DB_PASSWORD: local_fulfillment_pw
+      # fulfillment-service uses spring-boot-starter-data-redis: point to nexus-redis
+      # so /actuator/health reports Redis UP instead of failing against localhost:6379.
+      REDIS_HOST: nexus-redis
+      REDIS_PORT: 6379
       # Isolated E2E run: do not poll the external GHN gateway in the background.
       GHN_SYNC_ENABLED: "false"
     ports:
       - "18086:8086"
     depends_on:
       nexus-postgres:
+        condition: service_healthy
+      nexus-redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health"]
