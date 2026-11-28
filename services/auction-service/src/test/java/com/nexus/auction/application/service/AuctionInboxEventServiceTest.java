@@ -477,5 +477,79 @@ class AuctionInboxEventServiceTest {
         verify(depositService, never()).markWinnerDepositSettled(any(), any());
         verify(depositService, never()).releaseWinnerDepositOnPayment(any(), any());
     }
+
+    @Test
+    @DisplayName("SCRUM-193 Contract: Buyer cancelling PENDING_PAYMENT auction order (BUYER_REFUSED_PAYMENT) marks UNPAID and forfeits held deposit to Seller")
+    void processEvent_whenBuyerCancelsAuctionOrderWithRefusedPaymentCode_marksUnpaidAndForfeitsDeposit() {
+        var depositService = org.mockito.Mockito.mock(com.nexus.auction.application.port.in.AuctionDepositUseCase.class);
+        AuctionInboxEventService svcWithDeposit = new AuctionInboxEventService(
+                jdbcTemplate, new ObjectMapper(), auctionRepository, eventPublisher, timeProvider, depositService
+        );
+        Auction settled = createSettledAuction();
+        settled.setDepositRequired(true);
+        settled.setDepositAmount(new BigDecimal("500000"));
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        svcWithDeposit.processEvent(new InternalEventRequest(
+                eventId,
+                "order.cancelled.v1",
+                "commerce-service",
+                Map.of(
+                        "orderId", UUID.randomUUID().toString(),
+                        "auctionId", settled.getId().toString(),
+                        "cancelledByRole", "BUYER",
+                        "actorRole", "BUYER",
+                        "reasonCode", "BUYER_REFUSED_PAYMENT",
+                        "reason", "Tôi đổi ý không mua nữa"
+                ),
+                "trace-buyer-cancel"
+        ));
+
+        assertThat(settled.getStatus()).isEqualTo(AuctionStatus.UNPAID);
+        verify(depositService).forfeitDepositToSeller(
+                settled.getId(), settled.getWinnerId(), settled.getSellerId(), new BigDecimal("500000")
+        );
+        verify(depositService, never()).releaseAllDeposits(any());
+    }
+
+    @Test
+    @DisplayName("SCRUM-193 Contract: Seller cancelling auction order (SELLER_CANCELLED) marks CANCELLED and refunds all deposits without penalizing Buyer")
+    void processEvent_whenSellerCancelsAuctionOrder_marksCancelledAndReleasesAllDeposits() {
+        var depositService = org.mockito.Mockito.mock(com.nexus.auction.application.port.in.AuctionDepositUseCase.class);
+        AuctionInboxEventService svcWithDeposit = new AuctionInboxEventService(
+                jdbcTemplate, new ObjectMapper(), auctionRepository, eventPublisher, timeProvider, depositService
+        );
+        Auction settled = createSettledAuction();
+        settled.setDepositRequired(true);
+        settled.setDepositAmount(new BigDecimal("500000"));
+        UUID eventId = UUID.randomUUID();
+
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), eq(eventId))).thenReturn(List.of());
+        when(auctionRepository.findById(settled.getId())).thenReturn(Optional.of(settled));
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        svcWithDeposit.processEvent(new InternalEventRequest(
+                eventId,
+                "order.cancelled.v1",
+                "commerce-service",
+                Map.of(
+                        "orderId", UUID.randomUUID().toString(),
+                        "auctionId", settled.getId().toString(),
+                        "cancelledByRole", "SELLER",
+                        "actorRole", "SELLER",
+                        "reasonCode", "SELLER_CANCELLED",
+                        "reason", "Kho báo lỗi ngoại quan"
+                ),
+                "trace-seller-cancel"
+        ));
+
+        assertThat(settled.getStatus()).isEqualTo(AuctionStatus.CANCELLED);
+        verify(depositService).releaseAllDeposits(settled.getId());
+        verify(depositService, never()).forfeitDepositToSeller(any(), any(), any(), any());
+    }
 }
 

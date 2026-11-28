@@ -139,7 +139,11 @@ public class RestCatalogOwnershipAdapter implements CatalogOwnershipPort {
             String image = (fallbackImageUrl != null && !fallbackImageUrl.isBlank())
                     ? fallbackImageUrl.trim()
                     : "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800";
-            return new SkuProductSnapshot(productId, skuId, name, image, true);
+            List<String> fallbackImages = image != null && !image.isBlank() ? List.of(image) : List.of();
+            return new SkuProductSnapshot(
+                    productId, skuId, name, image, true, null,
+                    null, null, null, null, fallbackImages, null, null, null
+            );
         }
 
         try {
@@ -169,39 +173,65 @@ public class RestCatalogOwnershipAdapter implements CatalogOwnershipPort {
                 throw new BusinessException(AuctionErrorCode.PRODUCT_NOT_ELIGIBLE_FOR_AUCTION, reasonMsg);
             }
 
-            // 2. Đối chiếu productId nếu caller truyền vào
-            UUID resolvedProductId = productId;
-            if (data.get("productId") != null) {
-                try {
-                    UUID catalogProductId = UUID.fromString(data.get("productId").toString());
-                    if (productId != null && !productId.equals(catalogProductId)) {
-                        log.warn("ProductId mismatch: requested={}, catalog={}", productId, catalogProductId);
-                        throw new BusinessException(AuctionErrorCode.FORBIDDEN_SELLER_OWNERSHIP,
-                                "Sản phẩm yêu cầu (" + productId + ") không khớp với sản phẩm chứa SKU (" + catalogProductId + ")");
-                    }
-                    resolvedProductId = catalogProductId;
-                } catch (IllegalArgumentException ignored) {
-                }
+            // 2. Bắt buộc Catalog Service trả về productId hợp lệ (chống lưu productId mồ côi) và đối chiếu nếu caller truyền vào
+            UUID catalogProductId = parseUuid(data.get("productId") != null ? data.get("productId") : data.get("product_id"));
+            if (catalogProductId == null) {
+                throw new BusinessException(AuctionErrorCode.PRODUCT_NOT_ELIGIBLE_FOR_AUCTION,
+                        "Catalog Service không trả về productId hợp lệ cho SKU");
+            }
+            if (productId != null && !productId.equals(catalogProductId)) {
+                log.warn("ProductId mismatch: requested={}, catalog={}", productId, catalogProductId);
+                throw new BusinessException(AuctionErrorCode.FORBIDDEN_SELLER_OWNERSHIP,
+                        "Sản phẩm yêu cầu (" + productId + ") không khớp với sản phẩm chứa SKU (" + catalogProductId + ")");
+            }
+            UUID resolvedProductId = catalogProductId;
+            UUID resolvedSkuId = parseUuid(data.get("variantId") != null ? data.get("variantId") : data.get("variant_id"));
+            if (resolvedSkuId == null) {
+                resolvedSkuId = skuId;
             }
 
-            // 3. Trích xuất tên sản phẩm
-            String catalogProductName = data.get("productName") != null ? data.get("productName").toString() : null;
-            String name = (catalogProductName != null && !catalogProductName.isBlank())
-                    ? catalogProductName.trim()
-                    : ((fallbackProductName != null && !fallbackProductName.isBlank()) ? fallbackProductName.trim() : "Lot #" + skuId);
+            // 3. Trích xuất tên sản phẩm & thông tin mô tả/danh mục
+            String catalogProductName = trimToNull(data.get("productName") != null ? data.get("productName") : data.get("product_name"));
+            String name = catalogProductName != null
+                    ? catalogProductName
+                    : ((fallbackProductName != null && !fallbackProductName.isBlank()) ? fallbackProductName.trim() : "Lot #" + resolvedSkuId);
+            String productDescription = trimToNull(data.get("productDescription") != null ? data.get("productDescription") : data.get("product_description"));
+            String productCondition = trimToNull(data.get("productCondition") != null ? data.get("productCondition") : data.get("product_condition"));
+            String categoryName = trimToNull(data.get("categoryName") != null ? data.get("categoryName") : data.get("category_name"));
+            String variantName = trimToNull(data.get("variantName") != null ? data.get("variantName") : data.get("variant_name"));
 
-            // 4. Trích xuất ảnh đại diện
-            String catalogImageUrl = data.get("imageUrl") != null ? data.get("imageUrl").toString() : null;
-            String image = (catalogImageUrl != null && !catalogImageUrl.isBlank())
-                    ? catalogImageUrl.trim()
-                    : fallbackImageUrl;
+            // 4. Trích xuất ảnh đại diện và danh sách ảnh
+            String catalogImageUrl = trimToNull(data.get("imageUrl") != null ? data.get("imageUrl") : data.get("image_url"));
+            String image = catalogImageUrl != null ? catalogImageUrl : trimToNull(fallbackImageUrl);
+            List<String> imageUrls = extractStringList(data.get("imageUrls") != null ? data.get("imageUrls") : data.get("image_urls"));
+            if (imageUrls.isEmpty() && image != null) {
+                imageUrls = List.of(image);
+            }
 
-            // 5. Trích xuất mã SKU
+            // 5. Trích xuất mã SKU & Seller snapshot
             String skuCode = extractSkuCode(data);
+            String sellerName = trimToNull(data.get("sellerName") != null ? data.get("sellerName") : data.get("seller_name"));
+            String sellerAvatarUrl = trimToNull(data.get("sellerAvatarUrl") != null ? data.get("sellerAvatarUrl") : data.get("seller_avatar_url"));
+            UUID sellerStoreId = parseUuid(data.get("sellerStoreId") != null ? data.get("sellerStoreId") : data.get("seller_store_id"));
 
-            SkuProductSnapshot snapshot = new SkuProductSnapshot(resolvedProductId, skuId, name, image, true, skuCode);
-            if (skuId != null) {
-                snapshotCache.put(skuId, new CachedSnapshot(snapshot, System.currentTimeMillis() + CACHE_TTL_MILLIS));
+            SkuProductSnapshot snapshot = new SkuProductSnapshot(
+                    resolvedProductId,
+                    resolvedSkuId,
+                    name,
+                    image,
+                    true,
+                    skuCode,
+                    productDescription,
+                    productCondition,
+                    categoryName,
+                    variantName,
+                    imageUrls,
+                    sellerName,
+                    sellerAvatarUrl,
+                    sellerStoreId
+            );
+            if (resolvedSkuId != null) {
+                snapshotCache.put(resolvedSkuId, new CachedSnapshot(snapshot, System.currentTimeMillis() + CACHE_TTL_MILLIS));
             }
             return snapshot;
 
@@ -303,7 +333,15 @@ public class RestCatalogOwnershipAdapter implements CatalogOwnershipPort {
                     continue;
                 }
                 String productName = trimToNull(item.get("productName") != null ? item.get("productName") : item.get("product_name"));
+                String productDescription = trimToNull(item.get("productDescription") != null ? item.get("productDescription") : item.get("product_description"));
+                String productCondition = trimToNull(item.get("productCondition") != null ? item.get("productCondition") : item.get("product_condition"));
+                String categoryName = trimToNull(item.get("categoryName") != null ? item.get("categoryName") : item.get("category_name"));
+                String variantName = trimToNull(item.get("variantName") != null ? item.get("variantName") : item.get("variant_name"));
                 String imageUrl = trimToNull(item.get("imageUrl") != null ? item.get("imageUrl") : item.get("image_url"));
+                List<String> imageUrls = extractStringList(item.get("imageUrls") != null ? item.get("imageUrls") : item.get("image_urls"));
+                if (imageUrls.isEmpty() && imageUrl != null) {
+                    imageUrls = List.of(imageUrl);
+                }
                 String skuCode = extractSkuCode(item);
                 boolean eligible = Boolean.TRUE.equals(item.get("eligible"));
 
@@ -314,7 +352,15 @@ public class RestCatalogOwnershipAdapter implements CatalogOwnershipPort {
                         productName,
                         imageUrl,
                         eligible,
-                        skuCode
+                        skuCode,
+                        productDescription,
+                        productCondition,
+                        categoryName,
+                        variantName,
+                        imageUrls,
+                        null,
+                        null,
+                        null
                 );
 
                 if (variantId != null && requestedSet.contains(variantId)) {
@@ -363,5 +409,16 @@ public class RestCatalogOwnershipAdapter implements CatalogOwnershipPort {
         }
         String s = raw.toString().trim();
         return s.isBlank() ? null : s;
+    }
+
+    private static List<String> extractStringList(Object raw) {
+        if (!(raw instanceof Collection<?> col)) {
+            return List.of();
+        }
+        return col.stream()
+                .map(RestCatalogOwnershipAdapter::trimToNull)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
     }
 }

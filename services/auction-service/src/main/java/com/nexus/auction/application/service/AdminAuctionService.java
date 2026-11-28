@@ -172,8 +172,11 @@ public class AdminAuctionService implements AdminAuctionUseCase {
                     ? auction.getImageUrlSnapshot()
                     : (snap != null && hasText(snap.imageUrl()) ? snap.imageUrl() : null);
 
-            String skuCode = (snap != null && hasText(snap.skuCode())) ? snap.skuCode() : null;
-            String sellerName = auction.getSellerId() != null ? finalSellerNames.get(auction.getSellerId()) : null;
+            String skuCode = hasText(auction.getSkuCodeSnapshot())
+                    ? auction.getSkuCodeSnapshot()
+                    : ((snap != null && hasText(snap.skuCode())) ? snap.skuCode() : null);
+            String liveSellerName = auction.getSellerId() != null ? finalSellerNames.get(auction.getSellerId()) : null;
+            String sellerName = hasText(liveSellerName) ? liveSellerName : auction.getSellerNameSnapshot();
 
             return AuctionResponse.fromDomain(
                     auction,

@@ -333,5 +333,7 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryJpaEntity, 
 
     List<CategoryJpaEntity> findByParentIdAndDeletedAtIsNull(UUID parentId);
 
+    List<CategoryJpaEntity> findAllByScopeAndDeletedAtIsNullOrderByLevelAscNameAsc(CategoryScope scope);
+
     boolean existsByParentIdAndDeletedAtIsNull(UUID parentId);
 }

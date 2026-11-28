@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react'
 import { getAuthUser, checkRouteAccess, ROLES, getWorkspaceMode, setWorkspaceMode } from './utils/auth'
+import { shouldShowAiAssistant } from './utils/aiAssistantVisibility'
 import { extractProductId } from './utils/productSlug'
 import { ChatProvider } from './context/ChatContext'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
@@ -19,6 +20,10 @@ const lazyNamed = (factory, name) =>
   lazy(() => factory().then((module) => ({ default: module[name] || module.default })))
 
 const ChatWidget = lazyNamed(() => import('./components/chat/ChatWidget'), 'ChatWidget')
+const AiShoppingAssistantWidget = lazyNamed(
+  () => import('./components/catalog/AiShoppingAssistantWidget'),
+  'AiShoppingAssistantWidget',
+)
 
 // Home & Private Sales (Lazy loaded)
 const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
@@ -777,6 +782,13 @@ function App() {
         <ErrorBoundary variant="widget" resetKey={routePath}>
           <Suspense fallback={null}>
             <ChatWidget />
+          </Suspense>
+        </ErrorBoundary>
+      ) : null}
+      {shouldShowAiAssistant(routePath, currentUser, isOffline) ? (
+        <ErrorBoundary variant="widget" resetKey="ai-assistant-widget">
+          <Suspense fallback={null}>
+            <AiShoppingAssistantWidget />
           </Suspense>
         </ErrorBoundary>
       ) : null}

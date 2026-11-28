@@ -12,6 +12,27 @@ import {
   CATALOG_TTL_MS,
 } from '../../store';
 
+const PRIVATE_SALES_LIMIT = 3;
+const REAL_ESTATE_ROOT_CATEGORY_ID = '70000000-0000-0000-0000-000000000001';
+const FALLBACK_LOT_IMAGE = '/placeholder-product.svg';
+
+const extractItems = (res) =>
+  res?.success && Array.isArray(res.data?.items) ? res.data.items : [];
+
+const mergeUniqueLots = (collections, limit) => {
+  const seen = new Set();
+  const merged = [];
+  for (const list of collections) {
+    for (const item of list) {
+      if (!item?.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      merged.push(item);
+      if (merged.length >= limit) return merged;
+    }
+  }
+  return merged;
+};
+
 export const PrivateSalesPage = () => {
   const dispatch = useDispatch();
   const reduxStore = useStore();
@@ -42,10 +63,41 @@ export const PrivateSalesPage = () => {
     const fetchLots = async () => {
       try {
         if (!hasCached) setIsLoading(true);
-        const res = await getProducts({ limit: 6 });
-        if (!isCancelled && res?.success && Array.isArray(res.data?.items) && res.data.items.length > 0) {
-          const mapped = res.data.items.map((item) => {
-            const rawPrice = Number(item.display_price || item.current_bid || 0);
+
+        // 1. Primary query: strictly filter PRIVATE_SALES domain assets
+        const privateRes = await getProducts({
+          domainType: 'PRIVATE_SALES',
+          limit: PRIVATE_SALES_LIMIT,
+        });
+        const privateItems = extractItems(privateRes);
+        let collected = mergeUniqueLots([privateItems], PRIVATE_SALES_LIMIT);
+
+        // 2. Controlled fallback ONLY to Real Estate assets if PRIVATE_SALES has < 2 lots
+        if (collected.length < 2) {
+          const realEstateByCatRes = await getProducts({
+            categoryId: REAL_ESTATE_ROOT_CATEGORY_ID,
+            limit: PRIVATE_SALES_LIMIT,
+          });
+          collected = mergeUniqueLots(
+            [collected, extractItems(realEstateByCatRes)],
+            PRIVATE_SALES_LIMIT
+          );
+        }
+
+        if (collected.length < 2) {
+          const realEstateByDomainRes = await getProducts({
+            domainType: 'REAL_ESTATE',
+            limit: PRIVATE_SALES_LIMIT,
+          });
+          collected = mergeUniqueLots(
+            [collected, extractItems(realEstateByDomainRes)],
+            PRIVATE_SALES_LIMIT
+          );
+        }
+
+        if (!isCancelled && collected.length > 0) {
+          const mapped = collected.map((item) => {
+            const rawPrice = Number(item.display_price || item.displayPrice || item.current_bid || 0);
             return {
               id: item.id,
               title: item.name,
@@ -58,7 +110,7 @@ export const PrivateSalesPage = () => {
                 item.thumbnail ||
                 item.primary_image_url ||
                 item.primaryImageUrl ||
-                'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1200&q=80',
+                FALLBACK_LOT_IMAGE,
               provenance: item.description || 'Đã kiểm định nguồn gốc độc lập • Hồ sơ bảo mật toàn diện',
               curatorNotes:
                 item.long_description ||
@@ -68,7 +120,7 @@ export const PrivateSalesPage = () => {
             };
           });
           setLots(mapped);
-          dispatch(setPrivateSaleLotsCache({ mapped, rawItems: res.data.items }));
+          dispatch(setPrivateSaleLotsCache({ mapped, rawItems: collected }));
         } else if (!isCancelled) {
           setLots([]);
         }

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.common.exception.BusinessException;
 import com.nexus.fulfillment.infrastructure.exception.FulfillmentErrorCode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -23,28 +25,39 @@ import java.util.Map;
 public class GhnClient {
 
     private final RestClient ghn;
+    private final RestClient quoteGhn;
     private final GhnProperties props;
     private final ObjectMapper objectMapper;
 
     public GhnClient(RestClient ghnRestClient, GhnProperties props, ObjectMapper objectMapper) {
+        this(ghnRestClient, ghnRestClient, props, objectMapper);
+    }
+
+    @Autowired
+    public GhnClient(
+            @Qualifier("ghnRestClient") RestClient ghnRestClient,
+            @Qualifier("quoteGhnRestClient") RestClient quoteGhnRestClient,
+            GhnProperties props,
+            ObjectMapper objectMapper) {
         this.ghn = ghnRestClient;
+        this.quoteGhn = quoteGhnRestClient != null ? quoteGhnRestClient : ghnRestClient;
         this.props = props;
         this.objectMapper = objectMapper;
     }
 
-    /** GET /v3/master-data/province/all */
+    /** GET /v3/master-data/province/all (fast-fail, single attempt) */
     public JsonNode getProvinces() {
-        return get("/v3/master-data/province/all");
+        return getFast("/v3/master-data/province/all");
     }
 
-    /** GET /v3/master-data/ward/all-by-province-id?province_id= */
+    /** GET /v3/master-data/ward/all-by-province-id?province_id= (fast-fail, single attempt) */
     public JsonNode getWardsByProvince(long provinceId) {
-        return get("/v3/master-data/ward/all-by-province-id?province_id=" + provinceId);
+        return getFast("/v3/master-data/ward/all-by-province-id?province_id=" + provinceId);
     }
 
-    /** POST /v2/shipping-order/preview - fee + expected delivery time, no order created. */
+    /** POST /v2/shipping-order/preview - fee + expected delivery time, no order created (fast-fail, single attempt). */
     public JsonNode preview(Map<String, Object> body) {
-        return post("/v2/shipping-order/preview", body);
+        return postFast("/v2/shipping-order/preview", body);
     }
 
     /** POST /v2/shipping-order/create */
@@ -78,18 +91,23 @@ public class GhnClient {
         return origin + path + "?token=" + printToken;
     }
 
-    private JsonNode get(String uri) {
-        return execute(() -> ghn.get().uri(uri).retrieve().body(String.class), uri);
+    private JsonNode getFast(String uri) {
+        return execute(() -> quoteGhn.get().uri(uri).retrieve().body(String.class), uri, 1);
+    }
+
+    private JsonNode postFast(String uri, Object body) {
+        return execute(() -> quoteGhn.post().uri(uri)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body).retrieve().body(String.class), uri, 1);
     }
 
     private JsonNode post(String uri, Object body) {
         return execute(() -> ghn.post().uri(uri)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(body).retrieve().body(String.class), uri);
+                .body(body).retrieve().body(String.class), uri, Math.max(1, props.retryLimit() + 1));
     }
 
-    private JsonNode execute(java.util.function.Supplier<String> call, String uri) {
-        int attempts = props.retryLimit() + 1;
+    private JsonNode execute(java.util.function.Supplier<String> call, String uri, int attempts) {
         for (int i = 1; i <= attempts; i++) {
             try {
                 String raw = call.get();

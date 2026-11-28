@@ -45,6 +45,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: ${REDIS_TIMEOUT:1500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:1000ms}
 
 management:
   endpoints:
@@ -82,6 +84,8 @@ ghn:
   shop-id: ${GHN_SHOP_ID:236143}
   connect-timeout-ms: ${SHIPPING_API_CONNECT_TIMEOUT_MS:3000}
   read-timeout-ms: ${SHIPPING_API_TIMEOUT_MS:8000}
+  quote-connect-timeout-ms: ${SHIPPING_QUOTE_CONNECT_TIMEOUT_MS:2000}
+  quote-read-timeout-ms: ${SHIPPING_QUOTE_API_TIMEOUT_MS:3500}
   retry-limit: ${SHIPPING_RETRY_LIMIT:1}
   webhook-token: ${GHN_WEBHOOK_TOKEN:}
   required-note: ${GHN_REQUIRED_NOTE:CHOXEMHANGKHONGTHU}

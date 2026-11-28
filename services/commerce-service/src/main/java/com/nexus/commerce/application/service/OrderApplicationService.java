@@ -1156,6 +1156,7 @@ public class OrderApplicationService {
         }
 
         OrderStatus oldStatus = order.getStatus();
+        String actorRole = "ADMIN".equalsIgnoreCase(role) ? "ADMIN" : "BUYER";
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelledAt(Instant.now());
         order.setCancelReason(reason != null && !reason.isBlank() ? reason.trim() : "Cancelled by user");
@@ -1163,28 +1164,61 @@ public class OrderApplicationService {
 
         Order savedOrder = orderRepository.save(order);
 
+        cancelPendingPaymentsForOrder(savedOrder.getOrderId(), "ORDER_CANCELLED",
+                "Cancelled because order was cancelled by " + actorRole);
+
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
                 .orderId(savedOrder.getOrderId())
                 .oldStatus(oldStatus != null ? oldStatus.name() : null)
                 .newStatus(OrderStatus.CANCELLED.name())
                 .changedBy(requestingUserId)
+                .actorRole(actorRole)
                 .changedAt(Instant.now())
                 .note(order.getCancelReason())
                 .build();
         orderStatusHistoryRepository.save(history);
 
         if (outboxEventRepository != null) {
-            emitCancelledOrderOutbox(savedOrder, order.getCancelReason());
+            String reasonCode;
+            if ("ADMIN".equals(actorRole)) {
+                reasonCode = "ADMIN_CANCELLED";
+            } else if ((savedOrder.getAuctionId() != null || "AUCTION".equalsIgnoreCase(savedOrder.getSource()))
+                    && oldStatus == OrderStatus.PENDING_PAYMENT) {
+                reasonCode = "BUYER_REFUSED_PAYMENT";
+            } else {
+                reasonCode = "BUYER_CANCELLED";
+            }
+            emitCancelledOrderOutbox(savedOrder, order.getCancelReason(), actorRole, reasonCode);
         }
         if (orderStatusEventPublisher != null) {
-            orderStatusEventPublisher.publish(savedOrder, oldStatus, OrderStatus.CANCELLED, "BUYER", order.getCancelReason());
+            orderStatusEventPublisher.publish(savedOrder, oldStatus, OrderStatus.CANCELLED, actorRole, order.getCancelReason());
         }
 
         return toResponse(savedOrder, null);
     }
 
+    private void cancelPendingPaymentsForOrder(UUID orderId, String failureCode, String failureReason) {
+        if (paymentRepository == null || orderId == null) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (Payment existing : paymentRepository.findAllByOrderId(orderId)) {
+            if (existing.getStatus() == PaymentStatus.PENDING) {
+                existing.setStatus(PaymentStatus.CANCELLED);
+                existing.setFailureCode(failureCode);
+                existing.setFailureReason(failureReason);
+                existing.setUpdatedAt(now);
+                paymentRepository.save(existing);
+            }
+        }
+    }
+
     private void emitCancelledOrderOutbox(Order order, String reason) {
+        emitCancelledOrderOutbox(order, reason, null, null);
+    }
+
+    private void emitCancelledOrderOutbox(Order order, String reason, String cancelledByRole, String reasonCode) {
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("orderId", order.getOrderId());
@@ -1201,6 +1235,28 @@ public class OrderApplicationService {
                 payload.put("auctionId", order.getAuctionId());
             }
             payload.put("reason", reason);
+            if (cancelledByRole != null && !cancelledByRole.isBlank()) {
+                payload.put("cancelledByRole", cancelledByRole);
+                payload.put("actorRole", cancelledByRole);
+            }
+            if (reasonCode != null && !reasonCode.isBlank()) {
+                payload.put("reasonCode", reasonCode);
+            }
+            if (order.getItems() != null && !order.getItems().isEmpty()) {
+                List<Map<String, Object>> itemPayloads = order.getItems().stream()
+                        .map(item -> {
+                            Map<String, Object> itemMap = new HashMap<>();
+                            itemMap.put("orderItemId", item.getOrderItemId());
+                            itemMap.put("productId", item.getProductId());
+                            itemMap.put("skuId", item.getSkuId());
+                            itemMap.put("variantId", item.getSkuId());
+                            itemMap.put("skuCode", item.getSkuCode());
+                            itemMap.put("quantity", item.getQuantity());
+                            return itemMap;
+                        })
+                        .toList();
+                payload.put("items", itemPayloads);
+            }
             payload.put("cancelledAt", Instant.now().toString());
 
             OutboxEvent outboxEvent = OutboxEvent.builder()
@@ -1274,6 +1330,13 @@ public class OrderApplicationService {
         }
 
         Order savedOrder = orderRepository.save(order);
+
+        if (targetStatus == OrderStatus.CANCELLED && oldStatus != OrderStatus.CANCELLED) {
+            cancelPendingPaymentsForOrder(savedOrder.getOrderId(), "ORDER_CANCELLED", savedOrder.getCancelReason());
+            if (outboxEventRepository != null) {
+                emitCancelledOrderOutbox(savedOrder, savedOrder.getCancelReason(), "SELLER", "SELLER_CANCELLED");
+            }
+        }
 
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
@@ -1361,6 +1424,13 @@ public class OrderApplicationService {
         }
 
         Order savedOrder = orderRepository.save(order);
+
+        if (targetStatus == OrderStatus.CANCELLED && oldStatus != OrderStatus.CANCELLED) {
+            cancelPendingPaymentsForOrder(savedOrder.getOrderId(), "ORDER_CANCELLED", savedOrder.getCancelReason());
+            if (outboxEventRepository != null) {
+                emitCancelledOrderOutbox(savedOrder, savedOrder.getCancelReason(), "ADMIN", "ADMIN_CANCELLED");
+            }
+        }
 
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
@@ -1465,11 +1535,13 @@ public class OrderApplicationService {
         order.setUpdatedAt(now);
         Order paidOrder = orderRepository.save(order);
 
+        UUID walletTxId = escrowResult != null ? escrowResult.transactionId() : null;
+        String txIdLabel = walletTxId != null ? walletTxId.toString() : paidOrder.getOrderNumber();
         String noteText = heldDeposit.compareTo(BigDecimal.ZERO) > 0
                 ? "Thanh toán thành công qua Ví NEXUS (cấn trừ cọc " + heldDeposit.stripTrailingZeros().toPlainString()
                         + " đ + trả thêm " + order.getTotalAmount().subtract(heldDeposit).stripTrailingZeros().toPlainString()
-                        + " đ; Mã giao dịch ví: " + escrowResult.transactionId() + ")"
-                : "Thanh toán thành công qua Ví NEXUS (Mã giao dịch ví: " + escrowResult.transactionId() + ")";
+                        + " đ; Mã giao dịch ví: " + txIdLabel + ")"
+                : "Thanh toán thành công qua Ví NEXUS (Mã giao dịch ví: " + txIdLabel + ")";
 
         OrderStatusHistory history = OrderStatusHistory.builder()
                 .historyId(UUID.randomUUID())
@@ -1484,37 +1556,95 @@ public class OrderApplicationService {
         orderStatusHistoryRepository.save(history);
 
         if (paymentRepository != null) {
-            for (Payment existingPending : paymentRepository.findAllByOrderId(paidOrder.getOrderId())) {
-                if (existingPending.getStatus() == PaymentStatus.PENDING) {
-                    existingPending.setStatus(PaymentStatus.CANCELLED);
-                    existingPending.setFailureCode("SUPERSEDED_BY_WALLET_PAYMENT");
-                    existingPending.setFailureReason("Cancelled because order was paid by Nexus Wallet");
-                    existingPending.setUpdatedAt(now);
-                    paymentRepository.save(existingPending);
+            String walletProviderRef = walletTxId != null
+                    ? walletTxId.toString()
+                    : paidOrder.getOrderNumber();
+            String walletCurrency = paidOrder.getCurrency() != null ? paidOrder.getCurrency() : "VND";
+
+            List<Payment> existingPayments = paymentRepository.findAllByOrderId(paidOrder.getOrderId());
+            Payment reusablePending = null;
+            Payment highestNonSucceeded = null;
+            int maxAttempt = 0;
+
+            if (existingPayments != null) {
+                for (Payment existing : existingPayments) {
+                    if (existing.getAttemptNo() > maxAttempt) {
+                        maxAttempt = existing.getAttemptNo();
+                    }
+                    if (existing.getStatus() == PaymentStatus.PENDING) {
+                        if (reusablePending == null) {
+                            reusablePending = existing;
+                        } else {
+                            existing.setStatus(PaymentStatus.CANCELLED);
+                            existing.setFailureCode("SUPERSEDED_BY_WALLET_PAYMENT");
+                            existing.setFailureReason("Cancelled because order was paid by Nexus Wallet");
+                            existing.setUpdatedAt(now);
+                            paymentRepository.save(existing);
+                        }
+                    } else if (existing.getStatus() != PaymentStatus.SUCCEEDED) {
+                        if (highestNonSucceeded == null || existing.getAttemptNo() >= highestNonSucceeded.getAttemptNo()) {
+                            highestNonSucceeded = existing;
+                        }
+                    }
                 }
             }
-            Payment payment = Payment.builder()
-                    .paymentId(UUID.randomUUID())
-                    .orderId(paidOrder.getOrderId())
-                    .provider("WALLET")
-                    .method("WALLET")
-                    .amount(paidOrder.getTotalAmount())
-                    .currency(paidOrder.getCurrency() != null ? paidOrder.getCurrency() : "VND")
-                    .status(PaymentStatus.SUCCEEDED)
-                    .providerRef(escrowResult.transactionId() != null ? escrowResult.transactionId().toString() : paidOrder.getOrderNumber())
-                    .idempotencyKey("pay-" + paidOrder.getOrderId() + "-wallet")
-                    .attemptNo(1)
-                    .paidAt(now)
-                    .createdAt(now)
-                    .updatedAt(now)
-                    .build();
-            paymentRepository.save(payment);
+
+            if (reusablePending != null) {
+                reusablePending.setProvider("WALLET");
+                reusablePending.setMethod("WALLET");
+                reusablePending.setAmount(paidOrder.getTotalAmount());
+                reusablePending.setCurrency(walletCurrency);
+                reusablePending.setStatus(PaymentStatus.SUCCEEDED);
+                reusablePending.setProviderRef(walletProviderRef);
+                reusablePending.setPaidAt(now);
+                reusablePending.setFailureCode(null);
+                reusablePending.setFailureReason(null);
+                reusablePending.setUpdatedAt(now);
+                paymentRepository.save(reusablePending);
+            } else if (maxAttempt < 3) {
+                int nextAttempt = maxAttempt + 1;
+                Payment payment = Payment.builder()
+                        .paymentId(UUID.randomUUID())
+                        .orderId(paidOrder.getOrderId())
+                        .provider("WALLET")
+                        .method("WALLET")
+                        .amount(paidOrder.getTotalAmount())
+                        .currency(walletCurrency)
+                        .status(PaymentStatus.SUCCEEDED)
+                        .providerRef(walletProviderRef)
+                        .idempotencyKey(nextAttempt == 1
+                                ? "pay-" + paidOrder.getOrderId() + "-wallet"
+                                : "pay-" + paidOrder.getOrderId() + "-wallet-" + nextAttempt)
+                        .attemptNo(nextAttempt)
+                        .paidAt(now)
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build();
+                paymentRepository.save(payment);
+            } else if (highestNonSucceeded != null) {
+                highestNonSucceeded.setProvider("WALLET");
+                highestNonSucceeded.setMethod("WALLET");
+                highestNonSucceeded.setAmount(paidOrder.getTotalAmount());
+                highestNonSucceeded.setCurrency(walletCurrency);
+                highestNonSucceeded.setStatus(PaymentStatus.SUCCEEDED);
+                highestNonSucceeded.setProviderRef(walletProviderRef);
+                highestNonSucceeded.setPaidAt(now);
+                highestNonSucceeded.setFailureCode(null);
+                highestNonSucceeded.setFailureReason(null);
+                highestNonSucceeded.setUpdatedAt(now);
+                paymentRepository.save(highestNonSucceeded);
+            }
         }
 
-        try {
-            fulfillmentClientPort.commitReservation(null, paidOrder.getOrderId(), paidOrder.getOrderNumber());
-        } catch (Exception ex) {
-            log.warn("Fulfillment commitReservation safe notice for order {}: {}", paidOrder.getOrderId(), ex.getMessage());
+        if (fulfillmentClientPort != null) {
+            try {
+                UUID reservationLookupId = paidOrder.getCheckoutId() != null
+                        ? paidOrder.getCheckoutId()
+                        : paidOrder.getAuctionId();
+                fulfillmentClientPort.commitReservation(reservationLookupId, paidOrder.getOrderId(), paidOrder.getOrderNumber());
+            } catch (Exception ex) {
+                log.warn("Fulfillment commitReservation safe notice for order {}: {}", paidOrder.getOrderId(), ex.getMessage());
+            }
         }
 
         emitPaidOrderOutbox(

@@ -1,6 +1,7 @@
 package com.nexus.catalog.application.dto.request;
 
 import com.nexus.catalog.domain.model.ProductCondition;
+import com.nexus.catalog.domain.model.ProductDomainType;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -50,8 +51,26 @@ public record SearchProductQuery(
     @Parameter(description = "Items per page (1 to 100)", example = "20")
     @Min(value = 1, message = "Limit must be at least 1")
     @Max(value = 100, message = "Limit cannot exceed 100")
-    Integer limit
+    Integer limit,
+
+    @Parameter(description = "Optional domain type filter (STANDARD, JOBS, REAL_ESTATE, PRIVATE_SALES)", example = "PRIVATE_SALES")
+    ProductDomainType domainType
 ) {
+    public SearchProductQuery(
+            String q,
+            UUID categoryId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            ProductCondition condition,
+            Boolean isAuction,
+            String brand,
+            UUID sellerId,
+            String sort,
+            Integer page,
+            Integer limit
+    ) {
+        this(q, categoryId, minPrice, maxPrice, condition, isAuction, brand, sellerId, sort, page, limit, null);
+    }
     public SearchProductQuery {
         if (page == null || page < 1) {
             page = 1;

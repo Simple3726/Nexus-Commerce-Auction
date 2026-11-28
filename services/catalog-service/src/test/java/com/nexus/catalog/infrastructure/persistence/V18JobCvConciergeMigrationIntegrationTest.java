@@ -201,12 +201,13 @@ class V18JobCvConciergeMigrationIntegrationTest extends AbstractPostgresIntegrat
                 productsBefore = queryCount(conn, "SELECT COUNT(*) FROM catalog_svc.products");
             }
 
-            // Step 2: Migrate Database B to V18
+            // Step 2: Migrate Database B strictly to target V18
             Flyway flywayV18 = Flyway.configure()
                     .dataSource(dbUrl, user, password)
                     .defaultSchema("catalog_svc")
                     .schemas("catalog_svc")
                     .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("18"))
                     .load();
             flywayV18.migrate();
 
@@ -634,6 +635,7 @@ class V18JobCvConciergeMigrationIntegrationTest extends AbstractPostgresIntegrat
                     .defaultSchema("catalog_svc")
                     .schemas("catalog_svc")
                     .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("18"))
                     .load();
 
             assertThatThrownBy(flywayV18::migrate)
@@ -683,6 +685,7 @@ class V18JobCvConciergeMigrationIntegrationTest extends AbstractPostgresIntegrat
                     .defaultSchema("catalog_svc")
                     .schemas("catalog_svc")
                     .locations("classpath:db/migration")
+                    .target(MigrationVersion.fromVersion("18"))
                     .load();
 
             assertThatThrownBy(flywayV18::migrate)

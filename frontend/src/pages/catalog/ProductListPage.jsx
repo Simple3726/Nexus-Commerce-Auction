@@ -1,5 +1,12 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { searchProducts, getCategories, getCategoryDetail, getCategoryBySlug } from '../../api/catalog';
+import {
+  searchProducts,
+  getCategories,
+  getCategoryDetail,
+  getCategoryBySlug,
+  getSimilarProducts,
+  getCompatibleProducts,
+} from '../../api/catalog';
 import { getProductReviewSummariesBatch } from '../../api/reviews';
 import { getProductSalesStatsBatch } from '../../api/productSales';
 import { ProductCard } from '../../components/catalog/ProductCard';
@@ -8,7 +15,11 @@ import { CatalogFooter } from '../../components/layout/CatalogFooter';
 import { FilterSidebar } from '../../components/catalog/FilterSidebar';
 import { PaginationBar, ProductCardSkeleton, EmptyState } from '../../components/ui';
 import { isTestEnv, TEST_FIXTURE_CATEGORIES } from '../../components/catalog/filterConstants';
-import { saveRecentSearch } from '../../utils/recentSearchHistory';
+import {
+  saveRecentSearch,
+  getUserInterestProfile,
+  rankProductsByUserInterest,
+} from '../../utils/recentSearchHistory';
 import { formatPriceInput, parseVNDAmount } from '../../utils/currency';
 import { resolveCategoryFilter, toCategoryPath, toCategorySlug, toSlug, isUuid } from '../../utils/productSlug';
 import {
@@ -182,6 +193,28 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
     };
   }, [dispatch, reduxStore]);
 
+  const initialMinPrice =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('minPrice') || ''
+      : '';
+  const initialMaxPrice =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('maxPrice') || ''
+      : '';
+
+  const [minPrice, setMinPrice] = useState(() => (initialMinPrice ? formatPriceInput(initialMinPrice, 'VND') : ''));
+  const [maxPrice, setMaxPrice] = useState(() => (initialMaxPrice ? formatPriceInput(initialMaxPrice, 'VND') : ''));
+  const [appliedPriceRange, setAppliedPriceRange] = useState(() => ({
+    min: initialMinPrice ? parseVNDAmount(initialMinPrice) : null,
+    max: initialMaxPrice ? parseVNDAmount(initialMaxPrice) : null,
+  }));
+  const [conditionFilter, setConditionFilter] = useState('all');
+  const [aiFocusProductId, setAiFocusProductId] = useState(() =>
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('aiProductId') || null
+      : null
+  );
+
   // Sync search keyword and category filter when URL changes (popstate, direct navigation)
   useEffect(() => {
     const syncFromUrl = () => {
@@ -195,6 +228,10 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
       const catName = params.get('categoryName');
       const rawPage = Number(params.get('page'));
       const urlSort = params.get('sort');
+      const urlMinPrice = params.get('minPrice');
+      const urlMaxPrice = params.get('maxPrice');
+      const urlCondition = params.get('condition');
+      const urlAiProductId = params.get('aiProductId');
 
       setSearchTerm(q);
       setSubmittedSearch(q);
@@ -204,6 +241,24 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
       } else if (!urlSort) {
         setSortBy('newest');
       }
+      if (urlMinPrice !== null || urlMaxPrice !== null) {
+        setMinPrice(urlMinPrice ? formatPriceInput(urlMinPrice, 'VND') : '');
+        setMaxPrice(urlMaxPrice ? formatPriceInput(urlMaxPrice, 'VND') : '');
+        setAppliedPriceRange({
+          min: urlMinPrice ? parseVNDAmount(urlMinPrice) : null,
+          max: urlMaxPrice ? parseVNDAmount(urlMaxPrice) : null,
+        });
+      } else {
+        setMinPrice('');
+        setMaxPrice('');
+        setAppliedPriceRange({ min: null, max: null });
+      }
+      if (urlCondition && ['NEW', 'LIKE_NEW', 'USED'].includes(urlCondition.toUpperCase())) {
+        setConditionFilter(urlCondition.toUpperCase());
+      } else {
+        setConditionFilter('all');
+      }
+      setAiFocusProductId(urlAiProductId || null);
 
       if (!pathSlug && !propCategorySlug) {
         if (!cat && !catName) {
@@ -381,22 +436,8 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
       document.title = previousTitle;
     };
   }, [activeCategoryDetail?.name]);
-  const initialMinPrice =
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('minPrice') || ''
-      : '';
-  const initialMaxPrice =
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('maxPrice') || ''
-      : '';
-
-  const [minPrice, setMinPrice] = useState(() => (initialMinPrice ? formatPriceInput(initialMinPrice, 'VND') : ''));
-  const [maxPrice, setMaxPrice] = useState(() => (initialMaxPrice ? formatPriceInput(initialMaxPrice, 'VND') : ''));
-  const [appliedPriceRange, setAppliedPriceRange] = useState(() => ({
-    min: initialMinPrice ? parseVNDAmount(initialMinPrice) : null,
-    max: initialMaxPrice ? parseVNDAmount(initialMaxPrice) : null,
-  }));
-  const [conditionFilter, setConditionFilter] = useState('all');
+  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [loadingRelated, setLoadingRelated] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [auctionOnly, setAuctionOnly] = useState(false);
   const [ratingFilter, setRatingFilter] = useState(0);
@@ -484,10 +525,38 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
         setError(null);
         const res = await searchProducts(searchParams);
         if (!isCancelled && res?.success && res.data) {
-          const newItems = res.data.items || [];
+          let newItems = res.data.items || [];
           const nextPagination = res.data.pagination || null;
           if (submittedSearch?.trim()) {
             saveRecentSearch(submittedSearch.trim(), newItems.length > 0);
+          } else if (selectedCategory === 'all' && page === 1) {
+            // When user is browsing /products without an active query, boost products matching their interest profile (e.g. Laptop) to the top!
+            const interestProfile = getUserInterestProfile();
+            if (interestProfile?.topQueryKeyword) {
+              try {
+                const prefRes = await searchProducts({
+                  q: interestProfile.topQueryKeyword,
+                  sort: 'relevance',
+                  page: 1,
+                  limit: 6,
+                });
+                const prefItems = prefRes?.data?.items || [];
+                if (!isCancelled && prefItems.length > 0) {
+                  const seenIds = new Set();
+                  const combined = [];
+                  for (const item of [...prefItems, ...newItems]) {
+                    if (item?.id && !seenIds.has(String(item.id))) {
+                      seenIds.add(String(item.id));
+                      combined.push(item);
+                    }
+                  }
+                  newItems = combined.slice(0, pageSize);
+                }
+              } catch {
+                // ignore personalization prefetch errors
+              }
+            }
+            newItems = rankProductsByUserInterest(newItems, interestProfile);
           }
           setProducts(newItems);
           setPagination(nextPagination);
@@ -547,6 +616,55 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
     pageSize,
   ]);
 
+  // Fetch similar & compatible related products whenever a search query returns at least 1 product (or aiFocusProductId is specified)
+  useEffect(() => {
+    let isCancelled = false;
+    const activeQuery = (submittedSearch || '').trim();
+    const anchorId = aiFocusProductId || products?.[0]?.id || null;
+
+    const loadRelated = async () => {
+      if (!activeQuery || !anchorId) {
+        if (!isCancelled) {
+          setRelatedProducts([]);
+          setLoadingRelated(false);
+        }
+        return;
+      }
+
+      setLoadingRelated(true);
+      try {
+        const [similarList, compatibleList] = await Promise.all([
+          getSimilarProducts(anchorId, 4),
+          getCompatibleProducts(anchorId, 4),
+        ]);
+        if (isCancelled) return;
+        const primaryIds = new Set((products || []).map((p) => String(p.id)));
+        const merged = [];
+        for (const item of [...(similarList || []), ...(compatibleList || [])]) {
+          if (item?.id && !primaryIds.has(String(item.id))) {
+            primaryIds.add(String(item.id));
+            merged.push(item);
+          }
+          if (merged.length >= 4) break;
+        }
+        setRelatedProducts(merged);
+      } catch {
+        if (!isCancelled) setRelatedProducts([]);
+      } finally {
+        if (!isCancelled) setLoadingRelated(false);
+      }
+    };
+
+    Promise.resolve().then(() => {
+      if (!isCancelled) {
+        loadRelated();
+      }
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [submittedSearch, aiFocusProductId, products]);
+
   const handlePageChange = (nextPage) => {
     const safeNext = Math.max(1, Number(nextPage) || 1);
     if (safeNext === page) return;
@@ -568,6 +686,13 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
     setSearchTerm(q);
     setSubmittedSearch(q);
     setPage(1);
+    // Unlock any previous AI-applied or category-locked filters when the user types a new search query manually
+    setSelectedCategory('all');
+    setMinPrice('');
+    setMaxPrice('');
+    setAppliedPriceRange({ min: null, max: null });
+    setConditionFilter('all');
+    setAiFocusProductId(null);
 
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -576,6 +701,14 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
       } else {
         url.searchParams.delete('q');
       }
+      url.searchParams.delete('page');
+      url.searchParams.delete('category');
+      url.searchParams.delete('categoryId');
+      url.searchParams.delete('categoryName');
+      url.searchParams.delete('minPrice');
+      url.searchParams.delete('maxPrice');
+      url.searchParams.delete('condition');
+      url.searchParams.delete('aiProductId');
       window.history.replaceState({}, '', url.toString());
     }
   };
@@ -1313,6 +1446,41 @@ export const ProductListPage = ({ categorySlug: propCategorySlug = null } = {}) 
                 className="mt-8"
               />
             )}
+
+            {/* Related & Complementary Products Section (Triggered on Active Search / AI Selection) */}
+            {Boolean(submittedSearch.trim()) &&
+              !loading &&
+              (loadingRelated || relatedProducts.length > 0) && (
+                <div
+                  data-testid="ai-related-products-section"
+                  className="pt-8 mt-8 border-t border-surface-container-high space-y-4"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[20px] text-[#E46E2E]">
+                        auto_awesome
+                      </span>
+                      <h2 className="text-base sm:text-lg font-bold text-[#222222]">
+                        Sản phẩm tương tự &amp; Phụ kiện liên quan tới{' '}
+                        <span className="text-[#C2410C]">&ldquo;{submittedSearch.trim()}&rdquo;</span>
+                      </h2>
+                    </div>
+                    <span className="text-xs text-secondary">
+                      Gợi ý dựa trên danh mục, tầm giá &amp; độ tương thích
+                    </span>
+                  </div>
+
+                  {loadingRelated ? (
+                    <ProductCardSkeleton count={4} />
+                  ) : (
+                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
+                      {relatedProducts.map((relItem) => (
+                        <ProductCard key={`rel-${relItem.id}`} product={relItem} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
           </section>
         </div>
       </main>

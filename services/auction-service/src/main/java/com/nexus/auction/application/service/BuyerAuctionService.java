@@ -10,6 +10,7 @@ import com.nexus.auction.application.port.in.BuyerAuctionUseCase;
 import com.nexus.auction.application.port.out.AuctionRepository;
 import com.nexus.auction.application.port.out.AuctionRoomCache;
 import com.nexus.auction.application.port.out.BidRepository;
+import com.nexus.auction.application.port.out.SellerProfilePort;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.Auction;
 import com.nexus.auction.domain.model.AuctionStatus;
@@ -64,10 +65,16 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
     private final com.nexus.auction.application.port.out.AuctionDepositRepository depositRepository;
     private final Map<UUID, Set<String>> auctionViewers = new ConcurrentHashMap<>();
     private AuctionRoomCache roomCache;
+    private SellerProfilePort sellerProfilePort;
 
     @Autowired(required = false)
     public void setRoomCache(AuctionRoomCache roomCache) {
         this.roomCache = roomCache;
+    }
+
+    @Autowired(required = false)
+    public void setSellerProfilePort(SellerProfilePort sellerProfilePort) {
+        this.sellerProfilePort = sellerProfilePort;
     }
 
     @Autowired
@@ -159,7 +166,22 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
                 }
             }
 
-            snapshot = AuctionRoomPublicSnapshot.fromDomain(auction, recentBidDomain, uniqueBidderCount);
+            String sellerNameFallback = null;
+            if ((auction.getSellerNameSnapshot() == null || auction.getSellerNameSnapshot().isBlank())
+                    && sellerProfilePort != null
+                    && auction.getSellerId() != null) {
+                try {
+                    Map<UUID, String> names = sellerProfilePort.getSellerNamesByIds(List.of(auction.getSellerId()));
+                    if (names != null) {
+                        sellerNameFallback = names.get(auction.getSellerId());
+                    }
+                } catch (Exception ex) {
+                    log.warn("Best-effort seller lookup failed for auction={} sellerId={}: {}",
+                            auctionId, auction.getSellerId(), ex.getMessage());
+                }
+            }
+
+            snapshot = AuctionRoomPublicSnapshot.fromDomain(auction, recentBidDomain, uniqueBidderCount, sellerNameFallback);
             writePublicSnapshotSafely(auctionId, snapshot);
         }
 

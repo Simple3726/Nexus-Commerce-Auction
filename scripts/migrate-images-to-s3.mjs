@@ -143,7 +143,40 @@ function decodeDataUri(dataUri) {
   return { buffer, contentType };
 }
 
-async function fetchSourceBytes(source) {
+// Local studio replacement assets for known dead/404 Unsplash URLs (prevents ERR_BLOCKED_BY_ORB)
+const BROKEN_IMAGE_LOCAL_REPLACEMENTS = new Map([
+  // Ghế công thái học cao cấp Herman Miller Aeron Chair B
+  ['80000001-0000-4000-8000-000000000001', path.resolve(__dirname, 'assets', 'herman-miller-aeron-chair-b.jpg')],
+  ['photo-1580481077195-c3f25c7e0996', path.resolve(__dirname, 'assets', 'herman-miller-aeron-chair-b.jpg')],
+  // Nồi cơm điện cao tần áp suất Cuckoo Twin Pressure 1.8L
+  ['80000001-0000-4000-8000-000000000006', path.resolve(__dirname, 'assets', 'cuckoo-twin-pressure-1-8l.jpg')],
+  ['photo-1584990347449-a681d4a0e91d', path.resolve(__dirname, 'assets', 'cuckoo-twin-pressure-1-8l.jpg')],
+]);
+
+function resolveLocalReplacement(productId, sourceUrl) {
+  if (productId && BROKEN_IMAGE_LOCAL_REPLACEMENTS.has(productId)) {
+    const p = BROKEN_IMAGE_LOCAL_REPLACEMENTS.get(productId);
+    if (fs.existsSync(p)) return p;
+  }
+  if (typeof sourceUrl === 'string') {
+    for (const [token, assetPath] of BROKEN_IMAGE_LOCAL_REPLACEMENTS.entries()) {
+      if (token.startsWith('photo-') && sourceUrl.includes(token) && fs.existsSync(assetPath)) {
+        return assetPath;
+      }
+    }
+  }
+  return null;
+}
+
+async function fetchSourceBytes(source, productId = null) {
+  const localReplacement = resolveLocalReplacement(productId, source);
+  if (localReplacement) {
+    const buffer = fs.readFileSync(localReplacement);
+    const ext = path.extname(localReplacement).toLowerCase();
+    const contentType =
+      ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    return { buffer, contentType };
+  }
   if (/^data:image\//i.test(source)) {
     return decodeDataUri(source);
   }
@@ -154,7 +187,10 @@ async function fetchSourceBytes(source) {
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText}`);
   }
-  const contentType = res.headers.get('content-type') || 'image/jpeg';
+  const contentType = (res.headers.get('content-type') || '').toLowerCase().split(';')[0].trim();
+  if (!contentType.startsWith('image/')) {
+    throw new Error(`Non-image response content-type: ${contentType || 'missing'}`);
+  }
   const arrayBuf = await res.arrayBuffer();
   const buffer = Buffer.from(arrayBuf);
   if (buffer.length === 0) {
@@ -201,13 +237,13 @@ function buildObjectKey(prefix, ownerId, ext) {
 // Cache: `${prefix}:${ownerId}:${sourceUrl}` -> publicUrl
 const uploadCache = new Map();
 
-async function mirrorToS3(prefix, ownerId, sourceUrl) {
-  const cacheKey = `${prefix}:${ownerId || 'shared'}:${sourceUrl}`;
+async function mirrorToS3(prefix, ownerId, sourceUrl, productId = null) {
+  const cacheKey = `${prefix}:${ownerId || 'shared'}:${productId || ''}:${sourceUrl}`;
   if (uploadCache.has(cacheKey)) {
     return uploadCache.get(cacheKey);
   }
 
-  const { buffer, contentType: rawType } = await fetchSourceBytes(sourceUrl);
+  const { buffer, contentType: rawType } = await fetchSourceBytes(sourceUrl, productId);
   const ext = inferExtension(rawType, sourceUrl);
   const contentType = normalizeContentType(rawType, ext);
   const key = buildObjectKey(prefix, ownerId, ext);
@@ -250,7 +286,7 @@ async function migrateProductImages(pool, stats) {
   }
 
   const { rows } = await pool.query(`
-    SELECT pi.id, pi.image_url, p.seller_id
+    SELECT pi.id, pi.product_id, pi.image_url, p.seller_id
       FROM catalog_svc.product_images pi
       JOIN catalog_svc.products p ON p.id = pi.product_id
      ORDER BY pi.created_at ASC
@@ -262,7 +298,7 @@ async function migrateProductImages(pool, stats) {
       continue;
     }
     try {
-      const newUrl = await mirrorToS3('products', row.seller_id, row.image_url);
+      const newUrl = await mirrorToS3('products', row.seller_id, row.image_url, row.product_id);
       if (!DRY_RUN) {
         await pool.query(
           `UPDATE catalog_svc.product_images SET image_url = $1 WHERE id = $2`,
@@ -270,7 +306,7 @@ async function migrateProductImages(pool, stats) {
         );
       }
       stats.migrated++;
-      console.log(`[OK][product_images] ${row.id} -> ${newUrl}`);
+      console.log(`[OK][product_images] ${row.id} (product=${row.product_id}) -> ${newUrl}`);
     } catch (err) {
       stats.failed++;
       console.warn(`[FAIL][product_images] ${row.id} (${row.image_url.slice(0, 80)}): ${err.message}`);
