@@ -1,5 +1,4 @@
 import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Client } from '@stomp/stompjs'
 import { notificationApi } from '../api/notification'
 import { getAccessToken } from '../api/client'
 import { normalizeNotification } from '../api/notification'
@@ -404,109 +403,118 @@ export function NotificationProvider({ children }) {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
       return `${protocol}//${window.location.host}`
     }
+    let isDisposed = false
     const wsUrl = `${resolveWsBaseUrl()}/ws`
 
-    const client = new Client({
-      brokerURL: wsUrl,
-      reconnectDelay: 10000,
-      heartbeatIncoming: 4000,
-      heartbeatOutgoing: 4000,
-      beforeConnect: () => {
-        client.connectHeaders = {}
-        return notificationApi
-          .getWsTicket()
-          .then((res) => {
-            if (res && res.ticket) {
-              client.connectHeaders = {
-                Authorization: `Bearer ${res.ticket}`,
-              }
-            } else {
-              client.connectHeaders = {}
-            }
-          })
-          .catch(() => {
+    import('@stomp/stompjs')
+      .then(({ Client }) => {
+        if (isDisposed || !Client) return
+        const client = new Client({
+          brokerURL: wsUrl,
+          reconnectDelay: 10000,
+          heartbeatIncoming: 4000,
+          heartbeatOutgoing: 4000,
+          beforeConnect: () => {
             client.connectHeaders = {}
-            // notification-service offline in local dev
-          })
-      },
-      onConnect: () => {
-        setIsConnected(true)
-        // User private queue
-        client.subscribe('/user/queue/notifications', (message) => {
-          try {
-            const body = JSON.parse(message.body)
-            const currentUid = activeUserIdRef.current
-            if (body.userId && currentUid && String(body.userId).toLowerCase() !== String(currentUid).toLowerCase()) {
-              return
-            }
-            const normalized = normalizeNotification({ ...body, userId: body.userId || currentUid })
-            setNotifications((prev) => [normalized, ...prev])
-            if (!normalized.isRead) {
-              setServerUnreadCount((prev) => (prev !== null ? prev + 1 : prev))
-            }
-            showToast(normalized)
-          } catch (e) {
-            console.error('Failed to parse incoming WS notification:', e)
-          }
-        })
-
-        // User private queue for live order status updates (no bell notification created)
-        client.subscribe('/user/queue/orders', (message) => {
-          try {
-            const body = JSON.parse(message.body)
-            store.dispatch(patchOrderRealtime(body))
-            emitOrderRealtimeEvent(body)
-          } catch (e) {
-            console.error('Failed to parse incoming order WS update:', e)
-          }
-        })
-
-        // If user is ADMIN, also subscribe to admin broadcast topic
-        const authUser = getAuthUser()
-        if (authUser?.role === ROLES.ADMIN) {
-          client.subscribe('/topic/admin/notifications', (message) => {
-            try {
-              const body = JSON.parse(message.body)
-              const normalized = normalizeNotification({
-                ...body,
-                scope: 'ADMIN',
+            return notificationApi
+              .getWsTicket()
+              .then((res) => {
+                if (res && res.ticket) {
+                  client.connectHeaders = {
+                    Authorization: `Bearer ${res.ticket}`,
+                  }
+                } else {
+                  client.connectHeaders = {}
+                }
               })
-              setNotifications((prev) => [normalized, ...prev])
-              if (!normalized.isRead) {
-                setServerUnreadCount((prev) => (prev !== null ? prev + 1 : prev))
+              .catch(() => {
+                client.connectHeaders = {}
+                // notification-service offline in local dev
+              })
+          },
+          onConnect: () => {
+            setIsConnected(true)
+            // User private queue
+            client.subscribe('/user/queue/notifications', (message) => {
+              try {
+                const body = JSON.parse(message.body)
+                const currentUid = activeUserIdRef.current
+                if (body.userId && currentUid && String(body.userId).toLowerCase() !== String(currentUid).toLowerCase()) {
+                  return
+                }
+                const normalized = normalizeNotification({ ...body, userId: body.userId || currentUid })
+                setNotifications((prev) => [normalized, ...prev])
+                if (!normalized.isRead) {
+                  setServerUnreadCount((prev) => (prev !== null ? prev + 1 : prev))
+                }
+                showToast(normalized)
+              } catch (e) {
+                console.error('Failed to parse incoming WS notification:', e)
               }
-              showToast(normalized)
-            } catch (e) {
-              console.error('Failed to parse incoming admin WS notification:', e)
-            }
-          })
+            })
 
-          client.subscribe('/topic/admin/orders', (message) => {
-            try {
-              const body = JSON.parse(message.body)
-              store.dispatch(patchOrderRealtime(body))
-              emitOrderRealtimeEvent(body)
-            } catch (e) {
-              console.error('Failed to parse incoming admin order WS update:', e)
-            }
-          })
-        }
-      },
-      onDisconnect: () => {
-        setIsConnected(false)
-      },
-      onStompError: () => {
-        setIsConnected(false)
-      },
-      onWebSocketClose: () => {
-        setIsConnected(false)
-      },
-    })
+            // User private queue for live order status updates (no bell notification created)
+            client.subscribe('/user/queue/orders', (message) => {
+              try {
+                const body = JSON.parse(message.body)
+                store.dispatch(patchOrderRealtime(body))
+                emitOrderRealtimeEvent(body)
+              } catch (e) {
+                console.error('Failed to parse incoming order WS update:', e)
+              }
+            })
 
-    client.activate()
-    stompClientRef.current = client
+            // If user is ADMIN, also subscribe to admin broadcast topic
+            const authUser = getAuthUser()
+            if (authUser?.role === ROLES.ADMIN) {
+              client.subscribe('/topic/admin/notifications', (message) => {
+                try {
+                  const body = JSON.parse(message.body)
+                  const normalized = normalizeNotification({
+                    ...body,
+                    scope: 'ADMIN',
+                  })
+                  setNotifications((prev) => [normalized, ...prev])
+                  if (!normalized.isRead) {
+                    setServerUnreadCount((prev) => (prev !== null ? prev + 1 : prev))
+                  }
+                  showToast(normalized)
+                } catch (e) {
+                  console.error('Failed to parse incoming admin WS notification:', e)
+                }
+              })
+
+              client.subscribe('/topic/admin/orders', (message) => {
+                try {
+                  const body = JSON.parse(message.body)
+                  store.dispatch(patchOrderRealtime(body))
+                  emitOrderRealtimeEvent(body)
+                } catch (e) {
+                  console.error('Failed to parse incoming admin order WS update:', e)
+                }
+              })
+            }
+          },
+          onDisconnect: () => {
+            setIsConnected(false)
+          },
+          onStompError: () => {
+            setIsConnected(false)
+          },
+          onWebSocketClose: () => {
+            setIsConnected(false)
+          },
+        })
+
+        client.activate()
+        stompClientRef.current = client
+      })
+      .catch(() => {
+        // ignore if dynamic import fails in offline environment
+      })
 
     return () => {
+      isDisposed = true
       if (stompClientRef.current) {
         stompClientRef.current.deactivate()
         stompClientRef.current = null

@@ -248,14 +248,14 @@ describe('HomePage Landing Page Integration Tests', () => {
     expect(screen.queryByText('5.0')).not.toBeInTheDocument();
   });
 
-  it('auto-advances hero carousel slides automatically every 4.5 seconds', async () => {
+  it('auto-advances hero carousel slides automatically every 8 seconds', async () => {
     vi.useFakeTimers();
     try {
       render(<HomePage />);
 
       expect(screen.queryByRole('button', { name: /Tham Gia Đấu Giá/i })).not.toBeInTheDocument();
 
-      await vi.advanceTimersByTimeAsync(4600);
+      await vi.advanceTimersByTimeAsync(8100);
       expect(screen.getByRole('button', { name: /Tham Gia Đấu Giá/i })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();

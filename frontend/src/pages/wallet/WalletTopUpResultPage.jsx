@@ -221,9 +221,15 @@ export default function WalletTopUpResultPage() {
               {/* Deposit Amount */}
               {amount > 0 && (
                 <div className="pb-3 sm:pb-0 border-b sm:border-b-0 border-neutral-200">
-                  <span className="text-neutral-500 block mb-0.5">Số tiền đã nạp:</span>
-                  <span className="text-lg font-extrabold text-[#E46E2E]">
-                    +{formatVND(amount)}
+                  <span className="text-neutral-500 block mb-0.5">
+                    {isSuccess ? 'Số tiền đã nạp:' : 'Số tiền giao dịch:'}
+                  </span>
+                  <span
+                    className={`text-lg font-extrabold tabular-nums ${
+                      isSuccess ? 'text-[#E46E2E]' : 'text-neutral-700'
+                    }`}
+                  >
+                    {isSuccess ? `+${formatVND(amount)}` : formatVND(amount)}
                   </span>
                 </div>
               )}
@@ -264,15 +270,20 @@ export default function WalletTopUpResultPage() {
           </div>
 
           {/* Action Buttons */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 flex-wrap">
+          <div className="mt-8 w-full flex flex-col sm:flex-row items-center justify-center gap-3 flex-wrap">
             {returnAuction && (
               <Button
                 type="button"
                 onClick={handleReturnToAuction}
-                className="w-full sm:w-auto h-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm gap-2"
+                title={
+                  returnAuction.title
+                    ? `Quay lại phòng đấu giá (${returnAuction.title})`
+                    : 'Quay lại phòng đấu giá'
+                }
+                className="w-full sm:w-auto max-w-full min-w-0 h-auto px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm gap-2"
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-base">gavel</span>
-                <span>
+                <span aria-hidden="true" className="material-symbols-outlined text-base shrink-0">gavel</span>
+                <span className="truncate">
                   {returnAuction.title
                     ? `Quay lại phòng đấu giá (${returnAuction.title})`
                     : 'Quay lại phòng đấu giá'}
