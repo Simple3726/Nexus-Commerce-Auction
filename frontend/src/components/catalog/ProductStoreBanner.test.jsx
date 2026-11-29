@@ -81,16 +81,16 @@ describe('ProductStoreBanner Component', () => {
     expect(screen.queryByText(/Tham Gia/i)).not.toBeInTheDocument();
 
     // Action Buttons in Light Blue
-    const chatBtn = screen.getByRole('button', { name: /Trò chuyện với Kiehl/i });
-    const storeBtn = screen.getByRole('button', { name: /Xem gian hàng của Kiehl/i });
+    const chatBtn = screen.getByRole('button', { name: /Chat ngay với Kiehl/i });
+    const storeBtn = screen.getByRole('button', { name: /Xem shop Kiehl/i });
     expect(chatBtn).toBeInTheDocument();
     expect(storeBtn).toBeInTheDocument();
 
-    // Check light blue styling
+    // Check light blue styling (WCAG AA contrast #0369a1)
     expect(chatBtn.className).toContain('border-[#38bdf8]');
-    expect(chatBtn.className).toContain('text-[#0284c7]');
+    expect(chatBtn.className).toContain('text-[#0369a1]');
     expect(storeBtn.className).toContain('border-[#38bdf8]');
-    expect(storeBtn.className).toContain('text-[#0284c7]');
+    expect(storeBtn.className).toContain('text-[#0369a1]');
 
     // Highly legible 2x2 metrics grid
     expect(screen.getByText('Đánh giá')).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('ProductStoreBanner Component', () => {
 
     render(<ProductStoreBanner product={product} />);
 
-    const chatBtn = screen.getByRole('button', { name: /Trò chuyện với Kiehl's/i });
+    const chatBtn = screen.getByRole('button', { name: /Chat ngay với Kiehl's/i });
     fireEvent.click(chatBtn);
 
     expect(screen.getByText(/Đang kết nối trò chuyện với Kiehl's/i)).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe('ProductStoreBanner Component', () => {
 
     render(<ProductStoreBanner product={product} />);
 
-    const storeBtn = screen.getByRole('button', { name: /Xem gian hàng của Organic Studio/i });
+    const storeBtn = screen.getByRole('button', { name: /Xem shop Organic Studio/i });
     fireEvent.click(storeBtn);
 
     expect(pushStateSpy).toHaveBeenCalledWith(
