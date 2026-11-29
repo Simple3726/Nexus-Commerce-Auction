@@ -121,6 +121,7 @@ nexus:
     cache-ttl-seconds: ${TAX_CACHE_TTL_SECONDS:86400}
   storage:
     public-base-url: ${S3_PUBLIC_BASE_URL:}
+    allow-local-url: ${S3_ALLOW_LOCAL_URL:true}
 
 vnpay:
   tmn-code: ${VNPAY_TMN_CODE:BJH2AY8O}

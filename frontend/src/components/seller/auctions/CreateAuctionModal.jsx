@@ -18,6 +18,7 @@ import {
   getStoredSellerCategories,
 } from '../../../api/seller/categories'
 import { uploadProductImages } from '../../../api/media'
+import { isImageFileCandidate } from '../../../utils/imageUpload'
 import { navigate } from '../../../utils/navigation'
 
 const INVENTORY_PAGE_SIZE = 15
@@ -464,13 +465,13 @@ export function CreateAuctionModal({
     }
 
     const validFiles = incoming.slice(0, remainingSlots).filter((file) => {
-      const isImage = file.type.startsWith('image/')
-      const isWithinLimit = file.size <= 10 * 1024 * 1024
+      const isImage = isImageFileCandidate(file)
+      const isWithinLimit = file.size <= 25 * 1024 * 1024
       return isImage && isWithinLimit
     })
 
     if (validFiles.length === 0) {
-      setQuickCreateError('Vui lòng chọn tệp ảnh hợp lệ (JPG, PNG, WEBP, tối đa 10MB).')
+      setQuickCreateError('Vui lòng chọn tệp ảnh hợp lệ (JPG, PNG, WEBP, GIF, BMP, AVIF, HEIC...).')
       return
     }
 
@@ -787,8 +788,8 @@ export function CreateAuctionModal({
   // Xử lý import hình ảnh
   const handleFileSelect = async (file) => {
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      setSubmitError('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).')
+    if (!isImageFileCandidate(file)) {
+      setSubmitError('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF, BMP, AVIF, HEIC...).')
       return
     }
 

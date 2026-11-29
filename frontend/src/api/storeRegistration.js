@@ -4,11 +4,6 @@ import { getAuthUser } from '../utils/auth';
 const STORAGE_KEY = 'nexus_store_registration';
 const ADMIN_MOCK_STORAGE_KEY = 'nexus_admin_store_registrations';
 
-const isTestEnv =
-  typeof navigator !== 'undefined' &&
-  navigator.userAgent &&
-  navigator.userAgent.includes('jsdom');
-
 function getLocalRegistrations() {
   if (typeof window === 'undefined') return [];
   try {

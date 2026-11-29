@@ -27,8 +27,8 @@ import {
   uploadKycDocumentImage,
   deleteKycDocumentImage,
   isInvalidLocalMediaUrl,
-  MAX_IMAGE_FILE_SIZE_BYTES,
 } from '../../api/media';
+import { isImageFileCandidate, formatImageUploadError } from '../../utils/imageUpload';
 import {
   fetchAdminProvinces,
   fetchAdminWards,
@@ -78,6 +78,37 @@ function toUppercaseNonAccent(str = '') {
     .toUpperCase();
 }
 
+function readStoreRegisterDraft(storageKey) {
+  if (typeof window === 'undefined' || !window.sessionStorage || !storageKey) return null;
+  try {
+    const raw = window.sessionStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoreRegisterDraft(storageKey, payload) {
+  if (typeof window === 'undefined' || !window.sessionStorage || !storageKey) return;
+  try {
+    window.sessionStorage.setItem(storageKey, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota/privacy-mode errors
+  }
+}
+
+function clearStoreRegisterDraft(storageKey) {
+  if (typeof window === 'undefined' || !window.sessionStorage || !storageKey) return;
+  try {
+    window.sessionStorage.removeItem(storageKey);
+  } catch {
+    // Ignore
+  }
+}
+
 function KycDocumentUploadCard({
   label,
   required,
@@ -118,7 +149,7 @@ function KycDocumentUploadCard({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/jpg"
+        accept="image/*,.heic,.heif,.avif,.bmp,.gif,.tif,.tiff,.jfif"
         data-testid={testId}
         className="hidden"
         onChange={(e) => {
@@ -205,7 +236,7 @@ function KycDocumentUploadCard({
                 Kéo thả hoặc nhấn để chọn ảnh
               </span>
               <span className="text-[11px] text-neutral-400 max-w-[200px] leading-tight">
-                {hint || 'Định dạng JPG, PNG, WEBP (Tối đa 5MB)'}
+                {hint || 'Định dạng JPG, PNG, WEBP, HEIC, AVIF... (Tối đa 5MB)'}
               </span>
             </div>
           )}
@@ -225,6 +256,12 @@ function KycDocumentUploadCard({
 export const StoreRegisterPage = () => {
   const { addNotification } = useNotifications();
   const currentUser = getAuthUser();
+  const draftStorageKey = useMemo(
+    () => `nexus_store_register_draft_${currentUser?.id || currentUser?.email || 'anon'}`,
+    [currentUser?.id, currentUser?.email]
+  );
+  const initialDraft = useMemo(() => readStoreRegisterDraft(draftStorageKey), [draftStorageKey]);
+  const hasRestoredDraftRef = useRef(Boolean(initialDraft));
 
   const defaultHolderName = useMemo(() => {
     const rawName = currentUser?.fullName || currentUser?.name || '';
@@ -244,7 +281,10 @@ export const StoreRegisterPage = () => {
   });
 
   // Wizard Step State (1 -> 4)
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(() => {
+    const step = Number(initialDraft?.currentStep);
+    return Number.isInteger(step) && step >= 1 && step <= 4 ? step : 1;
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -256,7 +296,7 @@ export const StoreRegisterPage = () => {
   });
 
   // Form Fields
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     storeName: '',
     phone: currentUser?.phone || '',
     email: currentUser?.email || '',
@@ -282,7 +322,8 @@ export const StoreRegisterPage = () => {
     cccdBackUrl: '',
     taxDocumentUrl: '',
     agreedToTerms: false,
-  });
+    ...(initialDraft?.form && typeof initialDraft.form === 'object' ? initialDraft.form : {}),
+  }));
 
   // Uploading, preview and pin challenge state
   const [uploadingSlots, setUploadingSlots] = useState({});
@@ -295,9 +336,17 @@ export const StoreRegisterPage = () => {
 
   // Unified 2-Level Province & Ward Dropdowns (no legacy 63-province fallback)
   const [provincesList, setProvincesList] = useState([]);
-  const [selectedProvince, setSelectedProvince] = useState('');
+  const [selectedProvince, setSelectedProvince] = useState(() => initialDraft?.form?.city || '');
   const [wardsList, setWardsList] = useState([]);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
+
+  // Persist wizard step & form draft in sessionStorage so F5 keeps current position and entered fields
+  useEffect(() => {
+    if (loadingStatus) return;
+    if (appStatus.status === 'NONE' || appStatus.status === 'REJECTED') {
+      writeStoreRegisterDraft(draftStorageKey, { currentStep, form });
+    }
+  }, [loadingStatus, appStatus.status, draftStorageKey, currentStep, form]);
 
   // Load current registration status on mount
   useEffect(() => {
@@ -307,10 +356,13 @@ export const StoreRegisterPage = () => {
         if (!isMounted) return;
         if (res && res.hasSubmitted) {
           setAppStatus(res);
+          if (res.status === 'PENDING_REVIEW' || res.status === 'APPROVED') {
+            clearStoreRegisterDraft(draftStorageKey);
+          }
           if (res.status === 'APPROVED') {
             refreshUserSession().catch(() => {});
           }
-          if (res.status === 'REJECTED') {
+          if (res.status === 'REJECTED' && !hasRestoredDraftRef.current) {
             setForm((prev) => ({
               ...prev,
               storeName: res.storeName || '',
@@ -347,7 +399,7 @@ export const StoreRegisterPage = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [draftStorageKey]);
 
   // Fetch Provinces (unified 2-level catalog)
   useEffect(() => {
@@ -494,10 +546,17 @@ export const StoreRegisterPage = () => {
   const handleUploadDocument = async (fieldKey, files) => {
     if (!files || files.length === 0) return;
     const file = files[0];
-    if (file.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+    if (!isImageFileCandidate(file)) {
       setFieldErrors((prev) => ({
         ...prev,
-        [fieldKey]: 'Kích thước ảnh giấy tờ không được vượt quá 5MB.',
+        [fieldKey]: 'Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP, HEIC, AVIF, GIF, BMP...).',
+      }));
+      return;
+    }
+    if (file.size > 30 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [fieldKey]: 'Kích thước ảnh gốc quá lớn (tối đa 30MB).',
       }));
       return;
     }
@@ -521,7 +580,7 @@ export const StoreRegisterPage = () => {
       console.warn('Lỗi tải ảnh tài liệu KYC:', err);
       setFieldErrors((prev) => ({
         ...prev,
-        [fieldKey]: err?.message || 'Không thể tải ảnh giấy tờ lên máy chủ. Vui lòng thử lại.',
+        [fieldKey]: formatImageUploadError(err, 5),
       }));
     } finally {
       setUploadingSlots((prev) => ({ ...prev, [fieldKey]: false }));
@@ -796,6 +855,7 @@ export const StoreRegisterPage = () => {
       const isResubmit = appStatus.status === 'REJECTED';
       const action = isResubmit ? resubmitStoreRegistration : submitStoreRegistration;
       await action(payload);
+      clearStoreRegisterDraft(draftStorageKey);
 
       setAppStatus({
         hasSubmitted: true,

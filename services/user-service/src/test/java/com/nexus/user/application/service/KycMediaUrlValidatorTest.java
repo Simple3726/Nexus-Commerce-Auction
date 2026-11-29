@@ -59,4 +59,20 @@ class KycMediaUrlValidatorTest {
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(UserErrorCode.USR_VALIDATION_FAILED));
     }
+
+    @Test
+    @DisplayName("Allows localhost MinIO URL when allowLocalStorage=true and publicBaseUrl is empty, while still rejecting blob/data or mismatched base")
+    void validateOptional_allowsLocalStorageOnlyWhenExplicitlyEnabledAndNoPublicBase() {
+        KycMediaUrlValidator localDevValidator = new KycMediaUrlValidator("", true);
+        String localMinioUrl = "http://localhost:9000/nexus-product-images/kyc/u1/front.jpg";
+        assertThat(localDevValidator.validateOptional(localMinioUrl, "cccd_front_url"))
+                .isEqualTo(localMinioUrl);
+
+        assertThatThrownBy(() -> localDevValidator.validateOptional("blob:http://localhost:5173/abc", "cccd_front_url"))
+                .isInstanceOf(BusinessException.class);
+
+        KycMediaUrlValidator prodValidator = new KycMediaUrlValidator("https://nexuscommerce.online/nexus-product-images", true);
+        assertThatThrownBy(() -> prodValidator.validateOptional(localMinioUrl, "cccd_front_url"))
+                .isInstanceOf(BusinessException.class);
+    }
 }

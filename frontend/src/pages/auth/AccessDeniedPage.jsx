@@ -4,6 +4,33 @@ import { authApi, clearAuthCookies, refreshUserSession } from '../../api/auth'
 import { clearApiCache } from '../../api/client'
 import { resetReduxStore } from '../../store'
 
+function getRoleLabel(role) {
+  switch (role) {
+    case ROLES.ADMIN:
+      return 'Quản trị viên'
+    case ROLES.SELLER:
+      return 'Người bán'
+    case 'MODERATOR':
+      return 'Điều phối viên'
+    case 'GUEST':
+      return 'Khách'
+    case ROLES.BUYER:
+    default:
+      return 'Người mua'
+  }
+}
+
+function getRestrictedAreaLabel(path, targetRole) {
+  const normalizedPath = String(path || '').toLowerCase()
+  if (normalizedPath.startsWith('/seller') || targetRole === ROLES.SELLER) {
+    return 'Kênh Người bán'
+  }
+  if (normalizedPath.startsWith('/admin') || targetRole === ROLES.ADMIN) {
+    return 'Trang Quản trị'
+  }
+  return 'khu vực này'
+}
+
 export default function AccessDeniedPage({
   currentRole = 'BUYER',
   requiredRole = 'ADMIN',
@@ -13,6 +40,8 @@ export default function AccessDeniedPage({
   const roleName = (currentRole || 'BUYER').toUpperCase()
   const targetRole = (requiredRole || 'ADMIN').toUpperCase()
   const homeRoute = getDefaultRouteForRole(roleName)
+  const areaLabel = getRestrictedAreaLabel(currentPath, targetRole)
+  const showSellerSync = targetRole === 'SELLER' && roleName === 'BUYER'
 
   const [isSyncing, setIsSyncing] = useState(
     () => roleName === 'BUYER' && targetRole === 'SELLER'
@@ -61,7 +90,7 @@ export default function AccessDeniedPage({
       const freshUser = getAuthUser()
       if (ok && freshUser && (freshUser.role === ROLES.SELLER || freshUser.role === 'SELLER')) {
         setSyncSuccess(true)
-        setSyncMessage('Đồng bộ quyền thành công! Đang chuyển hướng vào Kênh Người Bán...')
+        setSyncMessage('Cập nhật quyền thành công! Đang đưa bạn vào Kênh Người bán...')
         setWorkspaceMode(ROLES.SELLER)
         setTimeout(() => {
           if (window.nexusNavigate) {
@@ -72,12 +101,12 @@ export default function AccessDeniedPage({
         }, 500)
       } else {
         setSyncMessage(
-          'Hệ thống chưa tìm thấy quyền SELLER trên phiên hiện tại. Nếu Quản trị viên vừa duyệt hồ sơ, bạn hãy bấm Đăng xuất ở góc trên rồi đăng nhập lại để nhận token mới.'
+          'Tài khoản của bạn hiện chưa được kích hoạt quyền Người bán. Nếu hồ sơ vừa được duyệt, vui lòng đăng xuất rồi đăng nhập lại để cập nhật.'
         )
       }
     } catch {
       setSyncMessage(
-        'Không thể làm mới phiên tự động. Vui lòng bấm Đăng xuất ở góc phải trên rồi đăng nhập lại.'
+        'Không thể cập nhật tự động lúc này. Vui lòng đăng xuất rồi đăng nhập lại.'
       )
     } finally {
       setIsSyncing(false)
@@ -144,21 +173,21 @@ export default function AccessDeniedPage({
             <span className="material-symbols-outlined text-[18px]">gavel</span>
           </div>
           <span className="font-bold tracking-tight text-lg text-[#1b1c1a]">NEXUS</span>
-          <span className="text-xs text-[#8a7f79] font-mono border-l border-slate-200 pl-2 ml-1">
-            Cổng Bảo Mật
+          <span className="text-xs text-[#8a7f79] border-l border-slate-200 pl-2 ml-1">
+            Hỗ trợ Truy cập
           </span>
         </div>
 
         <button
           onClick={handleSwitchAccount}
-          className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+          className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
         >
-          <span className="material-symbols-outlined text-[16px]">logout</span>
+          <span className="material-symbols-outlined text-[16px] shrink-0">logout</span>
           <span>Đăng xuất</span>
         </button>
       </header>
 
-      {/* Main 403 Forbidden Center Card */}
+      {/* Main Forbidden Center Card */}
       <main className="flex-1 flex items-center justify-center p-6">
         <div className="max-w-xl w-full bg-white rounded-2xl border border-[#edebe6] shadow-xl p-8 sm:p-10 text-center relative overflow-hidden">
           {/* Subtle Ambient Background Accent */}
@@ -169,10 +198,10 @@ export default function AccessDeniedPage({
             <span className="material-symbols-outlined text-[38px]">gpp_bad</span>
           </div>
 
-          {/* Status Code & Error Heading */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tracking-wider uppercase mb-3">
+          {/* Status Pill & Heading */}
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tracking-wide mb-3">
             <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse"></span>
-            403 Từ chối truy cập · Không đủ quyền hạn
+            Không đủ quyền truy cập
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1b1c1a] tracking-tight mb-3">
@@ -180,26 +209,27 @@ export default function AccessDeniedPage({
           </h1>
 
           <p className="text-sm text-[#6f6762] leading-relaxed mb-6">
-            Vai trò tài khoản hiện tại của bạn không được cấp quyền truy cập vào trang này (<code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">{currentPath}</code>).
+            Tài khoản hiện tại của bạn chưa có quyền truy cập vào{' '}
+            <span className="font-semibold text-[#1b1c1a]">{areaLabel}</span>.
           </p>
 
           {/* Role Comparison Card */}
           <div className="bg-[#FAF9F5] border border-[#efeeea] rounded-xl p-4 mb-6 grid grid-cols-2 gap-3 text-left">
             <div className="border-r border-[#efeeea] pr-3">
               <span className="text-[11px] font-semibold text-[#8a7f79] uppercase tracking-wider block mb-1">
-                Vai trò hiện tại
+                Tài khoản hiện tại
               </span>
               <div className="flex items-center gap-1.5">
                 <span
-                  className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border uppercase ${getRoleBadgeColor(
+                  className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border ${getRoleBadgeColor(
                     roleName
                   )}`}
                 >
-                  {roleName}
+                  {getRoleLabel(roleName)}
                 </span>
               </div>
               {userEmail && (
-                <span className="text-[11px] text-slate-500 truncate block mt-1 font-mono">
+                <span className="text-[11px] text-slate-500 truncate block mt-1.5">
                   {userEmail}
                 </span>
               )}
@@ -207,25 +237,25 @@ export default function AccessDeniedPage({
 
             <div className="pl-2">
               <span className="text-[11px] font-semibold text-[#8a7f79] uppercase tracking-wider block mb-1">
-                Vai trò yêu cầu
+                Quyền cần có
               </span>
               <div className="flex items-center gap-1.5">
                 <span
-                  className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border uppercase ${getRequiredRoleBadgeColor(
+                  className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border ${getRequiredRoleBadgeColor(
                     targetRole
                   )}`}
                 >
-                  {targetRole}
+                  {getRoleLabel(targetRole)}
                 </span>
               </div>
-              <span className="text-[11px] text-slate-500 block mt-1">
-                Quyền truy cập đặc quyền
+              <span className="text-[11px] text-slate-500 block mt-1.5">
+                Dành cho tài khoản được cấp quyền
               </span>
             </div>
           </div>
 
           {/* Quick Notice if User is awaiting Seller activation */}
-          {targetRole === 'SELLER' && roleName === 'BUYER' && (
+          {showSellerSync && (
             <div className="mb-6 p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 text-left">
               <div className="flex items-start gap-3">
                 <span className="material-symbols-outlined text-amber-600 text-[20px] mt-0.5 shrink-0">
@@ -233,10 +263,12 @@ export default function AccessDeniedPage({
                 </span>
                 <div className="text-xs text-amber-900 leading-relaxed">
                   <p className="font-bold text-amber-950 mb-0.5">
-                    Hồ sơ mở gian hàng của bạn vừa được Admin phê duyệt?
+                    Hồ sơ mở gian hàng của bạn vừa được phê duyệt?
                   </p>
                   <p className="text-amber-800">
-                    Trình duyệt có thể đang lưu token phiên cũ lúc bạn đăng nhập với vai trò BUYER. Bấm nút <strong>Đồng bộ lại quyền tài khoản</strong> bên dưới để nâng cấp phiên làm việc thành <strong>SELLER</strong> ngay lập tức, hoặc bấm <strong>Đăng xuất</strong> ở góc phải rồi đăng nhập lại.
+                    Quyền bán hàng của bạn có thể chưa kịp cập nhật trên trình duyệt này. Hãy nhấn{' '}
+                    <strong>Cập nhật quyền truy cập</strong> bên dưới để vào Kênh Người bán ngay,
+                    hoặc đăng xuất rồi đăng nhập lại.
                   </p>
                 </div>
               </div>
@@ -255,55 +287,57 @@ export default function AccessDeniedPage({
           )}
 
           {/* Action CTAs */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            {targetRole === 'SELLER' && roleName === 'BUYER' && (
+          <div className="flex flex-col gap-3 w-full">
+            {showSellerSync && (
               <button
                 type="button"
                 onClick={handleManualSync}
                 disabled={isSyncing || syncSuccess}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition-all duration-150 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
-                <span className={`material-symbols-outlined text-[18px] ${isSyncing ? 'animate-spin' : ''}`}>
+                <span className={`material-symbols-outlined text-[18px] shrink-0 ${isSyncing ? 'animate-spin' : ''}`}>
                   {isSyncing ? 'sync' : syncSuccess ? 'check_circle' : 'published_with_changes'}
                 </span>
                 <span>
                   {isSyncing
-                    ? 'Đang đồng bộ...'
+                    ? 'Đang cập nhật...'
                     : syncSuccess
-                    ? 'Đã duyệt SELLER!'
-                    : 'Đồng bộ lại quyền tài khoản'}
+                    ? 'Đã kích hoạt Người bán!'
+                    : 'Cập nhật quyền truy cập'}
                 </span>
               </button>
             )}
 
-            <button
-              onClick={handleReturnHome}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#cf5f22] text-white font-semibold text-sm shadow-md transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]">home</span>
-              <span>
-                {roleName === ROLES.ADMIN
-                  ? 'Quay lại Cổng quản trị'
-                  : roleName === ROLES.SELLER
-                  ? 'Quay lại Kênh người bán'
-                  : 'Quay lại Sàn giao dịch'}
-              </span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+              <button
+                onClick={handleReturnHome}
+                className="w-full px-4 py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#cf5f22] text-white font-semibold text-sm shadow-md transition-all duration-150 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px] shrink-0">home</span>
+                <span>
+                  {roleName === ROLES.ADMIN
+                    ? 'Quay lại Trang quản trị'
+                    : roleName === ROLES.SELLER
+                    ? 'Quay lại Kênh người bán'
+                    : 'Quay lại Sàn giao dịch'}
+                </span>
+              </button>
 
-            <button
-              onClick={handleSwitchAccount}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 font-medium text-sm transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]">switch_account</span>
-              <span>Đổi tài khoản khác</span>
-            </button>
+              <button
+                onClick={handleSwitchAccount}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 font-medium text-sm transition-all duration-150 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px] shrink-0">switch_account</span>
+                <span>Đổi tài khoản khác</span>
+              </button>
+            </div>
           </div>
         </div>
       </main>
 
       {/* Bottom Minimal Footer */}
       <footer className="w-full border-t border-[#efeeea] py-4 text-center text-xs text-[#8a7f79]">
-        Cổng phân quyền bảo mật NEXUS (RBAC) · Nếu bạn cho rằng đây là nhầm lẫn, vui lòng liên hệ quản trị viên hệ thống.
+        NEXUS · Nếu bạn cho rằng đây là nhầm lẫn, vui lòng liên hệ bộ phận hỗ trợ.
       </footer>
     </div>
   )

@@ -92,9 +92,9 @@ function saveAddresses(items) {
   }
 }
 
-function readRawBody(req) {
-  if (req._cachedRawBody !== undefined) {
-    return Promise.resolve(req._cachedRawBody)
+function readRawBodyBuffer(req) {
+  if (req._cachedRawBodyBuffer !== undefined) {
+    return Promise.resolve(req._cachedRawBodyBuffer)
   }
   return new Promise((resolve) => {
     const chunks = []
@@ -102,10 +102,15 @@ function readRawBody(req) {
       chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
     })
     req.on('end', () => {
-      req._cachedRawBody = Buffer.concat(chunks).toString('utf-8')
-      resolve(req._cachedRawBody)
+      req._cachedRawBodyBuffer = Buffer.concat(chunks)
+      resolve(req._cachedRawBodyBuffer)
     })
   })
+}
+
+async function readRawBody(req) {
+  const buf = await readRawBodyBuffer(req)
+  return buf.toString('utf-8')
 }
 
 async function readJsonBody(req) {
@@ -648,7 +653,10 @@ const categoryMappingSyncPlugin = () => ({
           if (req.headers['accept']) headers['Accept'] = req.headers['accept']
           let body = undefined
           if (req.method !== 'GET' && req.method !== 'HEAD') {
-            body = await readRawBody(req)
+            const rawBuf = await readRawBodyBuffer(req)
+            if (rawBuf.length > 0) {
+              body = rawBuf
+            }
           }
           const backendRes = await fetch(`${AUCTION_TARGET}${rawUrl}`, {
             method: req.method,
@@ -1241,7 +1249,10 @@ function autoGatewayPlugin() {
 
           let body = undefined
           if (req.method !== 'GET' && req.method !== 'HEAD') {
-            body = await readRawBody(req)
+            const rawBuf = await readRawBodyBuffer(req)
+            if (rawBuf.length > 0) {
+              body = rawBuf
+            }
           }
 
           const gwRes = await fetch(`${DEFAULT_GATEWAY_URL}${rawUrl}`, {
