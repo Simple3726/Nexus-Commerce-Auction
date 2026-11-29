@@ -7,6 +7,9 @@ import {
   toCategoryPath,
   extractProductId,
   resolveCategoryFilter,
+  toAuctionPath,
+  saveAuctionSlugMapping,
+  getAuctionSlugMapping,
 } from './productSlug';
 
 describe('productSlug utilities', () => {
@@ -156,6 +159,32 @@ describe('productSlug utilities', () => {
 
     it('returns "all" when param is all', () => {
       expect(resolveCategoryFilter('all', '', categoriesList)).toBe('all');
+    });
+  });
+
+  describe('toAuctionPath and auction slug mapping', () => {
+    it('uses authoritative backend slug when present and caches slug -> id mapping', () => {
+      const lot = {
+        id: 'a2120000-0000-4000-8000-000000000005',
+        slug: 'dong-ho-christopher-ward-c60-trident-pro-300',
+      };
+      expect(toAuctionPath(lot)).toBe('/auctions/dong-ho-christopher-ward-c60-trident-pro-300');
+      expect(getAuctionSlugMapping('dong-ho-christopher-ward-c60-trident-pro-300')).toBe(
+        'a2120000-0000-4000-8000-000000000005'
+      );
+    });
+
+    it('supports auctionSlug / auction_slug aliases and falls back to id when slug is missing', () => {
+      expect(
+        toAuctionPath({
+          auctionId: 'auc-2',
+          auction_slug: 'rolex-submariner-vintage',
+        })
+      ).toBe('/auctions/rolex-submariner-vintage');
+      expect(toAuctionPath({ id: 'auc-no-slug' })).toBe('/auctions/auc-no-slug');
+      expect(toAuctionPath('auc-direct', 'omega-speedmaster')).toBe('/auctions/omega-speedmaster');
+      saveAuctionSlugMapping('Manual-Slug', 'id-manual');
+      expect(getAuctionSlugMapping('manual-slug')).toBe('id-manual');
     });
   });
 });

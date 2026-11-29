@@ -371,14 +371,17 @@ describe('SellerAuctionsPage', () => {
     })
   })
 
-  it('navigates to /auctions/{lot.id} when clicking "Vào phòng đấu giá"', () => {
+  it('navigates to /auctions/{lot.slug || lot.id} when clicking "Vào phòng đấu giá"', () => {
     const navSpy = vi.spyOn(navUtils, 'navigate').mockImplementation(() => {})
-    render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
+    const withSlug = SAMPLE_SELLER_AUCTIONS.map((lot) =>
+      lot.id === 'auc-02' ? { ...lot, slug: 'tui-hermes-birkin-25-da-togo' } : lot
+    )
+    render(<SellerAuctionsPage initialAuctions={withSlug} />)
 
     const enterButtons = screen.getAllByRole('button', { name: /Vào phòng đấu giá/i })
     fireEvent.click(enterButtons[0])
 
-    expect(navSpy).toHaveBeenCalledWith('/auctions/auc-02')
+    expect(navSpy).toHaveBeenCalledWith('/auctions/tui-hermes-birkin-25-da-togo')
   })
 
   it('renders inventory picker immediately while loading and lazy-loads subsequent pages on demand', async () => {

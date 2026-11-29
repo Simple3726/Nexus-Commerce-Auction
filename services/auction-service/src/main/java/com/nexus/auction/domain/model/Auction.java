@@ -30,6 +30,7 @@ public class Auction {
     public static final Duration DEFAULT_PAYMENT_DEADLINE = Duration.ofHours(24);
 
     private final UUID id;
+    private String slug;
     private UUID productId;
     private UUID skuId;
     private final UUID sellerId;
@@ -1031,6 +1032,8 @@ public class Auction {
     }
 
     public UUID getId() { return id; }
+    public String getSlug() { return slug; }
+    public void setSlug(String slug) { this.slug = slug; }
     public UUID getProductId() { return productId; }
     public UUID getSkuId() { return skuId; }
     public UUID getSellerId() { return sellerId; }

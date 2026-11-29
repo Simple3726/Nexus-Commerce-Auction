@@ -1,4 +1,5 @@
 import { getAccessToken, request } from './client';
+import { toAuctionPath } from '../utils/productSlug';
 
 export const CHAT_CHANNEL_TYPES = {
   COMMERCE: 'COMMERCE',
@@ -44,7 +45,10 @@ export function normalizeAttachedItemSnapshot(
     snap.url ||
     (itemId
       ? itemType === 'AUCTION'
-        ? `/auctions/${itemId}`
+        ? toAuctionPath({
+            id: itemId,
+            slug: snap.slug || snap.auctionSlug || snap.auction_slug,
+          })
         : `/products/${itemId}`
       : null);
 

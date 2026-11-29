@@ -1,11 +1,13 @@
 import { Button, Badge } from '../ui';
 import { useChat } from '../../context/ChatContext';
 import { CHAT_CHANNEL_TYPES } from '../../api/chat';
+import { toAuctionPath } from '../../utils/productSlug';
 
 export const AuctionSellerCard = ({
   seller,
   sellerId: propSellerId,
   auctionId,
+  auctionSlug,
   auctionTitle,
   auctionThumbnail,
   currentPrice,
@@ -30,7 +32,7 @@ export const AuctionSellerCard = ({
             thumbnail: auctionThumbnail || null,
             price: currentPrice ?? null,
             currency: 'VND',
-            url: `/auctions/${encodeURIComponent(auctionId)}`,
+            url: toAuctionPath({ id: auctionId, slug: auctionSlug }),
           }
         : null,
     });

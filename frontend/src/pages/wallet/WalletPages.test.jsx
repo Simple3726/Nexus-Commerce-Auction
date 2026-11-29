@@ -183,6 +183,91 @@ describe('Dual-Wallet UI & Navigation Tests', () => {
       await waitFor(() => {
         expect(screen.getAllByText(formatVND(97200000)).length).toBeGreaterThanOrEqual(2)
         expect(screen.getAllByText(/Đang giữ:/i).length).toBeGreaterThanOrEqual(1)
+        expect(screen.getAllByText('Giữ cọc đấu giá').length).toBeGreaterThanOrEqual(1)
+        expect(screen.getAllByText('Hoàn tất').length).toBeGreaterThanOrEqual(1)
+      })
+    })
+
+    it('shortens UUID:UUID reference IDs cleanly, preserves full value in tooltip/copy, and translates forfeit types', async () => {
+      const fullUuidPair = 'a2120000-0000-4000-8000-000000000005:7a99441b-5458-48cc-bad0-861bd8fd7368'
+
+      const writeTextMock = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: writeTextMock },
+        configurable: true,
+      })
+
+      walletApi.getWalletByType.mockResolvedValue({
+        id: 'w-buyer-ref',
+        type: 'BUYER',
+        balance: 86242900,
+        availableBalance: 84442900,
+        holdBalance: 1800000,
+        currency: 'VND',
+        status: 'ACTIVE',
+      })
+
+      walletApi.getWalletTransactions.mockResolvedValue({
+        content: [
+          {
+            id: 'tx-forfeit-settle',
+            direction: 'DEBIT',
+            amount: 1800000,
+            balanceAfter: 84442900,
+            availableBalanceAfter: 84442900,
+            referenceId: fullUuidPair,
+            referenceType: 'AUCTION_DEPOSIT_FORFEIT_SETTLE',
+            status: 'COMPLETED',
+            description: 'Khấu trừ cọc đấu giá do quá hạn thanh toán',
+            createdAt: '2026-11-29T11:42:00Z',
+          },
+          {
+            id: 'tx-topup-short',
+            direction: 'CREDIT',
+            amount: 30000000,
+            balanceAfter: 86242900,
+            availableBalanceAfter: 86242900,
+            referenceId: 'TOPUP_1795950164741_0cc46ea9',
+            referenceType: 'TOP_UP',
+            status: 'COMPLETED',
+            description: 'Nạp tiền ví thành công qua VNPay',
+            createdAt: '2026-11-29T11:03:00Z',
+          },
+          {
+            id: 'tx-forfeit-credit',
+            direction: 'CREDIT',
+            amount: 1800000,
+            balanceAfter: 86242900,
+            availableBalanceAfter: 86242900,
+            referenceId: 'ORD-20261128-4C012BE1',
+            referenceType: 'AUCTION_DEPOSIT_FORFEIT_CREDIT',
+            status: 'COMPLETED',
+            description: 'Nhận tiền bồi thường cọc từ người thắng bỏ cọc',
+            createdAt: '2026-11-29T11:45:00Z',
+          },
+        ],
+        totalElements: 3,
+      })
+
+      walletApi.getMyPayouts.mockResolvedValue({ content: [], totalElements: 0 })
+
+      render(<BuyerWalletPage />)
+
+      const shortRefs = await screen.findAllByText('#A2120000 · 7A99441B')
+      expect(shortRefs.length).toBeGreaterThanOrEqual(2)
+      expect(shortRefs[0]).toHaveAttribute('title', fullUuidPair)
+      expect(screen.getAllByText('TOPUP_1795950164741_0cc46ea9').length).toBeGreaterThanOrEqual(2)
+      expect(screen.getAllByText('ORD-20261128-4C012BE1').length).toBeGreaterThanOrEqual(2)
+      expect(screen.getAllByText('Khấu trừ cọc đấu giá').length).toBeGreaterThanOrEqual(1)
+      expect(screen.getAllByText('Bồi thường cọc đấu giá').length).toBeGreaterThanOrEqual(1)
+
+      const copyButtons = screen.getAllByRole('button', {
+        name: `Sao chép mã tham chiếu ${fullUuidPair}`,
+      })
+      fireEvent.click(copyButtons[0])
+
+      await waitFor(() => {
+        expect(writeTextMock).toHaveBeenCalledWith(fullUuidPair)
       })
     })
 

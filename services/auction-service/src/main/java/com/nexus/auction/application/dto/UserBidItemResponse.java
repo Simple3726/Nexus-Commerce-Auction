@@ -28,8 +28,33 @@ public record UserBidItemResponse(
         UUID winnerId,
         BigDecimal finalPrice,
         Instant paymentDeadlineAt,
-        PaymentStatus paymentStatus
+        PaymentStatus paymentStatus,
+        String auctionSlug
 ) {
+    public UserBidItemResponse(
+            UUID id,
+            UUID auctionId,
+            BigDecimal amount,
+            BidStatus status,
+            boolean isWinning,
+            boolean isMine,
+            Instant placedAt,
+            String productName,
+            String imageUrl,
+            AuctionStatus auctionStatus,
+            BigDecimal currentPrice,
+            Instant endTime,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus
+    ) {
+        this(
+                id, auctionId, amount, status, isWinning, isMine, placedAt,
+                productName, imageUrl, auctionStatus, currentPrice, endTime,
+                winnerId, finalPrice, paymentDeadlineAt, paymentStatus, null
+        );
+    }
     public static UserBidItemResponse fromDomain(Bid bid, Auction auction) {
         if (bid == null) {
             return null;
@@ -45,6 +70,7 @@ public record UserBidItemResponse(
         BigDecimal finalPrice = auction != null ? auction.getFinalPrice() : null;
         Instant paymentDeadlineAt = auction != null ? auction.getPaymentDeadlineAt() : null;
         PaymentStatus paymentStatus = auction != null ? auction.getPaymentStatus() : null;
+        String auctionSlug = auction != null ? auction.getSlug() : null;
 
         return new UserBidItemResponse(
                 bid.id(),
@@ -62,7 +88,8 @@ public record UserBidItemResponse(
                 winnerId,
                 finalPrice,
                 paymentDeadlineAt,
-                paymentStatus
+                paymentStatus,
+                auctionSlug
         );
     }
 }

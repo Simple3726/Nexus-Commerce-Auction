@@ -121,12 +121,43 @@ class SellerAuctionServiceTest {
         assertEquals(sellerId, response.sellerId());
         assertEquals("Rolex Submariner", response.productName());
         assertEquals("ROLEX-SUB-01", response.skuCode());
+        assertEquals("rolex-submariner", response.slug());
         assertEquals(AuctionStatus.SCHEDULED, response.status());
         assertEquals("RES-001", response.reservationId());
         assertTrue(response.depositRequired());
         assertEquals(new BigDecimal("1000000"), response.depositAmount());
 
         verify(eventPublisher).publish(eq("Auction"), any(), eq(AuctionCreated.TYPE), any(AuctionCreated.class));
+    }
+
+    @Test
+    @DisplayName("Tạo phiên đấu giá: tự động thêm hậu tố -2 khi slug bị trùng")
+    void createAuction_appendsSuffixWhenSlugExists() {
+        CreateSellerAuctionCommand cmd = new CreateSellerAuctionCommand(
+                productId,
+                skuId,
+                new BigDecimal("10000000"),
+                new BigDecimal("500000"),
+                VisibilityType.PUBLIC,
+                now.plus(Duration.ofHours(1)),
+                now.plus(Duration.ofHours(25)),
+                "Rolex Submariner",
+                "https://image.url",
+                null
+        );
+
+        when(auctionRepository.existsOpenAuctionBySkuId(skuId)).thenReturn(false);
+        when(auctionRepository.countOpenAuctionsBySellerId(sellerId)).thenReturn(0L);
+        when(catalogPort.verifyOwnershipAndGetSnapshot(eq(sellerId), eq(productId), eq(skuId), any(), any()))
+                .thenReturn(new CatalogOwnershipPort.SkuProductSnapshot(productId, skuId, "Rolex Submariner", "https://image.url", true));
+        when(inventoryPort.reserveInventory(eq(skuId), any(), eq(1), anyLong()))
+                .thenReturn(new InventoryReservationPort.ReservationResult("RES-002", true, "OK"));
+        when(auctionRepository.existsBySlug("rolex-submariner")).thenReturn(true);
+        when(auctionRepository.existsBySlug("rolex-submariner-2")).thenReturn(false);
+        when(auctionRepository.save(any(Auction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuctionResponse response = service.createAuction(sellerId, cmd);
+        assertEquals("rolex-submariner-2", response.slug());
     }
 
     @Test

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { getAuctionDiscoveryList } from '../../api/auction';
+import { toAuctionPath } from '../../utils/productSlug';
 
 function formatCountdownHMS(totalSeconds) {
   const safe = Math.max(0, Number(totalSeconds) || 0);
@@ -77,7 +78,7 @@ export const HomeHeroBanner = () => {
               topLot.image_url ||
               topLot.imageUrl ||
               'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
-            link: `/auctions/${topLot.id}`,
+            link: toAuctionPath(topLot),
           });
         }
       } catch (err) {
