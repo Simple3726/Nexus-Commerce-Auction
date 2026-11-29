@@ -2,6 +2,7 @@ package com.nexus.user.application.service;
 
 import com.nexus.common.exception.BusinessException;
 import com.nexus.user.infrastructure.exception.UserErrorCode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -26,16 +27,33 @@ public class KycMediaUrlValidator {
     );
 
     private final String allowedPublicBaseUrl;
+    private final boolean allowLocalStorage;
 
-    public KycMediaUrlValidator(@Value("${nexus.storage.public-base-url:}") String allowedPublicBaseUrl) {
+    @Autowired
+    public KycMediaUrlValidator(
+            @Value("${nexus.storage.public-base-url:}") String allowedPublicBaseUrl,
+            @Value("${nexus.storage.allow-local-url:false}") boolean allowLocalStorage) {
         this.allowedPublicBaseUrl = normalizeBaseUrl(allowedPublicBaseUrl);
+        this.allowLocalStorage = allowLocalStorage;
+    }
+
+    public KycMediaUrlValidator(String allowedPublicBaseUrl) {
+        this(allowedPublicBaseUrl, false);
     }
 
     public String validateOptional(String rawUrl, String fieldName) {
-        return validateOptional(rawUrl, fieldName, this.allowedPublicBaseUrl);
+        return validateOptional(rawUrl, fieldName, this.allowedPublicBaseUrl, this.allowLocalStorage);
     }
 
     public static String validateOptional(String rawUrl, String fieldName, String configuredBaseUrl) {
+        return validateOptional(rawUrl, fieldName, configuredBaseUrl, false);
+    }
+
+    public static String validateOptional(
+            String rawUrl,
+            String fieldName,
+            String configuredBaseUrl,
+            boolean allowLocalStorage) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return null;
         }
@@ -72,14 +90,17 @@ public class KycMediaUrlValidator {
             );
         }
 
-        if (FORBIDDEN_HOSTS.contains(host) || host.endsWith(".local") || host.endsWith(".localhost")) {
+        String normalizedBase = normalizeBaseUrl(configuredBaseUrl);
+        boolean isLocalHost = FORBIDDEN_HOSTS.contains(host)
+                || host.endsWith(".local")
+                || host.endsWith(".localhost");
+        if (isLocalHost && !(allowLocalStorage && normalizedBase.isEmpty())) {
             throw new BusinessException(
                     UserErrorCode.USR_VALIDATION_FAILED,
                     fieldName + " không hợp lệ: không chấp nhận URL localhost/cục bộ. Vui lòng tải ảnh lên Object Storage (MinIO/S3)."
             );
         }
 
-        String normalizedBase = normalizeBaseUrl(configuredBaseUrl);
         if (!normalizedBase.isEmpty() && !lower.startsWith(normalizedBase.toLowerCase(Locale.ROOT) + "/")) {
             throw new BusinessException(
                     UserErrorCode.USR_VALIDATION_FAILED,

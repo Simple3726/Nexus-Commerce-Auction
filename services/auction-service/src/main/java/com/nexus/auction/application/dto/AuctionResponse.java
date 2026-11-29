@@ -59,8 +59,64 @@ public record AuctionResponse(
         @JsonProperty("inspection_certificate")
         InspectionCertificateDto inspectionCertificate,
         String sellerName,
-        String skuCode
+        String skuCode,
+        String slug
 ) {
+    /**
+     * Constructor 40 tham số tương thích ngược.
+     */
+    public AuctionResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            VisibilityType visibility,
+            BigDecimal currentPrice,
+            UUID highestBidderId,
+            int bidCount,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            AuctionStatus status,
+            Instant cancelledAt,
+            UUID cancelledBy,
+            String cancelReason,
+            Boolean cancelledByAdmin,
+            UUID winnerId,
+            BigDecimal finalPrice,
+            Instant settledAt,
+            Instant paymentDeadlineAt,
+            PaymentStatus paymentStatus,
+            String reservationId,
+            Set<UUID> allowedBidderIds,
+            Instant createdAt,
+            Instant updatedAt,
+            BigDecimal buyNowPrice,
+            BigDecimal reservePrice,
+            boolean depositRequired,
+            BigDecimal depositAmount,
+            boolean endedByBuyNow,
+            String failReason,
+            InspectionCertificateDto inspectionCertificate,
+            String sellerName,
+            String skuCode
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, visibility, currentPrice, highestBidderId, bidCount,
+                startTime, endTime, originalEndTime, extensionCount, maxExtensions, status,
+                cancelledAt, cancelledBy, cancelReason, cancelledByAdmin, winnerId, finalPrice,
+                settledAt, paymentDeadlineAt, paymentStatus, reservationId, allowedBidderIds,
+                createdAt, updatedAt, buyNowPrice, reservePrice, depositRequired, depositAmount,
+                endedByBuyNow, failReason, inspectionCertificate, sellerName, skuCode, null
+        );
+    }
     /**
      * Constructor 31 tham số tương thích ngược với các test hiện hữu.
      */
@@ -297,7 +353,8 @@ public record AuctionResponse(
                 a.getFailReason(),
                 InspectionCertificateDto.fromDomain(a.getCertificate()),
                 sellerName,
-                skuCode
+                skuCode,
+                a.getSlug()
         );
     }
 }

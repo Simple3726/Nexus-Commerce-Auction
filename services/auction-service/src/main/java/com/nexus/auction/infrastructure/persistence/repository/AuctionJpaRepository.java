@@ -6,6 +6,7 @@ import com.nexus.auction.infrastructure.persistence.entity.AuctionEntity;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -229,4 +230,11 @@ public interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID>
     );
 
     long countByWinnerIdAndStatusIn(UUID winnerId, Collection<AuctionStatus> statuses);
+
+    boolean existsBySlug(String slug);
+
+    Optional<AuctionEntity> findBySlug(String slug);
+
+    @Query("SELECT a.id FROM AuctionEntity a WHERE a.slug = :slug")
+    Optional<UUID> findIdBySlug(@Param("slug") String slug);
 }

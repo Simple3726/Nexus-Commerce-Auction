@@ -410,6 +410,34 @@ class AuctionPersistenceTest {
         verify(auctionJpaRepository).getAdminStatsGroupedByStatus(sellerId, VisibilityType.PUBLIC, "Rolex");
     }
 
+    @Test
+    void auctionRepositoryAdapter_slugMethods_mapAndDelegate() {
+        UUID id = UUID.randomUUID();
+        AuctionEntity entity = new AuctionEntity(
+                id, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Đồng hồ Christopher Ward C60", "http://image.png", new BigDecimal("18000000"), new BigDecimal("500000"),
+                VisibilityType.PUBLIC, new BigDecimal("18000000"), null, 0,
+                now, now.plusSeconds(3600), now.plusSeconds(3600), 0, 2,
+                AuctionStatus.ACTIVE, null, null, null, null,
+                null, null, null, null, null,
+                null, 0, now, now
+        );
+        entity.setSlug("dong-ho-christopher-ward-c60");
+
+        when(auctionJpaRepository.existsBySlug("dong-ho-christopher-ward-c60")).thenReturn(true);
+        when(auctionJpaRepository.findIdBySlug("dong-ho-christopher-ward-c60")).thenReturn(Optional.of(id));
+        when(auctionJpaRepository.findBySlug("dong-ho-christopher-ward-c60")).thenReturn(Optional.of(entity));
+
+        assertTrue(auctionRepositoryAdapter.existsBySlug("dong-ho-christopher-ward-c60"));
+        assertEquals(Optional.of(id), auctionRepositoryAdapter.findIdBySlug("dong-ho-christopher-ward-c60"));
+        Optional<Auction> found = auctionRepositoryAdapter.findBySlug("dong-ho-christopher-ward-c60");
+        assertTrue(found.isPresent());
+        assertEquals("dong-ho-christopher-ward-c60", found.get().getSlug());
+
+        AuctionEntity mappedEntity = auctionRepositoryAdapter.toEntity(found.get());
+        assertEquals("dong-ho-christopher-ward-c60", mappedEntity.getSlug());
+    }
+
     private String readResource(String path) throws IOException {
         try (InputStream is = getClass().getResourceAsStream(path)) {
             assertNotNull(is, "Missing classpath resource: " + path);

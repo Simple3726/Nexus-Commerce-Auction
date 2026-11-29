@@ -50,7 +50,7 @@ public enum CatalogErrorCode implements ErrorCode {
     MEDIA_FILE_TOO_LARGE("CAT_MEDIA_FILE_TOO_LARGE", HttpStatus.PAYLOAD_TOO_LARGE,
             "Image file exceeds the maximum allowed size"),
     MEDIA_UNSUPPORTED_TYPE("CAT_MEDIA_UNSUPPORTED_TYPE", HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-            "Only JPEG, PNG and WEBP images are supported"),
+            "Only JPEG, PNG, WEBP, GIF, BMP, AVIF, HEIC and TIFF images are supported"),
     MEDIA_STORAGE_UNAVAILABLE("CAT_MEDIA_STORAGE_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE,
             "Object storage is temporarily unavailable"),
     MEDIA_NOT_FOUND("CAT_MEDIA_NOT_FOUND", HttpStatus.NOT_FOUND,

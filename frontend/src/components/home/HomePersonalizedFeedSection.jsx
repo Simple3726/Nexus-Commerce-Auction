@@ -11,7 +11,7 @@ import {
   getUserInterestProfile,
   rankProductsByUserInterest,
 } from '../../utils/recentSearchHistory';
-import { isUuid, toProductPath } from '../../utils/productSlug';
+import { isUuid, toAuctionPath, toProductPath } from '../../utils/productSlug';
 
 export const HomePersonalizedFeedSection = () => {
   const [recentViews, setRecentViews] = useState(() => getRecentViews());
@@ -134,7 +134,7 @@ export const HomePersonalizedFeedSection = () => {
               a.image_url ||
               a.imageUrl ||
               'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=600&q=80',
-            path: `/auctions/${a.id}`,
+            path: toAuctionPath(a),
           }))
         : [];
 

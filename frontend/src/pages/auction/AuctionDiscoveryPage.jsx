@@ -3,6 +3,7 @@ import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { LazySection } from '../../components/common/LazySection';
 import { getAuctionDiscoveryList, getMyBids } from '../../api/auction';
 import { getAccessToken, getRefreshToken } from '../../api/client';
+import { toAuctionPath } from '../../utils/productSlug';
 import {
   useDispatch,
   useStore,
@@ -911,13 +912,14 @@ export function AuctionDiscoveryPage() {
                         const isUpcoming = status === 'UPCOMING';
                         const currentPrice = getAuctionPrice(item);
                         const auctionId = item.id || item.auctionId;
+                        const auctionPath = toAuctionPath(item);
                         const title = item.title || item.productTitle || 'Phiên đấu giá độc bản';
                         const titleId = `auction-card-title-${auctionId}`;
 
                         return (
                           <article key={auctionId} aria-labelledby={titleId} className="flex">
                             <Card
-                              onClick={() => navigate(`/auctions/${auctionId}`)}
+                              onClick={() => navigate(auctionPath)}
                               className="group relative w-full bg-white rounded-2xl border-[#EAEAEA] overflow-hidden shadow-2xs hover:shadow-lg hover:border-[#E46E2E]/45 hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none motion-reduce:hover:translate-y-0 flex flex-col cursor-pointer"
                             >
                               {/* Image Frame */}
@@ -988,11 +990,11 @@ export function AuctionDiscoveryPage() {
                                     className="mt-2 text-base sm:text-lg font-bold text-[#1b1c1a] leading-snug line-clamp-2"
                                   >
                                     <a
-                                      href={`/auctions/${auctionId}`}
+                                      href={auctionPath}
                                       onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
-                                        navigate(`/auctions/${auctionId}`);
+                                        navigate(auctionPath);
                                       }}
                                       className="hover:text-[#C2410C] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E46E2E] rounded-sm"
                                     >
@@ -1017,7 +1019,7 @@ export function AuctionDiscoveryPage() {
                                     variant={isLive ? 'default' : 'outline'}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      navigate(`/auctions/${auctionId}`);
+                                      navigate(auctionPath);
                                     }}
                                     aria-label={`${
                                       isLive ? 'Vào phòng đấu giá' : 'Xem chi tiết'

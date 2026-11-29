@@ -4,6 +4,7 @@ import {
   deleteUploadedImage,
   uploadKycDocumentImage,
   deleteKycDocumentImage,
+  isInvalidLocalMediaUrl,
   MAX_IMAGE_FILE_SIZE_BYTES,
 } from './media'
 import * as clientModule from './client'
@@ -122,6 +123,22 @@ describe('Media API Utility', () => {
         `/media/kyc-documents?target=${encodeURIComponent(url)}`,
         { method: 'DELETE' }
       )
+    })
+
+    it('isInvalidLocalMediaUrl rejects blob/data/file/malformed URLs and allows localhost MinIO only on local origin', () => {
+      expect(isInvalidLocalMediaUrl('blob:http://localhost:5173/123', 'localhost')).toBe(true)
+      expect(isInvalidLocalMediaUrl('data:image/png;base64,abc', 'localhost')).toBe(true)
+      expect(isInvalidLocalMediaUrl('file:///C:/test.png', 'localhost')).toBe(true)
+      expect(isInvalidLocalMediaUrl('javascript:alert(1)', 'localhost')).toBe(true)
+      expect(isInvalidLocalMediaUrl('not-a-url', 'localhost')).toBe(true)
+
+      const minioLocalUrl = 'http://localhost:9000/nexus-product-images/kyc/u1/front.jpg'
+      expect(isInvalidLocalMediaUrl(minioLocalUrl, 'localhost')).toBe(false)
+      expect(isInvalidLocalMediaUrl(minioLocalUrl, '127.0.0.1')).toBe(false)
+      expect(isInvalidLocalMediaUrl(minioLocalUrl, 'nexuscommerce.online')).toBe(true)
+      expect(
+        isInvalidLocalMediaUrl('https://nexuscommerce.online/nexus-product-images/kyc/u1/front.jpg', 'nexuscommerce.online')
+      ).toBe(false)
     })
   })
 })

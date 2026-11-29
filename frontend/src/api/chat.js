@@ -1,4 +1,6 @@
 import { getAccessToken, request } from './client';
+import { toAuctionPath } from '../utils/productSlug';
+import { normalizeImagesForUpload } from '../utils/imageUpload';
 
 export const CHAT_CHANNEL_TYPES = {
   COMMERCE: 'COMMERCE',
@@ -44,7 +46,10 @@ export function normalizeAttachedItemSnapshot(
     snap.url ||
     (itemId
       ? itemType === 'AUCTION'
-        ? `/auctions/${itemId}`
+        ? toAuctionPath({
+            id: itemId,
+            slug: snap.slug || snap.auctionSlug || snap.auction_slug,
+          })
         : `/products/${itemId}`
       : null);
 
@@ -354,8 +359,12 @@ export async function uploadChatAttachments(conversationId, files) {
   const fileList = Array.from(files || []).slice(0, 6);
   if (fileList.length === 0) return [];
 
+  const normalizedFiles = await normalizeImagesForUpload(fileList, {
+    maxSizeBytes: 10 * 1024 * 1024,
+  });
+
   const formData = new FormData();
-  fileList.forEach((file) => {
+  normalizedFiles.forEach((file) => {
     formData.append('files', file);
   });
 

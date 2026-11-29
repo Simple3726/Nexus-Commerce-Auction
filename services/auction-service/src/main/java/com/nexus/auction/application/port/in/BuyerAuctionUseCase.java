@@ -20,6 +20,8 @@ public interface BuyerAuctionUseCase {
 
     BuyerAuctionDetailResponse getAuctionDetail(UUID auctionId, UUID viewerId, boolean isAdmin);
 
+    BuyerAuctionDetailResponse getAuctionDetailBySlug(String slug, UUID viewerId, boolean isAdmin);
+
     AuctionSettlementResponse getAuctionSettlement(UUID auctionId, UUID viewerId, boolean isAdmin);
 }
 

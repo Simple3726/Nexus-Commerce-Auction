@@ -12,6 +12,7 @@ import {
   cancelSellerAuction,
 } from '../../api/seller/auctions'
 import { navigate } from '../../utils/navigation'
+import { toAuctionPath } from '../../utils/productSlug'
 
 const AuctionBidHistoryDrawer = lazy(() =>
   import('../../components/seller/auctions/AuctionBidHistoryDrawer').then((m) => ({
@@ -286,7 +287,7 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
     }
   }
 
-  // Navigate to live auction room (/auctions/${lot.id})
+  // Navigate to live auction room (/auctions/${slug || lot.id})
   const handleNavigateCockpit = (lotOrId) => {
     const targetLot =
       typeof lotOrId === 'object' && lotOrId !== null
@@ -296,7 +297,7 @@ export function SellerAuctionsPage({ initialAuctions } = {}) {
     if (!targetId) return
 
     showToast(`Đang vào phòng đấu giá trực tiếp cho ${targetLot?.lotNumber || 'phiên này'}...`)
-    navigate(`/auctions/${targetId}`)
+    navigate(toAuctionPath(targetLot || { id: targetId }))
   }
 
   return (

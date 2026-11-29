@@ -15,6 +15,18 @@ public interface AuctionRepository {
 
     Optional<Auction> findById(UUID id);
 
+    default boolean existsBySlug(String slug) {
+        return false;
+    }
+
+    default Optional<Auction> findBySlug(String slug) {
+        return Optional.empty();
+    }
+
+    default Optional<UUID> findIdBySlug(String slug) {
+        return Optional.empty();
+    }
+
     Auction save(Auction a);
 
     default boolean existsOpenAuctionBySkuId(UUID skuId) {

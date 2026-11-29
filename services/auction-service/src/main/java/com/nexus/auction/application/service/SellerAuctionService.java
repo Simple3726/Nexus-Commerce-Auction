@@ -19,6 +19,7 @@ import com.nexus.auction.domain.event.AuctionCreated;
 import com.nexus.auction.domain.event.AuctionUpdated;
 import com.nexus.auction.domain.exception.AuctionErrorCode;
 import com.nexus.auction.domain.model.Auction;
+import com.nexus.auction.domain.model.AuctionSlugGenerator;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.common.exception.BusinessException;
 import java.math.BigDecimal;
@@ -209,6 +210,13 @@ public class SellerAuctionService implements SellerAuctionUseCase {
         if (cmd.inspectionCertificate() != null && !cmd.inspectionCertificate().isEmpty()) {
             auction.setCertificate(cmd.inspectionCertificate().toDomain());
         }
+
+        String slug = AuctionSlugGenerator.generateUniqueSlug(
+                snapshot.productName(),
+                auctionId,
+                auctions::existsBySlug
+        );
+        auction.setSlug(slug);
 
         Auction saved;
         try {
