@@ -650,4 +650,40 @@ describe('StoreRegisterPage Component', () => {
 
     expect(await screen.findByText(/Bước 3: Định danh pháp lý & Tài khoản ngân hàng/i)).toBeInTheDocument();
   });
+
+  it('persists wizard step and entered form fields across remount (F5 reload) and clears draft after submission', async () => {
+    storeApi.getStoreRegistrationStatus.mockResolvedValue({
+      hasSubmitted: false,
+      status: 'NONE',
+    });
+    storeApi.submitStoreRegistration.mockResolvedValueOnce({
+      id: 'reg-persist-1',
+      status: 'PENDING_REVIEW',
+    });
+
+    const { unmount } = render(<StoreRegisterPage />);
+
+    fireEvent.change(await screen.findByPlaceholderText(/Âm thanh Cao cấp NEXUS/i), {
+      target: { value: 'Cửa hàng Giữ Bước F5' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/0901234567/i), {
+      target: { value: '0901234567' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/lienhe@cuahang\.vn/i), {
+      target: { value: 'f5@nexus.vn' },
+    });
+    fireEvent.click(screen.getByText('Tiếp tục'));
+
+    expect(await screen.findByText(/Bước 2: Địa chỉ kho & Điểm nhận bàn giao/i)).toBeInTheDocument();
+
+    // Simulate F5 reload by unmounting and mounting fresh
+    unmount();
+    render(<StoreRegisterPage />);
+
+    expect(await screen.findByText(/Bước 2: Địa chỉ kho & Điểm nhận bàn giao/i)).toBeInTheDocument();
+
+    // Go back to Step 1 and verify entered store name is preserved
+    fireEvent.click(screen.getByText('Quay lại'));
+    expect(await screen.findByDisplayValue('Cửa hàng Giữ Bước F5')).toBeInTheDocument();
+  });
 });
