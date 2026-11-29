@@ -27,8 +27,8 @@ import {
   uploadKycDocumentImage,
   deleteKycDocumentImage,
   isInvalidLocalMediaUrl,
-  MAX_IMAGE_FILE_SIZE_BYTES,
 } from '../../api/media';
+import { isImageFileCandidate, formatImageUploadError } from '../../utils/imageUpload';
 import {
   fetchAdminProvinces,
   fetchAdminWards,
@@ -118,7 +118,7 @@ function KycDocumentUploadCard({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/jpg"
+        accept="image/*,.heic,.heif,.avif,.bmp,.gif,.tif,.tiff,.jfif"
         data-testid={testId}
         className="hidden"
         onChange={(e) => {
@@ -205,7 +205,7 @@ function KycDocumentUploadCard({
                 Kéo thả hoặc nhấn để chọn ảnh
               </span>
               <span className="text-[11px] text-neutral-400 max-w-[200px] leading-tight">
-                {hint || 'Định dạng JPG, PNG, WEBP (Tối đa 5MB)'}
+                {hint || 'Định dạng JPG, PNG, WEBP, HEIC, AVIF... (Tối đa 5MB)'}
               </span>
             </div>
           )}
@@ -494,10 +494,17 @@ export const StoreRegisterPage = () => {
   const handleUploadDocument = async (fieldKey, files) => {
     if (!files || files.length === 0) return;
     const file = files[0];
-    if (file.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+    if (!isImageFileCandidate(file)) {
       setFieldErrors((prev) => ({
         ...prev,
-        [fieldKey]: 'Kích thước ảnh giấy tờ không được vượt quá 5MB.',
+        [fieldKey]: 'Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WEBP, HEIC, AVIF, GIF, BMP...).',
+      }));
+      return;
+    }
+    if (file.size > 30 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [fieldKey]: 'Kích thước ảnh gốc quá lớn (tối đa 30MB).',
       }));
       return;
     }
@@ -521,7 +528,7 @@ export const StoreRegisterPage = () => {
       console.warn('Lỗi tải ảnh tài liệu KYC:', err);
       setFieldErrors((prev) => ({
         ...prev,
-        [fieldKey]: err?.message || 'Không thể tải ảnh giấy tờ lên máy chủ. Vui lòng thử lại.',
+        [fieldKey]: formatImageUploadError(err, 5),
       }));
     } finally {
       setUploadingSlots((prev) => ({ ...prev, [fieldKey]: false }));
