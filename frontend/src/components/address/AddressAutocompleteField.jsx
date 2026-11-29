@@ -3,6 +3,12 @@ import { autocompleteAddress, getPlaceDetail } from '../../api/user';
 import { Input, Label } from '../ui';
 import { formatAddressVerificationError } from './addressVerificationError';
 
+function checkAddressGeocodingEnabled() {
+  if (import.meta.env?.MODE === 'test') return true;
+  const raw = String(import.meta.env?.VITE_ENABLE_ADDRESS_GEOCODING || '').trim().toLowerCase();
+  return raw === 'true' || raw === '1';
+}
+
 function createSessionUuid() {
   if (typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID) {
     return globalThis.crypto.randomUUID();
@@ -55,6 +61,7 @@ export function AddressAutocompleteField({
   const sessionTokenRef = useRef(null);
 
   const hasDivisionSelected = Boolean((province || provinceCode) && (ward || wardCode));
+  const geocodingEnabled = checkAddressGeocodingEnabled();
 
   useEffect(() => {
     sessionTokenRef.current = null;
@@ -83,7 +90,7 @@ export function AddressAutocompleteField({
       clearTimeout(debounceRef.current);
     }
     const clean = String(queryText || '').trim();
-    if (clean.length < 3 || !hasDivisionSelected || disabled) {
+    if (!geocodingEnabled || clean.length < 3 || !hasDivisionSelected || disabled) {
       setSuggestions([]);
       setIsOpen(false);
       setNotFoundHint(false);
@@ -118,12 +125,11 @@ export function AddressAutocompleteField({
       } catch (err) {
         const errCode = err?.code || err?.error?.code;
         setSuggestions([]);
-        setIsOpen(true);
         if (errCode === 'USR_ADDRESS_PROVIDER_UNAVAILABLE') {
-          setProviderError(
-            `${formatAddressVerificationError(err)} Bạn vẫn có thể nhập tay địa chỉ cụ thể và bấm Lưu.`
-          );
+          setProviderError('');
+          setIsOpen(false);
         } else {
+          setIsOpen(true);
           setProviderError(formatAddressVerificationError(err));
         }
       } finally {
@@ -209,7 +215,9 @@ export function AddressAutocompleteField({
           ) : (
             <span className="text-[10px] text-amber-700 font-medium">
               {hasDivisionSelected
-                ? 'Chọn gợi ý hoặc nhập tay địa chỉ (sẽ xác minh khi lưu)'
+                ? (geocodingEnabled
+                    ? 'Chọn gợi ý hoặc nhập tay địa chỉ (sẽ xác minh khi lưu)'
+                    : 'Nhập số nhà, tên đường cụ thể')
                 : 'Chọn Tỉnh/TP và Phường/Xã trước'}
             </span>
           )}
