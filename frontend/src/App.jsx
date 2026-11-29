@@ -25,8 +25,9 @@ const AiShoppingAssistantWidget = lazyNamed(
   'AiShoppingAssistantWidget',
 )
 
-// Home & Private Sales (Lazy loaded)
-const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
+import { HomePage } from './pages/home/HomePage'
+
+// Private Sales (Lazy loaded)
 const PrivateSalesPage = lazyNamed(() => import('./pages/privatesales/PrivateSalesPage'), 'PrivateSalesPage')
 
 // Auth Pages (Lazy loaded)

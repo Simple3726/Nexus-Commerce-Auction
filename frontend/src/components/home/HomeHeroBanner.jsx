@@ -278,7 +278,7 @@ export const HomeHeroBanner = () => {
     if (slides.length <= 1 || isHovered) return undefined;
     const autoTimer = setTimeout(() => {
       triggerSlide('next');
-    }, 4500);
+    }, 8000);
     return () => clearTimeout(autoTimer);
   }, [activeSlide, slides.length, isHovered, triggerSlide]);
 
