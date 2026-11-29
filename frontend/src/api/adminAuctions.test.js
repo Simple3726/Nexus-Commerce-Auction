@@ -207,20 +207,12 @@ describe('Admin Auction APIs & Normalization (auction-service)', () => {
       })
     })
 
-    it('falls back to POST /auctions/{id}/cancel if /admin route fails', async () => {
-      const requestSpy = vi.spyOn(client, 'request').mockImplementation((url) => {
-        if (url.startsWith('/admin/auctions/')) {
-          return Promise.reject(new Error('404 Not Found'))
-        }
-        return Promise.resolve({ success: true })
-      })
+    it('propagates error when POST /admin/auctions/{id}/cancel fails', async () => {
+      vi.spyOn(client, 'request').mockRejectedValue(new Error('404 Not Found'))
 
-      await cancelAdminAuction('auc-fallback-123', 'Administrative order')
-
-      expect(requestSpy).toHaveBeenCalledWith('/auctions/auc-fallback-123/cancel', {
-        method: 'POST',
-        body: JSON.stringify({ reason: 'Administrative order' }),
-      })
+      await expect(
+        cancelAdminAuction('auc-fallback-123', 'Administrative order')
+      ).rejects.toThrow('404 Not Found')
     })
   })
 

@@ -2039,16 +2039,7 @@ export function normalizeUserActivityItem(item, index = 0) {
  */
 export function normalizeUserComplianceSummary(data, userId = '') {
   if (!data) {
-    return {
-      userId: userId || '',
-      kycDataIntegrity: 'Standard Tier-1 Verified',
-      multiAccountGraph: 'Negative / Clean',
-      fraudAiAnomaly: 'Very Low (02/100)',
-      standingBadge: 'No Active Sanctions • High Standing',
-      trustScore: 100,
-      items: [],
-      complianceLogs: [],
-    };
+    return null;
   }
 
   const rawList = Array.isArray(data.items)
@@ -2071,11 +2062,11 @@ export function normalizeUserComplianceSummary(data, userId = '') {
 
   return {
     userId: data.userId || userId || '',
-    kycDataIntegrity: data.kycDataIntegrity || 'Standard Tier-1 Verified',
-    multiAccountGraph: data.multiAccountGraph || 'Negative / Clean',
-    fraudAiAnomaly: data.fraudAiAnomaly || 'Very Low (02/100)',
-    standingBadge: data.standingBadge || 'No Active Sanctions • High Standing',
-    trustScore: typeof data.trustScore === 'number' ? data.trustScore : 100,
+    kycDataIntegrity: data.kycDataIntegrity || null,
+    multiAccountGraph: data.multiAccountGraph || null,
+    fraudAiAnomaly: data.fraudAiAnomaly || null,
+    standingBadge: data.standingBadge || null,
+    trustScore: typeof data.trustScore === 'number' ? data.trustScore : null,
     items,
     complianceLogs: items,
   };
@@ -2104,7 +2095,7 @@ export async function getAdminUserActivityTrail(userId) {
  * GET /api/v1/admin/users/:id/compliance-logs
  */
 export async function getAdminUserComplianceLogs(userId) {
-  if (!userId) return normalizeUserComplianceSummary(null, userId);
+  if (!userId) return null;
   try {
     const res = await request(`/admin/users/${userId}/compliance-logs`, {
       method: 'GET',
@@ -2113,7 +2104,7 @@ export async function getAdminUserComplianceLogs(userId) {
     return normalizeUserComplianceSummary(data, userId);
   } catch (err) {
     console.warn('Failed to fetch user compliance logs:', err?.message || err);
-    return normalizeUserComplianceSummary(null, userId);
+    return null;
   }
 }
 
