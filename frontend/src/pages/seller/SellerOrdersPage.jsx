@@ -5,6 +5,7 @@ import { OrdersSummaryHero } from '../../components/seller/orders/OrdersSummaryH
 import { OrdersFilterToolbar } from '../../components/seller/orders/OrdersFilterToolbar';
 import { OrdersTable } from '../../components/seller/orders/OrdersTable';
 import { navigate } from '../../utils/navigation';
+import { formatFriendlyOrderCode } from '../../utils/orderCode';
 import {
   fetchAllSellerOrders,
   enrichOrderListWithCatalog,
@@ -68,7 +69,7 @@ function mapBackendStatusToSellerStatus(status) {
 function normalizeSellerOrder(raw) {
   if (!raw) return null;
   const id = raw.id || raw.orderId || 'NX-DONHANG';
-  const orderNumber = raw.orderNumber || (String(id).startsWith('#') ? id : `#${id}`);
+  const orderNumber = formatFriendlyOrderCode(raw.orderNumber || id);
   const sellerStatus = mapBackendStatusToSellerStatus(raw.status);
 
   let buyerName = 'Khách hàng';
@@ -198,6 +199,11 @@ export function SellerOrdersPage({ initialOrders } = {}) {
   const [creatingShipmentId, setCreatingShipmentId] = useState(null);
   const [isEnrichingCatalog, setIsEnrichingCatalog] = useState(false);
   const loadSeqRef = useRef(0);
+  const pendingOrderIdRef = useRef(
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('order')
+      : null
+  );
 
   const loadOrders = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -405,7 +411,9 @@ export function SellerOrdersPage({ initialOrders } = {}) {
         // Search query
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
-          const matchId = order.orderNumber.toLowerCase().includes(q);
+          const matchId =
+            order.orderNumber.toLowerCase().includes(q) ||
+            order.id.toLowerCase().includes(q);
           const matchBuyer = order.buyer.name.toLowerCase().includes(q);
           const matchTracking = order.fulfillment.trackingNumber.toLowerCase().includes(q);
           const matchProduct = order.items.some(
@@ -552,6 +560,31 @@ export function SellerOrdersPage({ initialOrders } = {}) {
     setDrawerOrder(latestOrder);
     setIsDrawerOpen(true);
   };
+
+  // Deep link từ Bảng điều khiển: /seller/orders?order=<id> → tự mở chi tiết đúng đơn hàng
+  useEffect(() => {
+    const pendingId = pendingOrderIdRef.current;
+    if (!pendingId || orders.length === 0) return;
+    const target = orders.find(
+      (o) => String(o.id) === pendingId || String(o.orderNumber) === pendingId
+    );
+    if (!target) return;
+    pendingOrderIdRef.current = null;
+    setDrawerOrder(target);
+    setIsDrawerOpen(true);
+    try {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('order');
+      const qs = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash
+      );
+    } catch {
+      // ignore history errors
+    }
+  }, [orders]);
 
   const handleOpenPrintLabel = (order) => {
     setLabelOrder(order);
