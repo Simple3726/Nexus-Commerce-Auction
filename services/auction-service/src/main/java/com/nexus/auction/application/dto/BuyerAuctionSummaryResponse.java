@@ -36,8 +36,42 @@ public record BuyerAuctionSummaryResponse(
         Instant createdAt,
         BigDecimal buyNowPrice,
         boolean depositRequired,
-        BigDecimal depositAmount
+        BigDecimal depositAmount,
+        String slug
 ) {
+    public BuyerAuctionSummaryResponse(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            long endsInSeconds,
+            long startsInSeconds,
+            boolean isLeading,
+            String maskedHighestBidder,
+            Instant createdAt,
+            BigDecimal buyNowPrice,
+            boolean depositRequired,
+            BigDecimal depositAmount
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, currentPrice, minimumNextBid, bidCount,
+                status, visibility, startTime, endTime, endsInSeconds, startsInSeconds,
+                isLeading, maskedHighestBidder, createdAt, buyNowPrice, depositRequired,
+                depositAmount, null
+        );
+    }
     public BuyerAuctionSummaryResponse(
             UUID id,
             UUID productId,
@@ -101,7 +135,8 @@ public record BuyerAuctionSummaryResponse(
                 a.getCreatedAt(),
                 a.getBuyNowPrice(),
                 a.isDepositRequired(),
-                a.getDepositAmount()
+                a.getDepositAmount(),
+                a.getSlug()
         );
     }
 

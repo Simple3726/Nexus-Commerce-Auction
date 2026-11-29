@@ -127,6 +127,18 @@ public class BuyerAuctionService implements BuyerAuctionUseCase {
     }
 
     @Override
+    public BuyerAuctionDetailResponse getAuctionDetailBySlug(String slug, UUID viewerId, boolean isAdmin) {
+        if (slug == null || slug.isBlank()) {
+            throw new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND);
+        }
+        String normalizedSlug = slug.trim().toLowerCase(Locale.ROOT);
+        UUID auctionId = auctions.findIdBySlug(normalizedSlug)
+                .or(() -> auctions.findBySlug(normalizedSlug).map(Auction::getId))
+                .orElseThrow(() -> new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
+        return getAuctionDetail(auctionId, viewerId, isAdmin);
+    }
+
+    @Override
     public BuyerAuctionDetailResponse getAuctionDetail(UUID auctionId, UUID viewerId, boolean isAdmin) {
         if (auctionId == null) {
             throw new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND);

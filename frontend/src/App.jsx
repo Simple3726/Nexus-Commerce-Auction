@@ -666,7 +666,13 @@ function App() {
 
   // Live Auction Room Route
   if (currentPath.startsWith('/auctions/') && currentPath !== '/auctions') {
-    const auctionId = currentPath.replace('/auctions/', '')
+    const rawParam = currentPath.replace('/auctions/', '').replace(/\/+$/, '')
+    let auctionId = rawParam
+    try {
+      auctionId = decodeURIComponent(rawParam)
+    } catch {
+      // keep raw param if malformed percent-encoding
+    }
     return <LiveAuctionRoomPage auctionId={auctionId} />
   }
 

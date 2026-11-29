@@ -185,6 +185,7 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
 
   return {
     ...raw,
+    slug: raw.slug ?? raw.auctionSlug ?? raw.auction_slug ?? null,
     productId: raw.productId ?? raw.product_id ?? null,
     sellerId: raw.sellerId ?? raw.seller_id ?? null,
     title,
@@ -221,16 +222,17 @@ export function normalizeAuctionDetail(raw, receivedAtMs = Date.now()) {
 }
 
 /**
- * Lấy thông tin chi tiết của một phiên đấu giá theo ID.
- * Tương ứng Backend: GET /api/v1/auctions/{id}
- * @param {string} auctionId
+ * Lấy thông tin chi tiết của một phiên đấu giá theo ID hoặc SEO slug.
+ * Tương ứng Backend: GET /api/v1/auctions/{idOrSlug}
+ * @param {string} auctionIdOrSlug
  */
-export async function getAuctionDetail(auctionId, { noCache = true } = {}) {
-  if (!auctionId) {
+export async function getAuctionDetail(auctionIdOrSlug, { noCache = true } = {}) {
+  if (!auctionIdOrSlug) {
     return { success: false, data: null };
   }
 
-  const res = await request(`/auctions/${auctionId}`, {
+  const key = encodeURIComponent(String(auctionIdOrSlug).trim());
+  const res = await request(`/auctions/${key}`, {
     method: 'GET',
     noCache,
   });
@@ -261,6 +263,7 @@ export function normalizeUserBid(raw, index = 0) {
     ...raw,
     id: raw.id ?? `user-bid-${index}`,
     auctionId: raw.auctionId ?? raw.auction_id ?? null,
+    auctionSlug: raw.auctionSlug ?? raw.auction_slug ?? raw.slug ?? null,
     amount: toNumber(raw.amount) ?? 0,
     status,
     isWinning,

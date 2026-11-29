@@ -11,6 +11,7 @@ import {
 } from '../../ui';
 import { ensureAuctionOrder } from '../../../api/orders';
 import { formatVND } from '../../../utils/currency';
+import { toAuctionPath } from '../../../utils/productSlug';
 
 const NIMBUS_FONT_STYLE = {
   fontFamily: "'Nimbus Sans', 'NimbusSans', 'Nimbus Sans L', sans-serif",
@@ -254,7 +255,11 @@ export function PersonalBidsHistoryPanel({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => onNavigate?.(`/auctions/${bid.auctionId}`)}
+                        onClick={() =>
+                          onNavigate?.(
+                            toAuctionPath({ id: bid.auctionId, slug: bid.auctionSlug })
+                          )
+                        }
                         className="text-xs font-semibold gap-1 cursor-pointer"
                       >
                         <span>Vào phòng đấu giá</span>

@@ -40,6 +40,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auctions",
                                 "/api/v1/auctions/*",
+                                "/api/v1/auctions/by-slug/*",
                                 "/api/v1/auctions/*/bids",
                                 "/api/v1/auctions/*/settlement",
                                 "/api/v1/auctions/*/inquiries"

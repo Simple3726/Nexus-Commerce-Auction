@@ -37,6 +37,137 @@ import {
 
 const TOPUP_PRESETS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000]
 
+const WALLET_REFERENCE_TYPE_LABELS = {
+  TOP_UP: 'Nạp tiền ví',
+  ORDER_PAYMENT: 'Thanh toán đơn hàng',
+  ORDER: 'Thanh toán đơn hàng',
+  AUCTION_DEPOSIT_HOLD: 'Giữ cọc đấu giá',
+  AUCTION_DEPOSIT_RELEASE: 'Hoàn cọc đấu giá',
+  AUCTION_DEPOSIT_REFUND: 'Hoàn cọc đấu giá',
+  AUCTION_DEPOSIT_FORFEIT: 'Khấu trừ cọc đấu giá',
+  AUCTION_DEPOSIT_FORFEIT_SETTLE: 'Khấu trừ cọc đấu giá',
+  AUCTION_DEPOSIT_FORFEIT_CREDIT: 'Bồi thường cọc đấu giá',
+  AUCTION_DEPOSIT_SETTLE: 'Quyết toán cọc đấu giá',
+  AUCTION_DEPOSIT_OFFSET: 'Quyết toán cọc đấu giá',
+  AUCTION_DEPOSIT: 'Đặt cọc đấu giá',
+  AUCTION_SETTLEMENT: 'Thanh toán đấu giá',
+  AUCTION_PAYMENT: 'Thanh toán đấu giá',
+  PAYOUT: 'Rút tiền',
+  WITHDRAW: 'Rút tiền',
+  WITHDRAWAL: 'Rút tiền',
+  SELLER_PAYOUT: 'Rút tiền',
+  REFUND: 'Hoàn tiền',
+  ORDER_REFUND: 'Hoàn tiền đơn hàng',
+  ESCROW_HOLD: 'Tạm giữ ký quỹ',
+  ESCROW_RELEASE: 'Giải ngân ký quỹ',
+  PLATFORM_FEE: 'Phí nền tảng',
+  ORDER_REVENUE: 'Doanh thu đơn hàng',
+}
+
+const WALLET_TX_STATUS_META = {
+  COMPLETED: {
+    label: 'Hoàn tất',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  SUCCESS: {
+    label: 'Hoàn tất',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  SUCCEEDED: {
+    label: 'Hoàn tất',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  PAID: {
+    label: 'Đã thanh toán',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  SETTLED: {
+    label: 'Đã quyết toán',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  APPROVED: {
+    label: 'Đã duyệt',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  PENDING: {
+    label: 'Đang xử lý',
+    className: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  PROCESSING: {
+    label: 'Đang xử lý',
+    className: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  HELD: {
+    label: 'Đang tạm giữ',
+    className: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  HOLD: {
+    label: 'Đang tạm giữ',
+    className: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  RELEASED: {
+    label: 'Đã hoàn trả',
+    className: 'bg-sky-50 text-sky-700 border-sky-200',
+  },
+  REFUNDED: {
+    label: 'Đã hoàn tiền',
+    className: 'bg-sky-50 text-sky-700 border-sky-200',
+  },
+  FAILED: {
+    label: 'Thất bại',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  REJECTED: {
+    label: 'Bị từ chối',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  CANCELLED: {
+    label: 'Đã hủy',
+    className: 'bg-neutral-100 text-neutral-600 border-neutral-200',
+  },
+  CANCELED: {
+    label: 'Đã hủy',
+    className: 'bg-neutral-100 text-neutral-600 border-neutral-200',
+  },
+  EXPIRED: {
+    label: 'Hết hạn',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+}
+
+function getWalletReferenceTypeLabel(referenceType) {
+  if (!referenceType) return 'Giao dịch ví'
+  const key = String(referenceType).trim().toUpperCase()
+  return WALLET_REFERENCE_TYPE_LABELS[key] || referenceType
+}
+
+function getWalletTxStatusMeta(status) {
+  const key = String(status || '').trim().toUpperCase()
+  return (
+    WALLET_TX_STATUS_META[key] || {
+      label: status || 'Hoàn tất',
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    }
+  )
+}
+
+const UUID_PAIR_RE = /^([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SINGLE_UUID_RE = /^([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function formatWalletReferenceId(referenceId) {
+  if (!referenceId) return ''
+  const raw = String(referenceId).trim()
+  const pairMatch = raw.match(UUID_PAIR_RE)
+  if (pairMatch) {
+    return `#${pairMatch[1].toUpperCase()} · ${pairMatch[2].toUpperCase()}`
+  }
+  const singleMatch = raw.match(SINGLE_UUID_RE)
+  if (singleMatch) {
+    return `#${singleMatch[1].toUpperCase()}`
+  }
+  return raw
+}
+
 export default function BuyerWalletPage() {
   const dispatch = useDispatch()
   const reduxStore = useStore()
@@ -71,6 +202,7 @@ export default function BuyerWalletPage() {
 
   const [isLoading, setIsLoading] = useState(() => !initialWalletCache?.data)
   const [toast, setToast] = useState(null)
+  const [copiedRefId, setCopiedRefId] = useState(null)
   const tabSectionRef = useRef(null)
 
   const handleQuickSwitchTab = useCallback((tab) => {
@@ -96,6 +228,23 @@ export default function BuyerWalletPage() {
     setToast({ message, type })
     setTimeout(() => setToast(null), 4000)
   }, [])
+
+  const handleCopyReferenceId = useCallback(
+    async (referenceId) => {
+      if (!referenceId) return
+      try {
+        await navigator?.clipboard?.writeText(String(referenceId))
+        setCopiedRefId(referenceId)
+        showToast('Đã sao chép mã tham chiếu')
+        setTimeout(() => {
+          setCopiedRefId((prev) => (prev === referenceId ? null : prev))
+        }, 2000)
+      } catch {
+        showToast('Không thể sao chép mã tham chiếu', 'error')
+      }
+    },
+    [showToast]
+  )
 
   // 1. Load Wallet Data
   const fetchTransactionsPage = useCallback(async (nextPage = 1, nextSize = 10) => {
@@ -752,16 +901,19 @@ export default function BuyerWalletPage() {
               ) : (
                 displayedTransactions.map((tx) => {
                   const isCredit = tx.direction === 'CREDIT'
+                  const statusMeta = getWalletTxStatusMeta(tx.status)
                   return (
                     <div key={`m-${tx.id}`} className="p-4 space-y-2 bg-white">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
-                            {tx.referenceType}
+                            {getWalletReferenceTypeLabel(tx.referenceType)}
                           </span>
                           {tx.status && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {tx.status}
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusMeta.className}`}
+                            >
+                              {statusMeta.label}
                             </span>
                           )}
                         </div>
@@ -774,9 +926,26 @@ export default function BuyerWalletPage() {
                         </span>
                       </div>
                       {tx.referenceId && (
-                        <p className="text-[11px] font-mono text-neutral-500 break-all">
-                          Mã tham chiếu: <span className="font-medium text-neutral-700">{tx.referenceId}</span>
-                        </p>
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono text-neutral-500">
+                          <span>Mã tham chiếu:</span>
+                          <span
+                            className="font-medium text-neutral-700 break-all"
+                            title={tx.referenceId}
+                          >
+                            {formatWalletReferenceId(tx.referenceId)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyReferenceId(tx.referenceId)}
+                            aria-label={`Sao chép mã tham chiếu ${tx.referenceId}`}
+                            title="Sao chép mã đầy đủ"
+                            className="inline-flex items-center justify-center p-0.5 rounded text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer shrink-0"
+                          >
+                            <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
+                              {copiedRefId === tx.referenceId ? 'check' : 'content_copy'}
+                            </span>
+                          </button>
+                        </div>
                       )}
                       <p className="text-xs text-neutral-800 font-medium break-words">{tx.description}</p>
                       <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 pt-1">
@@ -831,6 +1000,7 @@ export default function BuyerWalletPage() {
                   ) : (
                     displayedTransactions.map((tx) => {
                       const isCredit = tx.direction === 'CREDIT'
+                      const statusMeta = getWalletTxStatusMeta(tx.status)
                       return (
                         <tr
                           key={tx.id}
@@ -842,12 +1012,34 @@ export default function BuyerWalletPage() {
                               timeStyle: 'short',
                             })}
                           </td>
-                          <td className="py-3.5 px-3 font-medium text-neutral-800 break-all align-top min-w-[140px]">
-                            {tx.referenceId}
+                          <td className="py-3.5 px-3 font-medium text-neutral-800 align-top whitespace-nowrap">
+                            {tx.referenceId ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <span
+                                  className="font-mono text-neutral-800"
+                                  title={tx.referenceId}
+                                >
+                                  {formatWalletReferenceId(tx.referenceId)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyReferenceId(tx.referenceId)}
+                                  aria-label={`Sao chép mã tham chiếu ${tx.referenceId}`}
+                                  title="Sao chép mã đầy đủ"
+                                  className="inline-flex items-center justify-center p-0.5 rounded text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer shrink-0"
+                                >
+                                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
+                                    {copiedRefId === tx.referenceId ? 'check' : 'content_copy'}
+                                  </span>
+                                </button>
+                              </div>
+                            ) : (
+                              '---'
+                            )}
                           </td>
                           <td className="py-3.5 px-3 whitespace-nowrap align-top">
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-neutral-700">
-                              {tx.referenceType}
+                              {getWalletReferenceTypeLabel(tx.referenceType)}
                             </span>
                           </td>
                           <td className="py-3.5 px-3 text-neutral-700 whitespace-normal [overflow-wrap:anywhere] align-top" title={tx.description}>
@@ -867,8 +1059,10 @@ export default function BuyerWalletPage() {
                             )}
                           </td>
                           <td className="py-3.5 px-3 text-center whitespace-nowrap align-top">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {tx.status}
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusMeta.className}`}
+                            >
+                              {statusMeta.label}
                             </span>
                           </td>
                         </tr>

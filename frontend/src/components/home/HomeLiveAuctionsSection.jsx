@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { getAuctionDiscoveryList } from '../../api/auction';
+import { toAuctionPath } from '../../utils/productSlug';
 import {
   useDispatch,
   useStore,
@@ -29,6 +30,7 @@ function formatCountdownHMS(totalSeconds, isUpcoming = false) {
 function mapAuctionItem(item) {
   return {
     id: item.id,
+    slug: item.slug ?? null,
     title: item.product_name || item.productName || item.title || 'Phiên đấu giá trực tiếp',
     category: item.category_name || item.category?.name || 'Đấu giá trực tiếp',
     image:
@@ -237,7 +239,7 @@ export const HomeLiveAuctionsSection = () => {
               return (
                 <div
                   key={lot.id}
-                  onClick={() => navigate(`/auctions/${lot.id}`)}
+                  onClick={() => navigate(toAuctionPath(lot))}
                   className="w-[78%] min-w-[260px] sm:w-auto sm:min-w-0 shrink-0 snap-start bg-white border border-[#EAEAEA] hover:border-[#E46E2E]/50 rounded-2xl overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col group cursor-pointer"
                 >
                   <div className="relative aspect-[4/3] bg-[#FAF9F5] overflow-hidden">
@@ -295,7 +297,7 @@ export const HomeLiveAuctionsSection = () => {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          navigate(`/auctions/${lot.id}`);
+                          navigate(toAuctionPath(lot));
                         }}
                         className="w-full py-2.5 rounded-xl bg-[#E46E2E] hover:bg-[#cf5e22] text-white text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center justify-center gap-1.5"
                       >
