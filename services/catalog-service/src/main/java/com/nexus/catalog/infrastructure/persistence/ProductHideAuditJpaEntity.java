@@ -33,7 +33,7 @@ public class ProductHideAuditJpaEntity {
     @Column(name = "actor_id", nullable = false)
     private UUID actorId;
 
-    @Column(nullable = false)
+    @Column(name = "reason", nullable = false, columnDefinition = "TEXT")
     private String reason;
 
     @Column(name = "occurred_at", nullable = false)

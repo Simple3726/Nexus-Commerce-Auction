@@ -4,6 +4,7 @@ import AdminDashboard from './AdminDashboard'
 import Commerce from './Commerce'
 import * as ordersApi from '../../api/orders'
 import * as auctionsApi from '../../api/adminAuctions'
+import * as userApi from '../../api/user'
 
 vi.mock('../../components/layout/AdminHeader', () => ({
   default: () => <header data-testid="admin-header">AdminHeader</header>,
@@ -48,6 +49,12 @@ describe('AdminDashboard and Commerce analytics integration', () => {
     vi.spyOn(ordersApi, 'fetchAdminOrderAnalytics').mockResolvedValue(sampleAnalytics)
     vi.spyOn(ordersApi, 'fetchAdminOrders').mockResolvedValue([])
     vi.spyOn(auctionsApi, 'fetchAdminAuctions').mockResolvedValue([])
+    vi.spyOn(userApi, 'getPublicUserProfile').mockResolvedValue({
+      id: 'seller-uuid-1111',
+      store_name: 'Audio Flagship Store',
+      full_name: 'Trần Minh Quân',
+      trust_score: 99,
+    })
   })
 
   it('AdminDashboard renders customer, phone, product from GET /admin/orders/analytics recentOrders and KPI metrics in VND', async () => {
@@ -64,7 +71,7 @@ describe('AdminDashboard and Commerce analytics integration', () => {
     })
   })
 
-  it('Commerce renders dynamic channel shares (60% / 40%), completion count, and top sellers from analytics API', async () => {
+  it('Commerce renders dynamic channel shares (60% / 40%), completion count, and real top seller names from user profile', async () => {
     render(<Commerce />)
 
     await waitFor(() => {
@@ -72,9 +79,13 @@ describe('AdminDashboard and Commerce analytics integration', () => {
       expect(screen.getByText('60%')).toBeInTheDocument()
       expect(screen.getByText('40%')).toBeInTheDocument()
       expect(screen.getByText('8/10 đơn hàng đã hoàn tất')).toBeInTheDocument()
-      expect(screen.getByText('Gian hàng #seller-u')).toBeInTheDocument()
+      expect(screen.getByText('Audio Flagship Store')).toBeInTheDocument()
+      expect(screen.getByText('Trần Minh Quân')).toBeInTheDocument()
+      expect(screen.getByText('99/100 điểm')).toBeInTheDocument()
       expect(screen.getByText('80%')).toBeInTheDocument()
     })
+    expect(screen.queryByText('Gian hàng #seller-u')).not.toBeInTheDocument()
+    expect(screen.queryByText('seller-uuid-1111')).not.toBeInTheDocument()
   })
 
   it('AdminDashboard counts ACTIVE normalized auctions consistently and renders timeStatus in Đấu Giá Đang Mở', async () => {
@@ -192,6 +203,24 @@ describe('AdminDashboard and Commerce analytics integration', () => {
       expect(screen.getByText(/4 giao dịch ký quỹ \(dữ liệu tạm tính\)/)).toBeInTheDocument()
       expect(screen.getByText('Tạm tính (trang 1)')).toBeInTheDocument()
     })
+  })
+
+  it('Commerce displays friendly loading indicators instead of empty-state warnings while fetching analytics', async () => {
+    let resolveAnalytics
+    vi.spyOn(ordersApi, 'fetchAdminOrderAnalytics').mockImplementationOnce(
+      () => new Promise((resolve) => { resolveAnalytics = resolve })
+    )
+
+    render(<Commerce />)
+
+    expect(await screen.findByText('Đang tổng hợp doanh số theo danh mục...')).toBeInTheDocument()
+    expect(screen.getByText('Đang tải bảng xếp hạng gian hàng...')).toBeInTheDocument()
+    expect(screen.queryByText('Chưa có dữ liệu danh mục')).not.toBeInTheDocument()
+    expect(screen.queryByText('Chưa có dữ liệu gian hàng')).not.toBeInTheDocument()
+
+    resolveAnalytics(sampleAnalytics)
+    expect(await screen.findByText('Audio Flagship Store')).toBeInTheDocument()
+    expect(screen.queryByText('Đang tải bảng xếp hạng gian hàng...')).not.toBeInTheDocument()
   })
 })
 

@@ -44,6 +44,6 @@ public class OrderStatusHistoryJpaEntity {
     @Column(name = "changed_at", nullable = false)
     private Instant changedAt;
 
-    @Column(name = "note")
+    @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 }

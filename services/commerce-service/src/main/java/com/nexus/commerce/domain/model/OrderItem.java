@@ -62,10 +62,10 @@ public class OrderItem {
                 .productId(productId)
                 .skuId(skuId)
                 .sellerId(sellerId)
-                .productName(productName)
-                .skuCode(skuCode)
-                .variantName(variantName)
-                .productImageUrl(productImageUrl)
+                .productName(truncate(productName, 255))
+                .skuCode(truncate(skuCode, 100))
+                .variantName(truncate(variantName, 255))
+                .productImageUrl(stripUrlFragment(productImageUrl))
                 .quantity(quantity)
                 .unitPrice(unitPrice)
                 .discountAmount(discount)
@@ -73,5 +73,29 @@ public class OrderItem {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
+    }
+
+    public void setCategoryName(String categoryName) {
+        this.categoryName = truncate(categoryName, 255);
+    }
+
+    private static String stripUrlFragment(String rawUrl) {
+        if (rawUrl == null) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        int hashIndex = trimmed.indexOf('#');
+        String clean = hashIndex >= 0 ? trimmed.substring(0, hashIndex).trim() : trimmed;
+        return clean.isEmpty() ? null : clean;
+    }
+
+    private static String truncate(String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() > maxLength ? value.substring(0, maxLength) : value;
     }
 }

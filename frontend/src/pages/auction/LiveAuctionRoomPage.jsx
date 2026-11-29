@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getAuthUser } from '../../utils/auth';
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
+import { LazySection } from '../../components/common/LazySection';
 import { AuctionMediaViewer } from '../../components/auction/AuctionMediaViewer';
 import { LiveBiddingCockpit } from '../../components/auction/LiveBiddingCockpit';
 import { AuctionRoomSkeleton, Badge, Button, Select, Tabs, TabsList, TabsTrigger } from '../../components/ui';
@@ -1757,28 +1758,32 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 md:px-10">
             <ScrollRevealSection scrollRootRef={mainContentRef} className="space-y-8">
               <div aria-label="Chứng chỉ kiểm định">
-                <Suspense fallback={null}>
-                  <AuctionCertificateCard certificate={auction.inspectionCertificate} />
-                </Suspense>
+                <LazySection minHeightClass="min-h-[140px]">
+                  <Suspense fallback={null}>
+                    <AuctionCertificateCard certificate={auction.inspectionCertificate} />
+                  </Suspense>
+                </LazySection>
               </div>
 
               <div aria-label="Thông tin người bán">
-                <Suspense fallback={null}>
-                  <AuctionSellerCard
-                    seller={
-                      (sellerProfileState.key &&
-                        sellerProfileState.key === (auctionProductId || auctionSellerId) &&
-                        sellerProfileState.data) ||
-                      auction.seller ||
-                      null
-                    }
-                    sellerId={auctionSellerId}
-                    auctionId={auction.id}
-                    auctionTitle={auction.title}
-                    auctionThumbnail={effectiveImages?.[0]?.url || auction.imageUrl}
-                    currentPrice={auction.currentHighestBid ?? auction.startingPrice}
-                  />
-                </Suspense>
+                <LazySection minHeightClass="min-h-[160px]">
+                  <Suspense fallback={null}>
+                    <AuctionSellerCard
+                      seller={
+                        (sellerProfileState.key &&
+                          sellerProfileState.key === (auctionProductId || auctionSellerId) &&
+                          sellerProfileState.data) ||
+                        auction.seller ||
+                        null
+                      }
+                      sellerId={auctionSellerId}
+                      auctionId={auction.id}
+                      auctionTitle={auction.title}
+                      auctionThumbnail={effectiveImages?.[0]?.url || auction.imageUrl}
+                      currentPrice={auction.currentHighestBid ?? auction.startingPrice}
+                    />
+                  </Suspense>
+                </LazySection>
               </div>
 
               <div className="bg-transparent py-4 space-y-5">
@@ -1827,9 +1832,11 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           </div>
 
           {/* Shared Master Footer */}
-          <Suspense fallback={null}>
-            <CatalogFooter />
-          </Suspense>
+          <LazySection minHeightClass="min-h-[160px]">
+            <Suspense fallback={null}>
+              <CatalogFooter />
+            </Suspense>
+          </LazySection>
         </section>
       </main>
     </div>

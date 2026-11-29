@@ -39,8 +39,8 @@ const NAV_GROUPS = [
         subSection: {
           title: 'Dòng Tiền Ký Quỹ',
           links: [
-            { label: 'Ký Quỹ Đảm Bảo Escrow', path: '/admin/commerce', id: 'commerce', icon: 'lock' },
-            { label: 'Thanh Toán & Quyết Toán', path: '/admin/transactions', id: 'settlements', icon: 'account_balance' },
+            { label: 'Doanh Số & Ký Quỹ Escrow', path: '/admin/commerce', id: 'commerce', icon: 'lock' },
+            { label: 'Thanh Toán & Quyết Toán', path: '/admin/transactions?status=ESCROW_HELD', id: 'settlements', icon: 'account_balance' },
           ],
         },
       },

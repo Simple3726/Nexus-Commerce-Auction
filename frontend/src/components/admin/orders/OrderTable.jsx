@@ -64,68 +64,68 @@ export default function OrderTable({
     switch (status) {
       case 'PENDING_PAYMENT':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-amber-50 text-amber-800 border border-amber-200">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
-            {label || 'Chờ thanh toán'}
+            <span>{label || 'Chờ thanh toán'}</span>
           </span>
         )
       case 'PAID':
       case 'PENDING':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-sky-50 text-sky-800 border border-sky-200">
             <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0"></span>
-            {label || 'Đã thanh toán – chờ xác nhận'}
+            <span>{label || 'Đã thanh toán – chờ xác nhận'}</span>
           </span>
         )
       case 'CONFIRMED':
       case 'READY_TO_SHIP':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-900 border border-blue-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-blue-50 text-blue-900 border border-blue-200">
             <span className="w-1.5 h-1.5 rounded-full bg-blue-700 shrink-0"></span>
-            {label || 'Đã xác nhận – chờ tạo vận đơn'}
+            <span>{label || 'Đã xác nhận – chờ tạo vận đơn'}</span>
           </span>
         )
       case 'PROCESSING':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-900 border border-purple-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-purple-50 text-purple-900 border border-purple-200">
             <span className="w-1.5 h-1.5 rounded-full bg-purple-600 shrink-0"></span>
-            {label || 'Đang chuẩn bị hàng – chờ GHN lấy'}
+            <span>{label || 'Đang chuẩn bị hàng – chờ GHN lấy'}</span>
           </span>
         )
       case 'SHIPPED':
       case 'IN_TRANSIT':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-900 border border-orange-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-orange-50 text-orange-900 border border-orange-200">
             <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0"></span>
-            {label || 'Đang giao hàng'}
+            <span>{label || 'Đang giao hàng'}</span>
           </span>
         )
       case 'DELIVERED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-emerald-50 text-emerald-800 border border-emerald-200">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span>
-            {label || 'Đã giao thành công'}
+            <span>{label || 'Đã giao thành công'}</span>
           </span>
         )
       case 'CANCELLED':
       case 'CANCELLED_RETURN':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-rose-50 text-rose-800 border border-rose-200">
             <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-            {label || 'Đã hủy'}
+            <span>{label || 'Đã hủy'}</span>
           </span>
         )
       case 'REFUNDED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-800 border border-neutral-300 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-neutral-100 text-neutral-800 border border-neutral-300">
             <span className="w-1.5 h-1.5 rounded-full bg-neutral-500 shrink-0"></span>
-            {label || 'Đã hoàn tiền'}
+            <span>{label || 'Đã hoàn tiền'}</span>
           </span>
         )
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-700 whitespace-nowrap">
-            {label || status}
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight bg-neutral-100 text-neutral-700">
+            <span>{label || status}</span>
           </span>
         )
     }
@@ -137,7 +137,7 @@ export default function OrderTable({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#efeeea] bg-[#faf9f5] text-[11px] font-semibold uppercase tracking-wider text-[#574239]">
-              <th scope="col" className="py-3.5 pl-3.5 pr-2 w-9">
+              <th scope="col" className="py-3 pl-3 pr-1.5 w-8">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
@@ -146,13 +146,18 @@ export default function OrderTable({
                   className="w-4 h-4 rounded border-[#dec0b4] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Mã đơn &amp; Hình thức</th>
-              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Sản phẩm</th>
-              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Người mua / Người bán</th>
-              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Tổng thanh toán</th>
-              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Vận chuyển GHN</th>
-              <th scope="col" className="py-3.5 px-2.5 whitespace-nowrap">Trạng thái</th>
-              <th scope="col" className="py-3.5 pr-3.5 pl-2.5 text-right whitespace-nowrap">Thao tác</th>
+              <th scope="col" className="py-3 px-2 whitespace-nowrap">Mã đơn &amp; Hình thức</th>
+              <th scope="col" className="py-3 px-2 whitespace-nowrap">Sản phẩm</th>
+              <th scope="col" className="py-3 px-2 whitespace-nowrap">Người mua / Người bán</th>
+              <th scope="col" className="py-3 px-2 whitespace-nowrap">Tổng thanh toán</th>
+              <th scope="col" className="py-3 px-2 whitespace-nowrap">Vận chuyển GHN</th>
+              <th scope="col" className="py-3 px-2 whitespace-nowrap">Trạng thái</th>
+              <th
+                scope="col"
+                className="sticky right-0 z-10 bg-[#faf9f5] shadow-[-6px_0_10px_-6px_rgba(27,28,26,0.12)] py-3 pl-2 pr-3 text-right whitespace-nowrap"
+              >
+                Thao tác
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#efeeea] text-xs text-[#1b1c1a]">
@@ -194,12 +199,12 @@ export default function OrderTable({
                 return (
                   <tr
                     key={order.id}
-                    className={`hover:bg-[#faf9f5]/80 transition-colors ${
+                    className={`group hover:bg-[#faf9f5]/80 transition-colors ${
                       isSelected ? 'bg-[#faf9f5]' : ''
                     }`}
                   >
                     {/* Checkbox */}
-                    <td className="py-4 pl-3.5 pr-2">
+                    <td className="py-3.5 pl-3 pr-1.5">
                       <input
                         type="checkbox"
                         checked={isSelected}
@@ -210,20 +215,21 @@ export default function OrderTable({
                     </td>
 
                     {/* Order ID & Type */}
-                    <td className="py-4 px-2.5">
-                      <div className="flex flex-col gap-1.5">
+                    <td className="py-3.5 px-2">
+                      <div className="flex flex-col gap-1">
                         <button
                           type="button"
                           onClick={() => onInspectOrder(order)}
-                          className="font-bold text-[13px] text-[#1b1c1a] hover:text-[#E46E2E] transition-colors text-left flex items-center gap-1 cursor-pointer tabular-nums whitespace-nowrap"
+                          className="font-bold text-xs text-[#1b1c1a] hover:text-[#E46E2E] transition-colors text-left flex items-center gap-1 cursor-pointer tabular-nums max-w-[155px] 2xl:max-w-[210px]"
+                          title={order.orderNumber}
                         >
-                          <span>{order.orderNumber}</span>
-                          <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                          <span className="truncate">{order.orderNumber}</span>
+                          <span className="material-symbols-outlined text-[13px] shrink-0">open_in_new</span>
                         </button>
 
                         <div className="flex items-center gap-1">
                           <span
-                            className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-xs font-medium whitespace-nowrap ${
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap ${
                               order.type === 'AUCTION_WIN' || order.type === 'auction'
                                 ? 'bg-purple-50 text-purple-800 border border-purple-200'
                                 : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
@@ -233,19 +239,19 @@ export default function OrderTable({
                           </span>
                         </div>
 
-                        <span className="text-xs text-[#666666] tabular-nums whitespace-nowrap">{order.displayTime || order.createdAt}</span>
+                        <span className="text-[11px] text-[#666666] tabular-nums whitespace-nowrap">{order.displayTime || order.createdAt}</span>
                       </div>
                     </td>
 
                     {/* Product Item Preview */}
-                    <td className="py-4 px-2.5">
-                      <div className="flex items-center gap-2.5">
+                    <td className="py-3.5 px-2">
+                      <div className="flex items-center gap-2">
                         <img
                           src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'}
                           alt={firstItem?.title}
                           loading="lazy"
                           decoding="async"
-                          className="w-11 h-11 rounded-lg object-cover border border-[#efeeea] shrink-0 bg-neutral-100"
+                          className="w-9 h-9 rounded-lg object-cover border border-[#efeeea] shrink-0 bg-neutral-100"
                           onError={(e) => {
                             const placeholder = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
                             if (e.target.src !== placeholder) {
@@ -253,20 +259,20 @@ export default function OrderTable({
                             }
                           }}
                         />
-                        <div className="flex flex-col min-w-0 max-w-[190px]">
+                        <div className="flex flex-col min-w-0 max-w-[140px] xl:max-w-[175px] 2xl:max-w-[210px]">
                           <span
-                            className="text-sm font-semibold text-[#1b1c1a] truncate"
+                            className="text-[13px] font-semibold text-[#1b1c1a] truncate"
                             title={firstItem?.title}
                           >
                             {firstItem?.title}
                           </span>
-                          <div className="flex items-center gap-1 text-xs text-[#555555] tabular-nums mt-0.5">
+                          <div className="flex items-center gap-1 text-[11px] text-[#555555] tabular-nums mt-0.5">
                             <span className="truncate" title={firstItem?.sku || 'SKU-NEXUS'}>
                               SKU: {firstItem?.sku || 'SKU-NEXUS'}
                             </span>
                             <span className="shrink-0 whitespace-nowrap">• SL: {firstItem?.quantity || 1}</span>
                           </div>
-                          <span className="text-xs text-[#666666] whitespace-nowrap">
+                          <span className="text-[11px] text-[#666666] whitespace-nowrap">
                             {firstItem?.condition || 'Chính hãng'}
                           </span>
                         </div>
@@ -274,20 +280,20 @@ export default function OrderTable({
                     </td>
 
                     {/* Buyer / Seller */}
-                    <td className="py-4 px-2.5">
-                      <div className="flex flex-col gap-1.5">
+                    <td className="py-3.5 px-2">
+                      <div className="flex flex-col gap-1">
                         {/* Buyer */}
                         <div className="flex items-center gap-1 whitespace-nowrap">
-                          <span className="text-xs font-semibold text-[#666666] w-8 shrink-0">Mua:</span>
-                          <span className="text-sm font-semibold text-[#1b1c1a] truncate max-w-[130px]" title={order.buyer?.name}>
+                          <span className="text-[11px] font-semibold text-[#666666] w-7 shrink-0">Mua:</span>
+                          <span className="text-xs font-semibold text-[#1b1c1a] truncate max-w-[96px] xl:max-w-[125px]" title={order.buyer?.name}>
                             {order.buyer?.name}
                           </span>
                         </div>
 
                         {/* Seller */}
                         <div className="flex items-center gap-1 whitespace-nowrap">
-                          <span className="text-xs font-semibold text-[#666666] w-8 shrink-0">Bán:</span>
-                          <span className="text-[13px] text-[#555555] truncate max-w-[130px]" title={order.seller?.name}>
+                          <span className="text-[11px] font-semibold text-[#666666] w-7 shrink-0">Bán:</span>
+                          <span className="text-xs text-[#555555] truncate max-w-[96px] xl:max-w-[125px]" title={order.seller?.name}>
                             {order.seller?.name}
                           </span>
                         </div>
@@ -295,9 +301,9 @@ export default function OrderTable({
                     </td>
 
                     {/* Financials & Escrow */}
-                    <td className="py-4 px-2.5 whitespace-nowrap">
+                    <td className="py-3.5 px-2 whitespace-nowrap">
                       <div className="flex flex-col gap-1">
-                        <span className="text-[15px] font-bold text-[#1b1c1a] tabular-nums">
+                        <span className="text-sm font-bold text-[#1b1c1a] tabular-nums">
                           {formatVND(order.financials?.totalAmount || order.financials?.escrowTotal)}
                         </span>
 
@@ -306,8 +312,8 @@ export default function OrderTable({
                           const pm = getPaymentMethodMeta(order.paymentMethod)
                           return (
                             <>
-                              <span className={`text-xs font-medium flex items-center gap-1 ${escrow.className}`}>
-                                <span className="material-symbols-outlined text-[13px]">{escrow.icon}</span>
+                              <span className={`text-[11px] font-medium flex items-center gap-1 ${escrow.className}`}>
+                                <span className="material-symbols-outlined text-[12px]">{escrow.icon}</span>
                                 <span>{escrow.label}</span>
                               </span>
                               <span
@@ -323,14 +329,14 @@ export default function OrderTable({
                     </td>
 
                     {/* Fulfillment & Carrier */}
-                    <td className="py-4 px-2.5 whitespace-nowrap">
+                    <td className="py-3.5 px-2 whitespace-nowrap">
                       <div className="flex flex-col gap-1">
-                        <span className="text-sm font-medium text-[#1b1c1a]">
+                        <span className="text-xs font-medium text-[#1b1c1a]">
                           {order.fulfillment?.carrier || 'GHN Express'}
                         </span>
 
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs text-[#E46E2E] bg-orange-50 px-2 py-0.5 rounded border border-orange-200 tabular-nums font-bold">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[11px] text-[#E46E2E] bg-orange-50 px-1.5 py-0.5 rounded border border-orange-200 tabular-nums font-bold">
                             {order.fulfillment?.trackingNumber || order.trackingNumber || 'Chưa tạo vận đơn'}
                           </span>
                           {order.fulfillment?.trackingNumber && order.fulfillment.trackingNumber !== 'Chưa tạo vận đơn' && (
@@ -343,7 +349,7 @@ export default function OrderTable({
                               aria-label={`Sao chép mã vận đơn ${order.fulfillment.trackingNumber}`}
                               title="Sao chép mã"
                             >
-                              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+                              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">content_copy</span>
                             </Button>
                           )}
                         </div>
@@ -351,8 +357,8 @@ export default function OrderTable({
                     </td>
 
                     {/* Escrow / Order Status */}
-                    <td className="py-4 px-2.5">
-                      <div className="space-y-1">
+                    <td className="py-3.5 px-2">
+                      <div className="space-y-1 max-w-[145px] xl:max-w-[165px]">
                         {getStatusBadge(order.status, order.statusLabel)}
                         {order.statusLockedByAdmin && (
                           <div className="inline-flex items-center gap-1 px-1.5 py-0.2 bg-amber-50 border border-amber-300 rounded text-[10px] font-semibold text-amber-900 whitespace-nowrap">
@@ -363,7 +369,11 @@ export default function OrderTable({
                     </td>
 
                     {/* Actions */}
-                    <td className="py-4 pr-3.5 pl-2.5 text-right">
+                    <td
+                      className={`sticky right-0 z-10 py-3.5 pl-2 pr-3 text-right shadow-[-6px_0_10px_-6px_rgba(27,28,26,0.12)] ${
+                        isSelected ? 'bg-[#faf9f5]' : 'bg-white group-hover:bg-[#faf9f5]'
+                      }`}
+                    >
                       <div className="flex items-center justify-end gap-1.5">
                         <Button
                           type="button"

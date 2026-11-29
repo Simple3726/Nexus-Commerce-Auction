@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react'
-import { updateAdminOrderStatus, ORDER_STATUS_LABELS_VI, getPaymentMethodMeta } from '../../../api/orders'
+import {
+  updateAdminOrderStatus,
+  ORDER_STATUS_LABELS_VI,
+  getPaymentMethodMeta,
+  formatStatusHistoryNoteVi,
+} from '../../../api/orders'
 import { getPublicUserProfile, getAdminUserDetail } from '../../../api/user'
 import { Badge, Button, Input, Label, Select } from '../../ui'
 
@@ -58,6 +63,20 @@ const ADMIN_STATUS_OPTIONS = [
 ];
 
 const CARRIER_SYNC_ELIGIBLE_STATUSES = ['CONFIRMED', 'PROCESSING', 'SHIPPED'];
+
+const ACTOR_ROLE_LABELS_VI = {
+  SYSTEM: 'Hệ thống',
+  BUYER: 'Người mua',
+  SELLER: 'Người bán',
+  ADMIN: 'Quản trị viên',
+  CARRIER: 'Đơn vị vận chuyển',
+  WEBHOOK: 'Hệ thống vận chuyển',
+};
+
+function formatActorRoleVi(role) {
+  const normalized = String(role || 'SYSTEM').trim().toUpperCase();
+  return ACTOR_ROLE_LABELS_VI[normalized] || role || 'Hệ thống';
+}
 
 export default function OrderDetailDrawer({
   order,
@@ -573,36 +592,44 @@ src={firstItem?.thumbnail || firstItem?.imageUrl || firstItem?.image || 'https:/
               </h3>
               {Array.isArray(order.statusHistory) && order.statusHistory.length > 0 ? (
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {order.statusHistory.map((item, idx) => (
-                    <div key={idx} className="p-2.5 bg-[#FAF9F5] rounded-lg border border-[#EBE8DF] text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 font-medium">
-                          <span className="text-[#666666]">{item.fromStatusLabel || item.fromStatus || 'Bắt đầu'}</span>
-                          <span aria-hidden="true">→</span>
-                          <span className="font-bold text-[#1A1A1A]">{item.toStatusLabel || item.toStatus}</span>
+                  {order.statusHistory.map((item, idx) => {
+                    const actorRoleKey = String(item.actorRole || 'SYSTEM').trim().toUpperCase();
+                    const localizedNote = formatStatusHistoryNoteVi(item.note);
+                    return (
+                      <div key={idx} className="p-2.5 bg-[#FAF9F5] rounded-lg border border-[#EBE8DF] text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 font-medium">
+                            <span className="text-[#666666]">
+                              {item.fromStatusLabel || ORDER_STATUS_LABELS_VI[item.fromStatus] || item.fromStatus || 'Khởi tạo đơn'}
+                            </span>
+                            <span aria-hidden="true">→</span>
+                            <span className="font-bold text-[#1A1A1A]">
+                              {item.toStatusLabel || ORDER_STATUS_LABELS_VI[item.toStatus] || item.toStatus}
+                            </span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                            actorRoleKey === 'ADMIN'
+                              ? 'bg-purple-100 text-purple-900'
+                              : actorRoleKey === 'SELLER'
+                              ? 'bg-blue-100 text-blue-900'
+                              : actorRoleKey === 'CARRIER' || actorRoleKey === 'WEBHOOK'
+                              ? 'bg-orange-100 text-orange-900'
+                              : 'bg-neutral-200 text-neutral-800'
+                          }`}>
+                            {formatActorRoleVi(item.actorRole)}
+                          </span>
                         </div>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          item.actorRole === 'ADMIN'
-                            ? 'bg-purple-100 text-purple-900'
-                            : item.actorRole === 'SELLER'
-                            ? 'bg-blue-100 text-blue-900'
-                            : item.actorRole === 'CARRIER'
-                            ? 'bg-orange-100 text-orange-900'
-                            : 'bg-neutral-200 text-neutral-800'
-                        }`}>
-                          {item.actorRole || 'SYSTEM'}
-                        </span>
+                        {localizedNote && (
+                          <p className="text-[11px] text-[#555555]">
+                            Ghi chú: {localizedNote}
+                          </p>
+                        )}
+                        <div className="text-[10px] text-[#757575] text-right">
+                          {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : ''}
+                        </div>
                       </div>
-                      {item.note && (
-                        <p className="text-[11px] text-[#555555]">
-                          Ghi chú: {item.note}
-                        </p>
-                      )}
-                      <div className="text-[10px] text-[#757575] text-right">
-                        {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : ''}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-[11px] text-[#757575] italic">Chưa có bản ghi lịch sử trạng thái nào.</p>

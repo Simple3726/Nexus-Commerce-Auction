@@ -105,7 +105,7 @@ public class OrderJpaEntity {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
-    @Column(name = "cancel_reason")
+    @Column(name = "cancel_reason", columnDefinition = "TEXT")
     private String cancelReason;
 
     @Column(name = "completed_at")
