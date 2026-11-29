@@ -822,7 +822,7 @@ export const ProductShippingAndPromotions = () => {
       <div className="bg-white border border-line rounded-xl p-4 sm:p-5 shadow-xs space-y-3 relative">
         {/* Header with Title and Address Row */}
         <div>
-          <h4 className="text-sm font-bold text-ink">Thông tin vận chuyển</h4>
+          <h2 className="text-sm font-bold text-ink">Thông tin vận chuyển</h2>
           <div className="flex items-center justify-between gap-2 mt-1.5 text-xs relative">
             <span className="text-secondary line-clamp-1">
               Giao đến <strong className="text-ink font-semibold">{shippingAddress}</strong>
@@ -888,7 +888,7 @@ export const ProductShippingAndPromotions = () => {
         onClick={() => setIsVoucherModalOpen(true)}
         className="bg-white border border-line hover:border-[#E46E2E]/40 rounded-xl p-4 sm:p-5 shadow-xs space-y-2 cursor-pointer transition-all group"
       >
-        <h4 className="text-sm font-bold text-ink">Ưu đãi đặc biệt</h4>
+        <h2 className="text-sm font-bold text-ink">Ưu đãi đặc biệt</h2>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-xs text-secondary font-medium">
             {availableVouchers.length} mã giảm giá có sẵn
