@@ -44,13 +44,26 @@ public record CatalogProductDto(
     ) {
         public String resolvedUrl() {
             if (imageUrl != null && !imageUrl.isBlank()) {
-                return imageUrl.trim();
+                return stripUrlFragment(imageUrl);
             }
             if (url != null && !url.isBlank()) {
-                return url.trim();
+                return stripUrlFragment(url);
             }
             return null;
         }
+    }
+
+    public static String stripUrlFragment(String rawUrl) {
+        if (rawUrl == null) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        int hashIndex = trimmed.indexOf('#');
+        String clean = hashIndex >= 0 ? trimmed.substring(0, hashIndex).trim() : trimmed;
+        return clean.isEmpty() ? null : clean;
     }
 
     public CatalogProductDto(
@@ -188,11 +201,8 @@ public record CatalogProductDto(
                     .map(CatalogImageDto::resolvedUrl)
                     .filter(java.util.Objects::nonNull)
                     .findFirst()
-                    .orElse(imageUrl != null && !imageUrl.isBlank() ? imageUrl.trim() : null);
+                    .orElse(stripUrlFragment(imageUrl));
         }
-        if (imageUrl != null && !imageUrl.isBlank()) {
-            return imageUrl.trim();
-        }
-        return null;
+        return stripUrlFragment(imageUrl);
     }
 }

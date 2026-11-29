@@ -333,4 +333,51 @@ class CatalogRestClientAdapterTest {
         org.mockito.Mockito.verify(requestHeadersUriSpec, org.mockito.Mockito.times(1))
                 .uri(eq("/api/v1/products/{productId}"), eq(productId));
     }
+
+    @Test
+    @DisplayName("getProductPrimaryImageUrl strips oversized #meta=... and #variant=... URL fragments")
+    void getProductPrimaryImageUrl_stripsMetaAndVariantFragments() {
+        UUID productId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+
+        RestClient.RequestHeadersUriSpec requestHeadersUriSpec = mock(RestClient.RequestHeadersUriSpec.class);
+        RestClient.RequestHeadersSpec productHeadersSpec = mock(RestClient.RequestHeadersSpec.class);
+        RestClient.ResponseSpec productResponseSpec = mock(RestClient.ResponseSpec.class);
+
+        when(restClient.get()).thenReturn(requestHeadersUriSpec);
+        when(requestHeadersUriSpec.uri(eq("/api/v1/products/{productId}"), eq(productId))).thenReturn(productHeadersSpec);
+        when(productHeadersSpec.retrieve()).thenReturn(productResponseSpec);
+
+        String longMetaPayload = "cp:1500000,w:500,l:20,wi:15,h:10,stocks:" + "AULA-HERO75HE-PINK=100|".repeat(30);
+        String rawImageWithMeta = "https://cdn.nexus.vn/products/aula-hero75he.jpg#meta=" + longMetaPayload;
+
+        CatalogProductDto dto = new CatalogProductDto(
+                productId,
+                sellerId,
+                "ACTIVE",
+                "Bàn Phím Cơ AULA HERO75HE Gaming 3 Modes",
+                new BigDecimal("1234000"),
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of(
+                        new CatalogProductDto.CatalogImageDto(UUID.randomUUID(), rawImageWithMeta, null, true, 0)
+                )
+        );
+        when(productResponseSpec.body(any(ParameterizedTypeReference.class)))
+                .thenReturn(ApiResponse.ok(dto, "trace-img-meta"));
+
+        var imageUrl = catalogRestClientAdapter.getProductPrimaryImageUrl(productId);
+
+        assertThat(imageUrl).contains("https://cdn.nexus.vn/products/aula-hero75he.jpg");
+    }
 }
