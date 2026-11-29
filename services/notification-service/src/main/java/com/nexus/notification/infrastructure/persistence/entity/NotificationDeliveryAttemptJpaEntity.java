@@ -45,7 +45,7 @@ public class NotificationDeliveryAttemptJpaEntity {
     @Column(name = "error_code", length = 50)
     private String errorCode;
 
-    @Column(name = "error_message")
+    @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
     @Column(name = "provider_message_id", length = 150)

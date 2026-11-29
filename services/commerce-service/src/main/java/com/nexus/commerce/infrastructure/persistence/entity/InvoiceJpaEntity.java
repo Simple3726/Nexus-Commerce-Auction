@@ -52,7 +52,7 @@ public class InvoiceJpaEntity {
     @Column(name = "status", length = 10, nullable = false)
     private String status;
 
-    @Column(name = "document_url")
+    @Column(name = "document_url", columnDefinition = "TEXT")
     private String documentUrl;
 
     @Column(name = "issued_at")

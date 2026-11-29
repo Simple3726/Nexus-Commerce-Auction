@@ -29,7 +29,7 @@ public class CategoryJpaEntity {
     @Column(name = "slug", length = 180)
     private String slug;
 
-    @Column(name = "description")
+    @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
     @Column(nullable = false)

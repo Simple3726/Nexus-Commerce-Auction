@@ -46,7 +46,7 @@ public class InboxEventJpaEntity {
     @Column(name = "retry_count", nullable = false)
     private int retryCount;
 
-    @Column(name = "last_error")
+    @Column(name = "last_error", columnDefinition = "TEXT")
     private String lastError;
 
     @Column(name = "received_at", nullable = false, updatable = false)
