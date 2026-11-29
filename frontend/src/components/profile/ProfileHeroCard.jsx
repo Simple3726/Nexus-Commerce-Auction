@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { DEFAULT_USER_AVATAR, getValidAvatar, isLegacyDefaultAvatar } from '../../api/user';
 import { authApi, clearAuthCookies } from '../../api/auth';
 import { uploadAvatarImage } from '../../api/media';
+import { isImageFileCandidate } from '../../utils/imageUpload';
 import {
   Card,
   CardContent,
@@ -181,13 +182,13 @@ export const ProfileHeroCard = ({ profile, onAvatarUpdate }) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      showToast('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP)!');
+    if (!isImageFileCandidate(file)) {
+      showToast('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF, BMP, AVIF, HEIC...)!');
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      showToast('Kích thước ảnh tối đa là 5MB!');
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('Kích thước ảnh gốc tối đa là 20MB!');
       return;
     }
 
