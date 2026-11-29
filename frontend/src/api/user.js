@@ -1693,10 +1693,17 @@ export function extractSuggestedAddressLabel(rawText = '', osmKey = '') {
  * Autocomplete Vietnam addresses as user types.
  * Uses in-memory cache + AbortSignal + Photon Vietnam OSM / Goong / ArcGIS for fast real results.
  */
+export function isAddressGeocodingEnabled() {
+  if (import.meta.env?.MODE === 'test') return true;
+  const raw = String(import.meta.env?.VITE_ENABLE_ADDRESS_GEOCODING || '').trim().toLowerCase();
+  return raw === 'true' || raw === '1';
+}
+
 export async function autocompleteAddress(
   query,
   { province, ward, provinceCode, wardCode, sessionToken, lat, lng, limit = 6, signal } = {}
 ) {
+  if (!isAddressGeocodingEnabled()) return [];
   if (!query || query.trim().length < 2) return [];
   const q = query.trim();
   const cacheKey = `${q.toLowerCase()}:${provinceCode || province || ''}:${wardCode || ward || ''}:${limit}`;
@@ -1753,7 +1760,7 @@ export async function getPlaceDetail(
   placeId,
   { provinceCode, wardCode, sessionToken, lat, lng, purpose, addressDetail } = {}
 ) {
-  if (!placeId) return null;
+  if (!isAddressGeocodingEnabled() || !placeId) return null;
   const params = new URLSearchParams({ placeId });
   if (provinceCode) params.set('provinceCode', provinceCode);
   if (wardCode) params.set('wardCode', wardCode);
@@ -1783,6 +1790,7 @@ export async function verifyManualAddress({
   addressDetail = null,
   purpose = 'USER_ADDRESS',
 } = {}) {
+  if (!isAddressGeocodingEnabled()) return null;
   const data = await request('/users/geocoding/verify-manual', {
     method: 'POST',
     body: JSON.stringify({
