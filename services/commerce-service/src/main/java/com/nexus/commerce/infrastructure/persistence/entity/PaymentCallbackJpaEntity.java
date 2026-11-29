@@ -50,6 +50,6 @@ public class PaymentCallbackJpaEntity {
     @Column(name = "processed_at")
     private Instant processedAt;
 
-    @Column(name = "process_error")
+    @Column(name = "process_error", columnDefinition = "TEXT")
     private String processError;
 }

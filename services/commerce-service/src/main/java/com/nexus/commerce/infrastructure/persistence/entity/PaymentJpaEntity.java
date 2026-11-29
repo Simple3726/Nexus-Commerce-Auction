@@ -64,7 +64,7 @@ public class PaymentJpaEntity {
     @Column(name = "failure_code", length = 50)
     private String failureCode;
 
-    @Column(name = "failure_reason")
+    @Column(name = "failure_reason", columnDefinition = "TEXT")
     private String failureReason;
 
     @Column(name = "reconciliation_status", length = 20)

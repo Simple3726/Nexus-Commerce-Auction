@@ -48,7 +48,7 @@ public class NotificationChannelJpaEntity {
     @Column(name = "failed_at")
     private Instant failedAt;
 
-    @Column(name = "error_message")
+    @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
     @Column(name = "retry_count", nullable = false)
