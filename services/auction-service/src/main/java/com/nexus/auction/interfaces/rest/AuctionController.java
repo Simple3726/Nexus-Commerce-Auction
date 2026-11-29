@@ -12,11 +12,15 @@ import com.nexus.auction.application.port.in.AuctionDepositUseCase;
 import com.nexus.auction.application.port.in.BuyerAuctionUseCase;
 import com.nexus.auction.application.port.in.BuyerBidUseCase;
 import com.nexus.auction.application.port.in.PlaceBidUseCase;
+import com.nexus.auction.domain.model.AuctionSlugGenerator;
 import com.nexus.auction.interfaces.rest.dto.PlaceBidRequest;
 import com.nexus.common.api.ApiResponse;
+import com.nexus.common.exception.BusinessException;
+import com.nexus.common.exception.ErrorCode;
 import com.nexus.common.logging.TraceIdFilter;
 import com.nexus.common.security.CurrentUser;
 import jakarta.validation.Valid;
+import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,16 +98,74 @@ public class AuctionController {
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
     }
 
-    @GetMapping("/{id}")
-    public ApiResponse<BuyerAuctionDetailResponse> getAuctionDetail(
-            @PathVariable UUID id,
+    @GetMapping("/by-slug/{slug}")
+    public ApiResponse<BuyerAuctionDetailResponse> getAuctionDetailBySlug(
+            @PathVariable String slug,
             Authentication auth
     ) {
+        String normalized = slug != null ? slug.trim().toLowerCase(Locale.ROOT) : "";
+        if (!AuctionSlugGenerator.isValidSlug(normalized)) {
+            throw invalidIdentifierException(slug);
+        }
         UUID viewerId = extractViewerId(auth);
         boolean isAdmin = extractIsAdmin(auth);
 
-        BuyerAuctionDetailResponse response = buyerAuctionUseCase.getAuctionDetail(id, viewerId, isAdmin);
+        BuyerAuctionDetailResponse response = buyerAuctionUseCase.getAuctionDetailBySlug(normalized, viewerId, isAdmin);
         return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+    }
+
+    @GetMapping("/{idOrSlug}")
+    public ApiResponse<BuyerAuctionDetailResponse> getAuctionDetail(
+            @PathVariable String idOrSlug,
+            Authentication auth
+    ) {
+        String trimmed = idOrSlug != null ? idOrSlug.trim() : "";
+        UUID viewerId = extractViewerId(auth);
+        boolean isAdmin = extractIsAdmin(auth);
+
+        UUID parsedUuid = tryParseUuid(trimmed);
+        if (parsedUuid != null) {
+            BuyerAuctionDetailResponse response = buyerAuctionUseCase.getAuctionDetail(parsedUuid, viewerId, isAdmin);
+            return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+        }
+
+        String normalized = trimmed.toLowerCase(Locale.ROOT);
+        if (AuctionSlugGenerator.isValidSlug(normalized)) {
+            BuyerAuctionDetailResponse response = buyerAuctionUseCase.getAuctionDetailBySlug(normalized, viewerId, isAdmin);
+            return ApiResponse.ok(response, MDC.get(TraceIdFilter.MDC_KEY));
+        }
+
+        throw invalidIdentifierException(idOrSlug);
+    }
+
+    private static UUID tryParseUuid(String value) {
+        if (value == null || value.length() != 36) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static BusinessException invalidIdentifierException(String raw) {
+        return new BusinessException(new ErrorCode() {
+            @Override
+            public String code() {
+                return "COMMON_VALIDATION";
+            }
+
+            @Override
+            public HttpStatus status() {
+                return HttpStatus.BAD_REQUEST;
+            }
+
+            @Override
+            public String defaultMessage() {
+                return "Định danh phiên đấu giá không hợp lệ: " + raw;
+            }
+        });
     }
 
     @PostMapping("/{auctionId}/bids")

@@ -141,6 +141,7 @@ export function normalizeSellerAuction(raw, nowMs = Date.now()) {
   return {
     ...raw,
     id,
+    slug: raw.slug ?? raw.auctionSlug ?? raw.auction_slug ?? null,
     productId: raw.productId ?? raw.product_id ?? null,
     skuId: raw.skuId ?? raw.sku_id ?? null,
     lotNumber,

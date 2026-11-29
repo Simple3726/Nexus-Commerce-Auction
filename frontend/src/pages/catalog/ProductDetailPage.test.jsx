@@ -192,12 +192,12 @@ describe('ProductDetailPage', () => {
 
     render(<ProductDetailContent product={productWithSeller} />)
 
-    // Store banner with seller name
-    expect(screen.getByText("Kiehl's")).toBeInTheDocument()
+    // Store banner with seller name (lazy-loaded)
+    expect(await screen.findByText("Kiehl's")).toBeInTheDocument()
     expect(screen.queryByText('LazMall')).not.toBeInTheDocument()
     expect(screen.queryByText(/Gian hàng chính hãng/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Trò chuyện với Kiehl/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Xem gian hàng của Kiehl/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Chat ngay với Kiehl/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Xem shop Kiehl/i })).toBeInTheDocument()
 
     // Followed by Specifications tab (Image 2) and Related Products section
     expect((await screen.findAllByText(/Thông số kỹ thuật|Specifications/i)).length).toBeGreaterThanOrEqual(1)

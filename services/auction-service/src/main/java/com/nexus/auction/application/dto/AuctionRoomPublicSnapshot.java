@@ -58,8 +58,59 @@ public record AuctionRoomPublicSnapshot(
         List<String> imageUrls,
         String sellerName,
         String sellerAvatarUrl,
-        UUID sellerStoreId
+        UUID sellerStoreId,
+        String slug
 ) {
+    public AuctionRoomPublicSnapshot(
+            UUID id,
+            UUID productId,
+            UUID skuId,
+            UUID sellerId,
+            String productName,
+            String imageUrl,
+            BigDecimal startingPrice,
+            BigDecimal bidIncrement,
+            BigDecimal currentPrice,
+            BigDecimal minimumNextBid,
+            UUID highestBidderId,
+            int bidCount,
+            AuctionStatus status,
+            VisibilityType visibility,
+            Instant startTime,
+            Instant endTime,
+            Instant originalEndTime,
+            int extensionCount,
+            int maxExtensions,
+            Instant createdAt,
+            BigDecimal buyNowPrice,
+            BigDecimal reservePrice,
+            boolean depositRequired,
+            BigDecimal depositAmount,
+            InspectionCertificateDto inspectionCertificate,
+            Set<UUID> allowedBidderIds,
+            List<CachedBidItem> recentBids,
+            int uniqueBidderCount,
+            String productDescription,
+            String productCondition,
+            String productCategory,
+            String skuCode,
+            String variantName,
+            List<String> imageUrls,
+            String sellerName,
+            String sellerAvatarUrl,
+            UUID sellerStoreId
+    ) {
+        this(
+                id, productId, skuId, sellerId, productName, imageUrl,
+                startingPrice, bidIncrement, currentPrice, minimumNextBid,
+                highestBidderId, bidCount, status, visibility, startTime, endTime,
+                originalEndTime, extensionCount, maxExtensions, createdAt,
+                buyNowPrice, reservePrice, depositRequired, depositAmount,
+                inspectionCertificate, allowedBidderIds, recentBids, uniqueBidderCount,
+                productDescription, productCondition, productCategory, skuCode,
+                variantName, imageUrls, sellerName, sellerAvatarUrl, sellerStoreId, null
+        );
+    }
     public AuctionRoomPublicSnapshot(
             UUID id,
             UUID productId,
@@ -199,7 +250,8 @@ public record AuctionRoomPublicSnapshot(
                 images,
                 effectiveSellerName,
                 auction.getSellerAvatarUrlSnapshot(),
-                auction.getSellerStoreIdSnapshot()
+                auction.getSellerStoreIdSnapshot(),
+                auction.getSlug()
         );
     }
 
@@ -306,7 +358,8 @@ public record AuctionRoomPublicSnapshot(
                 skuCode,
                 variantName,
                 effectiveImages,
-                sellerSnapshot
+                sellerSnapshot,
+                slug
         );
     }
 

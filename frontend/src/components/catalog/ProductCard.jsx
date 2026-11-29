@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { checkIsOutOfStock } from '../../utils/productUtils';
-import { isUuid, toProductPath } from '../../utils/productSlug';
+import { isUuid, toAuctionPath, toProductPath } from '../../utils/productSlug';
 import { getProductReviewSummaryQueued, formatRatingNoRound } from '../../api/reviews';
 import { getProductSalesStatsQueued, getCachedProductSalesStats } from '../../api/productSales';
 import {
@@ -193,10 +193,14 @@ export const ProductCard = ({ product, priority = false }) => {
       dispatch(upsertProducts({ items: [product], isFullDetail: false }));
     }
     if (is_auction_enabled) {
+      const auctionPath = toAuctionPath({
+        id: product?.auctionId || product?.id,
+        slug: product?.auctionSlug || product?.auction_slug,
+      });
       if (window.nexusNavigate) {
-        window.nexusNavigate(`/auctions/${product.id}`);
+        window.nexusNavigate(auctionPath);
       } else {
-        window.history.pushState({}, '', `/auctions/${product.id}`);
+        window.history.pushState({}, '', auctionPath);
         window.dispatchEvent(new PopStateEvent('popstate'));
       }
     } else {
@@ -364,7 +368,14 @@ export const ProductCard = ({ product, priority = false }) => {
       {/* Pricing & Actions */}
       <div className="p-2.5 sm:p-4 pt-0 space-y-2 sm:space-y-3 min-w-0">
         <a
-          href={is_auction_enabled ? `/auctions/${product.id}` : productDetailPath}
+          href={
+            is_auction_enabled
+              ? toAuctionPath({
+                  id: product?.auctionId || product?.id,
+                  slug: product?.auctionSlug || product?.auction_slug,
+                })
+              : productDetailPath
+          }
           onClick={handleNavigate}
           className="block border-t border-surface-container-high pt-2 sm:pt-2.5 space-y-0.5 group/price cursor-pointer"
         >

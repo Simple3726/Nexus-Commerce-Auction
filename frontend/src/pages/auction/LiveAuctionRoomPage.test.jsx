@@ -348,5 +348,36 @@ describe('LiveAuctionRoomPage realtime updates', () => {
     expect(await screen.findByTestId('media')).toBeInTheDocument();
     expect(settlementSpy).not.toHaveBeenCalled();
   });
+
+  it('loads by SEO slug and uses resolved UUID for bids polling', async () => {
+    const resolvedUuid = 'a2120000-0000-4000-8000-000000000005';
+    const slug = 'dong-ho-christopher-ward-c60';
+    const detailSpy = vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({
+        id: resolvedUuid,
+        slug,
+        title: 'Đồng hồ Christopher Ward C60',
+      })
+    );
+    const bidsSpy = vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([]);
+
+    render(<LiveAuctionRoomPage auctionId={slug} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(detailSpy).toHaveBeenCalledWith(slug);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(detailSpy).toHaveBeenCalledWith(slug);
+    expect(bidsSpy).toHaveBeenCalledWith(
+      resolvedUuid,
+      expect.objectContaining({ noCache: true })
+    );
+  });
 });
 

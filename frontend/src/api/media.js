@@ -1,4 +1,5 @@
 import { request } from './client'
+import { normalizeImageForUpload, normalizeImagesForUpload } from '../utils/imageUpload'
 
 /** Maximum allowed size per uploaded image (5 MB), aligned with catalog-service MediaServiceImpl. */
 export const MAX_IMAGE_FILE_SIZE_BYTES = 5 * 1024 * 1024
@@ -14,8 +15,12 @@ export const MAX_IMAGE_FILE_SIZE_BYTES = 5 * 1024 * 1024
 export async function uploadProductImages(files) {
   if (!files || files.length === 0) return []
 
+  const normalizedFiles = await normalizeImagesForUpload(files, {
+    maxSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
+  })
+
   const formData = new FormData()
-  files.forEach((file) => formData.append('files', file))
+  normalizedFiles.forEach((file) => formData.append('files', file))
 
   try {
     const res = await request('/media/images', {
@@ -87,11 +92,16 @@ export async function uploadAvatarImage(fileOrBlob, filename = 'avatar.jpg') {
     throw new Error('Avatar file is required')
   }
 
+  const normalized = await normalizeImageForUpload(fileOrBlob, {
+    maxSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
+    fallbackName: filename,
+  })
+
   const formData = new FormData()
-  if (typeof File !== 'undefined' && fileOrBlob instanceof File) {
-    formData.append('file', fileOrBlob)
+  if (typeof File !== 'undefined' && normalized instanceof File) {
+    formData.append('file', normalized)
   } else {
-    formData.append('file', fileOrBlob, filename)
+    formData.append('file', normalized, filename)
   }
 
   const res = await request('/media/avatar', {
@@ -111,15 +121,39 @@ export async function uploadAvatarImage(fileOrBlob, filename = 'avatar.jpg') {
   }
 }
 
+function isLocalHostName(host) {
+  const normalized = String(host || '').trim().toLowerCase()
+  return (
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '0.0.0.0' ||
+    normalized === '::1' ||
+    normalized === '[::1]' ||
+    normalized.endsWith('.local') ||
+    normalized.endsWith('.localhost')
+  )
+}
+
+function resolveBrowserOriginHost(explicitOriginHost) {
+  if (explicitOriginHost !== undefined) {
+    return String(explicitOriginHost || '').trim().toLowerCase()
+  }
+  if (typeof window !== 'undefined' && window.location) {
+    return String(window.location.hostname || '').trim().toLowerCase()
+  }
+  return ''
+}
+
 /**
  * Checks whether a media URL is an invalid temporary/local browser URL
- * (blob:, data:, file:, javascript:, localhost, or loopback IP) that must
- * never be persisted or rendered across origins.
+ * (blob:, data:, file:, javascript:, or localhost/loopback when running on a non-local origin)
+ * that must never be persisted or rendered across origins.
  *
  * @param {string} url
+ * @param {string} [currentOriginHost]
  * @returns {boolean}
  */
-export function isInvalidLocalMediaUrl(url) {
+export function isInvalidLocalMediaUrl(url, currentOriginHost) {
   if (!url || typeof url !== 'string') return false
   const trimmed = url.trim()
   if (!trimmed) return false
@@ -138,15 +172,11 @@ export function isInvalidLocalMediaUrl(url) {
       return true
     }
     const host = (parsed.hostname || '').toLowerCase()
-    return (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host === '[::1]' ||
-      host.endsWith('.local') ||
-      host.endsWith('.localhost')
-    )
+    if (!isLocalHostName(host)) {
+      return false
+    }
+    // Allow local MinIO/Object Storage URLs (e.g. http://localhost:9000/...) during local dev
+    return !isLocalHostName(resolveBrowserOriginHost(currentOriginHost))
   } catch {
     return true
   }
@@ -171,12 +201,19 @@ export async function uploadKycDocumentImage(fileOrBlob, filenameOrOptions = 'ky
       ? { filename: filenameOrOptions }
       : (filenameOrOptions || {})
   const filename = options.filename || 'kyc-document.jpg'
+  const normalized = await normalizeImageForUpload(fileOrBlob, {
+    maxSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
+    fallbackName: filename,
+  })
+  if (typeof normalized?.size === 'number' && normalized.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+    throw new Error('Kích thước ảnh giấy tờ không được vượt quá 5MB.')
+  }
 
   const formData = new FormData()
-  if (typeof File !== 'undefined' && fileOrBlob instanceof File) {
-    formData.append('file', fileOrBlob)
+  if (typeof File !== 'undefined' && normalized instanceof File) {
+    formData.append('file', normalized)
   } else {
-    formData.append('file', fileOrBlob, filename)
+    formData.append('file', normalized, filename)
   }
   if (options.documentType) {
     formData.append('documentType', options.documentType)

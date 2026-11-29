@@ -533,10 +533,10 @@ src={seller.avatar}
           <button
             type="button"
             onClick={handleChatClick}
-            className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-[#38bdf8] text-[#0284c7] bg-[#f0f9ff]/60 hover:bg-[#e0f2fe] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-            aria-label={`Trò chuyện với ${seller.name}`}
+            className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-[#38bdf8] text-[#0369a1] bg-[#f0f9ff]/60 hover:bg-[#e0f2fe] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+            aria-label={`Chat ngay với ${seller.name}`}
           >
-            <span className="material-symbols-outlined text-[18px] text-[#0284c7]">chat</span>
+            <span className="material-symbols-outlined text-[18px] text-[#0369a1]">chat</span>
             <span>Chat ngay</span>
           </button>
 
@@ -544,10 +544,10 @@ src={seller.avatar}
           <button
             type="button"
             onClick={handleVisitStore}
-            className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold tracking-wider uppercase border border-[#38bdf8] text-[#0284c7] bg-[#f0f9ff]/60 hover:bg-[#e0f2fe] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shadow-2xs"
-            aria-label={`Xem gian hàng của ${seller.name.replace(/['’]s$/i, '')}`}
+            className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-bold tracking-wider uppercase border border-[#38bdf8] text-[#0369a1] bg-[#f0f9ff]/60 hover:bg-[#e0f2fe] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shadow-2xs"
+            aria-label={`Xem shop ${seller.name.replace(/['’]s$/i, '')}`}
           >
-            <span className="material-symbols-outlined text-[18px] text-[#0284c7]">storefront</span>
+            <span className="material-symbols-outlined text-[18px] text-[#0369a1]">storefront</span>
             <span>XEM SHOP</span>
           </button>
         </div>

@@ -60,26 +60,26 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
             return (
               <div
                 key={item.id || item.sku}
-                className={`flex items-center justify-between p-2 rounded-md ${
+                className={`flex items-center justify-between gap-3 p-2.5 rounded-md ${
                   isOut
                     ? 'bg-red-50/50 border border-red-200'
                     : 'bg-[#FAF9F5] border border-[#E5E2DA]'
                 }`}
               >
-                <div>
+                <div className="min-w-0 flex-1">
                   <div
                     className={`font-semibold ${
                       isOut ? 'text-red-900 flex items-center gap-1.5 flex-wrap' : 'text-[#222222]'
                     }`}
                   >
-                    <span>{item.name} ({item.sku || 'Chưa có SKU'})</span>
+                    <span title={item.sku || undefined}>{item.name}</span>
                     {isOut && (
-                      <span className="px-1.5 py-0.2 text-[9px] font-bold bg-red-600 text-white rounded">
+                      <span className="px-1.5 py-0.5 text-[9px] font-bold bg-red-600 text-white rounded whitespace-nowrap">
                         HẾT HÀNG
                       </span>
                     )}
                   </div>
-                  <div className={`text-[11px] ${isOut ? 'text-red-700' : 'text-[#737373]'}`}>
+                  <div className={`text-[11px] mt-0.5 ${isOut ? 'text-red-700' : 'text-[#737373]'}`}>
                     Còn {item.stock ?? 0} sản phẩm trong kho
                   </div>
                 </div>
@@ -87,13 +87,13 @@ function InventoryAlertsCard({ onRestock, onReorder }) {
                 <button
                   type="button"
                   onClick={() => (isOut ? onReorder && onReorder(item.sku) : onRestock && onRestock(item.sku))}
-                  className={`text-xs font-semibold px-2.5 py-1 rounded transition cursor-pointer ${
+                  className={`text-xs font-semibold px-3 py-1.5 rounded transition cursor-pointer shrink-0 whitespace-nowrap ${
                     isOut
                       ? 'bg-red-600 text-white hover:bg-red-700'
                       : 'bg-white text-[#222222] border border-[#E5E2DA] hover:bg-neutral-100'
                   }`}
                 >
-                  {isOut ? 'Đặt nhập lại' : 'Nhập thêm'}
+                  {isOut ? 'Nhập hàng' : 'Nhập thêm'}
                 </button>
               </div>
             )

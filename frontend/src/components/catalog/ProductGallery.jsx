@@ -279,7 +279,8 @@ export const ProductGallery = ({ product, activeImageUrl, onSelectImage, isOutOf
                     alt={img.alt}
                     width={80}
                     height={80}
-                    loading={index < 5 ? 'eager' : 'lazy'}
+                    loading="lazy"
+                    fetchPriority="low"
                     decoding="async"
                     onError={(e) => {
                       const placeholder = '/placeholder-product.svg';

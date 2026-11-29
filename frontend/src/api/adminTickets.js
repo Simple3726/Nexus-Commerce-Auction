@@ -387,13 +387,7 @@ export function normalizeTicketDetail(t) {
   }
 
   const refCode = t.refCode || t.referenceCode || 'Không có'
-  const slaPercent = typeof t.slaPercentage === 'number'
-    ? t.slaPercentage
-    : rawStatus === 'RESOLVED' || rawStatus === 'CLOSED'
-    ? 100
-    : isUrgentOrHigh
-    ? 85
-    : 95
+  const slaPercent = typeof t.slaPercentage === 'number' ? t.slaPercentage : null
 
   const defaultTemplates = [
     {
@@ -471,8 +465,8 @@ export function normalizeTicketDetail(t) {
       phone: userPhone,
       role: userRole,
       tier: userRole === 'SELLER' ? 'NGƯỜI BÁN' : userRole === 'ADMIN' ? 'QUẢN TRỊ VIÊN' : 'NGƯỜI MUA',
-      trustScore: 100,
-      kycLevel: userRole === 'SELLER' ? 'Người bán đã định danh' : 'Tài khoản đã xác thực',
+      trustScore: typeof userObj.trustScore === 'number' ? userObj.trustScore : null,
+      kycLevel: userRole === 'SELLER' ? 'Người bán' : 'Thành viên',
       avatar: userObj.avatar || null,
       stats: [
         { label: 'Vai trò', value: roleDisplay },
@@ -484,13 +478,13 @@ export function normalizeTicketDetail(t) {
       image: null,
       itemTitle: t.referenceCode ? `Đối tượng tham chiếu: ${t.referenceCode}` : 'Không có tài sản liên kết',
       itemMeta: categoryLabel,
-      price: 'Theo hồ sơ giao dịch',
-      escrowStatus: rawStatus === 'RESOLVED' ? 'Đã xử lý' : 'Đang kiểm tra',
+      price: null,
+      escrowStatus: null,
       sellerEntity: userRole === 'SELLER' ? userName : 'Theo đơn hàng / phiên đấu giá',
       merchantStatus: t.userId ? `#${String(t.userId).slice(0, 8)}` : 'Không có',
     },
     slaPerformance: t.slaPerformance || {
-      overallRate: rawStatus === 'RESOLVED' ? 'Đạt chuẩn 100%' : 'Đang theo dõi',
+      overallRate: null,
       milestones: [
         {
           label: 'Tiếp nhận phiếu',

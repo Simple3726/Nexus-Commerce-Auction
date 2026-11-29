@@ -4,6 +4,7 @@
  */
 
 const memorySlugMap = new Map();
+const memoryAuctionSlugMap = new Map();
 
 /**
  * Checks if a string is a valid standard UUID (v4/general).
@@ -252,4 +253,75 @@ export function resolveCategoryFilter(categoryParam, categoryNameParam, categori
   }
 
   return rawParam || null;
+}
+
+/**
+ * Saves an auction slug -> id mapping in memory and sessionStorage.
+ */
+export function saveAuctionSlugMapping(slug, id) {
+  if (!slug || !id) return;
+  const key = String(slug).trim().toLowerCase();
+  if (!key) return;
+  memoryAuctionSlugMap.set(key, String(id));
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      sessionStorage.setItem(`nexus_auction_slug_${key}`, String(id));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Retrieves an auction id for a given slug from memory or sessionStorage.
+ */
+export function getAuctionSlugMapping(slug) {
+  if (!slug) return null;
+  const key = String(slug).trim().toLowerCase();
+  if (!key) return null;
+  if (memoryAuctionSlugMap.has(key)) {
+    return memoryAuctionSlugMap.get(key);
+  }
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      const stored = sessionStorage.getItem(`nexus_auction_slug_${key}`);
+      if (stored) {
+        memoryAuctionSlugMap.set(key, stored);
+        return stored;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+/**
+ * Generates a clean SEO path for an auction room using the authoritative backend slug:
+ * /auctions/${slug}
+ * Falls back safely to /auctions/${id} when backend slug is absent.
+ */
+export function toAuctionPath(auctionOrId, maybeSlug) {
+  let id;
+  let slug;
+
+  if (auctionOrId && typeof auctionOrId === 'object') {
+    id = auctionOrId.id || auctionOrId.auctionId || '';
+    slug = auctionOrId.slug || auctionOrId.auctionSlug || auctionOrId.auction_slug || '';
+  } else {
+    id = auctionOrId || '';
+    slug = maybeSlug || '';
+  }
+
+  const cleanSlug = slug ? String(slug).trim() : '';
+  const cleanId = id ? String(id).trim() : '';
+
+  if (cleanSlug) {
+    if (cleanId) {
+      saveAuctionSlugMapping(cleanSlug, cleanId);
+    }
+    return `/auctions/${encodeURIComponent(cleanSlug)}`;
+  }
+
+  return cleanId ? `/auctions/${encodeURIComponent(cleanId)}` : '/auctions';
 }

@@ -2,7 +2,6 @@ import { useMemo, useState, useEffect, useCallback, useRef, lazy, Suspense } fro
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
-import { ProductStoreBanner, ProductStoreBannerSkeleton } from '../../components/catalog/ProductStoreBanner';
 import { LazySection } from '../../components/common/LazySection';
 import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, getCategoryDetail, getCategoryBySlug, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
@@ -26,6 +25,7 @@ const lazyNamed = (factory, name) =>
   lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
 
 const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
+const ProductStoreBanner = lazyNamed(() => import('../../components/catalog/ProductStoreBanner'), 'ProductStoreBanner');
 const ProductTabs = lazyNamed(() => import('../../components/catalog/ProductTabs'), 'ProductTabs');
 const RealEstateDetailView = lazyNamed(() => import('../../components/catalog/RealEstateDetailView'), 'RealEstateDetailView');
 const JobDetailView = lazyNamed(() => import('../../components/catalog/JobDetailView'), 'JobDetailView');
@@ -231,10 +231,10 @@ export const ProductDetailContent = ({
       {/* Top App Bar */}
       <CatalogHeader />
 
-      {/* Breadcrumbs Bar (hidden on mobile) */}
-      <section className="hidden sm:block w-full bg-surface border-b border-line/60">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-secondary">
+      {/* Breadcrumbs Bar (hidden on mobile, fixed single-line height to prevent CLS when category lineage resolves) */}
+      <section className="hidden sm:flex items-center w-full h-11 bg-surface border-b border-line/60">
+        <div className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <nav aria-label="Breadcrumb" className="flex flex-nowrap items-center gap-1.5 sm:gap-2 text-xs text-secondary overflow-x-auto scrollbar-none whitespace-nowrap min-w-0">
             <a
               href="/"
               onClick={(e) => {
@@ -246,7 +246,7 @@ export const ProductDetailContent = ({
                   window.dispatchEvent(new PopStateEvent('popstate'));
                 }
               }}
-              className="hover:text-on-surface transition-colors cursor-pointer"
+              className="hover:text-on-surface transition-colors cursor-pointer shrink-0"
             >
               Trang chủ
             </a>
@@ -254,8 +254,8 @@ export const ProductDetailContent = ({
               categoryBreadcrumbs.map((crumb, idx) => {
                 const crumbPath = toCategoryPath(crumb);
                 return (
-                  <span key={crumb.id || crumb.name || idx} className="inline-flex items-center gap-1.5 sm:gap-2">
-                    <span className="material-symbols-outlined text-[14px] text-outline-variant">
+                  <span key={crumb.id || crumb.name || idx} className="inline-flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <span className="material-symbols-outlined text-[14px] text-outline-variant shrink-0">
                       chevron_right
                     </span>
                     <a
@@ -277,8 +277,8 @@ export const ProductDetailContent = ({
                 );
               })
             ) : product?.category?.name ? (
-              <span className="inline-flex items-center gap-1.5 sm:gap-2">
-                <span className="material-symbols-outlined text-[14px] text-outline-variant">
+              <span className="inline-flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <span className="material-symbols-outlined text-[14px] text-outline-variant shrink-0">
                   chevron_right
                 </span>
                 <a
@@ -299,8 +299,8 @@ export const ProductDetailContent = ({
                 </a>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 sm:gap-2">
-                <span className="material-symbols-outlined text-[14px] text-outline-variant">
+              <span className="inline-flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <span className="material-symbols-outlined text-[14px] text-outline-variant shrink-0">
                   chevron_right
                 </span>
                 <a
@@ -320,10 +320,10 @@ export const ProductDetailContent = ({
                 </a>
               </span>
             )}
-            <span className="material-symbols-outlined text-[14px] text-outline-variant">
+            <span className="material-symbols-outlined text-[14px] text-outline-variant shrink-0">
               chevron_right
             </span>
-            <span className="text-ink font-semibold truncate max-w-xs md:max-w-md">
+            <span className="text-ink font-semibold truncate max-w-[200px] sm:max-w-xs md:max-w-md">
               {product?.name || 'Chi tiết sản phẩm'}
             </span>
           </nav>
@@ -358,17 +358,28 @@ export const ProductDetailContent = ({
           </div>
         </div>
 
-        {/* Seller Store Header Banner (Image 1 layout, placed right above Image 2 ProductTabs) */}
-        <ProductStoreBanner
-          product={product}
-          productId={product?.id}
-          selectedVariant={selectedVariant}
-          initialSellerData={initialSellerData}
-          preloadedReviewSummary={preloadedReviewSummary}
-        />
+        {/* Seller Store Header Banner (deferred below the fold so ChatContext/STOMP stay off initial mobile bundle) */}
+        <LazySection minHeightClass="min-h-[140px]" rootMargin="150px">
+          <Suspense
+            fallback={
+              <div
+                aria-label="Đang tải thông tin gian hàng"
+                className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs animate-pulse h-36"
+              />
+            }
+          >
+            <ProductStoreBanner
+              product={product}
+              productId={product?.id}
+              selectedVariant={selectedVariant}
+              initialSellerData={initialSellerData}
+              preloadedReviewSummary={preloadedReviewSummary}
+            />
+          </Suspense>
+        </LazySection>
 
         {/* Tabbed Specifications, Description & Reviews */}
-        <LazySection minHeightClass="min-h-[200px]">
+        <LazySection minHeightClass="min-h-[360px]" rootMargin="120px">
           <Suspense fallback={<div className="h-48 rounded-2xl bg-[#F3EFE8]/60 animate-pulse my-6" />}>
             <ProductTabs
               product={product}
@@ -379,7 +390,7 @@ export const ProductDetailContent = ({
         </LazySection>
 
         {/* Related Products Section with Skeleton Loading */}
-        <LazySection minHeightClass="min-h-[220px]">
+        <LazySection minHeightClass="min-h-[320px]" rootMargin="100px">
           <Suspense fallback={null}>
             <RelatedProductsSection
               currentProduct={product}
@@ -390,50 +401,54 @@ export const ProductDetailContent = ({
 
         {/* 1. Similar Products Section (Sản phẩm thay thế phù hợp) */}
         {similarProducts.length > 0 && (
-          <section className="my-10" aria-label="Similar alternative products">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">swap_horiz</span>
-                  <h3 className="text-lg sm:text-xl font-bold text-on-surface">
-                    Sản phẩm tương tự (Thay thế phù hợp)
-                  </h3>
+          <LazySection minHeightClass="min-h-[280px]" rootMargin="100px">
+            <section className="my-10" aria-label="Similar alternative products">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">swap_horiz</span>
+                    <h2 className="text-lg sm:text-xl font-bold text-on-surface">
+                      Sản phẩm tương tự (Thay thế phù hợp)
+                    </h2>
+                  </div>
+                  <p className="text-xs text-secondary mt-0.5">
+                    Cùng ngành hàng và mức giá tương đương &plusmn;30% để bạn dễ dàng so sánh
+                  </p>
                 </div>
-                <p className="text-xs text-secondary mt-0.5">
-                  Cùng ngành hàng và mức giá tương đương &plusmn;30% để bạn dễ dàng so sánh
-                </p>
               </div>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {similarProducts.map((item) => (
-                <ProductCard key={item.id} product={item} />
-              ))}
-            </div>
-          </section>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {similarProducts.map((item) => (
+                  <ProductCard key={item.id} product={item} />
+                ))}
+              </div>
+            </section>
+          </LazySection>
         )}
 
         {/* 2. Compatible / Cross-sell Products Section (Phụ kiện & Mua kèm) */}
         {compatibleProducts.length > 0 && (
-          <section className="my-10" aria-label="Compatible cross-sell accessories">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">add_shopping_cart</span>
-                  <h3 className="text-lg sm:text-xl font-bold text-on-surface">
-                    Phụ kiện &amp; Sản phẩm mua kèm (Cross-sell)
-                  </h3>
+          <LazySection minHeightClass="min-h-[280px]" rootMargin="100px">
+            <section className="my-10" aria-label="Compatible cross-sell accessories">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[24px] text-[#E46E2E]">add_shopping_cart</span>
+                    <h2 className="text-lg sm:text-xl font-bold text-on-surface">
+                      Phụ kiện &amp; Sản phẩm mua kèm (Cross-sell)
+                    </h2>
+                  </div>
+                  <p className="text-xs text-secondary mt-0.5">
+                    Gợi ý phụ kiện tương thích và sản phẩm bổ trợ nâng cao trải nghiệm
+                  </p>
                 </div>
-                <p className="text-xs text-secondary mt-0.5">
-                  Gợi ý phụ kiện tương thích và sản phẩm bổ trợ nâng cao trải nghiệm
-                </p>
               </div>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {compatibleProducts.map((item) => (
-                <ProductCard key={item.id} product={item} />
-              ))}
-            </div>
-          </section>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {compatibleProducts.map((item) => (
+                  <ProductCard key={item.id} product={item} />
+                ))}
+              </div>
+            </section>
+          </LazySection>
         )}
       </main>
 
@@ -459,14 +474,14 @@ export function ProductDetailSkeleton() {
       className="min-h-screen bg-background text-on-surface antialiased flex flex-col"
     >
       <CatalogHeader />
-      <div className="w-full bg-surface border-b border-line/60 py-3">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="hidden sm:flex items-center w-full h-11 bg-surface border-b border-line/60">
+        <div className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8">
           <div className="h-4 bg-surface-container-high rounded w-64 animate-pulse" />
         </div>
       </div>
-      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-7">
+      <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
         {/* Top 2-column Gallery + Config Panel Skeleton */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start animate-pulse">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start animate-pulse">
           <div className="lg:col-span-6 space-y-4">
             <div className="aspect-square max-h-[420px] sm:max-h-[460px] bg-surface-container-high rounded-2xl w-full" />
             <div className="flex gap-3">
@@ -497,7 +512,11 @@ export function ProductDetailSkeleton() {
         </div>
 
         {/* Store Banner Skeleton */}
-        <ProductStoreBannerSkeleton />
+        <div
+          aria-label="Đang tải thông tin gian hàng"
+          data-testid="product-store-banner-skeleton"
+          className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs animate-pulse h-36"
+        />
 
         {/* Product Tabs Skeleton */}
         <section className="mt-6 lg:mt-8 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm animate-pulse">
@@ -728,49 +747,70 @@ export const ProductDetailPage = ({ productId }) => {
             return;
           }
 
-          // Priority Phase 1: Await Product variants + Store info + Review summary before rendering product state
-          // so variants, price, rating, and inventory never flash incorrect interim states.
-          const [variantsRes, sellerInfoRes, reviewSummaryRes] = await Promise.allSettled([
-            getProductVariants(data.id, { productImages: data.images }),
-            isUuid(data.id) ? getProductSellerInfo(data.id) : Promise.resolve(null),
-            isUuid(data.id) ? getProductReviewSummary(data.id) : Promise.resolve(null),
-          ]);
-
-          if (isCancelled) return;
-
-          if (
-            variantsRes.status === 'fulfilled' &&
-            Array.isArray(variantsRes.value) &&
-            variantsRes.value.length > 0
-          ) {
-            data.variants = variantsRes.value;
+          // Immediately warm up LCP hero image download before awaiting secondary API calls
+          const heroPreloadUrl =
+            data?.images?.find((img) => img.isPrimary || img.is_primary)?.url ||
+            data?.images?.find((img) => img.isPrimary || img.is_primary)?.imageUrl ||
+            data?.thumbnail ||
+            data?.primary_image_url ||
+            data?.primaryImageUrl ||
+            data?.images?.[0]?.url ||
+            data?.images?.[0]?.imageUrl ||
+            null;
+          if (heroPreloadUrl && typeof window !== 'undefined' && typeof Image !== 'undefined' && !isTestEnv) {
+            const preloadImg = new Image();
+            preloadImg.fetchPriority = 'high';
+            preloadImg.src = heroPreloadUrl;
           }
 
-          const resolvedSellerData =
-            sellerInfoRes.status === 'fulfilled' ? sellerInfoRes.value : null;
-          const resolvedReviewSummary =
-            reviewSummaryRes.status === 'fulfilled' ? reviewSummaryRes.value : null;
+          // Start below-the-fold/secondary metadata requests in parallel without blocking LCP paint
+          const sellerInfoPromise = isUuid(data.id)
+            ? getProductSellerInfo(data.id).catch(() => null)
+            : Promise.resolve(null);
+          const reviewSummaryPromise = isUuid(data.id)
+            ? getProductReviewSummary(data.id).catch(() => null)
+            : Promise.resolve(null);
 
-          if (!resolvedSellerData && sId && isUuid(sId)) {
-            await getPublicUserProfile(sId).catch(() => {});
+          // Only await variants if missing from initial product payload
+          if (!Array.isArray(data.variants) || data.variants.length === 0) {
+            const fetchedVariants = await getProductVariants(data.id, { productImages: data.images }).catch(() => null);
             if (isCancelled) return;
+            if (Array.isArray(fetchedVariants) && fetchedVariants.length > 0) {
+              data.variants = fetchedVariants;
+            }
           }
 
-          setInitialSellerData(resolvedSellerData);
-          setPreloadedReviewSummary(resolvedReviewSummary);
           setProduct({ ...data });
           fetchedProductIdRef.current = effectiveProductId;
+          setLoading(false);
 
           dispatch(
             upsertSingleProduct({
               product: data,
               isFullDetail: true,
-              extras: {
-                sellerInfo: resolvedSellerData,
-                reviewSummary: resolvedReviewSummary,
-              },
             })
           );
+
+          // Resolve secondary seller + review summary in background without delaying LCP
+          Promise.all([sellerInfoPromise, reviewSummaryPromise]).then(async ([resolvedSellerData, resolvedReviewSummary]) => {
+            if (isCancelled) return;
+            if (!resolvedSellerData && sId && isUuid(sId)) {
+              await getPublicUserProfile(sId).catch(() => {});
+              if (isCancelled) return;
+            }
+            setInitialSellerData(resolvedSellerData);
+            setPreloadedReviewSummary(resolvedReviewSummary);
+            dispatch(
+              upsertSingleProduct({
+                product: data,
+                isFullDetail: true,
+                extras: {
+                  sellerInfo: resolvedSellerData,
+                  reviewSummary: resolvedReviewSummary,
+                },
+              })
+            );
+          });
         } else if (!currentCachedProduct) {
           setProduct(null);
           setError('Product not found in catalog');

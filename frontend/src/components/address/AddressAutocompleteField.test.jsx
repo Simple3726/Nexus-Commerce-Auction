@@ -102,8 +102,8 @@ describe('AddressAutocompleteField Component', () => {
     );
   });
 
-  it('displays provider unavailable warning instead of fake suggestions', async () => {
-    vi.spyOn(userApi, 'autocompleteAddress').mockRejectedValue({
+  it('silently falls back to manual entry without warning banner when provider is unavailable', async () => {
+    const autoSpy = vi.spyOn(userApi, 'autocompleteAddress').mockRejectedValue({
       code: 'USR_ADDRESS_PROVIDER_UNAVAILABLE',
       message: 'Provider unavailable',
     });
@@ -125,9 +125,13 @@ describe('AddressAutocompleteField Component', () => {
     const input = screen.getByPlaceholderText(/Nhập số nhà, tên đường/i);
     fireEvent.change(input, { target: { value: '123 Lê Lợi' } });
 
+    await waitFor(() => {
+      expect(autoSpy).toHaveBeenCalled();
+    });
     expect(
-      await screen.findByText(/Nhà cung cấp xác minh địa chỉ hiện chưa khả dụng/i)
-    ).toBeInTheDocument();
+      screen.queryByText(/Nhà cung cấp xác minh địa chỉ hiện chưa khả dụng/i)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
   it('allows editing separate addressDetail without invalidating selected providerPlaceId', () => {

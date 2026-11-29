@@ -6,6 +6,7 @@ const auctionSlice = createSlice({
   name: 'auction',
   initialState: () => ({
     auctionsById: {},
+    auctionIdBySlug: {},
     discoveryList: null,
     discoveryFetchedAt: 0,
     myBidsCacheByKey: {},
@@ -14,6 +15,7 @@ const auctionSlice = createSlice({
     setAuctionDiscoveryCache(state, action) {
       const list = Array.isArray(action.payload) ? action.payload : [];
       const nextById = { ...state.auctionsById };
+      const nextBySlug = { ...state.auctionIdBySlug };
       const ids = [];
       const now = Date.now();
 
@@ -27,9 +29,13 @@ const auctionSlice = createSlice({
           ...lot,
           _updatedAt: now,
         };
+        if (lot?.slug) {
+          nextBySlug[String(lot.slug).trim().toLowerCase()] = key;
+        }
       });
 
       state.auctionsById = nextById;
+      state.auctionIdBySlug = nextBySlug;
       state.discoveryList = {
         ids,
         items: list,
@@ -52,6 +58,12 @@ const auctionSlice = createSlice({
           _updatedAt: Date.now(),
         },
       };
+      if (lot?.slug) {
+        state.auctionIdBySlug = {
+          ...state.auctionIdBySlug,
+          [String(lot.slug).trim().toLowerCase()]: key,
+        };
+      }
     },
     setMyBidsCacheEntry(state, action) {
       const { key, items, totalPages, totalElements } = action.payload || {};
@@ -81,9 +93,16 @@ export const {
   setMyBidsCacheEntry,
 } = auctionSlice.actions;
 
-export const selectAuctionById = (state, auctionId) => {
-  if (!auctionId || isTestEnvironment()) return null;
-  return state?.auction?.auctionsById?.[String(auctionId)] || null;
+export const selectAuctionById = (state, auctionIdOrSlug) => {
+  if (!auctionIdOrSlug || isTestEnvironment()) return null;
+  const rawKey = String(auctionIdOrSlug).trim();
+  const byId = state?.auction?.auctionsById?.[rawKey];
+  if (byId) return byId;
+  const mappedId = state?.auction?.auctionIdBySlug?.[rawKey.toLowerCase()];
+  if (mappedId) {
+    return state?.auction?.auctionsById?.[mappedId] || null;
+  }
+  return null;
 };
 
 export const selectMyBidsCache = (state, key) => {

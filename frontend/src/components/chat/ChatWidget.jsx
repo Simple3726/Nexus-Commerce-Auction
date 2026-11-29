@@ -1408,7 +1408,7 @@ export function ChatWidget() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/*,.heic,.heif,.avif,.bmp,.gif,.tif,.tiff,.jfif"
                     multiple
                     onChange={handleFilesSelected}
                     className="hidden"

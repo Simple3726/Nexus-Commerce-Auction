@@ -312,12 +312,15 @@ describe('user API profile persistence', () => {
 
     it('normalizes UserComplianceSummaryResponse correctly', async () => {
       const { normalizeUserComplianceSummary } = await import('./user');
-      const empty = normalizeUserComplianceSummary(null, 'user-123');
+      expect(normalizeUserComplianceSummary(null, 'user-123')).toBeNull();
+
+      const empty = normalizeUserComplianceSummary({}, 'user-123');
       expect(empty.userId).toBe('user-123');
-      expect(empty.kycDataIntegrity).toBe('Standard Tier-1 Verified');
-      expect(empty.multiAccountGraph).toBe('Negative / Clean');
-      expect(empty.fraudAiAnomaly).toBe('Very Low (02/100)');
-      expect(empty.standingBadge).toBe('No Active Sanctions • High Standing');
+      expect(empty.kycDataIntegrity).toBeNull();
+      expect(empty.multiAccountGraph).toBeNull();
+      expect(empty.fraudAiAnomaly).toBeNull();
+      expect(empty.standingBadge).toBeNull();
+      expect(empty.trustScore).toBeNull();
       expect(empty.items).toEqual([]);
 
       const populated = normalizeUserComplianceSummary({

@@ -26,6 +26,7 @@ import {
 } from '../../hooks/useAuctionPolling';
 import { useAuctionSocket } from '../../hooks/useAuctionSocket';
 import { formatVND } from '../../utils/currency';
+import { isUuid, toAuctionPath } from '../../utils/productSlug';
 import { AUCTION_ROOM_PREVIEW_MOCK } from '../../data/auctionRoomPreviewMock';
 import {
   useDispatch,
@@ -175,6 +176,14 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const [isLoading, setIsLoading] = useState(
     () => !selectAuctionById(reduxStore?.getState(), auctionId)
   );
+  const matchesCurrentRoute = Boolean(
+    auction &&
+      (String(auction.id) === String(auctionId) ||
+        (auction.slug &&
+          String(auction.slug).toLowerCase() === String(auctionId || '').toLowerCase()))
+  );
+  const resolvedAuctionId =
+    (matchesCurrentRoute && auction?.id) || (isUuid(auctionId) ? auctionId : null);
   const [isPlacingBid, setIsPlacingBid] = useState(false);
   const bidLockRef = useRef(false);
   const topUpLockRef = useRef(false);
@@ -371,6 +380,22 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   }, [auctionId, dispatch, reduxStore]);
 
   // Fetch full product gallery images from catalog-service so all seller-uploaded images are displayed
+  useEffect(() => {
+    if (auction?.title && typeof document !== 'undefined') {
+      document.title = `${auction.title} | Đấu giá NEXUS`;
+    }
+    if (auction?.id && auction?.slug && !isTestEnvironment() && typeof window !== 'undefined') {
+      const canonical = toAuctionPath(auction);
+      if (
+        canonical.startsWith('/auctions/') &&
+        window.location.pathname.startsWith('/auctions/') &&
+        window.location.pathname !== canonical
+      ) {
+        window.history.replaceState({}, '', `${canonical}${window.location.search || ''}`);
+      }
+    }
+  }, [auction]);
+
   const auctionProductId = auction?.productId ?? auction?.product_id ?? null;
   const auctionTitleSnapshot = auction?.title ?? auction?.productName ?? '';
   useEffect(() => {
@@ -491,7 +516,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
   const auctionClosed = isAuctionClosed(auction?.status);
   const shouldFetchSettlement = auctionClosed && auctionStatusUpper !== 'CANCELLED';
   useEffect(() => {
-    if (!auctionId || !shouldFetchSettlement) return undefined;
+    if (!resolvedAuctionId || !shouldFetchSettlement) return undefined;
     const isPreviewMock =
       auctionId === 'preview' ||
       (typeof window !== 'undefined' &&
@@ -505,7 +530,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     const fetchSettlement = async () => {
       setSettlementLoading(true);
       try {
-        const res = await getAuctionSettlement(auctionId);
+        const res = await getAuctionSettlement(resolvedAuctionId);
         if (active && res?.success && res?.data) {
           setSettlement(res.data);
           return;
@@ -533,16 +558,16 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       active = false;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [auctionId, shouldFetchSettlement]);
+  }, [auctionId, resolvedAuctionId, shouldFetchSettlement]);
 
   // Tải thêm lịch sử đặt giá phòng đấu giá (Mới nhất)
   const handleLoadMoreRoomBids = useCallback(
     async (nextSize, nextSort = bidSort) => {
-      if (!auctionId) return;
+      if (!resolvedAuctionId) return;
       setBidSize(nextSize);
       setIsLoadingBids(true);
       try {
-        const items = await getAuctionBids(auctionId, {
+        const items = await getAuctionBids(resolvedAuctionId, {
           sort: nextSort,
           size: nextSize,
         });
@@ -553,7 +578,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         setIsLoadingBids(false);
       }
     },
-    [auctionId, bidSort]
+    [resolvedAuctionId, bidSort]
   );
 
   const handleBidSortChange = useCallback(
@@ -587,8 +612,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         try {
           const data = await getMyBids({ page: 0, size: 100 });
           const allMyBids = Array.isArray(data?.items) ? data.items : [];
-          const currentAuctionBids = auctionId
-            ? allMyBids.filter((bid) => String(bid.auctionId) === String(auctionId))
+          const currentAuctionBids = resolvedAuctionId
+            ? allMyBids.filter((bid) => String(bid.auctionId) === String(resolvedAuctionId))
             : allMyBids;
           setMyBids(currentAuctionBids);
         } catch (err) {
@@ -604,7 +629,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         }
       }
     },
-    [auctionId]
+    [resolvedAuctionId]
   );
 
   // Realtime: WebSocket STOMP (/ws/auctions -> /topic/auctions/{id}) + Polling fallback
@@ -718,11 +743,11 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       };
     });
 
-    if (latestBidRaw && typeof latestBidRaw === 'object') {
+    if (latestBidRaw && typeof latestBidRaw === 'object' && resolvedAuctionId) {
       setMyBids((prev) => {
         if (prev.length === 0 && !isMineLatest) return prev;
         const demoted = prev.map((b) =>
-          String(b.auctionId) === String(auctionId) && b.status === 'WINNING'
+          String(b.auctionId) === String(resolvedAuctionId) && b.status === 'WINNING'
             ? { ...b, status: 'OUTBID', isWinning: false }
             : b
         );
@@ -738,7 +763,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         return [
           {
             id: bidId ?? `ws-my-bid-${Date.now()}`,
-            auctionId,
+            auctionId: resolvedAuctionId,
             productName: update.title ?? update.product_name ?? 'Phiên đấu giá',
             amount: Number(latestBidRaw.amount ?? update.current_price ?? 0),
             status: 'WINNING',
@@ -750,22 +775,22 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
         ];
       });
     }
-  }, [auctionId]);
+  }, [resolvedAuctionId]);
 
   const handleSocketReconnect = useCallback(() => {
     refreshSnapshotRef.current?.({ includeBids: true });
   }, []);
 
   const { connected: wsConnected, status: wsStatus } = useAuctionSocket({
-    auctionId,
-    enabled: Boolean(auction) && !isAuctionClosed(auction?.status),
+    auctionId: resolvedAuctionId,
+    enabled: Boolean(auction && resolvedAuctionId) && !isAuctionClosed(auction?.status),
     onUpdate: handleSocketUpdate,
     onReconnect: handleSocketReconnect,
   });
 
   const { refresh, postpone, connection: pollConnection } = useAuctionPolling({
-    auctionId,
-    enabled: Boolean(auction),
+    auctionId: resolvedAuctionId,
+    enabled: Boolean(auction && resolvedAuctionId),
     wsConnected,
     knownBidCount: auction?.bidCount,
     intervalMs: wsConnected ? AUCTION_WS_WATCHDOG_INTERVAL_MS : AUCTION_POLL_INTERVAL_MS,
@@ -1045,7 +1070,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
     const currentPath =
       typeof window !== 'undefined' && window.location?.pathname?.startsWith('/auctions/')
         ? window.location.pathname
-        : `/auctions/${auction.id}`;
+        : toAuctionPath(auction);
     try {
       sessionStorage.setItem(
         'nexus_return_to_auction',
@@ -1622,12 +1647,16 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                                 <span className="text-sm sm:text-base font-bold text-on-surface tabular-nums">
                                   {formatVND(bid.amount ?? 0)}
                                 </span>
-                                {bid.auctionId && bid.auctionId !== auctionId && (
+                                {bid.auctionId && bid.auctionId !== resolvedAuctionId && (
                                   <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() => handleNavigate(`/auctions/${bid.auctionId}`)}
+                                    onClick={() =>
+                                      handleNavigate(
+                                        toAuctionPath({ id: bid.auctionId, slug: bid.auctionSlug })
+                                      )
+                                    }
                                     className="h-auto px-2 py-0.5 text-xs font-semibold text-brand"
                                   >
                                     Xem phiên
@@ -1778,6 +1807,7 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
                       }
                       sellerId={auctionSellerId}
                       auctionId={auction.id}
+                      auctionSlug={auction.slug}
                       auctionTitle={auction.title}
                       auctionThumbnail={effectiveImages?.[0]?.url || auction.imageUrl}
                       currentPrice={auction.currentHighestBid ?? auction.startingPrice}

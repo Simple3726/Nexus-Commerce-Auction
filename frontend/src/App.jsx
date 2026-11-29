@@ -25,8 +25,9 @@ const AiShoppingAssistantWidget = lazyNamed(
   'AiShoppingAssistantWidget',
 )
 
-// Home & Private Sales (Lazy loaded)
-const HomePage = lazyNamed(() => import('./pages/home/HomePage'), 'HomePage')
+import { HomePage } from './pages/home/HomePage'
+
+// Private Sales (Lazy loaded)
 const PrivateSalesPage = lazyNamed(() => import('./pages/privatesales/PrivateSalesPage'), 'PrivateSalesPage')
 
 // Auth Pages (Lazy loaded)
@@ -90,6 +91,7 @@ const AdminCreateTicketPage = lazy(() => import('./pages/admin/AdminCreateTicket
 const CustomerSupportCreatePage = lazy(() => import('./pages/support/CustomerSupportCreatePage'))
 const AdminTicketListPage = lazy(() => import('./pages/admin/AdminTicketListPage'))
 const AdminTicketDetailPage = lazy(() => import('./pages/admin/AdminTicketDetailPage'))
+const AdminComingSoonPage = lazy(() => import('./pages/admin/AdminComingSoonPage'))
 const NotificationCenterPage = lazy(() => import('./pages/notifications/NotificationCenterPage'))
 
 // Loading Fallback Component (Route-aware Full Page Skeleton preventing wrong layout on Slow 4G)
@@ -107,6 +109,58 @@ function PageFallback({ routePath = '' }) {
 
   if (currentPath === '/cart' || currentPath.startsWith('/cart/')) {
     return <ShoppingCartSkeleton withHeader />
+  }
+
+  if (currentPath.startsWith('/products/') && currentPath !== '/products/') {
+    return (
+      <div
+        role="status"
+        aria-label="Đang tải chi tiết sản phẩm"
+        className="min-h-screen bg-[#FAF9F5] flex flex-col text-neutral-800"
+      >
+        <span className="sr-only">Đang tải chi tiết sản phẩm...</span>
+        <header className="h-16 sm:h-20 bg-white border-b border-[#E5E5E0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl" />
+            <Skeleton className="w-24 sm:w-28 h-5 rounded-lg" />
+          </div>
+          <Skeleton className="hidden md:block flex-1 max-w-md h-10 rounded-full" />
+          <div className="flex items-center gap-2.5">
+            <Skeleton className="w-9 h-9 rounded-full" />
+            <Skeleton className="w-9 h-9 rounded-full" />
+            <Skeleton className="hidden sm:block w-28 h-9 rounded-full" />
+          </div>
+        </header>
+        <div className="hidden sm:flex items-center w-full h-11 bg-[#F4F2EC] border-b border-[#E5E5E0]">
+          <div className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8">
+            <Skeleton className="h-4 w-64 rounded" />
+          </div>
+        </div>
+        <main className="w-full flex-grow max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            <div className="lg:col-span-6 space-y-4">
+              <Skeleton className="aspect-square max-h-[420px] sm:max-h-[460px] rounded-2xl w-full" />
+              <div className="flex gap-3">
+                {[0, 1, 2, 3].map((idx) => (
+                  <Skeleton key={idx} className="w-20 h-20 rounded-xl shrink-0" />
+                ))}
+              </div>
+            </div>
+            <div className="lg:col-span-6 space-y-5">
+              <Skeleton className="h-5 rounded-full w-32" />
+              <Skeleton className="h-8 rounded-lg w-4/5" />
+              <Skeleton className="h-4 rounded w-2/5" />
+              <Skeleton className="h-20 rounded-2xl w-full" />
+              <Skeleton className="h-28 rounded-2xl w-full" />
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <Skeleton className="h-12 rounded-xl" />
+                <Skeleton className="h-12 rounded-xl" />
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    )
   }
 
   return (
@@ -404,6 +458,9 @@ function App() {
     if (currentPath === '/admin/ticket-detail' || currentPath === '/support/ticket-detail') {
       return { activeNav: 'tickets', element: <AdminTicketDetailPage /> }
     }
+    if (currentPath === '/admin/coming-soon') {
+      return { activeNav: 'coming-soon', element: <AdminComingSoonPage /> }
+    }
     if (
       currentPath === '/admin/tickets' ||
       (currentPath === '/support/tickets' && currentUser?.role === ROLES.ADMIN) ||
@@ -613,7 +670,13 @@ function App() {
 
   // Live Auction Room Route
   if (currentPath.startsWith('/auctions/') && currentPath !== '/auctions') {
-    const auctionId = currentPath.replace('/auctions/', '')
+    const rawParam = currentPath.replace('/auctions/', '').replace(/\/+$/, '')
+    let auctionId = rawParam
+    try {
+      auctionId = decodeURIComponent(rawParam)
+    } catch {
+      // keep raw param if malformed percent-encoding
+    }
     return <LiveAuctionRoomPage auctionId={auctionId} />
   }
 

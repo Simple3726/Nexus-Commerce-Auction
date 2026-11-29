@@ -178,6 +178,29 @@ class BuyerAuctionServiceTest {
     }
 
     @Test
+    void getAuctionDetailBySlug_resolvesSlugAndEnforcesAccess() {
+        UUID auctionId = UUID.randomUUID();
+        Auction auction = createSampleAuction(auctionId, VisibilityType.PUBLIC, AuctionStatus.ACTIVE, UUID.randomUUID(), List.of());
+        auction.setSlug("dong-ho-christopher-ward-c60");
+
+        when(auctionRepository.findIdBySlug("dong-ho-christopher-ward-c60")).thenReturn(Optional.of(auctionId));
+        when(auctionRepository.findById(auctionId)).thenReturn(Optional.of(auction));
+        when(bidRepository.findByAuctionIdPaged(eq(auctionId), any())).thenReturn(Page.empty());
+
+        BuyerAuctionDetailResponse detail = buyerAuctionService.getAuctionDetailBySlug("Dong-Ho-Christopher-Ward-C60", null, false);
+        assertNotNull(detail);
+        assertEquals(auctionId, detail.id());
+        assertEquals("dong-ho-christopher-ward-c60", detail.slug());
+
+        when(auctionRepository.findIdBySlug("missing-slug")).thenReturn(Optional.empty());
+        when(auctionRepository.findBySlug("missing-slug")).thenReturn(Optional.empty());
+        BusinessException notFound = assertThrows(BusinessException.class, () ->
+                buyerAuctionService.getAuctionDetailBySlug("missing-slug", null, false)
+        );
+        assertEquals(AuctionErrorCode.AUCTION_NOT_FOUND, notFound.getErrorCode());
+    }
+
+    @Test
     void getAuctionDetail_restrictedAuction_vipViewer_succeeds() {
         UUID auctionId = UUID.randomUUID();
         UUID vipBidder = UUID.randomUUID();

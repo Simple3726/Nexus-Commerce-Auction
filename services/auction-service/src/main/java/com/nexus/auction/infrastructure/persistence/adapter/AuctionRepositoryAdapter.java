@@ -69,6 +69,30 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
     }
 
     @Override
+    public boolean existsBySlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return false;
+        }
+        return jpa.existsBySlug(slug.trim());
+    }
+
+    @Override
+    public Optional<Auction> findBySlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return Optional.empty();
+        }
+        return jpa.findBySlug(slug.trim()).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<UUID> findIdBySlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return Optional.empty();
+        }
+        return jpa.findIdBySlug(slug.trim());
+    }
+
+    @Override
     @Transactional
     public Auction save(Auction a) {
         AuctionEntity entity = toEntity(a);
@@ -346,6 +370,7 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
         entity.setSellerNameSnapshot(a.getSellerNameSnapshot());
         entity.setSellerAvatarUrlSnapshot(a.getSellerAvatarUrlSnapshot());
         entity.setSellerStoreIdSnapshot(a.getSellerStoreIdSnapshot());
+        entity.setSlug(a.getSlug());
         return entity;
     }
 
@@ -425,6 +450,7 @@ public class AuctionRepositoryAdapter implements AuctionRepository {
                 e.getSellerAvatarUrlSnapshot(),
                 e.getSellerStoreIdSnapshot()
         );
+        domain.setSlug(e.getSlug());
         return domain;
     }
 

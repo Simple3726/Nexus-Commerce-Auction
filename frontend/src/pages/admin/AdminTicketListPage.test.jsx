@@ -337,7 +337,7 @@ describe('AdminTicketListPage', () => {
     expect(screen.queryByText(/Xem tất cả/i)).not.toBeInTheDocument()
 
     const auditLink = within(sidebarNav).getByRole('link', {
-      name: /Nhật Ký Kiểm Toán Toàn Diện/i,
+      name: /Nhật Ký Kiểm Toán/i,
     })
     await user.click(auditLink)
     expect(navigateMock).toHaveBeenCalledWith('/admin/audit-logs')
@@ -346,13 +346,13 @@ describe('AdminTicketListPage', () => {
     await user.click(systemMenuBtn)
     expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'false')
     expect(
-      within(sidebarNav).queryByRole('link', { name: /Nhật Ký Kiểm Toán Toàn Diện/i })
+      within(sidebarNav).queryByRole('link', { name: /Nhật Ký Kiểm Toán/i })
     ).not.toBeInTheDocument()
 
     await user.click(systemMenuBtn)
     expect(systemMenuBtn).toHaveAttribute('aria-expanded', 'true')
     expect(
-      within(sidebarNav).getByRole('link', { name: /Nhật Ký Kiểm Toán Toàn Diện/i })
+      within(sidebarNav).getByRole('link', { name: /Nhật Ký Kiểm Toán/i })
     ).toBeInTheDocument()
 
     delete window.nexusNavigate

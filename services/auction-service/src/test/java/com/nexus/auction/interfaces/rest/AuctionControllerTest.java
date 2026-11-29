@@ -234,12 +234,71 @@ class AuctionControllerTest {
     }
 
     @Test
-    @DisplayName("API 2 - UUID sai định dạng trả về 400 Bad Request")
-    void getAuctionDetail_invalidUuid_returns400() throws Exception {
-        mockMvc.perform(get("/api/v1/auctions/{id}", "not-a-valid-uuid"))
+    @DisplayName("API 2 - Định danh không hợp lệ trả về 400 Bad Request")
+    void getAuctionDetail_invalidIdentifier_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/auctions/{id}", "bad slug!@#"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("COMMON_VALIDATION"));
+    }
+
+    @Test
+    @DisplayName("API 2 - Guest xem chi tiết phiên đấu giá theo SEO slug (/api/v1/auctions/{slug}) trả về 200 OK")
+    void getAuctionDetail_bySlugPath_returns200() throws Exception {
+        String slug = "dong-ho-christopher-ward-c60";
+        BuyerAuctionDetailResponse detail = new BuyerAuctionDetailResponse(
+                auctionId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Đồng hồ Christopher Ward C60", "http://image.png", new BigDecimal("18000000"), new BigDecimal("500000"),
+                new BigDecimal("21500000"), new BigDecimal("22000000"), 2,
+                AuctionStatus.ACTIVE, VisibilityType.PUBLIC, now, now.plusSeconds(3600), now.plusSeconds(3600),
+                0, 2, 3600L, 0L, false, false, null, List.of(), now,
+                null, false, null, null, "NONE", null, 1, 5,
+                null, null, null, null, null, List.of(), null, slug
+        );
+
+        when(buyerAuctionUseCase.getAuctionDetailBySlug(eq(slug), any(), eq(false)))
+                .thenReturn(detail);
+
+        mockMvc.perform(get("/api/v1/auctions/{idOrSlug}", slug))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.id").value(auctionId.toString()))
+                .andExpect(jsonPath("$.data.slug").value(slug));
+    }
+
+    @Test
+    @DisplayName("API 2 - Guest xem chi tiết qua /api/v1/auctions/by-slug/{slug} trả về 200 OK")
+    void getAuctionDetail_explicitBySlugEndpoint_returns200() throws Exception {
+        String slug = "rolex-submariner";
+        BuyerAuctionDetailResponse detail = new BuyerAuctionDetailResponse(
+                auctionId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Rolex Submariner", "http://image.png", new BigDecimal("10000000"), new BigDecimal("500000"),
+                new BigDecimal("10000000"), new BigDecimal("10500000"), 0,
+                AuctionStatus.ACTIVE, VisibilityType.PUBLIC, now, now.plusSeconds(3600), now.plusSeconds(3600),
+                0, 2, 3600L, 0L, false, false, null, List.of(), now,
+                null, false, null, null, "NONE", null, 0, 1,
+                null, null, null, null, null, List.of(), null, slug
+        );
+
+        when(buyerAuctionUseCase.getAuctionDetailBySlug(eq(slug), any(), eq(false)))
+                .thenReturn(detail);
+
+        mockMvc.perform(get("/api/v1/auctions/by-slug/{slug}", slug))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.slug").value(slug));
+    }
+
+    @Test
+    @DisplayName("API 2 - Slug không tồn tại trả về 404 Not Found")
+    void getAuctionDetail_unknownSlug_returns404() throws Exception {
+        when(buyerAuctionUseCase.getAuctionDetailBySlug(eq("khong-ton-tai"), any(), eq(false)))
+                .thenThrow(new BusinessException(AuctionErrorCode.AUCTION_NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/auctions/{idOrSlug}", "khong-ton-tai"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("AUC_001"));
     }
 
     // --- API 3: POST /api/v1/auctions/{id}/bids ---

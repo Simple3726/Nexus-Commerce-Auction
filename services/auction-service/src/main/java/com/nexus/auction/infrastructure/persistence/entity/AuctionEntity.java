@@ -1,5 +1,6 @@
 package com.nexus.auction.infrastructure.persistence.entity;
 
+import com.nexus.auction.domain.model.AuctionSlugGenerator;
 import com.nexus.auction.domain.model.AuctionStatus;
 import com.nexus.auction.domain.model.PaymentStatus;
 import com.nexus.auction.domain.model.VisibilityType;
@@ -30,6 +31,9 @@ public class AuctionEntity {
     @Id
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
+
+    @Column(name = "slug", nullable = false, unique = true, length = 200)
+    private String slug;
 
     @Column(name = "product_id", nullable = false)
     private UUID productId;
@@ -374,6 +378,9 @@ public class AuctionEntity {
         if (this.status == null) {
             this.status = AuctionStatus.SCHEDULED;
         }
+        if (this.slug == null || this.slug.isBlank()) {
+            this.slug = AuctionSlugGenerator.toFallbackSlug(this.productNameSnapshot, this.id);
+        }
     }
 
     @PreUpdate
@@ -383,6 +390,9 @@ public class AuctionEntity {
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
+
+    public String getSlug() { return slug; }
+    public void setSlug(String slug) { this.slug = slug; }
 
     public UUID getProductId() { return productId; }
     public void setProductId(UUID productId) { this.productId = productId; }

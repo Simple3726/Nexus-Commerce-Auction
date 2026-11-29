@@ -47,6 +47,13 @@ class MediaServiceImplTest {
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1};
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D};
     private static final byte[] WEBP = {'R', 'I', 'F', 'F', 1, 2, 3, 4, 'W', 'E', 'B', 'P'};
+    private static final byte[] GIF = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0};
+    private static final byte[] BMP = {'B', 'M', 0x3A, 0, 0, 0, 0, 0, 0, 0, 0x36, 0};
+    private static final byte[] AVIF = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'a', 'v', 'i', 'f', 0, 0, 0, 0, 'm', 'i', 'f', '1'};
+    private static final byte[] HEIC = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'h', 'e', 'i', 'c', 0, 0, 0, 0, 'm', 'i', 'f', '1'};
+    private static final byte[] HEIF = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'm', 'i', 'f', '1', 0, 0, 0, 0, 'h', 'e', 'v', 'c'};
+    private static final byte[] TIFF = {'I', 'I', 0x2A, 0x00, 0x08, 0, 0, 0, 0, 0, 0, 0};
+    private static final byte[] MP4 = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0, 2};
     private static final byte[] EXE = {'M', 'Z', (byte) 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0};
 
     @Mock
@@ -259,8 +266,36 @@ class MediaServiceImplTest {
     }
 
     @Test
+    void uploadsPopularAdditionalImageFormatsByMagicBytes() {
+        byte[] mif1Avif = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'm', 'i', 'f', '1', 0, 0, 0, 0, 'a', 'v', 'i', 'f'};
+        byte[] plainHeif = {0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'm', 'i', 'f', '1', 0, 0, 0, 0, 'm', 'i', 'f', '1'};
+
+        List<MediaFileResponse> result = service.uploadImages(owner, List.of(
+                file("anim.gif", GIF),
+                file("scan.bmp", BMP),
+                file("photo.avif", AVIF),
+                file("iphone.heic", HEIC),
+                file("zalo.png", mif1Avif),
+                file("heif-plain.heif", plainHeif),
+                file("doc.tiff", TIFF),
+                file("hevc.heic", HEIF)));
+
+        assertThat(result).extracting(MediaFileResponse::contentType).containsExactly(
+                "image/gif",
+                "image/bmp",
+                "image/avif",
+                "image/heic",
+                "image/avif",
+                "image/heif",
+                "image/tiff",
+                "image/heic");
+    }
+
+    @Test
     void rejectsUnsupportedFileTypesByMagicBytesEvenIfExtensionSaysJpeg() {
         assertCode(() -> service.uploadImages(owner, List.of(file("innocent.jpg", EXE))),
+                CatalogErrorCode.MEDIA_UNSUPPORTED_TYPE);
+        assertCode(() -> service.uploadImages(owner, List.of(file("video.png", MP4))),
                 CatalogErrorCode.MEDIA_UNSUPPORTED_TYPE);
         verifyNoInteractions(storage);
     }

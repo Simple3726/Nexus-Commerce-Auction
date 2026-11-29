@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { getAuctionDiscoveryList } from '../../api/auction';
+import { toAuctionPath } from '../../utils/productSlug';
 
 function formatCountdownHMS(totalSeconds) {
   const safe = Math.max(0, Number(totalSeconds) || 0);
@@ -77,7 +78,7 @@ export const HomeHeroBanner = () => {
               topLot.image_url ||
               topLot.imageUrl ||
               'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=1200&q=80',
-            link: `/auctions/${topLot.id}`,
+            link: toAuctionPath(topLot),
           });
         }
       } catch (err) {
@@ -113,8 +114,8 @@ export const HomeHeroBanner = () => {
         cardTitle: 'Săn Deal Toàn Sàn & Đấu Giá VIP',
         cardMeta: 'Áp dụng tức thì cho giỏ hàng & phí bảo chứng',
         cardBadge: 'HOT VOUCHER',
-        image:
-          'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1200&q=80',
+        image: '/images/nexus-bg-900.webp',
+        srcSet: '/images/nexus-bg-600.webp 600w, /images/nexus-bg-900.webp 900w, /images/nexus-bg-1200.webp 1200w',
         highlights: [
           { tag: 'NEXUS15', text: 'Giảm 15% đơn công nghệ & phụ kiện' },
           { tag: 'FREESHIP 0Đ', text: 'Miễn phí vận chuyển GHN toàn quốc' },
@@ -278,7 +279,7 @@ export const HomeHeroBanner = () => {
     if (slides.length <= 1 || isHovered) return undefined;
     const autoTimer = setTimeout(() => {
       triggerSlide('next');
-    }, 4500);
+    }, 8000);
     return () => clearTimeout(autoTimer);
   }, [activeSlide, slides.length, isHovered, triggerSlide]);
 
@@ -396,7 +397,7 @@ export const HomeHeroBanner = () => {
           <div className="relative h-28 sm:h-auto sm:aspect-[16/9] sm:max-h-[210px] w-full rounded-lg sm:rounded-xl overflow-hidden bg-white border border-[#EAEAEA]">
             <img
               src={slide.image}
-              srcSet={buildUnsplashSrcSet(slide.image)}
+              srcSet={slide.srcSet || buildUnsplashSrcSet(slide.image)}
               sizes="(max-width: 1024px) 100vw, 520px"
               alt={slide.cardTitle}
               className="w-full h-full object-cover"
