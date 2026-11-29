@@ -270,7 +270,7 @@ describe('CatalogHeader Category Mega-Menu', () => {
     });
   });
 
-  it('preloads all Level-1 categories and subtrees on initial mount so hovering another category renders immediately', async () => {
+  it('defers category hierarchy fetches until opening Danh Mục and loads hovered subtrees on demand', async () => {
     const getRootsSpy = vi.spyOn(catalogApi, 'getGlobalCategoriesByParent').mockResolvedValue([
       { id: 'cat-keyboard', name: 'Bàn phím cơ & Phụ kiện', level: 1, parentId: null },
       { id: 'cat-realestate', name: 'Bất động sản', level: 1, parentId: null },
@@ -300,20 +300,21 @@ describe('CatalogHeader Category Mega-Menu', () => {
 
     render(<CatalogHeader />);
 
-    // Preloaded on mount before opening Danh Mục
-    await waitFor(() => {
-      expect(getRootsSpy).toHaveBeenCalledTimes(1);
-      expect(getTreeSpy).toHaveBeenCalledWith('cat-keyboard');
-      expect(getTreeSpy).toHaveBeenCalledWith('cat-realestate');
-    });
+    // Must not flood network with category requests on initial mount
+    expect(getRootsSpy).not.toHaveBeenCalled();
+    expect(getTreeSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /Danh Mục/i }));
     const realEstateBtn = await screen.findByRole('button', { name: /Bất động sản/i });
+    expect(getRootsSpy).toHaveBeenCalledTimes(1);
+    expect(getTreeSpy).toHaveBeenCalledWith('cat-keyboard');
+    expect(getTreeSpy).not.toHaveBeenCalledWith('cat-realestate');
+
     fireEvent.mouseEnter(realEstateBtn);
 
-    expect(screen.getByText('Căn hộ cao cấp')).toBeInTheDocument();
+    expect(await screen.findByText('Căn hộ cao cấp')).toBeInTheDocument();
     expect(screen.getByText('Penthouse')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Đang tải danh mục con')).not.toBeInTheDocument();
+    expect(getTreeSpy).toHaveBeenCalledWith('cat-realestate');
     expect(getTreeSpy).toHaveBeenCalledTimes(2);
   });
 

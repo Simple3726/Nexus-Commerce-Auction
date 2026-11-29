@@ -2,7 +2,6 @@ import { useMemo, useState, useEffect, useCallback, useRef, lazy, Suspense } fro
 import { CatalogHeader } from '../../components/layout/CatalogHeader';
 import { ProductGallery } from '../../components/catalog/ProductGallery';
 import { ProductConfigPanel } from '../../components/catalog/ProductConfigPanel';
-import { ProductStoreBanner, ProductStoreBannerSkeleton } from '../../components/catalog/ProductStoreBanner';
 import { LazySection } from '../../components/common/LazySection';
 import { getProductById, getProductSellerInfo, getSimilarProducts, getCompatibleProducts, searchProducts, getCategoryDetail, getCategoryBySlug, MOCK_PRODUCT_LIST } from '../../api/catalog';
 import { getProductVariants } from '../../api/seller/products';
@@ -26,6 +25,7 @@ const lazyNamed = (factory, name) =>
   lazy(() => factory().then((mod) => ({ default: mod[name] || mod.default })));
 
 const CatalogFooter = lazyNamed(() => import('../../components/layout/CatalogFooter'), 'CatalogFooter');
+const ProductStoreBanner = lazyNamed(() => import('../../components/catalog/ProductStoreBanner'), 'ProductStoreBanner');
 const ProductTabs = lazyNamed(() => import('../../components/catalog/ProductTabs'), 'ProductTabs');
 const RealEstateDetailView = lazyNamed(() => import('../../components/catalog/RealEstateDetailView'), 'RealEstateDetailView');
 const JobDetailView = lazyNamed(() => import('../../components/catalog/JobDetailView'), 'JobDetailView');
@@ -358,14 +358,25 @@ export const ProductDetailContent = ({
           </div>
         </div>
 
-        {/* Seller Store Header Banner (Image 1 layout, placed right above Image 2 ProductTabs) */}
-        <ProductStoreBanner
-          product={product}
-          productId={product?.id}
-          selectedVariant={selectedVariant}
-          initialSellerData={initialSellerData}
-          preloadedReviewSummary={preloadedReviewSummary}
-        />
+        {/* Seller Store Header Banner (deferred below the fold so ChatContext/STOMP stay off initial mobile bundle) */}
+        <LazySection minHeightClass="min-h-[140px]" rootMargin="150px">
+          <Suspense
+            fallback={
+              <div
+                aria-label="Đang tải thông tin gian hàng"
+                className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs animate-pulse h-36"
+              />
+            }
+          >
+            <ProductStoreBanner
+              product={product}
+              productId={product?.id}
+              selectedVariant={selectedVariant}
+              initialSellerData={initialSellerData}
+              preloadedReviewSummary={preloadedReviewSummary}
+            />
+          </Suspense>
+        </LazySection>
 
         {/* Tabbed Specifications, Description & Reviews */}
         <LazySection minHeightClass="min-h-[360px]" rootMargin="120px">
@@ -501,7 +512,11 @@ export function ProductDetailSkeleton() {
         </div>
 
         {/* Store Banner Skeleton */}
-        <ProductStoreBannerSkeleton />
+        <div
+          aria-label="Đang tải thông tin gian hàng"
+          data-testid="product-store-banner-skeleton"
+          className="mt-8 lg:mt-10 mb-6 bg-white border border-[#E5E5E0] rounded-2xl p-4 sm:p-5 lg:p-6 shadow-2xs animate-pulse h-36"
+        />
 
         {/* Product Tabs Skeleton */}
         <section className="mt-6 lg:mt-8 bg-white border border-line rounded-xl p-6 lg:p-8 shadow-sm animate-pulse">

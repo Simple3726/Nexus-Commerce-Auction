@@ -363,12 +363,10 @@ export const CatalogHeader = ({
               });
             }
           }
-          if (Array.isArray(items) && items.length > 0) {
-            // Preload all Level-1 category trees (Level-2 & Level-3) upfront on page entry
-            // so hovering any category renders immediately without per-hover loading placeholders.
-            await Promise.allSettled(
-              items.map((cat) => (cat?.id ? loadCategoryTree(cat.id, forceRefresh) : Promise.resolve()))
-            );
+          if (Array.isArray(items) && items.length > 0 && items[0]?.id) {
+            // Load only the initially active Level-1 category tree; other subtrees load on hover/click
+            // to avoid flooding HTTP/1.1 sockets with 25+ category requests on page load.
+            await loadCategoryTree(items[0].id, forceRefresh);
           }
           return items;
         } catch {
@@ -389,21 +387,6 @@ export const CatalogHeader = ({
     },
     [dispatch, loadCategoryTree]
   );
-
-  // Preload the entire global category hierarchy as soon as a page using CatalogHeader mounts
-  useEffect(() => {
-    if (!hasLoadedRoots) {
-      loadRootCategories();
-    } else if (rootCategories.length > 0) {
-      Promise.allSettled(
-        rootCategories
-          .filter((cat) => cat?.id && !categoryTreeRef.current[cat.id])
-          .map((cat) => loadCategoryTree(cat.id))
-      );
-    }
-    // Intentionally run once on mount to preload missing category trees upfront
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const handleOpenCategoryMenu = () => {
     if (menuCloseTimerRef.current) {
