@@ -19,17 +19,17 @@ describe('AdminHeader left sidebar navigation', () => {
   beforeEach(() => {
     window.localStorage.clear()
     window.sessionStorage.clear()
-    window.history.replaceState({}, '', '/admin/orders?status=shipping')
+    window.history.replaceState({}, '', '/admin/orders')
   })
 
   it('renders left sidebar with Nimbus Sans font, active link aria-current, and collapse toggle', () => {
-    render(<AdminHeader activeNav="orders_shipping" />)
+    render(<AdminHeader activeNav="orders" />)
 
     const sidebar = screen.getByRole('complementary', { name: 'Thanh điều hướng quản trị' })
     expect(sidebar).toHaveAttribute('data-admin-sidebar', 'true')
     expect(sidebar).toHaveClass('font-nimbus')
 
-    const activeLink = screen.getByRole('link', { name: 'Đơn Đang Giao Vận' })
+    const activeLink = screen.getByRole('link', { name: 'Quản Lý Đơn Hàng' })
     expect(activeLink).toHaveAttribute('aria-current', 'page')
 
     const collapseBtn = screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' })
