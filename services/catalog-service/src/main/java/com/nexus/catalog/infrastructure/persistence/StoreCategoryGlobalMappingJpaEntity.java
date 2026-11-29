@@ -55,7 +55,7 @@ public class StoreCategoryGlobalMappingJpaEntity {
     @Builder.Default
     private Instant requestedAt = Instant.now();
 
-    @Column(name = "request_reason")
+    @Column(name = "request_reason", columnDefinition = "TEXT")
     private String requestReason;
 
     @Column(name = "reviewed_by")
@@ -64,7 +64,7 @@ public class StoreCategoryGlobalMappingJpaEntity {
     @Column(name = "reviewed_at")
     private Instant reviewedAt;
 
-    @Column(name = "review_reason")
+    @Column(name = "review_reason", columnDefinition = "TEXT")
     private String reviewReason;
 
     @Version

@@ -48,7 +48,7 @@ public class OrderItemJpaEntity {
     @Column(name = "variant_name", length = 255)
     private String variantName;
 
-    @Column(name = "product_image_url")
+    @Column(name = "product_image_url", columnDefinition = "TEXT")
     private String productImageUrl;
 
     @Column(name = "quantity", nullable = false)

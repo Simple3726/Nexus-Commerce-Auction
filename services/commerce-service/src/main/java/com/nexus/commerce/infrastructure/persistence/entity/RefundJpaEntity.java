@@ -40,7 +40,7 @@ public class RefundJpaEntity {
     @Column(name = "currency", length = 3, nullable = false)
     private String currency;
 
-    @Column(name = "reason")
+    @Column(name = "reason", columnDefinition = "TEXT")
     private String reason;
 
     @Column(name = "status", length = 20, nullable = false)

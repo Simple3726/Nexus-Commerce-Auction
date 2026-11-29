@@ -41,7 +41,7 @@ public class ProductHideStateJpaEntity {
     @Column(name = "hidden_at")
     private Instant hiddenAt;
 
-    @Column(name = "hide_reason")
+    @Column(name = "hide_reason", columnDefinition = "TEXT")
     private String hideReason;
 
     @Column(name = "unhidden_by")
@@ -50,7 +50,7 @@ public class ProductHideStateJpaEntity {
     @Column(name = "unhidden_at")
     private Instant unhiddenAt;
 
-    @Column(name = "unhide_reason")
+    @Column(name = "unhide_reason", columnDefinition = "TEXT")
     private String unhideReason;
 
     @Version
