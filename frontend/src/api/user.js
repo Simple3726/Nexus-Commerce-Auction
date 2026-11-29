@@ -1693,10 +1693,17 @@ export function extractSuggestedAddressLabel(rawText = '', osmKey = '') {
  * Autocomplete Vietnam addresses as user types.
  * Uses in-memory cache + AbortSignal + Photon Vietnam OSM / Goong / ArcGIS for fast real results.
  */
+export function isAddressGeocodingEnabled() {
+  if (import.meta.env?.MODE === 'test') return true;
+  const raw = String(import.meta.env?.VITE_ENABLE_ADDRESS_GEOCODING || '').trim().toLowerCase();
+  return raw === 'true' || raw === '1';
+}
+
 export async function autocompleteAddress(
   query,
   { province, ward, provinceCode, wardCode, sessionToken, lat, lng, limit = 6, signal } = {}
 ) {
+  if (!isAddressGeocodingEnabled()) return [];
   if (!query || query.trim().length < 2) return [];
   const q = query.trim();
   const cacheKey = `${q.toLowerCase()}:${provinceCode || province || ''}:${wardCode || ward || ''}:${limit}`;
@@ -1753,7 +1760,7 @@ export async function getPlaceDetail(
   placeId,
   { provinceCode, wardCode, sessionToken, lat, lng, purpose, addressDetail } = {}
 ) {
-  if (!placeId) return null;
+  if (!isAddressGeocodingEnabled() || !placeId) return null;
   const params = new URLSearchParams({ placeId });
   if (provinceCode) params.set('provinceCode', provinceCode);
   if (wardCode) params.set('wardCode', wardCode);
@@ -1783,6 +1790,7 @@ export async function verifyManualAddress({
   addressDetail = null,
   purpose = 'USER_ADDRESS',
 } = {}) {
+  if (!isAddressGeocodingEnabled()) return null;
   const data = await request('/users/geocoding/verify-manual', {
     method: 'POST',
     body: JSON.stringify({
@@ -2031,16 +2039,7 @@ export function normalizeUserActivityItem(item, index = 0) {
  */
 export function normalizeUserComplianceSummary(data, userId = '') {
   if (!data) {
-    return {
-      userId: userId || '',
-      kycDataIntegrity: 'Standard Tier-1 Verified',
-      multiAccountGraph: 'Negative / Clean',
-      fraudAiAnomaly: 'Very Low (02/100)',
-      standingBadge: 'No Active Sanctions • High Standing',
-      trustScore: 100,
-      items: [],
-      complianceLogs: [],
-    };
+    return null;
   }
 
   const rawList = Array.isArray(data.items)
@@ -2063,11 +2062,11 @@ export function normalizeUserComplianceSummary(data, userId = '') {
 
   return {
     userId: data.userId || userId || '',
-    kycDataIntegrity: data.kycDataIntegrity || 'Standard Tier-1 Verified',
-    multiAccountGraph: data.multiAccountGraph || 'Negative / Clean',
-    fraudAiAnomaly: data.fraudAiAnomaly || 'Very Low (02/100)',
-    standingBadge: data.standingBadge || 'No Active Sanctions • High Standing',
-    trustScore: typeof data.trustScore === 'number' ? data.trustScore : 100,
+    kycDataIntegrity: data.kycDataIntegrity || null,
+    multiAccountGraph: data.multiAccountGraph || null,
+    fraudAiAnomaly: data.fraudAiAnomaly || null,
+    standingBadge: data.standingBadge || null,
+    trustScore: typeof data.trustScore === 'number' ? data.trustScore : null,
     items,
     complianceLogs: items,
   };
@@ -2096,7 +2095,7 @@ export async function getAdminUserActivityTrail(userId) {
  * GET /api/v1/admin/users/:id/compliance-logs
  */
 export async function getAdminUserComplianceLogs(userId) {
-  if (!userId) return normalizeUserComplianceSummary(null, userId);
+  if (!userId) return null;
   try {
     const res = await request(`/admin/users/${userId}/compliance-logs`, {
       method: 'GET',
@@ -2105,7 +2104,7 @@ export async function getAdminUserComplianceLogs(userId) {
     return normalizeUserComplianceSummary(data, userId);
   } catch (err) {
     console.warn('Failed to fetch user compliance logs:', err?.message || err);
-    return normalizeUserComplianceSummary(null, userId);
+    return null;
   }
 }
 

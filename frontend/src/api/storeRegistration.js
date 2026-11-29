@@ -303,212 +303,55 @@ export async function getStoreRegistrationStatus() {
  * Admin: List store registration applications.
  */
 export async function adminListStoreRegistrations({ page = 1, limit = 15, keyword = '', status = '' } = {}) {
-  try {
-    const res = await request('/admin/store-registrations', {
-      params: { page, limit, keyword, status },
-    });
-    const rawItems = res?.items || (Array.isArray(res) ? res : []);
-    const items = rawItems.map(normalizeRegistrationItem);
-    const pendingCount = Number(res?.pendingCount ?? res?.pending_count ?? items.filter((i) => i.status === 'PENDING_REVIEW').length);
-    const approvedCount = Number(res?.approvedCount ?? res?.approved_count ?? items.filter((i) => i.status === 'APPROVED').length);
-    const rejectedCount = Number(res?.rejectedCount ?? res?.rejected_count ?? items.filter((i) => i.status === 'REJECTED').length);
-    const totalItems = Number(res?.totalItems ?? res?.total_items ?? items.length);
+  const res = await request('/admin/store-registrations', {
+    params: { page, limit, keyword, status },
+  });
+  const rawItems = res?.items || (Array.isArray(res) ? res : []);
+  const items = rawItems.map(normalizeRegistrationItem);
+  const pendingCount = Number(res?.pendingCount ?? res?.pending_count ?? items.filter((i) => i.status === 'PENDING_REVIEW').length);
+  const approvedCount = Number(res?.approvedCount ?? res?.approved_count ?? items.filter((i) => i.status === 'APPROVED').length);
+  const rejectedCount = Number(res?.rejectedCount ?? res?.rejected_count ?? items.filter((i) => i.status === 'REJECTED').length);
+  const totalItems = Number(res?.totalItems ?? res?.total_items ?? items.length);
 
-    return {
-      items,
-      totalItems,
-      total_items: totalItems,
-      totalPages: Number(res?.totalPages ?? res?.total_pages ?? 1),
-      currentPage: Number(res?.currentPage ?? res?.current_page ?? page),
-      pendingCount,
-      pending_count: pendingCount,
-      approvedCount,
-      approved_count: approvedCount,
-      rejectedCount,
-      rejected_count: rejectedCount,
-    };
-  } catch (err) {
-    if (err.status === 0 || err.status === 404 || err.code === 'NETWORK_ERROR') {
-      let list = getLocalRegistrations();
-      if (isTestEnv && list.length === 0) {
-        // Seed default mock pending application ONLY for headless Vitest testing
-        list = [
-          {
-            id: 'mock-reg-1',
-            userId: 'user-mock-collector',
-            applicantName: 'Nguyễn Minh Quân',
-            applicantEmail: 'collector@example.com',
-            applicantPhone: '0916671227',
-            storeName: 'NEXUS Vintage Timepieces',
-            phone: '0916671227',
-            email: 'collector@example.com',
-            businessType: 'INDIVIDUAL',
-            identificationNumber: '001092003847',
-            pickupAddress: '215 Đường 138, Phường Tăng Nhơn Phú',
-            city: 'Thành phố Hồ Chí Minh',
-            ward: 'Phường Tăng Nhơn Phú',
-            description: 'Chuyên sưu tầm và kinh doanh đồng hồ cơ Thụy Sỹ, Nhật Bản chính hãng có giấy giám định.',
-            status: 'PENDING_REVIEW',
-            rejectionReason: null,
-            createdAt: new Date().toISOString(),
-            reviewedAt: null,
-          },
-        ];
-        saveLocalRegistrations(list);
-      }
-
-      let filtered = [...list];
-      if (status) {
-        filtered = filtered.filter((r) => r.status.toUpperCase() === status.toUpperCase());
-      }
-      if (keyword) {
-        const q = keyword.toLowerCase();
-        filtered = filtered.filter(
-          (r) =>
-            r.storeName?.toLowerCase().includes(q) ||
-            r.applicantName?.toLowerCase().includes(q) ||
-            r.applicantEmail?.toLowerCase().includes(q) ||
-            r.identificationNumber?.includes(q)
-        );
-      }
-
-      const pendingCount = list.filter((r) => r.status === 'PENDING_REVIEW').length;
-      const approvedCount = list.filter((r) => r.status === 'APPROVED').length;
-      const rejectedCount = list.filter((r) => r.status === 'REJECTED').length;
-
-      return {
-        items: filtered.slice((page - 1) * limit, page * limit),
-        totalItems: filtered.length,
-        totalPages: Math.ceil(filtered.length / limit) || 1,
-        currentPage: page,
-        pendingCount,
-        approvedCount,
-        rejectedCount,
-      };
-    }
-    throw err;
-  }
+  return {
+    items,
+    totalItems,
+    total_items: totalItems,
+    totalPages: Number(res?.totalPages ?? res?.total_pages ?? 1),
+    currentPage: Number(res?.currentPage ?? res?.current_page ?? page),
+    pendingCount,
+    pending_count: pendingCount,
+    approvedCount,
+    approved_count: approvedCount,
+    rejectedCount,
+    rejected_count: rejectedCount,
+  };
 }
 
 /**
  * Admin: Get registration application detail.
  */
 export async function adminGetStoreRegistrationDetail(id) {
-  try {
-    const res = await request(`/admin/store-registrations/${id}`);
-    return normalizeRegistrationItem(res);
-  } catch (err) {
-    if (err.status === 0 || err.status === 404 || err.code === 'NETWORK_ERROR') {
-      const list = getLocalRegistrations();
-      const found = list.find((r) => r.id === id);
-      if (found) return normalizeRegistrationItem(found);
-      return normalizeRegistrationItem(list[0]) || null;
-    }
-    throw err;
-  }
+  const res = await request(`/admin/store-registrations/${id}`);
+  return normalizeRegistrationItem(res);
 }
 
 /**
  * Admin: Approve a store registration application.
  */
 export async function adminApproveStoreRegistration(id) {
-  try {
-    const res = await request(`/admin/store-registrations/${id}/approve`, {
-      method: 'POST',
-    });
-    return res;
-  } catch (err) {
-    if (err.status === 0 || err.status === 404 || err.code === 'NETWORK_ERROR') {
-      const list = getLocalRegistrations();
-      const found = list.find((r) => r.id === id);
-      if (found) {
-        found.status = 'APPROVED';
-        found.reviewedAt = new Date().toISOString();
-        saveLocalRegistrations(list);
-
-        // Update active user profile if approving current user
-        if (typeof window !== 'undefined') {
-          const userRaw = sessionStorage.getItem('nexus_user') || localStorage.getItem('nexus_user');
-          if (userRaw) {
-            try {
-              const u = JSON.parse(userRaw);
-              u.role = 'SELLER';
-              u.storeName = found.storeName;
-              sessionStorage.setItem('nexus_user', JSON.stringify(u));
-              localStorage.setItem('nexus_user', JSON.stringify(u));
-            } catch {
-              // ignore
-            }
-          }
-          const savedActive = localStorage.getItem(STORAGE_KEY);
-          if (savedActive) {
-            try {
-              const parsed = JSON.parse(savedActive);
-              if (parsed.id === id) {
-                parsed.status = 'APPROVED';
-                parsed.reviewedAt = new Date().toISOString();
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-              }
-            } catch {
-              // ignore
-            }
-          }
-        }
-      }
-      return {
-        id,
-        status: 'APPROVED',
-        message: 'Gian hàng đã được phê duyệt thành công. Tài khoản người dùng đã được nâng cấp thành Seller.',
-      };
-    }
-    throw err;
-  }
+  return request(`/admin/store-registrations/${id}/approve`, {
+    method: 'POST',
+  });
 }
 
 /**
  * Admin: Reject a store registration application with a reason.
  */
 export async function adminRejectStoreRegistration(id, reason) {
-  try {
-    const res = await request(`/admin/store-registrations/${id}/reject`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    });
-    return res;
-  } catch (err) {
-    if (err.status === 0 || err.status === 404 || err.code === 'NETWORK_ERROR') {
-      const list = getLocalRegistrations();
-      const found = list.find((r) => r.id === id);
-      if (found) {
-        found.status = 'REJECTED';
-        found.rejectionReason = reason;
-        found.reviewedAt = new Date().toISOString();
-        saveLocalRegistrations(list);
-
-        if (typeof window !== 'undefined') {
-          const savedActive = localStorage.getItem(STORAGE_KEY);
-          if (savedActive) {
-            try {
-              const parsed = JSON.parse(savedActive);
-              if (parsed.id === id) {
-                parsed.status = 'REJECTED';
-                parsed.rejectionReason = reason;
-                parsed.reviewedAt = new Date().toISOString();
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-              }
-            } catch {
-              // ignore
-            }
-          }
-        }
-      }
-      return {
-        id,
-        status: 'REJECTED',
-        message: 'Hồ sơ mở gian hàng đã bị từ chối.',
-      };
-    }
-    throw err;
-  }
+  return request(`/admin/store-registrations/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
 }
 

@@ -135,55 +135,38 @@ export async function createAdminCategory({ name, parentId = null, scope = 'GLOB
     scope: scope || 'GLOBAL',
   }
 
-  let backendResult = null
   try {
-    backendResult = await request('/admin/categories', {
+    const backendResult = await request('/admin/categories', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
-  } catch (err) {
-    if (
-      err?.status !== 404 &&
-      err?.status !== 405 &&
-      err?.status !== 502 &&
-      err?.status !== 504 &&
-      err?.code !== 'NETWORK_ERROR'
-    ) {
-      console.info('createAdminCategory notice:', err?.message || err)
-    }
-  }
-
-  if (backendResult) {
     return backendResult?.data !== undefined ? backendResult.data : backendResult
-  }
+  } catch (err) {
+    if (isTestEnv) {
+      const mockId =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0')}`
 
-  // Graceful offline mock fallback ONLY for unit test runner
-  if (isTestEnv) {
-    const mockId =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0')}`
-
-    const mockCreatedCategory = {
-      id: mockId,
-      name: payload.name,
-      slug: `/${toSlug(payload.name)}`,
-      parentId: payload.parentId,
-      scope: payload.scope,
-      level: payload.parentId ? 2 : 1,
-      skus: 0,
-      skusFormatted: '0',
-      skusSubtext: 'empty',
-      locked: false,
-      ruleText: 'Empty • Deletable',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      return {
+        id: mockId,
+        name: payload.name,
+        slug: `/${toSlug(payload.name)}`,
+        parentId: payload.parentId,
+        scope: payload.scope,
+        level: payload.parentId ? 2 : 1,
+        skus: 0,
+        skusFormatted: '0',
+        skusSubtext: 'empty',
+        locked: false,
+        ruleText: 'Empty • Deletable',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
     }
 
-    return mockCreatedCategory
+    throw err
   }
-
-  throw new Error('Failed to create category on backend')
 }
 
 /**
@@ -227,86 +210,16 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
 
   const queryString = params.toString() ? `?${params.toString()}` : ''
 
-  let backendItems = []
-  try {
-    const result = await request(`/admin/category-mappings${queryString}`, {
-      method: 'GET',
-    })
-    if (result) {
-      const list =
-        result.items ||
-        result.data?.items ||
-        (Array.isArray(result.data) ? result.data : Array.isArray(result) ? result : [])
-      if (Array.isArray(list)) {
-        backendItems = list
-      }
-    }
-  } catch (err) {
-    if (
-      err?.status !== 404 &&
-      err?.status !== 405 &&
-      err?.status !== 400 &&
-      err?.status !== 401 &&
-      err?.status !== 502 &&
-      err?.status !== 504
-    ) {
-      console.info('Admin category mappings fetch notice:', err?.message || err)
-    }
-  }
-
-  // Merge with live seller categories in local storage
-  let localItems = []
-  if (typeof window !== 'undefined') {
-    try {
-      const rawStored = localStorage.getItem('nexus_seller_categories')
-      if (rawStored) {
-        const parsed = JSON.parse(rawStored)
-        if (Array.isArray(parsed)) {
-          localItems = parsed
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  const mappedLocalItems = localItems.map((cat) => {
-    const cleanName = cat.name || cat.storeCategoryName || 'Untitled'
-    return {
-      id: cat.id || cat.storeCategoryId,
-      storeCategoryId: cat.id || cat.storeCategoryId,
-      storeCategoryName: cat.storeCategoryName || cleanName,
-      name: cleanName,
-      slug: resolveCategorySlug(cat.slug, cleanName),
-      globalCategoryId: cat.globalCategoryId || cat.global_category_id || null,
-      globalCategoryName: cat.globalCategoryName || 'Global Category',
-      description: cat.description || '',
-      suggestedTypes: cat.suggestedTypes || [],
-      sellerId: cat.sellerId || cat.seller_id || null,
-      sellerName: cat.sellerName || 'Verified Seller',
-      status: cat.status || 'PENDING',
-      requestedAt: cat.createdAt || cat.created_at || cat.requestedAt || new Date().toISOString(),
-      requestReason: cat.requestReason || 'New store category creation request',
-      reviewReason: cat.reviewReason || null,
-    }
+  const result = await request(`/admin/category-mappings${queryString}`, {
+    method: 'GET',
   })
 
-  const combinedMap = new Map()
-  mappedLocalItems.forEach((item) => {
-    const key = String(item.id || item.storeCategoryId)
-    combinedMap.set(key, item)
-  })
-  const baseItems = backendItems
-  baseItems.forEach((item) => {
-    const key = String(item.id || item.storeCategoryId)
-    if (combinedMap.has(key)) {
-      combinedMap.set(key, { ...combinedMap.get(key), ...item })
-    } else {
-      combinedMap.set(key, item)
-    }
-  })
+  const rawList =
+    result?.items ||
+    result?.data?.items ||
+    (Array.isArray(result?.data) ? result.data : Array.isArray(result) ? result : [])
 
-  const merged = Array.from(combinedMap.values()).map((item) => {
+  const normalized = (Array.isArray(rawList) ? rawList : []).map((item) => {
     const cleanName = item.name || item.storeCategoryName || 'Untitled'
     return {
       ...item,
@@ -318,13 +231,13 @@ export async function fetchAdminCategoryMappings({ status = 'ALL', page = 1, lim
 
   const filtered =
     status && status !== 'ALL'
-      ? merged.filter((item) => String(item.status).toUpperCase() === status.toUpperCase())
-      : merged
+      ? normalized.filter((item) => String(item.status).toUpperCase() === status.toUpperCase())
+      : normalized
 
   return {
     data: filtered,
     items: filtered,
-    total: filtered.length,
+    total: Number(result?.total ?? result?.data?.total ?? filtered.length),
     page,
     limit,
   }
@@ -351,63 +264,23 @@ export async function getAdminCategoryMappingDetail(id) {
     }
   } catch (err) {
     if (err?.status === 404 || err?.status === 405) {
-      try {
-        const catRes = await request(`/categories/${id}`, {
-          method: 'GET',
-        })
-        if (catRes) {
-          const cleanName = catRes.name || catRes.storeCategoryName || 'Untitled'
-          return {
-            ...catRes,
-            name: cleanName,
-            storeCategoryName: catRes.storeCategoryName || cleanName,
-            slug: resolveCategorySlug(catRes.slug, cleanName),
-          }
-        }
-      } catch {
-        // fallback to localStorage
-      }
-    }
-  }
-
-  // Fallback to localStorage
-  if (typeof window !== 'undefined') {
-    try {
-      const rawStored = localStorage.getItem('nexus_seller_categories')
-      if (rawStored) {
-        const parsed = JSON.parse(rawStored)
-        if (Array.isArray(parsed)) {
-          const found = parsed.find(
-            (c) => String(c.id) === String(id) || String(c.storeCategoryId) === String(id)
-          )
-          if (found) {
-            const cleanName = found.name || found.storeCategoryName || 'Untitled'
-            return {
-              id: found.id || found.storeCategoryId,
-              storeCategoryId: found.id || found.storeCategoryId,
-              name: cleanName,
-              storeCategoryName: cleanName,
-              slug: resolveCategorySlug(found.slug, cleanName),
-              globalCategoryId: found.globalCategoryId,
-              globalCategoryName: found.globalCategoryName || 'Global Category',
-              status: found.status || 'PENDING',
-              sellerId: found.sellerId || null,
-              sellerName: found.sellerName || 'Verified Seller',
-              suggestedTypes: found.suggestedTypes || [],
-              description: found.description || '',
-              requestedAt: found.createdAt || found.requestedAt || new Date().toISOString(),
-              requestReason: found.requestReason || 'New store category creation request',
-              reviewReason: found.reviewReason || null,
-            }
-          }
+      const catRes = await request(`/categories/${id}`, {
+        method: 'GET',
+      })
+      if (catRes) {
+        const cleanName = catRes.name || catRes.storeCategoryName || 'Untitled'
+        return {
+          ...catRes,
+          name: cleanName,
+          storeCategoryName: catRes.storeCategoryName || cleanName,
+          slug: resolveCategorySlug(catRes.slug, cleanName),
         }
       }
-    } catch {
-      // ignore
     }
+    throw err
   }
 
-  return { id, storeCategoryId: id, status: 'PENDING', slug: '' }
+  return null
 }
 
 /**
@@ -449,57 +322,15 @@ export async function approveAdminCategoryMapping(id, categoryFormData = {}) {
   } catch (err) {
     // 2. Fallback to review endpoint
     if (err?.status === 404 || err?.status === 405) {
-      try {
-        backendResult = await request(`/category-mappings/${id}/reviews`, {
-          method: 'POST',
-          body: JSON.stringify({
-            decision: 'APPROVE',
-            reason: payload.reason,
-          }),
-        })
-      } catch (revErr) {
-        console.warn('Backend approve endpoint failed, applying local fallback:', revErr?.message)
-        backendResult = {
-          storeCategoryId: id,
-          status: 'APPROVED',
+      backendResult = await request(`/category-mappings/${id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: 'APPROVE',
           reason: payload.reason,
-        }
-      }
+        }),
+      })
     } else {
       throw err
-    }
-  }
-
-  // 3. Always synchronize status in localStorage so Seller & Admin UI update immediately
-  if (typeof window !== 'undefined') {
-    try {
-      const rawStored = localStorage.getItem('nexus_seller_categories')
-      if (rawStored) {
-        const parsed = JSON.parse(rawStored)
-        if (Array.isArray(parsed)) {
-          const updated = parsed.map((cat) => {
-            if (
-              (cat.id && String(cat.id) === String(id)) ||
-              (cat.storeCategoryId && String(cat.storeCategoryId) === String(id))
-            ) {
-              return {
-                ...cat,
-                status: 'APPROVED',
-                reviewReason: payload.reason,
-                reviewedAt: new Date().toISOString(),
-                reviewedBy: 'Admin',
-              }
-            }
-            return cat
-          })
-          localStorage.setItem('nexus_seller_categories', JSON.stringify(updated))
-          window.dispatchEvent(
-            new CustomEvent('nexus_seller_categories_updated', { detail: updated })
-          )
-        }
-      }
-    } catch {
-      // ignore
     }
   }
 
@@ -556,57 +387,15 @@ export async function rejectAdminCategoryMapping(id, categoryFormData = {}) {
   } catch (err) {
     // 2. Fallback to review endpoint
     if (err?.status === 404 || err?.status === 405) {
-      try {
-        backendResult = await request(`/category-mappings/${id}/reviews`, {
-          method: 'POST',
-          body: JSON.stringify({
-            decision: 'REJECT',
-            reason: payload.reason,
-          }),
-        })
-      } catch (revErr) {
-        console.warn('Backend reject endpoint failed, applying local fallback:', revErr?.message)
-        backendResult = {
-          storeCategoryId: id,
-          status: 'REJECTED',
+      backendResult = await request(`/category-mappings/${id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({
+          decision: 'REJECT',
           reason: payload.reason,
-        }
-      }
+        }),
+      })
     } else {
       throw err
-    }
-  }
-
-  // 3. Always synchronize status in localStorage so Seller & Admin UI update immediately
-  if (typeof window !== 'undefined') {
-    try {
-      const rawStored = localStorage.getItem('nexus_seller_categories')
-      if (rawStored) {
-        const parsed = JSON.parse(rawStored)
-        if (Array.isArray(parsed)) {
-          const updated = parsed.map((cat) => {
-            if (
-              (cat.id && String(cat.id) === String(id)) ||
-              (cat.storeCategoryId && String(cat.storeCategoryId) === String(id))
-            ) {
-              return {
-                ...cat,
-                status: 'REJECTED',
-                reviewReason: payload.reason,
-                reviewedAt: new Date().toISOString(),
-                reviewedBy: 'Admin',
-              }
-            }
-            return cat
-          })
-          localStorage.setItem('nexus_seller_categories', JSON.stringify(updated))
-          window.dispatchEvent(
-            new CustomEvent('nexus_seller_categories_updated', { detail: updated })
-          )
-        }
-      }
-    } catch {
-      // ignore
     }
   }
 

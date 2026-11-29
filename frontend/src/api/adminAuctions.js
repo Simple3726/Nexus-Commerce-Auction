@@ -148,13 +148,13 @@ export function normalizeAdminAuction(raw) {
     seller: raw.seller
       ? {
           ...raw.seller,
-          name: raw.seller.name || sellerName || 'Đối tác đã xác minh',
+          name: raw.seller.name || sellerName || 'Đối tác gian hàng',
         }
       : {
-          name: sellerName || 'Đối tác đã xác minh',
-          id: sellerIdSource ? `#USR-${String(sellerIdSource).slice(0, 6)}` : '#USR-0001',
-          badge: 'Đã xác minh',
-          score: '99.0%',
+          name: sellerName || 'Đối tác gian hàng',
+          id: sellerIdSource ? `#USR-${String(sellerIdSource).slice(0, 6)}` : null,
+          badge: null,
+          score: null,
         },
     currentBid,
     currentBidFormatted: formatVND(currentBid) || '0 đ',
@@ -328,16 +328,9 @@ export async function createAdminAuction(payload) {
  * Endpoints: POST /api/v1/admin/auctions/{id}/cancel
  */
 export async function cancelAdminAuction(id, reason = '') {
-  try {
-    return await request(`/admin/auctions/${id}/cancel`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    })
-  } catch {
-    return await request(`/auctions/${id}/cancel`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    })
-  }
+  return request(`/admin/auctions/${id}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
 }
 
