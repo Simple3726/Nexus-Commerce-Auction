@@ -106,20 +106,9 @@ export const AuctionSellerCard = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-secondary">
-              <span className="inline-flex items-center gap-1 text-on-surface font-medium">
-                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-amber-600">star</span>
-                <span>{seller?.rating || '5.0'}</span>
-                <span className="text-secondary">({seller?.reviewCount || 0} đánh giá)</span>
-              </span>
-
               <span className="inline-flex items-center gap-1">
                 <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-[#C2410C]">location_on</span>
                 <span>{seller?.location || seller?.address || 'TP. Hồ Chí Minh, Việt Nam'}</span>
-              </span>
-
-              <span className="inline-flex items-center gap-1 text-on-surface font-medium">
-                <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-[#C2410C]">gavel</span>
-                <span>{seller?.completedAuctions ?? 0} phiên đấu giá đã hoàn tất</span>
               </span>
             </div>
           </div>
