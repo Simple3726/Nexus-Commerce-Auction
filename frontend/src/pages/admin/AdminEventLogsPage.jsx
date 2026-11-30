@@ -172,15 +172,29 @@ export default function AdminEventLogsPage() {
   const metrics = useMemo(() => {
     const count = logs.length
     const criticalFailures = logs.filter(
-      (l) => l.severity === 'CRITICAL' || (l.message && l.message.toLowerCase().includes('lỗi'))
+      (l) => l.severity === 'CRITICAL'
     ).length
     const warnCount = logs.filter((l) => l.severity === 'WARN').length
 
+    // Tính tốc độ ghi thực tế: đếm sự kiện trong 60 phút gần nhất
+    const oneHourAgo = Date.now() - 60 * 60 * 1000
+    const recentCount = logs.filter((l) => {
+      if (!l.timestamp) return false
+      const t = new Date(l.timestamp).getTime()
+      return !isNaN(t) && t >= oneHourAgo
+    }).length
+    const ratePerMin = recentCount > 0 ? (recentCount / 60).toFixed(1) : '0'
+
     return {
       indicators: {
-        ingestionRate: `${count > 0 ? Math.max(1, Math.round(count / 10)) : 0} sự kiện/phút`,
+        ingestionRate: `${ratePerMin} sự kiện/phút`,
         retention: 'Lưu nóng 90 ngày',
-        streamHealth: criticalFailures > 0 ? 'Có lỗi cần xử lý' : '100% Ổn định',
+        streamHealth:
+          criticalFailures > 0
+            ? `Có ${criticalFailures} lỗi nghiêm trọng`
+            : warnCount > 0
+              ? `${warnCount} cảnh báo cần xem xét`
+              : '100% Ổn định',
       },
       overview: {
         totalEvents: {
