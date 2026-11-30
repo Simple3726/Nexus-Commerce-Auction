@@ -956,11 +956,15 @@ public class WalletServiceImpl implements WalletService {
 
         if (auditLogService != null) {
             try {
+                String ownerName = userRepository.findById(wallet.getUserId())
+                        .map(User::getFullName)
+                        .filter(name -> name != null && !name.isBlank())
+                        .orElse("SELLER".equalsIgnoreCase(wallet.getType()) ? "Chủ ví Người bán" : "Chủ ví Người mua");
                 auditLogService.recordAudit(
                         "WALLET_ESCROW_" + op,
                         "financial",
                         request.userId().toString(),
-                        wallet.getType() + " Wallet Owner",
+                        ownerName,
                         wallet.getType(),
                         "127.0.0.1",
                         "WALLET_ESCROW",

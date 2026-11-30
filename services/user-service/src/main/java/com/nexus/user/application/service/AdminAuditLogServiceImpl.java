@@ -73,7 +73,7 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                     : auditLogRepository.findAllByOrderByCreatedAtDesc();
         }
 
-        return (entities != null ? entities : List.<AdminAuditLogJpaEntity>of()).stream()
+        List<AdminAuditLogJpaEntity> filtered = (entities != null ? entities : List.<AdminAuditLogJpaEntity>of()).stream()
                 .filter(e -> !hasCategoryFilter || category.equalsIgnoreCase(e.getCategory()))
                 .filter(e -> action == null || action.isBlank() || "all".equalsIgnoreCase(action)
                         || (e.getAction() != null && e.getAction().toLowerCase().contains(action.toLowerCase())))
@@ -90,7 +90,11 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                             || (e.getPayload() != null && e.getPayload().toLowerCase().contains(q));
                 })
                 .limit(maxRows)
-                .map(this::toAuditResponse)
+                .toList();
+
+        Map<UUID, User> usersById = resolveUsersForAuditLogs(filtered);
+        return filtered.stream()
+                .map(e -> toAuditResponse(e, usersById))
                 .toList();
     }
 
@@ -561,11 +565,19 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
     }
 
     private AuditLogResponse toAuditResponse(AdminAuditLogJpaEntity entity) {
+        return toAuditResponse(entity, Map.of());
+    }
+
+    private AuditLogResponse toAuditResponse(AdminAuditLogJpaEntity entity, Map<UUID, User> usersById) {
         String hashFull = entity.getSha256Hash() != null ? entity.getSha256Hash() : computeSha256(String.valueOf(entity.getId()));
         String hashShort = hashFull.length() > 16
                 ? hashFull.substring(0, 10) + "..." + hashFull.substring(hashFull.length() - 4)
                 : hashFull;
         Instant ts = entity.getCreatedAt() != null ? entity.getCreatedAt() : Instant.now();
+
+        String resolvedActorName = resolveActorDisplayName(entity.getActorId(), entity.getActorName(), usersById);
+        Object payloadObj = parseJsonPayload(entity.getPayload());
+        payloadObj = enrichTargetNameInPayload(payloadObj, entity.getTargetType(), entity.getTargetId(), usersById);
 
         return new AuditLogResponse(
                 entity.getId(),
@@ -577,20 +589,104 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                 entity.getCategory(),
                 new AuditLogResponse.ActorInfo(
                         entity.getActorId() != null ? entity.getActorId() : "SYS-000",
-                        entity.getActorName(),
+                        resolvedActorName,
                         entity.getActorRole(),
                         entity.getActorRole()
                 ),
                 entity.getIpAddress(),
                 entity.getIpAddress(),
-                entity.getLocation(),
+                normalizeAuditLocation(entity.getLocation()),
                 entity.getTargetType(),
                 entity.getTargetId(),
                 hashFull,
                 hashShort,
                 hashFull,
-                parseJsonPayload(entity.getPayload())
+                payloadObj
         );
+    }
+
+    private Map<UUID, User> resolveUsersForAuditLogs(List<AdminAuditLogJpaEntity> entities) {
+        if (entities == null || entities.isEmpty() || userRepository == null) {
+            return Map.of();
+        }
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (AdminAuditLogJpaEntity entity : entities) {
+            UUID actorUuid = tryParseUuid(entity.getActorId());
+            if (actorUuid != null) ids.add(actorUuid);
+            UUID targetUuid = tryParseUuid(entity.getTargetId());
+            if (targetUuid != null) ids.add(targetUuid);
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            List<User> users = userRepository.findAllByIds(ids);
+            if (users == null || users.isEmpty()) {
+                return Map.of();
+            }
+            Map<UUID, User> map = new HashMap<>();
+            for (User u : users) {
+                if (u != null && u.getId() != null) {
+                    map.put(u.getId(), u);
+                }
+            }
+            return map;
+        } catch (Exception e) {
+            log.warn("Could not resolve users for audit logs: {}", e.getMessage());
+            return Map.of();
+        }
+    }
+
+    private UUID tryParseUuid(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private String resolveActorDisplayName(String actorId, String currentName, Map<UUID, User> usersById) {
+        UUID actorUuid = tryParseUuid(actorId);
+        if (actorUuid != null && usersById.containsKey(actorUuid)) {
+            User user = usersById.get(actorUuid);
+            if (user.getFullName() != null && !user.getFullName().isBlank()) {
+                return user.getFullName();
+            }
+            if (user.getEmail() != null && !user.getEmail().isBlank()) {
+                return user.getEmail();
+            }
+        }
+        return currentName;
+    }
+
+    private Object enrichTargetNameInPayload(Object payloadObj, String targetType, String targetId, Map<UUID, User> usersById) {
+        UUID targetUuid = tryParseUuid(targetId);
+        if (targetUuid == null || !usersById.containsKey(targetUuid)) {
+            return payloadObj;
+        }
+        User targetUser = usersById.get(targetUuid);
+        String targetName = (targetUser.getFullName() != null && !targetUser.getFullName().isBlank())
+                ? targetUser.getFullName()
+                : targetUser.getEmail();
+        if (targetName == null || targetName.isBlank()) {
+            return payloadObj;
+        }
+        if (payloadObj instanceof Map<?, ?> rawMap) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            rawMap.forEach((k, v) -> copy.put(String.valueOf(k), v));
+            copy.putIfAbsent("targetName", targetName);
+            return copy;
+        }
+        return payloadObj;
+    }
+
+    private String normalizeAuditLocation(String location) {
+        if (location == null || location.isBlank()) return location;
+        if ("Ho Chi Minh City, VN".equalsIgnoreCase(location.trim())) {
+            return "TP. Hồ Chí Minh, VN";
+        }
+        return location;
     }
 
     private String mapServiceFromEvent(String eventType, String aggregateType) {
