@@ -46,6 +46,7 @@ export default function AdminEventLogsPage() {
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const [selectedLogForPayload, setSelectedLogForPayload] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => Date.now())
 
   const isMountedRef = useRef(true)
 
@@ -80,6 +81,7 @@ export default function AdminEventLogsPage() {
         })
         if (isMountedRef.current && Array.isArray(data)) {
           setLogs(data)
+          setLastSyncedAt(Date.now())
           const acts = Array.from(new Set(data.map((l) => l.action).filter(Boolean)))
           if (acts.length > 0) {
             setKnownActions((prev) => Array.from(new Set([...prev, ...acts])).sort())
@@ -119,6 +121,7 @@ export default function AdminEventLogsPage() {
       .then((data) => {
         if (isMountedRef.current && Array.isArray(data)) {
           setLogs(data)
+          setLastSyncedAt(Date.now())
           const acts = Array.from(new Set(data.map((l) => l.action).filter(Boolean)))
           if (acts.length > 0) {
             setKnownActions((prev) => Array.from(new Set([...prev, ...acts])).sort())
@@ -172,15 +175,29 @@ export default function AdminEventLogsPage() {
   const metrics = useMemo(() => {
     const count = logs.length
     const criticalFailures = logs.filter(
-      (l) => l.severity === 'CRITICAL' || (l.message && l.message.toLowerCase().includes('lỗi'))
+      (l) => l.severity === 'CRITICAL'
     ).length
     const warnCount = logs.filter((l) => l.severity === 'WARN').length
 
+    // Tính tốc độ ghi thực tế: đếm sự kiện trong 60 phút gần nhất
+    const oneHourAgo = lastSyncedAt - 60 * 60 * 1000
+    const recentCount = logs.filter((l) => {
+      if (!l.timestamp) return false
+      const t = new Date(l.timestamp).getTime()
+      return !isNaN(t) && t >= oneHourAgo
+    }).length
+    const ratePerMin = recentCount > 0 ? (recentCount / 60).toFixed(1) : '0'
+
     return {
       indicators: {
-        ingestionRate: `${count > 0 ? Math.max(1, Math.round(count / 10)) : 0} sự kiện/phút`,
+        ingestionRate: `${ratePerMin} sự kiện/phút`,
         retention: 'Lưu nóng 90 ngày',
-        streamHealth: criticalFailures > 0 ? 'Có lỗi cần xử lý' : '100% Ổn định',
+        streamHealth:
+          criticalFailures > 0
+            ? `Có ${criticalFailures} lỗi nghiêm trọng`
+            : warnCount > 0
+              ? `${warnCount} cảnh báo cần xem xét`
+              : '100% Ổn định',
       },
       overview: {
         totalEvents: {
@@ -234,7 +251,7 @@ export default function AdminEventLogsPage() {
         },
       },
     }
-  }, [logs, dateRangeFilter])
+  }, [logs, dateRangeFilter, lastSyncedAt])
 
   const filteredLogs = useMemo(() => {
     return logs.filter((item) => {
