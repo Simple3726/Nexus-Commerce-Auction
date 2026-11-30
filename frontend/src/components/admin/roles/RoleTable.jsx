@@ -2,6 +2,17 @@ import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { Select } from '../../ui/select'
 
+const ROLE_BADGE_LABELS = {
+  'SYSTEM CORE': 'Cốt lõi hệ thống',
+  COMMERCIAL: 'Thương mại',
+  STANDARD: 'Tiêu chuẩn',
+  CUSTOM: 'Tùy chỉnh',
+}
+
+const PERMISSION_PILL_LABELS = {
+  READ_ONLY: 'Chỉ xem',
+}
+
 const ROLE_ROWS_PER_PAGE_OPTIONS = [
   { value: '10', label: '10' },
   { value: '25', label: '25' },
@@ -85,10 +96,10 @@ export default function RoleTable({
   return (
     <div className="rounded-2xl bg-white border border-[#E5E2DA] shadow-xs overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full text-left border-collapse text-sm">
           <thead>
-            <tr className="bg-[#F4F1EA]/60 border-b border-[#E5E2DA] text-[11px] font-bold text-[#737373] uppercase tracking-wider">
-              <th scope="col" className="py-3 px-4 w-12 text-center">
+            <tr className="bg-[#F4F1EA]/60 border-b border-[#E5E2DA] text-xs font-bold text-[#737373] uppercase tracking-wider">
+              <th scope="col" className="py-3.5 px-4 w-12 text-center">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
@@ -97,22 +108,22 @@ export default function RoleTable({
                   className="rounded border-[#E5E2DA] text-[#E46E2E] focus:ring-[#E46E2E] cursor-pointer"
                 />
               </th>
-              <th scope="col" className="py-3 px-4 min-w-[200px]">
+              <th scope="col" className="py-3.5 px-4 min-w-[260px] whitespace-nowrap">
                 Vai Trò &amp; Phân Cấp
               </th>
-              <th scope="col" className="py-3 px-4">
+              <th scope="col" className="py-3.5 px-4 whitespace-nowrap">
                 Mã Định Danh
               </th>
-              <th scope="col" className="py-3 px-4 max-w-xs">
+              <th scope="col" className="py-3.5 px-4 min-w-[260px]">
                 Mô Tả Vai Trò
               </th>
-              <th scope="col" className="py-3 px-4">
+              <th scope="col" className="py-3.5 px-4 whitespace-nowrap">
                 Số Quyền Hạn
               </th>
-              <th scope="col" className="py-3 px-4">
+              <th scope="col" className="py-3.5 px-4 whitespace-nowrap">
                 Người Dùng Gán
               </th>
-              <th scope="col" className="py-3 px-4 text-right">
+              <th scope="col" className="py-3.5 px-4 text-right whitespace-nowrap">
                 Thao Tác
               </th>
             </tr>
@@ -193,65 +204,67 @@ export default function RoleTable({
                     </td>
 
                     {/* Role Name & Type */}
-                    <td className="py-3.5 px-4 min-w-[200px]">
+                    <td className="py-4 px-4 min-w-[260px]">
                       <div className="flex items-center gap-3">
                         <div
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${getIconContainerClasses(
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${getIconContainerClasses(
                             role.badgeColor
                           )}`}
                         >
-                          <span className="material-symbols-outlined text-[18px]">
+                          <span className="material-symbols-outlined text-[20px]">
                             {role.icon || 'admin_panel_settings'}
                           </span>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-xs text-[#222222]">{role.name}</span>
+                            <span className="font-bold text-sm text-[#222222]">{role.name}</span>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${getBadgeClasses(
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${getBadgeClasses(
                                 role.badgeColor
                               )}`}
                             >
-                              {role.badgeType}
+                              {ROLE_BADGE_LABELS[role.badgeType] || role.badgeType}
                             </span>
                           </div>
-                          <span className="text-[11px] text-[#737373] line-clamp-1">
+                          <p className="text-xs text-[#737373] mt-0.5 line-clamp-1">
                             {role.subtitle}
-                          </span>
+                          </p>
                         </div>
                       </div>
                     </td>
 
                     {/* Role Code */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#FAF9F5] border border-[#E5E2DA] text-[11px] font-mono font-bold text-[#222222]">
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FAF9F5] border border-[#E5E2DA] text-xs font-mono font-bold text-[#222222]">
                         <span className={`w-1.5 h-1.5 rounded-full ${getDotClasses(role.badgeColor)}`}></span>
                         {role.code}
                       </span>
                     </td>
 
                     {/* Role Description */}
-                    <td className="py-3.5 px-4 text-[#737373] text-xs leading-relaxed max-w-xs truncate" title={role.description}>
-                      {role.description}
+                    <td className="py-4 px-4 text-[#525252] text-sm leading-relaxed max-w-sm">
+                      <p className="line-clamp-2" title={role.description}>
+                        {role.description}
+                      </p>
                     </td>
 
                     {/* Privileges Assigned */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-4 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         {role.isWildcard ? (
-                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
                             {role.privilegeCount}/{role.totalPrivileges} Toàn Quyền (*)
                           </Badge>
                         ) : (
-                          <Badge variant="secondary">
+                          <Badge variant="secondary" className="text-xs">
                             {role.privilegeCount} đặc quyền
                           </Badge>
                         )}
                       </div>
 
                       {role.isWildcard && (
-                        <div className="flex items-center gap-1 mt-1 text-[11px] text-[#737373]">
-                          <span className="material-symbols-outlined text-[13px] text-emerald-600">
+                        <div className="flex items-center gap-1 mt-1.5 text-xs text-[#737373]">
+                          <span className="material-symbols-outlined text-[14px] text-emerald-600">
                             lock_open
                           </span>
                           <span>{role.privilegeSnippet}</span>
@@ -259,13 +272,13 @@ export default function RoleTable({
                       )}
 
                       {!role.isWildcard && role.permissionPills && (
-                        <div className="flex flex-wrap gap-1 mt-1 max-w-xs">
+                        <div className="flex flex-wrap gap-1 mt-1.5 max-w-xs">
                           {role.permissionPills.map((pill) => (
                             <span
                               key={pill}
-                              className="text-[10px] font-mono px-1.5 py-0.2 bg-[#FAF9F5] rounded text-[#737373] border border-[#E5E2DA]"
+                              className="text-[11px] font-medium px-2 py-0.5 bg-[#FAF9F5] rounded text-[#525252] border border-[#E5E2DA]"
                             >
-                              {pill}
+                              {PERMISSION_PILL_LABELS[pill] || pill}
                             </span>
                           ))}
                         </div>
@@ -273,22 +286,31 @@ export default function RoleTable({
                     </td>
 
                     {/* Assigned Users */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-4 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-xs text-[#222222]">
-                          {role.assignedUsersCount.toLocaleString()}
+                        <span className="font-bold text-sm text-[#222222]">
+                          {typeof role.assignedUsersCount === 'number'
+                            ? role.assignedUsersCount.toLocaleString('vi-VN')
+                            : '—'}
                         </span>
-                        <span className="text-[11px] text-[#737373]">{role.assignedUsersUnit}</span>
+                        {typeof role.assignedUsersCount === 'number' && (
+                          <span className="text-xs text-[#737373]">
+                            {role.assignedUsersUnit}
+                          </span>
+                        )}
                       </div>
-                      <span
-                        className={`text-[10px] block mt-0.5 ${
-                          role.securityNote.includes('Verified') || role.securityNote.includes('Core')
-                            ? 'text-emerald-600 font-semibold'
-                            : 'text-[#737373]'
-                        }`}
-                      >
-                        {role.securityNote}
-                      </span>
+                      {role.securityNote && (
+                        <span
+                          className={`text-[10px] block mt-0.5 ${
+                            role.securityNote.includes('Verified') ||
+                            role.securityNote.includes('Core')
+                              ? 'text-emerald-600 font-semibold'
+                              : 'text-[#737373]'
+                          }`}
+                        >
+                          {role.securityNote}
+                        </span>
+                      )}
                     </td>
 
                     {/* Actions */}

@@ -20,6 +20,15 @@ export async function fetchAdminRoles() {
   return items.map(normalizeAdminRole)
 }
 
+const SYSTEM_ROLE_DESCRIPTIONS_VI = {
+  'system administrator with full governance access':
+    'Quản trị viên hệ thống với toàn quyền điều hành hạ tầng, kiểm duyệt danh mục và giám sát người dùng.',
+  'merchant / seller platform account':
+    'Tài khoản Người bán với quyền tạo sản phẩm, quản lý kho hàng và tổ chức đấu giá trực tiếp.',
+  'standard buyer platform account':
+    'Tài khoản Người mua tiêu chuẩn dùng để duyệt sản phẩm, đặt hàng và tham gia trả giá.',
+}
+
 /**
  * Normalize role object into standard shape expected by UI tables and matrix drawers.
  * Aligns with RoleResponse (com.nexus.user.application.dto.RoleResponse) from user-service.
@@ -72,30 +81,36 @@ export function normalizeAdminRole(r) {
     subtitle:
       r.subtitle ||
       (isAdmin
-        ? 'Full system governance & supervisor control'
+        ? 'Toàn quyền quản trị & giám sát hệ thống'
         : isSeller
-          ? 'Store catalog & live auction host capabilities'
+          ? 'Quản lý gian hàng & tổ chức phiên đấu giá'
           : isBuyer
-            ? 'Marketplace checkout and competitive live bidding'
-            : 'Custom tenant access privilege role'),
-    description:
-      r.description ||
-      (isAdmin
-        ? 'System Administrator with full governance access across infrastructure, catalog moderation, and user auditing.'
+            ? 'Mua sắm trực tiếp & tham gia đấu giá'
+            : 'Vai trò phân quyền tùy chỉnh'),
+    description: (() => {
+      const rawDesc = (r.description || '').trim()
+      if (rawDesc) {
+        const mapped = SYSTEM_ROLE_DESCRIPTIONS_VI[rawDesc.toLowerCase()]
+        if (mapped) return mapped
+        return rawDesc
+      }
+      return isAdmin
+        ? 'Quản trị viên hệ thống với toàn quyền điều hành hạ tầng, kiểm duyệt danh mục và giám sát người dùng.'
         : isSeller
-          ? 'Merchant / Seller platform account with store catalog creation and auction listing capabilities.'
+          ? 'Tài khoản Người bán với quyền tạo sản phẩm, quản lý kho hàng và tổ chức đấu giá trực tiếp.'
           : isBuyer
-            ? 'Standard Buyer platform account for browsing products and submitting live bids.'
-            : `Role ${code} platform account`),
+            ? 'Tài khoản Người mua tiêu chuẩn dùng để duyệt sản phẩm, đặt hàng và tham gia trả giá.'
+            : `Vai trò ${code} với phạm vi quyền hạn được cấu hình riêng.`
+    })(),
     privilegeCount: permissions.length || (isWildcard ? 13 : 1),
     totalPrivileges: 13, // Total available privileges across User, Role, Product, and Read-Only modules
     isWildcard,
-    privilegeSnippet: isWildcard ? 'Full Administrator Governance (*)' : null,
+    privilegeSnippet: isWildcard ? 'Toàn quyền quản trị hệ thống (*)' : null,
     permissionPills: permissions.length > 0 ? permissions.slice(0, 3) : ['READ_ONLY'],
     assignedUsersCount: r.assignedUsersCount ?? r.userCount ?? null,
     assignedUsersUnit:
       r.assignedUsersUnit ||
-      (isAdmin ? 'administrator' : isSeller ? 'merchants' : isBuyer ? 'buyers' : 'users'),
+      (isAdmin ? 'quản trị viên' : isSeller ? 'người bán' : isBuyer ? 'người mua' : 'người dùng'),
     securityNote: r.securityNote || null,
     isSystem,
     canDelete,
@@ -138,3 +153,4 @@ export async function createAdminRole(roleData) {
 
   return res?.data || res
 }
+
