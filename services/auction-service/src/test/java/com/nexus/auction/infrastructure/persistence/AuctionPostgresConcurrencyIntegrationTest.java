@@ -222,4 +222,100 @@ class AuctionPostgresConcurrencyIntegrationTest extends AbstractPostgresIntegrat
         assertThat(updatedAuction.getEndTime()).isAfter(originalEndTime);
         assertThat(updatedAuction.getExtensionCount()).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("BID-001/BID-002/BID-019: Hai luồng Buy Now đồng thời (2,970,000 vs 4,150,000) khi buyNowPrice < minimumNextBid chỉ cho phép duy nhất 1 người thắng tại 2,970,000")
+    void concurrentBuyNowBelowMinimumNextBid_allowsExactlyOneWinnerAtExactBuyNowPrice() throws Exception {
+        UUID auctionId = UUID.randomUUID();
+        UUID sellerId = UUID.randomUUID();
+        UUID prevBidder = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        AuctionEntity auction = new AuctionEntity(
+                auctionId,
+                sellerId,
+                AuctionStatus.ACTIVE,
+                new BigDecimal("1650000"),
+                new BigDecimal("500000"),
+                new BigDecimal("2650000"),
+                prevBidder,
+                now.minus(Duration.ofHours(1)),
+                now.plus(Duration.ofSeconds(15)),
+                0
+        );
+        auction.setBidCount(2);
+        auction.setBuyNowPrice(new BigDecimal("2970000"));
+        auctionJpaRepository.saveAndFlush(auction);
+
+        UUID buyer1 = UUID.randomUUID();
+        UUID buyer2 = UUID.randomUUID();
+        Instant originalEndTime = auction.getEndTime();
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+
+        try {
+            // Thread 1: Direct Buy Now at 2,970,000 (below minimumNextBid 3,150,000)
+            Future<BidResult> f1 = executor.submit(() -> {
+                ready.countDown();
+                go.await(5, TimeUnit.SECONDS);
+                return placeBidService.placeBid(new PlaceBidCommand(
+                        auctionId, buyer1, new BigDecimal("2970000"), "idemp-buynow-1"
+                ));
+            });
+            // Thread 2: Auto-conversion Buy Now at 4,150,000 (must cap to 2,970,000)
+            Future<BidResult> f2 = executor.submit(() -> {
+                ready.countDown();
+                go.await(5, TimeUnit.SECONDS);
+                return placeBidService.placeBid(new PlaceBidCommand(
+                        auctionId, buyer2, new BigDecimal("4150000"), "idemp-buynow-2"
+                ));
+            });
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+
+            int successCount = 0;
+            int failCount = 0;
+            BidResult winnerResult = null;
+            Throwable failure = null;
+
+            for (Future<BidResult> f : List.of(f1, f2)) {
+                try {
+                    winnerResult = f.get(15, TimeUnit.SECONDS);
+                    successCount++;
+                } catch (ExecutionException ex) {
+                    failure = ex.getCause();
+                    failCount++;
+                }
+            }
+
+            assertThat(successCount).isEqualTo(1);
+            assertThat(failCount).isEqualTo(1);
+            assertThat(winnerResult).isNotNull();
+            assertThat(winnerResult.amount()).isEqualByComparingTo("2970000");
+            assertThat(winnerResult.currentPrice()).isEqualByComparingTo("2970000");
+            assertThat(failure).isInstanceOf(BusinessException.class);
+            assertThat(((BusinessException) failure).getErrorCode())
+                    .isIn(AuctionErrorCode.AUCTION_NOT_ACTIVE, AuctionErrorCode.CONCURRENT_BID);
+
+            AuctionEntity finalAuction = auctionJpaRepository.findById(auctionId).orElseThrow();
+            assertThat(finalAuction.getStatus()).isEqualTo(AuctionStatus.SETTLED);
+            assertThat(finalAuction.isEndedByBuyNow()).isTrue();
+            assertThat(finalAuction.getFinalPrice()).isEqualByComparingTo("2970000");
+            assertThat(finalAuction.getCurrentPrice()).isEqualByComparingTo("2970000");
+            assertThat(finalAuction.getWinnerId()).isIn(buyer1, buyer2);
+            // BID-025: Buy Now within 30s window must NOT trigger anti-sniping extension
+            assertThat(finalAuction.getExtensionCount()).isZero();
+            assertThat(finalAuction.getEndTime().truncatedTo(java.time.temporal.ChronoUnit.SECONDS))
+                    .isEqualTo(originalEndTime.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+
+            List<BidEntity> persistedBids = bidJpaRepository.findByAuctionIdOrderByAmountDescPlacedAtAsc(auctionId);
+            assertThat(persistedBids).hasSize(1);
+            assertThat(persistedBids.get(0).getAmount()).isEqualByComparingTo("2970000");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
 }

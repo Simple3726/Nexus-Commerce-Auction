@@ -294,6 +294,7 @@ const LiveBiddingCockpitInner = ({
     isDepositRequired && !hasDeposited && depositAmount > 0;
   const hasBuyNow = Boolean(auction?.buyNowPrice);
   const buyNowPrice = auction?.buyNowPrice || 0;
+  const isBuyNowAvailable = hasBuyNow && buyNowPrice > 0 && buyNowPrice > currentBid;
   const activeShortfall = localShortfall || walletShortfall;
   const bidStep =
     auction?.bidStep ?? auction?.minimumBidIncrement ?? auction?.bidIncrement ?? 250000;
@@ -447,8 +448,10 @@ const LiveBiddingCockpitInner = ({
     if (walletBalance && typeof walletBalance.availableBalance === 'number') {
       const effectiveAvailable =
         walletBalance.availableBalance + (hasDeposited ? depositAmount : 0);
+      const effectiveTargetAmount =
+        isBuyNowAvailable && targetAmount >= buyNowPrice ? buyNowPrice : targetAmount;
       const requiredAmount = Math.max(
-        targetAmount,
+        effectiveTargetAmount,
         !hasDeposited && isDepositRequired ? depositAmount : 0
       );
       if (effectiveAvailable < requiredAmount) {
@@ -832,7 +835,7 @@ const LiveBiddingCockpitInner = ({
             </div>
           )}
 
-          {hasBuyNow && !isEnded && (
+          {isBuyNowAvailable && !isEnded && (
             <div className="pt-2 border-t border-surface-container-high/60">
               <Button
                 type="button"

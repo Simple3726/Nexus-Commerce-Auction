@@ -801,6 +801,38 @@ public class Auction {
     }
 
     /**
+     * Domain-owned Buy Now availability check:
+     * Buy Now is available only when the auction is ACTIVE, has not ended by Buy Now,
+     * has a positive buyNowPrice strictly greater than the current authoritative price,
+     * and satisfies reservePrice (if configured).
+     */
+    public boolean isBuyNowAvailable() {
+        if (this.buyNowPrice == null
+                || this.buyNowPrice.compareTo(BigDecimal.ZERO) <= 0
+                || this.status != AuctionStatus.ACTIVE
+                || this.endedByBuyNow) {
+            return false;
+        }
+        BigDecimal authoritativePrice = this.currentPrice != null ? this.currentPrice : this.startingPrice;
+        if (authoritativePrice != null && this.buyNowPrice.compareTo(authoritativePrice) <= 0) {
+            return false;
+        }
+        if (this.reservePrice != null && this.buyNowPrice.compareTo(this.reservePrice) < 0) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Domain-owned Buy Now trigger check for a requested bid amount.
+     */
+    public boolean isBuyNowTriggered(BigDecimal requestedAmount) {
+        return requestedAmount != null
+                && isBuyNowAvailable()
+                && requestedAmount.compareTo(this.buyNowPrice) >= 0;
+    }
+
+    /**
      * BR-09 & BR-10: Luật đặt giá (SRS 3.5.2) với Anti-Sniping mặc định bật (true).
      */
     public BidPlaced placeBid(UUID bidderId, BigDecimal amount, Instant now) {
@@ -822,7 +854,9 @@ public class Auction {
         if (bidderId.equals(sellerId)) {
             throw new BusinessException(AuctionErrorCode.SELLER_CANNOT_BID);
         }
-        if (amount == null || amount.compareTo(minimumNextBid()) < 0) {
+
+        boolean reachedBuyNow = isBuyNowTriggered(amount);
+        if (!reachedBuyNow && (amount == null || amount.compareTo(minimumNextBid()) < 0)) {
             throw new BusinessException(
                     AuctionErrorCode.BID_TOO_LOW,
                     "Giá tối thiểu hợp lệ: " + minimumNextBid().toPlainString()
@@ -830,11 +864,7 @@ public class Auction {
         }
 
         UUID previous = this.highestBidderId;
-        BigDecimal effectiveAmount = amount;
-        boolean reachedBuyNow = (this.buyNowPrice != null && amount.compareTo(this.buyNowPrice) >= 0);
-        if (reachedBuyNow) {
-            effectiveAmount = this.buyNowPrice;
-        }
+        BigDecimal effectiveAmount = reachedBuyNow ? this.buyNowPrice : amount;
 
         this.currentPrice = effectiveAmount;
         this.highestBidderId = bidderId;
