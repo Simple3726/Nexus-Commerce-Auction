@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { InteractiveAddressMapPicker } from './InteractiveAddressMapPicker';
+import * as userApi from '../../api/user';
 
 describe('InteractiveAddressMapPicker Google Maps Terms compliance & provenance', () => {
   beforeEach(() => {
@@ -193,5 +194,70 @@ describe('InteractiveAddressMapPicker Google Maps Terms compliance & provenance'
     expect(screen.getByTestId('google-maps-loading-placeholder')).toBeInTheDocument();
     expect(screen.getByTestId('interactive-map-canvas').querySelectorAll('img')).toHaveLength(0);
     expect(screen.getByTestId('map-provider-badge')).toHaveTextContent('Google Maps');
+  });
+
+  it('falls back to Photon OSM autocomplete suggestions when backend geocoding provider is unavailable', async () => {
+    vi.stubEnv('VITE_GOOGLE_MAPS_API_KEY', '');
+    const autocompleteSpy = vi
+      .spyOn(userApi, 'autocompleteAddress')
+      .mockRejectedValue(new Error('Address suggestion provider is not configured or unavailable'));
+    const reverseSpy = vi.spyOn(userApi, 'reverseGeocode').mockRejectedValue(new Error('unavailable'));
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        features: [
+          {
+            geometry: { coordinates: [106.809883, 10.841127] },
+            properties: {
+              osm_type: 'W',
+              osm_id: 123456,
+              name: 'Đại học FPT TP.HCM',
+              street: 'Đường D1',
+              district: 'Long Thạnh Mỹ',
+              city: 'Hồ Chí Minh',
+            },
+          },
+        ],
+      }),
+    });
+    const onLocationSelect = vi.fn();
+
+    render(
+      <InteractiveAddressMapPicker
+        pinChallengeMode={false}
+        locationProvenance="NONE"
+        latitude={10.7769}
+        longitude={106.7009}
+        onLocationSelect={onLocationSelect}
+      />
+    );
+
+    const searchInput = screen.getByLabelText('Tìm kiếm địa điểm trên bản đồ');
+    fireEvent.change(searchInput, { target: { value: 'fpt' } });
+
+    const optionBtn = await screen.findByText('Đại học FPT TP.HCM', {}, { timeout: 2000 });
+    expect(optionBtn).toBeInTheDocument();
+    expect(autocompleteSpy).toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('https://photon.komoot.io/api/'),
+      expect.objectContaining({ method: 'GET' })
+    );
+
+    fireEvent.click(optionBtn);
+
+    await waitFor(() => {
+      expect(onLocationSelect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          latitude: 10.841127,
+          longitude: 106.809883,
+          province: 'Hồ Chí Minh',
+          mapProvider: 'OSM',
+        })
+      );
+    });
+
+    autocompleteSpy.mockRestore();
+    reverseSpy.mockRestore();
+    fetchSpy.mockRestore();
   });
 });
