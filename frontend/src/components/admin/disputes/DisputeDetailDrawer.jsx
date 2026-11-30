@@ -5,7 +5,6 @@ export default function DisputeDetailDrawer({
   onClose,
   dispute,
   onArbitrate,
-  onAdjustScore,
   onOverrideEscrow,
 }) {
   useEffect(() => {
@@ -292,14 +291,6 @@ export default function DisputeDetailDrawer({
         {/* Drawer Action Footer */}
         <div className="p-4 border-t border-[#E5E5E0] bg-[#FAF9F5] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onAdjustScore(dispute)}
-              className="px-3 py-2 border border-[#E5E5E0] hover:bg-white text-[#222222] rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px]">shield</span>
-              Đánh giá uy tín
-            </button>
             <button
               type="button"
               disabled={isResolvedOrClosed}

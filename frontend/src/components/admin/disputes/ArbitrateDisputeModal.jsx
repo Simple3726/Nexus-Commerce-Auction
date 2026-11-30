@@ -65,9 +65,9 @@ export default function ArbitrateDisputeModal({
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden z-10 animate-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-lg max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-[#E5E5E0] overflow-hidden z-10 animate-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="p-5 border-b border-[#E5E5E0] bg-[#FAF9F5] flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-[#E5E5E0] bg-[#FAF9F5] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#E46E2E] text-white flex items-center justify-center shadow-xs">
               <span className="material-symbols-outlined text-[22px]">gavel</span>
@@ -92,7 +92,8 @@ export default function ArbitrateDisputeModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
           {/* Asset & Escrow summary */}
           <div className="p-3 bg-[#FAF9F5] rounded-xl border border-[#E5E5E0] flex items-center justify-between">
             <div className="pr-2">
@@ -241,9 +242,10 @@ export default function ArbitrateDisputeModal({
               <strong>Cảnh báo:</strong> Lệnh giải ngân hoặc hoàn tiền quỹ ký quỹ Escrow sẽ chuyển tiền trực tiếp vào ví của bên thụ hưởng và <strong>KHÔNG THỂ HOÀN TÁC</strong> sau khi xác nhận.
             </p>
           </div>
+          </div>
 
           {/* Footer Actions */}
-          <div className="pt-3 border-t border-[#E5E5E0] flex items-center justify-end gap-2">
+          <div className="px-5 py-3.5 border-t border-[#E5E5E0] bg-[#FAF9F5] flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               disabled={isSubmitting}

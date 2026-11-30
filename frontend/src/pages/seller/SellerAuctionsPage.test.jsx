@@ -530,7 +530,8 @@ describe('SellerAuctionsPage', () => {
     expect(within(dialog).queryByDisplayValue('sku-zero-stock')).not.toBeInTheDocument()
 
     // Quick create product & stock = 1 when missing from inventory, including product image upload
-    fireEvent.click(within(dialog).getByRole('button', { name: /\+ Tạo sản phẩm & Nhập kho ngay/i }))
+    const quickCreateBtns = within(dialog).getAllByRole('button', { name: /Tạo sản phẩm & Nhập kho ngay/i })
+    fireEvent.click(quickCreateBtns[quickCreateBtns.length - 1])
     fireEvent.change(within(dialog).getByLabelText(/Tên sản phẩm/i), {
       target: { value: 'Omega Speedmaster Mới Nhập' },
     })

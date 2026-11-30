@@ -703,7 +703,6 @@ export default function AdminAuctionManagementPage() {
           onViewDetails={handleViewDetails}
           onOpenBidMonitor={handleOpenBidMonitor}
           onForceCancel={handleOpenForceCancel}
-          onActionToast={showToast}
           currentPage={currentPage}
           onPageChange={setCurrentPage}
           rowsPerPage={rowsPerPage}
