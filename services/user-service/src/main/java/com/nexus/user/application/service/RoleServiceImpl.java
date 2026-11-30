@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -27,8 +28,9 @@ public class RoleServiceImpl implements RoleService {
     @Transactional(readOnly = true)
     public List<RoleResponse> getAllRoles() {
         // SRS 3.1.1.2.3 & UC-US-10 BR-1: Mặc định sắp xếp theo role name
+        Map<String, Long> assignedUsersByRole = roleRepository.countAssignedUsersByRoleCode();
         return roleRepository.findAllSortedByName().stream()
-                .map(this::toResponse)
+                .map(role -> toResponse(role, assignedUsersByRole.getOrDefault(role.getRoleCode(), 0L)))
                 .collect(Collectors.toList());
     }
 
@@ -59,13 +61,14 @@ public class RoleServiceImpl implements RoleService {
         return new IdResponse(saved.getId());
     }
 
-    private RoleResponse toResponse(Role role) {
+    private RoleResponse toResponse(Role role, long assignedUsersCount) {
         return new RoleResponse(
                 role.getId(),
                 role.getName(),
                 role.getRoleCode(),
                 role.getDescription(),
-                role.getPermissions() != null ? role.getPermissions() : List.of()
+                role.getPermissions() != null ? role.getPermissions() : List.of(),
+                assignedUsersCount
         );
     }
 }
