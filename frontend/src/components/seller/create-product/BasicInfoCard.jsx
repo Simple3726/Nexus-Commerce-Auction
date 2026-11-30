@@ -59,7 +59,8 @@ function BasicInfoCard({ formData, onChange }) {
       const text = editorRef.current.innerText || ''
       const count = countWords(text)
       setWordCount(count)
-      onChange('description', html)
+      const isEffectivelyEmpty = text.replace(/\u00a0/g, '').trim() === ''
+      onChange('description', isEffectivelyEmpty ? '' : html)
     }
   }
 
