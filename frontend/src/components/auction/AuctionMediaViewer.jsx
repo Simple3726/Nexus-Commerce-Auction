@@ -1,5 +1,6 @@
 import { memo, useState, useRef, useEffect } from 'react';
 import { Button } from '../ui';
+import { stripHtmlToPlainText } from '../../utils/htmlDescription';
 
 const formatPriceVnd = (amount) =>
   `${new Intl.NumberFormat('vi-VN').format(Number(amount) || 0)} đ`;
@@ -105,19 +106,21 @@ const AuctionMediaViewerInner = ({
     touchStartXRef.current = null;
   };
 
+  const plainDescription = stripHtmlToPlainText(description);
+
   return (
     <div className="space-y-4">
       {/* Title & Description Above Image Stage */}
-      {(title || description) && (
+      {(title || plainDescription) && (
         <div className="space-y-1.5 text-center sm:text-left px-1">
           {title && (
             <h1 className="text-xl sm:text-3xl font-bold text-on-surface leading-snug">
               {title}
             </h1>
           )}
-          {description && (
-            <p className="text-xs sm:text-sm text-secondary max-w-3xl leading-relaxed">
-              {description}
+          {plainDescription && (
+            <p className="text-xs sm:text-sm text-secondary max-w-3xl leading-relaxed line-clamp-2">
+              {plainDescription}
             </p>
           )}
         </div>
