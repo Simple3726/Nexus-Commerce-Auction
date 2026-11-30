@@ -88,12 +88,12 @@ export default function AdminDisputeManagementPage() {
         totalDisputes: {
           count: count.toString(),
           badge: count > 0 ? 'Trực tiếp' : 'Ổn định',
-          backlog: `${openCount} vụ việc đang chờ xử lý`,
+          backlog: `${openCount} vụ việc`,
         },
         escrowHold: {
           amount: formattedEscrow,
           badge: 'Ký quỹ an toàn',
-          lockedCount: `${openCount} giao dịch bị phong tỏa`,
+          lockedCount: `${openCount} giao dịch`,
         },
         avgResolutionTime: {
           time: count > 0 ? '2.4 Giờ' : '--',
@@ -306,10 +306,6 @@ export default function AdminDisputeManagementPage() {
     }
   }
 
-  const handleAdjustScore = (dispute) => {
-    showToast(`Đã mở giao diện đánh giá điểm uy tín cho ${dispute?.buyer?.name || 'Người mua'} & ${dispute?.seller?.name || 'Người bán'}`)
-  }
-
   const handleOverrideEscrow = (dispute) => {
     if (!dispute?.id || isSubmittingRuling) return
     setInitialResolutionType('release_seller')
@@ -339,7 +335,7 @@ export default function AdminDisputeManagementPage() {
       <AdminHeader activeNav="disputes" />
 
       {/* Main Content Area */}
-      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5] space-y-6">
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5] space-y-5">
         {/* Section 1: Page Header & Quick Overview Metric Cards */}
         <DisputeMetricsOverview metrics={metrics} />
 
@@ -375,30 +371,30 @@ export default function AdminDisputeManagementPage() {
           onArbitrateHighPriority={handleArbitrateHighPriority}
         />
 
-        {/* Section 3: Dispute Data Table with Loading State */}
-        {isLoading && disputes.length === 0 ? (
-          <div className="bg-white rounded-xl border border-[#E5E5E0] p-12 text-center shadow-xs animate-pulse space-y-3">
-            <div className="w-8 h-8 rounded-full border-2 border-[#E46E2E] border-t-transparent animate-spin mx-auto" />
-            <p className="text-xs text-[#434343]">Đang đồng bộ danh sách khiếu nại &amp; quỹ ký quỹ Escrow...</p>
-          </div>
-        ) : (
-          <DisputeTable
-            disputes={paginatedDisputes}
-            selectedIds={selectedIds}
-            onToggleSelectAll={handleToggleSelectAll}
-            onToggleSelectRow={handleToggleSelectRow}
-            onViewDetails={(dispute) => setSelectedDisputeForDetail(dispute)}
-            onArbitrate={(dispute) => {
-              setInitialResolutionType('refund_buyer')
-              setDisputeToArbitrate(dispute)
-            }}
-            onAdjustScore={handleAdjustScore}
-            onOverrideEscrow={handleOverrideEscrow}
-          />
-        )}
+        {/* Section 3 & 4: Dispute Data Table & Bottom Pagination Bar */}
+        <div className="bg-[#FFFFFF] rounded-2xl border border-[#E5E5E0] shadow-xs overflow-hidden">
+          {isLoading && disputes.length === 0 ? (
+            <div className="p-12 text-center animate-pulse space-y-3">
+              <div className="w-8 h-8 rounded-full border-2 border-[#E46E2E] border-t-transparent animate-spin mx-auto" />
+              <p className="text-xs text-[#434343]">Đang đồng bộ danh sách khiếu nại &amp; quỹ ký quỹ Escrow...</p>
+            </div>
+          ) : (
+            <DisputeTable
+              disputes={paginatedDisputes}
+              selectedIds={selectedIds}
+              onToggleSelectAll={handleToggleSelectAll}
+              onToggleSelectRow={handleToggleSelectRow}
+              onViewDetails={(dispute) => setSelectedDisputeForDetail(dispute)}
+              onArbitrate={(dispute) => {
+                setInitialResolutionType('refund_buyer')
+                setDisputeToArbitrate(dispute)
+              }}
+              onOverrideEscrow={handleOverrideEscrow}
+            />
+          )}
 
-        {/* Section 4: Bottom Pagination Bar */}
-        <div className="bg-[#FFFFFF] p-4 rounded-b-lg border-x border-b border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
+          {/* Section 4: Bottom Pagination Bar */}
+          <div className="bg-[#FFFFFF] px-4 py-3.5 border-t border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 text-xs text-[#434343]">
             <span>
               Hiển thị{' '}
@@ -481,6 +477,7 @@ export default function AdminDisputeManagementPage() {
             </Button>
           </nav>
         </div>
+        </div>
       </main>
 
       {/* Global Administrative Footer */}
@@ -497,7 +494,6 @@ export default function AdminDisputeManagementPage() {
               setInitialResolutionType('refund_buyer')
               setDisputeToArbitrate(dispute)
             }}
-            onAdjustScore={handleAdjustScore}
             onOverrideEscrow={handleOverrideEscrow}
           />
         )}
