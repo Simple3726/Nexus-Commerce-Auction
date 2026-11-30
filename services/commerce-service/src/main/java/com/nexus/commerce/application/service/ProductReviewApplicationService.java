@@ -49,6 +49,10 @@ public class ProductReviewApplicationService {
             throw new BusinessException(CommerceErrorCode.REVIEW_NOT_OWNER);
         }
 
+        if (orderItem.getSellerId() != null && buyerId.equals(orderItem.getSellerId())) {
+            throw new BusinessException(CommerceErrorCode.REVIEW_SELF_NOT_ALLOWED);
+        }
+
         if (order.getStatus() != OrderStatus.DELIVERED) {
             throw new BusinessException(CommerceErrorCode.REVIEW_ORDER_NOT_DELIVERED);
         }

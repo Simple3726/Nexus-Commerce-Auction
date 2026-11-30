@@ -117,15 +117,18 @@ public class ProductReviewController {
 
     private void requireBuyer(Authentication auth, String headerRole) {
         if (auth != null && auth.getPrincipal() instanceof Jwt) {
-            if (!CurrentUser.isBuyer(auth)) {
+            if (!CurrentUser.canBuy(auth)) {
                 throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY,
-                        "Only BUYER role is authorized for review operations");
+                        "Only BUYER or SELLER role is authorized for review operations");
             }
             return;
         }
-        if (headerRole != null && !headerRole.isBlank() && !"BUYER".equalsIgnoreCase(headerRole.trim())) {
-            throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY,
-                    "Only BUYER role is authorized for review operations");
+        if (headerRole != null && !headerRole.isBlank()) {
+            String r = headerRole.trim().toUpperCase();
+            if (!"BUYER".equals(r) && !"SELLER".equals(r)) {
+                throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY,
+                        "Only BUYER or SELLER role is authorized for review operations");
+            }
         }
     }
 
@@ -139,7 +142,7 @@ public class ProductReviewController {
             } catch (IllegalArgumentException ignored) {
             }
         }
-        if (auth != null && CurrentUser.isBuyer(auth)) {
+        if (auth != null && CurrentUser.canBuy(auth)) {
             return CurrentUser.id(auth);
         }
         throw new BusinessException(CommerceErrorCode.FORBIDDEN_BUYER_ONLY,
