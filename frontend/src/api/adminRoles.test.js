@@ -19,6 +19,7 @@ describe('Admin Role APIs (SRS 3.1.1.2, UC-US-08..10)', () => {
         role_code: 'ADMIN',
         description: 'System Administrator with full governance access',
         permissions: ['PRODUCT.CREATE', 'ROLE.MANAGE', 'USER.LIST'],
+        assigned_users_count: 1234,
       },
       {
         id: 'a0000000-0000-0000-0000-000000000002',
@@ -26,6 +27,7 @@ describe('Admin Role APIs (SRS 3.1.1.2, UC-US-08..10)', () => {
         role_code: 'BUYER',
         description: 'Standard Buyer platform account',
         permissions: ['READ_ONLY'],
+        assigned_users_count: 0,
       },
     ]
 
@@ -38,8 +40,10 @@ describe('Admin Role APIs (SRS 3.1.1.2, UC-US-08..10)', () => {
     expect(result[0].code).toBe('ADMIN')
     expect(result[0].isSystem).toBe(true)
     expect(result[0].canDelete).toBe(false)
+    expect(result[0].assignedUsersCount).toBe(1234)
     expect(result[1].code).toBe('BUYER')
     expect(result[1].badgeType).toBe('STANDARD')
+    expect(result[1].assignedUsersCount).toBe(0)
   })
 
   it('fetchAdminRoles returns empty array when backend returns empty without fallback to mock', async () => {

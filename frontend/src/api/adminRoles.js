@@ -92,7 +92,7 @@ export function normalizeAdminRole(r) {
     isWildcard,
     privilegeSnippet: isWildcard ? 'Full Administrator Governance (*)' : null,
     permissionPills: permissions.length > 0 ? permissions.slice(0, 3) : ['READ_ONLY'],
-    assignedUsersCount: r.assignedUsersCount ?? r.userCount ?? null,
+    assignedUsersCount: r.assigned_users_count ?? r.assignedUsersCount ?? r.userCount ?? null,
     assignedUsersUnit:
       r.assignedUsersUnit ||
       (isAdmin ? 'administrator' : isSeller ? 'merchants' : isBuyer ? 'buyers' : 'users'),

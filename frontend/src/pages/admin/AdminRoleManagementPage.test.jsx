@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import AdminRoleManagementPage from './AdminRoleManagementPage'
 import * as adminRolesApi from '../../api/adminRoles'
 
@@ -51,6 +51,20 @@ describe('AdminRoleManagementPage UI, WCAG, and pagination', () => {
     })
     expect(screen.queryByText('Vai trò kiểm thử 1')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Trang 2' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('renders unknown and zero assigned user counts distinctly', async () => {
+    const [unknown, zero] = buildMockRoles(2)
+    unknown.assignedUsersCount = null
+    zero.assignedUsersCount = 0
+    vi.spyOn(adminRolesApi, 'fetchAdminRoles').mockResolvedValueOnce([unknown, zero])
+
+    render(<AdminRoleManagementPage />)
+
+    const unknownRow = (await screen.findByText(unknown.name)).closest('tr')
+    const zeroRow = screen.getByText(zero.name).closest('tr')
+    expect(within(unknownRow).getByText('—')).toBeInTheDocument()
+    expect(within(zeroRow).getByText('0')).toBeInTheDocument()
   })
 
   it('provides WCAG labels for search and filter controls', async () => {
