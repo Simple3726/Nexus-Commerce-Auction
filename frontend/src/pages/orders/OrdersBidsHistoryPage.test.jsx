@@ -264,5 +264,42 @@ describe('OrdersBidsHistoryPage Integration Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Vào phòng đấu giá/i }));
     expect(window.nexusNavigate).toHaveBeenCalledWith('/auctions/auc-99');
   });
+
+  it('keeps ProductReviewModal open and preserves typed comment during background order sync', async () => {
+    const deliveredOrder = {
+      ...mockOrders[0],
+      id: 'order-uuid-review-keep-open',
+      orderNumber: 'ORD-2026-KEEP',
+      status: 'DELIVERED',
+      statusLabel: 'Đã giao thành công',
+      createdAt: new Date().toISOString(),
+      isWithin7Days: true,
+      daysRemaining: 7,
+    };
+    const fetchSpy = vi.spyOn(ordersApi, 'fetchOrders').mockResolvedValue([deliveredOrder]);
+
+    render(<OrdersBidsHistoryPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('#ORD-2026-KEEP')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Đánh giá/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Đánh giá/i }));
+    expect(screen.getByText('Đánh giá chất lượng sản phẩm')).toBeInTheDocument();
+
+    const commentBox = screen.getByLabelText(/Nhận xét chi tiết/i);
+    fireEvent.change(commentBox, { target: { value: 'Bàn phím rất đẹp, đang gõ dở...' } });
+
+    const callsBeforeSync = fetchSpy.mock.calls.length;
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await waitFor(() => {
+      expect(fetchSpy.mock.calls.length).toBeGreaterThan(callsBeforeSync);
+    });
+
+    expect(screen.getByText('Đánh giá chất lượng sản phẩm')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nhận xét chi tiết/i)).toHaveValue('Bàn phím rất đẹp, đang gõ dở...');
+  });
 });
 

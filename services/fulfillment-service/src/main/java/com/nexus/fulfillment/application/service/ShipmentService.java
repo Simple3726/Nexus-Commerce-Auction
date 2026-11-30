@@ -126,8 +126,8 @@ public class ShipmentService {
                 "ghn-ship-" + req.orderId() + (attempt > 0 ? "-r" + attempt : ""));
 
         recordEvent(shipmentId, "create|" + orderCode, "ready_to_pick", "CREATED",
-                "GHN waybill created", null, Instant.now());
-        notifier.notifyShipment(req.orderId(), "PROCESSING", "CREATED", orderCode, "GHN waybill " + orderCode + " created");
+                "Đã khởi tạo vận đơn GHN thành công", null, Instant.now());
+        notifier.notifyShipment(req.orderId(), "PROCESSING", "CREATED", orderCode, "Đã tạo vận đơn GHN " + orderCode);
         return view(new Row(shipmentId, req.orderId(), orderCode, "CREATED"));
     }
 
@@ -163,7 +163,7 @@ public class ShipmentService {
         }
         ghnClient.cancelOrders(List.of(row.trackingNumber()));
         String description = reason == null || reason.isBlank()
-                ? "Shipment cancelled" : "Shipment cancelled: " + reason.trim();
+                ? "Đã hủy vận đơn" : "Đã hủy vận đơn: " + reason.trim();
         applyStatus(row, "cancel", "cancel|" + row.trackingNumber(), description, null, Instant.now());
         return view(new Row(row.shipmentId(), row.orderId(), row.trackingNumber(), "CANCELLED"));
     }
