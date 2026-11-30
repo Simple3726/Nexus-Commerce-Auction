@@ -9,7 +9,6 @@ export default function AdminAuctionTable({
   onViewDetails,
   onOpenBidMonitor,
   onForceCancel,
-  onActionToast,
   currentPage = 1,
   onPageChange,
   rowsPerPage = 20,
@@ -391,86 +390,6 @@ export default function AdminAuctionTable({
                           >
                             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               monitoring
-                            </span>
-                          </Button>
-                        )}
-
-                        {isUpcoming && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Đang mở chỉnh sửa lịch trình cho phiên ${auction.code}`
-                              )
-                            }
-                            aria-label={`Chỉnh sửa lịch trình ${auction.code}`}
-                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
-                            title="Chỉnh sửa lịch trình"
-                          >
-                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                              edit_calendar
-                            </span>
-                          </Button>
-                        )}
-
-                        {(isEscrow || isEnded) && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Đã mở sổ cái quyết toán ký quỹ cho phiên ${auction.code}`
-                              )
-                            }
-                            aria-label={`Xem sổ cái quyết toán ${auction.code}`}
-                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
-                            title="Xem sổ cái quyết toán"
-                          >
-                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                              receipt_long
-                            </span>
-                          </Button>
-                        )}
-
-                        {(isEscrow || isEnded) && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Đã hiển thị nhật ký kiểm toán cho phiên ${auction.code}`
-                              )
-                            }
-                            aria-label={`Nhật ký kiểm toán ${auction.code}`}
-                            className="rounded hover:bg-[#efeeea] text-[#434343] hover:text-[#222222]"
-                            title="Nhật ký kiểm toán"
-                          >
-                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                              history
-                            </span>
-                          </Button>
-                        )}
-
-                        {isCancelled && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() =>
-                              onActionToast(
-                                `Báo cáo sự cố bảo mật cho phiên ${auction.code}`
-                              )
-                            }
-                            aria-label={`Xem biên bản hủy phiên ${auction.code}`}
-                            className="rounded hover:bg-[#efeeea] text-[#ba1a1a] hover:text-[#222222]"
-                            title="Xem biên bản hủy phiên"
-                          >
-                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                              find_in_page
                             </span>
                           </Button>
                         )}

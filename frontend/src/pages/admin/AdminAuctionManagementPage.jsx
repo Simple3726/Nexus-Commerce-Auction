@@ -14,6 +14,7 @@ import { formatVND } from '../../utils/currency'
 const LiveBidStreamModal = lazy(() => import('../../components/admin/auctions/LiveBidStreamModal'))
 const ForceCancelModal = lazy(() => import('../../components/admin/auctions/ForceCancelModal'))
 const CreateAuctionModal = lazy(() => import('../../components/admin/auctions/CreateAuctionModal'))
+const AdminAuctionDetailModal = lazy(() => import('../../components/admin/auctions/AdminAuctionDetailModal'))
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'all', label: 'Tất cả trạng thái' },
@@ -173,6 +174,8 @@ export default function AdminAuctionManagementPage() {
   }
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [selectedAuctionForDetail, setSelectedAuctionForDetail] = useState(null)
   const [isLiveStreamOpen, setIsLiveStreamOpen] = useState(false)
   const [selectedAuctionForStream, setSelectedAuctionForStream] = useState(null)
   const [isForceCancelOpen, setIsForceCancelOpen] = useState(false)
@@ -352,7 +355,8 @@ export default function AdminAuctionManagementPage() {
   }
 
   const handleViewDetails = (auction) => {
-    showToast(`Đang xem hồ sơ lô đấu giá ${auction.code || auction.id}: ${auction.title}`)
+    setSelectedAuctionForDetail(auction)
+    setIsDetailOpen(true)
   }
 
   return (
@@ -675,7 +679,6 @@ export default function AdminAuctionManagementPage() {
           onViewDetails={handleViewDetails}
           onOpenBidMonitor={handleOpenBidMonitor}
           onForceCancel={handleOpenForceCancel}
-          onActionToast={showToast}
           currentPage={currentPage}
           onPageChange={setCurrentPage}
           rowsPerPage={rowsPerPage}
@@ -687,6 +690,19 @@ export default function AdminAuctionManagementPage() {
       <AdminFooter />
 
       <Suspense fallback={null}>
+        {isDetailOpen && selectedAuctionForDetail && (
+          <AdminAuctionDetailModal
+            isOpen={isDetailOpen}
+            onClose={() => {
+              setIsDetailOpen(false)
+              setSelectedAuctionForDetail(null)
+            }}
+            auction={selectedAuctionForDetail}
+            onOpenBidMonitor={handleOpenBidMonitor}
+            onForceCancel={handleOpenForceCancel}
+          />
+        )}
+
         {isLiveStreamOpen && selectedAuctionForStream && (
           <LiveBidStreamModal
             isOpen={isLiveStreamOpen}

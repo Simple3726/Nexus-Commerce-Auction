@@ -161,6 +161,9 @@ export function normalizeAdminAuction(raw) {
     bidCount,
     startPriceFormatted: formatVND(startingPrice) || '0 đ',
     startingPrice,
+    reservePrice: reservePrice > 0 ? reservePrice : null,
+    bidIncrement: Number(raw.bid_increment ?? raw.bidIncrement ?? 0) || null,
+    buyNowPrice: Number(raw.buy_now_price ?? raw.buyNowPrice ?? 0) || null,
     reserveStatus:
       raw.reserveStatus ||
       (reservePrice > 0 ? `Giá sàn ${formatVND(reservePrice)}` : 'Không đặt giá sàn'),
@@ -170,6 +173,8 @@ export function normalizeAdminAuction(raw) {
         : reservePrice > 0
           ? currentBid >= reservePrice
           : true,
+    startTime: startTimeRaw,
+    endTime: endTimeRaw,
     timeStatus,
     timeLeft: raw.timeLeft || timeStatus,
     timeIcon,
@@ -178,6 +183,21 @@ export function normalizeAdminAuction(raw) {
     status,
     rawStatus,
     statusLabel,
+    cancelReason:
+      raw.cancel_reason ??
+      raw.cancelReason ??
+      raw.cancellation_reason ??
+      raw.cancellationReason ??
+      null,
+    cancellationReason:
+      raw.cancellation_reason ??
+      raw.cancellationReason ??
+      raw.cancel_reason ??
+      raw.cancelReason ??
+      null,
+    winner: raw.winner ?? raw.winnerName ?? raw.winner_name ?? null,
+    slug: raw.slug ?? null,
+    visibility: raw.visibility ?? null,
     bidHistory: Array.isArray(raw.bidHistory) ? raw.bidHistory : [],
     isNoReserve: Boolean(raw.isNoReserve ?? !(reservePrice > 0)),
   }
