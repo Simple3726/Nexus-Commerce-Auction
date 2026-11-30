@@ -583,5 +583,50 @@ describe('user API profile persistence', () => {
       });
       expect(requestSpy.mock.calls[3][0]).toContain('sessionToken=11111111-2222-4333-8444-555555555555');
     });
+
+    it('falls back to OpenStreetMap Nominatim in reverseGeocode when backend and ArcGIS fail or return token error', async () => {
+      const { reverseGeocode } = await import('./user');
+      const client = await import('./client');
+      vi.spyOn(client, 'request').mockRejectedValue(new Error('USR_ADDRESS_PROVIDER_UNAVAILABLE'));
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+        const href = String(url);
+        if (href.includes('geocode.arcgis.com')) {
+          return {
+            ok: true,
+            json: async () => ({ error: { code: 499, message: 'Token Required' } }),
+          };
+        }
+        if (href.includes('nominatim.openstreetmap.org/reverse')) {
+          return {
+            ok: true,
+            json: async () => ({
+              place_id: 98765,
+              name: 'Đại học FPT',
+              display_name: 'Đại học FPT, Đường D1, Long Thạnh Mỹ, Hồ Chí Minh, Việt Nam',
+              address: {
+                road: 'Đường D1',
+                suburb: 'Phường Long Thạnh Mỹ',
+                city: 'Thành phố Hồ Chí Minh',
+                country: 'Việt Nam',
+              },
+            }),
+          };
+        }
+        return { ok: false, json: async () => ({}) };
+      });
+
+      const resolved = await reverseGeocode(10.8412, 106.8099);
+
+      expect(resolved).toMatchObject({
+        provider: 'OSM',
+        streetAddress: 'Đại học FPT, Đường D1',
+        ward: 'Phường Long Thạnh Mỹ',
+        province: 'Thành phố Hồ Chí Minh',
+      });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('nominatim.openstreetmap.org/reverse'),
+        expect.objectContaining({ method: 'GET' })
+      );
+    });
   });
 });

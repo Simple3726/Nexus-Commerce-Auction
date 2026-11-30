@@ -54,6 +54,9 @@ export function formatShipmentEventTitle(evt) {
     if (/^GHN waybill\b/i.test(desc)) {
       return desc.replace(/^GHN waybill\b/i, 'Vận đơn GHN');
     }
+    if (GHN_STATUS_LABELS_VI[desc] || GHN_STATUS_LABELS_VI[desc.toLowerCase()]) {
+      return GHN_STATUS_LABELS_VI[desc] || GHN_STATUS_LABELS_VI[desc.toLowerCase()];
+    }
     return desc;
   }
   const raw = evt?.externalStatus || evt?.internalStatus || '';

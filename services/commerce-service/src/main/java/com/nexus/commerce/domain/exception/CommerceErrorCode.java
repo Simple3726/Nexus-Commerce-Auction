@@ -334,6 +334,11 @@ public enum CommerceErrorCode implements ErrorCode {
             HttpStatus.FORBIDDEN,
             "Bạn không có quyền đánh giá sản phẩm của đơn hàng này"
     ),
+    REVIEW_SELF_NOT_ALLOWED(
+            "COMMERCE_REVIEW_SELF_NOT_ALLOWED",
+            HttpStatus.FORBIDDEN,
+            "Chủ cửa hàng không thể tự đánh giá sản phẩm của chính mình"
+    ),
     REVIEW_ORDER_ITEM_NOT_FOUND(
             "COMMERCE_REVIEW_ORDER_ITEM_NOT_FOUND",
             HttpStatus.NOT_FOUND,

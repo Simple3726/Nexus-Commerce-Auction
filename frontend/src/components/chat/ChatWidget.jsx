@@ -463,6 +463,15 @@ export function ChatWidget() {
   const isConversationClosed =
     activeConversation?.status === 'CLOSED' || activeConversation?.status === 'ARCHIVED';
 
+  const visibleConversations = conversations.filter((conv) => {
+    const hasPreview = Boolean(String(conv.lastMessagePreview || '').trim());
+    const hasLastMsgTime = Boolean(conv.lastMessageAt);
+    const hasUnread = Number(conv.unreadCount || 0) > 0;
+    const hasActiveMessages =
+      conv.id === activeConversationId && Array.isArray(messages) && messages.length > 0;
+    return hasPreview || hasLastMsgTime || hasUnread || hasActiveMessages;
+  });
+
   const handleFilesSelected = (e) => {
     const selected = Array.from(e.target.files || []);
     if (selected.length === 0) return;
@@ -688,14 +697,14 @@ export function ChatWidget() {
 
           {/* Conversation Items */}
           <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-line/60">
-            {isLoadingList && conversations.length === 0 ? (
+            {isLoadingList && visibleConversations.length === 0 ? (
               <div className="p-6 text-center text-xs text-secondary">Đang tải hội thoại...</div>
-            ) : conversations.length === 0 ? (
+            ) : visibleConversations.length === 0 ? (
               <div className="p-6 text-center text-xs text-secondary">
                 Chưa có cuộc trò chuyện nào.
               </div>
             ) : (
-              conversations.map((conv) => {
+              visibleConversations.map((conv) => {
                 const partner = getPartnerDisplay(conv, currentUserId);
                 const meta =
                   CHANNEL_META[conv.channelType] || CHANNEL_META[CHAT_CHANNEL_TYPES.COMMERCE];

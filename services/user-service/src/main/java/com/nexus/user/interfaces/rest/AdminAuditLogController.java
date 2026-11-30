@@ -53,7 +53,9 @@ public class AdminAuditLogController {
         UUID adminId = auth != null ? CurrentUser.id(auth) : null;
         String action = String.valueOf(body.getOrDefault("action", "ADMIN_MANUAL_AUDIT"));
         String category = String.valueOf(body.getOrDefault("category", "auth"));
-        String actorName = String.valueOf(body.getOrDefault("actorName", "System Administrator"));
+        String actorName = body.get("actorName") != null
+                ? String.valueOf(body.get("actorName"))
+                : "";
         String targetType = body.get("targetType") != null ? String.valueOf(body.get("targetType")) : "SYSTEM";
         String targetId = body.get("targetId") != null ? String.valueOf(body.get("targetId")) : null;
         String clientIp = com.nexus.user.application.service.AdminAuditLogServiceImpl.resolveEffectiveClientIp(

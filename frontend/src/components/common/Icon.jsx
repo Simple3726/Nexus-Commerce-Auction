@@ -39,14 +39,26 @@ const ICON_ALIASES = {
   encrypted: 'lock',
 }
 
+function extractArbitrarySize(className = '') {
+  if (typeof className !== 'string') return null
+  if (/\btext-\[[^\]]+\]/.test(className)) return null
+  const match = className.match(/\bsize-\[([^\]]+)\]/)
+  return match ? match[1] : null
+}
+
 function Icon({ name, className = 'size-5', fill = false, style, ...props }) {
   const iconName = ICON_ALIASES[name] || name
+  const arbitrarySize = extractArbitrarySize(className)
+  const mergedStyle =
+    arbitrarySize && !style?.fontSize
+      ? { fontSize: arbitrarySize, ...style }
+      : style
 
   return (
     <span
       className={`material-symbols-outlined select-none shrink-0 ${fill ? 'fill-icon' : ''} ${className}`}
       data-fill={fill ? 'true' : 'false'}
-      style={style}
+      style={mergedStyle}
       aria-hidden="true"
       {...props}
     >

@@ -283,7 +283,7 @@ describe('SellerAuctionsPage', () => {
 
     render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /\+ Tạo phiên đấu giá/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiên đấu giá/i }))
     const dialog = await screen.findByRole('dialog', { name: /Tạo phiên đấu giá mới/i })
 
     await waitFor(() => {
@@ -294,12 +294,6 @@ describe('SellerAuctionsPage', () => {
       target: { value: 'prod-uuid-99' },
     })
 
-    fireEvent.change(within(dialog).getByLabelText(/Phạm vi hiển thị/i), {
-      target: { value: 'RESTRICTED' },
-    })
-    fireEvent.change(within(dialog).getByLabelText(/Danh sách User ID được phép đặt giá/i), {
-      target: { value: 'user-1, user-2' },
-    })
     fireEvent.change(within(dialog).getByLabelText(/Mã hồ sơ kiểm định/i), {
       target: { value: 'NX-CERT-99' },
     })
@@ -312,8 +306,8 @@ describe('SellerAuctionsPage', () => {
           productId: 'prod-uuid-99',
           skuId: 'sku-uuid-99',
           startingPrice: 950000000,
-          visibilityType: 'RESTRICTED',
-          allowedBidderIds: ['user-1', 'user-2'],
+          visibilityType: 'PUBLIC',
+          allowedBidderIds: [],
           inspectionCertificate: { certificateCode: 'NX-CERT-99' },
         })
       )
@@ -420,7 +414,7 @@ describe('SellerAuctionsPage', () => {
       .mockResolvedValueOnce(page2Items)
 
     render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
-    fireEvent.click(screen.getByRole('button', { name: /\+ Tạo phiên đấu giá/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiên đấu giá/i }))
 
     const dialog = await screen.findByRole('dialog', { name: /Tạo phiên đấu giá mới/i })
 
@@ -511,7 +505,7 @@ describe('SellerAuctionsPage', () => {
     ])
 
     render(<SellerAuctionsPage initialAuctions={SAMPLE_SELLER_AUCTIONS} />)
-    fireEvent.click(screen.getByRole('button', { name: /\+ Tạo phiên đấu giá/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiên đấu giá/i }))
     const dialog = await screen.findByRole('dialog', { name: /Tạo phiên đấu giá mới/i })
 
     // Wait for inventory list to load
@@ -536,7 +530,8 @@ describe('SellerAuctionsPage', () => {
     expect(within(dialog).queryByDisplayValue('sku-zero-stock')).not.toBeInTheDocument()
 
     // Quick create product & stock = 1 when missing from inventory, including product image upload
-    fireEvent.click(within(dialog).getByRole('button', { name: /\+ Tạo sản phẩm & Nhập kho ngay/i }))
+    const quickCreateBtns = within(dialog).getAllByRole('button', { name: /Tạo sản phẩm & Nhập kho ngay/i })
+    fireEvent.click(quickCreateBtns[quickCreateBtns.length - 1])
     fireEvent.change(within(dialog).getByLabelText(/Tên sản phẩm/i), {
       target: { value: 'Omega Speedmaster Mới Nhập' },
     })

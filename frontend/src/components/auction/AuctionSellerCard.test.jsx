@@ -40,9 +40,8 @@ describe('AuctionSellerCard', () => {
     );
 
     expect(screen.getByText('Leica Heritage VN')).toBeInTheDocument();
-    expect(screen.getByText('4.9')).toBeInTheDocument();
-    expect(screen.getByText('(84 đánh giá)')).toBeInTheDocument();
-    expect(screen.getByText('32 phiên đấu giá đã hoàn tất')).toBeInTheDocument();
+    expect(screen.queryByText('(84 đánh giá)')).not.toBeInTheDocument();
+    expect(screen.queryByText('32 phiên đấu giá đã hoàn tất')).not.toBeInTheDocument();
     expect(screen.getByText('Quận 1, TP.HCM')).toBeInTheDocument();
 
     // Only one unified chat CTA exists (no legacy inquiry modal button)

@@ -73,24 +73,34 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                     : auditLogRepository.findAllByOrderByCreatedAtDesc();
         }
 
-        return (entities != null ? entities : List.<AdminAuditLogJpaEntity>of()).stream()
+        List<AdminAuditLogJpaEntity> safeEntities = entities != null ? entities : List.of();
+        Map<UUID, User> usersById = batchLoadUsersForAudit(safeEntities);
+
+        return safeEntities.stream()
                 .filter(e -> !hasCategoryFilter || category.equalsIgnoreCase(e.getCategory()))
                 .filter(e -> action == null || action.isBlank() || "all".equalsIgnoreCase(action)
                         || (e.getAction() != null && e.getAction().toLowerCase().contains(action.toLowerCase())))
-                .filter(e -> actor == null || actor.isBlank() || "all".equalsIgnoreCase(actor)
-                        || (e.getActorRole() != null && e.getActorRole().equalsIgnoreCase(actor))
-                        || (e.getActorName() != null && e.getActorName().toLowerCase().contains(actor.toLowerCase())))
+                .filter(e -> {
+                    if (actor == null || actor.isBlank() || "all".equalsIgnoreCase(actor)) {
+                        return true;
+                    }
+                    String resolvedName = resolveDisplayActorName(e.getActorId(), e.getActorName(), e.getActorRole(), usersById);
+                    return (e.getActorRole() != null && e.getActorRole().equalsIgnoreCase(actor))
+                            || resolvedName.toLowerCase().contains(actor.toLowerCase());
+                })
                 .filter(e -> {
                     if (keyword == null || keyword.isBlank()) return true;
                     String q = keyword.trim().toLowerCase();
+                    String resolvedName = resolveDisplayActorName(e.getActorId(), e.getActorName(), e.getActorRole(), usersById);
                     return (e.getAction() != null && e.getAction().toLowerCase().contains(q))
-                            || (e.getActorName() != null && e.getActorName().toLowerCase().contains(q))
+                            || resolvedName.toLowerCase().contains(q)
                             || (e.getTargetId() != null && e.getTargetId().toLowerCase().contains(q))
+                            || (e.getIpAddress() != null && e.getIpAddress().toLowerCase().contains(q))
                             || (e.getSha256Hash() != null && e.getSha256Hash().toLowerCase().contains(q))
                             || (e.getPayload() != null && e.getPayload().toLowerCase().contains(q));
                 })
                 .limit(maxRows)
-                .map(this::toAuditResponse)
+                .map(entity -> toAuditResponse(entity, usersById))
                 .toList();
     }
 
@@ -125,11 +135,15 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                     createdAt = odt.toInstant();
                 }
 
+                String evtLower = eventType != null ? eventType.toLowerCase() : "";
                 String sev = (lastError != null && !lastError.isBlank())
                         ? (retryCount >= 3 ? "CRITICAL" : "WARN")
-                        : (eventType.contains("penalty") || eventType.contains("rejected") || eventType.contains("deleted") ? "WARN" : "INFO");
+                        : (evtLower.contains("reject") || evtLower.contains("fail") || evtLower.contains("penalty") || evtLower.contains("deleted") ? "WARN"
+                           : evtLower.contains("approved") || evtLower.contains("completed") || evtLower.contains("success") ? "SUCCESS"
+                           : "INFO");
 
                 String svc = mapServiceFromEvent(eventType, aggregateType);
+                String operatorLabel = mapOperatorLabel(eventType, svc);
                 String msg = buildEventMessage(eventType, aggregateType, String.valueOf(row.get("aggregate_id")), lastError);
                 Object parsedPayload = parseJsonPayload(payloadText);
 
@@ -144,7 +158,7 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                         svc,
                         sev,
                         msg,
-                        new EventLogResponse.OperatorInfo("SYS-OUTBOX", "Transactional Outbox Relay", "Hệ thống"),
+                        new EventLogResponse.OperatorInfo("SYS-OUTBOX", operatorLabel, "Hệ thống"),
                         parsedPayload
                 ));
             }
@@ -222,16 +236,18 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
         String sha256 = computeSha256(rawForHash);
 
         String resolvedIp = resolveEffectiveClientIp(ipAddress);
+        String resolvedRole = actorRole != null && !actorRole.isBlank() ? actorRole : "ADMIN";
+        String resolvedActorName = resolveActorNameForPersist(actorId, actorName, resolvedRole);
 
         AdminAuditLogJpaEntity entity = AdminAuditLogJpaEntity.builder()
                 .action(action != null ? action : "SYSTEM_AUDIT")
                 .service("user-service")
                 .category(category != null ? category.toLowerCase() : "auth")
                 .actorId(actorId != null ? actorId : "SYS-000")
-                .actorName(actorName != null && !actorName.isBlank() ? actorName : "System Administrator")
-                .actorRole(actorRole != null && !actorRole.isBlank() ? actorRole : "ADMIN")
+                .actorName(resolvedActorName)
+                .actorRole(resolvedRole)
                 .ipAddress(resolvedIp)
-                .location("Ho Chi Minh City, VN")
+                .location("TP. Hồ Chí Minh, VN")
                 .targetType(targetType)
                 .targetId(targetId)
                 .payload(payloadJson)
@@ -239,7 +255,7 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                 .build();
 
         AdminAuditLogJpaEntity saved = auditLogRepository.save(entity);
-        return toAuditResponse(saved);
+        return toAuditResponse(saved, Map.of());
     }
 
     public static String resolveEffectiveClientIp(String providedIp) {
@@ -560,12 +576,21 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
         complianceLogRepository.save(entity);
     }
 
-    private AuditLogResponse toAuditResponse(AdminAuditLogJpaEntity entity) {
+    private AuditLogResponse toAuditResponse(AdminAuditLogJpaEntity entity, Map<UUID, User> usersById) {
         String hashFull = entity.getSha256Hash() != null ? entity.getSha256Hash() : computeSha256(String.valueOf(entity.getId()));
         String hashShort = hashFull.length() > 16
                 ? hashFull.substring(0, 10) + "..." + hashFull.substring(hashFull.length() - 4)
                 : hashFull;
         Instant ts = entity.getCreatedAt() != null ? entity.getCreatedAt() : Instant.now();
+
+        String resolvedActorName = resolveDisplayActorName(
+                entity.getActorId(),
+                entity.getActorName(),
+                entity.getActorRole(),
+                usersById
+        );
+        String resolvedLocation = localizeLocation(entity.getLocation());
+        Object parsedPayload = enrichPayloadWithTargetName(parseJsonPayload(entity.getPayload()), entity.getTargetId(), usersById);
 
         return new AuditLogResponse(
                 entity.getId(),
@@ -577,20 +602,173 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
                 entity.getCategory(),
                 new AuditLogResponse.ActorInfo(
                         entity.getActorId() != null ? entity.getActorId() : "SYS-000",
-                        entity.getActorName(),
+                        resolvedActorName,
                         entity.getActorRole(),
                         entity.getActorRole()
                 ),
                 entity.getIpAddress(),
                 entity.getIpAddress(),
-                entity.getLocation(),
+                resolvedLocation,
                 entity.getTargetType(),
                 entity.getTargetId(),
                 hashFull,
                 hashShort,
                 hashFull,
-                parseJsonPayload(entity.getPayload())
+                parsedPayload
         );
+    }
+
+    private Map<UUID, User> batchLoadUsersForAudit(List<AdminAuditLogJpaEntity> entities) {
+        if (entities == null || entities.isEmpty() || userRepository == null) {
+            return Map.of();
+        }
+        Set<UUID> userIds = new LinkedHashSet<>();
+        for (AdminAuditLogJpaEntity entity : entities) {
+            UUID actorUuid = parseUuidOrNull(entity.getActorId());
+            if (actorUuid != null) {
+                userIds.add(actorUuid);
+            }
+            UUID targetUuid = parseUuidOrNull(entity.getTargetId());
+            if (targetUuid != null) {
+                userIds.add(targetUuid);
+            }
+        }
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            List<User> users = userRepository.findAllByIds(userIds);
+            if (users == null || users.isEmpty()) {
+                return Map.of();
+            }
+            Map<UUID, User> result = new HashMap<>();
+            for (User user : users) {
+                if (user != null && user.getId() != null) {
+                    result.put(user.getId(), user);
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            log.warn("Could not resolve users for audit logs: {}", e.getMessage());
+            return Map.of();
+        }
+    }
+
+    private String resolveActorNameForPersist(String actorId, String providedName, String actorRole) {
+        if (!isPlaceholderOrUuidName(providedName)) {
+            return providedName.trim();
+        }
+        UUID actorUuid = parseUuidOrNull(actorId);
+        if (actorUuid != null && userRepository != null) {
+            Optional<User> userOpt = userRepository.findById(actorUuid);
+            if (userOpt.isPresent() && userOpt.get().getFullName() != null && !userOpt.get().getFullName().isBlank()) {
+                return userOpt.get().getFullName().trim();
+            }
+        }
+        return defaultActorNameForRole(providedName, actorRole);
+    }
+
+    private String resolveDisplayActorName(String actorId, String rawActorName, String actorRole, Map<UUID, User> usersById) {
+        UUID actorUuid = parseUuidOrNull(actorId);
+        if (actorUuid != null && usersById != null) {
+            User user = usersById.get(actorUuid);
+            if (user != null && user.getFullName() != null && !user.getFullName().isBlank()) {
+                if (isPlaceholderOrUuidName(rawActorName)) {
+                    return user.getFullName().trim();
+                }
+            }
+        }
+        if (!isPlaceholderOrUuidName(rawActorName)) {
+            return rawActorName.trim();
+        }
+        return defaultActorNameForRole(rawActorName, actorRole);
+    }
+
+    private static boolean isPlaceholderOrUuidName(String name) {
+        if (name == null || name.isBlank()) {
+            return true;
+        }
+        String trimmed = name.trim();
+        if (parseUuidOrNull(trimmed) != null) {
+            return true;
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        return "system administrator".equals(lower)
+                || "system admin".equals(lower)
+                || "flyway v15 migration".equals(lower)
+                || "seller wallet owner".equals(lower)
+                || "buyer wallet owner".equals(lower)
+                || "admin".equals(lower)
+                || "seller".equals(lower)
+                || "buyer".equals(lower)
+                || "system".equals(lower)
+                || "unknown".equals(lower);
+    }
+
+    private static String defaultActorNameForRole(String rawName, String actorRole) {
+        if (rawName != null && "flyway v15 migration".equalsIgnoreCase(rawName.trim())) {
+            return "Khởi tạo hệ thống";
+        }
+        String role = actorRole != null ? actorRole.trim().toUpperCase(Locale.ROOT) : "";
+        return switch (role) {
+            case "SELLER" -> "Chủ ví Người bán";
+            case "BUYER" -> "Chủ ví Người mua";
+            case "SYSTEM" -> "Hệ thống tự động";
+            default -> "Quản trị viên hệ thống";
+        };
+    }
+
+    private static UUID parseUuidOrNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() != 36) {
+            return null;
+        }
+        try {
+            return UUID.fromString(trimmed);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static String localizeLocation(String location) {
+        if (location == null || location.isBlank()) {
+            return "Việt Nam";
+        }
+        String trimmed = location.trim();
+        if ("Ho Chi Minh City, VN".equalsIgnoreCase(trimmed) || "HCMC".equalsIgnoreCase(trimmed)) {
+            return "TP. Hồ Chí Minh, VN";
+        }
+        if ("Hanoi, VN".equalsIgnoreCase(trimmed) || "Ha Noi, VN".equalsIgnoreCase(trimmed)) {
+            return "Hà Nội, VN";
+        }
+        if ("Singapore (ap-southeast-1)".equalsIgnoreCase(trimmed)) {
+            return "Singapore";
+        }
+        return trimmed;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object enrichPayloadWithTargetName(Object parsedPayload, String targetId, Map<UUID, User> usersById) {
+        if (!(parsedPayload instanceof Map<?, ?> rawMap) || usersById == null || usersById.isEmpty()) {
+            return parsedPayload;
+        }
+        UUID targetUuid = parseUuidOrNull(targetId);
+        if (targetUuid == null) {
+            return parsedPayload;
+        }
+        User targetUser = usersById.get(targetUuid);
+        if (targetUser == null || targetUser.getFullName() == null || targetUser.getFullName().isBlank()) {
+            return parsedPayload;
+        }
+        if (rawMap.containsKey("targetName") && rawMap.get("targetName") != null) {
+            return parsedPayload;
+        }
+        Map<String, Object> enriched = new LinkedHashMap<>((Map<String, Object>) rawMap);
+        enriched.put("targetName", targetUser.getFullName().trim());
+        return enriched;
     }
 
     private String mapServiceFromEvent(String eventType, String aggregateType) {
@@ -612,10 +790,114 @@ public class AdminAuditLogServiceImpl implements AdminAuditLogService {
     }
 
     private String buildEventMessage(String eventType, String aggregateType, String aggregateId, String lastError) {
+        String label = mapEventTypeLabel(eventType);
+        String aggrShort = (aggregateId != null && aggregateId.length() > 8)
+                ? aggregateId.substring(0, 8).toUpperCase() + "..."
+                : (aggregateId != null ? aggregateId : "N/A");
         if (lastError != null && !lastError.isBlank()) {
-            return "Sự kiện " + eventType + " (" + aggregateType + " #" + aggregateId + ") gặp lỗi: " + lastError;
+            return label + " trên " + aggregateType + " #" + aggrShort + " — " + extractErrorSummary(lastError);
         }
-        return "Sự kiện " + eventType + " trên " + aggregateType + " (" + aggregateId + ") đã được ghi nhận vào sổ cái.";
+        return label + " trên " + aggregateType + " #" + aggrShort + " đã được ghi nhận thành công vào sổ cái.";
+    }
+
+    private String mapEventTypeLabel(String eventType) {
+        if (eventType == null) return "Sự kiện hệ thống";
+        return switch (eventType.toLowerCase()) {
+            case "user.wallet_escrow_processed.v1"   -> "Xử lý ký quỹ ví";
+            case "user.wallet_topup_completed.v1"    -> "Nạp tiền vào ví";
+            case "user.wallet_payout_completed.v1"   -> "Giải ngân ví";
+            case "user.wallet_refund_completed.v1"   -> "Hoàn tiền vào ví";
+            case "user.wallet_escrow_released.v1"    -> "Giải phóng ký quỹ";
+            case "user.wallet_hold_placed.v1"        -> "Giữ số dư ví";
+            case "store_approved"                    -> "Phê duyệt cửa hàng";
+            case "store_rejected"                    -> "Từ chối cửa hàng";
+            case "user_registered"                   -> "Đăng ký tài khoản mới";
+            case "user_verified"                     -> "Xác thực tài khoản";
+            case "user_suspended"                    -> "Khóa tài khoản";
+            case "user_activated"                    -> "Kích hoạt tài khoản";
+            case "password_changed"                  -> "Đổi mật khẩu";
+            case "login_success"                     -> "Đăng nhập thành công";
+            case "login_failed"                      -> "Đăng nhập thất bại";
+            case "order_created"                     -> "Tạo đơn hàng";
+            case "order_completed"                   -> "Hoàn thành đơn hàng";
+            case "order_cancelled"                   -> "Hủy đơn hàng";
+            case "auction_started"                   -> "Khởi động phiên đấu giá";
+            case "auction_settled"                   -> "Quyết toán phiên đấu giá";
+            case "auction_failed"                    -> "Phiên đấu giá thất bại";
+            case "bid_placed"                        -> "Đặt giá đấu";
+            case "product_created"                   -> "Tạo sản phẩm";
+            case "product_updated"                   -> "Cập nhật sản phẩm";
+            case "product_deleted"                   -> "Xóa sản phẩm";
+            case "category_created"                  -> "Tạo danh mục";
+            case "category_updated"                  -> "Cập nhật danh mục";
+            case "shipment_created"                  -> "Tạo vận đơn";
+            case "shipment_updated"                  -> "Cập nhật vận đơn";
+            case "notification_sent"                 -> "Gửi thông báo";
+            default -> eventType;
+        };
+    }
+
+    private String extractErrorSummary(String lastError) {
+        // Format: "500 Internal Server Error: {\"success\":false,\"error\":{\"code\":\"...\",\"message\":\"...\"}}"
+        try {
+            int jsonStart = lastError.indexOf('{');
+            if (jsonStart >= 0) {
+                String jsonPart = lastError.substring(jsonStart);
+                Map<String, Object> parsed = objectMapper.readValue(jsonPart, new TypeReference<>() {});
+                Object errorObj = parsed.get("error");
+                if (errorObj instanceof Map<?, ?> errMap) {
+                    Object codeObj = errMap.get("code");
+                    String code = codeObj != null ? String.valueOf(codeObj) : "";
+                    if (!code.isBlank() && !code.equals("null")) {
+                        return "Lỗi " + mapErrorCode(code) + " (" + code + ")";
+                    }
+                }
+            }
+            // Fallback: use the HTTP status prefix before ':'
+            int colonIdx = lastError.indexOf(':');
+            if (colonIdx > 0 && colonIdx < 60) {
+                return "Lỗi máy chủ: " + lastError.substring(0, colonIdx).trim();
+            }
+        } catch (Exception ignored) {}
+        return lastError.length() > 80 ? lastError.substring(0, 80) + "..." : lastError;
+    }
+
+    private String mapErrorCode(String code) {
+        if (code == null) return "không xác định";
+        return switch (code) {
+            case "COMMON_INTERNAL"  -> "máy chủ nội bộ";
+            case "UNAUTHORIZED"     -> "xác thực";
+            case "FORBIDDEN"        -> "phân quyền";
+            case "NOT_FOUND"        -> "không tìm thấy tài nguyên";
+            case "VALIDATION"       -> "dữ liệu không hợp lệ";
+            case "CONFLICT"         -> "xung đột dữ liệu";
+            case "TIMEOUT"          -> "quá thời gian chờ";
+            case "RATE_LIMIT"       -> "giới hạn tốc độ";
+            case "SERVICE_UNAVAILABLE" -> "dịch vụ không khả dụng";
+            default -> "không xác định";
+        };
+    }
+
+    private String mapOperatorLabel(String eventType, String service) {
+        if (eventType == null) return "Hệ thống Relay";
+        String lower = eventType.toLowerCase();
+        if (lower.contains("wallet") || lower.contains("escrow") || lower.contains("payout") || lower.contains("topup"))
+            return "Dịch vụ Ví điện tử";
+        if (lower.contains("store") || lower.contains("seller"))
+            return "Dịch vụ Người bán";
+        if (lower.contains("auction") || lower.contains("bid"))
+            return "Dịch vụ Đấu giá";
+        if (lower.contains("order") || lower.contains("commerce"))
+            return "Dịch vụ Thương mại";
+        if (lower.contains("user") || lower.contains("login") || lower.contains("password") || lower.contains("register"))
+            return "Dịch vụ Người dùng";
+        if (lower.contains("product") || lower.contains("catalog") || lower.contains("category"))
+            return "Dịch vụ Danh mục";
+        if (lower.contains("shipment") || lower.contains("fulfillment"))
+            return "Dịch vụ Vận chuyển";
+        if (lower.contains("notify") || lower.contains("notification"))
+            return "Dịch vụ Thông báo";
+        return service != null ? service : "Hệ thống Relay";
     }
 
     private String serializePayload(Object payload) {

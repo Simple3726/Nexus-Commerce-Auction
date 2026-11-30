@@ -17,6 +17,7 @@ import {
   getSellerStoreCategories,
   getStoredSellerCategories,
 } from '../../../api/seller/categories'
+import { getCategories } from '../../../api/catalog'
 import { uploadProductImages } from '../../../api/media'
 import { isImageFileCandidate } from '../../../utils/imageUpload'
 import { navigate } from '../../../utils/navigation'
@@ -216,6 +217,52 @@ export function CreateAuctionModal({
   )
   const [title, setTitle] = useState(() => editingAuction?.title || '')
   const [category, setCategory] = useState(() => editingAuction?.category || 'Watches')
+  const [globalCategories, setGlobalCategories] = useState([])
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+    let active = true
+    getCategories({ scope: 'GLOBAL', size: 200 })
+      .then((res) => {
+        if (!active) return
+        const rawList = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+        const flattened = []
+        const seen = new Set()
+        const pushItem = (item) => {
+          const name = String(item?.name || '').trim()
+          if (!name || seen.has(name.toLowerCase())) return
+          seen.add(name.toLowerCase())
+          flattened.push({ value: name, label: name })
+          if (Array.isArray(item?.children)) {
+            item.children.forEach(pushItem)
+          }
+        }
+        rawList.forEach(pushItem)
+        if (flattened.length > 0) {
+          setGlobalCategories(flattened)
+        }
+      })
+      .catch(() => {
+        // Keep fallback AUCTION_CATEGORIES when catalog API is unreachable
+      })
+    return () => {
+      active = false
+    }
+  }, [isOpen])
+
+  const auctionCategoryOptions = useMemo(() => {
+    const base =
+      globalCategories.length > 0
+        ? globalCategories
+        : AUCTION_CATEGORIES.filter((c) => c !== 'All Categories').map((c) => ({
+            value: c,
+            label: formatAuctionCategoryVi(c),
+          }))
+    if (category && !base.some((opt) => opt.value === category)) {
+      return [{ value: category, label: formatAuctionCategoryVi(category) }, ...base]
+    }
+    return base
+  }, [globalCategories, category])
 
   // Quản lý hình ảnh: Import file thay vì nhập link
   const [image, setImage] = useState(
@@ -265,14 +312,10 @@ export function CreateAuctionModal({
       ? toLocalDateTimeInput(editingAuction.endTime)
       : initialDates.endTime
   )
-  const [visibilityType, setVisibilityType] = useState(
-    () => editingAuction?.visibility || 'PUBLIC'
-  )
-  const [allowedBiddersText, setAllowedBiddersText] = useState(() =>
-    Array.isArray(editingAuction?.allowedBidderIds)
-      ? editingAuction.allowedBidderIds.join(', ')
-      : ''
-  )
+  const visibilityType = editingAuction?.visibility || 'PUBLIC'
+  const existingAllowedBidderIds = Array.isArray(editingAuction?.allowedBidderIds)
+    ? editingAuction.allowedBidderIds
+    : []
 
   // Inspection certificate fields (tùy chọn khi tạo/sửa lô đấu giá)
   const initCert = editingAuction?.inspectionCertificate || {}
@@ -866,12 +909,6 @@ export function CreateAuctionModal({
     effectiveSelectedStock <= 0
   const hasValidRealSku = isEditMode || Boolean(selectedProductId && skuId && skuId.trim())
 
-  const parseAllowedBidderIds = () =>
-    allowedBiddersText
-      .split(/[\s,;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-
   const buildInspectionCertificate = () => {
     const code = certCode.trim()
     const inspector = certInspector.trim()
@@ -916,11 +953,7 @@ export function CreateAuctionModal({
 
     const resolvedSkuId = (skuId || editingAuction?.skuId || '').trim()
 
-    const allowedBidderIds = visibilityType === 'RESTRICTED' ? parseAllowedBidderIds() : []
-    if (visibilityType === 'RESTRICTED' && allowedBidderIds.length === 0) {
-      setSubmitError('Phiên đấu giá riêng tư (RESTRICTED) cần ít nhất một mã người tham gia.')
-      return
-    }
+    const allowedBidderIds = visibilityType === 'RESTRICTED' ? existingAllowedBidderIds : []
 
     const fallbackDefaultImage =
       'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=400&q=80'
@@ -1299,7 +1332,7 @@ export function CreateAuctionModal({
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="font-semibold text-xs text-[#C2410C]">
-                            + Tạo sản phẩm &amp; Nhập kho ngay
+                            Tạo sản phẩm &amp; Nhập kho ngay
                           </div>
                           <div className="text-[11px] text-neutral-600">
                             Sản phẩm chưa có trong kho? Tạo nhanh vào Catalog &amp; nhập tồn kho = 1 để gắn SKU thật
@@ -1967,12 +2000,11 @@ export function CreateAuctionModal({
                 value={category}
                 disabled={isEditMode}
                 onValueChange={handleCategoryChange}
+                searchable
+                searchPlaceholder="Tìm nhanh danh mục..."
                 size="sm"
                 triggerClassName="bg-[#FAF9F5] border-[#E5E2DA]"
-                options={AUCTION_CATEGORIES.filter((c) => c !== 'All Categories').map((c) => ({
-                  value: c,
-                  label: formatAuctionCategoryVi(c),
-                }))}
+                options={auctionCategoryOptions}
               />
             </div>
           </div>
@@ -2252,52 +2284,6 @@ export function CreateAuctionModal({
                 ]}
               />
             </div>
-          </div>
-
-          {/* Visibility & Allowed Bidders */}
-          <div className="space-y-2.5 p-3 bg-[#FAF9F5] border border-[#EBE8DF] rounded-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <label htmlFor="auction-visibility" className="text-xs font-bold text-[#1A1A1A] block">
-                  Phạm vi hiển thị (Visibility)
-                </label>
-                <span className="text-[11px] text-[#737373] block leading-snug mt-0.5">
-                  Chọn công khai toàn sàn hoặc giới hạn danh sách khách mời riêng
-                </span>
-              </div>
-              <Select
-                id="auction-visibility"
-                ariaLabel="Phạm vi hiển thị (Visibility)"
-                value={visibilityType}
-                onValueChange={setVisibilityType}
-                size="sm"
-                className="w-full sm:w-[205px] shrink-0"
-                triggerClassName="bg-white border-[#DDD8CE]"
-                options={[
-                  { value: 'PUBLIC', label: 'PUBLIC (Công khai)' },
-                  { value: 'RESTRICTED', label: 'RESTRICTED (Riêng tư)' },
-                ]}
-              />
-            </div>
-
-            {visibilityType === 'RESTRICTED' && (
-              <div>
-                <label
-                  htmlFor="auction-allowed-bidders"
-                  className="text-[11px] font-semibold text-[#333333] block mb-1"
-                >
-                  Danh sách User ID được phép đặt giá (UUID, cách nhau bởi dấu phẩy) *
-                </label>
-                <textarea
-                  id="auction-allowed-bidders"
-                  rows={2}
-                  value={allowedBiddersText}
-                  onChange={(e) => setAllowedBiddersText(e.target.value)}
-                  placeholder="VD: 11111111-1111-1111-1111-111111111111, 22222222-2222-2222-2222-222222222222"
-                  className="w-full text-xs font-mono px-3 py-2 border border-[#E5E2DA] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#E46E2E] resize-none"
-                />
-              </div>
-            )}
           </div>
 
           {/* Inspection Certificate (Tùy chọn) */}

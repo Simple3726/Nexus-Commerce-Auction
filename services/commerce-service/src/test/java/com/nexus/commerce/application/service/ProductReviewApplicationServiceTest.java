@@ -160,6 +160,35 @@ class ProductReviewApplicationServiceTest {
     }
 
     @Test
+    @DisplayName("Tạo đánh giá thất bại khi chủ cửa hàng tự đánh giá sản phẩm của chính mình")
+    void createReview_selfReviewForbidden() {
+        OrderItem orderItem = OrderItem.builder()
+                .orderItemId(orderItemId)
+                .orderId(orderId)
+                .productId(productId)
+                .sellerId(buyerId)
+                .build();
+
+        Order order = Order.builder()
+                .orderId(orderId)
+                .userId(buyerId)
+                .status(OrderStatus.DELIVERED)
+                .build();
+
+        when(orderItemRepository.findById(orderItemId)).thenReturn(Optional.of(orderItem));
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+
+        CreateReviewRequest request = new CreateReviewRequest(orderItemId, 5, "Tự đánh giá", List.of());
+
+        assertThatThrownBy(() -> reviewService.createReview(buyerId, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommerceErrorCode.REVIEW_SELF_NOT_ALLOWED);
+
+        verify(reviewRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Tạo đánh giá thất bại khi đơn hàng chưa giao thành công")
     void createReview_notDelivered() {
         OrderItem orderItem = OrderItem.builder()

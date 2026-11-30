@@ -338,7 +338,7 @@ function OrganizationCard({ formData, onChange }) {
                 className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#E46E2E] hover:bg-[#d05c1e] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <Icon name="add" className="size-4" />
-                <span>+ Tạo danh mục cửa hàng mới</span>
+                <span>Tạo danh mục cửa hàng mới</span>
               </button>
             </div>
           ) : (

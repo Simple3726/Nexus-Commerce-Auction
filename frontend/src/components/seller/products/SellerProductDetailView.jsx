@@ -5,6 +5,7 @@ import Icon from '../../common/Icon'
 import { ManageVariantsModal } from './ManageVariantsModal'
 import { ProductBuyerReviews } from '../../catalog/ProductBuyerReviews'
 import { formatVND } from '../../../utils/currency'
+import { sanitizeDescriptionHtml, stripHtmlToPlainText } from '../../../utils/htmlDescription'
 import { navigate } from '../../../utils/navigation'
 import { isUuid, toSellerEditProductPath } from '../../../utils/productSlug'
 import { getProductReviews, getProductReviewSummary } from '../../../api/reviews'
@@ -890,10 +891,35 @@ src={activeImage}
 
               <div className="p-5 flex-1">
                 {activeTab === 'description' ? (
-                  <div className="text-xs sm:text-sm text-[#434343] leading-relaxed whitespace-pre-line">
-                    {product?.description ||
-                      `Sản phẩm ${product?.name || 'này'} thuộc danh mục ${categoryName} trên gian hàng của bạn. Nhấn "Chỉnh sửa sản phẩm" ở góc trên để cập nhật mô tả chi tiết, hình ảnh hoặc thông số đóng gói vận chuyển.`}
-                  </div>
+                  (() => {
+                    const fallbackDescription = `Sản phẩm ${product?.name || 'này'} thuộc danh mục ${categoryName} trên gian hàng của bạn. Nhấn "Chỉnh sửa sản phẩm" ở góc trên để cập nhật mô tả chi tiết, hình ảnh hoặc thông số đóng gói vận chuyển.`
+                    const rawDesc = typeof product?.description === 'string' ? product.description : ''
+                    const hasHtmlTags = /<[a-z][\s\S]*>/i.test(rawDesc)
+
+                    if (hasHtmlTags) {
+                      const cleanHtml = sanitizeDescriptionHtml(rawDesc)
+                      if (cleanHtml && stripHtmlToPlainText(cleanHtml)) {
+                        return (
+                          <div
+                            data-testid="seller-product-description-html"
+                            className="text-xs sm:text-sm text-[#434343] leading-relaxed space-y-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-[#E46E2E] [&_blockquote]:pl-3 [&_blockquote]:italic [&_b]:font-bold [&_strong]:font-bold [&_pre]:bg-[#FAF9F5] [&_pre]:p-2.5 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_pre]:font-mono"
+                            dangerouslySetInnerHTML={{ __html: cleanHtml }}
+                          />
+                        )
+                      }
+                      return (
+                        <div className="text-xs sm:text-sm text-[#434343] leading-relaxed whitespace-pre-line">
+                          {fallbackDescription}
+                        </div>
+                      )
+                    }
+
+                    return (
+                      <div className="text-xs sm:text-sm text-[#434343] leading-relaxed whitespace-pre-line">
+                        {rawDesc.trim() || fallbackDescription}
+                      </div>
+                    )
+                  })()
                 ) : (
                   <div className="divide-y divide-[#F0ECE1] text-xs">
                     {specifications.map((spec, idx) => (

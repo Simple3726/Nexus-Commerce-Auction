@@ -212,4 +212,54 @@ class AdminAuditLogServiceTest {
                 any(org.springframework.data.domain.Pageable.class)
         );
     }
+
+    @Test
+    @DisplayName("getAuditLogs resolves real user fullName instead of UUID or Wallet Owner placeholder")
+    void getAuditLogs_resolvesRealUserFullNameForActorAndTarget() {
+        UUID sellerId = UUID.randomUUID();
+        UUID targetUserId = UUID.randomUUID();
+
+        AdminAuditLogJpaEntity walletAudit = AdminAuditLogJpaEntity.builder()
+                .id(UUID.randomUUID())
+                .action("WALLET_ESCROW_CREDIT_SELLER")
+                .category("financial")
+                .actorId(sellerId.toString())
+                .actorName("SELLER Wallet Owner")
+                .actorRole("SELLER")
+                .ipAddress("10.42.0.1")
+                .location("Ho Chi Minh City, VN")
+                .targetType("USER")
+                .targetId(targetUserId.toString())
+                .payload("{\"amount\":250000}")
+                .sha256Hash("0x0c160130000000000000000000000000000000000000000000000000000084c1")
+                .createdAt(Instant.now())
+                .build();
+
+        User seller = User.builder()
+                .id(sellerId)
+                .fullName("Nguyễn Văn Minh")
+                .email("minh@nexus.vn")
+                .role("SELLER")
+                .build();
+        User target = User.builder()
+                .id(targetUserId)
+                .fullName("Trần Thị Lan")
+                .email("lan@nexus.vn")
+                .role("BUYER")
+                .build();
+
+        when(auditLogRepository.findAllByOrderByCreatedAtDesc(any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(List.of(walletAudit));
+        when(userRepository.findAllByIds(any())).thenReturn(List.of(seller, target));
+
+        List<AuditLogResponse> result = auditLogService.getAuditLogs(null, null, null, null, 50);
+
+        assertThat(result).hasSize(1);
+        AuditLogResponse item = result.get(0);
+        assertThat(item.actor().name()).isEqualTo("Nguyễn Văn Minh");
+        assertThat(item.location()).isEqualTo("TP. Hồ Chí Minh, VN");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = (Map<String, Object>) item.payload();
+        assertThat(payload.get("targetName")).isEqualTo("Trần Thị Lan");
+    }
 }

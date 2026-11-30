@@ -289,9 +289,11 @@ export function Select({
         value={stringValue}
         disabled={disabled}
         tabIndex={-1}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => e.preventDefault()}
         onChange={handleNativeSelectChange}
         onBlur={onBlur}
-        className="sr-only"
+        className="sr-only pointer-events-none"
       >
         <option value="">{placeholder}</option>
         {normalizedOptions.map((opt) => (

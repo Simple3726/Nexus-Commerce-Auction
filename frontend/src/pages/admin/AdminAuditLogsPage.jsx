@@ -7,6 +7,16 @@ import AuditLogTable from '../../components/admin/audit/AuditLogTable'
 import { Button, Select } from '../../components/ui'
 import { fetchAdminAuditLogs } from '../../api/adminLogs'
 import { isWithinDateRange, verifyLedgerIntegrity } from '../../utils/cryptoAudit'
+import {
+  formatAuditTimestamp,
+  getAuditActionLabel,
+  getAuditCategoryMeta,
+  getAuditRoleMeta,
+  isValidSha256Hash,
+  localizeAuditLocation,
+  resolveAuditActorName,
+  summarizeAuditPayload,
+} from '../../utils/auditFormatters'
 
 const AuditPayloadInspectorModal = lazy(() =>
   import('../../components/admin/audit/AuditPayloadInspectorModal')
@@ -26,8 +36,9 @@ function readAuditCategoryFromUrl() {
   if (typeof window === 'undefined') return 'all'
   const params = new URLSearchParams(window.location.search)
   const raw = (params.get('category') || '').toLowerCase()
-  const allowed = ['all', 'auth', 'order', 'payment', 'auction', 'rbac']
-  return allowed.includes(raw) ? raw : 'all'
+  const mapped = raw === 'payment' ? 'financial' : raw === 'rbac' ? 'auth' : raw
+  const allowed = ['all', 'auth', 'financial', 'compliance', 'order', 'auction']
+  return allowed.includes(mapped) ? mapped : 'all'
 }
 
 export default function AdminAuditLogsPage() {
@@ -39,8 +50,7 @@ export default function AdminAuditLogsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState(() => readAuditCategoryFromUrl())
   const [actorFilter, setActorFilter] = useState('all')
-  const [recordTypeFilter, setRecordTypeFilter] = useState('all')
-  const [dateRangeFilter, setDateRangeFilter] = useState('7d')
+  const [dateRangeFilter, setDateRangeFilter] = useState('all')
   const [selectedIds, setSelectedIds] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [rowsPerPage, setRowsPerPage] = useState(10)
@@ -77,11 +87,11 @@ export default function AdminAuditLogsPage() {
 
       try {
         const data = await fetchAdminAuditLogs({
-          limit: 100,
+          limit: 200,
         })
         setLogs(Array.isArray(data) ? data : [])
         if (isRefresh) {
-          showToast('Đã đồng bộ sổ cái kiểm toán mới nhất từ máy chủ')
+          showToast('Đã đồng bộ nhật ký kiểm toán mới nhất từ máy chủ')
         }
       } catch (err) {
         const msg =
@@ -89,7 +99,7 @@ export default function AdminAuditLogsPage() {
           'Không thể kết nối đến máy chủ nhật ký kiểm toán. Vui lòng kiểm tra lại dịch vụ.'
         setErrorMessage(msg)
         if (isRefresh) {
-          showToast('Không thể đồng bộ sổ cái kiểm toán')
+          showToast('Không thể đồng bộ nhật ký kiểm toán')
         }
       } finally {
         setIsLoading(false)
@@ -101,7 +111,7 @@ export default function AdminAuditLogsPage() {
 
   useEffect(() => {
     let isMounted = true
-    fetchAdminAuditLogs({ limit: 100 })
+    fetchAdminAuditLogs({ limit: 200 })
       .then((data) => {
         if (isMounted) {
           setLogs(Array.isArray(data) ? data : [])
@@ -125,86 +135,117 @@ export default function AdminAuditLogsPage() {
     }
   }, [])
 
-  const metrics = useMemo(() => {
-    const count = logs.length
-    return {
-      consensus: {
-        status: 'ĐÃ ĐỒNG BỘ',
-        blockNumber: `#${count.toLocaleString('vi-VN')}`,
-      },
-      overview: {
-        totalAuditTrails: {
-          count: count.toLocaleString('vi-VN'),
-          delta: '0%',
-          note: 'Không cho phép chỉnh sửa bản ghi',
-        },
-        securityAuthAudits: {
-          count: logs.filter((l) => l.category === 'auth').length.toLocaleString('vi-VN'),
-          delta: 'Theo dõi trực tiếp',
-          note: 'Xác thực đa yếu tố đã ký số',
-        },
-        financialSettlement: {
-          count: logs
-            .filter((l) => l.category === 'payment' || l.category === 'financial')
-            .length.toLocaleString('vi-VN'),
-          badge: 'Ký quỹ hoạt động',
-          note: 'Giao dịch đối soát trên sổ cái',
-        },
-        integrityTamper: {
-          count: '0 vi phạm',
-          badge: 'An toàn',
-          note: 'Mã băm gốc Merkle khớp toàn vẹn',
-        },
-      },
-    }
-  }, [logs])
-
   const filteredLogs = useMemo(() => {
     return logs.filter((item) => {
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase()
-        const matchAction = (item.action || '').toLowerCase().includes(query)
-        const matchActor = (item.actor?.name || '').toLowerCase().includes(query)
-        const matchId = (item.actor?.id || '').toLowerCase().includes(query)
-        const matchIp = (item.ip || '').toLowerCase().includes(query)
-        const matchRecordId = (item.id || '').toLowerCase().includes(query)
-        if (!matchAction && !matchActor && !matchId && !matchIp && !matchRecordId) {
+        const actionRaw = (item.action || '').toLowerCase()
+        const actionLabel = getAuditActionLabel(item.action).toLowerCase()
+        const actorName = resolveAuditActorName(item.actor).toLowerCase()
+        const actorId = (item.actor?.id || '').toLowerCase()
+        const ip = (item.ip || '').toLowerCase()
+        const location = localizeAuditLocation(item.location).toLowerCase()
+        const summary = summarizeAuditPayload(item).toLowerCase()
+        const recordId = (item.id || '').toLowerCase()
+
+        if (
+          !actionRaw.includes(query) &&
+          !actionLabel.includes(query) &&
+          !actorName.includes(query) &&
+          !actorId.includes(query) &&
+          !ip.includes(query) &&
+          !location.includes(query) &&
+          !summary.includes(query) &&
+          !recordId.includes(query)
+        ) {
           return false
         }
       }
 
-      if (categoryFilter !== 'all' && item.category !== categoryFilter) {
-        return false
+      if (categoryFilter !== 'all') {
+        const cat = String(item.category || '').toLowerCase()
+        if (categoryFilter === 'financial') {
+          if (cat !== 'financial' && cat !== 'payment') return false
+        } else if (categoryFilter === 'auth') {
+          if (cat !== 'auth' && cat !== 'rbac') return false
+        } else if (cat !== categoryFilter) {
+          return false
+        }
       }
 
-      if (
-        actorFilter !== 'all' &&
-        item.actor?.type !== actorFilter &&
-        item.actor?.role !== actorFilter
-      ) {
-        return false
+      if (actorFilter !== 'all') {
+        const role = String(item.actor?.role || item.actor?.type || '').toUpperCase()
+        if (role !== actorFilter.toUpperCase()) {
+          return false
+        }
       }
 
       if (!isWithinDateRange(item.timestamp, dateRangeFilter)) {
         return false
       }
 
-      if (
-        recordTypeFilter === 'consensus' &&
-        !item.consensus &&
-        item.status !== 'CONSENSUS' &&
-        !item.immutable
-      ) {
-        return false
-      }
-
-      if (recordTypeFilter === 'notarized' && !item.hashFull) {
-        return false
-      }
-
       return true
     })
-  }, [logs, searchQuery, categoryFilter, actorFilter, dateRangeFilter, recordTypeFilter])
+  }, [logs, searchQuery, categoryFilter, actorFilter, dateRangeFilter])
+
+  const metrics = useMemo(() => {
+    const totalCount = logs.length
+    const authCount = logs.filter((l) => {
+      const c = String(l.category || '').toLowerCase()
+      return c === 'auth' || c === 'rbac'
+    }).length
+    const financialCount = logs.filter((l) => {
+      const c = String(l.category || '').toLowerCase()
+      return c === 'financial' || c === 'payment'
+    }).length
+    const validHashCount = logs.filter((l) => isValidSha256Hash(l.hashFull)).length
+    const invalidHashCount = totalCount - validHashCount
+
+    let integrityCard
+    if (totalCount === 0) {
+      integrityCard = {
+        count: '0',
+        badge: null,
+        note: 'Chưa có bản ghi kiểm toán',
+        isWarning: false,
+      }
+    } else if (invalidHashCount === 0) {
+      integrityCard = {
+        count: `${validHashCount.toLocaleString('vi-VN')}/${totalCount.toLocaleString('vi-VN')}`,
+        badge: 'Hợp lệ',
+        note: 'Tất cả bản ghi đều có mã băm SHA-256',
+        isWarning: false,
+      }
+    } else {
+      integrityCard = {
+        count: `${invalidHashCount.toLocaleString('vi-VN')} lỗi`,
+        badge: 'Cảnh báo',
+        note: `${validHashCount.toLocaleString('vi-VN')}/${totalCount.toLocaleString('vi-VN')} bản ghi đạt chuẩn SHA-256`,
+        isWarning: true,
+      }
+    }
+
+    return {
+      overview: {
+        totalAuditTrails: {
+          count: totalCount.toLocaleString('vi-VN'),
+          note:
+            filteredLogs.length === totalCount
+              ? 'Tổng số bản ghi đã tải từ máy chủ'
+              : `Đang lọc ${filteredLogs.length.toLocaleString('vi-VN')}/${totalCount.toLocaleString('vi-VN')} bản ghi`,
+        },
+        securityAuthAudits: {
+          count: authCount.toLocaleString('vi-VN'),
+          note: 'Quản trị người dùng & phân quyền',
+        },
+        financialSettlement: {
+          count: financialCount.toLocaleString('vi-VN'),
+          note: 'Biến động ví & giao dịch ký quỹ',
+        },
+        integrityTamper: integrityCard,
+      },
+    }
+  }, [logs, filteredLogs.length])
 
   const totalItems = filteredLogs.length
   const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage))
@@ -237,13 +278,13 @@ export default function AdminAuditLogsPage() {
       setIsIntegrityModalOpen(true)
       if (report.isValid) {
         showToast(
-          `Xác thực thành công ${report.validCount}/${report.totalChecked} khối kiểm toán. Merkle Root: ${report.merkleRoot.slice(0, 10)}...`
+          `Kiểm tra hoàn tất: ${report.validCount}/${report.totalChecked} bản ghi hợp lệ`
         )
       } else {
-        showToast(`Cảnh báo: Phát hiện ${report.invalidCount} khối kiểm toán bị sai lệch!`)
+        showToast(`Cảnh báo: Phát hiện ${report.invalidCount} bản ghi có mã băm bất thường`)
       }
     } catch {
-      showToast('Không thể hoàn tất kiểm tra toàn vẹn sổ cái')
+      showToast('Không thể hoàn tất kiểm tra toàn vẹn nhật ký')
     } finally {
       setIsVerifyingIntegrity(false)
     }
@@ -252,26 +293,28 @@ export default function AdminAuditLogsPage() {
   const handleExportCsv = () => {
     const headers = [
       'Mã bản ghi',
-      'Thời gian (UTC)',
-      'Hành động',
-      'Phân hệ',
-      'Tên tác nhân',
-      'Mã tác nhân',
+      'Thời gian',
+      'Hoạt động',
+      'Mã hành động',
+      'Danh mục',
+      'Người thực hiện',
       'Vai trò',
       'Địa chỉ IP',
       'Vị trí',
+      'Chi tiết',
       'Mã băm SHA-256',
     ]
     const rows = filteredLogs.map((l) => [
       `"${String(l.id || '').replace(/"/g, '""')}"`,
-      `"${String(l.timestamp || '').replace(/"/g, '""')}"`,
+      `"${String(formatAuditTimestamp(l.timestamp).dateTime || '').replace(/"/g, '""')}"`,
+      `"${String(getAuditActionLabel(l.action)).replace(/"/g, '""')}"`,
       `"${String(l.action || '').replace(/"/g, '""')}"`,
-      `"${String(l.service || '').replace(/"/g, '""')}"`,
-      `"${String(l.actor?.name || '').replace(/"/g, '""')}"`,
-      `"${String(l.actor?.id || '').replace(/"/g, '""')}"`,
-      `"${String(l.actor?.role || '').replace(/"/g, '""')}"`,
+      `"${String(getAuditCategoryMeta(l.category).label).replace(/"/g, '""')}"`,
+      `"${String(resolveAuditActorName(l.actor)).replace(/"/g, '""')}"`,
+      `"${String(getAuditRoleMeta(l.actor?.role).label).replace(/"/g, '""')}"`,
       `"${String(l.ip || '').replace(/"/g, '""')}"`,
-      `"${String(l.location || '').replace(/"/g, '""')}"`,
+      `"${String(localizeAuditLocation(l.location)).replace(/"/g, '""')}"`,
+      `"${String(summarizeAuditPayload(l) || '').replace(/"/g, '""')}"`,
       `"${String(l.hashFull || '').replace(/"/g, '""')}"`,
     ])
 
@@ -280,27 +323,30 @@ export default function AdminAuditLogsPage() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.setAttribute('href', url)
-    link.setAttribute('download', `nexus_audit_ledger_${Date.now()}.csv`)
+    link.setAttribute('download', `nhat_ky_kiem_toan_${Date.now()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    showToast('Đã xuất sổ cái nhật ký kiểm toán ra tệp CSV thành công')
+    showToast('Đã xuất nhật ký kiểm toán ra tệp CSV thành công')
   }
 
   const handleDownloadCertificate = (log) => {
     if (!log) return
     const cert = {
-      standard: 'NEXUS-AUDIT-WORM-V1',
       recordId: log.id,
       timestamp: log.timestamp,
       action: log.action,
+      actionLabel: getAuditActionLabel(log.action),
       service: log.service,
-      actor: log.actor,
+      actor: {
+        ...log.actor,
+        displayName: resolveAuditActorName(log.actor),
+        roleLabel: getAuditRoleMeta(log.actor?.role).label,
+      },
       ip: log.ip,
-      location: log.location,
+      location: localizeAuditLocation(log.location),
       sha256Hash: log.hashFull,
-      consensusStatus: 'VERIFIED_IMMUTABLE',
       exportedAt: new Date().toISOString(),
       payload: log.payload,
     }
@@ -310,12 +356,12 @@ export default function AdminAuditLogsPage() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `nexus_audit_cert_${log.id}.json`
+    link.download = `ban_ghi_kiem_toan_${log.id}.json`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    showToast(`Đã tải chứng chỉ công chứng số cho bản ghi ${log.id}`)
+    showToast('Đã tải bản sao kiểm toán (JSON)')
   }
 
   const handleRefresh = () => {
@@ -345,7 +391,7 @@ export default function AdminAuditLogsPage() {
 
       <AdminHeader activeNav="audit-logs" />
 
-      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5] space-y-6">
+      <main className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 flex-1 bg-[#FAF9F5] space-y-5">
         <AuditMetricsOverview metrics={metrics} />
 
         {errorMessage && (
@@ -387,11 +433,6 @@ export default function AdminAuditLogsPage() {
             setActorFilter(v)
             setCurrentPage(1)
           }}
-          recordTypeFilter={recordTypeFilter}
-          onRecordTypeFilterChange={(v) => {
-            setRecordTypeFilter(v)
-            setCurrentPage(1)
-          }}
           dateRangeFilter={dateRangeFilter}
           onDateRangeFilterChange={(v) => {
             setDateRangeFilter(v)
@@ -411,7 +452,7 @@ export default function AdminAuditLogsPage() {
           onToggleSelectAll={handleToggleSelectAll}
           onToggleSelectRow={handleToggleSelectRow}
           onInspect={(log) => setSelectedLogForInspect(log)}
-          onCopyHash={() => showToast('Đã sao chép toàn bộ mã băm SHA-256 vào bộ nhớ tạm')}
+          onCopyHash={() => showToast('Đã sao chép mã băm SHA-256 vào bộ nhớ tạm')}
         />
 
         <nav
@@ -493,7 +534,6 @@ export default function AdminAuditLogsPage() {
             log={selectedLogForInspect}
             onClose={() => setSelectedLogForInspect(null)}
             onDownloadCertificate={handleDownloadCertificate}
-            onCopySuccess={() => showToast('Đã sao chép gói dữ liệu kiểm toán')}
           />
         )}
 

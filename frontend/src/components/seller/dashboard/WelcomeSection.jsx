@@ -114,7 +114,7 @@ function WelcomeSection({ onAddProduct, onCreateAuction, onExportReport, current
           onClick={onAddProduct}
         >
           <Icon name="add" className="size-4" />
-          + Thêm sản phẩm
+          Thêm sản phẩm
         </button>
       </div>
     </section>

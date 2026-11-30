@@ -380,16 +380,17 @@ if (request.phone() != null) {
 
         if (auditLogService != null) {
             try {
+                String adminName = resolveAuditActorName(adminId);
                 auditLogService.recordAudit(
                         "ADMIN_USER_CREATED",
                         "auth",
                         adminId != null ? adminId.toString() : "SYS-000",
-                        "System Administrator",
+                        adminName,
                         "ADMIN",
                         "127.0.0.1",
                         "USER",
                         saved.getId().toString(),
-                        Map.of("userId", saved.getId(), "email", saved.getEmail(), "role", saved.getRole(), "status", saved.getStatus())
+                        Map.of("userId", saved.getId(), "targetName", saved.getFullName(), "email", saved.getEmail(), "role", saved.getRole(), "status", saved.getStatus())
                 );
             } catch (Exception ignored) {}
         }
@@ -551,16 +552,17 @@ if (request.phone() != null) {
 
         if (auditLogService != null) {
             try {
+                String adminName = resolveAuditActorName(adminId);
                 auditLogService.recordAudit(
                         "ADMIN_USER_UPDATED",
                         "auth",
                         adminId != null ? adminId.toString() : "SYS-000",
-                        "System Administrator",
+                        adminName,
                         "ADMIN",
                         "127.0.0.1",
                         "USER",
                         user.getId().toString(),
-                        Map.of("userId", user.getId(), "role", user.getRole(), "status", user.getStatus())
+                        Map.of("userId", user.getId(), "targetName", user.getFullName(), "role", user.getRole(), "status", user.getStatus())
                 );
             } catch (Exception ignored) {}
         }
@@ -609,19 +611,30 @@ if (request.phone() != null) {
 
         if (auditLogService != null) {
             try {
+                String adminName = resolveAuditActorName(adminId);
                 auditLogService.recordAudit(
                         "ADMIN_USER_SOFT_DELETED",
                         "auth",
                         adminId != null ? adminId.toString() : "SYS-000",
-                        "System Administrator",
+                        adminName,
                         "ADMIN",
                         "127.0.0.1",
                         "USER",
                         user.getId().toString(),
-                        Map.of("userId", user.getId(), "deletedBy", adminId != null ? adminId.toString() : "SYS-000")
+                        Map.of("userId", user.getId(), "targetName", user.getFullName(), "deletedBy", adminId != null ? adminId.toString() : "SYS-000", "deletedByName", adminName)
                 );
             } catch (Exception ignored) {}
         }
+    }
+
+    private String resolveAuditActorName(UUID actorId) {
+        if (actorId == null) {
+            return "Quản trị viên hệ thống";
+        }
+        return userRepository.findById(actorId)
+                .map(User::getFullName)
+                .filter(name -> name != null && !name.isBlank())
+                .orElse("Quản trị viên hệ thống");
     }
 
     private UserProfileResponse toProfileResponse(User user) {
