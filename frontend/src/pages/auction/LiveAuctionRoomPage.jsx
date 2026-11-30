@@ -1002,7 +1002,14 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
       if (res.success) {
         placedSuccessfully = true;
         const d = res.data || {};
-        const confirmedPrice = Number(d.current_price ?? d.currentPrice ?? amount);
+        const confirmedAmount = Number(d.amount ?? d.current_price ?? d.currentPrice ?? amount);
+        const confirmedPrice = Number(d.current_price ?? d.currentPrice ?? confirmedAmount);
+        const isBuyNowSettled =
+          Boolean(
+            auction.buyNowPrice &&
+              auction.buyNowPrice > (auction.currentHighestBid ?? 0) &&
+              Number(amount) >= Number(auction.buyNowPrice)
+          ) || String(d.status || '').toUpperCase() === 'SETTLED';
         const confirmedMinNext = Number(d.minimum_next_bid ?? d.minimumNextBid);
         const confirmedBidCount = Number(d.bid_count ?? d.bidCount);
         const confirmedExtCount = Number(d.extension_count ?? d.extensionCount);
@@ -1046,6 +1053,10 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
 
           return {
             ...prev,
+            status: isBuyNowSettled ? 'SETTLED' : prev.status,
+            endedByBuyNow: isBuyNowSettled ? true : prev.endedByBuyNow,
+            winnerId: isBuyNowSettled ? (getAuthUser()?.id ?? prev.winnerId) : prev.winnerId,
+            finalPrice: isBuyNowSettled ? resolvedPrice : prev.finalPrice,
             currentHighestBid: resolvedPrice,
             minimumNextBid: resolvedMinNext,
             bidCount: Number.isFinite(confirmedBidCount)
@@ -1083,8 +1094,8 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
               id: bidId,
               auctionId: auction.id,
               productName: auction.title || 'Phiên đấu giá',
-              amount,
-              status: 'WINNING',
+              amount: Number.isFinite(confirmedAmount) ? confirmedAmount : amount,
+              status: isBuyNowSettled ? 'WON' : 'WINNING',
               isWinning: true,
               isMine: true,
               placedAt: new Date().toISOString(),
@@ -1093,7 +1104,12 @@ export const LiveAuctionRoomPage = ({ auctionId }) => {
           ];
         });
 
-        setSuccessFeedback(`Đặt giá thành công ở mức ${formatVND(amount)}! Bạn hiện là người trả giá cao nhất.`);
+        const displayAmount = Number.isFinite(confirmedAmount) ? confirmedAmount : amount;
+        setSuccessFeedback(
+          isBuyNowSettled
+            ? `Mua ngay thành công ở mức ${formatVND(displayAmount)}! Phiên đấu giá đã khép lại và bạn là người thắng cuộc.`
+            : `Đặt giá thành công ở mức ${formatVND(displayAmount)}! Bạn hiện là người trả giá cao nhất.`
+        );
         setTimeout(() => setSuccessFeedback(null), 5000);
       }
     } catch (err) {

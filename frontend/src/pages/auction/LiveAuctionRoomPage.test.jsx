@@ -379,5 +379,55 @@ describe('LiveAuctionRoomPage realtime updates', () => {
       expect.objectContaining({ noCache: true })
     );
   });
+
+  it('displays authoritative capped Buy Now amount (2,970,000) and settles room when 4,150,000 triggers Buy Now', async () => {
+    vi.spyOn(clientApi, 'getAccessToken').mockReturnValue('synthetic-token');
+
+    vi.spyOn(auctionApi, 'getAuctionDetail').mockResolvedValue(
+      detail({
+        id: 'auc-buynow',
+        status: 'ACTIVE',
+        startingPrice: 1650000,
+        currentHighestBid: 2650000,
+        minimumBidIncrement: 500000,
+        minimumNextBid: 3150000,
+        buyNowPrice: 2970000,
+        reservePrice: null,
+        depositRequired: false,
+        endsInSeconds: 3600,
+        endsAtMs: NOW + 3600 * 1000,
+      })
+    );
+    vi.spyOn(auctionApi, 'getAuctionBids').mockResolvedValue([]);
+    vi.spyOn(auctionApi, 'placeBid').mockResolvedValue({
+      success: true,
+      data: {
+        bidId: 'bid-buynow-1',
+        auctionId: 'auc-buynow',
+        amount: 2970000,
+        currentPrice: 2970000,
+        status: 'SETTLED',
+      },
+    });
+
+    render(<LiveAuctionRoomPage auctionId="auc-buynow" />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay • 2\.970\.000/i });
+    await act(async () => {
+      buyNowBtn.click();
+    });
+    const confirmBtn = screen.getByRole('button', { name: /Xác nhận mua ngay/i });
+    await act(async () => {
+      confirmBtn.click();
+    });
+
+    const feedback = screen.getByRole('status');
+    expect(feedback).toHaveTextContent(/Mua ngay thành công ở mức 2\.970\.000/i);
+    expect(feedback).not.toHaveTextContent(/4\.150\.000/i);
+  });
 });
 

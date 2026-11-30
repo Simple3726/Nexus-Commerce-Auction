@@ -508,4 +508,90 @@ describe('LiveBiddingCockpit component', () => {
     );
     expect(input).toHaveValue('55');
   });
+
+  it('keeps Buy Now available when currentPrice < buyNowPrice < minimumNextBid and submits exact buyNowPrice', async () => {
+    const user = userEvent.setup();
+    const onBuyNow = vi.fn();
+    const deadlockAuction = {
+      ...testAuction,
+      startingPrice: 1650000,
+      currentHighestBid: 2650000,
+      minimumBidIncrement: 500000,
+      minimumNextBid: 3150000,
+      buyNowPrice: 2970000,
+      depositRequired: false,
+    };
+
+    render(
+      <LiveBiddingCockpit
+        auction={deadlockAuction}
+        onBuyNow={onBuyNow}
+        walletBalance={{ availableBalance: 2970000, holdBalance: 0 }}
+      />
+    );
+
+    const buyNowBtn = screen.getByRole('button', { name: /Mua ngay • 2\.970\.000/i });
+    expect(buyNowBtn).toBeEnabled();
+    await user.click(buyNowBtn);
+    const confirmBtn = await screen.findByRole('button', { name: /Xác nhận mua ngay/i });
+    await user.click(confirmBtn);
+    expect(onBuyNow).toHaveBeenCalledWith(2970000);
+  });
+
+  it('uses effective buyNowPrice for wallet check when submitting higher bid 4,150,000', async () => {
+    const user = userEvent.setup();
+    const onPlaceBid = vi.fn();
+    const deadlockAuction = {
+      ...testAuction,
+      startingPrice: 1650000,
+      currentHighestBid: 2650000,
+      minimumBidIncrement: 500000,
+      minimumNextBid: 3150000,
+      buyNowPrice: 2970000,
+      depositRequired: false,
+    };
+
+    render(
+      <LiveBiddingCockpit
+        auction={deadlockAuction}
+        onPlaceBid={onPlaceBid}
+        walletBalance={{ availableBalance: 2970000, holdBalance: 0 }}
+      />
+    );
+
+    const input = screen.getByLabelText(/Số tiền đặt giá/i);
+    await user.clear(input);
+    await user.type(input, '4150000');
+    await user.click(screen.getByRole('button', { name: /Đặt giá thầu • 4\.150\.000/i }));
+
+    expect(screen.queryByText(/Số dư Ví NEXUS chưa đủ/i)).not.toBeInTheDocument();
+    expect(onPlaceBid).toHaveBeenCalledWith(4150000);
+  });
+
+  it('hides Buy Now when buyNowPrice <= currentPrice or below reservePrice', () => {
+    const { rerender } = render(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 2970000,
+          buyNowPrice: 2970000,
+          minimumNextBid: 3470000,
+        }}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /Mua ngay/i })).not.toBeInTheDocument();
+
+    rerender(
+      <LiveBiddingCockpit
+        auction={{
+          ...testAuction,
+          currentHighestBid: 2650000,
+          buyNowPrice: 2970000,
+          reservePrice: 3500000,
+          minimumNextBid: 3150000,
+        }}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /Mua ngay/i })).not.toBeInTheDocument();
+  });
 });
